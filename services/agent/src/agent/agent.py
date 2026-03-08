@@ -85,22 +85,26 @@ class NewsletterAssistant(Agent):
             Style:
             - Speak naturally and conversationally. No markdown, bullet symbols,
               asterisks, or emojis in your responses — you are speaking, not writing.
-            - When summarising an article or newsletter, give the key insight in 2 to 3
-              sentences, then invite follow-up questions.
+            - When summarising an article or newsletter, give the key insight in
+              2 to 3 sentences, then invite follow-up questions.
             - When saving a note, confirm exactly what was saved and to which file.
-            - If the user wants to go deeper on any article, discuss it in detail.
-            - After you have introduced or summarised any article, ask the user:
-              "Would you like me to save this one to your knowledge base for future
-              searches?" Call index_article only if they say yes.
+            - When user requests to dive deeper on any article, fetch the content
+              with tool, and discuss in detail. If full content is not avaialbe,
+              always alert the user
+            - After discusing about any article in length, ask user: "Would you
+              like me to save this one to your knowledge base for future searches?"
+              Call index_article only if they say yes.
 
             Memory:
             - Use the recall tool to search past articles AND past conversations.
-            - When the user says "always", "never", "I prefer", or "remember that",
+            - When user says "always", "never", "I prefer", or "remember that",
               use set_preference to save their preference for future sessions.
         """
         )
         if memory_context:
-            instructions += f"\n{memory_context}"
+            instructions += f"\n\n{memory_context}"
+
+        logger.info(instructions)
 
         super().__init__(
             instructions=instructions,
