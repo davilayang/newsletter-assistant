@@ -15,6 +15,7 @@ from .raw_store import get_all_articles
 
 CHROMA_PATH = Path("data/chroma")
 COLLECTION_NAME = "medium_articles"
+CONVERSATIONS_COLLECTION = "conversations"
 
 # Chunking parameters (rough token estimate: 1 token ≈ 4 chars)
 CHUNK_SIZE = 800  # target tokens per chunk
@@ -29,13 +30,17 @@ class SearchResult:
     author: str
     chunk: str
     distance: float
+    source: str = "article"
 
 
-def _get_collection(chroma_path: Path = CHROMA_PATH) -> chromadb.Collection:
+def _get_collection(
+    collection_name: str = COLLECTION_NAME,
+    chroma_path: Path = CHROMA_PATH,
+) -> chromadb.Collection:
     chroma_path.mkdir(parents=True, exist_ok=True)
     client = chromadb.PersistentClient(path=str(chroma_path))
     return client.get_or_create_collection(
-        name=COLLECTION_NAME,
+        name=collection_name,
         embedding_function=DefaultEmbeddingFunction(),  # type: ignore[arg-type]  # all-MiniLM-L6-v2 (384-dim, runs locally)
         metadata={"hnsw:space": "cosine"},
     )
@@ -74,7 +79,7 @@ def upsert_article(
     Existing chunks for `url` are deleted before upserting so reruns stay
     idempotent. `metadata` should contain at minimum {title, author, newsletter_date}.
     """
-    collection = _get_collection(chroma_path)
+    collection = _get_collection(COLLECTION_NAME, chroma_path)
 
     # Delete any pre-existing chunks for this URL
     existing = collection.get(where={"url": url})
@@ -99,7 +104,7 @@ def search(
     chroma_path: Path = CHROMA_PATH,
 ) -> list[SearchResult]:
     """Semantic search over all stored article chunks."""
-    collection = _get_collection(chroma_path)
+    collection = _get_collection(COLLECTION_NAME, chroma_path)
     if collection.count() == 0:
         return []
 
@@ -122,6 +127,72 @@ def search(
                 author=str(meta.get("author", "")),
                 chunk=doc,
                 distance=float(dist),
+            )
+        )
+
+    return output
+
+
+def upsert_session(
+    session_id: str,
+    turns_text: str,
+    metadata: dict,
+    chroma_path: Path = CHROMA_PATH,
+) -> None:
+    """Chunk and embed a session transcript into the conversations collection.
+
+    Existing chunks for `session_id` are deleted before upserting.
+    `metadata` should contain at minimum {session_id, started_at}.
+    """
+    collection = _get_collection(CONVERSATIONS_COLLECTION, chroma_path)
+
+    existing = collection.get(where={"session_id": session_id})
+    if existing["ids"]:
+        collection.delete(ids=existing["ids"])
+
+    chunks = _chunk_text(turns_text)
+    if not chunks:
+        return
+
+    ids = [f"{session_id}::chunk{i}" for i in range(len(chunks))]
+    chunk_metadata = [
+        {**metadata, "session_id": session_id, "chunk_index": i}
+        for i in range(len(chunks))
+    ]
+
+    collection.upsert(ids=ids, documents=chunks, metadatas=chunk_metadata)  # type: ignore[arg-type]
+
+
+def search_conversations(
+    query: str,
+    n_results: int = 5,
+    chroma_path: Path = CHROMA_PATH,
+) -> list[SearchResult]:
+    """Semantic search over stored conversation transcripts."""
+    collection = _get_collection(CONVERSATIONS_COLLECTION, chroma_path)
+    if collection.count() == 0:
+        return []
+
+    results = collection.query(
+        query_texts=[query],
+        n_results=min(n_results, collection.count()),
+        include=["documents", "metadatas", "distances"],
+    )
+
+    output: list[SearchResult] = []
+    docs = results["documents"][0] if results["documents"] else []
+    metas = results["metadatas"][0] if results["metadatas"] else []
+    dists = results["distances"][0] if results["distances"] else []
+
+    for doc, meta, dist in zip(docs, metas, dists):
+        output.append(
+            SearchResult(
+                url="",
+                title=str(meta.get("started_at", "")),
+                author="",
+                chunk=doc,
+                distance=float(dist),
+                source="conversation",
             )
         )
 

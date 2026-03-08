@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from core.notes import NOTES_DIR
-from knowledge import raw_store, vector_store
+from knowledge import raw_store, session_store, vector_store
 from nicegui import run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
@@ -103,6 +103,10 @@ async def main_page() -> None:
             .classes("w-full q-mt-xs")
         )
 
+        ui.separator().classes("q-my-md")
+        ui.label("Past Sessions").classes("text-subtitle2 q-mb-xs")
+        sessions_container = ui.column().classes("w-full gap-1")
+
     # ── Main content ────────────────────────────────────────────────────────
     with ui.column().classes("w-full q-pa-md gap-4"):
         # Voice session card
@@ -153,6 +157,47 @@ async def main_page() -> None:
         )
         notes_md.set_content(content)
 
+    async def refresh_sessions() -> None:
+        sessions = await run.io_bound(session_store.get_recent_sessions, 10)
+        sessions_container.clear()
+        with sessions_container:
+            if not sessions:
+                ui.label("No past sessions.").classes("text-caption text-grey")
+            else:
+                for s in sessions:
+                    label = s.started_at.strftime("%b %d %H:%M")
+                    summary = (s.summary or "No summary")[:80]
+
+                    async def show_transcript(
+                        sid: str = s.session_id,
+                    ) -> None:
+                        turns = await run.io_bound(session_store.get_session_turns, sid)
+                        with ui.dialog() as dlg, ui.card().classes("w-full").style(
+                            "max-width:560px"
+                        ):
+                            ui.label(f"Session {sid[:8]}").classes(
+                                "text-subtitle1 q-mb-sm"
+                            )
+                            for t in turns:
+                                ui.chat_message(
+                                    text=t.content,
+                                    name="Assistant"
+                                    if t.role == "assistant"
+                                    else "You",
+                                    stamp=t.timestamp.strftime("%H:%M"),
+                                    sent=(t.role == "user"),
+                                )
+                            ui.button("Close", on_click=dlg.close).props(
+                                "flat"
+                            ).classes("q-mt-sm")
+                        dlg.open()
+
+                    with ui.card().classes("w-full q-pa-xs cursor-pointer").on(
+                        "click", show_transcript
+                    ):
+                        ui.label(label).classes("text-caption text-weight-medium")
+                        ui.label(summary).classes("text-caption text-grey")
+
     # ── WebSocket push handlers (replaces HTTP POST + polling timer) ─────────
 
     def on_transcript(e) -> None:
@@ -188,7 +233,9 @@ async def main_page() -> None:
     # Initial load
     await refresh_articles()
     await refresh_notes()
+    await refresh_sessions()
 
     # Timers — scoped to this client connection
     ui.timer(10.0, refresh_notes)
+    ui.timer(30.0, refresh_sessions)
     ui.timer(60.0, refresh_articles)

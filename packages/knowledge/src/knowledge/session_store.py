@@ -1,0 +1,182 @@
+# src/knowledge/session_store.py
+# SQLite store for voice session transcripts and user preferences.
+
+import sqlite3
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+DB_PATH = Path("data/sessions.db")
+
+_CREATE_SESSIONS = """
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id    TEXT PRIMARY KEY,
+    started_at    TIMESTAMP NOT NULL,
+    ended_at      TIMESTAMP,
+    summary       TEXT
+);
+"""
+
+_CREATE_TURNS = """
+CREATE TABLE IF NOT EXISTS turns (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL REFERENCES sessions(session_id),
+    role          TEXT NOT NULL,
+    content       TEXT NOT NULL,
+    timestamp     TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id);
+"""
+
+_CREATE_PREFERENCES = """
+CREATE TABLE IF NOT EXISTS preferences (
+    key           TEXT PRIMARY KEY,
+    value         TEXT NOT NULL,
+    updated_at    TIMESTAMP NOT NULL
+);
+"""
+
+
+@dataclass
+class SessionRow:
+    session_id: str
+    started_at: datetime
+    ended_at: datetime | None
+    summary: str | None
+
+
+@dataclass
+class TurnRow:
+    id: int
+    session_id: str
+    role: str
+    content: str
+    timestamp: datetime
+
+
+def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.executescript(_CREATE_SESSIONS + _CREATE_TURNS + _CREATE_PREFERENCES)
+    conn.commit()
+    return conn
+
+
+def create_session(session_id: str, db_path: Path = DB_PATH) -> None:
+    """Create a new session record."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO sessions (session_id, started_at) VALUES (?, ?)",
+            (session_id, now),
+        )
+
+
+def end_session(
+    session_id: str, summary: str | None = None, db_path: Path = DB_PATH
+) -> None:
+    """Mark a session as ended and optionally store a summary."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE sessions SET ended_at = ?, summary = ? WHERE session_id = ?",
+            (now, summary, session_id),
+        )
+
+
+def append_turn(
+    session_id: str, role: str, content: str, db_path: Path = DB_PATH
+) -> None:
+    """Append a transcript turn to a session."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO turns (session_id, role, content, timestamp) VALUES (?, ?, ?, ?)",
+            (session_id, role, content, now),
+        )
+
+
+def get_session_turns(session_id: str, db_path: Path = DB_PATH) -> list[TurnRow]:
+    """Return all turns for a session, ordered chronologically."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM turns WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+    return [
+        TurnRow(
+            id=r["id"],
+            session_id=r["session_id"],
+            role=r["role"],
+            content=r["content"],
+            timestamp=datetime.fromisoformat(r["timestamp"]),
+        )
+        for r in rows
+    ]
+
+
+def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[SessionRow]:
+    """Return the most recent sessions, newest first."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM sessions ORDER BY started_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [
+        SessionRow(
+            session_id=r["session_id"],
+            started_at=datetime.fromisoformat(r["started_at"]),
+            ended_at=datetime.fromisoformat(r["ended_at"]) if r["ended_at"] else None,
+            summary=r["summary"],
+        )
+        for r in rows
+    ]
+
+
+def get_last_session_summary(db_path: Path = DB_PATH) -> str | None:
+    """Return the summary of the most recent ended session, or None."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT summary FROM sessions WHERE ended_at IS NOT NULL "
+            "ORDER BY ended_at DESC LIMIT 1",
+        ).fetchone()
+    if row is None or row["summary"] is None:
+        return None
+    return row["summary"]
+
+
+def set_preference(key: str, value: str, db_path: Path = DB_PATH) -> None:
+    """Set a user preference (upsert)."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO preferences (key, value, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at
+            """,
+            (key, value, now),
+        )
+
+
+def get_preference(key: str, db_path: Path = DB_PATH) -> str | None:
+    """Return a single preference value, or None if not set."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT value FROM preferences WHERE key = ?", (key,)
+        ).fetchone()
+    if row is None:
+        return None
+    return row["value"]
+
+
+def get_all_preferences(db_path: Path = DB_PATH) -> dict[str, str]:
+    """Return all preferences as a dict."""
+    with _connect(db_path) as conn:
+        rows = conn.execute("SELECT key, value FROM preferences").fetchall()
+    return {r["key"]: r["value"] for r in rows}

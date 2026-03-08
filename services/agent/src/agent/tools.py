@@ -5,7 +5,7 @@ import asyncio
 
 from core.gmail import ops as gmail_ops
 from core.notes import save_note as _save_note
-from knowledge import fetcher, raw_store, vector_store
+from knowledge import fetcher, raw_store, session_store, vector_store
 from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
@@ -160,34 +160,61 @@ async def index_article(context: RunContext, url: str) -> str:
 
 
 @function_tool()
-async def search_knowledge(context: RunContext, query: str) -> str:
-    """Search the accumulated knowledge base of past newsletter articles.
+async def recall(context: RunContext, query: str) -> str:
+    """Search past newsletter articles AND past voice conversations.
 
     Call this when the user asks what they have read about a topic, wants
-    to recall a past article, or asks a question that might be answered by
-    previously scraped content.
+    to recall a past article, asks about a previous conversation, or asks a
+    question that might be answered by previously scraped content or discussion.
 
     Args:
         query: A natural-language description of what to search for.
     """
     loop = asyncio.get_event_loop()
-    results = await loop.run_in_executor(
+    article_results = await loop.run_in_executor(
         None,
         lambda: vector_store.search(query, n_results=5),
     )
+    conversation_results = await loop.run_in_executor(
+        None,
+        lambda: vector_store.search_conversations(query, n_results=3),
+    )
 
-    if not results:
-        return (
-            "The knowledge base is empty or no relevant articles were found. "
-            "Try running the pipeline first: uv run python -m src.knowledge.pipeline"
-        )
+    all_results = sorted(
+        article_results + conversation_results, key=lambda r: r.distance
+    )
 
-    lines = [f"Found {len(results)} relevant passage(s) from past articles:\n"]
-    for i, r in enumerate(results, 1):
-        lines.append(
-            f"{i}. [{r.title or 'Untitled'}]({r.url})"
-            + (f" — {r.author}" if r.author else "")
-        )
+    if not all_results:
+        return "No relevant articles or past conversations found."
+
+    lines = [f"Found {len(all_results)} relevant passage(s):\n"]
+    for i, r in enumerate(all_results, 1):
+        if r.source == "conversation":
+            lines.append(f"{i}. [Past conversation on {r.title}]")
+        else:
+            lines.append(
+                f"{i}. [{r.title or 'Untitled'}]({r.url})"
+                + (f" — {r.author}" if r.author else "")
+            )
         lines.append(f"   {r.chunk[:300].strip()}…\n")
 
     return "\n".join(lines)
+
+
+@function_tool()
+async def set_preference(context: RunContext, key: str, value: str) -> str:
+    """Save a user preference that persists across sessions.
+
+    Call this when the user says things like "always...", "never...",
+    "I prefer...", or "remember that I like...".
+
+    Args:
+        key: Short label for the preference (e.g. "summary_style", "skip_sponsors").
+        value: The preference value (e.g. "bullet points", "true").
+    """
+    loop = asyncio.get_event_loop()
+    await loop.run_in_executor(
+        None,
+        lambda: session_store.set_preference(key, value),
+    )
+    return f"Preference saved: {key} = {value}"
