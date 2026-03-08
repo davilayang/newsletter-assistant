@@ -61,7 +61,7 @@ ssh -q -o ConnectTimeout=5 "$PI" true 2>/dev/null || error "Cannot SSH to $PI"
 ssh "$PI" "command -v curl >/dev/null" 2>/dev/null || \
   error "curl not found on Pi — install with: sudo apt install curl"
 
-for f in .env docker-compose.yml; do
+for f in .env.example docker-compose.yml; do
     [ -f "$f" ] || error "Missing $f — run from project root"
 done
 [ -d creds ] || error "Missing creds/ directory"
@@ -104,9 +104,17 @@ info "Syncing files to Pi..."
 ssh "$PI" "mkdir -p $PI_DIR"
 
 rsync -avz -v \
-    .env \
+    .env.example \
     docker-compose.yml \
     "$PI:$PI_DIR/"
+
+# Prompt user to create .env on Pi if it doesn't exist
+if ! ssh "$PI" "[ -f $PI_DIR/.env ]"; then
+    info "No .env found on Pi. Creating from .env.example..."
+    ssh "$PI" "cp $PI_DIR/.env.example $PI_DIR/.env"
+    info "Edit the .env on Pi to add credentials before starting:"
+    info "  ssh $PI 'nano $PI_DIR/.env'"
+fi
 
 rsync -avz -v creds/  "$PI:$PI_DIR/creds/"
 rsync -avz -v config/ "$PI:$PI_DIR/config/"
