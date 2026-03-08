@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: docker/frontend/Dockerfile
     ports:
-      - "8080:8080"
+      - "${APP_HOST:-127.0.0.1}:8080:8080"
     env_file: .env
     volumes:
       - ./data:/app/data
@@ -20,7 +20,7 @@ services:
     build:
       context: .
       dockerfile: docker/agent/Dockerfile
-    command: agent.agent dev # Run dev mode
+    command: agent.agent ${AGENT_MODE:-dev}
     env_file: .env
     volumes:
       - ./data:/app/data

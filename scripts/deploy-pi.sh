@@ -61,7 +61,7 @@ ssh -q -o ConnectTimeout=5 "$PI" true 2>/dev/null || error "Cannot SSH to $PI"
 ssh "$PI" "command -v curl >/dev/null" 2>/dev/null || \
   error "curl not found on Pi — install with: sudo apt install curl"
 
-for f in .env docker-compose.yml docker-compose.pi.yml; do
+for f in .env docker-compose.yml; do
     [ -f "$f" ] || error "Missing $f — run from project root"
 done
 [ -d creds ] || error "Missing creds/ directory"
@@ -106,7 +106,6 @@ ssh "$PI" "mkdir -p $PI_DIR"
 rsync -avz -v \
     .env \
     docker-compose.yml \
-    docker-compose.pi.yml \
     "$PI:$PI_DIR/"
 
 rsync -avz -v creds/  "$PI:$PI_DIR/creds/"
@@ -114,9 +113,14 @@ rsync -avz -v config/ "$PI:$PI_DIR/config/"
 
 # --- 5. Deploy on Pi --------------------------------------------------------
 
+# NOTE: To add memory limits on Pi (2 GB RAM), add to Pi's .env:
+#   MEM_FRONTEND=256M
+#   MEM_AGENT=512M
+# and add deploy.resources.limits.memory: ${MEM_FRONTEND} / ${MEM_AGENT} to docker-compose.yml
+
 info "Starting containers on Pi..."
 ssh "$PI" "cd $PI_DIR && \
-    DOCKER_USER=local docker compose -f docker-compose.yml -f docker-compose.pi.yml up -d --force-recreate"
+    DOCKER_USER=local docker compose up -d --force-recreate"
 
 # --- Done -------------------------------------------------------------------
 

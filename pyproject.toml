@@ -52,7 +52,7 @@ dev = [
 [tool.poe.tasks.agent]
 cmd = "python -m agent.agent ${mode}"
 envfile = ".env"
-help = "Run the voice agent (loads .env). Modes: console (default), dev"
+help = "Run the voice agent (loads .env). Modes: console (default), dev, start"
 
   [[tool.poe.tasks.agent.args]]
   name = "mode"
