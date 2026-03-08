@@ -20,40 +20,41 @@ data/                # Runtime data — gitignored (articles.db, chroma/)
 creds/               # OAuth credentials — gitignored
 ```
 
-## Usage
+## Development Instructions
 
-### Prerequisites
+**Prerequisites**
 
 1. **Python 3.13** and [`uv`](https://docs.astral.sh/uv/)
 2. **GCP OAuth 2.0 credentials** for Gmail API
    - Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs → Download JSON
    - Save as `creds/credentials.json`
 3. **API keys** — create a `.env` file from `.env.example` at the project root
+   - [LiveKit](https://cloud.livekit.io/) — voice agent transport
+   - [OpenAI](https://platform.openai.com/) — agent LLM (via LiveKit plugin)
+   - [RapidAPI](https://rapidapi.com/) — article fetcher (mediumapi.com, Tier 2)
+4. **Medium session** (optional) — run `uv run python scripts/medium_login.py` to save browser credentials for full article content. Auth state is saved to `creds/medium_auth.json`. Re-run when sessions expire (typically weeks to months).
 
 ```bash
 uv sync
+
+uv run poe check       # Run all checks: fmt, lint, mypy, tests
+uv run poe test        # Run tests (pytest -v)
+uv run poe fix         # Auto-fix formatting (black) + linting (ruff)
+uv run poe mypy        # Type-check with mypy
+uv run pytest tests/path/to/test_file.py -v   # Single test file
 ```
 
 On first run the Gmail OAuth consent flow will open in your browser and save a token to `creds/token.json`.
 
-#### Medium authentication (required for full article content)
-
-Run once to save your Medium session credentials:
-
-```bash
-uv run python scripts/medium_login.py
-```
-
-A browser window will open — log in to Medium, then press Enter in the terminal. Auth state is saved to `creds/medium_auth.json`. Re-run when fetching stops working (sessions typically last weeks to months).
-
 ### Voice Agent
+
+Runs locally via `uv` — no Docker required. The agent connects to LiveKit for voice I/O (STT → LLM → TTS).
 
 **Console mode** — text I/O in the terminal, no LiveKit room needed:
 
 ```bash
 uv run poe agent
 ```
-
 **Dev mode** — connects to a LiveKit room with hot reload:
 
 ```bash
@@ -65,27 +66,24 @@ TERM_PROGRAM=0 uv run poe agent dev
 
 Then open https://agents-playground.livekit.io/ and connect with your LiveKit credentials.
 
-The agent has five tools:
+The agent exposes LLM function tools for reading newsletters, fetching articles, saving notes, and searching the knowledge base. See [`services/agent/src/agent/tools.py`](services/agent/src/agent/tools.py) for the full list.
 
-| Tool | When it's called |
-|---|---|
-| `get_todays_newsletter` | "Load my newsletter", "What arrived this morning?" |
-| `read_article` | "Read me that article", "Summarise it in detail" |
-| `index_article` | "Save this to my knowledge base" |
-| `save_note` | "Take a note", "Remember this" |
-| `search_knowledge` | "What have I read about RAG?", "Find that article on transformers" |
+### Voice Agent with Web UI
 
-Notes are saved to `data/notes/<today's date>_medium-notes.md`.
-
-### Web UI
+Starts both the UI frontend and the voice agent. The frontend serves the UI and dispatches the agent to a LiveKit room when a user connects.
 
 ```bash
+# Via Docker Compose
+docker compose up agent frontend 
+
+# Or via uv
+uv run poe agent
 uv run poe frontend
 ```
 
 Opens at `http://127.0.0.1:8080`. The UI provides a voice session widget, article sidebar, and transcript view.
 
-### Scraping Pipeline
+### (WIP) Scraping Pipeline
 
 ```bash
 uv run poe pipeline
@@ -116,27 +114,39 @@ Register in `.mcp.json`:
 
 Verify with `claude mcp list`.
 
-## Deployment (Raspberry Pi)
+## Deployment (Raspberry Pi) using HTTPS
 
-Deploy the frontend and agent to a Raspberry Pi via Docker.
+Deploy the frontend and agent to a local Raspberry Pi via Docker.
 
-**Prerequisites:** Docker Engine + Compose plugin on the Pi, SSH access configured.
+**Prerequisites:** 
 
-### First-time setup
+- Raspberry Pi configured with SSH access
+- Docker Engine + Compose plugin on the Pi
+
+### Initial Setup
 
 ```bash
+chmod +x scripts/deploy-pi.sh scripts/generate-local-ca-cert.sh
+
+# Add CA Certificates for HTTPS
+# Required for microphone access on mobile browsers
+./scripts/generate-local-ca-cert.sh
+
+# Setup the project directory and sync config/creds files
 ./scripts/deploy-pi.sh setup
 ```
 
-Creates the project directory on the Pi, syncs config/creds, and copies `.env.example`. Then SSH into the Pi and fill in the `.env`:
+Then add/edit `.env`:
 
-```bash
-ssh rpi-a 'nano ~/newsletter-assistant/.env'
-```
+- Uncomment `SSL_CERTFILE` and `SSL_KEYFILE` 
+- Set `APP_HOST=0.0.0.0`, `AGENT_MODE=start`, and all required API keys.
 
-Set at minimum: `APP_HOST=0.0.0.0`, `AGENT_MODE=start`, and all required API keys.
+To trust on mobile devices, install the mkcert root CA (`mkcert -CAROOT` → transfer `rootCA.pem`):
 
-### Deploy
+- **Android**: Settings → Security → Install from storage
+- **iOS**: Settings → Profile Downloaded → Install → Certificate Trust Settings → enable
+
+### Updates
 
 ```bash
 ./scripts/deploy-pi.sh deploy               # build, transfer images, sync config, restart
@@ -145,31 +155,9 @@ Set at minimum: `APP_HOST=0.0.0.0`, `AGENT_MODE=start`, and all required API key
 
 Images are transferred via HTTP to avoid SSH encryption overhead on the Pi's CPU.
 
-### SSL (optional)
-
-For HTTPS (required for microphone access on mobile browsers):
-
-```bash
-./scripts/generate-local-ca-cert.sh
-```
-
-Then uncomment `SSL_CERTFILE` and `SSL_KEYFILE` in the Pi's `.env` and redeploy. To trust on mobile devices, install the mkcert root CA (`mkcert -CAROOT` → transfer `rootCA.pem`):
-- **iOS**: Settings → Profile Downloaded → Install → Certificate Trust Settings → enable
-- **Android**: Settings → Security → Install from storage
-
 ### Kubernetes
 
 For k8s deployment on Hetzner Cloud, see [k8s/README.md](k8s/README.md).
-
-## Development
-
-```bash
-uv run poe check       # Run all checks: fmt, lint, mypy, tests
-uv run poe test        # Run tests (pytest -v)
-uv run poe fix         # Auto-fix formatting (black) + linting (ruff)
-uv run poe mypy        # Type-check with mypy
-uv run pytest tests/path/to/test_file.py -v   # Single test file
-```
 
 ## References
 
