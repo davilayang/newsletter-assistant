@@ -46,11 +46,10 @@ info "Building images locally..."
 DOCKER_USER=local docker compose build $SERVICES
 
 # --- 2. Transfer images to Pi via HTTP --------------------------------------
-# Saves images to a temp dir, serves over HTTP (avoids SSH encryption overhead
-# on Pi's CPU), then cleans up.
+# Saves images to a temp dir, serves over HTTP, then cleans up.
 
 # Kill any leftover HTTP server from a previous run
-lsof -ti :"$HTTP_PORT" 2>/dev/null | xargs -r kill 2>/dev/null
+lsof -ti :"$HTTP_PORT" 2>/dev/null | xargs kill 2>/dev/null || true
 
 info "Transferring images to Pi ($PI)..."
 TRANSFER_DIR=$(mktemp -d /tmp/docker-images-XXXXXXXX)
@@ -60,17 +59,17 @@ for svc in $SERVICES; do
     docker save "local/newsletter-${svc}:latest" > "$TRANSFER_DIR/${svc}.tar"
 done
 
+# Start local HTTP server
 python3 -m http.server "$HTTP_PORT" --directory "$TRANSFER_DIR" &>/dev/null &
 HTTP_PID=$!
 
+# Transfer the files
 for svc in $SERVICES; do
     info "Sending ${svc} to Pi via HTTP ($MAC_IP:$HTTP_PORT)..."
-    echo $MAC_IP
-    echo $HTTP_PORT
-    echo $svc
     ssh "$PI" "curl -f --progress-bar http://$MAC_IP:$HTTP_PORT/${svc}.tar | docker load -q"
 done
 
+# Terminate local HTTP server
 kill "$HTTP_PID" 2>/dev/null
 rm -rf "$TRANSFER_DIR"
 
@@ -79,13 +78,13 @@ rm -rf "$TRANSFER_DIR"
 info "Syncing files to Pi..."
 ssh "$PI" "mkdir -p $PI_DIR"
 
-rsync -avz -v \
+rsync -azv \
     .env.example \
     docker-compose.yml \
     "$PI:$PI_DIR/"
 
-rsync -avz -v creds/  "$PI:$PI_DIR/creds/"
-rsync -avz -v config/ "$PI:$PI_DIR/config/"
+rsync -azv creds/  "$PI:$PI_DIR/creds/"
+rsync -azv config/ "$PI:$PI_DIR/config/"
 
 # --- 4. Check .env on Pi ----------------------------------------------------
 
