@@ -1,7 +1,9 @@
 # src/agent/agent.py
 # LiveKit voice agent — agent definition and session wiring.
 
+import logging
 import re
+import uuid
 
 from pathlib import Path
 from textwrap import dedent
@@ -9,6 +11,7 @@ from typing import AsyncIterable
 
 import yaml
 
+from knowledge import session_store
 from livekit import agents
 from livekit.agents import (
     Agent,
@@ -22,6 +25,10 @@ from livekit.agents import (
 )
 from livekit.plugins import silero
 from livekit.rtc import AudioFrame
+
+from .memory import build_memory_context, generate_session_summary
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # TTS text normalisation
@@ -54,8 +61,9 @@ from .tools import (
     get_todays_newsletter,
     index_article,
     read_article,
+    recall,
     save_note,
-    search_knowledge,
+    set_preference,
 )
 
 # Validate Gmail auth at import time so the agent fails fast before any session starts.
@@ -65,36 +73,48 @@ get_gmail_service(interactive=False)
 
 
 class NewsletterAssistant(Agent):
-    def __init__(self) -> None:
+    def __init__(self, memory_context: str = "") -> None:
+        instructions = dedent(
+            f"""\
+            You are a personal reading assistant for email newsletters.
+            Each morning you help the user review what arrived in their inbox.
+
+            Available newsletters: {NEWSLETTER_NAMES}.
+            Default to "medium" if the user does not specify one.
+
+            Style:
+            - Speak naturally and conversationally. No markdown, bullet symbols,
+              asterisks, or emojis in your responses — you are speaking, not writing.
+            - When summarising an article or newsletter, give the key insight in
+              2 to 3 sentences, then invite follow-up questions.
+            - When saving a note, confirm exactly what was saved and to which file.
+            - When user requests to dive deeper on any article, fetch the content
+              with tool, and discuss in detail. If full content is not avaialbe,
+              always alert the user
+            - After discusing about any article in length, ask user: "Would you
+              like me to save this one to your knowledge base for future searches?"
+              Call index_article only if they say yes.
+
+            Memory:
+            - Use the recall tool to search past articles AND past conversations.
+            - When user says "always", "never", "I prefer", or "remember that",
+              use set_preference to save their preference for future sessions.
+        """
+        )
+        if memory_context:
+            instructions += f"\n\n{memory_context}"
+
+        logger.info(instructions)
+
         super().__init__(
-            instructions=dedent(
-                f"""\
-                You are a personal reading assistant for email newsletters.
-                Each morning you help the user review what arrived in their inbox.
-
-                Available newsletters: {NEWSLETTER_NAMES}.
-                Default to "medium" if the user does not specify one.
-
-                Style:
-                - Speak naturally and conversationally. No markdown, bullet symbols,
-                  asterisks, or emojis in your responses — you are speaking, not writing.
-                - When summarising an article or newsletter, give the key insight in 2 to 3
-                  sentences, then invite follow-up questions.
-                - When saving a note, confirm exactly what was saved and to which file.
-                - If the user wants to go deeper on any article, discuss it in detail.
-                - After you have introduced or summarised any article, ask the user:
-                  "Would you like me to save this one to your knowledge base for future
-                  searches?" Call index_article only if they say yes.
-
-                Start by greeting the user and offering to load their latest newsletter.
-            """
-            ),
+            instructions=instructions,
             tools=[
                 get_todays_newsletter,
                 read_article,
                 index_article,
                 save_note,
-                search_knowledge,
+                recall,
+                set_preference,
             ],
             allow_interruptions=True,
         )
@@ -121,6 +141,11 @@ server = AgentServer(setup_fnc=prewarm)  # type: ignore[call-arg]
 
 @server.rtc_session(agent_name="newsletter")
 async def session(ctx: JobContext):
+    session_id = ctx.job.metadata or str(uuid.uuid4())
+    session_store.create_session(session_id)
+
+    memory_context = build_memory_context()
+
     agent_session: AgentSession = AgentSession(
         stt="deepgram/nova-3",
         llm="openai/gpt-4.1-mini",
@@ -132,20 +157,49 @@ async def session(ctx: JobContext):
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
+    # Capture transcript turns from the agent session
+    @agent_session.on("conversation_item_added")
+    def on_conversation_item(event) -> None:  # type: ignore[no-untyped-def]
+        item = event.item
+        if not hasattr(item, "role") or not hasattr(item, "text_content"):
+            return
+        role = item.role if isinstance(item.role, str) else str(item.role)
+        text = item.text_content
+        if role in ("assistant", "user") and text:
+            logger.debug("Captured turn: %s: %s", role, text[:80])
+            session_store.append_turn(session_id, role, text)
+
     await agent_session.start(
         room=ctx.room,
-        agent=NewsletterAssistant(),
+        agent=NewsletterAssistant(memory_context=memory_context),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),
         ),
     )
 
-    await agent_session.generate_reply(
-        instructions=dedent(
-            "Greet the user warmly and offer to load their newsletter, "
-            "also mention what kind of newsletters are available."
+    has_summary = session_store.get_last_session_summary() is not None
+    if has_summary:
+        await agent_session.generate_reply(
+            instructions=(
+                "Greet the user warmly. Briefly mention you remember the "
+                "previous conversation based on the last session summary in "
+                "your instructions. Offer to load their newsletter or continue "
+                "where you left off."
+            )
         )
-    )
+    else:
+        await agent_session.generate_reply(
+            instructions=(
+                "Greet the user warmly and offer to load their newsletter, "
+                "also mention what kind of newsletters are available."
+            )
+        )
+
+    # Generate summary after disconnect
+    async def on_shutdown() -> None:
+        await generate_session_summary(session_id)
+
+    ctx.add_shutdown_callback(on_shutdown)
 
 
 if __name__ == "__main__":

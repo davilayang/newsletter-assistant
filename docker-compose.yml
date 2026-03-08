@@ -20,7 +20,7 @@ services:
     build:
       context: .
       dockerfile: docker/agent/Dockerfile
-    command: agent.agent ${AGENT_MODE:-dev}
+    command: agent.agent ${AGENT_MODE:-dev --log-level=debug}
     env_file: .env
     volumes:
       - ./data:/app/data

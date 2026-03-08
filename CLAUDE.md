@@ -73,7 +73,8 @@ packages/
     raw_store.py          # SQLite: articles table + scrape_log for dedup (Medium)
     batch_store.py        # SQLite store for The Batch newsletter
     cashcow_store.py      # SQLite store for Boring Cash Cow newsletter
-    vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search
+    session_store.py      # SQLite: voice session transcripts + user preferences
+    vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search (articles + conversations)
     graph.py              # Neo4j (Phase 2+)
 
   mcp/src/mcp/            # MCP servers — one sub-package per server
@@ -83,7 +84,7 @@ packages/
 services/
   agent/src/agent/        # LiveKit voice agent (Phase 1)
     agent.py              # AgentServer: Deepgram STT → Anthropic LLM → ElevenLabs TTS
-    tools.py              # LLM function tools: get_todays_newsletter, read_article, index_article, save_note, search_knowledge
+    tools.py              # LLM function tools: get_todays_newsletter, read_article, index_article, save_note, recall, set_preference
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
@@ -102,6 +103,7 @@ data/                     # Runtime — gitignored
   medium.db               # Medium articles SQLite store (back this up)
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
+  sessions.db             # Voice session transcripts + user preferences
   chroma/                 # ChromaDB vector index (rebuildable from medium.db)
 
 creds/                    # GCP OAuth credentials — gitignored
