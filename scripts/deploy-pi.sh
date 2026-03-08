@@ -22,41 +22,14 @@ HTTP_PORT=9000
 info()  { printf "\033[1;34m==> %s\033[0m\n" "$*"; }
 error() { printf "\033[1;31mERROR: %s\033[0m\n" "$*" >&2; exit 1; }
 
-# Transfer a docker image to the Pi via HTTP (uncompressed).
-#
 # For frequent deploys, consider switching to a Docker registry
-# on the Pi for layer-level dedup (only changed layers are transferred):
-#
-transfer_image() {
-    local image="$1"
-    local tmpfile
-    tmpfile=$(mktemp /tmp/docker-image-XXXXXX.tar)
-
-    info "Saving $image..."
-    docker save "$image" > "$tmpfile"
-
-    # Serve the file over HTTP (background, killed after download)
-    local serve_dir
-    serve_dir=$(dirname "$tmpfile")
-    local filename
-    filename=$(basename "$tmpfile")
-    python3 -m http.server "$HTTP_PORT" --directory "$serve_dir" &>/dev/null &
-    local http_pid=$!
-
-    local mac_ip
-    mac_ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null) \
-        || { kill "$http_pid" 2>/dev/null; rm -f "$tmpfile"; error "Cannot determine local IP"; }
-
-    info "Transferring $image to Pi via HTTP ($mac_ip:$HTTP_PORT)..."
-    ssh "$PI" "curl -sf http://$mac_ip:$HTTP_PORT/$filename | docker load -q"
-
-    kill "$http_pid" 2>/dev/null
-    rm -f "$tmpfile"
-}
+# on the Pi for layer-level dedup (only changed layers are transferred).
 
 # --- Pre-flight checks ------------------------------------------------------
 
 command -v docker >/dev/null || error "docker not found"
+MAC_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null) \
+    || error "Cannot determine local IP"
 ssh -q -o ConnectTimeout=5 "$PI" true 2>/dev/null || error "Cannot SSH to $PI"
 ssh "$PI" "command -v curl >/dev/null" 2>/dev/null || \
   error "curl not found on Pi — install with: sudo apt install curl"
@@ -72,13 +45,34 @@ done
 info "Building images locally..."
 DOCKER_USER=local docker compose build $SERVICES
 
-# --- 2. Transfer images to Pi -----------------------------------------------
+# --- 2. Transfer images to Pi via HTTP --------------------------------------
+# Saves images to a temp dir, serves over HTTP (avoids SSH encryption overhead
+# on Pi's CPU), then cleans up.
+
+# Kill any leftover HTTP server from a previous run
+lsof -ti :"$HTTP_PORT" 2>/dev/null | xargs -r kill 2>/dev/null
 
 info "Transferring images to Pi ($PI)..."
+TRANSFER_DIR=$(mktemp -d /tmp/docker-images-XXXXXXXX)
+
 for svc in $SERVICES; do
-    image="local/newsletter-${svc}:latest"
-    transfer_image "$image"
+    info "Saving local/newsletter-${svc}:latest to tar file..."
+    docker save "local/newsletter-${svc}:latest" > "$TRANSFER_DIR/${svc}.tar"
 done
+
+python3 -m http.server "$HTTP_PORT" --directory "$TRANSFER_DIR" &>/dev/null &
+HTTP_PID=$!
+
+for svc in $SERVICES; do
+    info "Sending ${svc} to Pi via HTTP ($MAC_IP:$HTTP_PORT)..."
+    echo $MAC_IP
+    echo $HTTP_PORT
+    echo $svc
+    ssh "$PI" "curl -f --progress-bar http://$MAC_IP:$HTTP_PORT/${svc}.tar | docker load -q"
+done
+
+kill "$HTTP_PID" 2>/dev/null
+rm -rf "$TRANSFER_DIR"
 
 # --- 3. Sync config & credentials -------------------------------------------
 
