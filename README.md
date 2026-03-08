@@ -5,18 +5,19 @@ A personal knowledge assistant built on Gmail and LiveKit. Talk to your newslett
 ## Project Structure
 
 ```
-src/
-  core/          # Shared: Gmail client, config (pydantic-settings), notes writer
-  agent/         # LiveKit voice agent + LLM function tools
-  knowledge/     # Scraping pipeline, newsletter parsers, SQLite + ChromaDB stores
-  mcp/gmail/     # MCP server for Claude Code / Desktop
-  frontend/      # NiceGUI web UI (voice session, article sidebar, transcript)
-config/          # Newsletter registry (newsletters.yaml), TTS rules
-scripts/         # One-time setup scripts (e.g. medium_login.py)
-dags/            # Airflow DAGs — thin wrappers over knowledge/pipeline.py
-data/            # Runtime data — gitignored (articles.db, chroma/)
-creds/           # OAuth credentials — gitignored
-NOTES/           # Saved session notes
+packages/
+  core/              # Shared: Gmail client, config (pydantic-settings), notes writer
+  knowledge/         # Scraping pipeline, newsletter parsers, SQLite + ChromaDB stores
+  mcp/               # MCP servers (Gmail)
+services/
+  agent/             # LiveKit voice agent + LLM function tools
+  frontend/          # NiceGUI web UI (voice session, article sidebar, transcript)
+  pipeline/          # Thin wrapper for pipeline CLI
+config/              # Newsletter registry (newsletters.yaml), TTS rules
+scripts/             # Deployment and setup scripts
+docker/              # Per-service Dockerfiles
+data/                # Runtime data — gitignored (articles.db, chroma/)
+creds/               # OAuth credentials — gitignored
 ```
 
 ## Usage
@@ -64,16 +65,17 @@ TERM_PROGRAM=0 uv run poe agent dev
 
 Then open https://agents-playground.livekit.io/ and connect with your LiveKit credentials.
 
-The agent has four tools:
+The agent has five tools:
 
 | Tool | When it's called |
 |---|---|
 | `get_todays_newsletter` | "Load my newsletter", "What arrived this morning?" |
 | `read_article` | "Read me that article", "Summarise it in detail" |
+| `index_article` | "Save this to my knowledge base" |
 | `save_note` | "Take a note", "Remember this" |
 | `search_knowledge` | "What have I read about RAG?", "Find that article on transformers" |
 
-Notes are saved to `NOTES/<today's date>_medium-notes.md`.
+Notes are saved to `data/notes/<today's date>_medium-notes.md`.
 
 ### Web UI
 
@@ -82,26 +84,6 @@ uv run poe frontend
 ```
 
 Opens at `http://127.0.0.1:8080`. The UI provides a voice session widget, article sidebar, and transcript view.
-
-#### Mobile testing over local network (HTTPS)
-
-Mobile browsers require HTTPS for microphone access. Use [`mkcert`](https://github.com/FiloSottile/mkcert) to create locally-trusted certificates:
-
-```bash
-brew install mkcert && mkcert -install
-mkcert 192.168.1.38 localhost 127.0.0.1   # use your local IP
-```
-
-Then run with SSL:
-
-```bash
-APP_HOST=0.0.0.0 \
-SSL_CERTFILE=./192.168.1.38+2.pem \
-SSL_KEYFILE=./192.168.1.38+2-key.pem \
-uv run poe frontend
-```
-
-On your phone, install the mkcert root CA (`mkcert -CAROOT` → transfer `rootCA.pem` → Settings → General → VPN & Device Management → Install), then open `https://<your-mac-ip>:8080`.
 
 ### Scraping Pipeline
 
@@ -126,13 +108,58 @@ Register in `.mcp.json`:
   "mcpServers": {
     "mcp-gmail": {
       "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "-m", "src.mcp.gmail.server"]
+      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "-m", "mcp.gmail.server"]
     }
   }
 }
 ```
 
 Verify with `claude mcp list`.
+
+## Deployment (Raspberry Pi)
+
+Deploy the frontend and agent to a Raspberry Pi via Docker.
+
+**Prerequisites:** Docker Engine + Compose plugin on the Pi, SSH access configured.
+
+### First-time setup
+
+```bash
+./scripts/deploy-pi.sh setup
+```
+
+Creates the project directory on the Pi, syncs config/creds, and copies `.env.example`. Then SSH into the Pi and fill in the `.env`:
+
+```bash
+ssh rpi-a 'nano ~/newsletter-assistant/.env'
+```
+
+Set at minimum: `APP_HOST=0.0.0.0`, `AGENT_MODE=start`, and all required API keys.
+
+### Deploy
+
+```bash
+./scripts/deploy-pi.sh deploy               # build, transfer images, sync config, restart
+./scripts/deploy-pi.sh deploy --no-images   # config-only update (skip image build/transfer)
+```
+
+Images are transferred via HTTP to avoid SSH encryption overhead on the Pi's CPU.
+
+### SSL (optional)
+
+For HTTPS (required for microphone access on mobile browsers):
+
+```bash
+./scripts/generate-local-ca-cert.sh
+```
+
+Then uncomment `SSL_CERTFILE` and `SSL_KEYFILE` in the Pi's `.env` and redeploy. To trust on mobile devices, install the mkcert root CA (`mkcert -CAROOT` → transfer `rootCA.pem`):
+- **iOS**: Settings → Profile Downloaded → Install → Certificate Trust Settings → enable
+- **Android**: Settings → Security → Install from storage
+
+### Kubernetes
+
+For k8s deployment on Hetzner Cloud, see [k8s/README.md](k8s/README.md).
 
 ## Development
 
@@ -144,9 +171,7 @@ uv run poe mypy        # Type-check with mypy
 uv run pytest tests/path/to/test_file.py -v   # Single test file
 ```
 
-## Others
-
-### References
+## References
 
 - https://github.com/livekit-examples/python-agents-examples
 - https://github.com/livekit-examples/agent-starter-python
