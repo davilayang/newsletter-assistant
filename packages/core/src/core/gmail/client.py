@@ -56,7 +56,7 @@ def authenticate(interactive: bool = True) -> Credentials:
             if not interactive:
                 raise RuntimeError(
                     "Gmail credentials are missing or expired. "
-                    "Run `uv run python -m src.core.gmail.client` to re-authenticate, "
+                    "Run `uv run python -m core.gmail.client` to re-authenticate, "
                     "then restart the agent."
                 )
             flow = InstalledAppFlow.from_client_secrets_file(
@@ -78,6 +78,6 @@ def get_gmail_service(interactive: bool = True):
 
 if __name__ == "__main__":
     # Run this directly to (re-)authenticate before starting the agent:
-    #   uv run python -m src.core.gmail.client
+    #   uv run python -m core.gmail.client
     authenticate(interactive=True)
     print("Gmail authentication successful. token.json updated.")

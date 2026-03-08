@@ -1,6 +1,6 @@
 services:
   frontend:
-    image: ${DOCKER_USER:?Set DOCKER_USER}/newsletter-frontend
+    image: ${DOCKER_USER:-local}/newsletter-frontend
     platform: ${PLATFORM:-}
     build:
       context: .
@@ -12,11 +12,10 @@ services:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
-      - ./NOTES:/app/NOTES
     restart: unless-stopped
 
   agent:
-    image: ${DOCKER_USER:?Set DOCKER_USER}/newsletter-agent
+    image: ${DOCKER_USER:-local}/newsletter-agent
     platform: ${PLATFORM:-}
     build:
       context: .
@@ -27,11 +26,10 @@ services:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
-      - ./NOTES:/app/NOTES
     restart: unless-stopped
 
   pipeline:
-    image: ${DOCKER_USER:?Set DOCKER_USER}/newsletter-pipeline:latest
+    image: ${DOCKER_USER:-local}/newsletter-pipeline:latest
     platform: ${PLATFORM:-}
     build:
       context: .
