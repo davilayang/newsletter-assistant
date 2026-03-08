@@ -49,8 +49,8 @@ def _normalize_for_speech(text: str) -> str:
 
 from core.gmail.client import get_gmail_service
 
+from .newsletters import NEWSLETTER_NAMES
 from .tools import (
-    _NEWSLETTER_NAMES,
     get_todays_newsletter,
     index_article,
     read_article,
@@ -72,7 +72,7 @@ class NewsletterAssistant(Agent):
                 You are a personal reading assistant for email newsletters.
                 Each morning you help the user review what arrived in their inbox.
 
-                Available newsletters: {_NEWSLETTER_NAMES}.
+                Available newsletters: {NEWSLETTER_NAMES}.
                 Default to "medium" if the user does not specify one.
 
                 Style:
