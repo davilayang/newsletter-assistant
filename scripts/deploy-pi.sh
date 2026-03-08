@@ -7,14 +7,14 @@
 #
 # Assumes Docker Engine + Compose plugin are already installed on the Pi.
 # Set PI env var or edit the default below.
+#
+# For SSL certs, run ./scripts/generate-local-ca-cert.sh first.
 
 set -euo pipefail
 
-PI="${PI:-rpi-a}"
+PI="${PI:-rpi-a}" # e.g. user@ip-address
 PI_DIR="~/newsletter-assistant"
 SERVICES="frontend agent"
-CERT_FILE="creds/pi-cert.pem"
-KEY_FILE="creds/pi-key.pem"
 HTTP_PORT=9000
 
 # --- Helpers ----------------------------------------------------------------
@@ -67,30 +67,12 @@ done
 [ -d creds ] || error "Missing creds/ directory"
 [ -d config ] || error "Missing config/ directory"
 
-# --- 1. Generate SSL certs (if missing) -------------------------------------
-
-if [ ! -f "$CERT_FILE" ] || [ ! -f "$KEY_FILE" ]; then
-    command -v mkcert >/dev/null || error "mkcert not found — install with: brew install mkcert"
-    PI_IP=$(ssh "$PI" "hostname -I | awk '{print \$1}'")
-    [ -n "$PI_IP" ] || error "Could not resolve Pi IP address"
-    info "Generating SSL certs for $PI_IP..."
-    mkcert -cert-file "$CERT_FILE" -key-file "$KEY_FILE" "$PI_IP" localhost 127.0.0.1
-    info "Certs saved to $CERT_FILE and $KEY_FILE"
-    info "Remember to uncomment SSL_CERTFILE and SSL_KEYFILE in .env"
-    info "To trust on mobile devices, copy the root CA to the device:"
-    info "  CA location: $(mkcert -CAROOT)/rootCA.pem"
-    info "  iOS: Settings → Profile Downloaded → Install → Certificate Trust Settings → enable"
-    info "  Android: Settings → Security → Install from storage"
-else
-    info "SSL certs already exist, skipping generation"
-fi
-
-# --- 2. Build images -------------------------------------------------------
+# --- 1. Build images -------------------------------------------------------
 
 info "Building images locally..."
 DOCKER_USER=local docker compose build $SERVICES
 
-# --- 3. Transfer images to Pi -----------------------------------------------
+# --- 2. Transfer images to Pi -----------------------------------------------
 
 info "Transferring images to Pi ($PI)..."
 for svc in $SERVICES; do
@@ -98,7 +80,7 @@ for svc in $SERVICES; do
     transfer_image "$image"
 done
 
-# --- 4. Sync config & credentials -------------------------------------------
+# --- 3. Sync config & credentials -------------------------------------------
 
 info "Syncing files to Pi..."
 ssh "$PI" "mkdir -p $PI_DIR"
@@ -108,16 +90,19 @@ rsync -avz -v \
     docker-compose.yml \
     "$PI:$PI_DIR/"
 
-# Prompt user to create .env on Pi if it doesn't exist
+rsync -avz -v creds/  "$PI:$PI_DIR/creds/"
+rsync -avz -v config/ "$PI:$PI_DIR/config/"
+
+# --- 4. Check .env on Pi ----------------------------------------------------
+
 if ! ssh "$PI" "[ -f $PI_DIR/.env ]"; then
     info "No .env found on Pi. Creating from .env.example..."
     ssh "$PI" "cp $PI_DIR/.env.example $PI_DIR/.env"
     info "Edit the .env on Pi to add credentials before starting:"
     info "  ssh $PI 'nano $PI_DIR/.env'"
+    info "Then re-run this script."
+    exit 0
 fi
-
-rsync -avz -v creds/  "$PI:$PI_DIR/creds/"
-rsync -avz -v config/ "$PI:$PI_DIR/config/"
 
 # --- 5. Deploy on Pi --------------------------------------------------------
 
