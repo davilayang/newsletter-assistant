@@ -6,6 +6,7 @@ creds
 *.ipynb
 .ipynb_checkpoints
 .mcp.json
+.playwright-mcp
 
 # Python-generated files
 .mypy_cache
