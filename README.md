@@ -64,7 +64,7 @@ uv run poe agent dev
 TERM_PROGRAM=0 uv run poe agent dev
 ```
 
-Then open https://agents-playground.livekit.io/ and connect with your LiveKit credentials.
+Then open https://agents-playground.livekit.io/ and connect with your LiveKit credentials. Also see ["explicit dispatch"](https://docs.livekit.io/agents/server/agent-dispatch/#explicit) to configure the playground.
 
 The agent exposes LLM function tools for reading newsletters, fetching articles, saving notes, and searching the knowledge base. See [`services/agent/src/agent/tools.py`](services/agent/src/agent/tools.py) for the full list.
 
@@ -94,25 +94,6 @@ Reads unread newsletter emails from Gmail, fetches full article content, and sto
 **Data files** (gitignored — back up `articles.db`):
 - `data/articles.db` — SQLite source of truth
 - `data/chroma/` — ChromaDB vector index (rebuildable from articles.db)
-
-### Gmail MCP Server
-
-Exposes three tools to Claude: `get_unread_emails`, `create_draft_reply`, `send_draft_message`.
-
-Register in `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "mcp-gmail": {
-      "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "-m", "mcp.gmail.server"]
-    }
-  }
-}
-```
-
-Verify with `claude mcp list`.
 
 ## Deployment (Raspberry Pi) using HTTPS
 
@@ -155,11 +136,32 @@ To trust on mobile devices, install the mkcert root CA (`mkcert -CAROOT` → tra
 
 Images are transferred via HTTP to avoid SSH encryption overhead on the Pi's CPU.
 
+## Others
+
 ### Kubernetes
 
 For k8s deployment on Hetzner Cloud, see [k8s/README.md](k8s/README.md).
 
-## References
+### Gmail MCP Server
+
+Exposes three tools to Claude: `get_unread_emails`, `create_draft_reply`, `send_draft_message`.
+
+Register in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "mcp-gmail": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "-m", "mcp.gmail.server"]
+    }
+  }
+}
+```
+
+Verify with `claude mcp list`.
+
+### References
 
 - https://github.com/livekit-examples/python-agents-examples
 - https://github.com/livekit-examples/agent-starter-python
