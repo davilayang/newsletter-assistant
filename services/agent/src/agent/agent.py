@@ -11,7 +11,7 @@ from typing import AsyncIterable
 
 import yaml
 
-from knowledge import session_store, vector_store
+from knowledge import session_store
 from livekit import agents
 from livekit.agents import (
     Agent,
@@ -21,11 +21,12 @@ from livekit.agents import (
     JobProcess,
     ModelSettings,
     inference,
-    llm,
     room_io,
 )
 from livekit.plugins import silero
 from livekit.rtc import AudioFrame
+
+from .memory import build_memory_context, generate_session_summary
 
 logger = logging.getLogger(__name__)
 
@@ -134,71 +135,12 @@ def prewarm(proc: JobProcess):
 server = AgentServer(setup_fnc=prewarm)  # type: ignore[call-arg]
 
 
-def _build_memory_context() -> str:
-    """Build dynamic context from last session summary and user preferences."""
-    parts: list[str] = []
-
-    summary = session_store.get_last_session_summary()
-    if summary:
-        parts.append(f"Last session summary: {summary}")
-
-    prefs = session_store.get_all_preferences()
-    if prefs:
-        pref_lines = [f"  - {k}: {v}" for k, v in prefs.items()]
-        parts.append("User preferences:\n" + "\n".join(pref_lines))
-
-    return "\n".join(parts)
-
-
-async def _generate_session_summary(
-    session_id: str, llm_id: str = "openai/gpt-4.1-mini"
-) -> None:
-    """Generate a summary of the session transcript and persist it.
-
-    Runs after disconnect — fire-and-forget, non-blocking.
-    """
-    try:
-        turns = session_store.get_session_turns(session_id)
-        if not turns:
-            session_store.end_session(session_id)
-            return
-
-        transcript = "\n".join(f"{t.role}: {t.content}" for t in turns)
-
-        chat_ctx = llm.ChatContext()
-        chat_ctx.add_message(
-            role="system",
-            content=(
-                "Summarize this voice conversation in 2-3 sentences. "
-                "Focus on what was discussed and any decisions made."
-            ),
-        )
-        chat_ctx.add_message(role="user", content=transcript[:8000])
-
-        llm_instance = inference.LLM(model=llm_id)
-        response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
-        summary = response.text
-
-        session_store.end_session(session_id, summary.strip() or None)
-
-        # Index the conversation transcript into ChromaDB
-        vector_store.upsert_session(
-            session_id=session_id,
-            turns_text=transcript,
-            metadata={"started_at": turns[0].timestamp.isoformat()},
-        )
-        logger.info("Session %s summarized and indexed", session_id)
-    except Exception:
-        logger.exception("Failed to summarize session %s", session_id)
-        session_store.end_session(session_id)
-
-
 @server.rtc_session(agent_name="newsletter")
 async def session(ctx: JobContext):
     session_id = ctx.job.metadata or str(uuid.uuid4())
     session_store.create_session(session_id)
 
-    memory_context = _build_memory_context()
+    memory_context = build_memory_context()
 
     agent_session: AgentSession = AgentSession(
         stt="deepgram/nova-3",
@@ -215,10 +157,13 @@ async def session(ctx: JobContext):
     @agent_session.on("conversation_item_added")
     def on_conversation_item(event) -> None:  # type: ignore[no-untyped-def]
         item = event.item
-        if hasattr(item, "role") and hasattr(item, "content") and item.content:
-            role = item.role if isinstance(item.role, str) else str(item.role)
-            if role in ("assistant", "user"):
-                session_store.append_turn(session_id, role, str(item.content))
+        if not hasattr(item, "role") or not hasattr(item, "text_content"):
+            return
+        role = item.role if isinstance(item.role, str) else str(item.role)
+        text = item.text_content
+        if role in ("assistant", "user") and text:
+            logger.debug("Captured turn: %s: %s", role, text[:80])
+            session_store.append_turn(session_id, role, text)
 
     await agent_session.start(
         room=ctx.room,
@@ -248,7 +193,7 @@ async def session(ctx: JobContext):
 
     # Generate summary after disconnect
     async def on_shutdown() -> None:
-        await _generate_session_summary(session_id)
+        await generate_session_summary(session_id)
 
     ctx.add_shutdown_callback(on_shutdown)
 
