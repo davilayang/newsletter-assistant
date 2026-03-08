@@ -16,7 +16,7 @@ services/
 config/              # Newsletter registry (newsletters.yaml), TTS rules
 scripts/             # Deployment and setup scripts
 docker/              # Per-service Dockerfiles
-data/                # Runtime data — gitignored (articles.db, chroma/)
+data/                # Runtime data — gitignored (medium.db, the_batch.db, chroma/)
 creds/               # OAuth credentials — gitignored
 ```
 
@@ -91,9 +91,11 @@ uv run poe pipeline
 
 Reads unread newsletter emails from Gmail, fetches full article content, and stores everything in SQLite + ChromaDB. Idempotent — safe to run multiple times. Run daily via cron or Airflow.
 
-**Data files** (gitignored — back up `articles.db`):
-- `data/articles.db` — SQLite source of truth
-- `data/chroma/` — ChromaDB vector index (rebuildable from articles.db)
+**Data files** (gitignored — back up `data/*.db`):
+- `data/medium.db` — Medium articles (source of truth)
+- `data/the_batch.db` — The Batch newsletter sections
+- `data/boring_cashcow.db` — Boring Cash Cow newsletter sections
+- `data/chroma/` — ChromaDB vector index (rebuildable from medium.db)
 
 ## Deployment (Raspberry Pi) using HTTPS
 
