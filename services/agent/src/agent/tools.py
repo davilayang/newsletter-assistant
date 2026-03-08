@@ -3,51 +3,16 @@
 
 import asyncio
 
-from pathlib import Path
-
-import yaml
-
 from core.gmail import ops as gmail_ops
 from core.notes import save_note as _save_note
-from knowledge import fetcher, medium, raw_store, vector_store
+from knowledge import fetcher, raw_store, vector_store
 from livekit.agents import RunContext, ToolError, function_tool
+
+from agent import newsletters
 
 # Truncate fetched article content to this length before passing to the LLM,
 # to keep context usage predictable.
 _MAX_ARTICLE_CHARS = 12_000
-
-_NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
-
-
-def _load_newsletters() -> dict[str, dict]:
-    """Load newsletter registry from newsletters.yaml."""
-    with _NEWSLETTERS_PATH.open() as f:
-        return yaml.safe_load(f)
-
-
-_NEWSLETTERS: dict[str, dict] = _load_newsletters()
-_NEWSLETTER_NAMES = ", ".join(f'"{k}"' for k in _NEWSLETTERS)
-
-
-def _parse_articles(html: str) -> list[dict[str, str]]:
-    """Extract article cards from a Medium newsletter HTML body.
-
-    Delegates to medium.parse_medium_newsletter and converts Article dataclasses
-    to the {title, url} dicts expected by get_todays_newsletter.
-    """
-    articles = medium.parse_medium_newsletter(html)
-    return [{"title": a.title, "url": a.url} for a in articles]
-
-
-def _resolve_newsletter(name: str) -> dict | None:
-    """Return the newsletter config for a given name, using fuzzy matching."""
-    key = name.lower().strip()
-    if key in _NEWSLETTERS:
-        return _NEWSLETTERS[key]
-    for canonical, cfg in _NEWSLETTERS.items():
-        if key in canonical or canonical in key:
-            return cfg
-    return None
 
 
 @function_tool()
@@ -59,6 +24,7 @@ async def get_todays_newsletter(
     """Fetch newsletter emails from Gmail.
 
     For Medium, returns a numbered list of article titles and URLs.
+    For The Batch, parses sections, stores them, and returns a summary.
     For other newsletters, returns the email body as plain text for discussion.
 
     Call this when the user asks what is in their newsletter, wants to review
@@ -72,12 +38,13 @@ async def get_todays_newsletter(
             `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d", i.e.
             latest in last 24 hours. Pass '' to fetch all emails regardless of age.
     """
-    cfg = _resolve_newsletter(newsletter)
-    if cfg is None:
+    result = newsletters.resolve(newsletter)
+    if result is None:
         return (
             f'Unknown newsletter "{newsletter}". '
-            f"Available options are: {_NEWSLETTER_NAMES}."
+            f"Available options are: {newsletters.NEWSLETTER_NAMES}."
         )
+    key, cfg = result
 
     query = cfg["query"]
     if recency:
@@ -93,60 +60,11 @@ async def get_todays_newsletter(
         return f"No unread {cfg['label']} emails found in Gmail."
 
     if cfg["is_medium"]:
-        all_articles: list[dict[str, str]] = []
-        for meta in emails[:3]:
-            html = await loop.run_in_executor(
-                None,
-                gmail_ops.get_message_html_body,
-                meta["id"],
-            )
-            if html:
-                all_articles.extend(_parse_articles(html))
-
-        if not all_articles:
-            raise ToolError(
-                f"Found {cfg['label']} emails but could not extract article links. "
-                "The email format may have changed."
-            )
-
-        lines = [f"Found {len(all_articles)} articles in your {cfg['label']}:\n"]
-        for i, article in enumerate(all_articles, 1):
-            lines.append(f"{i}. {article['title']}\n   {article['url']}")
-        return "\n".join(lines)
-
+        return await newsletters.fetch_medium(emails, cfg["label"])
+    elif key == "the batch":
+        return await newsletters.fetch_the_batch(emails, cfg["label"])
     else:
-        parts: list[str] = []
-        for meta in emails[:2]:
-            msg = await loop.run_in_executor(
-                None,
-                gmail_ops.get_message_content,
-                meta["id"],
-            )
-            if not msg.get("body"):
-                continue
-            header = "\n".join(
-                filter(
-                    None,
-                    [
-                        f"Subject: {msg['subject']}" if msg.get("subject") else "",
-                        f"Received: {msg['received_at']}"
-                        if msg.get("received_at")
-                        else "",
-                    ],
-                )
-            )
-            body = msg["body"][:4_000]
-            parts.append(f"{header}\n\n{body}" if header else body)
-
-        if not parts:
-            raise ToolError(
-                f"Found {cfg['label']} emails but could not extract content."
-            )
-
-        return (
-            f"Here is your latest {cfg['label']} newsletter:\n\n"
-            + "\n\n---\n\n".join(parts)
-        )
+        return await newsletters.fetch_generic(emails, cfg["label"])
 
 
 @function_tool()
