@@ -13,6 +13,7 @@ from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 
 _CSS = """
 body { font-size: 16px; }
+.q-message { width: 100%; }
 #lk-connect, #lk-mute, #lk-disconnect {
   padding: 8px 22px;
   font-size: 0.95rem;
@@ -121,7 +122,7 @@ async def main_page() -> None:
             ui.label("Transcript").classes("text-subtitle1 q-mb-sm")
             transcript_container = (
                 ui.column()
-                .classes("w-full gap-2 overflow-auto")
+                .classes("w-full gap-2 overflow-auto q-pa-sm")
                 .style("max-height:400px")
                 .props("id=transcript-scroll")
             )
@@ -178,15 +179,18 @@ async def main_page() -> None:
                             ui.label(f"Session {sid[:8]}").classes(
                                 "text-subtitle1 q-mb-sm"
                             )
-                            for t in turns:
-                                ui.chat_message(
-                                    text=t.content,
-                                    name="Assistant"
-                                    if t.role == "assistant"
-                                    else "You",
-                                    stamp=t.timestamp.strftime("%H:%M"),
-                                    sent=(t.role == "user"),
-                                )
+                            with ui.column().classes(
+                                "w-full gap-2 overflow-auto q-pa-sm"
+                            ).style("max-height:60vh"):
+                                for t in turns:
+                                    ui.chat_message(
+                                        text=t.content,
+                                        name="Assistant"
+                                        if t.role == "assistant"
+                                        else "You",
+                                        stamp=t.timestamp.strftime("%H:%M"),
+                                        sent=(t.role == "user"),
+                                    )
                             ui.button("Close", on_click=dlg.close).props(
                                 "flat"
                             ).classes("q-mt-sm")
