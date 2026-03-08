@@ -2,107 +2,124 @@
 # Deploy newsletter-assistant to Raspberry Pi.
 #
 # Usage:
-#   Fresh deploy:   ./scripts/deploy-pi.sh
-#   After changes:  ./scripts/deploy-pi.sh
+#   ./scripts/deploy-pi.sh setup                # one-time: create dir, copy files, prompt .env
+#   ./scripts/deploy-pi.sh deploy               # build, transfer images, sync config, restart
+#   ./scripts/deploy-pi.sh deploy --no-images   # sync config + restart only
 #
 # Assumes Docker Engine + Compose plugin are already installed on the Pi.
 # Set PI env var or edit the default below.
+#
+# For SSL certs, run ./scripts/generate-local-ca-cert.sh first.
+#
+# For frequent deploys, consider switching to a Docker registry
+# on the Pi for layer-level dedup (only changed layers are transferred).
 
 set -euo pipefail
 
-PI="${PI:-rpi-a}"
+PI="${PI:-rpi-a}" # e.g. user@ip-address
 PI_DIR="~/newsletter-assistant"
 SERVICES="frontend agent"
-CERT_FILE="creds/pi-cert.pem"
-KEY_FILE="creds/pi-key.pem"
+HTTP_PORT=9000
 
 # --- Helpers ----------------------------------------------------------------
 
 info()  { printf "\033[1;34m==> %s\033[0m\n" "$*"; }
 error() { printf "\033[1;31mERROR: %s\033[0m\n" "$*" >&2; exit 1; }
 
-# Transfer a docker image to the Pi with a progress bar.
-# Uses pv if available, otherwise falls back to plain gzip.
-transfer_image() {
-    local image="$1"
-    local size
-    size=$(docker image inspect "$image" --format='{{.Size}}')
-    # Compressed size is ~40% of uncompressed; estimate for pv
-    local est_size=$(( size * 40 / 100 ))
+usage() {
+    sed -n '2,/^$/s/^# //p' "$0"
+    exit 1
+}
 
-    if command -v pv >/dev/null; then
-        docker save "$image" | gzip | pv -s "$est_size" -N "$image" | ssh "$PI" "docker load -q"
-    else
-        docker save "$image" | gzip | ssh "$PI" "docker load -q"
-    fi
+sync_files() {
+    info "Syncing files to Pi..."
+    rsync -azv \
+        .env.example \
+        docker-compose.yml \
+        "$PI:$PI_DIR/"
+    rsync -azv creds/  "$PI:$PI_DIR/creds/"
+    rsync -azv config/ "$PI:$PI_DIR/config/"
+}
+
+build_and_transfer() {
+    info "Building images locally..."
+    DOCKER_USER=local docker compose build $SERVICES
+
+    # Kill any leftover HTTP server from a previous run
+    lsof -ti :"$HTTP_PORT" 2>/dev/null | xargs kill 2>/dev/null || true
+
+    MAC_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null) \
+        || error "Cannot determine local IP"
+
+    info "Transferring images to Pi ($PI)..."
+    TRANSFER_DIR=$(mktemp -d /tmp/docker-images-XXXXXXXX)
+
+    for svc in $SERVICES; do
+        info "Saving local/newsletter-${svc}:latest..."
+        docker save "local/newsletter-${svc}:latest" > "$TRANSFER_DIR/${svc}.tar"
+    done
+
+    python3 -m http.server "$HTTP_PORT" --directory "$TRANSFER_DIR" &>/dev/null &
+    HTTP_PID=$!
+
+    for svc in $SERVICES; do
+        info "Sending ${svc} to Pi via HTTP ($MAC_IP:$HTTP_PORT)..."
+        ssh "$PI" "curl -f --progress-bar http://$MAC_IP:$HTTP_PORT/${svc}.tar | docker load -q"
+    done
+
+    kill "$HTTP_PID" 2>/dev/null
+    rm -rf "$TRANSFER_DIR"
 }
 
 # --- Pre-flight checks ------------------------------------------------------
 
 command -v docker >/dev/null || error "docker not found"
 ssh -q -o ConnectTimeout=5 "$PI" true 2>/dev/null || error "Cannot SSH to $PI"
+ssh "$PI" "command -v curl >/dev/null" 2>/dev/null || \
+    error "curl not found on Pi — install with: sudo apt install curl"
 
-for f in .env docker-compose.yml docker-compose.pi.yml; do
+for f in .env.example docker-compose.yml; do
     [ -f "$f" ] || error "Missing $f — run from project root"
 done
 [ -d creds ] || error "Missing creds/ directory"
 [ -d config ] || error "Missing config/ directory"
 
-# --- 1. Generate SSL certs (if missing) -------------------------------------
+# --- Subcommands ------------------------------------------------------------
 
-if [ ! -f "$CERT_FILE" ] || [ ! -f "$KEY_FILE" ]; then
-    command -v mkcert >/dev/null || error "mkcert not found — install with: brew install mkcert"
-    PI_IP=$(ssh "$PI" "hostname -I | awk '{print \$1}'")
-    [ -n "$PI_IP" ] || error "Could not resolve Pi IP address"
-    info "Generating SSL certs for $PI_IP..."
-    mkcert -cert-file "$CERT_FILE" -key-file "$KEY_FILE" "$PI_IP" localhost 127.0.0.1
-    info "Certs saved to $CERT_FILE and $KEY_FILE"
-    info "Remember to uncomment SSL_CERTFILE and SSL_KEYFILE in .env"
-    info "To trust on mobile devices, copy the root CA to the device:"
-    info "  CA location: $(mkcert -CAROOT)/rootCA.pem"
-    info "  iOS: Settings → Profile Downloaded → Install → Certificate Trust Settings → enable"
-    info "  Android: Settings → Security → Install from storage"
-else
-    info "SSL certs already exist, skipping generation"
-fi
+case "${1:-}" in
+    setup)
+        ssh "$PI" "mkdir -p $PI_DIR"
+        sync_files
+        info "Setup complete. Add .env using .env.example on the Pi before deploying:"
+        info "  ssh $PI 'nano $PI_DIR/.env'"
+        ;;
 
-# --- 2. Build images -------------------------------------------------------
+    deploy)
+        ssh "$PI" "[ -f $PI_DIR/.env ]" || \
+            error ".env not found on Pi — run 'setup' first"
 
-info "Building images locally..."
-DOCKER_USER=local docker compose build $SERVICES
+        if [ "${2:-}" != "--no-images" ]; then
+            build_and_transfer
+        else
+            info "Skipping image build & transfer (--no-images)"
+        fi
 
-# --- 3. Transfer images to Pi -----------------------------------------------
+        sync_files
 
-info "Transferring images to Pi ($PI)..."
-if ! command -v pv >/dev/null; then
-    info "(install pv for progress bars: brew install pv)"
-fi
-for svc in $SERVICES; do
-    image="local/newsletter-${svc}:latest"
-    transfer_image "$image"
-done
+        # NOTE: To add memory limits on Pi (2 GB RAM), add to Pi's .env:
+        #   MEM_FRONTEND=256M
+        #   MEM_AGENT=512M
+        # and add deploy.resources.limits.memory to docker-compose.yml
 
-# --- 4. Sync config & credentials -------------------------------------------
+        info "Starting containers on Pi..."
+        ssh "$PI" "cd $PI_DIR && \
+            DOCKER_USER=local docker compose up -d --force-recreate"
 
-info "Syncing files to Pi..."
-ssh "$PI" "mkdir -p $PI_DIR"
+        PI_IP="${PI#*@}"
+        info "Deployed! Access at https://${PI_IP}:8080"
+        ;;
 
-rsync -avz -v \
-    .env \
-    docker-compose.yml \
-    docker-compose.pi.yml \
-    "$PI:$PI_DIR/"
-
-rsync -avz -v creds/  "$PI:$PI_DIR/creds/"
-rsync -avz -v config/ "$PI:$PI_DIR/config/"
-
-# --- 5. Deploy on Pi --------------------------------------------------------
-
-info "Starting containers on Pi..."
-ssh "$PI" "cd $PI_DIR && \
-    DOCKER_USER=local docker compose -f docker-compose.yml -f docker-compose.pi.yml up -d --force-recreate"
-
-# --- Done -------------------------------------------------------------------
-
-PI_IP="${PI#*@}"
-info "Deployed! Access at https://${PI_IP}:8080"
+    *)
+        usage
+        ;;
+esac
