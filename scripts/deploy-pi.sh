@@ -15,32 +15,51 @@ PI_DIR="~/newsletter-assistant"
 SERVICES="frontend agent"
 CERT_FILE="creds/pi-cert.pem"
 KEY_FILE="creds/pi-key.pem"
+HTTP_PORT=9000
 
 # --- Helpers ----------------------------------------------------------------
 
 info()  { printf "\033[1;34m==> %s\033[0m\n" "$*"; }
 error() { printf "\033[1;31mERROR: %s\033[0m\n" "$*" >&2; exit 1; }
 
-# Transfer a docker image to the Pi with a progress bar.
-# Uses pv if available, otherwise falls back to plain gzip.
+# Transfer a docker image to the Pi via HTTP (uncompressed).
+#
+# For frequent deploys, consider switching to a Docker registry
+# on the Pi for layer-level dedup (only changed layers are transferred):
+#
 transfer_image() {
     local image="$1"
-    local size
-    size=$(docker image inspect "$image" --format='{{.Size}}')
-    # Compressed size is ~40% of uncompressed; estimate for pv
-    local est_size=$(( size * 40 / 100 ))
+    local tmpfile
+    tmpfile=$(mktemp /tmp/docker-image-XXXXXX.tar)
 
-    if command -v pv >/dev/null; then
-        docker save "$image" | gzip | pv -s "$est_size" -N "$image" | ssh "$PI" "docker load -q"
-    else
-        docker save "$image" | gzip | ssh "$PI" "docker load -q"
-    fi
+    info "Saving $image..."
+    docker save "$image" > "$tmpfile"
+
+    # Serve the file over HTTP (background, killed after download)
+    local serve_dir
+    serve_dir=$(dirname "$tmpfile")
+    local filename
+    filename=$(basename "$tmpfile")
+    python3 -m http.server "$HTTP_PORT" --directory "$serve_dir" &>/dev/null &
+    local http_pid=$!
+
+    local mac_ip
+    mac_ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null) \
+        || { kill "$http_pid" 2>/dev/null; rm -f "$tmpfile"; error "Cannot determine local IP"; }
+
+    info "Transferring $image to Pi via HTTP ($mac_ip:$HTTP_PORT)..."
+    ssh "$PI" "curl -sf http://$mac_ip:$HTTP_PORT/$filename | docker load -q"
+
+    kill "$http_pid" 2>/dev/null
+    rm -f "$tmpfile"
 }
 
 # --- Pre-flight checks ------------------------------------------------------
 
 command -v docker >/dev/null || error "docker not found"
 ssh -q -o ConnectTimeout=5 "$PI" true 2>/dev/null || error "Cannot SSH to $PI"
+ssh "$PI" "command -v curl >/dev/null" 2>/dev/null || \
+  error "curl not found on Pi — install with: sudo apt install curl"
 
 for f in .env docker-compose.yml docker-compose.pi.yml; do
     [ -f "$f" ] || error "Missing $f — run from project root"
@@ -74,9 +93,6 @@ DOCKER_USER=local docker compose build $SERVICES
 # --- 3. Transfer images to Pi -----------------------------------------------
 
 info "Transferring images to Pi ($PI)..."
-if ! command -v pv >/dev/null; then
-    info "(install pv for progress bars: brew install pv)"
-fi
 for svc in $SERVICES; do
     image="local/newsletter-${svc}:latest"
     transfer_image "$image"
