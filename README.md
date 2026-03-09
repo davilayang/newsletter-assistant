@@ -83,6 +83,33 @@ uv run poe frontend
 
 Opens at `http://127.0.0.1:8080`. The UI provides a voice session widget, article sidebar, and transcript view.
 
+**Mobile testing on local network:**
+
+```bash
+# Bind to all interfaces so the UI is reachable from other devices
+APP_HOST=0.0.0.0 uv run poe frontend
+```
+
+Then find your machine's local IP (`ipconfig getifaddr en0` on macOS) and open `https://<your-ip>:8080` on your phone. Both devices must be on the same Wi-Fi network.
+
+Microphone access requires HTTPS on mobile browsers. Generate local certs and configure in `.env`:
+
+```bash
+# Generate certs (requires mkcert: brew install mkcert)
+mkcert -install
+mkcert -cert-file certs/local.pem -key-file certs/local-key.pem localhost <your-ip>
+```
+
+```env
+# .env
+SSL_CERTFILE=certs/local.pem
+SSL_KEYFILE=certs/local-key.pem
+```
+
+Install the mkcert root CA on your phone (`mkcert -CAROOT` → transfer `rootCA.pem`):
+- **Android**: Settings → Security → Install from storage
+- **iOS**: Settings → Profile Downloaded → Install → Certificate Trust Settings → enable
+
 ### (WIP) Scraping Pipeline
 
 ```bash
