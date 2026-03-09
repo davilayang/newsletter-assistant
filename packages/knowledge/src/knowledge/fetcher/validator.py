@@ -10,6 +10,7 @@ _BLOCK_MARKERS = (
     "enable javascript and cookies",
     "ray id:",
     "cloudflare",
+    "page not found",
     # Medium paywall markers
     "this story is only available to medium members",
     "become a member to read this story",
