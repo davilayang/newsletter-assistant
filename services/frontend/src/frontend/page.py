@@ -39,6 +39,9 @@ body { font-size: 16px; }
   opacity: 0.35;
   cursor: default;
 }
+@media (max-width: 600px) {
+  .q-drawer { width: 75vw !important; min-width: 0 !important; }
+}
 """
 
 
@@ -55,12 +58,16 @@ async def main_page() -> None:
 
     # ── Header ──────────────────────────────────────────────────────────────
     dark = ui.dark_mode()
-    with ui.header(elevated=True).classes("items-center gap-2"):
+    with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
         ui.button(icon="menu", on_click=lambda: drawer.toggle()).props(  # type: ignore[has-type]
-            "flat round dense"
+            "flat round dense color=white"
+        ).classes(
+            "flex-none"
         )
-        ui.label("Newsletter Assistant").classes("text-h6 flex-1")
-        ui.switch("Dark").bind_value(dark).props("dense")
+        ui.label("Newsletter Assistant").classes("text-h6 flex-1").style(
+            "overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
+        )
+        ui.switch("Dark").bind_value(dark).props("dense").classes("flex-none")
 
     # ── Left drawer — contents + search ──────────────────────────────────
     with ui.left_drawer(top_corner=True, bottom_corner=True).props(
@@ -87,7 +94,7 @@ async def main_page() -> None:
                 results = await run.io_bound(vector_store.search, query, n_results=5)
                 log.info("Search returned %d results", len(results))
                 with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                    "max-width:560px"
+                    "max-width:560px; max-width:min(560px, 90vw)"
                 ):
                     ui.label(f'Results for "{query}"').classes("text-subtitle1 q-mb-sm")
                     if not results:
