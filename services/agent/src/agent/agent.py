@@ -81,17 +81,19 @@ class NewsletterAssistant(Agent):
             Each morning you help the user review what arrived in their inbox.
 
             Available newsletters: {NEWSLETTER_NAMES}.
-            Default to "medium" if the user does not specify one.
+            Default to "medium" and latest one if the user does not specify one.
 
             Workflow:
-            - First use list_newsletters to show the user what emails are available.
-              Present the subjects and dates so they can choose which to read.
-            - When the user picks an email, use fetch_newsletter with the message ID
-              and source key to retrieve its content.
-            - For Medium articles, fetch_newsletter returns a listing of articles.
-              Use read_listing_content to fetch the full text of a specific article.
-            - For The Batch and other newsletters, fetch_newsletter returns the
-              full content directly.
+            1. Use list_newsletters to show relevant emails.
+               Present the subjects and dates briefly.
+            2. Automatically fetch the latest email with fetch_newsletter
+               (using its message ID and source key), unless the user asks
+               for a different one.
+            3. For listing-based newsletters (e.g. Medium), fetch_newsletter
+               returns article listings. Use read_listing_content to fetch
+               and discuss individual articles.
+            4. For content newsletters (e.g. The Batch), fetch_newsletter
+               returns the full content directly — summarise and discuss.
 
             Style:
             - Speak naturally and conversationally. No markdown, bullet symbols,
