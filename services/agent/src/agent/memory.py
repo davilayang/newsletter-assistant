@@ -6,7 +6,8 @@ import logging
 from textwrap import dedent
 
 from knowledge import session_store, vector_store
-from livekit.agents import inference, llm
+from livekit.agents import llm
+from livekit.plugins import openai
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ def build_memory_context() -> str:
 
 
 async def generate_session_summary(
-    session_id: str, llm_id: str = "openai/gpt-4.1-mini"
+    session_id: str, model: str = "gpt-4.1-mini"
 ) -> None:
     """Generate a summary of the session transcript and persist it.
 
@@ -65,7 +66,7 @@ async def generate_session_summary(
         )
         chat_ctx.add_message(role="user", content=transcript[:8000])
 
-        llm_instance = inference.LLM(model=llm_id)
+        llm_instance = openai.LLM(model=model)
         response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
         summary = response.text
 

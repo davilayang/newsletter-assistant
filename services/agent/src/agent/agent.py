@@ -20,10 +20,9 @@ from livekit.agents import (
     JobContext,
     JobProcess,
     ModelSettings,
-    inference,
     room_io,
 )
-from livekit.plugins import silero
+from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
 from .memory import build_memory_context, generate_session_summary
@@ -161,13 +160,10 @@ async def session(ctx: JobContext):
     memory_context = build_memory_context()
 
     agent_session: AgentSession = AgentSession(
-        stt="deepgram/nova-3",
-        llm="openai/gpt-4.1-mini",
-        # https://docs.livekit.io/agents/models/tts/
-        tts=inference.TTS(
-            model="inworld/inworld-tts-1",
-            voice="Olivia",
-        ),
+        stt=groq.STT(model="whisper-large-v3"),
+        llm=openai.LLM(model="gpt-4.1-mini"),
+        tts=groq.TTS(model="canopylabs/orpheus-v1-english", voice="diana"),
+        # https://console.groq.com/docs/text-to-speech/orpheus#available-voices
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
