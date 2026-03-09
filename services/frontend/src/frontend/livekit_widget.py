@@ -119,12 +119,12 @@ async function lkToggleMute() {
   const icon = fab ? fab.querySelector('.q-icon') : null;
   if (_micTrack.isMuted) {
     await _micTrack.unmute();
-    if (fab) fab.classList.replace('bg-red', 'bg-grey-7');
+    if (fab) fab.classList.replace('bg-red-3', 'bg-teal-4');
     if (icon) icon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
   } else {
     await _micTrack.mute();
-    if (fab) fab.classList.replace('bg-grey-7', 'bg-red');
+    if (fab) fab.classList.replace('bg-teal-4', 'bg-red-3');
     if (icon) icon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
   }

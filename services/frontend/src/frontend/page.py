@@ -29,8 +29,8 @@ body { font-size: 16px; }
   cursor: pointer;
   transition: opacity 0.15s, filter 0.15s;
 }
-#lk-connect    { background: #1976d2; color: #fff; }
-#lk-disconnect { background: #c62828; color: #fff; }
+#lk-connect    { background: #2a9d8f; color: #fff; }
+#lk-disconnect { background: #e07a5f; color: #fff; }
 #lk-connect:hover:not(:disabled)    { filter: brightness(1.12); }
 #lk-disconnect:hover:not(:disabled) { filter: brightness(1.12); }
 #lk-connect:disabled, #lk-disconnect:disabled {
@@ -149,7 +149,7 @@ async def main_page() -> None:
     with ui.page_sticky(x_offset=18, y_offset=18):
         ui.button(
             icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
-        ).props("fab round id=lk-mute-fab").classes("bg-grey-7 text-white").style(
+        ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white").style(
             "display:none"
         )
 
