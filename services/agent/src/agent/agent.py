@@ -165,7 +165,6 @@ async def session(ctx: JobContext):
         tts=groq.TTS(model="canopylabs/orpheus-v1-english", voice="diana"),
         # https://console.groq.com/docs/text-to-speech/orpheus#available-voices
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
-
     )
 
     # Capture transcript turns from the agent session
