@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import asyncio
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import yaml
 
 from core.gmail import ops as gmail_ops
-from knowledge import batch_store, medium, the_batch
+from knowledge import batch_store, medium, raw_store, the_batch
 from livekit.agents import ToolError
 
 _NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
@@ -42,13 +42,53 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
     """Handle Medium newsletters: parse article cards and return listing."""
     loop = asyncio.get_event_loop()
     all_articles: list[dict[str, str]] = []
+    received_date: date | None = None
     for meta in emails[:3]:
         html = await loop.run_in_executor(
             None, gmail_ops.get_message_html_body, meta["id"]
         )
-        if html:
-            articles = medium.parse_medium_newsletter(html)
-            all_articles.extend({"title": a.title, "url": a.url} for a in articles)
+        if not html:
+            continue
+        # Get the email received date for context
+        msg = await loop.run_in_executor(
+            None, gmail_ops.get_message_content, meta["id"]
+        )
+        newsletter_date: date | None = None
+        if msg.get("received_at"):
+            try:
+                newsletter_date = datetime.strptime(
+                    msg["received_at"], "%a %d %b %Y %H:%M UTC"
+                ).date()
+            except ValueError:
+                pass
+        if newsletter_date and received_date is None:
+            received_date = newsletter_date
+
+        articles = medium.parse_medium_newsletter(html)
+        for a in articles:
+            all_articles.append({"title": a.title, "url": a.url})
+            # Insert stub row only if not already in store, so we don't
+            # overwrite a previously fetched full article.
+            existing = await loop.run_in_executor(
+                None, raw_store.get_article_by_url, a.url
+            )
+            if existing is None:
+
+                def _insert_stub(
+                    url: str = a.url,
+                    title: str = a.title,
+                    nd: date | None = newsletter_date,
+                ) -> None:
+                    raw_store.upsert_article(
+                        url=url,
+                        title=title,
+                        author="",
+                        newsletter_date=nd,
+                        raw_markdown="",
+                        scrape_status="stub",
+                    )
+
+                await loop.run_in_executor(None, _insert_stub)
 
     if not all_articles:
         raise ToolError(
@@ -56,7 +96,10 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
             "The email format may have changed."
         )
 
-    lines = [f"Found {len(all_articles)} articles in your {label}:\n"]
+    date_str = (
+        f" (received {received_date.strftime('%a %d %b %Y')})" if received_date else ""
+    )
+    lines = [f"Found {len(all_articles)} articles in your {label}{date_str}:\n"]
     for i, a in enumerate(all_articles, 1):
         lines.append(f"{i}. {a['title']}\n   {a['url']}")
     return "\n".join(lines)

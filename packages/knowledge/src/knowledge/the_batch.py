@@ -1,5 +1,8 @@
 # src/knowledge/the_batch.py
 # Parser for "The Batch" (DeepLearning.AI) newsletter emails.
+# TODO: the newsletter already contains the link to a webpage to the content,
+# So could just use that API to get content
+# E.g.https://r.jina.ai/https://info.deeplearning.ai/the-new-open-weights-leader-big-ais-political-influence-predicting-illness-faster-reasoning-1
 
 from __future__ import annotations
 

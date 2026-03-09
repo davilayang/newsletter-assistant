@@ -59,6 +59,7 @@ async def get_todays_newsletter(
     if not emails:
         return f"No unread {cfg['label']} emails found in Gmail."
 
+    # TODO: Remove "is_medium" flag, use key
     if cfg["is_medium"]:
         return await newsletters.fetch_medium(emails, cfg["label"])
     elif key == "the batch":
@@ -92,6 +93,7 @@ async def save_note(
     return f"Note saved to {path}."
 
 
+# TODO: Rename tool to read_medium_article, as it only handles medium newsletter
 @function_tool()
 async def read_article(context: RunContext, url: str) -> str:
     """Fetch and return the full text of a Medium article.
@@ -111,7 +113,15 @@ async def read_article(context: RunContext, url: str) -> str:
     if cached and cached.raw_markdown:
         content = cached.raw_markdown
     else:
-        content = await loop.run_in_executor(None, fetcher.fetch_and_cache, url)
+        content = await loop.run_in_executor(
+            None,
+            lambda: fetcher.fetch_and_cache(
+                url,
+                title=cached.title if cached else "",
+                author=cached.author if cached else "",
+                newsletter_date=cached.newsletter_date if cached else None,
+            ),
+        )
 
     if not content:
         raise ToolError(
@@ -122,6 +132,8 @@ async def read_article(context: RunContext, url: str) -> str:
     return content[:_MAX_ARTICLE_CHARS]
 
 
+# TODO: this only handles the medium articles, need to handle other
+# newsletters contents
 @function_tool()
 async def index_article(context: RunContext, url: str) -> str:
     """Add an article to the searchable knowledge base (vector store).
@@ -159,6 +171,7 @@ async def index_article(context: RunContext, url: str) -> str:
     return f"Indexed: {cached.title or url}"
 
 
+# TODO: perhaps separate tool for article and conversations
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
     """Search past newsletter articles AND past voice conversations.

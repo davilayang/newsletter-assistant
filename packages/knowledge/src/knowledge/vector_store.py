@@ -199,6 +199,14 @@ def search_conversations(
     return output
 
 
+def delete_session(session_id: str, chroma_path: Path = CHROMA_PATH) -> None:
+    """Delete all chunks for a session from the conversations collection."""
+    collection = _get_collection(CONVERSATIONS_COLLECTION, chroma_path)
+    existing = collection.get(where={"session_id": session_id})
+    if existing["ids"]:
+        collection.delete(ids=existing["ids"])
+
+
 def rebuild_from_db(
     sqlite_path: Path = SQLITE_DB_PATH,
     chroma_path: Path = CHROMA_PATH,
