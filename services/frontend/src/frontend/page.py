@@ -50,6 +50,8 @@ body { font-size: 16px; }
   cursor: default;
 }
 
+#lk-mute-fab.lk-hidden { display: none !important; }
+
 @media (max-width: 600px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; }
 }
@@ -162,9 +164,7 @@ async def main_page() -> None:
     with ui.page_sticky(x_offset=18, y_offset=18):
         ui.button(
             icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
-        ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white").style(
-            "display:none"
-        )
+        ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white lk-hidden")
 
     # ── Callbacks ────────────────────────────────────────────────────────────
 
