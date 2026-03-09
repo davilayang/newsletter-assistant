@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from datetime import date, datetime
 
 from core.notes import NOTES_DIR
@@ -10,6 +12,8 @@ from knowledge import raw_store, session_store, vector_store
 from nicegui import run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
+
+log = logging.getLogger(__name__)
 
 _CSS = """
 body { font-size: 16px; }
@@ -75,9 +79,11 @@ async def main_page() -> None:
             query = search_input.value.strip()
             if not query:
                 return
+            log.info("Search: %r", query)
             search_btn.props("loading")  # type: ignore[has-type]
             try:
                 results = await run.io_bound(vector_store.search, query, n_results=5)
+                log.info("Search returned %d results", len(results))
                 with ui.dialog() as dlg, ui.card().classes("w-full").style(
                     "max-width:560px"
                 ):
@@ -138,6 +144,7 @@ async def main_page() -> None:
         today = date.today()
         articles = list(reversed(await run.io_bound(raw_store.get_all_articles, today)))
         total = await run.io_bound(raw_store.count_articles)
+        log.info("Refreshed articles: %d today, %d total", len(articles), total)
         article_container.clear()
         with article_container:
             if not articles:
@@ -165,6 +172,7 @@ async def main_page() -> None:
 
     async def refresh_sessions() -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, 10)
+        log.info("Refreshed sessions: %d found", len(sessions))
         sessions_container.clear()
         with sessions_container:
             if not sessions:
@@ -204,8 +212,10 @@ async def main_page() -> None:
                     async def delete_session(
                         sid: str = s.session_id,
                     ) -> None:
+                        log.info("Deleting session %s", sid)
                         await run.io_bound(session_store.delete_session, sid)
                         await run.io_bound(vector_store.delete_session, sid)
+                        log.info("Deleted session %s", sid)
                         await refresh_sessions()
 
                     with ui.card().classes("w-full q-pa-xs cursor-pointer").on(

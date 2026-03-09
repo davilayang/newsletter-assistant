@@ -1,11 +1,18 @@
 # src/frontend/app.py
 # NiceGUI entrypoint — importing routes and page registers their decorators.
 
+import logging
 import os
 
 from typing import Any
 
 from nicegui import ui
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)-8s %(name)s — %(message)s",
+    datefmt="%H:%M:%S",
+)
 
 from frontend import page, routes  # noqa: F401 — imported to register decorators
 
