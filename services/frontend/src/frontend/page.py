@@ -145,7 +145,7 @@ async def main_page() -> None:
         all_today = await run.io_bound(raw_store.get_all_articles, today)
         articles = list(reversed([a for a in all_today if a.scrape_status != "stub"]))
         total = await run.io_bound(raw_store.count_articles)
-        log.info("Refreshed articles: %d today, %d total", len(articles), total)
+        log.debug("Refreshed articles: %d today, %d total", len(articles), total)
         article_container.clear()
         with article_container:
             if not articles:
@@ -173,7 +173,7 @@ async def main_page() -> None:
 
     async def refresh_sessions() -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, 10)
-        log.info("Refreshed sessions: %d found", len(sessions))
+        log.debug("Refreshed sessions: %d found", len(sessions))
         sessions_container.clear()
         with sessions_container:
             if not sessions:

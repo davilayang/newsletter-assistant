@@ -131,6 +131,7 @@ async def read_article(context: RunContext, url: str) -> str:
 
     return content[:_MAX_ARTICLE_CHARS]
 
+
 # TODO: this only handles the medium articles, need to handle other
 # newsletters contents
 @function_tool()

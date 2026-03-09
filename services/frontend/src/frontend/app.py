@@ -8,8 +8,9 @@ from typing import Any
 
 from nicegui import ui
 
+_local = not os.environ.get("APP_HOST")
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG if _local else logging.INFO,
     format="%(asctime)s %(levelname)-8s %(name)s — %(message)s",
     datefmt="%H:%M:%S",
 )
