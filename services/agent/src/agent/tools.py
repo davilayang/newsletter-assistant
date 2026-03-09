@@ -143,47 +143,51 @@ async def read_article(context: RunContext, url: str) -> str:
 
 
 @function_tool()
-async def index_content(context: RunContext, url: str) -> str:
+async def index_content(context: RunContext, content_id: str) -> str:
     """Add a content item to the searchable knowledge base (vector store).
 
-    IMPORTANT: This tool ONLY works for content that has already been read with
-    read_article. Do NOT call it for The Batch or Boring Cash Cow content.
+    Works for any content type — Medium articles, The Batch, Boring Cash Cow, etc.
+    For Medium articles, pass the content_id as "medium::<url>".
+    For newsletters, pass the content_id as "<source_key>::<date>" (e.g.
+    "the_batch::2026-03-09").
 
     Call this ONLY after the user explicitly confirms they want to save it
     when you asked them. Never call without asking first.
 
     Args:
-        url: The article URL, exactly as shown in the newsletter listing.
+        content_id: The content identifier. For Medium articles this is
+            "medium::<article_url>". For newsletters like The Batch, this is
+            "<source_key>::<newsletter_date>".
     """
     loop = asyncio.get_event_loop()
-    content_id = store.make_content_id("medium", url)
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )
     if not cached or not cached.content_md:
-        raise ToolError(f"Content not in local store: {url}. Read it first.")
+        raise ToolError(f"Content not in local store: {content_id}. Read it first.")
     if cached.vector_status == "indexed":
-        return f"Already indexed: {cached.title or url}"
+        return f"Already indexed: {cached.title or content_id}"
+
+    meta: dict = {
+        "title": cached.title,
+        "author": cached.author,
+        "content_date": cached.content_date.isoformat() if cached.content_date else "",
+    }
+    if cached.url:
+        meta["url"] = cached.url
 
     await loop.run_in_executor(
         None,
         lambda: vector_store.upsert_content(
             content_id=content_id,
             content_md=cached.content_md,
-            metadata={
-                "title": cached.title,
-                "author": cached.author,
-                "url": url,
-                "content_date": cached.content_date.isoformat()
-                if cached.content_date
-                else "",
-            },
+            metadata=meta,
         ),
     )
     await loop.run_in_executor(
         None, lambda: store.set_vector_status(content_id, "indexed")
     )
-    return f"Indexed: {cached.title or url}"
+    return f"Indexed: {cached.title or content_id}"
 
 
 # TODO: perhaps separate tool for content and conversations
@@ -192,8 +196,8 @@ async def recall(context: RunContext, query: str) -> str:
     """Search past indexed content AND past voice conversations.
 
     IMPORTANT: This only searches content that has been explicitly indexed
-    (via index_content). Content that was merely read but not indexed
-    will NOT appear in results. If the user asks about
+    (via index_content). Content that was merely read or fetched but not
+    indexed will NOT appear in results. If the user asks about
     something discussed earlier in this session, use your conversation context
     instead.
 

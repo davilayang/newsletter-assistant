@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import sys
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
@@ -51,6 +51,18 @@ SOURCES: dict[str, dict] = {
 def _load_newsletters() -> dict[str, dict]:
     with _NEWSLETTERS_PATH.open() as f:
         return yaml.safe_load(f)
+
+
+def _get_email_date(message_id: str) -> date | None:
+    """Extract the received date from a Gmail message."""
+    msg = gmail_ops.get_message_content(message_id)
+    received_at = msg.get("received_at", "")
+    if not received_at:
+        return None
+    try:
+        return datetime.strptime(received_at, "%a %d %b %Y %H:%M UTC").date()
+    except ValueError:
+        return None
 
 
 def run(newsletter_date: date | None = None) -> None:
@@ -111,11 +123,14 @@ def run(newsletter_date: date | None = None) -> None:
                     store.mark_processed(message_id, source_key, error="no_html_body")
                     continue
 
+                # Use the email's received date, not today's date
+                email_date = _get_email_date(message_id) or newsletter_date
+
                 if source["type"] == "listing_based":
                     n = _process_listing_email(
                         html,
                         source_key,
-                        newsletter_date,
+                        email_date,
                         max_articles,
                         gmail_message_id=message_id,
                     )
@@ -125,7 +140,7 @@ def run(newsletter_date: date | None = None) -> None:
                     _process_content_email(
                         html,
                         source_key,
-                        newsletter_date,
+                        email_date,
                         source["parser"],
                         gmail_message_id=message_id,
                     )
