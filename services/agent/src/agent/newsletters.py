@@ -42,60 +42,114 @@ def resolve(name: str) -> tuple[str, dict] | None:
     return None
 
 
-async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
-    """Handle Medium newsletters: parse listing cards and return listing."""
+def _parse_email_date(received_at: str) -> date | None:
+    if not received_at:
+        return None
+    try:
+        return datetime.strptime(received_at, "%a %d %b %Y %H:%M UTC").date()
+    except ValueError:
+        return None
+
+
+async def list_emails(
+    source_key: str, query: str, max_results: int = 10
+) -> list[dict[str, str]]:
+    """List newsletter emails from Gmail with metadata.
+
+    Returns a list of dicts with keys: message_id, subject, received_at, date.
+    """
     loop = asyncio.get_event_loop()
-    all_listings: list[dict[str, str]] = []
-    received_date: date | None = None
-    for meta in emails[:3]:
-        html = await loop.run_in_executor(
-            None, gmail_ops.get_message_html_body, meta["id"]
-        )
-        if not html:
-            continue
+    emails = await loop.run_in_executor(
+        None,
+        lambda: gmail_ops.list_messages(max_results=max_results, query=query),
+    )
+    if not emails:
+        return []
+
+    results: list[dict[str, str]] = []
+    for meta in emails:
         msg = await loop.run_in_executor(
             None, gmail_ops.get_message_content, meta["id"]
         )
-        newsletter_date: date | None = None
-        if msg.get("received_at"):
-            try:
-                newsletter_date = datetime.strptime(
-                    msg["received_at"], "%a %d %b %Y %H:%M UTC"
-                ).date()
-            except ValueError:
-                pass
-        if newsletter_date and received_date is None:
-            received_date = newsletter_date
-
-        listings = parse_medium_newsletter(html)
-        for item in listings:
-            all_listings.append({"title": item.title, "url": item.url})
-
-        # Store email as newsletter record and create content stubs
-        content_md = "\n".join(
-            f"{i}. [{entry['title']}]({entry['url']})"
-            for i, entry in enumerate(all_listings, 1)
+        email_date = _parse_email_date(msg.get("received_at", ""))
+        results.append(
+            {
+                "message_id": meta["id"],
+                "subject": msg.get("subject", ""),
+                "received_at": msg.get("received_at", ""),
+                "date": email_date.isoformat() if email_date else "",
+                "source_key": source_key,
+            }
         )
-        newsletter_id: int | None = None
-        if newsletter_date:
-            newsletter_id = await loop.run_in_executor(
-                None,
-                functools.partial(
-                    store.upsert_newsletter,
-                    source_key="medium",
-                    newsletter_date=newsletter_date,
-                    subject="Medium Daily Digest",
-                    content_md=content_md,
-                ),
-            )
+    return results
 
-        # Create content stubs for each listing
+
+async def fetch_email_content(message_id: str, source_key: str) -> str:
+    """Fetch, parse, store, and return the content of a single newsletter email.
+
+    For listing-based newsletters (Medium): parses listings, creates content stubs,
+    returns a numbered list.
+    For content newsletters (The Batch, etc.): parses to markdown, stores in both
+    newsletters and contents tables, returns the full content.
+    """
+    loop = asyncio.get_event_loop()
+
+    html = await loop.run_in_executor(None, gmail_ops.get_message_html_body, message_id)
+    if not html:
+        raise ToolError(f"Message {message_id} has no HTML body.")
+
+    msg = await loop.run_in_executor(None, gmail_ops.get_message_content, message_id)
+    newsletter_date = _parse_email_date(msg.get("received_at", ""))
+
+    cfg = NEWSLETTERS.get(source_key)
+    nl_type = cfg.get("type", "content_email") if cfg else "content_email"
+
+    if nl_type == "listing_based":
+        return await _fetch_listing_email(html, source_key, newsletter_date, msg)
+    else:
+        return await _fetch_content_email(html, source_key, newsletter_date, msg)
+
+
+async def _fetch_listing_email(
+    html: str,
+    source_key: str,
+    newsletter_date: date | None,
+    msg: dict[str, str],
+) -> str:
+    """Parse listing-based email, create content stubs, return listing."""
+    loop = asyncio.get_event_loop()
+
+    listings = parse_medium_newsletter(html)
+    if not listings:
+        raise ToolError(
+            "Could not extract article links. The email format may have changed."
+        )
+
+    # Store email as newsletter record
+    content_md = "\n".join(
+        f"{i}. [{item.title}]({item.url})" for i, item in enumerate(listings, 1)
+    )
+    newsletter_id: int | None = None
+    if newsletter_date:
+        newsletter_id = await loop.run_in_executor(
+            None,
+            functools.partial(
+                store.upsert_newsletter,
+                source_key=source_key,
+                newsletter_date=newsletter_date,
+                subject=msg.get("subject", "Medium Daily Digest"),
+                content_md=content_md,
+            ),
+        )
+
+    # Create content stubs for each listing
+    if newsletter_id is not None:
         for item in listings:
-            content_id = store.make_content_id("medium", item.url)
+            content_id = store.make_content_id(source_key, item.url)
             existing = await loop.run_in_executor(
                 None, store.get_content_by_id, content_id
             )
-            if existing is None and newsletter_id is not None:
+            if existing is None:
                 _nl_id: int = newsletter_id
 
                 def _insert_stub(
@@ -108,7 +162,7 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
                     store.upsert_content(
                         content_id=_content_id,
                         newsletter_id=_newsletter_id,
-                        source_key="medium",
+                        source_key=source_key,
                         content_date=_nd,
                         title=_title,
                         content_md="",
@@ -118,119 +172,72 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
 
                 await loop.run_in_executor(None, _insert_stub)
 
-    if not all_listings:
-        raise ToolError(
-            f"Found {label} emails but could not extract article links. "
-            "The email format may have changed."
-        )
-
     date_str = (
-        f" (received {received_date.strftime('%a %d %b %Y')})" if received_date else ""
+        f" (received {newsletter_date.strftime('%a %d %b %Y')})"
+        if newsletter_date
+        else ""
     )
-    lines = [f"Found {len(all_listings)} articles in your {label}{date_str}:\n"]
-    for i, entry in enumerate(all_listings, 1):
-        lines.append(f"{i}. {entry['title']}\n   {entry['url']}")
+    lines = [f"Found {len(listings)} articles{date_str}:\n"]
+    for i, item in enumerate(listings, 1):
+        lines.append(f"{i}. {item.title}\n   {item.url}")
     return "\n".join(lines)
 
 
-async def fetch_the_batch(emails: list[dict[str, str]], label: str) -> str:
-    """Handle The Batch: fetch via web view URL or parse email, persist, return content."""
+async def _fetch_content_email(
+    html: str,
+    source_key: str,
+    newsletter_date: date | None,
+    msg: dict[str, str],
+) -> str:
+    """Parse content email, store, return markdown."""
     loop = asyncio.get_event_loop()
-    content_parts: list[str] = []
 
-    for meta in emails[:2]:
-        html = await loop.run_in_executor(
-            None, gmail_ops.get_message_html_body, meta["id"]
-        )
-        if not html:
-            continue
+    content_md = ""
 
-        msg = await loop.run_in_executor(
-            None, gmail_ops.get_message_content, meta["id"]
-        )
-        newsletter_date: date | None = None
-        if msg.get("received_at"):
-            try:
-                newsletter_date = datetime.strptime(
-                    msg["received_at"], "%a %d %b %Y %H:%M UTC"
-                ).date()
-            except ValueError:
-                pass
-
-        # Try Jina fetch from web view URL first
-        content_md = ""
+    # For The Batch: try fetching from web view URL via Jina first
+    if source_key == "the_batch":
         web_url = extract_web_view_url(html)
         if web_url:
             content_md = await loop.run_in_executor(None, jina_fetch, web_url)
 
-        # Fall back to email HTML parsing
-        if not content_md:
+    # Fall back to email HTML parsing
+    if not content_md:
+        if source_key == "the_batch":
             content_md = parse_the_batch_html(html)
+        else:
+            # Generic: return plain text body
+            content_md = msg.get("body", "")
 
-        if not content_md:
-            continue
+    if not content_md:
+        raise ToolError(f"Could not parse content from {source_key} email.")
 
-        # Store as newsletter record and content item
-        if newsletter_date:
-            newsletter_id = await loop.run_in_executor(
-                None,
-                functools.partial(
-                    store.upsert_newsletter,
-                    source_key="the_batch",
-                    newsletter_date=newsletter_date,
-                    subject=msg.get("subject", f"The Batch - {newsletter_date}"),
-                    content_md=content_md,
-                ),
-            )
+    # Store in both newsletters and contents tables
+    if newsletter_date:
+        subject = msg.get("subject", f"{source_key} - {newsletter_date.isoformat()}")
+        newsletter_id = await loop.run_in_executor(
+            None,
+            functools.partial(
+                store.upsert_newsletter,
+                source_key=source_key,
+                newsletter_date=newsletter_date,
+                subject=subject,
+                content_md=content_md,
+            ),
+        )
 
-            content_id = store.make_content_id("the_batch", newsletter_date.isoformat())
-            await loop.run_in_executor(
-                None,
-                functools.partial(
-                    store.upsert_content,
-                    content_id=content_id,
-                    newsletter_id=newsletter_id,
-                    source_key="the_batch",
-                    content_date=newsletter_date,
-                    title=msg.get("subject", f"The Batch - {newsletter_date}"),
-                    content_md=content_md,
-                ),
-            )
+        content_id = store.make_content_id(source_key, newsletter_date.isoformat())
+        await loop.run_in_executor(
+            None,
+            functools.partial(
+                store.upsert_content,
+                content_id=content_id,
+                newsletter_id=newsletter_id,
+                source_key=source_key,
+                content_date=newsletter_date,
+                title=subject,
+                content_md=content_md,
+            ),
+        )
 
-        content_parts.append(content_md)
-
-    if not content_parts:
-        raise ToolError(f"Found {label} emails but could not parse any content.")
-
-    # Return a summary for the voice agent
-    full_content = "\n\n---\n\n".join(content_parts)
     # Truncate for voice context
-    return f"Here is your latest {label} newsletter:\n\n{full_content[:6000]}"
-
-
-async def fetch_generic(emails: list[dict[str, str]], label: str) -> str:
-    """Handle generic newsletters: return plain text body."""
-    loop = asyncio.get_event_loop()
-    parts: list[str] = []
-    for meta in emails[:2]:
-        msg = await loop.run_in_executor(
-            None, gmail_ops.get_message_content, meta["id"]
-        )
-        if not msg.get("body"):
-            continue
-        header = "\n".join(
-            filter(
-                None,
-                [
-                    f"Subject: {msg['subject']}" if msg.get("subject") else "",
-                    f"Received: {msg['received_at']}" if msg.get("received_at") else "",
-                ],
-            )
-        )
-        body = msg["body"][:4_000]
-        parts.append(f"{header}\n\n{body}" if header else body)
-
-    if not parts:
-        raise ToolError(f"Found {label} emails but could not extract content.")
-
-    return f"Here is your latest {label} newsletter:\n\n" + "\n\n---\n\n".join(parts)
+    return content_md[:6000]

@@ -3,7 +3,6 @@
 
 import asyncio
 
-from core.gmail import ops as gmail_ops
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache
@@ -18,27 +17,26 @@ _MAX_CONTENT_CHARS = 12_000
 
 
 @function_tool()
-async def get_todays_newsletter(
+async def list_newsletters(
     context: RunContext,
     newsletter: str = "medium",
     recency: str = "1d",
 ) -> str:
-    """Fetch newsletter emails from Gmail.
+    """List available newsletter emails from Gmail with their metadata.
 
-    For Medium, returns a numbered list of article titles and URLs.
-    For The Batch, parses sections, stores them, and returns a summary.
-    For other newsletters, returns the email body as plain text for discussion.
+    Returns a list of emails with subject, date, and message ID. Use
+    fetch_newsletter to retrieve the actual content of a specific email.
 
     Call this when the user asks what is in their newsletter, wants to review
     today's reading, or asks what arrived. If the user names a specific newsletter
     (e.g. "The Batch", "Boring Cash Cow"), pass that name.
 
     Args:
-        newsletter: Which newsletter to load. One of: "medium" (default),
+        newsletter: Which newsletter to list. One of: "medium" (default),
             "boring cash cow", "the batch".
         recency: Limit results to emails newer than this. Uses Gmail's
-            `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d", i.e.
-            latest in last 24 hours. Pass '' to fetch all emails regardless of age.
+            `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d".
+            Pass '' to fetch all emails regardless of age.
     """
     result = newsletters.resolve(newsletter)
     if result is None:
@@ -52,21 +50,55 @@ async def get_todays_newsletter(
     if recency:
         query = f"{query} newer_than:{recency}"
 
-    loop = asyncio.get_event_loop()
-    emails = await loop.run_in_executor(
-        None,
-        lambda: gmail_ops.list_messages(max_results=5, query=query),
-    )
+    emails = await newsletters.list_emails(key, query)
 
     if not emails:
-        return f"No unread {cfg['label']} emails found in Gmail."
+        return f"No {cfg['label']} emails found in Gmail."
 
-    if key == "medium":
-        return await newsletters.fetch_medium(emails, cfg["label"])
-    elif key == "the batch":
-        return await newsletters.fetch_the_batch(emails, cfg["label"])
-    else:
-        return await newsletters.fetch_generic(emails, cfg["label"])
+    lines = [f"Found {len(emails)} {cfg['label']} email(s):\n"]
+    for i, email in enumerate(emails, 1):
+        lines.append(
+            f"{i}. {email['subject']}\n"
+            f"   Date: {email['received_at']}\n"
+            f"   ID: {email['message_id']}\n"
+            f"   Source: {email['source_key']}"
+        )
+    return "\n".join(lines)
+
+
+@function_tool()
+async def fetch_newsletter(
+    context: RunContext,
+    message_id: str,
+    source_key: str,
+) -> str:
+    """Fetch and parse the content of a specific newsletter email.
+
+    For Medium, returns a numbered list of article listings (titles + URLs).
+    For The Batch and other newsletters, returns the full parsed content.
+
+    Call this after list_newsletters to retrieve the actual content of an email
+    the user wants to read.
+
+    Args:
+        message_id: The Gmail message ID from list_newsletters results.
+        source_key: The source key (e.g. "medium", "the_batch", "boring_cashcow").
+    """
+    # Normalize source_key: spaces to underscores for config lookup
+    normalized_key = source_key.replace(" ", "_")
+    # But the config uses spaces for some keys
+    if (
+        normalized_key not in newsletters.NEWSLETTERS
+        and source_key not in newsletters.NEWSLETTERS
+    ):
+        # Try fuzzy resolve
+        result = newsletters.resolve(source_key)
+        if result:
+            source_key = result[0]
+    elif source_key not in newsletters.NEWSLETTERS:
+        source_key = normalized_key
+
+    return await newsletters.fetch_email_content(message_id, source_key)
 
 
 @function_tool()
@@ -100,8 +132,8 @@ async def read_article(context: RunContext, url: str) -> str:
 
     IMPORTANT: This tool ONLY works for listing-based newsletter content (e.g. Medium
     articles). Do NOT call it for The Batch or Boring Cash Cow content — those are
-    already fully available from get_todays_newsletter. If the user asks to "read"
-    a non-listing item, refer them to the summary already provided.
+    already fully available from fetch_newsletter. If the user asks to "read"
+    a non-listing item, refer them to the content already provided.
 
     First checks the local knowledge base (fast); if not found, fetches
     live from the web using the saved auth credentials.

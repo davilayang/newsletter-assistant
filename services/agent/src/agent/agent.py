@@ -58,8 +58,9 @@ from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
 from .tools import (
-    get_todays_newsletter,
+    fetch_newsletter,
     index_content,
+    list_newsletters,
     read_article,
     recall,
     save_note,
@@ -82,6 +83,16 @@ class NewsletterAssistant(Agent):
             Available newsletters: {NEWSLETTER_NAMES}.
             Default to "medium" if the user does not specify one.
 
+            Workflow:
+            - First use list_newsletters to show the user what emails are available.
+              Present the subjects and dates so they can choose which to read.
+            - When the user picks an email, use fetch_newsletter with the message ID
+              and source key to retrieve its content.
+            - For Medium articles, fetch_newsletter returns a listing of articles.
+              Use read_article to fetch the full text of a specific article.
+            - For The Batch and other newsletters, fetch_newsletter returns the
+              full content directly.
+
             Style:
             - Speak naturally and conversationally. No markdown, bullet symbols,
               asterisks, or emojis in your responses — you are speaking, not writing.
@@ -89,9 +100,9 @@ class NewsletterAssistant(Agent):
               2 to 3 sentences, then invite follow-up questions.
             - When saving a note, confirm exactly what was saved and to which file.
             - When user requests to dive deeper on any article, fetch the content
-              with tool, and discuss in detail. If full content is not avaialbe,
-              always alert the user
-            - After discusing about any article in length, ask user: "Would you
+              with read_article, and discuss in detail. If full content is not
+              available, always alert the user.
+            - After discussing about any article in length, ask user: "Would you
               like me to save this one to your knowledge base for future searches?"
               Call index_content only if they say yes.
 
@@ -109,7 +120,8 @@ class NewsletterAssistant(Agent):
         super().__init__(
             instructions=instructions,
             tools=[
-                get_todays_newsletter,
+                list_newsletters,
+                fetch_newsletter,
                 read_article,
                 index_content,
                 save_note,
