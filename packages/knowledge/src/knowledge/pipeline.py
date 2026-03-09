@@ -61,7 +61,7 @@ def run(newsletter_date: date | None = None) -> None:
     logger.info("Pipeline starting for date %s", newsletter_date)
 
     config = _load_newsletters()
-    active_sources = [k for k in config if k in SOURCES or config[k].get("is_medium")]
+    active_sources = [k for k in config if k in SOURCES]
     run_id = store.open_pipeline_run(newsletter_date, active_sources)
 
     articles_new = 0
@@ -73,9 +73,6 @@ def run(newsletter_date: date | None = None) -> None:
 
         for key, cfg in config.items():
             source = SOURCES.get(key)
-            # Backward compat: treat is_medium entries as "medium" source
-            if source is None and cfg.get("is_medium"):
-                source = SOURCES["medium"]
             if source is None:
                 continue
 

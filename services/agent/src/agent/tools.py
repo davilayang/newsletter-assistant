@@ -31,11 +31,11 @@ async def get_todays_newsletter(
 
     Call this when the user asks what is in their newsletter, wants to review
     today's reading, or asks what arrived. If the user names a specific newsletter
-    (e.g. "The Batch", "Boring Cash Cow", "North London"), pass that name.
+    (e.g. "The Batch", "Boring Cash Cow"), pass that name.
 
     Args:
         newsletter: Which newsletter to load. One of: "medium" (default),
-            "boring cash cow", "the batch", "north london".
+            "boring cash cow", "the batch".
         recency: Limit results to emails newer than this. Uses Gmail's
             `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d", i.e.
             latest in last 24 hours. Pass '' to fetch all emails regardless of age.
@@ -61,8 +61,7 @@ async def get_todays_newsletter(
     if not emails:
         return f"No unread {cfg['label']} emails found in Gmail."
 
-    # TODO: Remove "is_medium" flag, use key
-    if cfg["is_medium"]:
+    if key == "medium":
         return await newsletters.fetch_medium(emails, cfg["label"])
     elif key == "the batch":
         return await newsletters.fetch_the_batch(emails, cfg["label"])
