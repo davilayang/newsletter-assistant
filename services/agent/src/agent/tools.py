@@ -3,7 +3,6 @@
 
 import asyncio
 
-from core.gmail import ops as gmail_ops
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache
@@ -12,33 +11,32 @@ from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
 
-# Truncate fetched article content to this length before passing to the LLM,
+# Truncate fetched content to this length before passing to the LLM,
 # to keep context usage predictable.
-_MAX_ARTICLE_CHARS = 12_000
+_MAX_CONTENT_CHARS = 12_000
 
 
 @function_tool()
-async def get_todays_newsletter(
+async def list_newsletters(
     context: RunContext,
     newsletter: str = "medium",
     recency: str = "1d",
 ) -> str:
-    """Fetch newsletter emails from Gmail.
+    """List available newsletter emails from Gmail with their metadata.
 
-    For Medium, returns a numbered list of article titles and URLs.
-    For The Batch, parses sections, stores them, and returns a summary.
-    For other newsletters, returns the email body as plain text for discussion.
+    Returns a list of emails with subject, date, and message ID. Use
+    fetch_newsletter to retrieve the actual content of a specific email.
 
     Call this when the user asks what is in their newsletter, wants to review
     today's reading, or asks what arrived. If the user names a specific newsletter
     (e.g. "The Batch", "Boring Cash Cow"), pass that name.
 
     Args:
-        newsletter: Which newsletter to load. One of: "medium" (default),
+        newsletter: Which newsletter to list. One of: "medium" (default),
             "boring cash cow", "the batch".
         recency: Limit results to emails newer than this. Uses Gmail's
-            `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d", i.e.
-            latest in last 24 hours. Pass '' to fetch all emails regardless of age.
+            `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d".
+            Pass '' to fetch all emails regardless of age.
     """
     result = newsletters.resolve(newsletter)
     if result is None:
@@ -52,21 +50,55 @@ async def get_todays_newsletter(
     if recency:
         query = f"{query} newer_than:{recency}"
 
-    loop = asyncio.get_event_loop()
-    emails = await loop.run_in_executor(
-        None,
-        lambda: gmail_ops.list_messages(max_results=5, query=query),
-    )
+    emails = await newsletters.list_emails(key, query)
 
     if not emails:
-        return f"No unread {cfg['label']} emails found in Gmail."
+        return f"No {cfg['label']} emails found in Gmail."
 
-    if key == "medium":
-        return await newsletters.fetch_medium(emails, cfg["label"])
-    elif key == "the batch":
-        return await newsletters.fetch_the_batch(emails, cfg["label"])
-    else:
-        return await newsletters.fetch_generic(emails, cfg["label"])
+    lines = [f"Found {len(emails)} {cfg['label']} email(s):\n"]
+    for i, email in enumerate(emails, 1):
+        lines.append(
+            f"{i}. {email['subject']}\n"
+            f"   Date: {email['received_at']}\n"
+            f"   ID: {email['message_id']}\n"
+            f"   Source: {email['source_key']}"
+        )
+    return "\n".join(lines)
+
+
+@function_tool()
+async def fetch_newsletter(
+    context: RunContext,
+    message_id: str,
+    source_key: str,
+) -> str:
+    """Fetch and parse the content of a specific newsletter email.
+
+    For Medium, returns a numbered list of article listings (titles + URLs).
+    For The Batch and other newsletters, returns the full parsed content.
+
+    Call this after list_newsletters to retrieve the actual content of an email
+    the user wants to read.
+
+    Args:
+        message_id: The Gmail message ID from list_newsletters results.
+        source_key: The source key (e.g. "medium", "the_batch", "boring_cashcow").
+    """
+    # Normalize source_key: spaces to underscores for config lookup
+    normalized_key = source_key.replace(" ", "_")
+    # But the config uses spaces for some keys
+    if (
+        normalized_key not in newsletters.NEWSLETTERS
+        and source_key not in newsletters.NEWSLETTERS
+    ):
+        # Try fuzzy resolve
+        result = newsletters.resolve(source_key)
+        if result:
+            source_key = result[0]
+    elif source_key not in newsletters.NEWSLETTERS:
+        source_key = normalized_key
+
+    return await newsletters.fetch_email_content(message_id, source_key)
 
 
 @function_tool()
@@ -95,31 +127,30 @@ async def save_note(
 
 
 @function_tool()
-async def read_medium_article(context: RunContext, url: str) -> str:
-    """Fetch and return the full text of a Medium article.
+async def read_listing_content(
+    context: RunContext, url: str, source_key: str = "medium"
+) -> str:
+    """Fetch and return the full content of an item from a listing-based newsletter.
 
-    IMPORTANT: This tool ONLY works for Medium newsletter articles. Do NOT call
-    it for The Batch or Boring Cash Cow content — those are already fully
-    available from get_todays_newsletter. If the user asks to "read" a non-Medium
-    item, refer them to the summary already provided.
+    Use this after fetch_newsletter returns a listing of articles. Do NOT use
+    for content newsletters (The Batch, Boring Cash Cow) — those are already
+    fully available from fetch_newsletter.
 
-    First checks the local knowledge base (fast); if not found, fetches
-    live from the web using the saved Medium auth credentials.
-
-    Call this when the user wants to read a Medium article in depth, asks for a
-    detailed summary, or asks a specific question about a particular Medium
-    article from their newsletter listing.
+    Checks the local knowledge base first; if not found, fetches live from
+    the web.
 
     Args:
-        url: The Medium article URL, exactly as shown in the newsletter listing.
+        url: The article URL, exactly as shown in the newsletter listing.
+        source_key: The source key of the listing-based newsletter (default: "medium").
     """
     loop = asyncio.get_event_loop()
 
+    content_id = store.make_content_id(source_key, url)
     cached = await loop.run_in_executor(
-        None, lambda: store.get_medium_article_by_url(url)
+        None, lambda: store.get_content_by_id(content_id)
     )
-    if cached and cached.raw_markdown:
-        content = cached.raw_markdown
+    if cached and cached.content_md:
+        content = cached.content_md
     else:
         content = await loop.run_in_executor(
             None,
@@ -127,7 +158,9 @@ async def read_medium_article(context: RunContext, url: str) -> str:
                 url,
                 title=cached.title if cached else "",
                 author=cached.author if cached else "",
-                newsletter_date=cached.newsletter_date if cached else None,
+                newsletter_date=cached.content_date if cached else None,
+                newsletter_id=cached.newsletter_id if cached else None,
+                source_key=source_key,
             ),
         )
 
@@ -137,60 +170,65 @@ async def read_medium_article(context: RunContext, url: str) -> str:
             "The article may be blocked or the auth state may need refreshing."
         )
 
-    return content[:_MAX_ARTICLE_CHARS]
+    return content[:_MAX_CONTENT_CHARS]
 
 
 @function_tool()
-async def index_medium_article(context: RunContext, url: str) -> str:
-    """Add a Medium article to the searchable knowledge base (vector store).
+async def index_content(context: RunContext, content_id: str) -> str:
+    """Add a content item to the searchable knowledge base (vector store).
 
-    IMPORTANT: This tool ONLY works for Medium articles that have already been
-    read with read_medium_article. Do NOT call it for The Batch or Boring Cash Cow
-    content.
+    Works for any content type — Medium articles, The Batch, Boring Cash Cow, etc.
+    For Medium articles, pass the content_id as "medium::<url>".
+    For newsletters, pass the content_id as "<source_key>::<date>" (e.g.
+    "the_batch::2026-03-09").
 
     Call this ONLY after the user explicitly confirms they want to save it
     when you asked them. Never call without asking first.
 
     Args:
-        url: The Medium article URL, exactly as shown in the newsletter listing.
+        content_id: The content identifier. For Medium articles this is
+            "medium::<article_url>". For newsletters like The Batch, this is
+            "<source_key>::<newsletter_date>".
     """
     loop = asyncio.get_event_loop()
     cached = await loop.run_in_executor(
-        None, lambda: store.get_medium_article_by_url(url)
+        None, lambda: store.get_content_by_id(content_id)
     )
-    if not cached or not cached.raw_markdown:
-        raise ToolError(f"Article not in local store: {url}. Read it first.")
+    if not cached or not cached.content_md:
+        raise ToolError(f"Content not in local store: {content_id}. Read it first.")
     if cached.vector_status == "indexed":
-        return f"Already indexed: {cached.title or url}"
+        return f"Already indexed: {cached.title or content_id}"
+
+    meta: dict = {
+        "title": cached.title,
+        "author": cached.author,
+        "content_date": cached.content_date.isoformat() if cached.content_date else "",
+    }
+    if cached.url:
+        meta["url"] = cached.url
 
     await loop.run_in_executor(
         None,
-        lambda: vector_store.upsert_article(
-            url=url,
-            raw_markdown=cached.raw_markdown,
-            metadata={
-                "title": cached.title,
-                "author": cached.author,
-                "newsletter_date": cached.newsletter_date.isoformat()
-                if cached.newsletter_date
-                else "",
-            },
+        lambda: vector_store.upsert_content(
+            content_id=content_id,
+            content_md=cached.content_md,
+            metadata=meta,
         ),
     )
     await loop.run_in_executor(
-        None, lambda: store.set_medium_vector_status(url, "indexed")
+        None, lambda: store.set_vector_status(content_id, "indexed")
     )
-    return f"Indexed: {cached.title or url}"
+    return f"Indexed: {cached.title or content_id}"
 
 
-# TODO: perhaps separate tool for article and conversations
+# TODO: perhaps separate tool for content and conversations
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search past indexed articles AND past voice conversations.
+    """Search past indexed content AND past voice conversations.
 
     IMPORTANT: This only searches content that has been explicitly indexed
-    (via index_medium_article). Articles that were merely read but not indexed
-    will NOT appear in results. If the user asks about
+    (via index_content). Content that was merely read or fetched but not
+    indexed will NOT appear in results. If the user asks about
     something discussed earlier in this session, use your conversation context
     instead.
 
@@ -202,7 +240,7 @@ async def recall(context: RunContext, query: str) -> str:
         query: A natural-language description of what to search for.
     """
     loop = asyncio.get_event_loop()
-    article_results = await loop.run_in_executor(
+    content_results = await loop.run_in_executor(
         None,
         lambda: vector_store.search(query, n_results=5),
     )
@@ -212,11 +250,11 @@ async def recall(context: RunContext, query: str) -> str:
     )
 
     all_results = sorted(
-        article_results + conversation_results, key=lambda r: r.distance
+        content_results + conversation_results, key=lambda r: r.distance
     )
 
     if not all_results:
-        return "No relevant articles or past conversations found."
+        return "No relevant content or past conversations found."
 
     lines = [f"Found {len(all_results)} relevant passage(s):\n"]
     for i, r in enumerate(all_results, 1):

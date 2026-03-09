@@ -58,9 +58,10 @@ from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
 from .tools import (
-    get_todays_newsletter,
-    index_medium_article,
-    read_medium_article,
+    fetch_newsletter,
+    index_content,
+    list_newsletters,
+    read_listing_content,
     recall,
     save_note,
     set_preference,
@@ -80,7 +81,19 @@ class NewsletterAssistant(Agent):
             Each morning you help the user review what arrived in their inbox.
 
             Available newsletters: {NEWSLETTER_NAMES}.
-            Default to "medium" if the user does not specify one.
+            Default to "medium" and latest one if the user does not specify one.
+
+            Workflow:
+            1. Use list_newsletters to show relevant emails.
+               Present the subjects and dates briefly.
+            2. Automatically fetch the latest email with fetch_newsletter
+               (using its message ID and source key), unless the user asks
+               for a different one.
+            3. For listing-based newsletters (e.g. Medium), fetch_newsletter
+               returns article listings. Use read_listing_content to fetch
+               and discuss individual articles.
+            4. For content newsletters (e.g. The Batch), fetch_newsletter
+               returns the full content directly — summarise and discuss.
 
             Style:
             - Speak naturally and conversationally. No markdown, bullet symbols,
@@ -89,11 +102,11 @@ class NewsletterAssistant(Agent):
               2 to 3 sentences, then invite follow-up questions.
             - When saving a note, confirm exactly what was saved and to which file.
             - When user requests to dive deeper on any article, fetch the content
-              with tool, and discuss in detail. If full content is not avaialbe,
-              always alert the user
-            - After discusing about any article in length, ask user: "Would you
+              with read_listing_content, and discuss in detail. If full content is not
+              available, always alert the user.
+            - After discussing about any article in length, ask user: "Would you
               like me to save this one to your knowledge base for future searches?"
-              Call index_medium_article only if they say yes.
+              Call index_content only if they say yes.
 
             Memory:
             - Use the recall tool to search past articles AND past conversations.
@@ -104,14 +117,15 @@ class NewsletterAssistant(Agent):
         if memory_context:
             instructions += f"\n\n{memory_context}"
 
-        logger.info(instructions)
+        logger.debug(instructions)
 
         super().__init__(
             instructions=instructions,
             tools=[
-                get_todays_newsletter,
-                read_medium_article,
-                index_medium_article,
+                list_newsletters,
+                fetch_newsletter,
+                read_listing_content,
+                index_content,
                 save_note,
                 recall,
                 set_preference,

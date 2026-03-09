@@ -1,15 +1,15 @@
 # src/knowledge/pipeline.py
 # Daily scraping pipeline: Gmail → parser → store → (optional) vector index.
 #
-# Supports all registered newsletter sources. Medium articles get tiered
-# fetching; other newsletters store full email content as markdown.
+# Supports all registered newsletter sources. Listing-based newsletters (Medium)
+# get tiered fetching; content newsletters store full email content as markdown.
 
 from __future__ import annotations
 
 import logging
 import sys
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
@@ -22,7 +22,7 @@ from knowledge.fetcher import fetch_articles
 from knowledge.fetcher.headless_browser import check_auth_state
 from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.boring_cashcow import parse_cashcow_html
-from knowledge.parsers.medium import Article, parse_medium_newsletter
+from knowledge.parsers.medium import Listing, parse_medium_newsletter
 from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
 
 logger = logging.getLogger(__name__)
@@ -34,15 +34,15 @@ MAX_EMAILS = 10
 # "type" determines the pipeline branch; "parser" is the parse function.
 SOURCES: dict[str, dict] = {
     "medium": {
-        "type": "medium_articles",
+        "type": "listing_based",
         "parser": parse_medium_newsletter,
     },
     "the_batch": {
-        "type": "newsletter_email",
+        "type": "content_email",
         "parser": parse_the_batch_html,
     },
     "boring_cashcow": {
-        "type": "newsletter_email",
+        "type": "content_email",
         "parser": parse_cashcow_html,
     },
 }
@@ -51,6 +51,18 @@ SOURCES: dict[str, dict] = {
 def _load_newsletters() -> dict[str, dict]:
     with _NEWSLETTERS_PATH.open() as f:
         return yaml.safe_load(f)
+
+
+def _get_email_date(message_id: str) -> date | None:
+    """Extract the received date from a Gmail message."""
+    msg = gmail_ops.get_message_content(message_id)
+    received_at = msg.get("received_at", "")
+    if not received_at:
+        return None
+    try:
+        return datetime.strptime(received_at, "%a %d %b %Y %H:%M UTC").date()
+    except ValueError:
+        return None
 
 
 def run(newsletter_date: date | None = None) -> None:
@@ -64,7 +76,7 @@ def run(newsletter_date: date | None = None) -> None:
     active_sources = [k for k in config if k in SOURCES]
     run_id = store.open_pipeline_run(newsletter_date, active_sources)
 
-    articles_new = 0
+    contents_new = 0
     newsletters_new = 0
 
     try:
@@ -111,15 +123,26 @@ def run(newsletter_date: date | None = None) -> None:
                     store.mark_processed(message_id, source_key, error="no_html_body")
                     continue
 
-                if source["type"] == "medium_articles":
-                    n = _process_medium_email(
-                        html, source_key, newsletter_date, max_articles
+                # Use the email's received date, not today's date
+                email_date = _get_email_date(message_id) or newsletter_date
+
+                if source["type"] == "listing_based":
+                    n = _process_listing_email(
+                        html,
+                        source_key,
+                        email_date,
+                        max_articles,
+                        gmail_message_id=message_id,
                     )
-                    articles_new += n
+                    contents_new += n
                     newsletters_new += 1
-                elif source["type"] == "newsletter_email":
-                    _process_newsletter_email(
-                        html, source_key, newsletter_date, source["parser"]
+                elif source["type"] == "content_email":
+                    _process_content_email(
+                        html,
+                        source_key,
+                        email_date,
+                        source["parser"],
+                        gmail_message_id=message_id,
                     )
                     newsletters_new += 1
 
@@ -129,7 +152,7 @@ def run(newsletter_date: date | None = None) -> None:
         store.close_pipeline_run(
             run_id,
             "success",
-            articles_new=articles_new,
+            articles_new=contents_new,
             newsletters_new=newsletters_new,
         )
         logger.info("Pipeline complete.")
@@ -139,56 +162,66 @@ def run(newsletter_date: date | None = None) -> None:
         raise
 
 
-def _process_medium_email(
-    html: str, source_key: str, newsletter_date: date, max_articles: int
+def _process_listing_email(
+    html: str,
+    source_key: str,
+    newsletter_date: date,
+    max_articles: int,
+    gmail_message_id: str | None = None,
 ) -> int:
-    """Parse and fetch Medium articles from one email. Returns count of new articles."""
-    articles = parse_medium_newsletter(html)
-    logger.info("    Parsed %d article(s).", len(articles))
+    """Parse and fetch content from a listing-based newsletter email. Returns count of new content items."""
+    listings = parse_medium_newsletter(html)
+    logger.info("    Parsed %d listing(s).", len(listings))
 
-    # Store the email content as a newsletter record
-    content_md = _articles_to_markdown(articles)
-    store.upsert_newsletter(
+    # Store the email with listings as newsletter record
+    content_md = _listings_to_markdown(listings)
+    newsletter_id = store.upsert_newsletter(
         source_key=source_key,
         newsletter_date=newsletter_date,
         subject="Medium Daily Digest",
         content_md=content_md,
+        gmail_message_id=gmail_message_id,
     )
 
-    articles_to_fetch = []
-    for article in articles[:max_articles]:
-        existing = store.get_medium_article_by_url(article.url)
-        if existing and len(existing.raw_markdown) >= 500:
+    listings_to_fetch = []
+    for listing in listings[:max_articles]:
+        content_id = store.make_content_id(source_key, listing.url)
+        existing = store.get_content_by_id(content_id)
+        if existing and len(existing.content_md) >= 500:
             logger.info(
-                "    Cached:  %s (%d chars)", article.url, len(existing.raw_markdown)
+                "    Cached:  %s (%d chars)", listing.url, len(existing.content_md)
             )
             continue
-        logger.info("    Queued:  %s", article.url)
-        articles_to_fetch.append(article)
+        logger.info("    Queued:  %s", listing.url)
+        listings_to_fetch.append(listing)
 
-    urls_to_fetch = [a.url for a in articles_to_fetch]
-    article_contents = fetch_articles(urls_to_fetch) if urls_to_fetch else {}
+    urls_to_fetch = [item.url for item in listings_to_fetch]
+    fetched_contents = fetch_articles(urls_to_fetch) if urls_to_fetch else {}
 
     count = 0
-    for article in articles[:max_articles]:
-        content = article_contents.get(article.url, "")
+    for listing in listings[:max_articles]:
+        content = fetched_contents.get(listing.url, "")
 
         if not content:
-            existing = store.get_medium_article_by_url(article.url)
-            if existing and len(existing.raw_markdown) >= 500:
+            content_id = store.make_content_id(source_key, listing.url)
+            existing = store.get_content_by_id(content_id)
+            if existing and len(existing.content_md) >= 500:
                 continue
-            content = article.snippet
+            content = listing.snippet
             scrape_status = "snippet_only"
-            logger.warning("    Snippet-only: %s (%d chars)", article.url, len(content))
+            logger.warning("    Snippet-only: %s (%d chars)", listing.url, len(content))
         else:
             scrape_status = "full"
 
-        store.upsert_medium_article(
-            url=article.url,
-            title=article.title,
-            author=article.author,
-            newsletter_date=newsletter_date,
-            raw_markdown=content,
+        store.upsert_content(
+            content_id=store.make_content_id(source_key, listing.url),
+            newsletter_id=newsletter_id,
+            source_key=source_key,
+            content_date=newsletter_date,
+            title=listing.title,
+            content_md=content,
+            author=listing.author,
+            url=listing.url,
             scrape_status=scrape_status,
         )
         count += 1
@@ -196,23 +229,24 @@ def _process_medium_email(
     return count
 
 
-def _articles_to_markdown(articles: list[Article]) -> str:
-    """Format parsed Medium articles as a markdown listing."""
+def _listings_to_markdown(listings: list[Listing]) -> str:
+    """Format parsed listings as a markdown index."""
     lines: list[str] = []
-    for i, a in enumerate(articles, 1):
-        lines.append(f"{i}. [{a.title}]({a.url})")
-        if a.snippet:
-            lines.append(f"   {a.snippet[:200]}")
+    for i, item in enumerate(listings, 1):
+        lines.append(f"{i}. [{item.title}]({item.url})")
+        if item.snippet:
+            lines.append(f"   {item.snippet[:200]}")
     return "\n".join(lines)
 
 
-def _process_newsletter_email(
+def _process_content_email(
     html: str,
     source_key: str,
     newsletter_date: date,
     parser: Callable[[str], str],
+    gmail_message_id: str | None = None,
 ) -> None:
-    """Parse and store a newsletter email as full markdown content."""
+    """Parse and store a content newsletter email as full markdown."""
     # For The Batch: try fetching from web view URL via Jina first
     content_md = ""
     if source_key == "the_batch":
@@ -231,10 +265,23 @@ def _process_newsletter_email(
         logger.warning("    No content parsed for %s.", source_key)
         return
 
-    store.upsert_newsletter(
+    # Store in newsletters table
+    newsletter_id = store.upsert_newsletter(
         source_key=source_key,
         newsletter_date=newsletter_date,
         subject=f"{source_key} - {newsletter_date.isoformat()}",
+        content_md=content_md,
+        gmail_message_id=gmail_message_id,
+    )
+
+    # Also store in contents table (intentional duplication for uniform vector indexing)
+    content_id = store.make_content_id(source_key, newsletter_date.isoformat())
+    store.upsert_content(
+        content_id=content_id,
+        newsletter_id=newsletter_id,
+        source_key=source_key,
+        content_date=newsletter_date,
+        title=f"{source_key} - {newsletter_date.isoformat()}",
         content_md=content_md,
     )
 
@@ -244,30 +291,31 @@ def _process_newsletter_email(
 # ---------------------------------------------------------------------------
 
 
-def set_article_vector_status(url: str, status: str) -> None:
-    """Manually set vector_status for one Medium article."""
-    store.set_medium_vector_status(url, status)
-    logger.info("Set vector_status=%r for %s", status, url)
+def set_content_vector_status(content_id: str, status: str) -> None:
+    """Manually set vector_status for one content item."""
+    store.set_vector_status(content_id, status)
+    logger.info("Set vector_status=%r for %s", status, content_id)
 
 
 def index_ready() -> None:
-    """Index all Medium articles with vector_status='ready' into the vector store."""
-    articles = store.get_medium_articles(vector_status="ready")
-    logger.info("Indexing %d ready article(s) into vector store.", len(articles))
-    for article in articles:
-        vector_store.upsert_article(
-            url=article.url,
-            raw_markdown=article.raw_markdown,
-            metadata={
-                "title": article.title,
-                "author": article.author,
-                "newsletter_date": article.newsletter_date.isoformat()
-                if article.newsletter_date
-                else "",
-            },
+    """Index all content items with vector_status='ready' into the vector store."""
+    items = store.get_contents(vector_status="ready")
+    logger.info("Indexing %d ready content item(s) into vector store.", len(items))
+    for item in items:
+        meta: dict = {
+            "title": item.title,
+            "author": item.author,
+            "content_date": item.content_date.isoformat() if item.content_date else "",
+        }
+        if item.url:
+            meta["url"] = item.url
+        vector_store.upsert_content(
+            content_id=item.content_id,
+            content_md=item.content_md,
+            metadata=meta,
         )
-        store.set_medium_vector_status(article.url, "indexed")
-        logger.info("  Indexed: %s", article.url)
+        store.set_vector_status(item.content_id, "indexed")
+        logger.info("  Indexed: %s", item.content_id)
     logger.info("Done.")
 
 

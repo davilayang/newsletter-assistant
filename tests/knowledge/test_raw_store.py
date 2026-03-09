@@ -1,5 +1,5 @@
 # tests/knowledge/test_raw_store.py
-# Tests for the unified store — Medium article functions.
+# Tests for the unified store — content functions.
 
 from datetime import date
 from pathlib import Path
@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 
 from knowledge.store import (
-    get_medium_articles,
+    get_contents,
     is_processed,
+    make_content_id,
     mark_processed,
-    set_medium_vector_status,
-    upsert_medium_article,
+    set_vector_status,
+    upsert_content,
+    upsert_newsletter,
 )
 
 
@@ -20,49 +22,83 @@ def db(tmp_path: Path) -> Path:
     return tmp_path / "test.db"
 
 
-def test_upsert_and_retrieve(db: Path) -> None:
-    upsert_medium_article(
-        url="https://medium.com/article/foo",
-        title="Foo Article",
-        author="Alice",
-        newsletter_date=date(2026, 2, 28),
-        raw_markdown="# Foo\n\nContent here.",
+def _make_newsletter(
+    db: Path, source_key: str = "medium", nd: date | None = date(2026, 2, 28)
+) -> int:
+    """Helper to create a newsletter record and return its id."""
+    return upsert_newsletter(
+        source_key=source_key,
+        newsletter_date=nd,
+        subject="Test Newsletter",
+        content_md="",
         db_path=db,
     )
-    rows = get_medium_articles(db_path=db)
+
+
+def test_upsert_and_retrieve(db: Path) -> None:
+    nl_id = _make_newsletter(db)
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/article/foo"),
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=date(2026, 2, 28),
+        title="Foo Article",
+        author="Alice",
+        url="https://medium.com/article/foo",
+        content_md="# Foo\n\nContent here.",
+        db_path=db,
+    )
+    rows = get_contents(db_path=db)
     assert len(rows) == 1
     assert rows[0].url == "https://medium.com/article/foo"
     assert rows[0].title == "Foo Article"
     assert rows[0].author == "Alice"
-    assert rows[0].newsletter_date == date(2026, 2, 28)
-    assert "Content here" in rows[0].raw_markdown
+    assert rows[0].content_date == date(2026, 2, 28)
+    assert "Content here" in rows[0].content_md
 
 
 def test_upsert_is_idempotent(db: Path) -> None:
+    nl_id = _make_newsletter(db)
     for _ in range(3):
-        upsert_medium_article(
-            url="https://medium.com/article/bar",
+        upsert_content(
+            content_id=make_content_id("medium", "https://medium.com/article/bar"),
+            newsletter_id=nl_id,
+            source_key="medium",
+            content_date=None,
             title="Bar",
             author="Bob",
-            newsletter_date=None,
-            raw_markdown="Updated",
+            url="https://medium.com/article/bar",
+            content_md="Updated",
             db_path=db,
         )
-    rows = get_medium_articles(db_path=db)
+    rows = get_contents(db_path=db)
     assert len(rows) == 1
-    assert rows[0].raw_markdown == "Updated"
+    assert rows[0].content_md == "Updated"
 
 
 def test_upsert_updates_fields(db: Path) -> None:
-    upsert_medium_article(
-        "https://medium.com/u", "Old Title", "A", date(2026, 1, 1), "v1", db_path=db
+    nl_id = _make_newsletter(db)
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/u"),
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=date(2026, 1, 1),
+        title="Old Title",
+        content_md="v1",
+        db_path=db,
     )
-    upsert_medium_article(
-        "https://medium.com/u", "New Title", "A", date(2026, 1, 1), "v2", db_path=db
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/u"),
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=date(2026, 1, 1),
+        title="New Title",
+        content_md="v2",
+        db_path=db,
     )
-    rows = get_medium_articles(db_path=db)
+    rows = get_contents(db_path=db)
     assert rows[0].title == "New Title"
-    assert rows[0].raw_markdown == "v2"
+    assert rows[0].content_md == "v2"
 
 
 def test_scrape_log_not_processed(db: Path) -> None:
@@ -81,67 +117,162 @@ def test_scrape_log_mark_idempotent(db: Path) -> None:
     assert is_processed("msg-dup", "medium", db_path=db)
 
 
-def test_get_all_articles_since_filter(db: Path) -> None:
-    upsert_medium_article(
-        "https://medium.com/old", "Old", "", date(2025, 12, 1), "old", db_path=db
+def test_get_contents_since_filter(db: Path) -> None:
+    nl_id1 = _make_newsletter(db, nd=date(2025, 12, 1))
+    nl_id2 = _make_newsletter(db, nd=date(2026, 2, 28))
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/old"),
+        newsletter_id=nl_id1,
+        source_key="medium",
+        content_date=date(2025, 12, 1),
+        title="Old",
+        content_md="old",
+        url="https://medium.com/old",
+        db_path=db,
     )
-    upsert_medium_article(
-        "https://medium.com/new", "New", "", date(2026, 2, 28), "new", db_path=db
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/new"),
+        newsletter_id=nl_id2,
+        source_key="medium",
+        content_date=date(2026, 2, 28),
+        title="New",
+        content_md="new",
+        url="https://medium.com/new",
+        db_path=db,
     )
 
-    rows = get_medium_articles(since=date(2026, 1, 1), db_path=db)
+    rows = get_contents(since=date(2026, 1, 1), db_path=db)
     assert len(rows) == 1
     assert rows[0].url == "https://medium.com/new"
 
 
-def test_get_all_articles_no_filter(db: Path) -> None:
-    upsert_medium_article(
-        "https://medium.com/a", "A", "", date(2026, 1, 1), "a", db_path=db
+def test_get_contents_no_filter(db: Path) -> None:
+    nl_id1 = _make_newsletter(db, nd=date(2026, 1, 1))
+    nl_id2 = _make_newsletter(db, nd=date(2026, 2, 1))
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/a"),
+        newsletter_id=nl_id1,
+        source_key="medium",
+        content_date=date(2026, 1, 1),
+        title="A",
+        content_md="a",
+        db_path=db,
     )
-    upsert_medium_article(
-        "https://medium.com/b", "B", "", date(2026, 2, 1), "b", db_path=db
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/b"),
+        newsletter_id=nl_id2,
+        source_key="medium",
+        content_date=date(2026, 2, 1),
+        title="B",
+        content_md="b",
+        db_path=db,
     )
-    rows = get_medium_articles(db_path=db)
+    rows = get_contents(db_path=db)
     assert len(rows) == 2
 
 
-def test_none_newsletter_date(db: Path) -> None:
-    upsert_medium_article(
-        "https://medium.com/nodatearticle", "No Date", "", None, "content", db_path=db
+def test_none_content_date(db: Path) -> None:
+    nl_id = _make_newsletter(db)
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/nodatearticle"),
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=None,
+        title="No Date",
+        content_md="content",
+        db_path=db,
     )
-    rows = get_medium_articles(db_path=db)
-    assert rows[0].newsletter_date is None
+    rows = get_contents(db_path=db)
+    assert rows[0].content_date is None
 
 
 def test_default_vector_status_is_pending(db: Path) -> None:
-    upsert_medium_article("https://medium.com/a", "A", "", None, "content", db_path=db)
-    rows = get_medium_articles(db_path=db)
+    nl_id = _make_newsletter(db)
+    upsert_content(
+        content_id=make_content_id("medium", "https://medium.com/a"),
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=None,
+        title="A",
+        content_md="content",
+        db_path=db,
+    )
+    rows = get_contents(db_path=db)
     assert rows[0].vector_status == "pending"
 
 
 def test_set_vector_status(db: Path) -> None:
-    upsert_medium_article("https://medium.com/a", "A", "", None, "content", db_path=db)
-    set_medium_vector_status("https://medium.com/a", "indexed", db_path=db)
-    rows = get_medium_articles(db_path=db)
+    nl_id = _make_newsletter(db)
+    cid = make_content_id("medium", "https://medium.com/a")
+    upsert_content(
+        content_id=cid,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=None,
+        title="A",
+        content_md="content",
+        db_path=db,
+    )
+    set_vector_status(cid, "indexed", db_path=db)
+    rows = get_contents(db_path=db)
     assert rows[0].vector_status == "indexed"
 
 
 def test_upsert_preserves_vector_status(db: Path) -> None:
-    upsert_medium_article("https://medium.com/a", "A", "", None, "v1", db_path=db)
-    set_medium_vector_status("https://medium.com/a", "indexed", db_path=db)
+    nl_id = _make_newsletter(db)
+    cid = make_content_id("medium", "https://medium.com/a")
+    upsert_content(
+        content_id=cid,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=None,
+        title="A",
+        content_md="v1",
+        db_path=db,
+    )
+    set_vector_status(cid, "indexed", db_path=db)
     # Re-fetch should NOT reset vector_status back to 'pending'
-    upsert_medium_article("https://medium.com/a", "A", "", None, "v2", db_path=db)
-    rows = get_medium_articles(db_path=db)
+    upsert_content(
+        content_id=cid,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=None,
+        title="A",
+        content_md="v2",
+        db_path=db,
+    )
+    rows = get_contents(db_path=db)
     assert rows[0].vector_status == "indexed"
 
 
-def test_get_articles_by_vector_status(db: Path) -> None:
-    upsert_medium_article("https://medium.com/a", "A", "", None, "content", db_path=db)
-    upsert_medium_article("https://medium.com/b", "B", "", None, "content", db_path=db)
-    set_medium_vector_status("https://medium.com/a", "indexed", db_path=db)
+def test_get_contents_by_vector_status(db: Path) -> None:
+    nl_id = _make_newsletter(db)
+    cid_a = make_content_id("medium", "https://medium.com/a")
+    cid_b = make_content_id("medium", "https://medium.com/b")
+    upsert_content(
+        content_id=cid_a,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=None,
+        title="A",
+        content_md="content",
+        url="https://medium.com/a",
+        db_path=db,
+    )
+    upsert_content(
+        content_id=cid_b,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=None,
+        title="B",
+        content_md="content",
+        url="https://medium.com/b",
+        db_path=db,
+    )
+    set_vector_status(cid_a, "indexed", db_path=db)
 
-    pending = get_medium_articles(vector_status="pending", db_path=db)
-    indexed = get_medium_articles(vector_status="indexed", db_path=db)
+    pending = get_contents(vector_status="pending", db_path=db)
+    indexed = get_contents(vector_status="indexed", db_path=db)
 
     assert len(pending) == 1
     assert pending[0].url == "https://medium.com/b"

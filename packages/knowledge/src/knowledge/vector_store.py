@@ -1,5 +1,5 @@
 # src/knowledge/vector_store.py
-# ChromaDB vector store — chunk, embed, and search article content.
+# ChromaDB vector store — chunk, embed, and search content.
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 CHROMA_PATH = Path("data/chroma")
-COLLECTION_NAME = "medium_articles"
+COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
 
 # Chunking parameters (rough token estimate: 1 token ≈ 4 chars)
@@ -28,7 +28,7 @@ class SearchResult:
     author: str
     chunk: str
     distance: float
-    source: str = "article"
+    source: str = "content"
 
 
 def _get_collection(
@@ -66,31 +66,32 @@ def _chunk_text(
     return chunks
 
 
-def upsert_article(
-    url: str,
-    raw_markdown: str,
+def upsert_content(
+    content_id: str,
+    content_md: str,
     metadata: dict,
     chroma_path: Path = CHROMA_PATH,
 ) -> None:
-    """Chunk `raw_markdown`, embed each chunk, and upsert into ChromaDB.
+    """Chunk `content_md`, embed each chunk, and upsert into ChromaDB.
 
-    Existing chunks for `url` are deleted before upserting so reruns stay
-    idempotent. `metadata` should contain at minimum {title, author, newsletter_date}.
+    Existing chunks for `content_id` are deleted before upserting so reruns stay
+    idempotent. `metadata` should contain at minimum {title, author, content_date}.
     """
     collection = _get_collection(COLLECTION_NAME, chroma_path)
 
-    # Delete any pre-existing chunks for this URL
-    existing = collection.get(where={"url": url})
+    # Delete any pre-existing chunks for this content_id
+    existing = collection.get(where={"content_id": content_id})
     if existing["ids"]:
         collection.delete(ids=existing["ids"])
 
-    chunks = _chunk_text(raw_markdown)
+    chunks = _chunk_text(content_md)
     if not chunks:
         return
 
-    ids = [f"{url}::chunk{i}" for i in range(len(chunks))]
+    ids = [f"{content_id}::chunk{i}" for i in range(len(chunks))]
     chunk_metadata = [
-        {**metadata, "url": url, "chunk_index": i} for i in range(len(chunks))
+        {**metadata, "content_id": content_id, "chunk_index": i}
+        for i in range(len(chunks))
     ]
 
     collection.upsert(ids=ids, documents=chunks, metadatas=chunk_metadata)  # type: ignore[arg-type]
@@ -101,7 +102,7 @@ def search(
     n_results: int = 5,
     chroma_path: Path = CHROMA_PATH,
 ) -> list[SearchResult]:
-    """Semantic search over all stored article chunks."""
+    """Semantic search over all stored content chunks."""
     collection = _get_collection(COLLECTION_NAME, chroma_path)
     if collection.count() == 0:
         return []
@@ -205,27 +206,28 @@ def delete_session(session_id: str, chroma_path: Path = CHROMA_PATH) -> None:
         collection.delete(ids=existing["ids"])
 
 
-def rebuild_from_articles(
-    articles: Iterable,
+def rebuild_from_contents(
+    contents: Iterable,
     chroma_path: Path = CHROMA_PATH,
 ) -> int:
-    """Re-embed provided articles into ChromaDB. Returns count processed.
+    """Re-embed provided content items into ChromaDB. Returns count processed.
 
-    Accepts any iterable of objects with url, raw_markdown, title, author,
-    and newsletter_date attributes (e.g. store.MediumArticleRow).
+    Accepts any iterable of objects with content_id, content_md, title, author,
+    url, and content_date attributes (e.g. store.ContentRow).
     """
     count = 0
-    for article in articles:
-        upsert_article(
-            url=article.url,
-            raw_markdown=article.raw_markdown,
-            metadata={
-                "title": article.title,
-                "author": article.author,
-                "newsletter_date": article.newsletter_date.isoformat()
-                if article.newsletter_date
-                else "",
-            },
+    for item in contents:
+        meta: dict = {
+            "title": item.title,
+            "author": item.author,
+            "content_date": item.content_date.isoformat() if item.content_date else "",
+        }
+        if item.url:
+            meta["url"] = item.url
+        upsert_content(
+            content_id=item.content_id,
+            content_md=item.content_md,
+            metadata=meta,
             chroma_path=chroma_path,
         )
         count += 1

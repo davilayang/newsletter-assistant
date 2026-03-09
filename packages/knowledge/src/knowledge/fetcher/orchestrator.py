@@ -69,6 +69,8 @@ def fetch_and_cache(
     title: str = "",
     author: str = "",
     newsletter_date: date | None = None,
+    newsletter_id: int | None = None,
+    source_key: str = "medium",
 ) -> str:
     """Fetch one article, persist to store, return markdown.
 
@@ -84,12 +86,32 @@ def fetch_and_cache(
         logger.warning("All tiers failed for %s — content unavailable", url)
         scrape_status = "snippet_only"
 
-    store.upsert_medium_article(
-        url=url,
+    content_id = store.make_content_id(source_key, url)
+
+    # Ensure we have a newsletter_id to satisfy the FK constraint
+    if newsletter_id is None:
+        # Try to find existing content row for the newsletter_id
+        existing = store.get_content_by_id(content_id)
+        if existing:
+            newsletter_id = existing.newsletter_id
+        else:
+            # Create a placeholder newsletter record
+            newsletter_id = store.upsert_newsletter(
+                source_key=source_key,
+                newsletter_date=newsletter_date,
+                subject=f"{source_key} - {newsletter_date.isoformat() if newsletter_date else 'unknown'}",
+                content_md="",
+            )
+
+    store.upsert_content(
+        content_id=content_id,
+        newsletter_id=newsletter_id,
+        source_key=source_key,
+        content_date=newsletter_date,
         title=title,
+        content_md=content,
         author=author,
-        newsletter_date=newsletter_date,
-        raw_markdown=content,
+        url=url,
         scrape_status=scrape_status,
     )
 

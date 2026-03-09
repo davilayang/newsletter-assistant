@@ -1,20 +1,24 @@
 # newsletters.yaml
-# Newsletter registry for the voice agent.
+# Newsletter registry for the voice agent and pipeline.
 #
 # Each entry:
 #   <canonical-name>:        # lowercase, used for fuzzy matching
 #     label: str             # human-readable name spoken by the agent
 #     query: str             # Gmail search query
+#     type: str              # "listing_based" or "content_email"
 
 medium:
   label: Medium Daily Digest
   query: from:noreply@medium.com 'Medium Daily Digest'
+  type: listing_based
   max_articles: 5
 
 boring cash cow:
   label: BoringCashCow
   query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
+  type: content_email
 
 the batch:
   label: The Batch @ DeepLearning.AI
   query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
+  type: content_email
