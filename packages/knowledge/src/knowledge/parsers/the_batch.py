@@ -100,17 +100,29 @@ def _extract_andrew_letter(soup: BeautifulSoup) -> BatchSection | None:
     return BatchSection(title="Letter from Andrew Ng", content_md=md)
 
 
-def parse_the_batch_html(html: str) -> list[BatchSection]:
-    """Parse The Batch newsletter HTML and return a list of sections."""
+def extract_web_view_url(html: str) -> str | None:
+    """Extract the 'View in browser' link from The Batch email HTML."""
     if not html or not html.strip():
-        return []
+        return None
+    soup = BeautifulSoup(html, "html.parser")
+    for a_tag in soup.find_all("a"):
+        text = a_tag.get_text(strip=True)
+        if re.search(r"View in browser", text, re.IGNORECASE) and a_tag.get("href"):
+            return str(a_tag["href"])
+    return None
+
+
+def parse_the_batch_html(html: str) -> str:
+    """Parse The Batch newsletter HTML and return full content as markdown."""
+    if not html or not html.strip():
+        return ""
 
     soup = BeautifulSoup(html, "html.parser")
-    sections: list[BatchSection] = []
+    parts: list[str] = []
 
     letter = _extract_andrew_letter(soup)
     if letter is not None:
-        sections.append(letter)
+        parts.append(f"## {letter.title}\n\n{letter.content_md}")
 
     h1_tags = soup.find_all("h1")
     for h1 in h1_tags:
@@ -126,12 +138,12 @@ def parse_the_batch_html(html: str) -> list[BatchSection]:
         if not md:
             continue
 
-        sections.append(BatchSection(title=title, content_md=md))
+        parts.append(f"## {title}\n\n{md}")
 
-    return sections
+    return "\n\n".join(parts)
 
 
-def parse_the_batch_eml(raw_eml: str) -> tuple[str, date | None, list[BatchSection]]:
+def parse_the_batch_eml(raw_eml: str) -> tuple[str, date | None, str]:
     """Parse a raw .eml file for The Batch newsletter."""
     msg = email.message_from_string(raw_eml)
     subject = msg.get("Subject", "")
@@ -162,9 +174,5 @@ def parse_the_batch_eml(raw_eml: str) -> tuple[str, date | None, list[BatchSecti
                 charset = msg.get_content_charset() or "utf-8"
                 html_body = payload.decode(charset, errors="replace")
 
-    sections = parse_the_batch_html(html_body)
-
-    for section in sections:
-        section.newsletter_date = newsletter_date
-
-    return subject, newsletter_date, sections
+    content_md = parse_the_batch_html(html_body)
+    return subject, newsletter_date, content_md

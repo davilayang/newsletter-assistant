@@ -3,7 +3,7 @@
 from datetime import date
 
 from knowledge.parsers.boring_cashcow import parse_cashcow_html
-from knowledge.store import get_sections, upsert_section
+from knowledge.store import get_newsletters, upsert_newsletter
 
 # ---------------------------------------------------------------------------
 # Minimal but realistic HTML fixture
@@ -107,62 +107,62 @@ def test_no_ck_section() -> None:
 
 
 # ---------------------------------------------------------------------------
-# store tests (unified store, boring_cashcow source)
+# store tests (unified newsletters table)
 # ---------------------------------------------------------------------------
 
 
 def test_upsert_and_query(tmp_path) -> None:
     db = tmp_path / "test.db"
-    upsert_section(
+    upsert_newsletter(
         source_key="boring_cashcow",
         newsletter_date=date(2026, 2, 28),
-        title="Test Newsletter",
+        subject="Boring Cash Cow - 2026-02-28",
         content_md="# Test\n\nSome content.",
         db_path=db,
     )
-    rows = get_sections("boring_cashcow", db_path=db)
+    rows = get_newsletters("boring_cashcow", db_path=db)
     assert len(rows) == 1
-    assert rows[0].title == "Test Newsletter"
+    assert rows[0].subject == "Boring Cash Cow - 2026-02-28"
     assert rows[0].newsletter_date == date(2026, 2, 28)
 
 
 def test_upsert_idempotent(tmp_path) -> None:
     db = tmp_path / "test.db"
-    upsert_section(
+    upsert_newsletter(
         source_key="boring_cashcow",
         newsletter_date=date(2026, 2, 28),
-        title="Test",
+        subject="Test",
         content_md="v1",
         db_path=db,
     )
-    upsert_section(
+    upsert_newsletter(
         source_key="boring_cashcow",
         newsletter_date=date(2026, 2, 28),
-        title="Test",
+        subject="Test",
         content_md="v2",
         db_path=db,
     )
-    rows = get_sections("boring_cashcow", db_path=db)
+    rows = get_newsletters("boring_cashcow", db_path=db)
     assert len(rows) == 1
     assert rows[0].content_md == "v2"
 
 
-def test_get_sections_since(tmp_path) -> None:
+def test_get_newsletters_since(tmp_path) -> None:
     db = tmp_path / "test.db"
-    upsert_section(
+    upsert_newsletter(
         source_key="boring_cashcow",
         newsletter_date=date(2026, 1, 1),
-        title="Old",
+        subject="Old",
         content_md="old",
         db_path=db,
     )
-    upsert_section(
+    upsert_newsletter(
         source_key="boring_cashcow",
         newsletter_date=date(2026, 3, 7),
-        title="New",
+        subject="New",
         content_md="new",
         db_path=db,
     )
-    rows = get_sections("boring_cashcow", since=date(2026, 3, 1), db_path=db)
+    rows = get_newsletters("boring_cashcow", since=date(2026, 3, 1), db_path=db)
     assert len(rows) == 1
-    assert rows[0].title == "New"
+    assert rows[0].subject == "New"

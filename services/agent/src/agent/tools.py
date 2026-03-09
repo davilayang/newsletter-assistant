@@ -95,19 +95,24 @@ async def save_note(
     return f"Note saved to {path}."
 
 
-# TODO: Rename tool to read_medium_article, as it only handles medium newsletter
 @function_tool()
-async def read_article(context: RunContext, url: str) -> str:
+async def read_medium_article(context: RunContext, url: str) -> str:
     """Fetch and return the full text of a Medium article.
+
+    IMPORTANT: This tool ONLY works for Medium newsletter articles. Do NOT call
+    it for The Batch or Boring Cash Cow content — those are already fully
+    available from get_todays_newsletter. If the user asks to "read" a non-Medium
+    item, refer them to the summary already provided.
 
     First checks the local knowledge base (fast); if not found, fetches
     live from the web using the saved Medium auth credentials.
 
-    Call this when the user wants to read an article in depth, asks for a
-    detailed summary, or asks a specific question about a particular article.
+    Call this when the user wants to read a Medium article in depth, asks for a
+    detailed summary, or asks a specific question about a particular Medium
+    article from their newsletter listing.
 
     Args:
-        url: The article URL, exactly as shown in the newsletter listing.
+        url: The Medium article URL, exactly as shown in the newsletter listing.
     """
     loop = asyncio.get_event_loop()
 
@@ -136,17 +141,19 @@ async def read_article(context: RunContext, url: str) -> str:
     return content[:_MAX_ARTICLE_CHARS]
 
 
-# TODO: this only handles the medium articles, need to handle other
-# newsletters contents
 @function_tool()
-async def index_article(context: RunContext, url: str) -> str:
-    """Add an article to the searchable knowledge base (vector store).
+async def index_medium_article(context: RunContext, url: str) -> str:
+    """Add a Medium article to the searchable knowledge base (vector store).
+
+    IMPORTANT: This tool ONLY works for Medium articles that have already been
+    read with read_medium_article. Do NOT call it for The Batch or Boring Cash Cow
+    content.
 
     Call this ONLY after the user explicitly confirms they want to save it
     when you asked them. Never call without asking first.
 
     Args:
-        url: The article URL, exactly as shown in the newsletter listing.
+        url: The Medium article URL, exactly as shown in the newsletter listing.
     """
     loop = asyncio.get_event_loop()
     cached = await loop.run_in_executor(
@@ -180,11 +187,17 @@ async def index_article(context: RunContext, url: str) -> str:
 # TODO: perhaps separate tool for article and conversations
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search past newsletter articles AND past voice conversations.
+    """Search past indexed articles AND past voice conversations.
+
+    IMPORTANT: This only searches content that has been explicitly indexed
+    (via index_medium_article). Articles that were merely read but not indexed
+    will NOT appear in results. If the user asks about
+    something discussed earlier in this session, use your conversation context
+    instead.
 
     Call this when the user asks what they have read about a topic, wants
     to recall a past article, asks about a previous conversation, or asks a
-    question that might be answered by previously scraped content or discussion.
+    question that might be answered by previously indexed content or discussion.
 
     Args:
         query: A natural-language description of what to search for.

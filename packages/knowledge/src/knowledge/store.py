@@ -2,14 +2,13 @@
 # Unified SQLite store for all newsletter content — data/raw_store.db.
 #
 # Tables:
+#   newsletters           — One row per newsletter email (all sources)
 #   medium_articles       — URL-based articles requiring external fetch
-#   the_batch_sections    — Self-contained The Batch sections
-#   boring_cashcow_sections — Self-contained Boring Cash Cow sections
 #   processing_log        — Gmail message dedup across all sources
 #   pipeline_runs         — Pipeline execution history
 #
 # View:
-#   all_content           — UNION ALL across all content tables
+#   all_content           — UNION ALL across newsletters + medium_articles
 
 from __future__ import annotations
 
@@ -22,13 +21,6 @@ from pathlib import Path
 
 DB_PATH = Path("data/raw_store.db")
 
-# ── Section table routing ─────────────────────────────────────────────────────
-# Add one entry per new section-type newsletter source.
-_SECTION_TABLE: dict[str, str] = {
-    "the_batch": "the_batch_sections",
-    "boring_cashcow": "boring_cashcow_sections",
-}
-
 # ── DDL ───────────────────────────────────────────────────────────────────────
 
 _DDL = """
@@ -40,6 +32,22 @@ CREATE TABLE IF NOT EXISTS processing_log (
     error             TEXT,
     PRIMARY KEY (gmail_message_id, source_key)
 );
+
+CREATE TABLE IF NOT EXISTS newsletters (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_key       TEXT NOT NULL,
+    newsletter_date  DATE,
+    subject          TEXT NOT NULL DEFAULT '',
+    content_md       TEXT NOT NULL DEFAULT '',
+    vector_status    TEXT NOT NULL DEFAULT 'pending',
+    stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    UNIQUE(source_key, newsletter_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_newsletters_source_date
+    ON newsletters(source_key, newsletter_date);
+CREATE INDEX IF NOT EXISTS idx_newsletters_vector_status
+    ON newsletters(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
 
 CREATE TABLE IF NOT EXISTS medium_articles (
     url              TEXT PRIMARY KEY,
@@ -61,36 +69,6 @@ CREATE INDEX IF NOT EXISTS idx_medium_articles_scrape_status
 CREATE INDEX IF NOT EXISTS idx_medium_articles_vector_status
     ON medium_articles(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
 
-CREATE TABLE IF NOT EXISTS the_batch_sections (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    newsletter_date  DATE,
-    title            TEXT NOT NULL DEFAULT '',
-    content_md       TEXT NOT NULL DEFAULT '',
-    vector_status    TEXT NOT NULL DEFAULT 'pending',
-    stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
-    UNIQUE(newsletter_date, title)
-);
-
-CREATE INDEX IF NOT EXISTS idx_the_batch_sections_date
-    ON the_batch_sections(newsletter_date);
-CREATE INDEX IF NOT EXISTS idx_the_batch_sections_vector_status
-    ON the_batch_sections(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
-
-CREATE TABLE IF NOT EXISTS boring_cashcow_sections (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    newsletter_date  DATE,
-    title            TEXT NOT NULL DEFAULT '',
-    content_md       TEXT NOT NULL DEFAULT '',
-    vector_status    TEXT NOT NULL DEFAULT 'pending',
-    stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
-    UNIQUE(newsletter_date, title)
-);
-
-CREATE INDEX IF NOT EXISTS idx_boring_cashcow_sections_date
-    ON boring_cashcow_sections(newsletter_date);
-CREATE INDEX IF NOT EXISTS idx_boring_cashcow_sections_vector_status
-    ON boring_cashcow_sections(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
-
 CREATE TABLE IF NOT EXISTS pipeline_runs (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at       TIMESTAMP NOT NULL,
@@ -100,7 +78,7 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
     sources_run      TEXT,
     articles_new     INTEGER DEFAULT 0,
     articles_updated INTEGER DEFAULT 0,
-    sections_new     INTEGER DEFAULT 0,
+    newsletters_new  INTEGER DEFAULT 0,
     error            TEXT
 );
 """
@@ -108,31 +86,22 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
 _CREATE_VIEW = """
 CREATE VIEW IF NOT EXISTS all_content AS
     SELECT
+        source_key,
+        CAST(id AS TEXT)  AS id_str,
+        subject           AS title,
+        newsletter_date,
+        vector_status,
+        stored_at
+    FROM newsletters
+    UNION ALL
+    SELECT
         'medium'          AS source_key,
         url               AS id_str,
         title,
         newsletter_date,
         vector_status,
         scraped_at        AS stored_at
-    FROM medium_articles
-    UNION ALL
-    SELECT
-        'the_batch'       AS source_key,
-        CAST(id AS TEXT)  AS id_str,
-        title,
-        newsletter_date,
-        vector_status,
-        stored_at
-    FROM the_batch_sections
-    UNION ALL
-    SELECT
-        'boring_cashcow'  AS source_key,
-        CAST(id AS TEXT)  AS id_str,
-        title,
-        newsletter_date,
-        vector_status,
-        stored_at
-    FROM boring_cashcow_sections;
+    FROM medium_articles;
 """
 
 
@@ -154,11 +123,11 @@ class MediumArticleRow:
 
 
 @dataclass
-class SectionRow:
+class NewsletterRow:
     id: int
     source_key: str
     newsletter_date: date | None
-    title: str
+    subject: str
     content_md: str
     vector_status: str
     stored_at: datetime
@@ -212,14 +181,14 @@ def _row_to_medium_article(r: sqlite3.Row) -> MediumArticleRow:
     )
 
 
-def _row_to_section(r: sqlite3.Row, source_key: str) -> SectionRow:
-    return SectionRow(
+def _row_to_newsletter(r: sqlite3.Row) -> NewsletterRow:
+    return NewsletterRow(
         id=r["id"],
-        source_key=source_key,
+        source_key=r["source_key"],
         newsletter_date=date.fromisoformat(r["newsletter_date"])
         if r["newsletter_date"]
         else None,
-        title=r["title"] or "",
+        subject=r["subject"] or "",
         content_md=r["content_md"] or "",
         vector_status=r["vector_status"] or "pending",
         stored_at=datetime.fromisoformat(r["stored_at"]),
@@ -352,54 +321,47 @@ def count_medium_articles(db_path: Path = DB_PATH) -> int:
     return row[0]
 
 
-# ── Section newsletter functions (generic routing) ────────────────────────────
+# ── Newsletter functions ──────────────────────────────────────────────────────
 
 
-def _section_table(source_key: str) -> str:
-    table = _SECTION_TABLE.get(source_key)
-    if table is None:
-        raise ValueError(
-            f"Unknown section source_key: {source_key!r}. "
-            f"Known sources: {list(_SECTION_TABLE)}"
-        )
-    return table
-
-
-def upsert_section(
+def upsert_newsletter(
     source_key: str,
     newsletter_date: date | None,
-    title: str,
+    subject: str,
     content_md: str,
     db_path: Path = DB_PATH,
 ) -> None:
-    """Insert or update a section. Idempotent on (newsletter_date, title)."""
-    table = _section_table(source_key)
+    """Insert or update a newsletter email. Idempotent on (source_key, newsletter_date)."""
     with _connect(db_path) as conn:
         conn.execute(
-            f"""
-            INSERT INTO {table} (newsletter_date, title, content_md)
-            VALUES (?, ?, ?)
-            ON CONFLICT(newsletter_date, title) DO UPDATE SET
+            """
+            INSERT INTO newsletters (source_key, newsletter_date, subject, content_md)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(source_key, newsletter_date) DO UPDATE SET
+                subject    = excluded.subject,
                 content_md = excluded.content_md,
                 stored_at  = strftime('%Y-%m-%dT%H:%M:%SZ','now')
             """,
             (
+                source_key,
                 newsletter_date.isoformat() if newsletter_date else None,
-                title,
+                subject,
                 content_md,
             ),
         )
 
 
-def get_sections(
-    source_key: str,
+def get_newsletters(
+    source_key: str | None = None,
     since: date | None = None,
     vector_status: str | None = None,
     db_path: Path = DB_PATH,
-) -> list[SectionRow]:
-    table = _section_table(source_key)
+) -> list[NewsletterRow]:
     clauses: list[str] = []
     params: list[str] = []
+    if source_key is not None:
+        clauses.append("source_key = ?")
+        params.append(source_key)
     if since is not None:
         clauses.append("newsletter_date >= ?")
         params.append(since.isoformat())
@@ -410,23 +372,21 @@ def get_sections(
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     with _connect(db_path) as conn:
         rows = conn.execute(
-            f"SELECT * FROM {table}{where} ORDER BY newsletter_date, id",
+            f"SELECT * FROM newsletters{where} ORDER BY newsletter_date, id",
             params,
         ).fetchall()
-    return [_row_to_section(r, source_key) for r in rows]
+    return [_row_to_newsletter(r) for r in rows]
 
 
-def set_section_vector_status(
-    source_key: str,
-    section_id: int,
+def set_newsletter_vector_status(
+    newsletter_id: int,
     status: str,
     db_path: Path = DB_PATH,
 ) -> None:
-    table = _section_table(source_key)
     with _connect(db_path) as conn:
         conn.execute(
-            f"UPDATE {table} SET vector_status = ? WHERE id = ?",
-            (status, section_id),
+            "UPDATE newsletters SET vector_status = ? WHERE id = ?",
+            (status, newsletter_id),
         )
 
 
@@ -522,7 +482,7 @@ def close_pipeline_run(
     status: str,
     articles_new: int = 0,
     articles_updated: int = 0,
-    sections_new: int = 0,
+    newsletters_new: int = 0,
     error: str | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
@@ -531,13 +491,21 @@ def close_pipeline_run(
         conn.execute(
             """
             UPDATE pipeline_runs
-            SET finished_at      = ?,
-                status           = ?,
-                articles_new     = ?,
-                articles_updated = ?,
-                sections_new     = ?,
-                error            = ?
+            SET finished_at       = ?,
+                status            = ?,
+                articles_new      = ?,
+                articles_updated  = ?,
+                newsletters_new   = ?,
+                error             = ?
             WHERE id = ?
             """,
-            (now, status, articles_new, articles_updated, sections_new, error, run_id),
+            (
+                now,
+                status,
+                articles_new,
+                articles_updated,
+                newsletters_new,
+                error,
+                run_id,
+            ),
         )

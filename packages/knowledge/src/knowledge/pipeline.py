@@ -2,7 +2,7 @@
 # Daily scraping pipeline: Gmail → parser → store → (optional) vector index.
 #
 # Supports all registered newsletter sources. Medium articles get tiered
-# fetching; section-type newsletters are self-contained in the email body.
+# fetching; other newsletters store full email content as markdown.
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import sys
 
 from datetime import date
 from pathlib import Path
+from typing import Callable
 
 import yaml
 
@@ -19,9 +20,10 @@ from core.gmail import ops as gmail_ops
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_articles
 from knowledge.fetcher.headless_browser import check_auth_state
+from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.boring_cashcow import parse_cashcow_html
-from knowledge.parsers.medium import parse_medium_newsletter
-from knowledge.parsers.the_batch import parse_the_batch_html
+from knowledge.parsers.medium import Article, parse_medium_newsletter
+from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +38,11 @@ SOURCES: dict[str, dict] = {
         "parser": parse_medium_newsletter,
     },
     "the_batch": {
-        "type": "email_sections",
+        "type": "newsletter_email",
         "parser": parse_the_batch_html,
     },
     "boring_cashcow": {
-        "type": "email_sections",
+        "type": "newsletter_email",
         "parser": parse_cashcow_html,
     },
 }
@@ -63,7 +65,7 @@ def run(newsletter_date: date | None = None) -> None:
     run_id = store.open_pipeline_run(newsletter_date, active_sources)
 
     articles_new = 0
-    sections_new = 0
+    newsletters_new = 0
 
     try:
         # Pre-flight: check Medium auth state once before any browser use
@@ -113,13 +115,16 @@ def run(newsletter_date: date | None = None) -> None:
                     continue
 
                 if source["type"] == "medium_articles":
-                    n = _process_medium_email(html, newsletter_date, max_articles)
+                    n = _process_medium_email(
+                        html, source_key, newsletter_date, max_articles
+                    )
                     articles_new += n
-                elif source["type"] == "email_sections":
-                    n = _process_section_email(
+                    newsletters_new += 1
+                elif source["type"] == "newsletter_email":
+                    _process_newsletter_email(
                         html, source_key, newsletter_date, source["parser"]
                     )
-                    sections_new += n
+                    newsletters_new += 1
 
                 store.mark_processed(message_id, source_key)
                 logger.info("    Message %s marked as processed.", message_id)
@@ -128,7 +133,7 @@ def run(newsletter_date: date | None = None) -> None:
             run_id,
             "success",
             articles_new=articles_new,
-            sections_new=sections_new,
+            newsletters_new=newsletters_new,
         )
         logger.info("Pipeline complete.")
 
@@ -137,10 +142,21 @@ def run(newsletter_date: date | None = None) -> None:
         raise
 
 
-def _process_medium_email(html: str, newsletter_date: date, max_articles: int) -> int:
+def _process_medium_email(
+    html: str, source_key: str, newsletter_date: date, max_articles: int
+) -> int:
     """Parse and fetch Medium articles from one email. Returns count of new articles."""
     articles = parse_medium_newsletter(html)
     logger.info("    Parsed %d article(s).", len(articles))
+
+    # Store the email content as a newsletter record
+    content_md = _articles_to_markdown(articles)
+    store.upsert_newsletter(
+        source_key=source_key,
+        newsletter_date=newsletter_date,
+        subject="Medium Daily Digest",
+        content_md=content_md,
+    )
 
     articles_to_fetch = []
     for article in articles[:max_articles]:
@@ -183,41 +199,47 @@ def _process_medium_email(html: str, newsletter_date: date, max_articles: int) -
     return count
 
 
-def _process_section_email(
+def _articles_to_markdown(articles: list[Article]) -> str:
+    """Format parsed Medium articles as a markdown listing."""
+    lines: list[str] = []
+    for i, a in enumerate(articles, 1):
+        lines.append(f"{i}. [{a.title}]({a.url})")
+        if a.snippet:
+            lines.append(f"   {a.snippet[:200]}")
+    return "\n".join(lines)
+
+
+def _process_newsletter_email(
     html: str,
     source_key: str,
     newsletter_date: date,
-    parser,
-) -> int:
-    """Parse and store sections from one email. Returns count of new sections."""
-    # The Batch parser returns list[BatchSection], Boring Cash Cow returns str
-    result = parser(html)
+    parser: Callable[[str], str],
+) -> None:
+    """Parse and store a newsletter email as full markdown content."""
+    # For The Batch: try fetching from web view URL via Jina first
+    content_md = ""
+    if source_key == "the_batch":
+        web_url = extract_web_view_url(html)
+        if web_url:
+            logger.info("    Found web view URL, fetching via Jina: %s", web_url)
+            content_md = jina_fetch(web_url)
+            if content_md:
+                logger.info("    Jina fetch successful (%d chars).", len(content_md))
 
-    if isinstance(result, str):
-        # Boring Cash Cow: parse_cashcow_html returns a single markdown string
-        if not result:
-            return 0
-        store.upsert_section(
-            source_key=source_key,
-            newsletter_date=newsletter_date,
-            title=f"{source_key} - {newsletter_date.isoformat()}",
-            content_md=result,
-        )
-        return 1
+    # Fall back to email HTML parsing
+    if not content_md:
+        content_md = parser(html)
 
-    # The Batch: returns list[BatchSection]
-    count = 0
-    for section in result:
-        section.newsletter_date = newsletter_date
-        store.upsert_section(
-            source_key=source_key,
-            newsletter_date=section.newsletter_date,
-            title=section.title,
-            content_md=section.content_md,
-        )
-        count += 1
+    if not content_md:
+        logger.warning("    No content parsed for %s.", source_key)
+        return
 
-    return count
+    store.upsert_newsletter(
+        source_key=source_key,
+        newsletter_date=newsletter_date,
+        subject=f"{source_key} - {newsletter_date.isoformat()}",
+        content_md=content_md,
+    )
 
 
 # ---------------------------------------------------------------------------

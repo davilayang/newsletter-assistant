@@ -2,8 +2,11 @@
 
 from datetime import date
 
-from knowledge.parsers.the_batch import parse_the_batch_html
-from knowledge.store import get_sections, upsert_section
+from knowledge.parsers.the_batch import (
+    extract_web_view_url,
+    parse_the_batch_html,
+)
+from knowledge.store import get_newsletters, upsert_newsletter
 
 # ---------------------------------------------------------------------------
 # Minimal but realistic HTML fragments
@@ -76,112 +79,133 @@ _SAMPLE_HTML = """
 """
 
 
-def test_parse_extracts_section_titles() -> None:
-    sections = parse_the_batch_html(_SAMPLE_HTML)
-    titles = [s.title for s in sections]
-    assert "Big AI Breakthrough" in titles
-    assert "Robot Learns to Cook" in titles
+def test_parse_returns_markdown_string() -> None:
+    result = parse_the_batch_html(_SAMPLE_HTML)
+    assert isinstance(result, str)
+    assert len(result) > 0
 
 
-def test_parse_extracts_andrew_letter() -> None:
-    sections = parse_the_batch_html(_SAMPLE_HTML)
-    assert sections[0].title == "Letter from Andrew Ng"
-    assert "Dear friends" in sections[0].content_md
+def test_parse_contains_section_titles() -> None:
+    md = parse_the_batch_html(_SAMPLE_HTML)
+    assert "Big AI Breakthrough" in md
+    assert "Robot Learns to Cook" in md
+
+
+def test_parse_contains_andrew_letter() -> None:
+    md = parse_the_batch_html(_SAMPLE_HTML)
+    assert "## Letter from Andrew Ng" in md
+    assert "Dear friends" in md
 
 
 def test_parse_filters_trivial_sections() -> None:
-    sections = parse_the_batch_html(_SAMPLE_HTML)
-    titles = [s.title for s in sections]
-    assert "News" not in titles
-    assert "Work With Andrew Ng" not in titles
-    assert "Learn More About AI With Data Points!" not in titles
+    md = parse_the_batch_html(_SAMPLE_HTML)
+    assert "## News\n" not in md
+    assert "Work With Andrew Ng" not in md
+    assert "Learn More About AI With Data Points!" not in md
 
 
 def test_parse_preserves_hyperlinks() -> None:
-    sections = parse_the_batch_html(_SAMPLE_HTML)
-    section = next(s for s in sections if s.title == "Big AI Breakthrough")
-    assert "[Example Lab](https://example.com/lab)" in section.content_md
+    md = parse_the_batch_html(_SAMPLE_HTML)
+    assert "[Example Lab](https://example.com/lab)" in md
 
 
 def test_parse_letter_preserves_hyperlinks() -> None:
-    sections = parse_the_batch_html(_SAMPLE_HTML)
-    letter = sections[0]
-    assert "[link](https://example.com)" in letter.content_md
+    md = parse_the_batch_html(_SAMPLE_HTML)
+    assert "[link](https://example.com)" in md
 
 
 def test_parse_empty_html() -> None:
-    assert parse_the_batch_html("") == []
-    assert parse_the_batch_html("<html><body></body></html>") == []
+    assert parse_the_batch_html("") == ""
+    assert parse_the_batch_html("<html><body></body></html>") == ""
 
 
 def test_parse_no_sections() -> None:
     html = "<html><body><p>Hello world</p></body></html>"
-    assert parse_the_batch_html(html) == []
+    assert parse_the_batch_html(html) == ""
 
 
 def test_section_count() -> None:
-    """Letter + 2 real sections = 3 total."""
-    sections = parse_the_batch_html(_SAMPLE_HTML)
-    assert len(sections) == 3
+    """Letter + 2 real sections = 3 ## headers total."""
+    md = parse_the_batch_html(_SAMPLE_HTML)
+    assert md.count("## ") == 3
 
 
 # ---------------------------------------------------------------------------
-# store tests (unified store, the_batch source)
+# extract_web_view_url tests
+# ---------------------------------------------------------------------------
+
+
+def test_extract_web_view_url_found() -> None:
+    html = '<html><body><a href="https://info.deeplearning.ai/e3t/xxx">View in browser</a></body></html>'
+    assert extract_web_view_url(html) == "https://info.deeplearning.ai/e3t/xxx"
+
+
+def test_extract_web_view_url_not_found() -> None:
+    html = "<html><body><p>No link here</p></body></html>"
+    assert extract_web_view_url(html) is None
+
+
+def test_extract_web_view_url_empty() -> None:
+    assert extract_web_view_url("") is None
+
+
+# ---------------------------------------------------------------------------
+# store tests (unified newsletters table)
 # ---------------------------------------------------------------------------
 
 
 def test_upsert_and_query(tmp_path) -> None:
     db = tmp_path / "test.db"
-    upsert_section(
+    upsert_newsletter(
         source_key="the_batch",
         newsletter_date=date(2026, 3, 6),
-        title="Test Section",
+        subject="The Batch - 2026-03-06",
         content_md="# Test\n\nSome content.",
         db_path=db,
     )
-    rows = get_sections("the_batch", db_path=db)
+    rows = get_newsletters("the_batch", db_path=db)
     assert len(rows) == 1
-    assert rows[0].title == "Test Section"
+    assert rows[0].subject == "The Batch - 2026-03-06"
     assert rows[0].newsletter_date == date(2026, 3, 6)
 
 
 def test_upsert_idempotent(tmp_path) -> None:
     db = tmp_path / "test.db"
-    upsert_section(
+    upsert_newsletter(
         source_key="the_batch",
         newsletter_date=date(2026, 3, 6),
-        title="Test",
+        subject="Test",
         content_md="v1",
         db_path=db,
     )
-    upsert_section(
+    upsert_newsletter(
         source_key="the_batch",
         newsletter_date=date(2026, 3, 6),
-        title="Test",
+        subject="Test",
         content_md="v2",
         db_path=db,
     )
-    rows = get_sections("the_batch", db_path=db)
+    rows = get_newsletters("the_batch", db_path=db)
     assert len(rows) == 1
     assert rows[0].content_md == "v2"
 
 
-def test_get_sections_since(tmp_path) -> None:
+def test_get_newsletters_since(tmp_path) -> None:
     db = tmp_path / "test.db"
-    upsert_section(
+    upsert_newsletter(
         source_key="the_batch",
         newsletter_date=date(2026, 1, 1),
-        title="Old",
+        subject="Old",
         content_md="old",
         db_path=db,
     )
-    upsert_section(
+    upsert_newsletter(
         source_key="the_batch",
         newsletter_date=date(2026, 3, 6),
-        title="New",
+        subject="New",
         content_md="new",
         db_path=db,
     )
-    rows = get_sections("the_batch", since=date(2026, 3, 1), db_path=db)
+    rows = get_newsletters("the_batch", since=date(2026, 3, 1), db_path=db)
     assert len(rows) == 1
-    assert rows[0].title == "New"
+    assert rows[0].subject == "New"
