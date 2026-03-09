@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 _CSS = """
 body { font-size: 16px; }
 .q-message { width: 100%; }
-#lk-connect, #lk-mute, #lk-disconnect {
+#lk-connect, #lk-disconnect {
   padding: 8px 22px;
   font-size: 0.95rem;
   font-weight: 500;
@@ -30,12 +30,10 @@ body { font-size: 16px; }
   transition: opacity 0.15s, filter 0.15s;
 }
 #lk-connect    { background: #1976d2; color: #fff; }
-#lk-mute       { background: #546e7a; color: #fff; }
 #lk-disconnect { background: #c62828; color: #fff; }
 #lk-connect:hover:not(:disabled)    { filter: brightness(1.12); }
-#lk-mute:hover:not(:disabled)       { filter: brightness(1.12); }
 #lk-disconnect:hover:not(:disabled) { filter: brightness(1.12); }
-#lk-connect:disabled, #lk-mute:disabled, #lk-disconnect:disabled {
+#lk-connect:disabled, #lk-disconnect:disabled {
   opacity: 0.35;
   cursor: default;
 }
@@ -146,6 +144,14 @@ async def main_page() -> None:
         # Today's notes — collapsed by default
         with ui.expansion("Today's Notes", icon="notes").classes("w-full"):
             notes_md = ui.markdown("*No notes saved yet today.*").classes("w-full")
+
+    # ── Mute FAB — hidden until connected ─────────────────────────────────
+    with ui.page_sticky(x_offset=18, y_offset=18):
+        ui.button(
+            icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
+        ).props("fab round id=lk-mute-fab").classes("bg-grey-7 text-white").style(
+            "display:none"
+        )
 
     # ── Callbacks ────────────────────────────────────────────────────────────
 

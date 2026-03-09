@@ -12,7 +12,6 @@ _AUDIO_WIDGET_HTML = """
   <span id="lk-status" style="font-size:0.85rem; color:#888;">Disconnected</span>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
     <button id="lk-connect"    onclick="lkConnect()">Connect</button>
-    <button id="lk-mute"       onclick="lkToggleMute()" disabled>Mute</button>
     <button id="lk-disconnect" onclick="lkDisconnect()" disabled>Disconnect</button>
   </div>
   <div id="lk-interim" style="font-size:0.85rem; color:#888; font-style:italic; min-height:1.2em;"></div>
@@ -57,8 +56,9 @@ function lkSetStatus(msg) {
 
 function lkSetButtons(connected) {
   document.getElementById('lk-connect').disabled    = connected;
-  document.getElementById('lk-mute').disabled       = !connected;
   document.getElementById('lk-disconnect').disabled = !connected;
+  const fab = document.getElementById('lk-mute-fab');
+  if (fab) fab.style.display = connected ? '' : 'none';
 }
 
 async function lkConnect() {
@@ -115,13 +115,17 @@ async function lkConnect() {
 
 async function lkToggleMute() {
   if (!_micTrack) return;
+  const fab = document.getElementById('lk-mute-fab');
+  const icon = fab ? fab.querySelector('.q-icon') : null;
   if (_micTrack.isMuted) {
     await _micTrack.unmute();
-    document.getElementById('lk-mute').textContent = 'Mute';
+    if (fab) fab.classList.replace('bg-red', 'bg-grey-7');
+    if (icon) icon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
   } else {
     await _micTrack.mute();
-    document.getElementById('lk-mute').textContent = 'Unmute';
+    if (fab) fab.classList.replace('bg-grey-7', 'bg-red');
+    if (icon) icon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
   }
 }
