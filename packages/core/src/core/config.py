@@ -12,13 +12,12 @@ class Settings(BaseSettings):
     livekit_api_key: str = ""
     livekit_api_secret: str = ""
 
-    # STT / TTS
-    deepgram_api_key: str = ""
-    elevenlabs_api_key: str = ""
+    # STT / TTS (Groq)
+    groq_api_key: str = ""
 
     # LLM
-    anthropic_api_key: str = ""
     openai_api_key: str = ""
+    anthropic_api_key: str = ""
 
     # Article fetcher
     jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
