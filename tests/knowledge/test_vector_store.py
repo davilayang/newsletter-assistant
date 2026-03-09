@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from knowledge.vector_store import _chunk_text, search, upsert_article
+from knowledge.vector_store import _chunk_text, search, upsert_content
 
 # ---------------------------------------------------------------------------
 # Unit tests for chunking logic (no ChromaDB needed)
@@ -48,13 +48,14 @@ def chroma(tmp_path: Path) -> Path:
 
 
 def test_upsert_and_search(chroma: Path) -> None:
-    upsert_article(
-        url="https://medium.com/article/rag",
-        raw_markdown="# RAG Pipelines\n\nRetrieval-Augmented Generation improves LLM accuracy.",
+    upsert_content(
+        content_id="medium::https://medium.com/article/rag",
+        content_md="# RAG Pipelines\n\nRetrieval-Augmented Generation improves LLM accuracy.",
         metadata={
             "title": "RAG Pipelines",
             "author": "Alice",
-            "newsletter_date": "2026-02-28",
+            "url": "https://medium.com/article/rag",
+            "content_date": "2026-02-28",
         },
         chroma_path=chroma,
     )
@@ -66,10 +67,15 @@ def test_upsert_and_search(chroma: Path) -> None:
 
 def test_upsert_idempotent(chroma: Path) -> None:
     for _ in range(3):
-        upsert_article(
-            url="https://medium.com/article/idempotent",
-            raw_markdown="Content stays the same.",
-            metadata={"title": "T", "author": "", "newsletter_date": ""},
+        upsert_content(
+            content_id="medium::https://medium.com/article/idempotent",
+            content_md="Content stays the same.",
+            metadata={
+                "title": "T",
+                "author": "",
+                "url": "https://medium.com/article/idempotent",
+                "content_date": "",
+            },
             chroma_path=chroma,
         )
     results = search("stays the same", n_results=10, chroma_path=chroma)
@@ -83,10 +89,15 @@ def test_search_empty_collection(chroma: Path) -> None:
 
 
 def test_search_result_fields(chroma: Path) -> None:
-    upsert_article(
-        url="https://medium.com/article/fields",
-        raw_markdown="Discussing vector databases and embeddings.",
-        metadata={"title": "Vectors", "author": "Bob", "newsletter_date": "2026-01-01"},
+    upsert_content(
+        content_id="medium::https://medium.com/article/fields",
+        content_md="Discussing vector databases and embeddings.",
+        metadata={
+            "title": "Vectors",
+            "author": "Bob",
+            "url": "https://medium.com/article/fields",
+            "content_date": "2026-01-01",
+        },
         chroma_path=chroma,
     )
     results = search("vector databases", chroma_path=chroma)

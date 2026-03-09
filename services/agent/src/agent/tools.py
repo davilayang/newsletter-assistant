@@ -12,9 +12,9 @@ from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
 
-# Truncate fetched article content to this length before passing to the LLM,
+# Truncate fetched content to this length before passing to the LLM,
 # to keep context usage predictable.
-_MAX_ARTICLE_CHARS = 12_000
+_MAX_CONTENT_CHARS = 12_000
 
 
 @function_tool()
@@ -95,31 +95,32 @@ async def save_note(
 
 
 @function_tool()
-async def read_medium_article(context: RunContext, url: str) -> str:
-    """Fetch and return the full text of a Medium article.
+async def read_article(context: RunContext, url: str) -> str:
+    """Fetch and return the full text of an article from a listing-based newsletter.
 
-    IMPORTANT: This tool ONLY works for Medium newsletter articles. Do NOT call
-    it for The Batch or Boring Cash Cow content — those are already fully
-    available from get_todays_newsletter. If the user asks to "read" a non-Medium
-    item, refer them to the summary already provided.
+    IMPORTANT: This tool ONLY works for listing-based newsletter content (e.g. Medium
+    articles). Do NOT call it for The Batch or Boring Cash Cow content — those are
+    already fully available from get_todays_newsletter. If the user asks to "read"
+    a non-listing item, refer them to the summary already provided.
 
     First checks the local knowledge base (fast); if not found, fetches
-    live from the web using the saved Medium auth credentials.
+    live from the web using the saved auth credentials.
 
-    Call this when the user wants to read a Medium article in depth, asks for a
-    detailed summary, or asks a specific question about a particular Medium
-    article from their newsletter listing.
+    Call this when the user wants to read an article in depth, asks for a
+    detailed summary, or asks a specific question about a particular article
+    from their newsletter listing.
 
     Args:
-        url: The Medium article URL, exactly as shown in the newsletter listing.
+        url: The article URL, exactly as shown in the newsletter listing.
     """
     loop = asyncio.get_event_loop()
 
+    content_id = store.make_content_id("medium", url)
     cached = await loop.run_in_executor(
-        None, lambda: store.get_medium_article_by_url(url)
+        None, lambda: store.get_content_by_id(content_id)
     )
-    if cached and cached.raw_markdown:
-        content = cached.raw_markdown
+    if cached and cached.content_md:
+        content = cached.content_md
     else:
         content = await loop.run_in_executor(
             None,
@@ -127,7 +128,8 @@ async def read_medium_article(context: RunContext, url: str) -> str:
                 url,
                 title=cached.title if cached else "",
                 author=cached.author if cached else "",
-                newsletter_date=cached.newsletter_date if cached else None,
+                newsletter_date=cached.content_date if cached else None,
+                newsletter_id=cached.newsletter_id if cached else None,
             ),
         )
 
@@ -137,59 +139,60 @@ async def read_medium_article(context: RunContext, url: str) -> str:
             "The article may be blocked or the auth state may need refreshing."
         )
 
-    return content[:_MAX_ARTICLE_CHARS]
+    return content[:_MAX_CONTENT_CHARS]
 
 
 @function_tool()
-async def index_medium_article(context: RunContext, url: str) -> str:
-    """Add a Medium article to the searchable knowledge base (vector store).
+async def index_content(context: RunContext, url: str) -> str:
+    """Add a content item to the searchable knowledge base (vector store).
 
-    IMPORTANT: This tool ONLY works for Medium articles that have already been
-    read with read_medium_article. Do NOT call it for The Batch or Boring Cash Cow
-    content.
+    IMPORTANT: This tool ONLY works for content that has already been read with
+    read_article. Do NOT call it for The Batch or Boring Cash Cow content.
 
     Call this ONLY after the user explicitly confirms they want to save it
     when you asked them. Never call without asking first.
 
     Args:
-        url: The Medium article URL, exactly as shown in the newsletter listing.
+        url: The article URL, exactly as shown in the newsletter listing.
     """
     loop = asyncio.get_event_loop()
+    content_id = store.make_content_id("medium", url)
     cached = await loop.run_in_executor(
-        None, lambda: store.get_medium_article_by_url(url)
+        None, lambda: store.get_content_by_id(content_id)
     )
-    if not cached or not cached.raw_markdown:
-        raise ToolError(f"Article not in local store: {url}. Read it first.")
+    if not cached or not cached.content_md:
+        raise ToolError(f"Content not in local store: {url}. Read it first.")
     if cached.vector_status == "indexed":
         return f"Already indexed: {cached.title or url}"
 
     await loop.run_in_executor(
         None,
-        lambda: vector_store.upsert_article(
-            url=url,
-            raw_markdown=cached.raw_markdown,
+        lambda: vector_store.upsert_content(
+            content_id=content_id,
+            content_md=cached.content_md,
             metadata={
                 "title": cached.title,
                 "author": cached.author,
-                "newsletter_date": cached.newsletter_date.isoformat()
-                if cached.newsletter_date
+                "url": url,
+                "content_date": cached.content_date.isoformat()
+                if cached.content_date
                 else "",
             },
         ),
     )
     await loop.run_in_executor(
-        None, lambda: store.set_medium_vector_status(url, "indexed")
+        None, lambda: store.set_vector_status(content_id, "indexed")
     )
     return f"Indexed: {cached.title or url}"
 
 
-# TODO: perhaps separate tool for article and conversations
+# TODO: perhaps separate tool for content and conversations
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search past indexed articles AND past voice conversations.
+    """Search past indexed content AND past voice conversations.
 
     IMPORTANT: This only searches content that has been explicitly indexed
-    (via index_medium_article). Articles that were merely read but not indexed
+    (via index_content). Content that was merely read but not indexed
     will NOT appear in results. If the user asks about
     something discussed earlier in this session, use your conversation context
     instead.
@@ -202,7 +205,7 @@ async def recall(context: RunContext, query: str) -> str:
         query: A natural-language description of what to search for.
     """
     loop = asyncio.get_event_loop()
-    article_results = await loop.run_in_executor(
+    content_results = await loop.run_in_executor(
         None,
         lambda: vector_store.search(query, n_results=5),
     )
@@ -212,11 +215,11 @@ async def recall(context: RunContext, query: str) -> str:
     )
 
     all_results = sorted(
-        article_results + conversation_results, key=lambda r: r.distance
+        content_results + conversation_results, key=lambda r: r.distance
     )
 
     if not all_results:
-        return "No relevant articles or past conversations found."
+        return "No relevant content or past conversations found."
 
     lines = [f"Found {len(all_results)} relevant passage(s):\n"]
     for i, r in enumerate(all_results, 1):

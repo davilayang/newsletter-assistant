@@ -43,9 +43,9 @@ def resolve(name: str) -> tuple[str, dict] | None:
 
 
 async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
-    """Handle Medium newsletters: parse article cards and return listing."""
+    """Handle Medium newsletters: parse listing cards and return listing."""
     loop = asyncio.get_event_loop()
-    all_articles: list[dict[str, str]] = []
+    all_listings: list[dict[str, str]] = []
     received_date: date | None = None
     for meta in emails[:3]:
         html = await loop.run_in_executor(
@@ -67,36 +67,18 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
         if newsletter_date and received_date is None:
             received_date = newsletter_date
 
-        articles = parse_medium_newsletter(html)
-        for a in articles:
-            all_articles.append({"title": a.title, "url": a.url})
-            existing = await loop.run_in_executor(
-                None, store.get_medium_article_by_url, a.url
-            )
-            if existing is None:
+        listings = parse_medium_newsletter(html)
+        for item in listings:
+            all_listings.append({"title": item.title, "url": item.url})
 
-                def _insert_stub(
-                    url: str = a.url,
-                    title: str = a.title,
-                    nd: date | None = newsletter_date,
-                ) -> None:
-                    store.upsert_medium_article(
-                        url=url,
-                        title=title,
-                        author="",
-                        newsletter_date=nd,
-                        raw_markdown="",
-                        scrape_status="stub",
-                    )
-
-                await loop.run_in_executor(None, _insert_stub)
-
-        # Store email content as newsletter record
+        # Store email as newsletter record and create content stubs
         content_md = "\n".join(
-            f"{i}. [{a['title']}]({a['url']})" for i, a in enumerate(all_articles, 1)
+            f"{i}. [{entry['title']}]({entry['url']})"
+            for i, entry in enumerate(all_listings, 1)
         )
+        newsletter_id: int | None = None
         if newsletter_date:
-            await loop.run_in_executor(
+            newsletter_id = await loop.run_in_executor(
                 None,
                 functools.partial(
                     store.upsert_newsletter,
@@ -107,7 +89,36 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
                 ),
             )
 
-    if not all_articles:
+        # Create content stubs for each listing
+        for item in listings:
+            content_id = store.make_content_id("medium", item.url)
+            existing = await loop.run_in_executor(
+                None, store.get_content_by_id, content_id
+            )
+            if existing is None and newsletter_id is not None:
+                _nl_id: int = newsletter_id
+
+                def _insert_stub(
+                    _content_id: str = content_id,
+                    _newsletter_id: int = _nl_id,
+                    _url: str = item.url,
+                    _title: str = item.title,
+                    _nd: date | None = newsletter_date,
+                ) -> None:
+                    store.upsert_content(
+                        content_id=_content_id,
+                        newsletter_id=_newsletter_id,
+                        source_key="medium",
+                        content_date=_nd,
+                        title=_title,
+                        content_md="",
+                        url=_url,
+                        scrape_status="pending",
+                    )
+
+                await loop.run_in_executor(None, _insert_stub)
+
+    if not all_listings:
         raise ToolError(
             f"Found {label} emails but could not extract article links. "
             "The email format may have changed."
@@ -116,9 +127,9 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
     date_str = (
         f" (received {received_date.strftime('%a %d %b %Y')})" if received_date else ""
     )
-    lines = [f"Found {len(all_articles)} articles in your {label}{date_str}:\n"]
-    for i, a in enumerate(all_articles, 1):
-        lines.append(f"{i}. {a['title']}\n   {a['url']}")
+    lines = [f"Found {len(all_listings)} articles in your {label}{date_str}:\n"]
+    for i, entry in enumerate(all_listings, 1):
+        lines.append(f"{i}. {entry['title']}\n   {entry['url']}")
     return "\n".join(lines)
 
 
@@ -159,15 +170,29 @@ async def fetch_the_batch(emails: list[dict[str, str]], label: str) -> str:
         if not content_md:
             continue
 
-        # Store as newsletter record
+        # Store as newsletter record and content item
         if newsletter_date:
-            await loop.run_in_executor(
+            newsletter_id = await loop.run_in_executor(
                 None,
                 functools.partial(
                     store.upsert_newsletter,
                     source_key="the_batch",
                     newsletter_date=newsletter_date,
                     subject=msg.get("subject", f"The Batch - {newsletter_date}"),
+                    content_md=content_md,
+                ),
+            )
+
+            content_id = store.make_content_id("the_batch", newsletter_date.isoformat())
+            await loop.run_in_executor(
+                None,
+                functools.partial(
+                    store.upsert_content,
+                    content_id=content_id,
+                    newsletter_id=newsletter_id,
+                    source_key="the_batch",
+                    content_date=newsletter_date,
+                    title=msg.get("subject", f"The Batch - {newsletter_date}"),
                     content_md=content_md,
                 ),
             )

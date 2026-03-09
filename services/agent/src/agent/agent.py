@@ -59,8 +59,8 @@ from core.gmail.client import get_gmail_service
 from .newsletters import NEWSLETTER_NAMES
 from .tools import (
     get_todays_newsletter,
-    index_medium_article,
-    read_medium_article,
+    index_content,
+    read_article,
     recall,
     save_note,
     set_preference,
@@ -93,7 +93,7 @@ class NewsletterAssistant(Agent):
               always alert the user
             - After discusing about any article in length, ask user: "Would you
               like me to save this one to your knowledge base for future searches?"
-              Call index_medium_article only if they say yes.
+              Call index_content only if they say yes.
 
             Memory:
             - Use the recall tool to search past articles AND past conversations.
@@ -110,8 +110,8 @@ class NewsletterAssistant(Agent):
             instructions=instructions,
             tools=[
                 get_todays_newsletter,
-                read_medium_article,
-                index_medium_article,
+                read_article,
+                index_content,
                 save_note,
                 recall,
                 set_preference,

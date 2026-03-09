@@ -4,6 +4,7 @@ from knowledge.fetcher.headless_browser import check_auth_state
 from knowledge.fetcher.validator import is_valid_content
 from knowledge.parsers.medium import (
     Article,
+    Listing,
     parse_medium_newsletter,
 )
 
@@ -123,10 +124,11 @@ def test_parse_empty_html() -> None:
     assert parse_medium_newsletter("<html><body></body></html>") == []
 
 
-def test_parse_returns_article_dataclass() -> None:
-    articles = parse_medium_newsletter(_SAMPLE_HTML)
-    assert all(isinstance(a, Article) for a in articles)
-    assert all(isinstance(a.title, str) for a in articles)
+def test_parse_returns_listing_dataclass() -> None:
+    listings = parse_medium_newsletter(_SAMPLE_HTML)
+    assert all(isinstance(item, Listing) for item in listings)
+    assert all(isinstance(item, Article) for item in listings)  # backwards compat
+    assert all(isinstance(item.title, str) for item in listings)
 
 
 def test_parse_warns_when_too_few_articles(caplog) -> None:

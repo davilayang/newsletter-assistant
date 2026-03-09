@@ -150,7 +150,7 @@ def test_extract_web_view_url_empty() -> None:
 
 
 # ---------------------------------------------------------------------------
-# store tests (unified newsletters table)
+# store tests (newsletters table)
 # ---------------------------------------------------------------------------
 
 

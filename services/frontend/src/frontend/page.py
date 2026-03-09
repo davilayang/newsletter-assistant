@@ -44,7 +44,7 @@ body { font-size: 16px; }
 
 @ui.page("/")
 async def main_page() -> None:
-    """Single-page app: header + left drawer (articles/search) + main content."""
+    """Single-page app: header + left drawer (contents/search) + main content."""
 
     # Inject LiveKit JS once per page load — must be called before layout elements.
     ui.add_body_html(_AUDIO_WIDGET_JS)
@@ -62,12 +62,14 @@ async def main_page() -> None:
         ui.label("Newsletter Assistant").classes("text-h6 flex-1")
         ui.switch("Dark").bind_value(dark).props("dense")
 
-    # ── Left drawer — articles + search ────────────────────────────────────
+    # ── Left drawer — contents + search ──────────────────────────────────
     with ui.left_drawer(top_corner=True, bottom_corner=True).props(
         "breakpoint=768 width=560"
     ) as drawer:
-        article_header = ui.label("Today's Articles").classes("text-subtitle1 q-mb-sm")
-        article_container = ui.column().classes("w-full gap-1")
+        content_header = ui.label("Today's Newsletter Contents").classes(
+            "text-subtitle1 q-mb-sm"
+        )
+        content_container = ui.column().classes("w-full gap-1")
 
         ui.separator().classes("q-my-md")
         ui.label("Search Knowledge Base").classes("text-subtitle2 q-mb-xs")
@@ -140,27 +142,33 @@ async def main_page() -> None:
 
     # ── Callbacks ────────────────────────────────────────────────────────────
 
-    async def refresh_articles() -> None:
+    async def refresh_contents() -> None:
         today = date.today()
-        all_today = await run.io_bound(store.get_medium_articles, today)
-        articles = list(reversed([a for a in all_today if a.scrape_status != "stub"]))
-        total = await run.io_bound(store.count_medium_articles)
-        log.debug("Refreshed articles: %d today, %d total", len(articles), total)
-        article_container.clear()
-        with article_container:
-            if not articles:
-                article_header.set_text("Today's Articles")
-                ui.label(f"No articles today. {total} total in database.").classes(
+        all_today = await run.io_bound(
+            store.get_contents, source_key="medium", since=today
+        )
+        contents = list(
+            reversed([c for c in all_today if c.scrape_status != "pending"])
+        )
+        total = await run.io_bound(store.count_contents, source_key="medium")
+        log.debug("Refreshed contents: %d today, %d total", len(contents), total)
+        content_container.clear()
+        with content_container:
+            if not contents:
+                content_header.set_text("Today's Newsletter Contents")
+                ui.label(f"No content today. {total} total in database.").classes(
                     "text-caption text-grey"
                 )
             else:
-                article_header.set_text(
-                    f"Today's Articles ({len(articles)} today / {total} total)"
+                content_header.set_text(
+                    f"Today's Newsletter Contents ({len(contents)} today / {total} total)"
                 )
-                for art in articles:
-                    ui.link(art.title or art.url, art.url, new_tab=True).classes(
-                        "text-body2 q-mb-xs"
-                    )
+                for item in contents:
+                    ui.link(
+                        item.title or item.url or item.content_id,
+                        item.url or "#",
+                        new_tab=True,
+                    ).classes("text-body2 q-mb-xs")
 
     async def refresh_notes() -> None:
         p = NOTES_DIR / f"{date.today()}_medium-notes.md"
@@ -265,11 +273,11 @@ async def main_page() -> None:
     ui.on("lk_status", on_lk_status)
 
     # Initial load
-    await refresh_articles()
+    await refresh_contents()
     await refresh_notes()
     await refresh_sessions()
 
     # Timers — scoped to this client connection
     ui.timer(10.0, refresh_notes)
     ui.timer(30.0, refresh_sessions)
-    ui.timer(60.0, refresh_articles)
+    ui.timer(60.0, refresh_contents)

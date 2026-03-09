@@ -235,34 +235,46 @@ def test_fetch_articles_all_tiers_fail(
 # ---------------------------------------------------------------------------
 
 
-@patch("knowledge.fetcher.orchestrator.store.upsert_medium_article")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content")
+@patch("knowledge.fetcher.orchestrator.store.upsert_newsletter")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id")
 @patch("knowledge.fetcher.orchestrator.fetch_articles")
 def test_fetch_and_cache_stores_full_content(
     mock_fetch: MagicMock,
-    mock_store_upsert: MagicMock,
+    mock_get_content: MagicMock,
+    mock_upsert_newsletter: MagicMock,
+    mock_upsert_content: MagicMock,
     tmp_path: Path,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
     mock_fetch.return_value = {url: _VALID_CONTENT}
+    mock_get_content.return_value = None
+    mock_upsert_newsletter.return_value = 1
 
     result = fetch_and_cache(url, title="My Article", author="Alice")
 
     assert result == _VALID_CONTENT
-    mock_store_upsert.assert_called_once()
-    call_kwargs = mock_store_upsert.call_args.kwargs
+    mock_upsert_content.assert_called_once()
+    call_kwargs = mock_upsert_content.call_args.kwargs
     assert call_kwargs.get("scrape_status") == "full"
 
 
-@patch("knowledge.fetcher.orchestrator.store.upsert_medium_article")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content")
+@patch("knowledge.fetcher.orchestrator.store.upsert_newsletter")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id")
 @patch("knowledge.fetcher.orchestrator.fetch_articles")
 def test_fetch_and_cache_stores_snippet_on_failure(
     mock_fetch: MagicMock,
-    mock_store_upsert: MagicMock,
+    mock_get_content: MagicMock,
+    mock_upsert_newsletter: MagicMock,
+    mock_upsert_content: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
     mock_fetch.return_value = {url: ""}
+    mock_get_content.return_value = None
+    mock_upsert_newsletter.return_value = 1
 
     result = fetch_and_cache(url)
 
     assert result == ""
-    mock_store_upsert.assert_called_once()
+    mock_upsert_content.assert_called_once()
