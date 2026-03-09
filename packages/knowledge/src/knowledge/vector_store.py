@@ -97,19 +97,6 @@ def upsert_content(
     collection.upsert(ids=ids, documents=chunks, metadatas=chunk_metadata)  # type: ignore[arg-type]
 
 
-# Backwards-compatible alias
-def upsert_article(
-    url: str,
-    raw_markdown: str,
-    metadata: dict,
-    chroma_path: Path = CHROMA_PATH,
-) -> None:
-    """Deprecated: use upsert_content instead."""
-    content_id = f"medium::{url}"
-    meta = {**metadata, "url": url}
-    upsert_content(content_id, raw_markdown, meta, chroma_path)
-
-
 def search(
     query: str,
     n_results: int = 5,

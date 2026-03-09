@@ -32,10 +32,6 @@ class Listing:
     tags: list[str] = field(default_factory=list)
 
 
-# Backwards-compatible alias
-Article = Listing
-
-
 def parse_medium_newsletter(html_body: str) -> list[Listing]:
     """Extract article listing cards from a Medium newsletter HTML body.
 

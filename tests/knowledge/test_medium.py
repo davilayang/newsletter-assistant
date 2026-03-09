@@ -3,7 +3,6 @@
 from knowledge.fetcher.headless_browser import check_auth_state
 from knowledge.fetcher.validator import is_valid_content
 from knowledge.parsers.medium import (
-    Article,
     Listing,
     parse_medium_newsletter,
 )
@@ -127,7 +126,6 @@ def test_parse_empty_html() -> None:
 def test_parse_returns_listing_dataclass() -> None:
     listings = parse_medium_newsletter(_SAMPLE_HTML)
     assert all(isinstance(item, Listing) for item in listings)
-    assert all(isinstance(item, Article) for item in listings)  # backwards compat
     assert all(isinstance(item.title, str) for item in listings)
 
 
