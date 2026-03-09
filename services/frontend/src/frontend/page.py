@@ -16,8 +16,20 @@ from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 log = logging.getLogger(__name__)
 
 _CSS = """
+:root {
+  --clr-header:     #264653;
+  --clr-connect:    #2a9d8f;
+  --clr-disconnect: #e07a5f;
+}
+body.body--dark {
+  --clr-header:  #1a1a2e;
+  --q-primary:   #4a9aa5;
+}
+
 body { font-size: 16px; }
 .q-message { width: 100%; }
+.q-header { background: var(--clr-header) !important; transition: background 0.3s; }
+
 #lk-connect, #lk-disconnect {
   padding: 8px 22px;
   font-size: 0.95rem;
@@ -29,14 +41,15 @@ body { font-size: 16px; }
   cursor: pointer;
   transition: opacity 0.15s, filter 0.15s;
 }
-#lk-connect    { background: #2a9d8f; color: #fff; }
-#lk-disconnect { background: #e07a5f; color: #fff; }
-#lk-connect:hover:not(:disabled)    { filter: brightness(1.12); }
+#lk-connect    { background: var(--clr-connect); color: #fff; }
+#lk-disconnect { background: var(--clr-disconnect); color: #fff; }
+#lk-connect:hover:not(:disabled),
 #lk-disconnect:hover:not(:disabled) { filter: brightness(1.12); }
 #lk-connect:disabled, #lk-disconnect:disabled {
   opacity: 0.35;
   cursor: default;
 }
+
 @media (max-width: 600px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; }
 }
@@ -51,7 +64,7 @@ async def main_page() -> None:
     ui.add_body_html(_AUDIO_WIDGET_JS)
 
     # Set Quasar theme colors and global CSS overrides.
-    ui.colors(primary="#1976d2", negative="#c62828")
+    ui.colors(primary="#264653", negative="#e07a5f")  # dark-mode overrides in _CSS
     ui.add_css(_CSS)
 
     # ── Header ──────────────────────────────────────────────────────────────
