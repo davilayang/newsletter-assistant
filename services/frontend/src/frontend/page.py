@@ -16,9 +16,21 @@ from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 log = logging.getLogger(__name__)
 
 _CSS = """
+:root {
+  --clr-header:     #264653;
+  --clr-connect:    #2a9d8f;
+  --clr-disconnect: #e07a5f;
+}
+body.body--dark {
+  --clr-header:  #1a1a2e;
+  --q-primary:   #4a9aa5;
+}
+
 body { font-size: 16px; }
 .q-message { width: 100%; }
-#lk-connect, #lk-mute, #lk-disconnect {
+.q-header { background: var(--clr-header) !important; transition: background 0.3s; }
+
+#lk-connect, #lk-disconnect {
   padding: 8px 22px;
   font-size: 0.95rem;
   font-weight: 500;
@@ -29,15 +41,17 @@ body { font-size: 16px; }
   cursor: pointer;
   transition: opacity 0.15s, filter 0.15s;
 }
-#lk-connect    { background: #1976d2; color: #fff; }
-#lk-mute       { background: #546e7a; color: #fff; }
-#lk-disconnect { background: #c62828; color: #fff; }
-#lk-connect:hover:not(:disabled)    { filter: brightness(1.12); }
-#lk-mute:hover:not(:disabled)       { filter: brightness(1.12); }
+#lk-connect    { background: var(--clr-connect); color: #fff; }
+#lk-disconnect { background: var(--clr-disconnect); color: #fff; }
+#lk-connect:hover:not(:disabled),
 #lk-disconnect:hover:not(:disabled) { filter: brightness(1.12); }
-#lk-connect:disabled, #lk-mute:disabled, #lk-disconnect:disabled {
+#lk-connect:disabled, #lk-disconnect:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+@media (max-width: 600px) {
+  .q-drawer { width: 75vw !important; min-width: 0 !important; }
 }
 """
 
@@ -50,17 +64,21 @@ async def main_page() -> None:
     ui.add_body_html(_AUDIO_WIDGET_JS)
 
     # Set Quasar theme colors and global CSS overrides.
-    ui.colors(primary="#1976d2", negative="#c62828")
+    ui.colors(primary="#264653", negative="#e07a5f")  # dark-mode overrides in _CSS
     ui.add_css(_CSS)
 
     # ── Header ──────────────────────────────────────────────────────────────
     dark = ui.dark_mode()
-    with ui.header(elevated=True).classes("items-center gap-2"):
+    with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
         ui.button(icon="menu", on_click=lambda: drawer.toggle()).props(  # type: ignore[has-type]
-            "flat round dense"
+            "flat round dense color=white"
+        ).classes(
+            "flex-none"
         )
-        ui.label("Newsletter Assistant").classes("text-h6 flex-1")
-        ui.switch("Dark").bind_value(dark).props("dense")
+        ui.label("Newsletter Assistant").classes("text-h6 flex-1").style(
+            "overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
+        )
+        ui.switch("Dark").bind_value(dark).props("dense").classes("flex-none")
 
     # ── Left drawer — contents + search ──────────────────────────────────
     with ui.left_drawer(top_corner=True, bottom_corner=True).props(
@@ -87,7 +105,7 @@ async def main_page() -> None:
                 results = await run.io_bound(vector_store.search, query, n_results=5)
                 log.info("Search returned %d results", len(results))
                 with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                    "max-width:560px"
+                    "max-width:560px; max-width:min(560px, 90vw)"
                 ):
                     ui.label(f'Results for "{query}"').classes("text-subtitle1 q-mb-sm")
                     if not results:
@@ -139,6 +157,14 @@ async def main_page() -> None:
         # Today's notes — collapsed by default
         with ui.expansion("Today's Notes", icon="notes").classes("w-full"):
             notes_md = ui.markdown("*No notes saved yet today.*").classes("w-full")
+
+    # ── Mute FAB — hidden until connected ─────────────────────────────────
+    with ui.page_sticky(x_offset=18, y_offset=18):
+        ui.button(
+            icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
+        ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white").style(
+            "display:none"
+        )
 
     # ── Callbacks ────────────────────────────────────────────────────────────
 
