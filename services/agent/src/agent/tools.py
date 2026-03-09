@@ -127,27 +127,25 @@ async def save_note(
 
 
 @function_tool()
-async def read_article(context: RunContext, url: str) -> str:
-    """Fetch and return the full text of an article from a listing-based newsletter.
+async def read_listing_content(
+    context: RunContext, url: str, source_key: str = "medium"
+) -> str:
+    """Fetch and return the full content of an item from a listing-based newsletter.
 
-    IMPORTANT: This tool ONLY works for listing-based newsletter content (e.g. Medium
-    articles). Do NOT call it for The Batch or Boring Cash Cow content — those are
-    already fully available from fetch_newsletter. If the user asks to "read"
-    a non-listing item, refer them to the content already provided.
+    Use this after fetch_newsletter returns a listing of articles. Do NOT use
+    for content newsletters (The Batch, Boring Cash Cow) — those are already
+    fully available from fetch_newsletter.
 
-    First checks the local knowledge base (fast); if not found, fetches
-    live from the web using the saved auth credentials.
-
-    Call this when the user wants to read an article in depth, asks for a
-    detailed summary, or asks a specific question about a particular article
-    from their newsletter listing.
+    Checks the local knowledge base first; if not found, fetches live from
+    the web.
 
     Args:
         url: The article URL, exactly as shown in the newsletter listing.
+        source_key: The source key of the listing-based newsletter (default: "medium").
     """
     loop = asyncio.get_event_loop()
 
-    content_id = store.make_content_id("medium", url)
+    content_id = store.make_content_id(source_key, url)
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )
@@ -162,6 +160,7 @@ async def read_article(context: RunContext, url: str) -> str:
                 author=cached.author if cached else "",
                 newsletter_date=cached.content_date if cached else None,
                 newsletter_id=cached.newsletter_id if cached else None,
+                source_key=source_key,
             ),
         )
 
