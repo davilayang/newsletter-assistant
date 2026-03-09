@@ -1,0 +1,9 @@
+
+- Today's Articles sections will show all past articles
+  - Show today's articles, 
+  - Show a count of total articles saved
+- Agent is not aware of the timestamp of the newsletter, should include that in context or metadata
+- Past sessions should only show sessions that have closed properly (with closed at timestamp)
+- Past sessions should allow deletion from the UI
+- Search knowledge base only leads to refresh page and reset sessions. 
+
