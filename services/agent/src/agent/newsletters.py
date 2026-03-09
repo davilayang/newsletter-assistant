@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 
 from datetime import date, datetime
 from pathlib import Path
@@ -11,7 +12,9 @@ from pathlib import Path
 import yaml
 
 from core.gmail import ops as gmail_ops
-from knowledge import batch_store, medium, raw_store, the_batch
+from knowledge import store
+from knowledge.parsers.medium import parse_medium_newsletter
+from knowledge.parsers.the_batch import BatchSection, parse_the_batch_html
 from livekit.agents import ToolError
 
 _NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
@@ -49,7 +52,6 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
         )
         if not html:
             continue
-        # Get the email received date for context
         msg = await loop.run_in_executor(
             None, gmail_ops.get_message_content, meta["id"]
         )
@@ -64,13 +66,11 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
         if newsletter_date and received_date is None:
             received_date = newsletter_date
 
-        articles = medium.parse_medium_newsletter(html)
+        articles = parse_medium_newsletter(html)
         for a in articles:
             all_articles.append({"title": a.title, "url": a.url})
-            # Insert stub row only if not already in store, so we don't
-            # overwrite a previously fetched full article.
             existing = await loop.run_in_executor(
-                None, raw_store.get_article_by_url, a.url
+                None, store.get_medium_article_by_url, a.url
             )
             if existing is None:
 
@@ -79,7 +79,7 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
                     title: str = a.title,
                     nd: date | None = newsletter_date,
                 ) -> None:
-                    raw_store.upsert_article(
+                    store.upsert_medium_article(
                         url=url,
                         title=title,
                         author="",
@@ -106,16 +106,16 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
 
 
 async def fetch_the_batch(emails: list[dict[str, str]], label: str) -> str:
-    """Handle The Batch: parse sections, persist to batch_store, return listing."""
+    """Handle The Batch: parse sections, persist to store, return listing."""
     loop = asyncio.get_event_loop()
-    all_sections: list[the_batch.BatchSection] = []
+    all_sections: list[BatchSection] = []
     for meta in emails[:2]:
         html = await loop.run_in_executor(
             None, gmail_ops.get_message_html_body, meta["id"]
         )
         if not html:
             continue
-        sections = the_batch.parse_the_batch_html(html)
+        sections = parse_the_batch_html(html)
         msg = await loop.run_in_executor(
             None, gmail_ops.get_message_content, meta["id"]
         )
@@ -135,7 +135,16 @@ async def fetch_the_batch(emails: list[dict[str, str]], label: str) -> str:
         raise ToolError(f"Found {label} emails but could not parse any sections.")
 
     for s in all_sections:
-        await loop.run_in_executor(None, batch_store.upsert_section, s)
+        await loop.run_in_executor(
+            None,
+            functools.partial(
+                store.upsert_section,
+                source_key="the_batch",
+                newsletter_date=s.newsletter_date,
+                title=s.title,
+                content_md=s.content_md,
+            ),
+        )
 
     lines = [f"Found {len(all_sections)} section(s) in your {label}:\n"]
     for i, s in enumerate(all_sections, 1):

@@ -1,18 +1,15 @@
 # tests/knowledge/test_medium.py
 
-
-from knowledge.medium import (
+from knowledge.fetcher.headless_browser import check_auth_state
+from knowledge.fetcher.validator import is_valid_content
+from knowledge.parsers.medium import (
     Article,
-    _is_valid_content,
-    check_auth_state,
     parse_medium_newsletter,
 )
 
 # ---------------------------------------------------------------------------
 # Sample newsletter HTML (minimal but realistic structure)
 # ---------------------------------------------------------------------------
-# Article URLs end with a hex ID (8–12 hex chars) — the discriminator used by
-# the new parser. Non-article links (sign-in, profile, bare domain) lack this.
 
 _SAMPLE_HTML = """
 <html><body>
@@ -76,7 +73,6 @@ def test_parse_extracts_medium_articles() -> None:
 def test_parse_deduplicates_tracking_params() -> None:
     articles = parse_medium_newsletter(_SAMPLE_HTML)
     urls = [a.url for a in articles]
-    # The duplicate with ?source=email should be stripped and deduplicated
     assert (
         urls.count(
             "https://medium.com/towards-data-science/build-a-rag-pipeline-abc12345"
@@ -136,20 +132,18 @@ def test_parse_returns_article_dataclass() -> None:
 def test_parse_warns_when_too_few_articles(caplog) -> None:
     import logging
 
-    # Only 2 article links — below the _MIN_EXPECTED_ARTICLES threshold
     html = """
     <html><body>
       <a href="https://medium.com/article-one-abc12345">First</a>
       <a href="https://medium.com/article-two-def67890">Second</a>
     </body></html>
     """
-    with caplog.at_level(logging.WARNING, logger="knowledge.medium"):
+    with caplog.at_level(logging.WARNING, logger="knowledge.parsers.medium"):
         parse_medium_newsletter(html)
     assert any("expected" in r.message for r in caplog.records)
 
 
 def test_parse_extracts_author_from_card() -> None:
-    """Author name should be extracted from the profile link in the card container."""
     html = """
     <html><body>
       <div>
@@ -185,7 +179,6 @@ def test_parse_extracts_h3_snippet() -> None:
 
 
 def test_parse_caps_at_20() -> None:
-    # Build HTML with 25 distinct medium article links (valid hex IDs)
     links = "".join(
         f'<a href="https://medium.com/some-article-{i:08x}">Article {i}</a>\n'
         for i in range(1, 26)
@@ -196,18 +189,18 @@ def test_parse_caps_at_20() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _is_valid_content
+# is_valid_content (now in fetcher.validator)
 # ---------------------------------------------------------------------------
 
 
 def test_valid_content_passes() -> None:
     md = "# How to Build a RAG Pipeline\n\n" + ("x" * 600)
-    assert _is_valid_content(md) is True
+    assert is_valid_content(md) is True
 
 
 def test_too_short_content_is_invalid() -> None:
-    assert _is_valid_content("# Short") is False
-    assert _is_valid_content("") is False
+    assert is_valid_content("# Short") is False
+    assert is_valid_content("") is False
 
 
 def test_cloudflare_challenge_is_invalid() -> None:
@@ -216,22 +209,21 @@ def test_cloudflare_challenge_is_invalid() -> None:
         "This website uses a security service to protect against malicious bots. "
         "Enable JavaScript and cookies to continue\n\nRay ID: `abc123`"
     )
-    assert _is_valid_content(cf) is False
+    assert is_valid_content(cf) is False
 
 
 def test_cloudflare_ray_id_marker_is_invalid() -> None:
-    # Even with enough chars, a Ray ID line flags it as a block page
     md = "ray id: `9d5755b5ab2b3238`\n\n" + "x" * 600
-    assert _is_valid_content(md) is False
+    assert is_valid_content(md) is False
 
 
 def test_medium_paywall_is_invalid() -> None:
     paywall = "This story is only available to Medium members" + "x" * 600
-    assert _is_valid_content(paywall) is False
+    assert is_valid_content(paywall) is False
 
 
 # ---------------------------------------------------------------------------
-# check_auth_state
+# check_auth_state (now in fetcher.headless_browser)
 # ---------------------------------------------------------------------------
 
 
@@ -239,7 +231,7 @@ def test_check_auth_state_missing_logs_warning(tmp_path, caplog) -> None:
     import logging
 
     missing = tmp_path / "no_auth.json"
-    with caplog.at_level(logging.WARNING, logger="knowledge.medium"):
+    with caplog.at_level(logging.WARNING, logger="knowledge.fetcher.headless_browser"):
         check_auth_state(missing)
     assert any("not found" in r.message for r in caplog.records)
 
@@ -249,6 +241,6 @@ def test_check_auth_state_fresh_file_no_warning(tmp_path, caplog) -> None:
 
     auth = tmp_path / "auth.json"
     auth.write_text("{}")
-    with caplog.at_level(logging.WARNING, logger="knowledge.medium"):
+    with caplog.at_level(logging.WARNING, logger="knowledge.fetcher.headless_browser"):
         check_auth_state(auth)
     assert not any("days old" in r.message for r in caplog.records)

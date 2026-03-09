@@ -9,13 +9,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from knowledge.fetcher import (
-    _fetch_via_jina,
-    _fetch_via_mediumapi,
-    _medium_article_id,
-    fetch_and_cache,
-    fetch_articles,
-)
+from knowledge.fetcher.jina import fetch as _fetch_via_jina
+from knowledge.fetcher.orchestrator import fetch_and_cache, fetch_articles
+from knowledge.fetcher.rapid_api import _medium_article_id
+from knowledge.fetcher.rapid_api import fetch as _fetch_via_mediumapi
 
 # ---------------------------------------------------------------------------
 # _medium_article_id
@@ -38,13 +35,11 @@ def test_extract_article_id_with_trailing_slash() -> None:
 
 
 def test_extract_article_id_no_hex_suffix() -> None:
-    # URL without a hex ID at the end — Tier 2 should be skipped
     url = "https://medium.com/towards-data-science/no-id-here"
     assert _medium_article_id(url) is None
 
 
 def test_extract_article_id_too_short_hex() -> None:
-    # Hex part too short (< 8 chars) — should not match
     url = "https://medium.com/article-abc123"
     assert _medium_article_id(url) is None
 
@@ -58,38 +53,38 @@ _SHORT_CONTENT = "Too short"
 _PAYWALL_CONTENT = "This story is only available to Medium members" + "x" * 600
 
 
-@patch("knowledge.fetcher.httpx.get")
+@patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_returns_valid_content(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=200, text=_VALID_CONTENT)
     result = _fetch_via_jina("https://medium.com/article-abc12345678")
     assert result == _VALID_CONTENT
 
 
-@patch("knowledge.fetcher.httpx.get")
+@patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_returns_empty_on_short_content(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=200, text=_SHORT_CONTENT)
     assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
 
 
-@patch("knowledge.fetcher.httpx.get")
+@patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_returns_empty_on_paywall(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=200, text=_PAYWALL_CONTENT)
     assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
 
 
-@patch("knowledge.fetcher.httpx.get")
+@patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_skips_on_429(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=429, text="Rate limited")
     assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
 
 
-@patch("knowledge.fetcher.httpx.get")
+@patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_skips_on_5xx(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=503, text="Service unavailable")
     assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
 
 
-@patch("knowledge.fetcher.httpx.get")
+@patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_skips_on_timeout(mock_get: MagicMock) -> None:
     import httpx
 
@@ -102,15 +97,15 @@ def test_jina_skips_on_timeout(mock_get: MagicMock) -> None:
 # ---------------------------------------------------------------------------
 
 
-@patch("knowledge.fetcher.settings")
+@patch("knowledge.fetcher.rapid_api.settings")
 def test_mediumapi_raises_without_key(mock_settings: MagicMock) -> None:
     mock_settings.rapidapi_key = ""
     with pytest.raises(ValueError, match="RAPIDAPI_KEY"):
         _fetch_via_mediumapi("https://medium.com/article-abc12345678")
 
 
-@patch("knowledge.fetcher.httpx.get")
-@patch("knowledge.fetcher.settings")
+@patch("knowledge.fetcher.rapid_api.httpx.get")
+@patch("knowledge.fetcher.rapid_api.settings")
 def test_mediumapi_returns_valid_content(
     mock_settings: MagicMock, mock_get: MagicMock
 ) -> None:
@@ -124,8 +119,8 @@ def test_mediumapi_returns_valid_content(
     assert result == _VALID_CONTENT
 
 
-@patch("knowledge.fetcher.httpx.get")
-@patch("knowledge.fetcher.settings")
+@patch("knowledge.fetcher.rapid_api.httpx.get")
+@patch("knowledge.fetcher.rapid_api.settings")
 def test_mediumapi_skipped_when_quota_zero(
     mock_settings: MagicMock, mock_get: MagicMock
 ) -> None:
@@ -138,15 +133,14 @@ def test_mediumapi_skipped_when_quota_zero(
     assert _fetch_via_mediumapi("https://medium.com/article-abc12345678") == ""
 
 
-@patch("knowledge.fetcher.settings")
+@patch("knowledge.fetcher.rapid_api.settings")
 def test_mediumapi_skipped_when_no_article_id(mock_settings: MagicMock) -> None:
     mock_settings.rapidapi_key = "test-key"
-    # URL without hex ID suffix
     assert _fetch_via_mediumapi("https://medium.com/towards-data-science/no-id") == ""
 
 
-@patch("knowledge.fetcher.httpx.get")
-@patch("knowledge.fetcher.settings")
+@patch("knowledge.fetcher.rapid_api.httpx.get")
+@patch("knowledge.fetcher.rapid_api.settings")
 def test_mediumapi_skipped_on_404(
     mock_settings: MagicMock, mock_get: MagicMock
 ) -> None:
@@ -163,9 +157,9 @@ def test_mediumapi_skipped_on_404(
 # ---------------------------------------------------------------------------
 
 
-@patch("knowledge.fetcher._fetch_via_camoufox_batched")
-@patch("knowledge.fetcher._fetch_via_mediumapi")
-@patch("knowledge.fetcher._fetch_via_jina")
+@patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
+@patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
+@patch("knowledge.fetcher.orchestrator.jina.fetch")
 def test_fetch_articles_jina_success_no_escalation(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
@@ -181,9 +175,9 @@ def test_fetch_articles_jina_success_no_escalation(
     mock_camoufox.assert_not_called()
 
 
-@patch("knowledge.fetcher._fetch_via_camoufox_batched")
-@patch("knowledge.fetcher._fetch_via_mediumapi")
-@patch("knowledge.fetcher._fetch_via_jina")
+@patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
+@patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
+@patch("knowledge.fetcher.orchestrator.jina.fetch")
 def test_fetch_articles_escalates_to_tier2(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
@@ -199,9 +193,9 @@ def test_fetch_articles_escalates_to_tier2(
     mock_camoufox.assert_not_called()
 
 
-@patch("knowledge.fetcher._fetch_via_camoufox_batched")
-@patch("knowledge.fetcher._fetch_via_mediumapi")
-@patch("knowledge.fetcher._fetch_via_jina")
+@patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
+@patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
+@patch("knowledge.fetcher.orchestrator.jina.fetch")
 def test_fetch_articles_escalates_to_tier3(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
@@ -218,9 +212,9 @@ def test_fetch_articles_escalates_to_tier3(
     mock_camoufox.assert_called_once_with([url])
 
 
-@patch("knowledge.fetcher._fetch_via_camoufox_batched")
-@patch("knowledge.fetcher._fetch_via_mediumapi")
-@patch("knowledge.fetcher._fetch_via_jina")
+@patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
+@patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
+@patch("knowledge.fetcher.orchestrator.jina.fetch")
 def test_fetch_articles_all_tiers_fail(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
@@ -241,11 +235,11 @@ def test_fetch_articles_all_tiers_fail(
 # ---------------------------------------------------------------------------
 
 
-@patch("knowledge.fetcher.raw_store.upsert_article")
-@patch("knowledge.fetcher.fetch_articles")
+@patch("knowledge.fetcher.orchestrator.store.upsert_medium_article")
+@patch("knowledge.fetcher.orchestrator.fetch_articles")
 def test_fetch_and_cache_stores_full_content(
     mock_fetch: MagicMock,
-    mock_raw_upsert: MagicMock,
+    mock_store_upsert: MagicMock,
     tmp_path: Path,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
@@ -254,18 +248,16 @@ def test_fetch_and_cache_stores_full_content(
     result = fetch_and_cache(url, title="My Article", author="Alice")
 
     assert result == _VALID_CONTENT
-    mock_raw_upsert.assert_called_once()
-    call_kwargs = mock_raw_upsert.call_args
-    assert call_kwargs.kwargs.get("scrape_status") == "full" or (
-        call_kwargs.args[5] == "full" if len(call_kwargs.args) > 5 else False
-    )
+    mock_store_upsert.assert_called_once()
+    call_kwargs = mock_store_upsert.call_args.kwargs
+    assert call_kwargs.get("scrape_status") == "full"
 
 
-@patch("knowledge.fetcher.raw_store.upsert_article")
-@patch("knowledge.fetcher.fetch_articles")
+@patch("knowledge.fetcher.orchestrator.store.upsert_medium_article")
+@patch("knowledge.fetcher.orchestrator.fetch_articles")
 def test_fetch_and_cache_stores_snippet_on_failure(
     mock_fetch: MagicMock,
-    mock_raw_upsert: MagicMock,
+    mock_store_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
     mock_fetch.return_value = {url: ""}
@@ -273,4 +265,4 @@ def test_fetch_and_cache_stores_snippet_on_failure(
     result = fetch_and_cache(url)
 
     assert result == ""
-    mock_raw_upsert.assert_called_once()
+    mock_store_upsert.assert_called_once()

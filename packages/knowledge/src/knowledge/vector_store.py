@@ -3,15 +3,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 import chromadb
 
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
-
-from .raw_store import DB_PATH as SQLITE_DB_PATH
-from .raw_store import get_all_articles
 
 CHROMA_PATH = Path("data/chroma")
 COLLECTION_NAME = "medium_articles"
@@ -207,12 +205,16 @@ def delete_session(session_id: str, chroma_path: Path = CHROMA_PATH) -> None:
         collection.delete(ids=existing["ids"])
 
 
-def rebuild_from_db(
-    sqlite_path: Path = SQLITE_DB_PATH,
+def rebuild_from_articles(
+    articles: Iterable,
     chroma_path: Path = CHROMA_PATH,
 ) -> int:
-    """Re-embed all articles from SQLite into ChromaDB. Returns count of articles processed."""
-    articles = get_all_articles(db_path=sqlite_path)
+    """Re-embed provided articles into ChromaDB. Returns count processed.
+
+    Accepts any iterable of objects with url, raw_markdown, title, author,
+    and newsletter_date attributes (e.g. store.MediumArticleRow).
+    """
+    count = 0
     for article in articles:
         upsert_article(
             url=article.url,
@@ -226,4 +228,5 @@ def rebuild_from_db(
             },
             chroma_path=chroma_path,
         )
-    return len(articles)
+        count += 1
+    return count
