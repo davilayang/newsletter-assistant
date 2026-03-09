@@ -142,7 +142,8 @@ async def main_page() -> None:
 
     async def refresh_articles() -> None:
         today = date.today()
-        articles = list(reversed(await run.io_bound(raw_store.get_all_articles, today)))
+        all_today = await run.io_bound(raw_store.get_all_articles, today)
+        articles = list(reversed([a for a in all_today if a.scrape_status != "stub"]))
         total = await run.io_bound(raw_store.count_articles)
         log.info("Refreshed articles: %d today, %d total", len(articles), total)
         article_container.clear()
