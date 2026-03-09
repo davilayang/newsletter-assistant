@@ -13,8 +13,9 @@ import yaml
 
 from core.gmail import ops as gmail_ops
 from knowledge import store
+from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.medium import parse_medium_newsletter
-from knowledge.parsers.the_batch import BatchSection, parse_the_batch_html
+from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
 from livekit.agents import ToolError
 
 _NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
@@ -90,6 +91,22 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
 
                 await loop.run_in_executor(None, _insert_stub)
 
+        # Store email content as newsletter record
+        content_md = "\n".join(
+            f"{i}. [{a['title']}]({a['url']})" for i, a in enumerate(all_articles, 1)
+        )
+        if newsletter_date:
+            await loop.run_in_executor(
+                None,
+                functools.partial(
+                    store.upsert_newsletter,
+                    source_key="medium",
+                    newsletter_date=newsletter_date,
+                    subject="Medium Daily Digest",
+                    content_md=content_md,
+                ),
+            )
+
     if not all_articles:
         raise ToolError(
             f"Found {label} emails but could not extract article links. "
@@ -106,20 +123,21 @@ async def fetch_medium(emails: list[dict[str, str]], label: str) -> str:
 
 
 async def fetch_the_batch(emails: list[dict[str, str]], label: str) -> str:
-    """Handle The Batch: parse sections, persist to store, return listing."""
+    """Handle The Batch: fetch via web view URL or parse email, persist, return content."""
     loop = asyncio.get_event_loop()
-    all_sections: list[BatchSection] = []
+    content_parts: list[str] = []
+
     for meta in emails[:2]:
         html = await loop.run_in_executor(
             None, gmail_ops.get_message_html_body, meta["id"]
         )
         if not html:
             continue
-        sections = parse_the_batch_html(html)
+
         msg = await loop.run_in_executor(
             None, gmail_ops.get_message_content, meta["id"]
         )
-        newsletter_date = None
+        newsletter_date: date | None = None
         if msg.get("received_at"):
             try:
                 newsletter_date = datetime.strptime(
@@ -127,30 +145,42 @@ async def fetch_the_batch(emails: list[dict[str, str]], label: str) -> str:
                 ).date()
             except ValueError:
                 pass
-        for s in sections:
-            s.newsletter_date = newsletter_date
-        all_sections.extend(sections)
 
-    if not all_sections:
-        raise ToolError(f"Found {label} emails but could not parse any sections.")
+        # Try Jina fetch from web view URL first
+        content_md = ""
+        web_url = extract_web_view_url(html)
+        if web_url:
+            content_md = await loop.run_in_executor(None, jina_fetch, web_url)
 
-    for s in all_sections:
-        await loop.run_in_executor(
-            None,
-            functools.partial(
-                store.upsert_section,
-                source_key="the_batch",
-                newsletter_date=s.newsletter_date,
-                title=s.title,
-                content_md=s.content_md,
-            ),
-        )
+        # Fall back to email HTML parsing
+        if not content_md:
+            content_md = parse_the_batch_html(html)
 
-    lines = [f"Found {len(all_sections)} section(s) in your {label}:\n"]
-    for i, s in enumerate(all_sections, 1):
-        preview = s.content_md[:200].replace("\n", " ").strip()
-        lines.append(f"{i}. **{s.title}**\n   {preview}…")
-    return "\n".join(lines)
+        if not content_md:
+            continue
+
+        # Store as newsletter record
+        if newsletter_date:
+            await loop.run_in_executor(
+                None,
+                functools.partial(
+                    store.upsert_newsletter,
+                    source_key="the_batch",
+                    newsletter_date=newsletter_date,
+                    subject=msg.get("subject", f"The Batch - {newsletter_date}"),
+                    content_md=content_md,
+                ),
+            )
+
+        content_parts.append(content_md)
+
+    if not content_parts:
+        raise ToolError(f"Found {label} emails but could not parse any content.")
+
+    # Return a summary for the voice agent
+    full_content = "\n\n---\n\n".join(content_parts)
+    # Truncate for voice context
+    return f"Here is your latest {label} newsletter:\n\n{full_content[:6000]}"
 
 
 async def fetch_generic(emails: list[dict[str, str]], label: str) -> str:
