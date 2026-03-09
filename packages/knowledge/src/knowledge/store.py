@@ -106,8 +106,7 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
 """
 
 _CREATE_VIEW = """
-DROP VIEW IF EXISTS all_content;
-CREATE VIEW all_content AS
+CREATE VIEW IF NOT EXISTS all_content AS
     SELECT
         'medium'          AS source_key,
         url               AS id_str,
@@ -178,14 +177,18 @@ class ContentSummaryRow:
 # ── Connection ────────────────────────────────────────────────────────────────
 
 
+_initialised: set[Path] = set()
+
+
 def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
-    conn.executescript(_DDL)
-    conn.executescript(_CREATE_VIEW)
-    conn.commit()
+    if db_path not in _initialised:
+        conn.executescript(_DDL + _CREATE_VIEW)
+        conn.commit()
+        _initialised.add(db_path)
     return conn
 
 
