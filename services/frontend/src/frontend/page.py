@@ -64,7 +64,7 @@ async def main_page() -> None:
 
     # ── Left drawer — articles + search ────────────────────────────────────
     with ui.left_drawer(top_corner=True, bottom_corner=True).props(
-        "breakpoint=768 width=280"
+        "breakpoint=768 width=560"
     ) as drawer:
         article_header = ui.label("Today's Articles").classes("text-subtitle1 q-mb-sm")
         article_container = ui.column().classes("w-full gap-1")
