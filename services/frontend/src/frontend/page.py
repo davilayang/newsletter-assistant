@@ -62,7 +62,7 @@ async def main_page() -> None:
     with ui.left_drawer(top_corner=True, bottom_corner=True).props(
         "breakpoint=768 width=280"
     ) as drawer:
-        ui.label("Today's Articles").classes("text-subtitle1 q-mb-sm")
+        article_header = ui.label("Today's Articles").classes("text-subtitle1 q-mb-sm")
         article_container = ui.column().classes("w-full gap-1")
 
         ui.separator().classes("q-my-md")
@@ -98,9 +98,10 @@ async def main_page() -> None:
             finally:
                 search_btn.props(remove="loading")  # type: ignore[has-type]
 
+        search_input.on("keydown.enter.prevent", run_search)
         search_btn = (
             ui.button("Search", on_click=run_search)
-            .props("unelevated")
+            .props('unelevated type="button"')
             .classes("w-full q-mt-xs")
         )
 
@@ -134,16 +135,20 @@ async def main_page() -> None:
     # ── Callbacks ────────────────────────────────────────────────────────────
 
     async def refresh_articles() -> None:
-        # No date filter — newsletter_date is NULL for manually scraped articles.
-        # Reverse so most recently scraped articles appear at the top.
-        articles = list(reversed(await run.io_bound(raw_store.get_all_articles)))
+        today = date.today()
+        articles = list(reversed(await run.io_bound(raw_store.get_all_articles, today)))
+        total = await run.io_bound(raw_store.count_articles)
         article_container.clear()
         with article_container:
             if not articles:
-                ui.label("No articles in database yet.").classes(
+                article_header.set_text("Today's Articles")
+                ui.label(f"No articles today. {total} total in database.").classes(
                     "text-caption text-grey"
                 )
             else:
+                article_header.set_text(
+                    f"Today's Articles ({len(articles)} today / {total} total)"
+                )
                 for art in articles:
                     ui.link(art.title or art.url, art.url, new_tab=True).classes(
                         "text-body2 q-mb-xs"
@@ -196,11 +201,25 @@ async def main_page() -> None:
                             ).classes("q-mt-sm")
                         dlg.open()
 
+                    async def delete_session(
+                        sid: str = s.session_id,
+                    ) -> None:
+                        await run.io_bound(session_store.delete_session, sid)
+                        await run.io_bound(vector_store.delete_session, sid)
+                        await refresh_sessions()
+
                     with ui.card().classes("w-full q-pa-xs cursor-pointer").on(
                         "click", show_transcript
                     ):
-                        ui.label(label).classes("text-caption text-weight-medium")
-                        ui.label(summary).classes("text-caption text-grey")
+                        with ui.row().classes("w-full items-center no-wrap"):
+                            with ui.column().classes("flex-1 gap-0"):
+                                ui.label(label).classes(
+                                    "text-caption text-weight-medium"
+                                )
+                                ui.label(summary).classes("text-caption text-grey")
+                            ui.button(icon="delete", on_click=delete_session).props(
+                                "flat round dense size=sm"
+                            ).on("click.stop", lambda: None)
 
     # ── WebSocket push handlers (replaces HTTP POST + polling timer) ─────────
 

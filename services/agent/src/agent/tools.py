@@ -111,7 +111,15 @@ async def read_article(context: RunContext, url: str) -> str:
     if cached and cached.raw_markdown:
         content = cached.raw_markdown
     else:
-        content = await loop.run_in_executor(None, fetcher.fetch_and_cache, url)
+        content = await loop.run_in_executor(
+            None,
+            lambda: fetcher.fetch_and_cache(
+                url,
+                title=cached.title if cached else "",
+                author=cached.author if cached else "",
+                newsletter_date=cached.newsletter_date if cached else None,
+            ),
+        )
 
     if not content:
         raise ToolError(

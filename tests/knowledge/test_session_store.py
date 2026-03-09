@@ -24,7 +24,9 @@ def db(tmp_path: Path) -> Path:
 
 def test_create_and_list_sessions(db: Path) -> None:
     create_session("s1", db_path=db)
+    end_session("s1", summary="Session 1", db_path=db)
     create_session("s2", db_path=db)
+    end_session("s2", summary="Session 2", db_path=db)
     sessions = get_recent_sessions(limit=10, db_path=db)
     assert len(sessions) == 2
     assert sessions[0].session_id == "s2"  # newest first
@@ -33,6 +35,7 @@ def test_create_and_list_sessions(db: Path) -> None:
 def test_create_session_idempotent(db: Path) -> None:
     create_session("s1", db_path=db)
     create_session("s1", db_path=db)  # should not raise
+    end_session("s1", summary="Done", db_path=db)
     sessions = get_recent_sessions(db_path=db)
     assert len(sessions) == 1
 

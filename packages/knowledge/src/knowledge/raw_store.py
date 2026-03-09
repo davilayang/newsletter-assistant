@@ -143,7 +143,7 @@ def get_all_articles(
             rows = conn.execute("SELECT * FROM articles ORDER BY scraped_at").fetchall()
         else:
             rows = conn.execute(
-                "SELECT * FROM articles WHERE newsletter_date >= ? ORDER BY scraped_at",
+                "SELECT * FROM articles WHERE COALESCE(newsletter_date, DATE(scraped_at)) >= ? ORDER BY scraped_at",
                 (since.isoformat(),),
             ).fetchall()
 
@@ -192,6 +192,13 @@ def get_articles_by_status(
         )
         for r in rows
     ]
+
+
+def count_articles(db_path: Path = DB_PATH) -> int:
+    """Return the total number of articles in the database."""
+    with _connect(db_path) as conn:
+        row = conn.execute("SELECT COUNT(*) FROM articles").fetchone()
+    return row[0]
 
 
 def set_vector_status(url: str, status: str, db_path: Path = DB_PATH) -> None:

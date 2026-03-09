@@ -122,7 +122,7 @@ def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[Sessio
     """Return the most recent sessions, newest first."""
     with _connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT * FROM sessions ORDER BY started_at DESC LIMIT ?",
+            "SELECT * FROM sessions WHERE ended_at IS NOT NULL ORDER BY started_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return [
@@ -173,6 +173,13 @@ def get_preference(key: str, db_path: Path = DB_PATH) -> str | None:
     if row is None:
         return None
     return row["value"]
+
+
+def delete_session(session_id: str, db_path: Path = DB_PATH) -> None:
+    """Delete a session and all its turns."""
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM turns WHERE session_id = ?", (session_id,))
+        conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
 
 
 def get_all_preferences(db_path: Path = DB_PATH) -> dict[str, str]:
