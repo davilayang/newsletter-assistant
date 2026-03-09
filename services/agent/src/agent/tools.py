@@ -5,7 +5,9 @@ import asyncio
 
 from core.gmail import ops as gmail_ops
 from core.notes import save_note as _save_note
-from knowledge import fetcher, raw_store, session_store, vector_store
+from knowledge import store, vector_store
+from knowledge.fetcher import fetch_and_cache
+from knowledge.session_store import set_preference as _set_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
@@ -109,13 +111,15 @@ async def read_article(context: RunContext, url: str) -> str:
     """
     loop = asyncio.get_event_loop()
 
-    cached = await loop.run_in_executor(None, lambda: raw_store.get_article_by_url(url))
+    cached = await loop.run_in_executor(
+        None, lambda: store.get_medium_article_by_url(url)
+    )
     if cached and cached.raw_markdown:
         content = cached.raw_markdown
     else:
         content = await loop.run_in_executor(
             None,
-            lambda: fetcher.fetch_and_cache(
+            lambda: fetch_and_cache(
                 url,
                 title=cached.title if cached else "",
                 author=cached.author if cached else "",
@@ -145,7 +149,9 @@ async def index_article(context: RunContext, url: str) -> str:
         url: The article URL, exactly as shown in the newsletter listing.
     """
     loop = asyncio.get_event_loop()
-    cached = await loop.run_in_executor(None, lambda: raw_store.get_article_by_url(url))
+    cached = await loop.run_in_executor(
+        None, lambda: store.get_medium_article_by_url(url)
+    )
     if not cached or not cached.raw_markdown:
         raise ToolError(f"Article not in local store: {url}. Read it first.")
     if cached.vector_status == "indexed":
@@ -166,7 +172,7 @@ async def index_article(context: RunContext, url: str) -> str:
         ),
     )
     await loop.run_in_executor(
-        None, lambda: raw_store.set_vector_status(url, "indexed")
+        None, lambda: store.set_medium_vector_status(url, "indexed")
     )
     return f"Indexed: {cached.title or url}"
 
@@ -228,6 +234,6 @@ async def set_preference(context: RunContext, key: str, value: str) -> str:
     loop = asyncio.get_event_loop()
     await loop.run_in_executor(
         None,
-        lambda: session_store.set_preference(key, value),
+        lambda: _set_preference(key, value),
     )
     return f"Preference saved: {key} = {value}"

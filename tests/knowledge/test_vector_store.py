@@ -18,19 +18,15 @@ def test_chunk_short_text_is_single_chunk() -> None:
 
 
 def test_chunk_long_text_produces_multiple_chunks() -> None:
-    # ~5000 chars, chunk_size=100 tokens → ~400 chars per chunk
-    text = "word " * 1000  # 5000 chars
+    text = "word " * 1000
     chunks = _chunk_text(text, chunk_size=100, overlap=10)
     assert len(chunks) > 1
 
 
 def test_chunk_overlap() -> None:
-    # chunk_size=10 tokens → 40 chars, overlap=2 tokens → 8 chars
     text = "A" * 100
     chunks = _chunk_text(text, chunk_size=10, overlap=2)
-    # Each chunk except first should overlap with previous
     assert len(chunks) >= 2
-    # Verify: end of chunk[0] == beginning of chunk[1] shifted by overlap chars
     overlap_chars = 2 * 4
     assert chunks[0][-overlap_chars:] == chunks[1][:overlap_chars]
 
@@ -77,7 +73,6 @@ def test_upsert_idempotent(chroma: Path) -> None:
             chroma_path=chroma,
         )
     results = search("stays the same", n_results=10, chroma_path=chroma)
-    # Should not duplicate — only one unique document
     urls = [r.url for r in results]
     assert urls.count("https://medium.com/article/idempotent") == 1
 

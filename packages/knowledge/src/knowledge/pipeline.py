@@ -1,10 +1,8 @@
 # src/knowledge/pipeline.py
-# Daily scraping pipeline: Gmail → fetcher (tiered) → raw_store
-# Entry point: `uv run python -m src.knowledge.pipeline`
+# Daily scraping pipeline: Gmail → parser → store → (optional) vector index.
 #
-# Vector store indexing is intentionally NOT done here — articles are stored
-# with vector_status='pending' and indexed only after the user explicitly
-# approves them (via the agent's index_article tool or index_ready() below).
+# Supports all registered newsletter sources. Medium articles get tiered
+# fetching; section-type newsletters are self-contained in the email body.
 
 from __future__ import annotations
 
@@ -18,139 +16,208 @@ import yaml
 
 from core.gmail import ops as gmail_ops
 
-from knowledge import fetcher, medium, raw_store, vector_store
+from knowledge import store, vector_store
+from knowledge.fetcher import fetch_articles
+from knowledge.fetcher.headless_browser import check_auth_state
+from knowledge.parsers.boring_cashcow import parse_cashcow_html
+from knowledge.parsers.medium import parse_medium_newsletter
+from knowledge.parsers.the_batch import parse_the_batch_html
 
 logger = logging.getLogger(__name__)
 
 _NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
-MAX_EMAILS = 10  # safety cap per run
+MAX_EMAILS = 10
+
+# Source registry: maps source_key → config.
+# "type" determines the pipeline branch; "parser" is the parse function.
+SOURCES: dict[str, dict] = {
+    "medium": {
+        "type": "medium_articles",
+        "parser": parse_medium_newsletter,
+    },
+    "the_batch": {
+        "type": "email_sections",
+        "parser": parse_the_batch_html,
+    },
+    "boring_cashcow": {
+        "type": "email_sections",
+        "parser": parse_cashcow_html,
+    },
+}
 
 
-def _medium_newsletters() -> list[tuple[str, dict]]:
-    """Return (label, cfg) for every is_medium entry in newsletters.yaml."""
+def _load_newsletters() -> dict[str, dict]:
     with _NEWSLETTERS_PATH.open() as f:
-        config: dict = yaml.safe_load(f)
-    return [(cfg["label"], cfg) for cfg in config.values() if cfg.get("is_medium")]
+        return yaml.safe_load(f)
 
 
 def run(newsletter_date: date | None = None) -> None:
-    """Idempotent pipeline run. Safe to call multiple times.
-
-    Processes all newsletters marked is_medium: true in newsletters.yaml.
-
-    Args:
-        newsletter_date: Override the date recorded against articles (defaults to today).
-    """
+    """Idempotent pipeline run. Processes all registered newsletter sources."""
     if newsletter_date is None:
         newsletter_date = date.today()
 
     logger.info("Pipeline starting for date %s", newsletter_date)
 
-    # Pre-flight: check Medium auth state once before any browser use
-    medium.check_auth_state()
+    config = _load_newsletters()
+    active_sources = [k for k in config if k in SOURCES or config[k].get("is_medium")]
+    run_id = store.open_pipeline_run(newsletter_date, active_sources)
 
-    newsletters = _medium_newsletters()
-    if not newsletters:
-        logger.warning("No is_medium newsletters found in newsletters.yaml. Done.")
-        return
+    articles_new = 0
+    sections_new = 0
 
-    for label, cfg in newsletters:
-        logger.info("Querying Gmail for: %s", label)
+    try:
+        # Pre-flight: check Medium auth state once before any browser use
+        check_auth_state()
 
-        # Append newer_than to avoid pulling old emails on first run
-        base_query = cfg["query"]
-        query = f"{base_query} newer_than:30d"
-        max_articles = cfg.get("max_articles", 5)
-
-        emails = gmail_ops.list_messages(max_results=MAX_EMAILS, query=query)
-        if not emails:
-            logger.info("  No emails found for %s.", label)
-            continue
-
-        logger.info("  Found %d email(s) to process.", len(emails))
-
-        for email_meta in emails:
-            message_id = email_meta["id"]
-
-            if raw_store.is_processed(message_id):
-                logger.info("  Message %s already processed — skipping.", message_id)
+        for key, cfg in config.items():
+            source = SOURCES.get(key)
+            # Backward compat: treat is_medium entries as "medium" source
+            if source is None and cfg.get("is_medium"):
+                source = SOURCES["medium"]
+            if source is None:
                 continue
 
-            logger.info("  Processing message %s …", message_id)
+            label = cfg.get("label", key)
+            logger.info("Querying Gmail for: %s", label)
 
-            html = gmail_ops.get_message_html_body(message_id)
-            if not html:
-                logger.warning(
-                    "  Message %s had no HTML body — marking processed anyway.",
-                    message_id,
-                )
-                raw_store.mark_processed(message_id)
+            base_query = cfg["query"]
+            query = f"{base_query} newer_than:30d"
+            max_articles = cfg.get("max_articles", 5)
+
+            emails = gmail_ops.list_messages(max_results=MAX_EMAILS, query=query)
+            if not emails:
+                logger.info("  No emails found for %s.", label)
                 continue
 
-            articles = medium.parse_medium_newsletter(html)
-            logger.info(
-                "    Parsed %d article(s) from message %s.", len(articles), message_id
-            )
+            logger.info("  Found %d email(s) to process.", len(emails))
 
-            # Cap articles per email and skip URLs already stored with full content
-            articles_to_fetch = []
-            cached_count = 0
-            for article in articles[:max_articles]:
-                existing = raw_store.get_article_by_url(article.url)
-                if existing and len(existing.raw_markdown) >= 500:
+            for email_meta in emails:
+                message_id = email_meta["id"]
+                source_key = key if key in SOURCES else "medium"
+
+                if store.is_processed(message_id, source_key):
                     logger.info(
-                        "    Cached:  %s (%d chars)",
-                        article.url,
-                        len(existing.raw_markdown),
+                        "  Message %s already processed — skipping.", message_id
                     )
-                    cached_count += 1
                     continue
-                logger.info("    Queued:  %s", article.url)
-                articles_to_fetch.append(article)
 
-            logger.info(
-                "    → %d to fetch, %d already cached.",
-                len(articles_to_fetch),
-                cached_count,
-            )
+                logger.info("  Processing message %s …", message_id)
 
-            urls_to_fetch = [a.url for a in articles_to_fetch]
-            article_contents = (
-                fetcher.fetch_articles(urls_to_fetch) if urls_to_fetch else {}
-            )
-
-            for article in articles[:max_articles]:
-                content = article_contents.get(article.url, "")
-
-                # Log and set status when falling back to snippet
-                if not content:
-                    existing = raw_store.get_article_by_url(article.url)
-                    if existing and len(existing.raw_markdown) >= 500:
-                        # Already stored with full content — skip upsert
-                        continue
-                    content = article.snippet
-                    scrape_status = "snippet_only"
+                html = gmail_ops.get_message_html_body(message_id)
+                if not html:
                     logger.warning(
-                        "    Snippet-only: %s (%d chars) — all tiers failed",
-                        article.url,
-                        len(content),
+                        "  Message %s had no HTML body — marking processed.",
+                        message_id,
                     )
-                else:
-                    scrape_status = "full"
+                    store.mark_processed(message_id, source_key, error="no_html_body")
+                    continue
 
-                raw_store.upsert_article(
-                    url=article.url,
-                    title=article.title,
-                    author=article.author,
-                    newsletter_date=newsletter_date,
-                    raw_markdown=content,
-                    scrape_status=scrape_status,
-                )
+                if source["type"] == "medium_articles":
+                    n = _process_medium_email(html, newsletter_date, max_articles)
+                    articles_new += n
+                elif source["type"] == "email_sections":
+                    n = _process_section_email(
+                        html, source_key, newsletter_date, source["parser"]
+                    )
+                    sections_new += n
 
-            raw_store.mark_processed(message_id)
-            logger.info("    Message %s marked as processed.", message_id)
+                store.mark_processed(message_id, source_key)
+                logger.info("    Message %s marked as processed.", message_id)
 
-    logger.info("Pipeline complete.")
+        store.close_pipeline_run(
+            run_id,
+            "success",
+            articles_new=articles_new,
+            sections_new=sections_new,
+        )
+        logger.info("Pipeline complete.")
+
+    except Exception as exc:
+        store.close_pipeline_run(run_id, "failed", error=str(exc))
+        raise
+
+
+def _process_medium_email(html: str, newsletter_date: date, max_articles: int) -> int:
+    """Parse and fetch Medium articles from one email. Returns count of new articles."""
+    articles = parse_medium_newsletter(html)
+    logger.info("    Parsed %d article(s).", len(articles))
+
+    articles_to_fetch = []
+    for article in articles[:max_articles]:
+        existing = store.get_medium_article_by_url(article.url)
+        if existing and len(existing.raw_markdown) >= 500:
+            logger.info(
+                "    Cached:  %s (%d chars)", article.url, len(existing.raw_markdown)
+            )
+            continue
+        logger.info("    Queued:  %s", article.url)
+        articles_to_fetch.append(article)
+
+    urls_to_fetch = [a.url for a in articles_to_fetch]
+    article_contents = fetch_articles(urls_to_fetch) if urls_to_fetch else {}
+
+    count = 0
+    for article in articles[:max_articles]:
+        content = article_contents.get(article.url, "")
+
+        if not content:
+            existing = store.get_medium_article_by_url(article.url)
+            if existing and len(existing.raw_markdown) >= 500:
+                continue
+            content = article.snippet
+            scrape_status = "snippet_only"
+            logger.warning("    Snippet-only: %s (%d chars)", article.url, len(content))
+        else:
+            scrape_status = "full"
+
+        store.upsert_medium_article(
+            url=article.url,
+            title=article.title,
+            author=article.author,
+            newsletter_date=newsletter_date,
+            raw_markdown=content,
+            scrape_status=scrape_status,
+        )
+        count += 1
+
+    return count
+
+
+def _process_section_email(
+    html: str,
+    source_key: str,
+    newsletter_date: date,
+    parser,
+) -> int:
+    """Parse and store sections from one email. Returns count of new sections."""
+    # The Batch parser returns list[BatchSection], Boring Cash Cow returns str
+    result = parser(html)
+
+    if isinstance(result, str):
+        # Boring Cash Cow: parse_cashcow_html returns a single markdown string
+        if not result:
+            return 0
+        store.upsert_section(
+            source_key=source_key,
+            newsletter_date=newsletter_date,
+            title=f"{source_key} - {newsletter_date.isoformat()}",
+            content_md=result,
+        )
+        return 1
+
+    # The Batch: returns list[BatchSection]
+    count = 0
+    for section in result:
+        section.newsletter_date = newsletter_date
+        store.upsert_section(
+            source_key=source_key,
+            newsletter_date=section.newsletter_date,
+            title=section.title,
+            content_md=section.content_md,
+        )
+        count += 1
+
+    return count
 
 
 # ---------------------------------------------------------------------------
@@ -159,27 +226,14 @@ def run(newsletter_date: date | None = None) -> None:
 
 
 def set_article_vector_status(url: str, status: str) -> None:
-    """Manually set vector_status for one article.
-
-    status: 'pending' | 'ready' | 'indexed'
-
-    Example:
-        uv run python -c "
-        from knowledge.pipeline import set_article_vector_status
-        set_article_vector_status('https://medium.com/...', 'ready')
-        "
-    """
-    raw_store.set_vector_status(url, status)
+    """Manually set vector_status for one Medium article."""
+    store.set_medium_vector_status(url, status)
     logger.info("Set vector_status=%r for %s", status, url)
 
 
 def index_ready() -> None:
-    """Index all articles with vector_status='ready' into the vector store.
-
-    Run manually:
-        uv run python -m src.knowledge.pipeline index
-    """
-    articles = raw_store.get_articles_by_vector_status("ready")
+    """Index all Medium articles with vector_status='ready' into the vector store."""
+    articles = store.get_medium_articles(vector_status="ready")
     logger.info("Indexing %d ready article(s) into vector store.", len(articles))
     for article in articles:
         vector_store.upsert_article(
@@ -193,7 +247,7 @@ def index_ready() -> None:
                 else "",
             },
         )
-        raw_store.set_vector_status(article.url, "indexed")
+        store.set_medium_vector_status(article.url, "indexed")
         logger.info("  Indexed: %s", article.url)
     logger.info("Done.")
 

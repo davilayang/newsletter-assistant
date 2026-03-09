@@ -2,8 +2,8 @@
 
 from datetime import date
 
-from knowledge.batch_store import get_sections, upsert_section
-from knowledge.the_batch import BatchSection, parse_the_batch_html
+from knowledge.parsers.the_batch import parse_the_batch_html
+from knowledge.store import get_sections, upsert_section
 
 # ---------------------------------------------------------------------------
 # Minimal but realistic HTML fragments
@@ -126,19 +126,20 @@ def test_section_count() -> None:
 
 
 # ---------------------------------------------------------------------------
-# batch_store tests
+# store tests (unified store, the_batch source)
 # ---------------------------------------------------------------------------
 
 
 def test_upsert_and_query(tmp_path) -> None:
     db = tmp_path / "test.db"
-    section = BatchSection(
+    upsert_section(
+        source_key="the_batch",
+        newsletter_date=date(2026, 3, 6),
         title="Test Section",
         content_md="# Test\n\nSome content.",
-        newsletter_date=date(2026, 3, 6),
+        db_path=db,
     )
-    upsert_section(section, db_path=db)
-    rows = get_sections(db_path=db)
+    rows = get_sections("the_batch", db_path=db)
     assert len(rows) == 1
     assert rows[0].title == "Test Section"
     assert rows[0].newsletter_date == date(2026, 3, 6)
@@ -146,25 +147,41 @@ def test_upsert_and_query(tmp_path) -> None:
 
 def test_upsert_idempotent(tmp_path) -> None:
     db = tmp_path / "test.db"
-    section = BatchSection(
+    upsert_section(
+        source_key="the_batch",
+        newsletter_date=date(2026, 3, 6),
         title="Test",
         content_md="v1",
-        newsletter_date=date(2026, 3, 6),
+        db_path=db,
     )
-    upsert_section(section, db_path=db)
-    section.content_md = "v2"
-    upsert_section(section, db_path=db)
-    rows = get_sections(db_path=db)
+    upsert_section(
+        source_key="the_batch",
+        newsletter_date=date(2026, 3, 6),
+        title="Test",
+        content_md="v2",
+        db_path=db,
+    )
+    rows = get_sections("the_batch", db_path=db)
     assert len(rows) == 1
     assert rows[0].content_md == "v2"
 
 
 def test_get_sections_since(tmp_path) -> None:
     db = tmp_path / "test.db"
-    old = BatchSection("Old", "old", newsletter_date=date(2026, 1, 1))
-    new = BatchSection("New", "new", newsletter_date=date(2026, 3, 6))
-    upsert_section(old, db_path=db)
-    upsert_section(new, db_path=db)
-    rows = get_sections(since=date(2026, 3, 1), db_path=db)
+    upsert_section(
+        source_key="the_batch",
+        newsletter_date=date(2026, 1, 1),
+        title="Old",
+        content_md="old",
+        db_path=db,
+    )
+    upsert_section(
+        source_key="the_batch",
+        newsletter_date=date(2026, 3, 6),
+        title="New",
+        content_md="new",
+        db_path=db,
+    )
+    rows = get_sections("the_batch", since=date(2026, 3, 1), db_path=db)
     assert len(rows) == 1
     assert rows[0].title == "New"

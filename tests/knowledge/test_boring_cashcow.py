@@ -2,8 +2,8 @@
 
 from datetime import date
 
-from knowledge.boring_cashcow import CashCowSection, parse_cashcow_html
-from knowledge.cashcow_store import get_sections, upsert_section
+from knowledge.parsers.boring_cashcow import parse_cashcow_html
+from knowledge.store import get_sections, upsert_section
 
 # ---------------------------------------------------------------------------
 # Minimal but realistic HTML fixture
@@ -66,7 +66,7 @@ def test_strips_signoff() -> None:
     md = parse_cashcow_html(_SAMPLE_HTML)
     assert "Cheers," not in md
     assert "David Maker" not in md
-    assert "https://boringcashcow.com/)" not in md  # bare sign-off link stripped
+    assert "https://boringcashcow.com/)" not in md
 
 
 def test_strips_duckduckgo_banner() -> None:
@@ -107,19 +107,20 @@ def test_no_ck_section() -> None:
 
 
 # ---------------------------------------------------------------------------
-# cashcow_store tests
+# store tests (unified store, boring_cashcow source)
 # ---------------------------------------------------------------------------
 
 
 def test_upsert_and_query(tmp_path) -> None:
     db = tmp_path / "test.db"
-    section = CashCowSection(
+    upsert_section(
+        source_key="boring_cashcow",
+        newsletter_date=date(2026, 2, 28),
         title="Test Newsletter",
         content_md="# Test\n\nSome content.",
-        newsletter_date=date(2026, 2, 28),
+        db_path=db,
     )
-    upsert_section(section, db_path=db)
-    rows = get_sections(db_path=db)
+    rows = get_sections("boring_cashcow", db_path=db)
     assert len(rows) == 1
     assert rows[0].title == "Test Newsletter"
     assert rows[0].newsletter_date == date(2026, 2, 28)
@@ -127,25 +128,41 @@ def test_upsert_and_query(tmp_path) -> None:
 
 def test_upsert_idempotent(tmp_path) -> None:
     db = tmp_path / "test.db"
-    section = CashCowSection(
+    upsert_section(
+        source_key="boring_cashcow",
+        newsletter_date=date(2026, 2, 28),
         title="Test",
         content_md="v1",
-        newsletter_date=date(2026, 2, 28),
+        db_path=db,
     )
-    upsert_section(section, db_path=db)
-    section.content_md = "v2"
-    upsert_section(section, db_path=db)
-    rows = get_sections(db_path=db)
+    upsert_section(
+        source_key="boring_cashcow",
+        newsletter_date=date(2026, 2, 28),
+        title="Test",
+        content_md="v2",
+        db_path=db,
+    )
+    rows = get_sections("boring_cashcow", db_path=db)
     assert len(rows) == 1
     assert rows[0].content_md == "v2"
 
 
 def test_get_sections_since(tmp_path) -> None:
     db = tmp_path / "test.db"
-    old = CashCowSection("Old", "old", newsletter_date=date(2026, 1, 1))
-    new = CashCowSection("New", "new", newsletter_date=date(2026, 3, 7))
-    upsert_section(old, db_path=db)
-    upsert_section(new, db_path=db)
-    rows = get_sections(since=date(2026, 3, 1), db_path=db)
+    upsert_section(
+        source_key="boring_cashcow",
+        newsletter_date=date(2026, 1, 1),
+        title="Old",
+        content_md="old",
+        db_path=db,
+    )
+    upsert_section(
+        source_key="boring_cashcow",
+        newsletter_date=date(2026, 3, 7),
+        title="New",
+        content_md="new",
+        db_path=db,
+    )
+    rows = get_sections("boring_cashcow", since=date(2026, 3, 1), db_path=db)
     assert len(rows) == 1
     assert rows[0].title == "New"

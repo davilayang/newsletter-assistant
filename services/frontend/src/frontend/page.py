@@ -8,7 +8,7 @@ import logging
 from datetime import date, datetime
 
 from core.notes import NOTES_DIR
-from knowledge import raw_store, session_store, vector_store
+from knowledge import session_store, store, vector_store
 from nicegui import run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
@@ -142,9 +142,9 @@ async def main_page() -> None:
 
     async def refresh_articles() -> None:
         today = date.today()
-        all_today = await run.io_bound(raw_store.get_all_articles, today)
+        all_today = await run.io_bound(store.get_medium_articles, today)
         articles = list(reversed([a for a in all_today if a.scrape_status != "stub"]))
-        total = await run.io_bound(raw_store.count_articles)
+        total = await run.io_bound(store.count_medium_articles)
         log.debug("Refreshed articles: %d today, %d total", len(articles), total)
         article_container.clear()
         with article_container:
