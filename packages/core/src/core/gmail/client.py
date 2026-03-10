@@ -73,7 +73,7 @@ def authenticate(interactive: bool = True) -> Credentials:
 def get_gmail_service(interactive: bool = True):
     """Build and return an authenticated Gmail API service client."""
     creds = authenticate(interactive=interactive)
-    return build("gmail", "v1", credentials=creds)
+    return build("gmail", "v1", credentials=creds, cache_discovery=False)
 
 
 if __name__ == "__main__":
