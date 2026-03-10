@@ -22,13 +22,14 @@ def build_chat_context() -> ChatContext:
     """
     chat_ctx = ChatContext()
 
-    # 1. Today's date
-    today = datetime.now(tz=timezone.utc).strftime("%A, %B %d, %Y")
+    # 1. Current date and time
+    now = datetime.now(tz=timezone.utc)
+    timestamp = now.strftime("%A, %B %d, %Y at %I:%M %p UTC")
     chat_ctx.add_message(
         role="assistant",
-        content=f"Today is {today}.",
+        content=f"Current date and time: {timestamp}.",
     )
-    logger.info("Injected today's date: %s", today)
+    logger.info("Injected timestamp: %s", timestamp)
 
     # 2. User preferences
     prefs = session_store.get_all_preferences()
