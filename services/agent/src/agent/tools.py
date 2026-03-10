@@ -107,6 +107,7 @@ async def save_note(
     content: str,
     article_title: str,
     article_url: str,
+    source: str = "Medium",
 ) -> str:
     """Save a note about an article to today's local markdown notes file.
 
@@ -117,12 +118,16 @@ async def save_note(
         content: The note content to save.
         article_title: Title of the article the note is about.
         article_url: URL of the article the note is about.
+        source: Newsletter source name (e.g. "Medium", "The Batch", "Boring Cash Cow").
     """
-    loop = asyncio.get_event_loop()
-    path = await loop.run_in_executor(
-        None,
-        lambda: _save_note(content, article_title, article_url),
-    )
+    try:
+        loop = asyncio.get_event_loop()
+        path = await loop.run_in_executor(
+            None,
+            lambda: _save_note(content, article_title, article_url, source),
+        )
+    except OSError as exc:
+        raise ToolError(f"Failed to save note: {exc}") from exc
     return f"Note saved to {path}."
 
 
