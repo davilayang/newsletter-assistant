@@ -4,7 +4,9 @@
 from datetime import date
 from pathlib import Path
 
-NOTES_DIR = Path("NOTES")
+# Anchor NOTES_DIR to the project root (packages/core/src/core/notes.py -> root).
+_PROJECT_ROOT = Path(__file__).resolve().parents[4]
+NOTES_DIR = _PROJECT_ROOT / "data" / "notes"
 
 
 def save_note(content: str, article_title: str, article_url: str) -> Path:

@@ -158,8 +158,15 @@ async def main_page() -> None:
             )
 
         # Today's notes — collapsed by default
-        with ui.expansion("Today's Notes", icon="notes").classes("w-full"):
-            notes_md = ui.markdown("*No notes saved yet today.*").classes("w-full")
+        with ui.expansion("Today's Notes", icon="notes").classes("w-full") as notes_exp:
+            notes_select = (
+                ui.select(
+                    options={}, value=None, on_change=lambda e: load_notes(e.value)
+                )
+                .props("outlined dense")
+                .classes("w-full q-mb-sm")
+            )
+            notes_md = ui.markdown("").classes("w-full")
 
     # ── Mute FAB — hidden until connected ─────────────────────────────────
     with ui.page_sticky(x_offset=18, y_offset=18):
@@ -197,14 +204,36 @@ async def main_page() -> None:
                         new_tab=True,
                     ).classes("text-body2 q-mb-xs")
 
-    async def refresh_notes() -> None:
-        p = NOTES_DIR / f"{date.today()}_medium-notes.md"
+    async def load_notes(date_str: str | None) -> None:
+        """Load notes for a specific date."""
+        if not date_str:
+            return
+        p = NOTES_DIR / f"{date_str}_medium-notes.md"
         content = (
             await run.io_bound(p.read_text)
             if p.exists()
-            else "*No notes saved yet today.*"
+            else "*No notes for this date.*"
         )
         notes_md.set_content(content)
+
+    async def refresh_notes() -> None:
+        today_str = str(date.today())
+        if not NOTES_DIR.exists():
+            files = []
+        else:
+            files = sorted(NOTES_DIR.glob("*_medium-notes.md"), reverse=True)
+        # Always include today in the dropdown
+        options: dict[str, str] = {today_str: "Today"}
+        for f in files:
+            d = f.stem.removesuffix("_medium-notes")
+            if d != today_str:
+                options[d] = d
+        notes_exp.set_text(f"Notes ({len(files)} total)")
+        notes_select.set_options(options)
+        current = notes_select.value
+        if current not in options:
+            notes_select.set_value(today_str)
+            await load_notes(today_str)
 
     async def refresh_sessions() -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, 10)
