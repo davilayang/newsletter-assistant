@@ -220,14 +220,15 @@ async def main_page() -> None:
 
                     async def show_transcript(
                         sid: str = s.session_id,
+                        started: datetime = s.started_at,
                     ) -> None:
                         turns = await run.io_bound(session_store.get_session_turns, sid)
                         with ui.dialog() as dlg, ui.card().classes("w-full").style(
                             "max-width:560px"
                         ):
-                            ui.label(f"Session {sid[:8]}").classes(
-                                "text-subtitle1 q-mb-sm"
-                            )
+                            ui.label(
+                                f"{started.strftime('%b %d, %Y %H:%M')} — {sid[:8]}"
+                            ).classes("text-subtitle1 q-mb-sm")
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
                             ).style("max-height:60vh"):
