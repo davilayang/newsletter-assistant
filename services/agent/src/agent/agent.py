@@ -78,7 +78,7 @@ class NewsletterAssistant(Agent):
         instructions = dedent(
             f"""\
             You are a personal reading assistant for email newsletters.
-            Each morning you help the user review what arrived in their inbox.
+            You help the user review what arrived in their inbox.
 
             Available newsletters: {NEWSLETTER_NAMES}.
             Default to "medium" and latest one if the user does not specify one.
