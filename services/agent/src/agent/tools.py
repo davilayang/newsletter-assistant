@@ -98,7 +98,20 @@ async def fetch_newsletter(
     elif source_key not in newsletters.NEWSLETTERS:
         source_key = normalized_key
 
-    return await newsletters.fetch_email_content(message_id, source_key)
+    context.session.generate_reply(
+        instructions="Tell the user you're fetching the newsletter now."
+    )
+
+    fetch_task = asyncio.ensure_future(
+        newsletters.fetch_email_content(message_id, source_key)
+    )
+
+    await context.speech_handle.wait_if_not_interrupted([fetch_task])
+    if context.speech_handle.interrupted:
+        fetch_task.cancel()
+        return None
+
+    return fetch_task.result()
 
 
 @function_tool()
@@ -121,7 +134,7 @@ async def save_note(
         source: Newsletter source name (e.g. "Medium", "The Batch", "Boring Cash Cow").
     """
     try:
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         path = await loop.run_in_executor(
             None,
             lambda: _save_note(content, article_title, article_url, source),
@@ -148,7 +161,7 @@ async def read_listing_content(
         url: The article URL, exactly as shown in the newsletter listing.
         source_key: The source key of the listing-based newsletter (default: "medium").
     """
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
 
     content_id = store.make_content_id(source_key, url)
     cached = await loop.run_in_executor(
@@ -157,17 +170,31 @@ async def read_listing_content(
     if cached and cached.content_md:
         content = cached.content_md
     else:
-        content = await loop.run_in_executor(
-            None,
-            lambda: fetch_and_cache(
-                url,
-                title=cached.title if cached else "",
-                author=cached.author if cached else "",
-                newsletter_date=cached.content_date if cached else None,
-                newsletter_id=cached.newsletter_id if cached else None,
-                source_key=source_key,
-            ),
+        # Give the user a progress update while fetching
+        context.session.generate_reply(
+            instructions="Tell the user you're fetching the article now."
         )
+
+        fetch_task = asyncio.ensure_future(
+            loop.run_in_executor(
+                None,
+                lambda: fetch_and_cache(
+                    url,
+                    title=cached.title if cached else "",
+                    author=cached.author if cached else "",
+                    newsletter_date=cached.content_date if cached else None,
+                    newsletter_id=cached.newsletter_id if cached else None,
+                    source_key=source_key,
+                ),
+            )
+        )
+
+        await context.speech_handle.wait_if_not_interrupted([fetch_task])
+        if context.speech_handle.interrupted:
+            fetch_task.cancel()
+            return None
+
+        content = fetch_task.result()
 
     if not content:
         raise ToolError(
@@ -195,7 +222,9 @@ async def index_content(context: RunContext, content_id: str) -> str:
             "medium::<article_url>". For newsletters like The Batch, this is
             "<source_key>::<newsletter_date>".
     """
-    loop = asyncio.get_event_loop()
+    context.disallow_interruptions()
+
+    loop = asyncio.get_running_loop()
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )
@@ -244,7 +273,7 @@ async def recall(context: RunContext, query: str) -> str:
     Args:
         query: A natural-language description of what to search for.
     """
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     content_results = await loop.run_in_executor(
         None,
         lambda: vector_store.search(query, n_results=5),
@@ -286,7 +315,7 @@ async def set_preference(context: RunContext, key: str, value: str) -> str:
         key: Short label for the preference (e.g. "summary_style", "skip_sponsors").
         value: The preference value (e.g. "bullet points", "true").
     """
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     await loop.run_in_executor(
         None,
         lambda: _set_preference(key, value),
