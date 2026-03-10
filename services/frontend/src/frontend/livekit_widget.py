@@ -135,14 +135,10 @@ async function lkDisconnect() {
   if (_room) await _room.disconnect();
 }
 
-// Called from NiceGUI's ui.run_javascript() for typed input (Phase 2).
-async function sendText(text) {
-  if (!_room) { alert('Connect to a session first.'); return; }
-  const payload = JSON.stringify({ type: 'user_text', text });
-  await _room.localParticipant.publishData(
-    new TextEncoder().encode(payload),
-    { reliable: true }
-  );
+// Called from NiceGUI's ui.run_javascript() for typed chat input.
+async function lkSendChat(text) {
+  if (!_room || _room.state !== 'connected') return;
+  await _room.localParticipant.sendText(text, { topic: 'lk.chat' });
   emitEvent('transcript', { role: 'user', text });
 }
 </script>
