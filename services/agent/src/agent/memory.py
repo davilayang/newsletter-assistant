@@ -51,7 +51,7 @@ def build_chat_context() -> ChatContext:
             lines.append(f"[{date_str}] {s.summary}")
         chat_ctx.add_message(
             role="assistant",
-            content="Recent session history:\n" + "\n".join(lines),
+            content="Previous conversation session summaries:\n" + "\n".join(lines),
         )
         logger.info("Injected %d recent session summary(ies)", len(summaries))
 
