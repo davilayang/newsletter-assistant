@@ -54,6 +54,7 @@ body { font-size: 16px; }
 
 @media (max-width: 600px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; }
+  #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
 }
 """
 
