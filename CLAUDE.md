@@ -62,7 +62,7 @@ packages/
     gmail/
       client.py           # OAuth 2.0 auth flow + Gmail service client
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
-    notes.py              # Append-only markdown notes writer → NOTES/<date>_medium-notes.md
+    notes.py              # Append-only markdown notes writer → data/notes/<date>_medium-notes.md
 
   knowledge/src/knowledge/  # Scraping + knowledge pipeline (Phase 2)
     fetcher.py            # Tiered article fetcher: Jina Reader → mediumapi.com → camoufox (browser)
@@ -104,6 +104,7 @@ data/                     # Runtime — gitignored
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
   sessions.db             # Voice session transcripts + user preferences
+  notes/                  # Saved voice session notes (markdown per day)
   chroma/                 # ChromaDB vector index (rebuildable from medium.db)
 
 creds/                    # GCP OAuth credentials — gitignored
