@@ -208,7 +208,7 @@ async def main_page() -> None:
         """Load notes for a specific date."""
         if not date_str:
             return
-        p = NOTES_DIR / f"{date_str}_medium-notes.md"
+        p = NOTES_DIR / f"{date_str}_notes.md"
         content = (
             await run.io_bound(p.read_text)
             if p.exists()
@@ -221,11 +221,11 @@ async def main_page() -> None:
         if not NOTES_DIR.exists():
             files = []
         else:
-            files = sorted(NOTES_DIR.glob("*_medium-notes.md"), reverse=True)
+            files = sorted(NOTES_DIR.glob("*_notes.md"), reverse=True)
         # Always include today in the dropdown
         options: dict[str, str] = {today_str: "Today"}
         for f in files:
-            d = f.stem.removesuffix("_medium-notes")
+            d = f.stem.removesuffix("_notes")
             if d != today_str:
                 options[d] = d
         notes_exp.set_text(f"Notes ({len(files)} total)")
