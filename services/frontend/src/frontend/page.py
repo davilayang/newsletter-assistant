@@ -234,7 +234,7 @@ async def main_page() -> None:
         current = notes_select.value
         if current not in options:
             notes_select.set_value(today_str)
-            await load_notes(today_str)
+        await load_notes(notes_select.value)
 
     async def refresh_sessions() -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, 10)
