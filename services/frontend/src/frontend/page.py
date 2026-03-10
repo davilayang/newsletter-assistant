@@ -222,6 +222,7 @@ async def main_page() -> None:
             files = []
         else:
             files = sorted(NOTES_DIR.glob("*_notes.md"), reverse=True)
+        log.debug("Refreshed notes: %d found", len(files))
         # Always include today in the dropdown
         options: dict[str, str] = {today_str: "Today"}
         for f in files:
