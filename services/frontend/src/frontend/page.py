@@ -157,6 +157,26 @@ async def main_page() -> None:
                 .props("id=transcript-scroll")
             )
 
+            # Text chat input
+            with ui.row().classes("w-full items-center gap-2 q-mt-sm"):
+                chat_input = (
+                    ui.input(placeholder="Type a message…")
+                    .classes("flex-1")
+                    .props("outlined dense disable")
+                )
+
+                async def send_chat() -> None:
+                    text = chat_input.value.strip()
+                    if not text:
+                        return
+                    chat_input.set_value("")
+                    await ui.run_javascript(f"lkSendChat({text!r})", timeout=5.0)
+
+                chat_input.on("keydown.enter.prevent", send_chat)
+                chat_send_btn = ui.button(icon="send", on_click=send_chat).props(
+                    "flat round dense disable"
+                )
+
         # Today's notes — collapsed by default
         with ui.expansion("Today's Notes", icon="notes").classes("w-full") as notes_exp:
             notes_select = (
@@ -319,13 +339,17 @@ async def main_page() -> None:
         )
 
     def on_lk_status(e) -> None:
-        """Update the Python-side status badge when LiveKit connects/disconnects."""
+        """Update the Python-side status badge and chat input when LiveKit connects/disconnects."""
         if e.args.get("connected"):
             status_badge.set_text("Connected")
             status_badge.props("color=positive")
+            chat_input.props(remove="disable")
+            chat_send_btn.props(remove="disable")
         else:
             status_badge.set_text("Disconnected")
             status_badge.props("color=grey")
+            chat_input.props(add="disable")
+            chat_send_btn.props(add="disable")
 
     ui.on("transcript", on_transcript)
     ui.on("lk_status", on_lk_status)
