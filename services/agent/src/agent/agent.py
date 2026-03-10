@@ -162,7 +162,7 @@ async def session(ctx: JobContext):
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
         llm=openai.LLM(model="gpt-4.1-mini"),
-        tts=openai.TTS(model="gpt-4o-mini-tts", voice="coral"),
+        tts=openai.TTS(model="gpt-4o-mini-tts", voice="shimmer"),
         # Previously: groq.TTS(model="canopylabs/orpheus-v1-english", voice="diana")
         # Switched to OpenAI to avoid Groq TTS rate limits (429 Too Many Requests)
         # Ref: https://developers.openai.com/api/docs/guides/text-to-speech/
