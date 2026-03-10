@@ -17,6 +17,7 @@ from livekit.agents import (
     Agent,
     AgentServer,
     AgentSession,
+    ChatContext,
     JobContext,
     JobProcess,
     ModelSettings,
@@ -25,7 +26,7 @@ from livekit.agents import (
 from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
-from .memory import build_memory_context, generate_session_summary
+from .memory import build_chat_context, generate_session_summary
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ get_gmail_service(interactive=False)
 
 
 class NewsletterAssistant(Agent):
-    def __init__(self, memory_context: str = "") -> None:
+    def __init__(self, chat_ctx: ChatContext | None = None) -> None:
         instructions = dedent(
             f"""\
             You are a personal reading assistant for email newsletters.
@@ -113,13 +114,12 @@ class NewsletterAssistant(Agent):
               use set_preference to save their preference for future sessions.
         """
         )
-        if memory_context:
-            instructions += f"\n\n{memory_context}"
 
         logger.debug(instructions)
 
         super().__init__(
             instructions=instructions,
+            chat_ctx=chat_ctx,
             tools=[
                 list_newsletters,
                 fetch_newsletter,
@@ -157,7 +157,7 @@ async def session(ctx: JobContext):
     session_id = ctx.job.metadata or str(uuid.uuid4())
     session_store.create_session(session_id)
 
-    memory_context = build_memory_context()
+    chat_ctx = build_chat_context()
 
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
@@ -183,14 +183,14 @@ async def session(ctx: JobContext):
 
     await agent_session.start(
         room=ctx.room,
-        agent=NewsletterAssistant(memory_context=memory_context),
+        agent=NewsletterAssistant(chat_ctx=chat_ctx),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),
         ),
     )
 
-    has_summary = session_store.get_last_session_summary() is not None
-    if has_summary:
+    has_history = session_store.get_last_session_summary() is not None
+    if has_history:
         await agent_session.generate_reply(
             instructions=(
                 "Greet the user warmly. Briefly mention you remember the "

@@ -3,34 +3,61 @@
 
 import logging
 
+from datetime import datetime, timezone
 from textwrap import dedent
 
 from knowledge import session_store, vector_store
-from livekit.agents import llm
+from livekit.agents import ChatContext, llm
 from livekit.plugins import openai
 
 logger = logging.getLogger(__name__)
 
 
-def build_memory_context() -> str:
-    """Build dynamic context from last session summary and user preferences."""
-    parts: list[str] = []
+def build_chat_context() -> ChatContext:
+    """Build a pre-populated ChatContext with memory from prior sessions.
 
-    summary = session_store.get_last_session_summary()
-    if summary:
-        logger.info("Loaded previous session summary: %s", summary[:100])
-        parts.append(f"Last session summary: {summary}")
+    Adds separate messages for today's date, user preferences, and recent
+    session summaries so the LLM sees structured context rather than a
+    single concatenated string.
+    """
+    chat_ctx = ChatContext()
 
+    # 1. Today's date
+    today = datetime.now(tz=timezone.utc).strftime("%A, %B %d, %Y")
+    chat_ctx.add_message(
+        role="assistant",
+        content=f"Today is {today}.",
+    )
+    logger.info("Injected today's date: %s", today)
+
+    # 2. User preferences
     prefs = session_store.get_all_preferences()
     if prefs:
-        logger.info("Loaded %d user preference(s)", len(prefs))
-        pref_lines = [f"  - {k}: {v}" for k, v in prefs.items()]
-        parts.append("User preferences:\n" + "\n".join(pref_lines))
+        pref_lines = [f"- {k}: {v}" for k, v in prefs.items()]
+        chat_ctx.add_message(
+            role="assistant",
+            content="User preferences:\n" + "\n".join(pref_lines),
+        )
+        logger.info("Injected %d user preference(s)", len(prefs))
 
-    if not parts:
+    # 3. Recent session summaries (up to 3)
+    recent = session_store.get_recent_sessions(limit=3)
+    summaries = [s for s in recent if s.summary]
+    if summaries:
+        lines: list[str] = []
+        for s in summaries:
+            date_str = s.started_at.strftime("%Y-%m-%d %H:%M")
+            lines.append(f"[{date_str}] {s.summary}")
+        chat_ctx.add_message(
+            role="assistant",
+            content="Recent session history:\n" + "\n".join(lines),
+        )
+        logger.info("Injected %d recent session summary(ies)", len(summaries))
+
+    if not prefs and not summaries:
         logger.info("No memory context found (first session)")
 
-    return "\n".join(parts)
+    return chat_ctx
 
 
 async def generate_session_summary(

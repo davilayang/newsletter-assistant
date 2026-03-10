@@ -71,7 +71,7 @@ async def fetch_newsletter(
     context: RunContext,
     message_id: str,
     source_key: str,
-) -> str:
+) -> str | None:
     """Fetch and parse the content of a specific newsletter email.
 
     For Medium, returns a numbered list of article listings (titles + URLs).
@@ -147,7 +147,7 @@ async def save_note(
 @function_tool()
 async def read_listing_content(
     context: RunContext, url: str, source_key: str = "medium"
-) -> str:
+) -> str | None:
     """Fetch and return the full content of an item from a listing-based newsletter.
 
     Use this after fetch_newsletter returns a listing of articles. Do NOT use
