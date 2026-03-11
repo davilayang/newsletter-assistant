@@ -192,19 +192,23 @@ async def session(ctx: JobContext):
     has_history = session_store.get_last_session_summary() is not None
     if has_history:
         await agent_session.generate_reply(
-            instructions=dedent("""\
+            instructions=dedent(
+                """\
                 Greet the user warmly according to current time. Briefly mention you
                 remember the previous conversation based on the session summaries.
                 Offer to load their newsletter or continue where you left off."
-            """)
+            """
+            )
         )
     else:
         await agent_session.generate_reply(
-            instructions=dedent("""\
+            instructions=dedent(
+                """\
                 Greet the user warmly according to current time and offer to
                 load their newsletter, also mention what kind of newsletters
                 are available.
-            """)
+            """
+            )
         )
 
     # Generate summary after disconnect
