@@ -100,12 +100,12 @@ config/                   # Runtime config files (not gitignored)
   speech_replacements.yaml  # TTS normalisation regex rules
 
 data/                     # Runtime — gitignored
-  medium.db               # Medium articles SQLite store (back this up)
+  raw_store.db               # Medium articles SQLite store (back this up)
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
   sessions.db             # Voice session transcripts + user preferences
   notes/                  # Saved voice session notes (markdown per day)
-  chroma/                 # ChromaDB vector index (rebuildable from medium.db)
+  chroma/                 # ChromaDB vector index (rebuildable from raw_store.db)
 
 creds/                    # GCP OAuth credentials — gitignored
   credentials.json        # Download from Google Cloud Console
@@ -131,7 +131,7 @@ Jina Reader (free/paid) → mediumapi.com (RapidAPI) → camoufox (headless brow
 ```
 Gmail → medium.py → raw_store (SQLite) → vector_store (ChromaDB) → graph (Neo4j)
 ```
-ChromaDB is fully rebuildable from `medium.db`. Back up all `data/*.db` files.
+ChromaDB is fully rebuildable from `raw_store.db`. Back up all `data/*.db` files.
 
 **Newsletter parsers:** Each newsletter source has its own parser + SQLite store pair (e.g. `the_batch.py` + `batch_store.py`, `boring_cashcow.py` + `cashcow_store.py`). Parsers take raw email HTML/MIME, extract sections into dataclasses, and the corresponding store persists them. When adding a new newsletter, follow this pattern: create a parser module and a dedicated store module.
 
