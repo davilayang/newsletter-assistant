@@ -115,9 +115,21 @@ case "${1:-}" in
         ssh "$PI" "cd $PI_DIR && \
             DOCKER_USER=local docker compose up -d --force-recreate"
 
+        info "Building & transferring sqlite-web image..."
+        DOCKER_USER=local docker compose --profile tools build sqlite-web-raw
+        TRANSFER_DIR=$(mktemp -d /tmp/docker-images-XXXXXXXX)
+        docker save "local/sqlite-web:latest" > "$TRANSFER_DIR/sqlite-web.tar"
+        lsof -ti :"$HTTP_PORT" 2>/dev/null | xargs kill 2>/dev/null || true
+        MAC_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)
+        python3 -m http.server "$HTTP_PORT" --directory "$TRANSFER_DIR" &>/dev/null &
+        HTTP_PID=$!
+        ssh "$PI" "curl -f --progress-bar http://$MAC_IP:$HTTP_PORT/sqlite-web.tar | docker load -q"
+        kill "$HTTP_PID" 2>/dev/null
+        rm -rf "$TRANSFER_DIR"
+
         info "Starting sqlite-web browsers on Pi..."
         ssh "$PI" "cd $PI_DIR && \
-            docker compose --profile tools up -d sqlite-web-raw sqlite-web-sessions"
+            DOCKER_USER=local docker compose --profile tools up -d sqlite-web-raw sqlite-web-sessions"
 
         PI_IP="${PI#*@}"
         info "Deployed! Access at https://${PI_IP}:8080"
