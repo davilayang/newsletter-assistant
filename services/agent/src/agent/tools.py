@@ -35,10 +35,10 @@ async def list_newsletters(
     context: RunContext,
     newsletter: str = "medium",
     recency: str = "1d",
-    date_on: str = "",
-    after: str = "",
-    before: str = "",
-    subject: str = "",
+    date_on: str | None = None,
+    after: str | None = None,
+    before: str | None = None,
+    subject: str | None = None,
     unread_only: bool = False,
 ) -> str:
     """List available newsletter emails from Gmail with their metadata.

@@ -23,7 +23,7 @@ from livekit.agents import (
     ModelSettings,
     room_io,
 )
-from livekit.plugins import groq, openai, silero
+from livekit.plugins import cartesia, groq, openai, silero
 from livekit.rtc import AudioFrame
 
 from .memory import build_chat_context, generate_session_summary
@@ -86,12 +86,14 @@ class NewsletterAssistant(Agent):
             Workflow:
             1. Use list_newsletters to show relevant emails.
                Present the subjects and dates briefly.
-            2. Automatically fetch the latest email with fetch_newsletter
-               (using its message ID and source key), unless the user asks
-               for a different one.
+            2. Wait for the user to pick which email they want before
+               calling fetch_newsletter. Never auto-fetch.
             3. For listing-based newsletters (e.g. Medium), fetch_newsletter
-               returns article listings. Use read_listing_content to fetch
-               and discuss individual articles.
+               returns article listings. Present the categories or topics
+               covered, not every individual title. Let the user pick a
+               category or topic, then share the relevant titles. Only
+               call read_listing_content when the user asks for a
+               specific article.
             4. For content newsletters (e.g. The Batch), fetch_newsletter
                returns the full content directly — summarise and discuss.
 
@@ -162,10 +164,7 @@ async def session(ctx: JobContext):
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
         llm=openai.LLM(model="gpt-4.1-mini"),
-        tts=openai.TTS(model="gpt-4o-mini-tts", voice="shimmer"),
-        # Previously: groq.TTS(model="canopylabs/orpheus-v1-english", voice="diana")
-        # Switched to OpenAI to avoid Groq TTS rate limits (429 Too Many Requests)
-        # Ref: https://developers.openai.com/api/docs/guides/text-to-speech/
+        tts=cartesia.TTS(voice="2f251ac3-89a9-4a77-a452-704b474ccd01"),  # Lucy
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
