@@ -2,6 +2,7 @@
 # Function tool definitions for the NewsletterAssistant agent.
 
 import asyncio
+import logging
 
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
@@ -10,6 +11,8 @@ from knowledge.session_store import set_preference as _set_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
+
+logger = logging.getLogger(__name__)
 
 # Truncate fetched content to this length before passing to the LLM,
 # to keep context usage predictable.
@@ -38,8 +41,10 @@ async def list_newsletters(
             `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d".
             Pass '' to fetch all emails regardless of age.
     """
+    logger.info("list_newsletters: newsletter=%s recency=%s", newsletter, recency)
     result = newsletters.resolve(newsletter)
     if result is None:
+        logger.warning("list_newsletters: unknown newsletter %r", newsletter)
         return (
             f'Unknown newsletter "{newsletter}". '
             f"Available options are: {newsletters.NEWSLETTER_NAMES}."
@@ -53,8 +58,10 @@ async def list_newsletters(
     emails = await newsletters.list_emails(key, query)
 
     if not emails:
+        logger.info("list_newsletters: no emails found for %s", key)
         return f"No {cfg['label']} emails found in Gmail."
 
+    logger.info("list_newsletters: found %d email(s) for %s", len(emails), key)
     lines = [f"Found {len(emails)} {cfg['label']} email(s):\n"]
     for i, email in enumerate(emails, 1):
         lines.append(
@@ -84,6 +91,7 @@ async def fetch_newsletter(
         message_id: The Gmail message ID from list_newsletters results.
         source_key: The source key (e.g. "medium", "the_batch", "boring_cashcow").
     """
+    logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
     # Normalize source_key: spaces to underscores for config lookup
     normalized_key = source_key.replace(" ", "_")
     # But the config uses spaces for some keys
@@ -108,9 +116,11 @@ async def fetch_newsletter(
 
     await context.speech_handle.wait_if_not_interrupted([fetch_task])
     if context.speech_handle.interrupted:
+        logger.info("fetch_newsletter: interrupted by user")
         fetch_task.cancel()
         return None
 
+    logger.info("fetch_newsletter: completed for message_id=%s", message_id)
     return fetch_task.result()
 
 
@@ -133,6 +143,7 @@ async def save_note(
         article_url: URL of the article the note is about.
         source: Newsletter source name (e.g. "Medium", "The Batch", "Boring Cash Cow").
     """
+    logger.info("save_note: title=%r source=%s", article_title, source)
     try:
         loop = asyncio.get_running_loop()
         path = await loop.run_in_executor(
@@ -140,7 +151,9 @@ async def save_note(
             lambda: _save_note(content, article_title, article_url, source),
         )
     except OSError as exc:
+        logger.error("save_note: failed — %s", exc)
         raise ToolError(f"Failed to save note: {exc}") from exc
+    logger.info("save_note: saved to %s", path)
     return f"Note saved to {path}."
 
 
@@ -161,6 +174,7 @@ async def read_listing_content(
         url: The article URL, exactly as shown in the newsletter listing.
         source_key: The source key of the listing-based newsletter (default: "medium").
     """
+    logger.info("read_listing_content: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
 
     content_id = store.make_content_id(source_key, url)
@@ -168,8 +182,10 @@ async def read_listing_content(
         None, lambda: store.get_content_by_id(content_id)
     )
     if cached and cached.content_md:
+        logger.info("read_listing_content: cache hit for %s", content_id)
         content = cached.content_md
     else:
+        logger.info("read_listing_content: cache miss, fetching %s", url)
         # Give the user a progress update while fetching
         context.session.generate_reply(
             instructions="Tell the user you're fetching the article now."
@@ -191,17 +207,22 @@ async def read_listing_content(
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         if context.speech_handle.interrupted:
+            logger.info("read_listing_content: interrupted by user")
             fetch_task.cancel()
             return None
 
         content = fetch_task.result()
 
     if not content:
+        logger.warning("read_listing_content: no content for %s", url)
         raise ToolError(
             f"Could not retrieve content for {url}. "
             "The article may be blocked or the auth state may need refreshing."
         )
 
+    logger.info(
+        "read_listing_content: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
+    )
     return content[:_MAX_CONTENT_CHARS]
 
 
@@ -222,6 +243,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
             "medium::<article_url>". For newsletters like The Batch, this is
             "<source_key>::<newsletter_date>".
     """
+    logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
 
     loop = asyncio.get_running_loop()
@@ -229,8 +251,10 @@ async def index_content(context: RunContext, content_id: str) -> str:
         None, lambda: store.get_content_by_id(content_id)
     )
     if not cached or not cached.content_md:
+        logger.warning("index_content: not in local store — %s", content_id)
         raise ToolError(f"Content not in local store: {content_id}. Read it first.")
     if cached.vector_status == "indexed":
+        logger.info("index_content: already indexed — %s", content_id)
         return f"Already indexed: {cached.title or content_id}"
 
     meta: dict = {
@@ -252,6 +276,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
     await loop.run_in_executor(
         None, lambda: store.set_vector_status(content_id, "indexed")
     )
+    logger.info("index_content: indexed %s", cached.title or content_id)
     return f"Indexed: {cached.title or content_id}"
 
 
@@ -273,6 +298,7 @@ async def recall(context: RunContext, query: str) -> str:
     Args:
         query: A natural-language description of what to search for.
     """
+    logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()
     content_results = await loop.run_in_executor(
         None,
@@ -288,7 +314,9 @@ async def recall(context: RunContext, query: str) -> str:
     )
 
     if not all_results:
+        logger.info("recall: no results for %r", query)
         return "No relevant content or past conversations found."
+    logger.info("recall: found %d result(s) for %r", len(all_results), query)
 
     lines = [f"Found {len(all_results)} relevant passage(s):\n"]
     for i, r in enumerate(all_results, 1):
@@ -315,9 +343,11 @@ async def set_preference(context: RunContext, key: str, value: str) -> str:
         key: Short label for the preference (e.g. "summary_style", "skip_sponsors").
         value: The preference value (e.g. "bullet points", "true").
     """
+    logger.info("set_preference: %s=%s", key, value)
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(
         None,
         lambda: _set_preference(key, value),
     )
+    logger.info("set_preference: saved %s", key)
     return f"Preference saved: {key} = {value}"
