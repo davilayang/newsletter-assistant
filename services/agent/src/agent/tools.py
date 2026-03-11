@@ -257,6 +257,10 @@ async def index_content(context: RunContext, content_id: str) -> str:
         logger.info("index_content: already indexed — %s", content_id)
         return f"Already indexed: {cached.title or content_id}"
 
+    context.session.generate_reply(
+        instructions="Tell the user you're indexing the article now, it may take a moment."
+    )
+
     meta: dict = {
         "title": cached.title,
         "author": cached.author,
