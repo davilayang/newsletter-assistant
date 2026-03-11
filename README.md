@@ -138,6 +138,25 @@ To trust on mobile devices, install the mkcert root CA (`mkcert -CAROOT` → tra
 
 Images are transferred via HTTP to avoid SSH encryption overhead on the Pi's CPU.
 
+### SQLite Database Browser
+
+Browse the SQLite databases via [sqlite-web](https://github.com/coleifer/sqlite-web) (read-only). Runs under the `tools` profile so it won't start with the main services.
+
+```bash
+# Start both database browsers
+docker compose --profile tools up sqlite-web-raw sqlite-web-sessions
+
+# Or start just one
+docker compose --profile tools up sqlite-web-raw
+```
+
+| Database | URL | Content |
+|---|---|---|
+| `medium.db` | `http://<host>:8081` | Newsletter metadata, article content, scrape log |
+| `sessions.db` | `http://<host>:8082` | Voice session transcripts, user preferences |
+
+On the Pi, replace `<host>` with the Pi's IP address. Locally, use `127.0.0.1`.
+
 ## Others
 
 ### Kubernetes

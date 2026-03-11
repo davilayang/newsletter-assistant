@@ -115,8 +115,13 @@ case "${1:-}" in
         ssh "$PI" "cd $PI_DIR && \
             DOCKER_USER=local docker compose up -d --force-recreate"
 
+        info "Starting sqlite-web browsers on Pi..."
+        ssh "$PI" "cd $PI_DIR && \
+            docker compose --profile tools up -d sqlite-web-raw sqlite-web-sessions"
+
         PI_IP="${PI#*@}"
         info "Deployed! Access at https://${PI_IP}:8080"
+        info "SQLite browsers: http://${PI_IP}:8081 (articles) / http://${PI_IP}:8082 (sessions)"
         ;;
 
     *)

@@ -28,6 +28,28 @@ services:
       - ./config:/app/config
     restart: unless-stopped
 
+  sqlite-web-raw:
+    image: coleifer/sqlite-web
+    command: sqlite_web -H 0.0.0.0 -r /data/raw_store.db
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8081:8080"
+    volumes:
+      - ./data:/data:ro
+    restart: unless-stopped
+    profiles:
+      - tools
+
+  sqlite-web-sessions:
+    image: coleifer/sqlite-web
+    command: sqlite_web -H 0.0.0.0 -r /data/sessions.db
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8082:8080"
+    volumes:
+      - ./data:/data:ro
+    restart: unless-stopped
+    profiles:
+      - tools
+
   pipeline:
     image: ${DOCKER_USER:-local}/newsletter-pipeline:latest
     platform: ${PLATFORM:-}
