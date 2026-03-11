@@ -28,6 +28,50 @@ services:
       - ./config:/app/config
     restart: unless-stopped
 
+  sqlite-web-raw:
+    image: ${DOCKER_USER:-local}/sqlite-web
+    platform: ${PLATFORM:-}
+    build:
+      context: .
+      dockerfile: docker/sqlite-web/Dockerfile
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8081"
+      - "--read-only"
+      - "--no-browser"
+      - "/data/raw_store.db"
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8081:8081"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    profiles:
+      - tools
+
+  sqlite-web-sessions:
+    image: ${DOCKER_USER:-local}/sqlite-web
+    platform: ${PLATFORM:-}
+    build:
+      context: .
+      dockerfile: docker/sqlite-web/Dockerfile
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8082"
+      - "--read-only"
+      - "--no-browser"
+      - "/data/sessions.db"
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8082:8082"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    profiles:
+      - tools
+
   pipeline:
     image: ${DOCKER_USER:-local}/newsletter-pipeline:latest
     platform: ${PLATFORM:-}

@@ -16,7 +16,7 @@ services/
 config/              # Newsletter registry (newsletters.yaml), TTS rules
 scripts/             # Deployment and setup scripts
 docker/              # Per-service Dockerfiles
-data/                # Runtime data — gitignored (medium.db, the_batch.db, chroma/)
+data/                # Runtime data — gitignored (raw_store.db, the_batch.db, chroma/)
 creds/               # OAuth credentials — gitignored
 ```
 
@@ -92,10 +92,10 @@ uv run poe pipeline
 Reads unread newsletter emails from Gmail, fetches full article content, and stores everything in SQLite + ChromaDB. Idempotent — safe to run multiple times. Run daily via cron or Airflow.
 
 **Data files** (gitignored — back up `data/*.db`):
-- `data/medium.db` — Medium articles (source of truth)
+- `data/raw_store.db` — Medium articles (source of truth)
 - `data/the_batch.db` — The Batch newsletter sections
 - `data/boring_cashcow.db` — Boring Cash Cow newsletter sections
-- `data/chroma/` — ChromaDB vector index (rebuildable from medium.db)
+- `data/chroma/` — ChromaDB vector index (rebuildable from raw_store.db)
 
 ## Deployment (Raspberry Pi) using HTTPS
 
@@ -137,6 +137,25 @@ To trust on mobile devices, install the mkcert root CA (`mkcert -CAROOT` → tra
 ```
 
 Images are transferred via HTTP to avoid SSH encryption overhead on the Pi's CPU.
+
+### SQLite Database Browser
+
+Browse the SQLite databases via [sqlite-web](https://github.com/coleifer/sqlite-web) (read-only). Runs under the `tools` profile so it won't start with the main services.
+
+```bash
+# Start both database browsers
+docker compose --profile tools up sqlite-web-raw sqlite-web-sessions
+
+# Or start just one
+docker compose --profile tools up sqlite-web-raw
+```
+
+| Database | URL | Content |
+|---|---|---|
+| `raw_store.db` | `http://<host>:8081` | Newsletter metadata, article content, scrape log |
+| `sessions.db` | `http://<host>:8082` | Voice session transcripts, user preferences |
+
+On the Pi, replace `<host>` with the Pi's IP address. Locally, use `127.0.0.1`.
 
 ## Others
 

@@ -18,7 +18,7 @@ set -euo pipefail
 
 PI="${PI:-rpi-a}" # e.g. user@ip-address
 PI_DIR="~/newsletter-assistant"
-SERVICES="frontend agent"
+SERVICES="frontend agent sqlite-web"
 HTTP_PORT=9000
 
 # --- Helpers ----------------------------------------------------------------
@@ -41,9 +41,28 @@ sync_files() {
     rsync -azv config/ "$PI:$PI_DIR/config/"
 }
 
+image_for() {
+    case "$1" in
+        sqlite-web) echo "local/sqlite-web" ;;
+        *)          echo "local/newsletter-$1" ;;
+    esac
+}
+
+compose_svc_for() {
+    # Map service name to compose service(s) to build
+    case "$1" in
+        sqlite-web) echo "sqlite-web-raw" ;;
+        *)          echo "$1" ;;
+    esac
+}
+
 build_and_transfer() {
     info "Building images locally..."
-    DOCKER_USER=local docker compose build $SERVICES
+    local build_targets=""
+    for svc in $SERVICES; do
+        build_targets="$build_targets $(compose_svc_for "$svc")"
+    done
+    DOCKER_USER=local docker compose --profile tools build $build_targets
 
     # Kill any leftover HTTP server from a previous run
     lsof -ti :"$HTTP_PORT" 2>/dev/null | xargs kill 2>/dev/null || true
@@ -55,8 +74,10 @@ build_and_transfer() {
     TRANSFER_DIR=$(mktemp -d /tmp/docker-images-XXXXXXXX)
 
     for svc in $SERVICES; do
-        info "Saving local/newsletter-${svc}:latest..."
-        docker save "local/newsletter-${svc}:latest" > "$TRANSFER_DIR/${svc}.tar"
+        local img
+        img=$(image_for "$svc")
+        info "Saving ${img}:latest..."
+        docker save "${img}:latest" > "$TRANSFER_DIR/${svc}.tar"
     done
 
     python3 -m http.server "$HTTP_PORT" --directory "$TRANSFER_DIR" &>/dev/null &
@@ -113,10 +134,11 @@ case "${1:-}" in
 
         info "Starting containers on Pi..."
         ssh "$PI" "cd $PI_DIR && \
-            DOCKER_USER=local docker compose up -d --force-recreate"
+            DOCKER_USER=local docker compose --profile tools up -d --force-recreate"
 
         PI_IP="${PI#*@}"
         info "Deployed! Access at https://${PI_IP}:8080"
+        info "SQLite browsers: http://${PI_IP}:8081 (articles) / http://${PI_IP}:8082 (sessions)"
         ;;
 
     *)
