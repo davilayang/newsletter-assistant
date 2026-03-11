@@ -152,7 +152,7 @@ docker compose --profile tools up sqlite-web-raw
 
 | Database | URL | Content |
 |---|---|---|
-| `medium.db` | `http://<host>:8081` | Newsletter metadata, article content, scrape log |
+| `raw_store.db` | `http://<host>:8081` | Newsletter metadata, article content, scrape log |
 | `sessions.db` | `http://<host>:8082` | Voice session transcripts, user preferences |
 
 On the Pi, replace `<host>` with the Pi's IP address. Locally, use `127.0.0.1`.
