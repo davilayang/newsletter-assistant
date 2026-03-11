@@ -1890,6 +1890,18 @@ wheels = [
 ]
 
 [[package]]
+name = "livekit-plugins-cartesia"
+version = "1.4.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/39/15/93546424f0837c326a1a0f0471776bad6b85d57c4dabecd86090e0e029df/livekit_plugins_cartesia-1.4.3.tar.gz", hash = "sha256:aa5546a308b05cd918ae10256d8b389c81baaed4d25ab6693c4d40f58f26222e", size = 12560, upload-time = "2026-02-23T04:03:03.956Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/77/0e/ef4320177a922fc60c1ef0f857b3ca050eda48f71f49fa0b12a9bef3a6e5/livekit_plugins_cartesia-1.4.3-py3-none-any.whl", hash = "sha256:7869aaca177372fd3edc1776dd847e149e1d25ae78d6270f4e6df6449211cd6b", size = 15564, upload-time = "2026-02-23T04:03:02.844Z" },
+]
+
+[[package]]
 name = "livekit-plugins-groq"
 version = "1.4.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2428,6 +2440,7 @@ version = "0.1.0"
 source = { editable = "services/agent" }
 dependencies = [
     { name = "livekit-agents", extra = ["silero", "turn-detector"] },
+    { name = "livekit-plugins-cartesia" },
     { name = "livekit-plugins-groq" },
     { name = "livekit-plugins-openai" },
     { name = "newsletter-core" },
@@ -2438,6 +2451,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "livekit-agents", extras = ["silero", "turn-detector"], specifier = "~=1.3" },
+    { name = "livekit-plugins-cartesia", specifier = "~=1.0" },
     { name = "livekit-plugins-groq", specifier = "~=1.0" },
     { name = "livekit-plugins-openai", specifier = "~=1.0" },
     { name = "newsletter-core", editable = "packages/core" },
