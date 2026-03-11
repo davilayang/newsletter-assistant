@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+from datetime import date, datetime, timedelta
 
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
@@ -19,11 +20,26 @@ logger = logging.getLogger(__name__)
 _MAX_CONTENT_CHARS = 12_000
 
 
+def _parse_date_param(value: str) -> date | None:
+    """Parse a date string in YYYY/MM/DD or YYYY-MM-DD format."""
+    for fmt in ("%Y/%m/%d", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 @function_tool()
 async def list_newsletters(
     context: RunContext,
     newsletter: str = "medium",
     recency: str = "1d",
+    date_on: str = "",
+    after: str = "",
+    before: str = "",
+    subject: str = "",
+    unread_only: bool = False,
 ) -> str:
     """List available newsletter emails from Gmail with their metadata.
 
@@ -39,9 +55,28 @@ async def list_newsletters(
             "boring cash cow", "the batch".
         recency: Limit results to emails newer than this. Uses Gmail's
             `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d".
-            Pass '' to fetch all emails regardless of age.
+            Pass '' to disable recency filtering (useful when using
+            date_on/after/before).
+        date_on: Show emails from a single day. Format: YYYY/MM/DD or
+            YYYY-MM-DD (e.g. "2026/03/09"). When set, recency is ignored.
+        after: Only return emails after this date (inclusive). Format:
+            YYYY/MM/DD or YYYY-MM-DD. When set, recency is ignored.
+        before: Only return emails before this date (exclusive). Format:
+            YYYY/MM/DD or YYYY-MM-DD.
+        subject: Filter emails by subject line keywords (e.g. "transformers").
+        unread_only: If True, only return unread emails. Default is False.
     """
-    logger.info("list_newsletters: newsletter=%s recency=%s", newsletter, recency)
+    logger.info(
+        "list_newsletters: newsletter=%s recency=%s date_on=%s after=%s before=%s "
+        "subject=%s unread=%s",
+        newsletter,
+        recency,
+        date_on,
+        after,
+        before,
+        subject,
+        unread_only,
+    )
     result = newsletters.resolve(newsletter)
     if result is None:
         logger.warning("list_newsletters: unknown newsletter %r", newsletter)
@@ -52,8 +87,33 @@ async def list_newsletters(
     key, cfg = result
 
     query = cfg["query"]
-    if recency:
-        query = f"{query} newer_than:{recency}"
+
+    # date_on takes priority: single-day lookup
+    if date_on:
+        d = _parse_date_param(date_on)
+        if d is None:
+            return f'Invalid date format "{date_on}". Use YYYY/MM/DD or YYYY-MM-DD.'
+        next_day = d + timedelta(days=1)
+        query = f"{query} after:{d.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}"
+    else:
+        if after:
+            d = _parse_date_param(after)
+            if d is None:
+                return f'Invalid date format "{after}". Use YYYY/MM/DD or YYYY-MM-DD.'
+            query = f"{query} after:{d.strftime('%Y/%m/%d')}"
+        if before:
+            d = _parse_date_param(before)
+            if d is None:
+                return f'Invalid date format "{before}". Use YYYY/MM/DD or YYYY-MM-DD.'
+            query = f"{query} before:{d.strftime('%Y/%m/%d')}"
+        # Only apply recency when no explicit date params are set
+        if recency and not after and not before:
+            query = f"{query} newer_than:{recency}"
+
+    if subject:
+        query = f"{query} subject:{subject}"
+    if unread_only:
+        query = f"{query} is:unread"
 
     emails = await newsletters.list_emails(key, query)
 
