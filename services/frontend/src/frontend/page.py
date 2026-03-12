@@ -30,7 +30,7 @@ body { font-size: 16px; }
 .q-message { width: 100%; }
 .q-header { background: var(--clr-header) !important; transition: background 0.3s; }
 
-#lk-connect, #lk-disconnect {
+.lk-btn {
   padding: 8px 22px;
   font-size: 0.95rem;
   font-weight: 500;
@@ -41,13 +41,16 @@ body { font-size: 16px; }
   cursor: pointer;
   transition: opacity 0.15s, filter 0.15s;
 }
+.lk-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.lk-btn:disabled { opacity: 0.35; cursor: default; }
+.lk-btn:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
 #lk-connect    { background: var(--clr-connect); color: #fff; }
 #lk-disconnect { background: var(--clr-disconnect); color: #fff; }
-#lk-connect:hover:not(:disabled),
-#lk-disconnect:hover:not(:disabled) { filter: brightness(1.12); }
-#lk-connect:disabled, #lk-disconnect:disabled {
-  opacity: 0.35;
-  cursor: default;
+#lk-resume-audio {
+  display: none;
+  background: #f0a500;
+  color: #fff;
+  border-radius: 4px;
 }
 
 #lk-mute-fab.lk-hidden { display: none !important; }
@@ -142,9 +145,7 @@ async def main_page() -> None:
     with ui.column().classes("w-full q-pa-md gap-4"):
         # Voice session card
         with ui.card().classes("w-full"):
-            with ui.row().classes("items-center q-mb-sm gap-2"):
-                ui.label("Voice Session").classes("text-subtitle1")
-                status_badge = ui.badge("Disconnected", color="grey").props("rounded")
+            ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
 
         # Transcript card — turns appended directly via ui.on('transcript')
@@ -343,15 +344,11 @@ async def main_page() -> None:
         )
 
     def on_lk_status(e) -> None:
-        """Update the Python-side status badge and chat input when LiveKit connects/disconnects."""
+        """Update chat input and transcript when LiveKit connects/disconnects."""
         if e.args.get("connected"):
-            status_badge.set_text("Connected")
-            status_badge.props("color=positive")
             chat_input.props(remove="disable")
             chat_send_btn.props(remove="disable")
         else:
-            status_badge.set_text("Disconnected")
-            status_badge.props("color=grey")
             chat_input.props(add="disable")
             chat_send_btn.props(add="disable")
             # Only clear transcript on explicit user disconnect, not on page refresh.

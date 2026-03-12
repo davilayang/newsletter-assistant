@@ -9,13 +9,13 @@
 # The visible controls — no script tags allowed here.
 _AUDIO_WIDGET_HTML = """
 <div style="display:flex; flex-direction:column; gap:8px;">
-  <span id="lk-status" style="font-size:0.85rem; color:#888;">Disconnected</span>
+  <span id="lk-status" aria-live="polite" style="font-size:0.85rem; color:#767676;">Disconnected</span>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
-    <button id="lk-connect"    onclick="lkConnect()">Connect</button>
-    <button id="lk-disconnect" onclick="lkDisconnect()" disabled>Disconnect</button>
+    <button id="lk-connect" class="lk-btn" onclick="lkConnect()">Connect</button>
+    <button id="lk-disconnect" class="lk-btn" onclick="lkDisconnect()" disabled>Disconnect</button>
   </div>
-  <button id="lk-resume-audio" onclick="lkResumeAudio()" style="display:none; background:#9e9e9e; color:#fff; border:none; padding:6px 16px; border-radius:6px; cursor:pointer;">Click to enable audio</button>
-  <div id="lk-interim" style="font-size:0.85rem; color:#888; font-style:italic; min-height:1.2em;"></div>
+  <button id="lk-resume-audio" class="lk-btn" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
+  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:#767676; font-style:italic; min-height:1.2em;"></div>
 </div>
 """
 
@@ -80,6 +80,8 @@ function lkSetButtons(connected) {
 }
 
 async function lkConnect(rejoinRoom) {
+  // Disable Connect button immediately to prevent double-clicks.
+  document.getElementById('lk-connect').disabled = true;
   lkSetStatus('Connecting\u2026');
   try {
     // If rejoinRoom is provided, pass it as a query param to get a token for the same room.
@@ -154,6 +156,7 @@ async function lkConnect(rejoinRoom) {
     emitEvent('lk_status', { connected: true, room });
   } catch (err) {
     lkSetStatus('Error: ' + err.message);
+    lkSetButtons(false);  // Re-enable Connect button on failure.
     console.error(err);
     // If auto-reconnect failed (e.g. token expired, room destroyed), clear stale session.
     if (rejoinRoom) {
