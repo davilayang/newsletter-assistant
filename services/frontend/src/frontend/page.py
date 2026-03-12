@@ -355,8 +355,33 @@ async def main_page() -> None:
             chat_input.props(add="disable")
             chat_send_btn.props(add="disable")
 
+    async def on_lk_restore(e) -> None:
+        """Restore transcript from session_store when auto-reconnecting after a page refresh."""
+        room_name = e.args.get("room", "")
+        if not room_name:
+            return
+        # The agent uses the room name as session_id.
+        turns = await run.io_bound(session_store.get_session_turns, room_name)
+        if not turns:
+            return
+        log.info("Restoring %d transcript turns for room %s", len(turns), room_name)
+        transcript_container.clear()
+        with transcript_container:
+            for t in turns:
+                ui.chat_message(
+                    text=t.content,
+                    name="Assistant" if t.role == "assistant" else "You",
+                    stamp=t.timestamp.strftime("%H:%M"),
+                    sent=(t.role == "user"),
+                )
+        ui.run_javascript(
+            "const el = document.getElementById('transcript-scroll');"
+            "if (el) el.scrollTop = el.scrollHeight;"
+        )
+
     ui.on("transcript", on_transcript)
     ui.on("lk_status", on_lk_status)
+    ui.on("lk_restore", on_lk_restore)
 
     # Initial load
     await refresh_contents()
