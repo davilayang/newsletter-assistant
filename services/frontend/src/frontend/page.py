@@ -186,10 +186,14 @@ async def main_page() -> None:
                 .props("outlined dense")
                 .classes("w-full q-mb-sm")
             )
-            notes_md = ui.markdown("").classes("w-full")
+            notes_md = (
+                ui.markdown("")
+                .classes("w-full")
+                .style("overflow-wrap:break-word; word-break:break-word; min-width:0")
+            )
 
     # ── Mute FAB — hidden until connected ─────────────────────────────────
-    with ui.page_sticky(x_offset=18, y_offset=18):
+    with ui.page_sticky(position="bottom-left", x_offset=18, y_offset=18):
         ui.button(
             icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
         ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white lk-hidden")
