@@ -269,15 +269,18 @@ async def main_page() -> None:
             notes_select.set_value(today_str)
         await load_notes(notes_select.value)
 
+    _SESSIONS_DEFAULT = 5
+    _SESSIONS_MAX = 20
+
     async def refresh_sessions() -> None:
-        sessions = await run.io_bound(session_store.get_recent_sessions, 10)
+        sessions = await run.io_bound(session_store.get_recent_sessions, _SESSIONS_MAX)
         log.debug("Refreshed sessions: %d found", len(sessions))
         sessions_container.clear()
         with sessions_container:
             if not sessions:
                 ui.label("No past sessions.").classes("text-caption text-grey")
             else:
-                for s in sessions:
+                for i, s in enumerate(sessions):
                     label = s.started_at.strftime("%b %d %H:%M")
                     summary = (s.summary or "No summary")[:80]
 
@@ -289,8 +292,11 @@ async def main_page() -> None:
                         with ui.dialog() as dlg, ui.card().classes("w-full").style(
                             "max-width:560px"
                         ):
+                            short_id = (
+                                sid.rsplit("-", 1)[-1][:6] if "-" in sid else sid[:6]
+                            )
                             ui.label(
-                                f"{started.strftime('%b %d, %Y %H:%M')} — {sid[:8]}"
+                                f"{started.strftime('%b %d, %Y %H:%M')} — {short_id}"
                             ).classes("text-subtitle1 q-mb-sm")
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
@@ -337,9 +343,15 @@ async def main_page() -> None:
                                 ).props("flat")
                         confirm.open()
 
-                    with ui.card().classes("w-full q-pa-xs cursor-pointer").on(
-                        "click", show_transcript
-                    ):
+                    card = (
+                        ui.card()
+                        .classes("w-full q-pa-xs cursor-pointer")
+                        .on("click", show_transcript)
+                    )
+                    if i >= _SESSIONS_DEFAULT:
+                        card.set_visibility(False)
+                        card.classes("session-overflow")
+                    with card:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
                                 ui.label(label).classes(
@@ -349,6 +361,27 @@ async def main_page() -> None:
                             ui.button(icon="delete", on_click=delete_session).props(
                                 "flat round dense size=sm"
                             ).on("click.stop", lambda: None)
+
+                if len(sessions) > _SESSIONS_DEFAULT:
+
+                    def toggle_sessions() -> None:
+                        expanding = show_more_btn.text == "Show more"
+                        for el in sessions_container:
+                            if "session-overflow" in el._classes:
+                                el.set_visibility(expanding)
+                        show_more_btn.set_text(
+                            "Show less" if expanding else "Show more"
+                        )
+
+                    show_more_btn = (
+                        ui.button(
+                            "Show more",
+                            on_click=toggle_sessions,
+                            icon="expand_more",
+                        )
+                        .props("flat dense size=sm")
+                        .classes("w-full q-mt-xs")
+                    )
 
     # ── WebSocket push handlers (replaces HTTP POST + polling timer) ─────────
 
