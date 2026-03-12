@@ -9,13 +9,13 @@
 # The visible controls — no script tags allowed here.
 _AUDIO_WIDGET_HTML = """
 <div style="display:flex; flex-direction:column; gap:8px;">
-  <span id="lk-status" aria-live="polite" style="font-size:0.85rem; color:#767676;">Disconnected</span>
+  <span id="lk-status" aria-live="polite" style="font-size:0.85rem; color:var(--clr-muted);">Disconnected</span>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
     <button id="lk-connect" class="lk-btn" onclick="lkConnect()">Connect</button>
     <button id="lk-disconnect" class="lk-btn" onclick="lkDisconnect()" disabled>Disconnect</button>
   </div>
   <button id="lk-resume-audio" class="lk-btn" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
-  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:#767676; font-style:italic; min-height:1.2em;"></div>
+  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted); font-style:italic; min-height:1.2em;"></div>
 </div>
 """
 

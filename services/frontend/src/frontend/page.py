@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 
 from datetime import date, datetime
@@ -24,7 +25,9 @@ _CSS = """
 body.body--dark {
   --clr-header:  #1a1a2e;
   --q-primary:   #4a9aa5;
+  --clr-muted:   #adb5bd;
 }
+:root { --clr-muted: #767676; }
 
 body { font-size: 16px; }
 .q-message { width: 100%; }
@@ -55,7 +58,7 @@ body { font-size: 16px; }
 
 #lk-mute-fab.lk-hidden { display: none !important; }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; }
   #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
 }
@@ -88,7 +91,7 @@ async def main_page() -> None:
 
     # ── Left drawer — contents + search ──────────────────────────────────
     with ui.left_drawer(top_corner=True, bottom_corner=True).props(
-        "breakpoint=768 width=560"
+        "breakpoint=768 width=380"
     ) as drawer:
         content_header = ui.label("Today's Newsletter Contents").classes(
             "text-subtitle1 q-mb-sm"
@@ -111,7 +114,7 @@ async def main_page() -> None:
                 results = await run.io_bound(vector_store.search, query, n_results=5)
                 log.info("Search returned %d results", len(results))
                 with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                    "max-width:560px; max-width:min(560px, 90vw)"
+                    "max-width:min(560px, 90vw)"
                 ):
                     ui.label(f'Results for "{query}"').classes("text-subtitle1 q-mb-sm")
                     if not results:
@@ -122,7 +125,10 @@ async def main_page() -> None:
                                 "text-body2 text-weight-medium"
                             )
                             ui.label(r.author).classes("text-caption text-grey")
-                            ui.label(r.chunk[:200] + "…").classes("text-body2")
+                            preview = r.chunk[:200] + (
+                                "…" if len(r.chunk) > 200 else ""
+                            )
+                            ui.label(preview).classes("text-body2")
                     ui.button("Close", on_click=dlg.close).props("flat").classes(
                         "q-mt-sm"
                     )
@@ -154,14 +160,14 @@ async def main_page() -> None:
             transcript_container = (
                 ui.column()
                 .classes("w-full gap-2 overflow-auto q-pa-sm")
-                .style("max-height:400px")
+                .style("max-height:calc(100vh - 380px)")
                 .props("id=transcript-scroll")
             )
 
             # Text chat input
             with ui.row().classes("w-full items-center gap-2 q-mt-sm"):
                 chat_input = (
-                    ui.input(placeholder="Type a message…")
+                    ui.input(placeholder="Connect to start chatting")
                     .classes("flex-1")
                     .props("outlined dense disable")
                 )
@@ -171,7 +177,9 @@ async def main_page() -> None:
                     if not text:
                         return
                     chat_input.set_value("")
-                    await ui.run_javascript(f"lkSendChat({text!r})", timeout=5.0)
+                    await ui.run_javascript(
+                        f"lkSendChat({json.dumps(text)})", timeout=5.0
+                    )
 
                 chat_input.on("keydown.enter.prevent", send_chat)
                 chat_send_btn = ui.button(icon="send", on_click=send_chat).props(
@@ -304,11 +312,30 @@ async def main_page() -> None:
                     async def delete_session(
                         sid: str = s.session_id,
                     ) -> None:
-                        log.info("Deleting session %s", sid)
-                        await run.io_bound(session_store.delete_session, sid)
-                        await run.io_bound(vector_store.delete_session, sid)
-                        log.info("Deleted session %s", sid)
-                        await refresh_sessions()
+                        with ui.dialog() as confirm, ui.card():
+                            ui.label("Delete this session?").classes("text-subtitle1")
+                            ui.label("This cannot be undone.").classes(
+                                "text-caption text-grey"
+                            )
+                            with ui.row().classes("q-mt-sm justify-end gap-2"):
+                                ui.button("Cancel", on_click=confirm.close).props(
+                                    "flat"
+                                )
+
+                                async def do_delete() -> None:
+                                    confirm.close()
+                                    log.info("Deleting session %s", sid)
+                                    await run.io_bound(
+                                        session_store.delete_session, sid
+                                    )
+                                    await run.io_bound(vector_store.delete_session, sid)
+                                    log.info("Deleted session %s", sid)
+                                    await refresh_sessions()
+
+                                ui.button(
+                                    "Delete", on_click=do_delete, color="negative"
+                                ).props("flat")
+                        confirm.open()
 
                     with ui.card().classes("w-full q-pa-xs cursor-pointer").on(
                         "click", show_transcript
@@ -347,9 +374,13 @@ async def main_page() -> None:
         """Update chat input and transcript when LiveKit connects/disconnects."""
         if e.args.get("connected"):
             chat_input.props(remove="disable")
+            chat_input._props["placeholder"] = "Type a message…"
+            chat_input.update()
             chat_send_btn.props(remove="disable")
         else:
             chat_input.props(add="disable")
+            chat_input._props["placeholder"] = "Connect to start chatting"
+            chat_input.update()
             chat_send_btn.props(add="disable")
             # Only clear transcript on explicit user disconnect, not on page refresh.
             if e.args.get("explicit"):
