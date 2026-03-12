@@ -180,7 +180,8 @@ async def session(ctx: JobContext):
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
         llm=openai.LLM(model="gpt-4.1-mini"),
-        tts=cartesia.TTS(voice="2f251ac3-89a9-4a77-a452-704b474ccd01"),  # Lucy
+        # tts=cartesia.TTS(voice="2f251ac3-89a9-4a77-a452-704b474ccd01"),  # Lucy
+        tts=groq.TTS(voice="autumn"),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
