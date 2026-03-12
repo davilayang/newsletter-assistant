@@ -1,6 +1,7 @@
 # src/agent/agent.py
 # LiveKit voice agent — agent definition and session wiring.
 
+import asyncio
 import logging
 import re
 import uuid
@@ -198,26 +199,38 @@ async def session(ctx: JobContext):
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
 
-    # --- Debug: verify participant events only fire for the user (remote) ---
-    @ctx.room.on("participant_connected")
-    def _dbg_connected(participant):
-        logger.info(
-            "participant_connected: identity=%s, sid=%s, kind=%s",
-            participant.identity,
-            participant.sid,
-            type(participant).__name__,
-        )
+    # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---
+    _IDLE_TIMEOUT_SECONDS = 5 * 60  # 5 minutes
+    _idle_task: asyncio.Task | None = None
 
     @ctx.room.on("participant_disconnected")
-    def _dbg_disconnected(participant):
+    def _on_user_left(participant):
+        nonlocal _idle_task
         logger.info(
-            "participant_disconnected: identity=%s, sid=%s, kind=%s",
+            "User disconnected: identity=%s — starting %ds idle timer",
             participant.identity,
-            participant.sid,
-            type(participant).__name__,
+            _IDLE_TIMEOUT_SECONDS,
         )
 
-    # --- End debug ---
+        async def _shutdown_after_idle():
+            await asyncio.sleep(_IDLE_TIMEOUT_SECONDS)
+            logger.info(
+                "Idle timeout reached — shutting down agent session %s", session_id
+            )
+            await agent_session.aclose()
+
+        _idle_task = asyncio.create_task(_shutdown_after_idle())
+
+    @ctx.room.on("participant_connected")
+    def _on_user_joined(participant):
+        nonlocal _idle_task
+        if _idle_task and not _idle_task.done():
+            _idle_task.cancel()
+            logger.info(
+                "User reconnected: identity=%s — cancelled idle timer",
+                participant.identity,
+            )
+            _idle_task = None
 
     await agent_session.start(
         room=ctx.room,
