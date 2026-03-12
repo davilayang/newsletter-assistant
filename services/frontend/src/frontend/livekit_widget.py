@@ -147,6 +147,21 @@ async function lkConnect(rejoinRoom) {
     _micTrack = await createLocalAudioTrack();
     await _room.localParticipant.publishTrack(_micTrack);
 
+    // On rejoin, verify the agent is still in the room. If the agent timed out
+    // or crashed, no remote participants will be present — start a fresh session.
+    if (rejoinRoom && _room.remoteParticipants.size === 0) {
+      setTimeout(() => {
+        if (_room && _room.remoteParticipants.size === 0) {
+          console.log('No agent found in room after rejoin — starting fresh session');
+          _clearSession();
+          _room.disconnect();
+          _room = null;
+          _micTrack = null;
+          lkConnect();  // fresh connect
+        }
+      }, 5000);
+    }
+
     // Persist session so we can reconnect after a page refresh.
     _saveSession(room);
 
@@ -209,9 +224,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const saved = _getSavedSession();
   if (saved && saved.room) {
     console.log('Auto-reconnecting to room:', saved.room);
+    // Disable Connect button immediately to prevent double-clicks during restore.
+    document.getElementById('lk-connect').disabled = true;
+    lkSetStatus('Restoring session\u2026');
     // Emit event so Python side can restore transcript before audio connects.
     emitEvent('lk_restore', { room: saved.room });
-    lkConnect(saved.room);
+    // Delay connect so Python has time to restore transcript from DB
+    // before the agent's greeting arrives via the transcript event.
+    setTimeout(() => lkConnect(saved.room), 600);
   }
 });
 </script>

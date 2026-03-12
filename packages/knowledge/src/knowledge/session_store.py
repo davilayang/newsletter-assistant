@@ -55,13 +55,19 @@ class TurnRow:
     timestamp: datetime
 
 
+_conn_cache: dict[Path, sqlite3.Connection] = {}
+
+
 def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
+    if db_path in _conn_cache:
+        return _conn_cache[db_path]
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.executescript(_CREATE_SESSIONS + _CREATE_TURNS + _CREATE_PREFERENCES)
     conn.commit()
+    _conn_cache[db_path] = conn
     return conn
 
 
@@ -119,10 +125,14 @@ def get_session_turns(session_id: str, db_path: Path = DB_PATH) -> list[TurnRow]
 
 
 def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[SessionRow]:
-    """Return the most recent sessions, newest first."""
+    """Return the most recent sessions, newest first.
+
+    Includes sessions without ended_at (orphaned due to crash) so they
+    remain visible and deletable instead of becoming permanently hidden.
+    """
     with _connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT * FROM sessions WHERE ended_at IS NOT NULL ORDER BY started_at DESC LIMIT ?",
+            "SELECT * FROM sessions ORDER BY started_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return [

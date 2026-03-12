@@ -300,15 +300,13 @@ async def main_page() -> None:
                             ).classes("text-subtitle1 q-mb-sm")
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
-                            ).style("max-height:60vh"):
+                            ).style("max-height:60vh") as dlg_col:
                                 for t in turns:
-                                    ui.chat_message(
-                                        text=t.content,
-                                        name="Assistant"
-                                        if t.role == "assistant"
-                                        else "You",
-                                        stamp=t.timestamp.strftime("%H:%M"),
-                                        sent=(t.role == "user"),
+                                    _add_chat_message(
+                                        t.role,
+                                        t.content,
+                                        t.timestamp.strftime("%H:%M"),
+                                        container=dlg_col,
                                     )
                             ui.button("Close", on_click=dlg.close).props(
                                 "flat"
@@ -363,6 +361,14 @@ async def main_page() -> None:
                             ).on("click.stop", lambda: None)
 
                 if len(sessions) > _SESSIONS_DEFAULT:
+                    show_more_btn = (
+                        ui.button(
+                            "Show more",
+                            icon="expand_more",
+                        )
+                        .props("flat dense size=sm")
+                        .classes("w-full q-mt-xs")
+                    )
 
                     def toggle_sessions() -> None:
                         expanding = show_more_btn.text == "Show more"
@@ -373,15 +379,27 @@ async def main_page() -> None:
                             "Show less" if expanding else "Show more"
                         )
 
-                    show_more_btn = (
-                        ui.button(
-                            "Show more",
-                            on_click=toggle_sessions,
-                            icon="expand_more",
-                        )
-                        .props("flat dense size=sm")
-                        .classes("w-full q-mt-xs")
-                    )
+                    show_more_btn.on("click", toggle_sessions)
+
+    # ── Helpers ─────────────────────────────────────────────────────────────
+
+    def _scroll_transcript() -> None:
+        ui.run_javascript(
+            "const el = document.getElementById('transcript-scroll');"
+            "if (el) el.scrollTop = el.scrollHeight;"
+        )
+
+    def _add_chat_message(
+        role: str, text: str, stamp: str, *, container: ui.column | None = None
+    ) -> None:
+        target = container or transcript_container
+        with target:
+            ui.chat_message(
+                text=text,
+                name="Assistant" if role == "assistant" else "You",
+                stamp=stamp,
+                sent=(role == "user"),
+            )
 
     # ── WebSocket push handlers (replaces HTTP POST + polling timer) ─────────
 
@@ -391,17 +409,8 @@ async def main_page() -> None:
         text = e.args.get("text", "").strip()
         if not text:
             return
-        with transcript_container:
-            ui.chat_message(
-                text=text,
-                name="Assistant" if role == "assistant" else "You",
-                stamp=datetime.now().strftime("%H:%M"),
-                sent=(role == "user"),
-            )
-        ui.run_javascript(
-            "const el = document.getElementById('transcript-scroll');"
-            "if (el) el.scrollTop = el.scrollHeight;"
-        )
+        _add_chat_message(role, text, datetime.now().strftime("%H:%M"))
+        _scroll_transcript()
 
     def on_lk_status(e) -> None:
         """Update chat input and transcript when LiveKit connects/disconnects."""
@@ -424,24 +433,17 @@ async def main_page() -> None:
         room_name = e.args.get("room", "")
         if not room_name:
             return
+        # Clear BEFORE the async DB call to avoid wiping messages that arrive
+        # during the await (e.g. agent greeting on rejoin).
+        transcript_container.clear()
         # The agent uses the room name as session_id.
         turns = await run.io_bound(session_store.get_session_turns, room_name)
         if not turns:
             return
         log.info("Restoring %d transcript turns for room %s", len(turns), room_name)
-        transcript_container.clear()
-        with transcript_container:
-            for t in turns:
-                ui.chat_message(
-                    text=t.content,
-                    name="Assistant" if t.role == "assistant" else "You",
-                    stamp=t.timestamp.strftime("%H:%M"),
-                    sent=(t.role == "user"),
-                )
-        ui.run_javascript(
-            "const el = document.getElementById('transcript-scroll');"
-            "if (el) el.scrollTop = el.scrollHeight;"
-        )
+        for t in turns:
+            _add_chat_message(t.role, t.content, t.timestamp.strftime("%H:%M"))
+        _scroll_transcript()
 
     ui.on("transcript", on_transcript)
     ui.on("lk_status", on_lk_status)

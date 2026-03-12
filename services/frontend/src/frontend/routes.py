@@ -3,12 +3,15 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from core.config import settings
 from fastapi import Query
 from fastapi.responses import JSONResponse
 from nicegui import app
+
+log = logging.getLogger(__name__)
 
 _ROOM_PREFIX = "newsletter-"
 _AGENT_NAME = "newsletter"
@@ -28,12 +31,13 @@ async def get_token(
     from livekit.api import AccessToken, VideoGrants  # noqa: PLC0415
 
     room_name = room if room else f"{_ROOM_PREFIX}{uuid.uuid4().hex[:12]}"
+    identity = f"user-{uuid.uuid4().hex[:8]}"
 
     try:
         token = (
             AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
             .with_grants(VideoGrants(room_join=True, room=room_name))
-            .with_identity("user")
+            .with_identity(identity)
             .to_jwt()
         )
     except Exception as exc:
@@ -53,6 +57,10 @@ async def get_token(
                 empty_timeout=_ROOM_EMPTY_TIMEOUT,
             )
         )
+    except Exception:
+        log.warning("Failed to create room %s", room_name, exc_info=True)
+
+    try:
         # Dispatch the agent only for new rooms — on rejoin the agent is
         # already present (close_on_disconnect=False keeps it alive).
         if not room:
@@ -60,7 +68,7 @@ async def get_token(
                 api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
             )
     except Exception:
-        pass  # agent worker not running — user can still join the empty room
+        log.warning("Failed to dispatch agent to room %s", room_name, exc_info=True)
     finally:
         await lk.aclose()
 

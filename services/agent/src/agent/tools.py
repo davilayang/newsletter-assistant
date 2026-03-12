@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+
 from datetime import date, datetime, timedelta
 
 from core.notes import save_note as _save_note

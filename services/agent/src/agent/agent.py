@@ -24,7 +24,7 @@ from livekit.agents import (
     ModelSettings,
     room_io,
 )
-from livekit.plugins import cartesia, groq, openai, silero
+from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
 from .memory import build_chat_context, generate_session_summary
@@ -181,8 +181,6 @@ async def session(ctx: JobContext):
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
         llm=openai.LLM(model="gpt-4.1-mini"),
-        # tts=cartesia.TTS(voice="2f251ac3-89a9-4a77-a452-704b474ccd01"),  # Lucy
-        # tts=groq.TTS(voice="autumn"),  # Groq rate-limited on free tier
         tts=openai.TTS(voice="nova"),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
@@ -206,6 +204,9 @@ async def session(ctx: JobContext):
     @ctx.room.on("participant_disconnected")
     def _on_user_left(participant):
         nonlocal _idle_task
+        # Only start idle timer for user participants, not other agents.
+        if not participant.identity.startswith("user"):
+            return
         logger.info(
             "User disconnected: identity=%s — starting %ds idle timer",
             participant.identity,
@@ -224,6 +225,8 @@ async def session(ctx: JobContext):
     @ctx.room.on("participant_connected")
     def _on_user_joined(participant):
         nonlocal _idle_task
+        if not participant.identity.startswith("user"):
+            return
         if _idle_task and not _idle_task.done():
             _idle_task.cancel()
             logger.info(
