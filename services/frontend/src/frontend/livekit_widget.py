@@ -150,6 +150,7 @@ async function lkConnect(rejoinRoom) {
     // On rejoin, verify the agent is still in the room. If the agent timed out
     // or crashed, no remote participants will be present — start a fresh session.
     if (rejoinRoom && _room.remoteParticipants.size === 0) {
+      lkSetStatus('Waiting for assistant\u2026');
       setTimeout(() => {
         if (_room && _room.remoteParticipants.size === 0) {
           console.log('No agent found in room after rejoin — starting fresh session');
@@ -158,15 +159,18 @@ async function lkConnect(rejoinRoom) {
           _room = null;
           _micTrack = null;
           lkConnect();  // fresh connect
+        } else {
+          lkSetStatus('Connected \u2014 mic active');
         }
       }, 5000);
+    } else {
+      lkSetStatus('Connected \u2014 mic active');
     }
 
     // Persist session so we can reconnect after a page refresh.
     _saveSession(room);
 
     await _acquireWakeLock();
-    lkSetStatus('Connected \u2014 mic active');
     lkSetButtons(true);
     emitEvent('lk_status', { connected: true, room });
   } catch (err) {
