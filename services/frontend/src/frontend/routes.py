@@ -12,6 +12,7 @@ from nicegui import app
 
 _ROOM_PREFIX = "newsletter-"
 _AGENT_NAME = "newsletter"
+_ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min after last participant leaves
 
 
 @app.get("/token", response_model=None)
@@ -38,14 +39,21 @@ async def get_token(
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
 
-    # Dispatch the agent to the room so it joins when the user connects.
-    # If the agent worker isn't running the dispatch is silently skipped.
     lk = api.LiveKitAPI(
         url=settings.livekit_url,
         api_key=settings.livekit_api_key,
         api_secret=settings.livekit_api_secret,
     )
     try:
+        # Pre-create the room with timeout limits so orphaned rooms get cleaned up.
+        # CreateRoom is idempotent — safe to call on rejoin.
+        await lk.room.create_room(
+            api.CreateRoomRequest(
+                name=room_name,
+                empty_timeout=_ROOM_EMPTY_TIMEOUT,
+            )
+        )
+        # Dispatch the agent to the room so it joins when the user connects.
         await lk.agent_dispatch.create_dispatch(
             api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
         )
