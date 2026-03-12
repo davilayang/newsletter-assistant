@@ -354,6 +354,9 @@ async def main_page() -> None:
             status_badge.props("color=grey")
             chat_input.props(add="disable")
             chat_send_btn.props(add="disable")
+            # Only clear transcript on explicit user disconnect, not on page refresh.
+            if e.args.get("explicit"):
+                transcript_container.clear()
 
     async def on_lk_restore(e) -> None:
         """Restore transcript from session_store when auto-reconnecting after a page refresh."""

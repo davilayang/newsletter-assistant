@@ -181,7 +181,8 @@ async def session(ctx: JobContext):
         stt=groq.STT(model="whisper-large-v3"),
         llm=openai.LLM(model="gpt-4.1-mini"),
         # tts=cartesia.TTS(voice="2f251ac3-89a9-4a77-a452-704b474ccd01"),  # Lucy
-        tts=groq.TTS(voice="autumn"),
+        # tts=groq.TTS(voice="autumn"),  # Groq rate-limited on free tier
+        tts=openai.TTS(voice="nova"),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
@@ -196,6 +197,27 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
+
+    # --- Debug: verify participant events only fire for the user (remote) ---
+    @ctx.room.on("participant_connected")
+    def _dbg_connected(participant):
+        logger.info(
+            "participant_connected: identity=%s, sid=%s, kind=%s",
+            participant.identity,
+            participant.sid,
+            type(participant).__name__,
+        )
+
+    @ctx.room.on("participant_disconnected")
+    def _dbg_disconnected(participant):
+        logger.info(
+            "participant_disconnected: identity=%s, sid=%s, kind=%s",
+            participant.identity,
+            participant.sid,
+            type(participant).__name__,
+        )
+
+    # --- End debug ---
 
     await agent_session.start(
         room=ctx.room,

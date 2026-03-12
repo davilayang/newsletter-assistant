@@ -53,10 +53,12 @@ async def get_token(
                 empty_timeout=_ROOM_EMPTY_TIMEOUT,
             )
         )
-        # Dispatch the agent to the room so it joins when the user connects.
-        await lk.agent_dispatch.create_dispatch(
-            api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
-        )
+        # Dispatch the agent only for new rooms — on rejoin the agent is
+        # already present (close_on_disconnect=False keeps it alive).
+        if not room:
+            await lk.agent_dispatch.create_dispatch(
+                api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
+            )
     except Exception:
         pass  # agent worker not running — user can still join the empty room
     finally:

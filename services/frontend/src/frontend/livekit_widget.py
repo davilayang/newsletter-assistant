@@ -14,6 +14,7 @@ _AUDIO_WIDGET_HTML = """
     <button id="lk-connect"    onclick="lkConnect()">Connect</button>
     <button id="lk-disconnect" onclick="lkDisconnect()" disabled>Disconnect</button>
   </div>
+  <button id="lk-resume-audio" onclick="lkResumeAudio()" style="display:none; background:#9e9e9e; color:#fff; border:none; padding:6px 16px; border-radius:6px; cursor:pointer;">Click to enable audio</button>
   <div id="lk-interim" style="font-size:0.85rem; color:#888; font-style:italic; min-height:1.2em;"></div>
 </div>
 """
@@ -109,6 +110,13 @@ async function lkConnect(rejoinRoom) {
       }
     });
 
+    // Chrome autoplay policy blocks audio on auto-reconnect (no user gesture).
+    // Show a button so the user can click to resume playback.
+    _room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+      const btn = document.getElementById('lk-resume-audio');
+      if (btn) btn.style.display = _room.canPlaybackAudio ? 'none' : 'inline-block';
+    });
+
     _room.on(RoomEvent.Disconnected, (reason) => {
       _releaseWakeLock();
       lkSetStatus('Disconnected');
@@ -122,6 +130,18 @@ async function lkConnect(rejoinRoom) {
     });
 
     await _room.connect(url, token);
+
+    // Attach audio tracks already published by remote participants (e.g. agent
+    // still active after a page refresh). TrackSubscribed only fires for NEW
+    // tracks, so existing ones need to be attached manually on rejoin.
+    for (const p of _room.remoteParticipants.values()) {
+      for (const pub of p.trackPublications.values()) {
+        if (pub.track && pub.track.kind === Track.Kind.Audio) {
+          pub.track.attach();
+        }
+      }
+    }
+
     _micTrack = await createLocalAudioTrack();
     await _room.localParticipant.publishTrack(_micTrack);
 
@@ -160,9 +180,17 @@ async function lkToggleMute() {
   }
 }
 
+async function lkResumeAudio() {
+  if (_room) {
+    await _room.startAudio();
+    document.getElementById('lk-resume-audio').style.display = 'none';
+  }
+}
+
 async function lkDisconnect() {
   _releaseWakeLock();
   _clearSession();   // Explicit disconnect — clear persisted session.
+  emitEvent('lk_status', { connected: false, explicit: true });
   if (_room) await _room.disconnect();
 }
 
