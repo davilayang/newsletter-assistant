@@ -320,6 +320,9 @@ async def main_page() -> None:
 
     # ── WebSocket push handlers (replaces HTTP POST + polling timer) ─────────
 
+    # Track the current room name so we can restore transcript from session_store.
+    _active_room: dict[str, str | None] = {"room": None}
+
     def on_transcript(e) -> None:
         """Called instantly when JS emits a final transcript segment."""
         role = e.args.get("role", "user")
@@ -341,18 +344,46 @@ async def main_page() -> None:
     def on_lk_status(e) -> None:
         """Update the Python-side status badge and chat input when LiveKit connects/disconnects."""
         if e.args.get("connected"):
+            _active_room["room"] = e.args.get("room")
             status_badge.set_text("Connected")
             status_badge.props("color=positive")
             chat_input.props(remove="disable")
             chat_send_btn.props(remove="disable")
         else:
+            _active_room["room"] = None
             status_badge.set_text("Disconnected")
             status_badge.props("color=grey")
             chat_input.props(add="disable")
             chat_send_btn.props(add="disable")
 
+    async def on_lk_restore(e) -> None:
+        """Restore transcript from session_store when auto-reconnecting after a page refresh."""
+        room_name = e.args.get("room", "")
+        if not room_name:
+            return
+        # The agent uses the room name as session_id (via job metadata).
+        # Look up turns for this session and render them.
+        turns = await run.io_bound(session_store.get_session_turns, room_name)
+        if not turns:
+            return
+        log.info("Restoring %d transcript turns for room %s", len(turns), room_name)
+        transcript_container.clear()
+        with transcript_container:
+            for t in turns:
+                ui.chat_message(
+                    text=t.content,
+                    name="Assistant" if t.role == "assistant" else "You",
+                    stamp=t.timestamp.strftime("%H:%M"),
+                    sent=(t.role == "user"),
+                )
+        ui.run_javascript(
+            "const el = document.getElementById('transcript-scroll');"
+            "if (el) el.scrollTop = el.scrollHeight;"
+        )
+
     ui.on("transcript", on_transcript)
     ui.on("lk_status", on_lk_status)
+    ui.on("lk_restore", on_lk_restore)
 
     # Initial load
     await refresh_contents()
