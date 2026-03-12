@@ -156,15 +156,8 @@ server = AgentServer(setup_fnc=prewarm)  # type: ignore[call-arg]
 
 @server.rtc_session(agent_name="newsletter")
 async def session(ctx: JobContext):
-    # Use room name as session_id so the frontend can restore transcripts by room.
-    session_id = ctx.room.name or ctx.job.metadata or str(uuid.uuid4())
-
-    # If this session already exists (agent rejoining after user refresh),
-    # skip creating a duplicate — just continue appending turns.
-    existing_turns = session_store.get_session_turns(session_id)
-    is_rejoin = len(existing_turns) > 0
-    if not is_rejoin:
-        session_store.create_session(session_id)
+    session_id = ctx.job.metadata or str(uuid.uuid4())
+    session_store.create_session(session_id)
 
     chat_ctx = build_chat_context()
 
@@ -195,43 +188,27 @@ async def session(ctx: JobContext):
         ),
     )
 
-    if is_rejoin:
-        # User refreshed the page — agent is rejoining an existing session.
-        # Load prior turns into chat context so the LLM has full conversation history.
-        for turn in existing_turns:
-            if turn.role == "user":
-                chat_ctx.add_message(role="user", content=turn.content)
-            elif turn.role == "assistant":
-                chat_ctx.add_message(role="assistant", content=turn.content)
-        logger.info(
-            "Rejoin session %s with %d prior turns", session_id, len(existing_turns)
-        )
+    has_history = session_store.get_last_session_summary() is not None
+    if has_history:
         await agent_session.generate_reply(
-            instructions="The user has reconnected after a page refresh. "
-            "Briefly acknowledge you're still here and ready to continue."
+            instructions=dedent(
+                """\
+                Greet the user warmly according to current time. Briefly mention you
+                remember the previous conversation based on the session summaries.
+                Offer to load their newsletter or continue where you left off."
+            """
+            )
         )
     else:
-        has_history = session_store.get_last_session_summary() is not None
-        if has_history:
-            await agent_session.generate_reply(
-                instructions=dedent(
-                    """\
-                    Greet the user warmly according to current time. Briefly mention you
-                    remember the previous conversation based on the session summaries.
-                    Offer to load their newsletter or continue where you left off."
-                """
-                )
+        await agent_session.generate_reply(
+            instructions=dedent(
+                """\
+                Greet the user warmly according to current time and offer to
+                load their newsletter, also mention what kind of newsletters
+                are available.
+            """
             )
-        else:
-            await agent_session.generate_reply(
-                instructions=dedent(
-                    """\
-                    Greet the user warmly according to current time and offer to
-                    load their newsletter, also mention what kind of newsletters
-                    are available.
-                """
-                )
-            )
+        )
 
     # Generate summary after disconnect
     async def on_shutdown() -> None:

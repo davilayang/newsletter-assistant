@@ -28,23 +28,6 @@ let _room = null;
 let _micTrack = null;
 let _wakeLock = null;
 
-const _SESSION_KEY = 'lk_session';
-
-function _saveSession(roomName) {
-  sessionStorage.setItem(_SESSION_KEY, JSON.stringify({ room: roomName }));
-}
-
-function _clearSession() {
-  sessionStorage.removeItem(_SESSION_KEY);
-}
-
-function _getSavedSession() {
-  try {
-    const raw = sessionStorage.getItem(_SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
-}
-
 async function _acquireWakeLock() {
   if ('wakeLock' in navigator) {
     try {
@@ -78,12 +61,10 @@ function lkSetButtons(connected) {
   if (fab) fab.classList.toggle('lk-hidden', !connected);
 }
 
-async function lkConnect(rejoinRoom) {
+async function lkConnect() {
   lkSetStatus('Connecting\u2026');
   try {
-    // If rejoinRoom is provided, pass it as a query param to get a token for the same room.
-    const tokenUrl = rejoinRoom ? `/token?room=${encodeURIComponent(rejoinRoom)}` : '/token';
-    const { token, url, room } = await fetch(tokenUrl).then(r => r.json());
+    const { token, url } = await fetch('/token').then(r => r.json());
     if (!token) throw new Error('No token returned \u2014 check server logs.');
 
     _room = new Room();
@@ -109,37 +90,26 @@ async function lkConnect(rejoinRoom) {
       }
     });
 
-    _room.on(RoomEvent.Disconnected, (reason) => {
+    _room.on(RoomEvent.Disconnected, () => {
       _releaseWakeLock();
       lkSetStatus('Disconnected');
       lkSetButtons(false);
       emitEvent('lk_status', { connected: false });
       _room = null;
       _micTrack = null;
-      // Only clear session on explicit user disconnect.
-      // RoomEvent.Disconnected reason is undefined for server-side or timeout disconnects
-      // — we handle that by keeping the session and letting reconnect fail gracefully.
     });
 
     await _room.connect(url, token);
     _micTrack = await createLocalAudioTrack();
     await _room.localParticipant.publishTrack(_micTrack);
 
-    // Persist session so we can reconnect after a page refresh.
-    _saveSession(room);
-
     await _acquireWakeLock();
     lkSetStatus('Connected \u2014 mic active');
     lkSetButtons(true);
-    emitEvent('lk_status', { connected: true, room });
+    emitEvent('lk_status', { connected: true });
   } catch (err) {
     lkSetStatus('Error: ' + err.message);
     console.error(err);
-    // If auto-reconnect failed (e.g. token expired, room destroyed), clear stale session.
-    if (rejoinRoom) {
-      _clearSession();
-      lkSetStatus('Session expired \u2014 click Connect to start a new one');
-    }
   }
 }
 
@@ -162,7 +132,6 @@ async function lkToggleMute() {
 
 async function lkDisconnect() {
   _releaseWakeLock();
-  _clearSession();   // Explicit disconnect — clear persisted session.
   if (_room) await _room.disconnect();
 }
 
@@ -172,16 +141,5 @@ async function lkSendChat(text) {
   await _room.localParticipant.sendText(text, { topic: 'lk.chat' });
   emitEvent('transcript', { role: 'user', text });
 }
-
-// Auto-reconnect on page load if a previous session exists.
-document.addEventListener('DOMContentLoaded', () => {
-  const saved = _getSavedSession();
-  if (saved && saved.room) {
-    console.log('Auto-reconnecting to room:', saved.room);
-    // Emit event so Python side can restore transcript before audio connects.
-    emitEvent('lk_restore', { room: saved.room });
-    lkConnect(saved.room);
-  }
-});
 </script>
 """
