@@ -175,11 +175,11 @@ def _build_main_content() -> (
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
             # Quick reply chips
-            quick_reply_row = ui.row().classes("w-full gap-2 q-mt-sm flex-wrap")
+            quick_reply_row = ui.row().classes("w-full gap-1 q-mt-sm flex-wrap")
             with quick_reply_row:
                 for qr in _QUICK_REPLIES:
                     ui.button(qr["label"]).props(
-                        "outline rounded size=sm color=grey-7 disable"
+                        "outline rounded dense size=sm color=grey-7 disable"
                         ' title="Connect to enable quick replies"'
                     ).classes("quick-reply-chip")
 
