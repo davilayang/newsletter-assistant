@@ -22,7 +22,7 @@ if __name__ in ("__main__", "__mp_main__"):
     ssl_kwargs: dict[str, Any] = {}
     if os.environ.get("SSL_CERTFILE"):
         ssl_kwargs["ssl_certfile"] = os.environ["SSL_CERTFILE"]
-        ssl_kwargs["ssl_keyfile"] = os.environ.get("SSL_KEYFILE", "")
+        ssl_kwargs["ssl_keyfile"] = os.environ.get("SSL_KEYFILE")
 
     ui.run(
         title="Newsletter Assistant",

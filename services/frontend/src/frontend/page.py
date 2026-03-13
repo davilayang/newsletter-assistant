@@ -7,7 +7,6 @@ import json
 import logging
 
 from datetime import date, datetime
-from typing import Any
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, store, vector_store
@@ -72,8 +71,8 @@ _SESSIONS_MAX = 20
 # ── Component builders ────────────────────────────────────────────────────────
 
 
-def _build_header() -> tuple[Any, ui.left_drawer]:
-    """Build header bar and left drawer shell. Returns (dark_mode, drawer)."""
+def _build_header() -> ui.left_drawer:
+    """Build header bar and left drawer shell. Returns drawer."""
     dark = ui.dark_mode()
     with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
         drawer_toggle_btn = (
@@ -90,7 +89,7 @@ def _build_header() -> tuple[Any, ui.left_drawer]:
         "breakpoint=768 width=380"
     )
     drawer_toggle_btn.on("click", lambda: drawer.toggle())
-    return dark, drawer
+    return drawer
 
 
 def _build_drawer_contents(
@@ -135,6 +134,8 @@ def _build_main_content() -> (
         # Voice session card
         with ui.card().classes("w-full"):
             ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
+            # sanitize=False is safe here: _AUDIO_WIDGET_HTML is a static constant
+            # with no user-interpolated data. Do NOT pass dynamic content.
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
 
         # Transcript card
@@ -202,7 +203,7 @@ async def main_page() -> None:
     ui.add_css(_CSS)
 
     # ── Layout ────────────────────────────────────────────────────────────────
-    _dark, drawer = _build_header()
+    drawer = _build_header()
 
     (
         content_header,
@@ -225,6 +226,16 @@ async def main_page() -> None:
 
     # ── Search handler ─────────────────────────────────────────────────────────
 
+    # Reuse a single dialog instance to avoid DOM accumulation on repeated searches.
+    search_dlg = ui.dialog()
+    search_dlg_container = (
+        ui.card().classes("w-full").style("max-width:min(560px, 90vw)")
+    )
+    search_dlg.__enter__()
+    search_dlg_container.__enter__()
+    search_dlg_container.__exit__(None, None, None)
+    search_dlg.__exit__(None, None, None)
+
     async def run_search() -> None:
         query = search_input.value.strip()
         if not query:
@@ -234,9 +245,8 @@ async def main_page() -> None:
         try:
             results = await run.io_bound(vector_store.search, query, n_results=5)
             log.info("Search returned %d results", len(results))
-            with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                "max-width:min(560px, 90vw)"
-            ):
+            search_dlg_container.clear()
+            with search_dlg_container:
                 ui.label(f'Results for "{query}"').classes("text-subtitle1 q-mb-sm")
                 if not results:
                     ui.label("No results found.").classes("text-caption text-grey")
@@ -248,8 +258,10 @@ async def main_page() -> None:
                         ui.label(r.author).classes("text-caption text-grey")
                         preview = r.chunk[:200] + ("…" if len(r.chunk) > 200 else "")
                         ui.label(preview).classes("text-body2")
-                ui.button("Close", on_click=dlg.close).props("flat").classes("q-mt-sm")
-            dlg.open()
+                ui.button("Close", on_click=search_dlg.close).props("flat").classes(
+                    "q-mt-sm"
+                )
+            search_dlg.open()
         finally:
             search_btn.props(remove="loading")
 
@@ -516,10 +528,7 @@ async def main_page() -> None:
     await refresh_notes()
     await refresh_sessions()
 
-    # Timers — scoped to this client connection.
-    # Cancel previous timers if the page is revisited within the same session
-    # to prevent accumulation.
-    _timers: list[ui.timer] = []
-    _timers.append(ui.timer(10.0, refresh_notes))
-    _timers.append(ui.timer(30.0, refresh_sessions))
-    _timers.append(ui.timer(60.0, refresh_contents))
+    # Timers — scoped to this client connection by NiceGUI (auto-cleaned on disconnect).
+    ui.timer(10.0, refresh_notes)
+    ui.timer(30.0, refresh_sessions)
+    ui.timer(60.0, refresh_contents)
