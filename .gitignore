@@ -2,6 +2,7 @@ TODO*
 FINDINGS/
 PLAN/
 
+.claude/
 creds
 *.pem
 .zed
