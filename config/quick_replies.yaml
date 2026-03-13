@@ -3,8 +3,8 @@
 # Each entry: label (button text) → message (sent to agent on click).
 # Keep labels short (under 16 characters) so chips fit on one row.
 
-- label: Medium Topics
-  message: What are the topics covered in the Medium newsletter?
+- label: Show Themes
+  message: Group the articles by theme and tell me how many are in each
 
 - label: Enough
   message: Stop and wait for further instructions, reply 'understood' to confirm.

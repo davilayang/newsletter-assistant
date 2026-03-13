@@ -90,10 +90,11 @@ class NewsletterAssistant(Agent):
             2. Wait for the user to pick which email they want before
                calling fetch_newsletter. Never auto-fetch.
             3. For listing-based newsletters (e.g. Medium), fetch_newsletter
-               returns article listings. Present the categories or topics
-               covered, not every individual title. Let the user pick a
-               category or topic, then share the relevant titles. Only
-               call read_listing_content when the user asks for a
+               returns article listings. Group the articles into a few broad
+               themes (e.g. "AI/ML", "Web Development") and tell the user
+               how many articles are in each theme — do NOT list individual
+               titles yet. When the user picks a theme, share those titles.
+               Only call read_listing_content when the user asks for a
                specific article.
             4. For content newsletters (e.g. The Batch), fetch_newsletter
                returns the full content directly — summarise and discuss.
