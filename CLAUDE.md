@@ -157,6 +157,7 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
    - `DEEPGRAM_API_KEY`
    - `OPENAI_API_KEY` (agent LLM)
    - `ANTHROPIC_API_KEY`
+   - `STORAGE_SECRET` *(signs NiceGUI browser session cookies — generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`)*
    - `JINA_API_KEY` *(optional — higher rate limits)*
    - `RAPIDAPI_KEY` *(required for Tier 2 mediumapi.com fetcher)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*

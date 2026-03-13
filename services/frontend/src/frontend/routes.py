@@ -40,8 +40,9 @@ async def get_token(
             .with_identity(identity)
             .to_jwt()
         )
-    except Exception as exc:
-        return JSONResponse({"error": str(exc)}, status_code=503)
+    except Exception:
+        log.exception("Failed to create access token")
+        return JSONResponse({"error": "Failed to create access token"}, status_code=503)
 
     lk = api.LiveKitAPI(
         url=settings.livekit_url,
@@ -57,10 +58,7 @@ async def get_token(
                 empty_timeout=_ROOM_EMPTY_TIMEOUT,
             )
         )
-    except Exception:
-        log.warning("Failed to create room %s", room_name, exc_info=True)
 
-    try:
         # Dispatch the agent only for new rooms — on rejoin the agent is
         # already present (close_on_disconnect=False keeps it alive).
         if not room:
@@ -68,7 +66,7 @@ async def get_token(
                 api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
             )
     except Exception:
-        log.warning("Failed to dispatch agent to room %s", room_name, exc_info=True)
+        log.warning("Failed to create/dispatch room %s", room_name, exc_info=True)
     finally:
         await lk.aclose()
 

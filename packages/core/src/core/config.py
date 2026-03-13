@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
     rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
 
+    # Frontend
+    storage_secret: str = ""  # signs NiceGUI browser session cookies
+
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""

@@ -21,7 +21,7 @@ _AUDIO_WIDGET_HTML = """
 
 # Script tags injected into <body> via ui.add_body_html() once per page load.
 _AUDIO_WIDGET_JS = """
-<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.17.2/dist/livekit-client.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.17.2/dist/livekit-client.umd.min.js" integrity="sha384-/mD7z7rB4IlTfTmvxlHzzqhZ0WsTHoGEVPHHLG8UDwfAVCawTfnD9N4xwd7gMTxI" crossorigin="anonymous"></script>
 <script>
 const { Room, RoomEvent, Track, ParticipantKind, createLocalAudioTrack } = LivekitClient;
 
@@ -34,6 +34,7 @@ let _agentWaitTimer = null;
 // order = chronological. We only emit segments to Python in this order, which
 // ensures correct display even when user interrupts the assistant.
 const _segments = new Map();  // segmentId -> {role, text, final, emitted}
+const _SEGMENT_MAX = 200;     // cap to prevent unbounded memory growth
 let _segmentFlushTimer = null;
 
 const _SESSION_KEY = 'lk_session';
@@ -106,19 +107,22 @@ function _flushSegments() {
     emitEvent('transcript', { role: entry.role, text: entry.text });
   }
   // Prune emitted segments to prevent memory growth.
-  if (!blocked) {
-    for (const [id, entry] of _segments) {
-      if (entry.emitted) _segments.delete(id);
-      else break;
-    }
+  for (const [id, entry] of _segments) {
+    if (entry.emitted) _segments.delete(id);
+    else break;
+  }
+  // Hard cap: if Map still exceeds limit, drop oldest entries.
+  while (_segments.size > _SEGMENT_MAX) {
+    const oldest = _segments.keys().next().value;
+    _segments.delete(oldest);
   }
 }
 
 function lkSetButtons(connected) {
   document.getElementById('lk-connect').disabled    = connected;
   document.getElementById('lk-disconnect').disabled = !connected;
-  const fab = document.getElementById('lk-mute-fab');
-  if (fab) fab.classList.toggle('lk-hidden', !connected);
+  const fabWrap = document.getElementById('lk-mute-fab-wrap');
+  if (fabWrap) fabWrap.classList.toggle('lk-hidden', !connected);
 }
 
 async function lkConnect(rejoinRoom) {
