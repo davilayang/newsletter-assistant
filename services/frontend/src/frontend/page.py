@@ -373,7 +373,10 @@ async def main_page() -> None:
                     def toggle_sessions() -> None:
                         expanding = show_more_btn.text == "Show more"
                         for el in sessions_container:
-                            if "session-overflow" in el._classes:
+                            if (
+                                hasattr(el, "_classes")
+                                and "session-overflow" in el._classes
+                            ):
                                 el.set_visibility(expanding)
                         show_more_btn.set_text(
                             "Show less" if expanding else "Show more"
@@ -416,12 +419,12 @@ async def main_page() -> None:
         """Update chat input and transcript when LiveKit connects/disconnects."""
         if e.args.get("connected"):
             chat_input.props(remove="disable")
-            chat_input._props["placeholder"] = "Type a message…"
+            chat_input.props('placeholder="Type a message…"')
             chat_input.update()
             chat_send_btn.props(remove="disable")
         else:
             chat_input.props(add="disable")
-            chat_input._props["placeholder"] = "Connect to start chatting"
+            chat_input.props('placeholder="Connect to start chatting"')
             chat_input.update()
             chat_send_btn.props(add="disable")
             # Only clear transcript on explicit user disconnect, not on page refresh.
