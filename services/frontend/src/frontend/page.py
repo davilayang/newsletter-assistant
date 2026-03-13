@@ -394,6 +394,7 @@ async def main_page() -> None:
                     async def show_transcript(
                         sid: str = s.session_id,
                         started: datetime = s.started_at,
+                        summary: str | None = s.summary,
                     ) -> None:
                         turns = await run.io_bound(session_store.get_session_turns, sid)
                         with ui.dialog() as dlg, ui.card().classes("w-full").style(
@@ -405,6 +406,10 @@ async def main_page() -> None:
                             ui.label(
                                 f"{started.strftime('%b %d, %Y %H:%M')} — {short_id}"
                             ).classes("text-subtitle1 q-mb-sm")
+                            if summary:
+                                ui.label(summary).classes(
+                                    "text-body2 text-grey q-mb-sm"
+                                )
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
                             ).style("max-height:60vh") as dlg_col:
