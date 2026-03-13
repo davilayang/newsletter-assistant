@@ -6,6 +6,8 @@ import logging
 
 from datetime import date, datetime, timedelta
 
+import dateparser  # type: ignore[import-untyped]
+
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache
@@ -22,62 +24,98 @@ _MAX_CONTENT_CHARS = 12_000
 
 
 def _parse_date_param(value: str) -> date | None:
-    """Parse a date string in YYYY/MM/DD or YYYY-MM-DD format."""
+    """Parse a date string: YYYY/MM/DD, YYYY-MM-DD, or natural language via dateparser."""
+    # Try exact formats first (fast path)
     for fmt in ("%Y/%m/%d", "%Y-%m-%d"):
         try:
             return datetime.strptime(value, fmt).date()
         except ValueError:
             continue
+    # Fall back to natural language parsing
+    parsed = dateparser.parse(
+        value,
+        settings={
+            "PREFER_DATES_FROM": "past",
+            "RETURN_AS_TIMEZONE_AWARE": False,
+        },
+    )
+    if parsed is not None:
+        return parsed.date()
     return None
+
+
+def _build_date_query(date_str: str) -> tuple[str, str | None]:
+    """Convert a date param into Gmail query fragment.
+
+    Returns (query_fragment, error_message). If error_message is not None,
+    the query_fragment should be ignored.
+    """
+    lower = date_str.lower().strip()
+
+    # Handle relative period keywords → newer_than
+    _RECENCY_MAP = {
+        "today": "1d",
+        "yesterday": "2d",
+        "this week": "7d",
+        "last week": "14d",
+        "past week": "7d",
+        "last 7 days": "7d",
+        "past 7 days": "7d",
+        "this month": "30d",
+        "last month": "60d",
+        "past month": "30d",
+        "last 30 days": "30d",
+        "past 30 days": "30d",
+    }
+
+    # Special-case "yesterday" to a single-day lookup
+    if lower == "yesterday":
+        d = date.today() - timedelta(days=1)
+        next_day = d + timedelta(days=1)
+        return (
+            f"after:{d.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
+            None,
+        )
+
+    if lower in _RECENCY_MAP:
+        return f"newer_than:{_RECENCY_MAP[lower]}", None
+
+    # Try parsing as a specific date → single-day lookup
+    parsed_date = _parse_date_param(date_str)
+    if parsed_date is not None:
+        next_day = parsed_date + timedelta(days=1)
+        return (
+            f"after:{parsed_date.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
+            None,
+        )
+
+    return (
+        "",
+        f'Could not parse date "{date_str}". Try YYYY-MM-DD or a phrase like "last week".',
+    )
 
 
 @function_tool()
 async def list_newsletters(
     context: RunContext,
     newsletter: str = "medium",
-    recency: str = "1d",
-    date_on: str | None = None,
-    after: str | None = None,
-    before: str | None = None,
+    date: str = "today",
     subject: str | None = None,
     unread_only: bool = False,
 ) -> str:
-    """List available newsletter emails from Gmail with their metadata.
-
-    Returns a list of emails with subject, date, and message ID. Use
-    fetch_newsletter to retrieve the actual content of a specific email.
-
-    Call this when the user asks what is in their newsletter, wants to review
-    today's reading, or asks what arrived. If the user names a specific newsletter
-    (e.g. "The Batch", "Boring Cash Cow"), pass that name.
+    """List newsletter emails from Gmail. Returns subject, date, and message ID.
 
     Args:
-        newsletter: Which newsletter to list. One of: "medium" (default),
-            "boring cash cow", "the batch".
-        recency: Limit results to emails newer than this. Uses Gmail's
-            `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d".
-            Pass '' to disable recency filtering (useful when using
-            date_on/after/before).
-        date_on: Show emails from a single day. Format: YYYY/MM/DD or
-            YYYY-MM-DD (e.g. "2026/03/09"). When set, recency is ignored.
-        after: Only return emails after this date (inclusive). Format:
-            YYYY/MM/DD or YYYY-MM-DD. When set, recency is ignored.
-        before: Only return emails before this date (exclusive). Format:
-            YYYY/MM/DD or YYYY-MM-DD.
-        subject: Filter emails by subject line keywords (e.g. "transformers").
-        unread_only: If True, only return unread emails. Default is False.
+        newsletter: "medium" (default), "boring cash cow", or "the batch".
+        date: When to look. A date like "2026-03-09", or a phrase like
+            "today" (default), "yesterday", "last week", "this month".
+        subject: Filter by subject keyword.
+        unread_only: Only unread emails. Default False.
     """
-    # TODO: the docstring for this tool can be simplified
-    # At basic only need to: find letters on a given date, so other things are
-    # just wasting tokens
     logger.info(
-        "list_newsletters: newsletter=%s recency=%s date_on=%s after=%s before=%s "
-        "subject=%s unread=%s",
+        "list_newsletters: newsletter=%s date=%s subject=%s unread=%s",
         newsletter,
-        recency,
-        date_on,
-        after,
-        before,
+        date,
         subject,
         unread_only,
     )
@@ -92,27 +130,12 @@ async def list_newsletters(
 
     query = cfg["query"]
 
-    # date_on takes priority: single-day lookup
-    if date_on:
-        d = _parse_date_param(date_on)
-        if d is None:
-            return f'Invalid date format "{date_on}". Use YYYY/MM/DD or YYYY-MM-DD.'
-        next_day = d + timedelta(days=1)
-        query = f"{query} after:{d.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}"
-    else:
-        if after:
-            d = _parse_date_param(after)
-            if d is None:
-                return f'Invalid date format "{after}". Use YYYY/MM/DD or YYYY-MM-DD.'
-            query = f"{query} after:{d.strftime('%Y/%m/%d')}"
-        if before:
-            d = _parse_date_param(before)
-            if d is None:
-                return f'Invalid date format "{before}". Use YYYY/MM/DD or YYYY-MM-DD.'
-            query = f"{query} before:{d.strftime('%Y/%m/%d')}"
-        # Only apply recency when no explicit date params are set
-        if recency and not after and not before:
-            query = f"{query} newer_than:{recency}"
+    # Build date filter
+    date_fragment, err = _build_date_query(date)
+    if err:
+        return err
+    if date_fragment:
+        query = f"{query} {date_fragment}"
 
     if subject:
         query = f"{query} subject:{subject}"
