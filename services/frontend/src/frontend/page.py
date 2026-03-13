@@ -56,7 +56,7 @@ body { font-size: 16px; }
   border-radius: 4px;
 }
 
-#lk-mute-fab.lk-hidden { display: none !important; }
+#lk-mute-fab-wrap.lk-hidden { display: none !important; }
 
 @media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; }
@@ -182,10 +182,12 @@ def _build_main_content() -> (
 
 def _build_mute_fab() -> None:
     """Build the mute floating action button."""
-    with ui.page_sticky(position="bottom-left", x_offset=18, y_offset=18):
+    with ui.page_sticky(position="bottom-left", x_offset=18, y_offset=18).props(
+        "id=lk-mute-fab-wrap"
+    ).classes("lk-hidden"):
         ui.button(
             icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
-        ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white lk-hidden")
+        ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white")
 
 
 # ── Page ───────────────────────────────────────────────────────────────────────
@@ -227,14 +229,10 @@ async def main_page() -> None:
     # ── Search handler ─────────────────────────────────────────────────────────
 
     # Reuse a single dialog instance to avoid DOM accumulation on repeated searches.
-    search_dlg = ui.dialog()
-    search_dlg_container = (
-        ui.card().classes("w-full").style("max-width:min(560px, 90vw)")
-    )
-    search_dlg.__enter__()
-    search_dlg_container.__enter__()
-    search_dlg_container.__exit__(None, None, None)
-    search_dlg.__exit__(None, None, None)
+    with ui.dialog() as search_dlg:
+        search_dlg_container = (
+            ui.card().classes("w-full").style("max-width:min(560px, 90vw)")
+        )
 
     async def run_search() -> None:
         query = search_input.value.strip()

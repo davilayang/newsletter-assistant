@@ -121,8 +121,8 @@ function _flushSegments() {
 function lkSetButtons(connected) {
   document.getElementById('lk-connect').disabled    = connected;
   document.getElementById('lk-disconnect').disabled = !connected;
-  const fab = document.getElementById('lk-mute-fab');
-  if (fab) fab.classList.toggle('lk-hidden', !connected);
+  const fabWrap = document.getElementById('lk-mute-fab-wrap');
+  if (fabWrap) fabWrap.classList.toggle('lk-hidden', !connected);
 }
 
 async function lkConnect(rejoinRoom) {
