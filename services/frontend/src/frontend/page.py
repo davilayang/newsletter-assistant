@@ -7,6 +7,9 @@ import json
 import logging
 
 from datetime import date, datetime
+from pathlib import Path
+
+import yaml
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, store, vector_store
@@ -15,6 +18,17 @@ from nicegui import run, ui
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 
 log = logging.getLogger(__name__)
+
+_QUICK_REPLIES_PATH = Path(__file__).parents[4] / "config" / "quick_replies.yaml"
+
+
+def _load_quick_replies() -> list[dict[str, str]]:
+    """Load quick reply chip presets from quick_replies.yaml."""
+    with _QUICK_REPLIES_PATH.open() as f:
+        return yaml.safe_load(f)
+
+
+_QUICK_REPLIES: list[dict[str, str]] = _load_quick_replies()
 
 _CSS = """
 :root {
@@ -57,6 +71,9 @@ body { font-size: 16px; }
 }
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
+
+.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.quick-reply-chip:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
 
 @media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; }
@@ -127,7 +144,7 @@ def _build_drawer_contents(
 
 
 def _build_main_content() -> (
-    tuple[ui.column, ui.input, ui.button, ui.expansion, ui.select, ui.markdown]
+    tuple[ui.column, ui.input, ui.button, ui.row, ui.expansion, ui.select, ui.markdown]
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-pa-md gap-4"):
@@ -157,6 +174,15 @@ def _build_main_content() -> (
                 )
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
+            # Quick reply chips
+            quick_reply_row = ui.row().classes("w-full gap-1 q-mt-sm flex-wrap")
+            with quick_reply_row:
+                for qr in _QUICK_REPLIES:
+                    ui.button(qr["label"]).props(
+                        "outline rounded dense size=sm color=grey-7 disable"
+                        ' title="Connect to enable quick replies"'
+                    ).classes("quick-reply-chip")
+
         # Today's notes — collapsed by default
         with ui.expansion("Today's Notes", icon="notes").classes("w-full") as notes_exp:
             notes_select = (
@@ -174,6 +200,7 @@ def _build_main_content() -> (
         transcript_container,
         chat_input,
         chat_send_btn,
+        quick_reply_row,
         notes_exp,
         notes_select,
         notes_md,
@@ -219,6 +246,7 @@ async def main_page() -> None:
         transcript_container,
         chat_input,
         chat_send_btn,
+        quick_reply_row,
         notes_exp,
         notes_select,
         notes_md,
@@ -279,6 +307,14 @@ async def main_page() -> None:
 
     chat_input.on("keydown.enter.prevent", send_chat)
     chat_send_btn.on("click", send_chat)
+
+    # Wire quick reply chip buttons
+    for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
+
+        async def send_quick_reply(msg: str = qr["message"]) -> None:
+            await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
+
+        chip_btn.on("click", send_quick_reply)
 
     # ── Refresh callbacks ──────────────────────────────────────────────────────
 
@@ -358,6 +394,7 @@ async def main_page() -> None:
                     async def show_transcript(
                         sid: str = s.session_id,
                         started: datetime = s.started_at,
+                        summary: str | None = s.summary,
                     ) -> None:
                         turns = await run.io_bound(session_store.get_session_turns, sid)
                         with ui.dialog() as dlg, ui.card().classes("w-full").style(
@@ -369,6 +406,10 @@ async def main_page() -> None:
                             ui.label(
                                 f"{started.strftime('%b %d, %Y %H:%M')} — {short_id}"
                             ).classes("text-subtitle1 q-mb-sm")
+                            if summary:
+                                ui.label(summary).classes(
+                                    "text-body2 text-grey q-mb-sm"
+                                )
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
                             ).style("max-height:60vh") as dlg_col:
@@ -493,11 +534,17 @@ async def main_page() -> None:
             chat_input.props('placeholder="Type a message…"')
             chat_input.update()
             chat_send_btn.props(remove="disable")
+            for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
+                chip_btn.props(remove="disable")
+                chip_btn.props(f'title="{qr["message"]}"')
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
             chat_input.update()
             chat_send_btn.props(add="disable")
+            for chip_btn in quick_reply_row:
+                chip_btn.props(add="disable")
+                chip_btn.props('title="Connect to enable quick replies"')
             # Only clear transcript on explicit user disconnect, not on page refresh.
             if e.args.get("explicit"):
                 transcript_container.clear()

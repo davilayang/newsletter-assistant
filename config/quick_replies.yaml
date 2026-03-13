@@ -1,0 +1,19 @@
+# quick_replies.yaml
+# Quick reply chip buttons shown below the chat input.
+# Each entry: label (button text) → message (sent to agent on click).
+# Keep labels short (under 16 characters) so chips fit on one row.
+
+- label: Medium Topics
+  message: What are the topics covered in the Medium newsletter?
+
+- label: Enough
+  message: Stop and wait for further instructions, reply 'understood' to confirm.
+
+- label: Summarize
+  message: Summarize this article
+
+- label: Save note
+  message: Save that as a note
+
+- label: Save in Knowledge Store
+  message: Index the article with tool 'index_content'
