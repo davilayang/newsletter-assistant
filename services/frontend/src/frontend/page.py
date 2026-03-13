@@ -255,7 +255,9 @@ async def main_page() -> None:
                         )
                         ui.label(r.author).classes("text-caption text-grey")
                         preview = r.chunk[:200] + ("…" if len(r.chunk) > 200 else "")
-                        ui.label(preview).classes("text-body2")
+                        ui.label(preview).classes("text-body2").style(
+                            "overflow-wrap:break-word; word-break:break-all"
+                        )
                 ui.button("Close", on_click=search_dlg.close).props("flat").classes(
                     "q-mt-sm"
                 )
