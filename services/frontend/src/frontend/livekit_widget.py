@@ -23,11 +23,12 @@ _AUDIO_WIDGET_HTML = """
 _AUDIO_WIDGET_JS = """
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.17.2/dist/livekit-client.umd.min.js"></script>
 <script>
-const { Room, RoomEvent, Track, createLocalAudioTrack } = LivekitClient;
+const { Room, RoomEvent, Track, ParticipantKind, createLocalAudioTrack } = LivekitClient;
 
 let _room = null;
 let _micTrack = null;
 let _wakeLock = null;
+let _agentWaitTimer = null;
 
 const _SESSION_KEY = 'lk_session';
 
@@ -86,23 +87,33 @@ async function lkConnect(rejoinRoom) {
   try {
     // If rejoinRoom is provided, pass it as a query param to get a token for the same room.
     const tokenUrl = rejoinRoom ? `/token?room=${encodeURIComponent(rejoinRoom)}` : '/token';
-    const { token, url, room } = await fetch(tokenUrl).then(r => r.json());
+    const resp = await fetch(tokenUrl);
+    if (!resp.ok) throw new Error(`Token request failed: ${resp.status} ${resp.statusText}`);
+    const { token, url, room } = await resp.json();
     if (!token) throw new Error('No token returned \u2014 check server logs.');
 
     _room = new Room();
 
     // Attach any audio track published by a remote participant (the agent).
+    // Guard against double-attach: only attach if no elements are already attached.
     _room.on(RoomEvent.TrackSubscribed, (track, _publication, _participant) => {
+      if (track.kind === Track.Kind.Audio && track.attachedElements.length === 0) {
+        track.attach();
+      }
+    });
+
+    // Detach audio elements when a track is unsubscribed to prevent orphaned <audio> tags.
+    _room.on(RoomEvent.TrackUnsubscribed, (track) => {
       if (track.kind === Track.Kind.Audio) {
-        track.attach();   // creates an <audio> element and appends it to <body>
+        track.detach();
       }
     });
 
     _room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
-      const role = participant?.isAgent ? 'assistant' : 'user';
+      const role = (participant?.kind === ParticipantKind.AGENT) ? 'assistant' : 'user';
       for (const seg of segments) {
         if (!seg.final) {
-          // Show interim text immediately in the widget — no Python roundtrip.
+          // Show interim text immediately in the widget \u2014 no Python roundtrip.
           document.getElementById('lk-interim').textContent = seg.text;
         } else {
           // Final: clear interim display and push to Python over NiceGUI WebSocket.
@@ -116,19 +127,22 @@ async function lkConnect(rejoinRoom) {
     // Show a button so the user can click to resume playback.
     _room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
       const btn = document.getElementById('lk-resume-audio');
-      if (btn) btn.style.display = _room.canPlaybackAudio ? 'none' : 'inline-block';
+      if (btn && _room) btn.style.display = _room.canPlaybackAudio ? 'none' : 'inline-block';
     });
+
+    // Capture reference so the Disconnected handler can check if it's still current.
+    const thisRoom = _room;
 
     _room.on(RoomEvent.Disconnected, (reason) => {
       _releaseWakeLock();
-      lkSetStatus('Disconnected');
-      lkSetButtons(false);
-      emitEvent('lk_status', { connected: false });
-      _room = null;
-      _micTrack = null;
-      // Only clear session on explicit user disconnect.
-      // RoomEvent.Disconnected reason is undefined for server-side or timeout disconnects
-      // — we handle that by keeping the session and letting reconnect fail gracefully.
+      // Only update UI if this is the current room (not a stale room being torn down).
+      if (_room === thisRoom) {
+        lkSetStatus('Disconnected');
+        lkSetButtons(false);
+        emitEvent('lk_status', { connected: false });
+        _room = null;
+        _micTrack = null;
+      }
     });
 
     await _room.connect(url, token);
@@ -136,9 +150,10 @@ async function lkConnect(rejoinRoom) {
     // Attach audio tracks already published by remote participants (e.g. agent
     // still active after a page refresh). TrackSubscribed only fires for NEW
     // tracks, so existing ones need to be attached manually on rejoin.
+    // Guard against double-attach in case TrackSubscribed already fired.
     for (const p of _room.remoteParticipants.values()) {
       for (const pub of p.trackPublications.values()) {
-        if (pub.track && pub.track.kind === Track.Kind.Audio) {
+        if (pub.track && pub.track.kind === Track.Kind.Audio && pub.track.attachedElements.length === 0) {
           pub.track.attach();
         }
       }
@@ -152,22 +167,29 @@ async function lkConnect(rejoinRoom) {
       lkSetStatus('Connected \u2014 mic active');
     } else {
       lkSetStatus('Waiting for assistant\u2026');
-      // Listen for agent joining — update status immediately when it does.
-      const _onAgentJoined = () => lkSetStatus('Connected \u2014 mic active');
+      // Listen for agent joining \u2014 update status immediately when it does.
+      const _onAgentJoined = () => {
+        _agentWaitTimer = null;
+        lkSetStatus('Connected \u2014 mic active');
+      };
       _room.once(RoomEvent.ParticipantConnected, _onAgentJoined);
-      setTimeout(() => {
+      _agentWaitTimer = setTimeout(async () => {
+        _agentWaitTimer = null;
         if (!_room || _room.remoteParticipants.size > 0) return;
         _room.off(RoomEvent.ParticipantConnected, _onAgentJoined);
         if (rejoinRoom) {
-          // On rejoin with no agent: old agent timed out — start fresh session.
-          console.log('No agent found in room after rejoin — starting fresh session');
+          // On rejoin with no agent: old agent timed out \u2014 start fresh session.
+          console.log('No agent found in room after rejoin \u2014 starting fresh session');
           _clearSession();
-          _room.disconnect();
+          // Null out globals BEFORE disconnect so the Disconnected handler
+          // does not clobber the new connection's UI state.
+          const oldRoom = _room;
           _room = null;
           _micTrack = null;
+          await oldRoom.disconnect();
           lkConnect();  // fresh connect
         }
-        // For fresh connect with no agent: keep waiting — agent service may be slow.
+        // For fresh connect with no agent: keep waiting \u2014 agent service may be slow.
       }, 5000);
     }
 
@@ -215,7 +237,12 @@ async function lkResumeAudio() {
 
 async function lkDisconnect() {
   _releaseWakeLock();
-  _clearSession();   // Explicit disconnect — clear persisted session.
+  _clearSession();   // Explicit disconnect \u2014 clear persisted session.
+  // Cancel any pending agent-wait timer to prevent stale callbacks.
+  if (_agentWaitTimer) {
+    clearTimeout(_agentWaitTimer);
+    _agentWaitTimer = null;
+  }
   emitEvent('lk_status', { connected: false, explicit: true });
   if (_room) await _room.disconnect();
 }
@@ -228,7 +255,7 @@ async function lkSendChat(text) {
 }
 
 // Auto-reconnect on page load if a previous session exists.
-document.addEventListener('DOMContentLoaded', () => {
+function _tryAutoReconnect() {
   const saved = _getSavedSession();
   if (saved && saved.room) {
     console.log('Auto-reconnecting to room:', saved.room);
@@ -241,6 +268,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // before the agent's greeting arrives via the transcript event.
     setTimeout(() => lkConnect(saved.room), 600);
   }
-});
+}
+
+// DOMContentLoaded may already have fired when the script is injected by NiceGUI.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _tryAutoReconnect);
+} else {
+  _tryAutoReconnect();
+}
 </script>
 """
