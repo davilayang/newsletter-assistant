@@ -84,11 +84,12 @@ async def generate_session_summary(
             role="system",
             content=dedent(
                 """
-                Summarise this voice conversation between AI Newsletter Assisten
-                and User. Focus on what newsletter and content were discussed
-                during the session. And include any action taken or deciion made.
-                Keep the summaries in 3 to 5 sentences, use more only when more
-                contents were discussed
+                Summarise this voice conversation between the
+                AI Newsletter Assistant and the user. Focus on
+                which newsletters and articles were discussed.
+                Include any actions taken or decisions made.
+                Write 3 to 5 sentences; use more only for
+                content-dense sessions.
             """
             ),
         )

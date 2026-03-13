@@ -6,6 +6,8 @@ import logging
 
 from datetime import date, datetime, timedelta
 
+import dateparser  # type: ignore[import-untyped]
+
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache
@@ -22,62 +24,99 @@ _MAX_CONTENT_CHARS = 12_000
 
 
 def _parse_date_param(value: str) -> date | None:
-    """Parse a date string in YYYY/MM/DD or YYYY-MM-DD format."""
+    """Parse a date string: YYYY/MM/DD, YYYY-MM-DD, or natural language via dateparser."""
+    # Try exact formats first (fast path)
     for fmt in ("%Y/%m/%d", "%Y-%m-%d"):
         try:
             return datetime.strptime(value, fmt).date()
         except ValueError:
             continue
+    # Fall back to natural language parsing
+    parsed = dateparser.parse(
+        value,
+        settings={
+            "PREFER_DATES_FROM": "past",
+            "RETURN_AS_TIMEZONE_AWARE": False,
+        },
+    )
+    if parsed is not None:
+        return parsed.date()
     return None
+
+
+def _build_date_query(date_str: str) -> tuple[str, str | None]:
+    """Convert a date param into Gmail query fragment.
+
+    Returns (query_fragment, error_message). If error_message is not None,
+    the query_fragment should be ignored.
+    """
+    lower = date_str.lower().strip()
+
+    # Handle relative period keywords → newer_than
+    _RECENCY_MAP = {
+        "today": "1d",
+        "yesterday": "2d",
+        "this week": "7d",
+        "last week": "14d",
+        "past week": "7d",
+        "last 7 days": "7d",
+        "past 7 days": "7d",
+        "this month": "30d",
+        "last month": "60d",
+        "past month": "30d",
+        "last 30 days": "30d",
+        "past 30 days": "30d",
+    }
+
+    # Special-case "yesterday" to a single-day lookup
+    if lower == "yesterday":
+        d = date.today() - timedelta(days=1)
+        next_day = d + timedelta(days=1)
+        return (
+            f"after:{d.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
+            None,
+        )
+
+    if lower in _RECENCY_MAP:
+        return f"newer_than:{_RECENCY_MAP[lower]}", None
+
+    # Try parsing as a specific date → single-day lookup
+    parsed_date = _parse_date_param(date_str)
+    if parsed_date is not None:
+        next_day = parsed_date + timedelta(days=1)
+        return (
+            f"after:{parsed_date.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
+            None,
+        )
+    return (
+        "",
+        f'Date "{date_str}" not recognised. '
+        "Ask the user for a specific date, then call this tool "
+        "again with YYYY-MM-DD format.",
+    )
 
 
 @function_tool()
 async def list_newsletters(
     context: RunContext,
     newsletter: str = "medium",
-    recency: str = "1d",
-    date_on: str | None = None,
-    after: str | None = None,
-    before: str | None = None,
+    date: str = "today",
     subject: str | None = None,
     unread_only: bool = False,
 ) -> str:
-    """List available newsletter emails from Gmail with their metadata.
-
-    Returns a list of emails with subject, date, and message ID. Use
-    fetch_newsletter to retrieve the actual content of a specific email.
-
-    Call this when the user asks what is in their newsletter, wants to review
-    today's reading, or asks what arrived. If the user names a specific newsletter
-    (e.g. "The Batch", "Boring Cash Cow"), pass that name.
+    """List newsletter emails from Gmail. Returns subject, date, and message ID.
 
     Args:
-        newsletter: Which newsletter to list. One of: "medium" (default),
-            "boring cash cow", "the batch".
-        recency: Limit results to emails newer than this. Uses Gmail's
-            `newer_than:` operator (e.g. "1d", "7d", "2m"). Default is "1d".
-            Pass '' to disable recency filtering (useful when using
-            date_on/after/before).
-        date_on: Show emails from a single day. Format: YYYY/MM/DD or
-            YYYY-MM-DD (e.g. "2026/03/09"). When set, recency is ignored.
-        after: Only return emails after this date (inclusive). Format:
-            YYYY/MM/DD or YYYY-MM-DD. When set, recency is ignored.
-        before: Only return emails before this date (exclusive). Format:
-            YYYY/MM/DD or YYYY-MM-DD.
-        subject: Filter emails by subject line keywords (e.g. "transformers").
-        unread_only: If True, only return unread emails. Default is False.
+        newsletter: "medium" (default), "boring cash cow", or "the batch".
+        date: When to look. A date like "2026-03-09", or a phrase like
+            "today" (default), "yesterday", "last week", "this month".
+        subject: Filter by subject keyword.
+        unread_only: Only unread emails. Default False.
     """
-    # TODO: the docstring for this tool can be simplified
-    # At basic only need to: find letters on a given date, so other things are
-    # just wasting tokens
     logger.info(
-        "list_newsletters: newsletter=%s recency=%s date_on=%s after=%s before=%s "
-        "subject=%s unread=%s",
+        "list_newsletters: newsletter=%s date=%s subject=%s unread=%s",
         newsletter,
-        recency,
-        date_on,
-        after,
-        before,
+        date,
         subject,
         unread_only,
     )
@@ -92,27 +131,12 @@ async def list_newsletters(
 
     query = cfg["query"]
 
-    # date_on takes priority: single-day lookup
-    if date_on:
-        d = _parse_date_param(date_on)
-        if d is None:
-            return f'Invalid date format "{date_on}". Use YYYY/MM/DD or YYYY-MM-DD.'
-        next_day = d + timedelta(days=1)
-        query = f"{query} after:{d.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}"
-    else:
-        if after:
-            d = _parse_date_param(after)
-            if d is None:
-                return f'Invalid date format "{after}". Use YYYY/MM/DD or YYYY-MM-DD.'
-            query = f"{query} after:{d.strftime('%Y/%m/%d')}"
-        if before:
-            d = _parse_date_param(before)
-            if d is None:
-                return f'Invalid date format "{before}". Use YYYY/MM/DD or YYYY-MM-DD.'
-            query = f"{query} before:{d.strftime('%Y/%m/%d')}"
-        # Only apply recency when no explicit date params are set
-        if recency and not after and not before:
-            query = f"{query} newer_than:{recency}"
+    # Build date filter
+    date_fragment, err = _build_date_query(date)
+    if err:
+        return err
+    if date_fragment:
+        query = f"{query} {date_fragment}"
 
     if subject:
         query = f"{query} subject:{subject}"
@@ -143,17 +167,12 @@ async def fetch_newsletter(
     message_id: str,
     source_key: str,
 ) -> str | None:
-    """Fetch and parse the content of a specific newsletter email.
-
-    For Medium, returns a numbered list of article listings (titles + URLs).
-    For The Batch and other newsletters, returns the full parsed content.
-
-    Call this after list_newsletters to retrieve the actual content of an email
-    the user wants to read.
+    """Fetch and parse a newsletter email. Medium returns article listings
+    (titles + URLs); The Batch and others return full parsed content.
 
     Args:
-        message_id: The Gmail message ID from list_newsletters results.
-        source_key: The source key (e.g. "medium", "the_batch", "boring_cashcow").
+        message_id: Gmail message ID from list_newsletters.
+        source_key: "medium", "the_batch", or "boring_cashcow".
     """
     logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
     # Normalize source_key: spaces to underscores for config lookup
@@ -196,16 +215,13 @@ async def save_note(
     article_url: str,
     source: str = "Medium",
 ) -> str:
-    """Save a note about an article to today's local markdown notes file.
-
-    Call this when the user asks to take a note, write something down,
-    remember something, or save a thought about an article.
+    """Save a note about an article to today's markdown notes file.
 
     Args:
-        content: The note content to save.
-        article_title: Title of the article the note is about.
-        article_url: URL of the article the note is about.
-        source: Newsletter source name (e.g. "Medium", "The Batch", "Boring Cash Cow").
+        content: Note text.
+        article_title: Article title.
+        article_url: Article URL.
+        source: Newsletter name (e.g. "Medium", "The Batch", "Boring Cash Cow").
     """
     logger.info("save_note: title=%r source=%s", article_title, source)
     try:
@@ -221,22 +237,16 @@ async def save_note(
     return f"Note saved to {path}."
 
 
+# TODO: using Literal to limit the source_key
 @function_tool()
 async def read_listing_content(
     context: RunContext, url: str, source_key: str = "medium"
 ) -> str | None:
-    """Fetch and return the full content of an item from a listing-based newsletter.
-
-    Use this after fetch_newsletter returns a listing of articles. Do NOT use
-    for content newsletters (The Batch, Boring Cash Cow) — those are already
-    fully available from fetch_newsletter.
-
-    Checks the local knowledge base first; if not found, fetches live from
-    the web.
+    """Fetch full content for a listing-based newsletter article (e.g. Medium).
 
     Args:
-        url: The article URL, exactly as shown in the newsletter listing.
-        source_key: The source key of the listing-based newsletter (default: "medium").
+        url: Article URL from the newsletter listing.
+        source_key: Newsletter source key (default: "medium").
     """
     logger.info("read_listing_content: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
@@ -292,20 +302,13 @@ async def read_listing_content(
 
 @function_tool()
 async def index_content(context: RunContext, content_id: str) -> str:
-    """Add a content item to the searchable knowledge base (vector store).
-
-    Works for any content type — Medium articles, The Batch, Boring Cash Cow, etc.
-    For Medium articles, pass the content_id as "medium::<url>".
-    For newsletters, pass the content_id as "<source_key>::<date>" (e.g.
-    "the_batch::2026-03-09").
-
-    Call this ONLY after the user explicitly confirms they want to save it
-    when you asked them. Never call without asking first.
+    """Add a content item to the vector knowledge base.
+    ONLY call after the user confirms. Never call without asking first.
 
     Args:
-        content_id: The content identifier. For Medium articles this is
-            "medium::<article_url>". For newsletters like The Batch, this is
-            "<source_key>::<newsletter_date>".
+        content_id: Content identifier.
+            Medium articles: "medium::<article_url>".
+            Newsletters: "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
@@ -351,20 +354,12 @@ async def index_content(context: RunContext, content_id: str) -> str:
 # TODO: perhaps separate tool for content and conversations
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search past indexed content AND past voice conversations.
-
-    IMPORTANT: This only searches content that has been explicitly indexed
-    (via index_content). Content that was merely read or fetched but not
-    indexed will NOT appear in results. If the user asks about
-    something discussed earlier in this session, use your conversation context
-    instead.
-
-    Call this when the user asks what they have read about a topic, wants
-    to recall a past article, asks about a previous conversation, or asks a
-    question that might be answered by previously indexed content or discussion.
+    """Search past indexed content and past voice conversations.
+    Only finds content explicitly indexed via index_content — not everything
+    read this session. For current-session context, use conversation history instead.
 
     Args:
-        query: A natural-language description of what to search for.
+        query: Natural-language search query.
     """
     logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()
@@ -402,14 +397,11 @@ async def recall(context: RunContext, query: str) -> str:
 
 @function_tool()
 async def set_preference(context: RunContext, key: str, value: str) -> str:
-    """Save a user preference that persists across sessions.
-
-    Call this when the user says things like "always...", "never...",
-    "I prefer...", or "remember that I like...".
+    """Save a user preference across sessions. Trigger on: "always", "never", "I prefer", "remember that".
 
     Args:
-        key: Short label for the preference (e.g. "summary_style", "skip_sponsors").
-        value: The preference value (e.g. "bullet points", "true").
+        key: Preference label (e.g. "summary_style", "skip_sponsors").
+        value: Preference value (e.g. "bullet points", "true").
     """
     logger.info("set_preference: %s=%s", key, value)
     loop = asyncio.get_running_loop()

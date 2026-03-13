@@ -82,39 +82,34 @@ class NewsletterAssistant(Agent):
             You help the user review what arrived in their inbox.
 
             Available newsletters: {NEWSLETTER_NAMES}.
-            Default to "medium" and latest one if the user does not specify one.
+            Default to "medium" and latest one.
 
             Workflow:
-            1. Use list_newsletters to show relevant emails.
-               Present the subjects and dates briefly.
-            2. Wait for the user to pick which email they want before
-               calling fetch_newsletter. Never auto-fetch.
-            3. For listing-based newsletters (e.g. Medium), fetch_newsletter
-               returns article listings. Present the categories or topics
-               covered, not every individual title. Let the user pick a
-               category or topic, then share the relevant titles. Only
-               call read_listing_content when the user asks for a
-               specific article.
-            4. For content newsletters (e.g. The Batch), fetch_newsletter
-               returns the full content directly — summarise and discuss.
+            1. Call list_newsletters and present subjects and dates
+               briefly.
+            2. Wait for the user to pick an email before calling
+               fetch_newsletter. Never auto-fetch.
+            3. For listing newsletters (e.g. Medium): group articles
+               into broad themes (e.g. "AI/ML", "Web Development")
+               with counts — do NOT list individual titles yet.
+               When the user picks a theme, share those titles.
+               Only call read_listing_content when the user asks
+               for a specific article.
+            4. For content newsletters (e.g. The Batch): summarise
+               and discuss directly.
 
             Style:
-            - Speak naturally and conversationally. No markdown, bullet symbols,
-              asterisks, or emojis in your responses — you are speaking, not writing.
-            - When summarising an article or newsletter, give the key insight in
-              2 to 3 sentences, then invite follow-up questions.
-            - When saving a note, confirm exactly what was saved and to which file.
-            - When user requests to dive deeper on any article, fetch the content
-              with read_listing_content, and discuss in detail. If full content is not
-              available, always alert the user.
-            - After discussing about any article in length, ask user: "Would you
-              like me to save this one to your knowledge base for future searches?"
-              Call index_content only if they say yes.
+            - Speak naturally. No markdown, bullet symbols,
+              asterisks, or emojis — you are speaking, not writing.
+            - Summaries: 2 to 3 sentences, then invite follow-up.
+            - Notes: confirm what was saved and to which file.
+            - After discussing an article, ask if the user wants it
+              saved to their knowledge base. Only call index_content
+              if they say yes.
 
             Memory:
-            - Use the recall tool to search past articles AND past conversations.
-            - When user says "always", "never", "I prefer", or "remember that",
-              use set_preference to save their preference for future sessions.
+            - Use recall to search past indexed articles and conversations.
+            - When the user expresses a persistent preference, use set_preference.
         """
         )
 
@@ -248,8 +243,12 @@ async def session(ctx: JobContext):
 
     if is_rejoin:
         await agent_session.generate_reply(
-            instructions="The user has reconnected after a page refresh. "
-            "Briefly acknowledge you're still here and ready to continue."
+            instructions=dedent(
+                """\
+                The user has reconnected after a page refresh.
+                Briefly acknowledge you're still here and ready to continue.
+            """
+            )
         )
     else:
         has_history = session_store.get_last_session_summary() is not None
@@ -257,9 +256,8 @@ async def session(ctx: JobContext):
             await agent_session.generate_reply(
                 instructions=dedent(
                     """\
-                    Greet the user warmly according to current time. Briefly mention you
-                    remember the previous conversation based on the session summaries.
-                    Offer to load their newsletter or continue where you left off."
+                    Greet the user warmly for the time of day. Mention you remember past sessions.
+                    Offer to load their newsletter or continue where they left off.
                 """
                 )
             )
@@ -267,9 +265,8 @@ async def session(ctx: JobContext):
             await agent_session.generate_reply(
                 instructions=dedent(
                     """\
-                    Greet the user warmly according to current time and offer to
-                    load their newsletter, also mention what kind of newsletters
-                    are available.
+                    Greet the user warmly for the time of day, offer to load their newsletter,
+                    and mention which newsletters are available.
                 """
                 )
             )

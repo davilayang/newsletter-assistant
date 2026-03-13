@@ -10,6 +10,7 @@ dependencies = [
     "livekit-plugins-openai~=1.0",
     "livekit-plugins-cartesia~=1.0",
     "pyyaml>=6.0.3",
+    "dateparser>=1.2",
 ]
 
 [build-system]
