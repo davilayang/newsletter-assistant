@@ -88,10 +88,11 @@ def _build_date_query(date_str: str) -> tuple[str, str | None]:
             f"after:{parsed_date.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
             None,
         )
-
     return (
         "",
-        f'Could not parse date "{date_str}". Try YYYY-MM-DD or a phrase like "last week".',
+        f'Date "{date_str}" not recognised. '
+        "Ask the user for a specific date, then call this tool "
+        "again with YYYY-MM-DD format.",
     )
 
 
@@ -166,8 +167,8 @@ async def fetch_newsletter(
     message_id: str,
     source_key: str,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Medium returns article listings (titles + URLs);
-    The Batch and others return full parsed content.
+    """Fetch and parse a newsletter email. Medium returns article listings
+    (titles + URLs); The Batch and others return full parsed content.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
@@ -236,13 +237,12 @@ async def save_note(
     return f"Note saved to {path}."
 
 
+# TODO: using Literal to limit the source_key
 @function_tool()
 async def read_listing_content(
     context: RunContext, url: str, source_key: str = "medium"
 ) -> str | None:
     """Fetch full content for a listing-based newsletter article (e.g. Medium).
-    Do NOT use for The Batch or Boring Cash Cow — their content is already in fetch_newsletter.
-    Checks local cache first; falls back to live fetch.
 
     Args:
         url: Article URL from the newsletter listing.
@@ -355,8 +355,8 @@ async def index_content(context: RunContext, content_id: str) -> str:
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
     """Search past indexed content and past voice conversations.
-    Only finds content explicitly indexed via index_content — not everything read this session.
-    For current-session context, use conversation history instead.
+    Only finds content explicitly indexed via index_content — not everything
+    read this session. For current-session context, use conversation history instead.
 
     Args:
         query: Natural-language search query.
