@@ -299,7 +299,11 @@ async function lkDisconnect() {
 async function lkSendChat(text) {
   if (!_room || _room.state !== 'connected') return;
   await _room.localParticipant.sendText(text, { topic: 'lk.chat' });
-  emitEvent('transcript', { role: 'user', text });
+  // Route through segment Map so typed messages wait behind any
+  // non-final assistant segments, preserving chronological order.
+  const syntheticId = 'CHAT_' + Date.now();
+  _segments.set(syntheticId, { role: 'user', text, final: true, emitted: false });
+  _flushSegments();
 }
 
 // Auto-reconnect on page load if a previous session exists.
