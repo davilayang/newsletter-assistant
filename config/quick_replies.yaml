@@ -1,0 +1,19 @@
+# quick_replies.yaml
+# Quick reply chip buttons shown below the chat input.
+# Each entry: label (button text) → message (sent to agent on click).
+# Keep labels short (under 16 characters) so chips fit on one row.
+
+- label: What's new?
+  message: What's in my newsletter today?
+
+- label: Next article
+  message: Read the next article
+
+- label: Tell me more
+  message: Tell me more about this
+
+- label: Summarize
+  message: Summarize this article
+
+- label: Save note
+  message: Save that as a note
