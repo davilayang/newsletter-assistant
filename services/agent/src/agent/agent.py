@@ -82,7 +82,7 @@ class NewsletterAssistant(Agent):
             You help the user review what arrived in their inbox.
 
             Available newsletters: {NEWSLETTER_NAMES}.
-            Default to "medium" and latest one if the user does not specify.
+            Default to "medium" and latest one.
 
             Workflow:
             1. Call list_newsletters and present subjects and dates
@@ -243,8 +243,12 @@ async def session(ctx: JobContext):
 
     if is_rejoin:
         await agent_session.generate_reply(
-            instructions="The user has reconnected after a page refresh. "
-            "Briefly acknowledge you're still here and ready to continue."
+            instructions=dedent(
+                """\
+                The user has reconnected after a page refresh.
+                Briefly acknowledge you're still here and ready to continue.
+            """
+            )
         )
     else:
         has_history = session_store.get_last_session_summary() is not None
