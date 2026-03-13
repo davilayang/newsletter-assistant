@@ -28,10 +28,11 @@ creds/               # OAuth credentials — gitignored
 2. **GCP OAuth 2.0 credentials** for Gmail API
    - Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs → Download JSON
    - Save as `creds/credentials.json`
-3. **API keys** — create a `.env` file from `.env.example` at the project root
+3. **API keys and secrets** — create a `.env` file from `.env.example` at the project root
    - [LiveKit](https://cloud.livekit.io/) — voice agent transport
    - [OpenAI](https://platform.openai.com/) — agent LLM (via LiveKit plugin)
    - [RapidAPI](https://rapidapi.com/) — article fetcher (mediumapi.com, Tier 2)
+   - `STORAGE_SECRET` — signs NiceGUI browser session cookies. Generate with: `python -c "import secrets; print(secrets.token_urlsafe(32))"`
 4. **Medium session** (optional) — run `uv run python scripts/medium_login.py` to save browser credentials for full article content. Auth state is saved to `creds/medium_auth.json`. Re-run when sessions expire (typically weeks to months).
 
 ```bash
