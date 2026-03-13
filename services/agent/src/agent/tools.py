@@ -166,17 +166,12 @@ async def fetch_newsletter(
     message_id: str,
     source_key: str,
 ) -> str | None:
-    """Fetch and parse the content of a specific newsletter email.
-
-    For Medium, returns a numbered list of article listings (titles + URLs).
-    For The Batch and other newsletters, returns the full parsed content.
-
-    Call this after list_newsletters to retrieve the actual content of an email
-    the user wants to read.
+    """Fetch and parse a newsletter email. Medium returns article listings (titles + URLs);
+    The Batch and others return full parsed content.
 
     Args:
-        message_id: The Gmail message ID from list_newsletters results.
-        source_key: The source key (e.g. "medium", "the_batch", "boring_cashcow").
+        message_id: Gmail message ID from list_newsletters.
+        source_key: "medium", "the_batch", or "boring_cashcow".
     """
     logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
     # Normalize source_key: spaces to underscores for config lookup
@@ -219,16 +214,13 @@ async def save_note(
     article_url: str,
     source: str = "Medium",
 ) -> str:
-    """Save a note about an article to today's local markdown notes file.
-
-    Call this when the user asks to take a note, write something down,
-    remember something, or save a thought about an article.
+    """Save a note about an article to today's markdown notes file.
 
     Args:
-        content: The note content to save.
-        article_title: Title of the article the note is about.
-        article_url: URL of the article the note is about.
-        source: Newsletter source name (e.g. "Medium", "The Batch", "Boring Cash Cow").
+        content: Note text.
+        article_title: Article title.
+        article_url: Article URL.
+        source: Newsletter name (e.g. "Medium", "The Batch", "Boring Cash Cow").
     """
     logger.info("save_note: title=%r source=%s", article_title, source)
     try:
@@ -248,18 +240,13 @@ async def save_note(
 async def read_listing_content(
     context: RunContext, url: str, source_key: str = "medium"
 ) -> str | None:
-    """Fetch and return the full content of an item from a listing-based newsletter.
-
-    Use this after fetch_newsletter returns a listing of articles. Do NOT use
-    for content newsletters (The Batch, Boring Cash Cow) — those are already
-    fully available from fetch_newsletter.
-
-    Checks the local knowledge base first; if not found, fetches live from
-    the web.
+    """Fetch full content for a listing-based newsletter article (e.g. Medium).
+    Do NOT use for The Batch or Boring Cash Cow — their content is already in fetch_newsletter.
+    Checks local cache first; falls back to live fetch.
 
     Args:
-        url: The article URL, exactly as shown in the newsletter listing.
-        source_key: The source key of the listing-based newsletter (default: "medium").
+        url: Article URL from the newsletter listing.
+        source_key: Newsletter source key (default: "medium").
     """
     logger.info("read_listing_content: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
@@ -315,20 +302,13 @@ async def read_listing_content(
 
 @function_tool()
 async def index_content(context: RunContext, content_id: str) -> str:
-    """Add a content item to the searchable knowledge base (vector store).
-
-    Works for any content type — Medium articles, The Batch, Boring Cash Cow, etc.
-    For Medium articles, pass the content_id as "medium::<url>".
-    For newsletters, pass the content_id as "<source_key>::<date>" (e.g.
-    "the_batch::2026-03-09").
-
-    Call this ONLY after the user explicitly confirms they want to save it
-    when you asked them. Never call without asking first.
+    """Add a content item to the vector knowledge base.
+    ONLY call after the user confirms. Never call without asking first.
 
     Args:
-        content_id: The content identifier. For Medium articles this is
-            "medium::<article_url>". For newsletters like The Batch, this is
-            "<source_key>::<newsletter_date>".
+        content_id: Content identifier.
+            Medium articles: "medium::<article_url>".
+            Newsletters: "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
@@ -374,20 +354,12 @@ async def index_content(context: RunContext, content_id: str) -> str:
 # TODO: perhaps separate tool for content and conversations
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search past indexed content AND past voice conversations.
-
-    IMPORTANT: This only searches content that has been explicitly indexed
-    (via index_content). Content that was merely read or fetched but not
-    indexed will NOT appear in results. If the user asks about
-    something discussed earlier in this session, use your conversation context
-    instead.
-
-    Call this when the user asks what they have read about a topic, wants
-    to recall a past article, asks about a previous conversation, or asks a
-    question that might be answered by previously indexed content or discussion.
+    """Search past indexed content and past voice conversations.
+    Only finds content explicitly indexed via index_content — not everything read this session.
+    For current-session context, use conversation history instead.
 
     Args:
-        query: A natural-language description of what to search for.
+        query: Natural-language search query.
     """
     logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()
@@ -425,14 +397,11 @@ async def recall(context: RunContext, query: str) -> str:
 
 @function_tool()
 async def set_preference(context: RunContext, key: str, value: str) -> str:
-    """Save a user preference that persists across sessions.
-
-    Call this when the user says things like "always...", "never...",
-    "I prefer...", or "remember that I like...".
+    """Save a user preference across sessions. Trigger on: "always", "never", "I prefer", "remember that".
 
     Args:
-        key: Short label for the preference (e.g. "summary_style", "skip_sponsors").
-        value: The preference value (e.g. "bullet points", "true").
+        key: Preference label (e.g. "summary_style", "skip_sponsors").
+        value: Preference value (e.g. "bullet points", "true").
     """
     logger.info("set_preference: %s=%s", key, value)
     loop = asyncio.get_running_loop()
