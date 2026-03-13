@@ -7,6 +7,7 @@ import json
 import logging
 
 from datetime import date, datetime
+from typing import Any
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, store, vector_store
@@ -64,35 +65,39 @@ body { font-size: 16px; }
 }
 """
 
+_SESSIONS_DEFAULT = 5
+_SESSIONS_MAX = 20
 
-@ui.page("/")
-async def main_page() -> None:
-    """Single-page app: header + left drawer (contents/search) + main content."""
 
-    # Inject LiveKit JS once per page load — must be called before layout elements.
-    ui.add_body_html(_AUDIO_WIDGET_JS)
+# ── Component builders ────────────────────────────────────────────────────────
 
-    # Set Quasar theme colors and global CSS overrides.
-    ui.colors(primary="#264653", negative="#e07a5f")  # dark-mode overrides in _CSS
-    ui.add_css(_CSS)
 
-    # ── Header ──────────────────────────────────────────────────────────────
+def _build_header() -> tuple[Any, ui.left_drawer]:
+    """Build header bar and left drawer shell. Returns (dark_mode, drawer)."""
     dark = ui.dark_mode()
     with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
-        ui.button(icon="menu", on_click=lambda: drawer.toggle()).props(  # type: ignore[has-type]
-            "flat round dense color=white"
-        ).classes(
-            "flex-none"
+        drawer_toggle_btn = (
+            ui.button(icon="menu")
+            .props("flat round dense color=white")
+            .classes("flex-none")
         )
         ui.label("Newsletter Assistant").classes("text-h6 flex-1").style(
             "overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
         )
         ui.switch("Dark").bind_value(dark).props("dense").classes("flex-none")
 
-    # ── Left drawer — contents + search ──────────────────────────────────
-    with ui.left_drawer(top_corner=True, bottom_corner=True).props(
+    drawer = ui.left_drawer(top_corner=True, bottom_corner=True).props(
         "breakpoint=768 width=380"
-    ) as drawer:
+    )
+    drawer_toggle_btn.on("click", lambda: drawer.toggle())
+    return dark, drawer
+
+
+def _build_drawer_contents(
+    drawer: ui.left_drawer,
+) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column]:
+    """Build the drawer contents: article list, search, and sessions. Returns refs."""
+    with drawer:
         content_header = ui.label("Today's Newsletter Contents").classes(
             "text-subtitle1 q-mb-sm"
         )
@@ -103,42 +108,8 @@ async def main_page() -> None:
         search_input = (
             ui.input(placeholder="Search…").classes("w-full").props("outlined dense")
         )
-
-        async def run_search() -> None:
-            query = search_input.value.strip()
-            if not query:
-                return
-            log.info("Search: %r", query)
-            search_btn.props("loading")  # type: ignore[has-type]
-            try:
-                results = await run.io_bound(vector_store.search, query, n_results=5)
-                log.info("Search returned %d results", len(results))
-                with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                    "max-width:min(560px, 90vw)"
-                ):
-                    ui.label(f'Results for "{query}"').classes("text-subtitle1 q-mb-sm")
-                    if not results:
-                        ui.label("No results found.").classes("text-caption")
-                    for r in results:
-                        with ui.card().classes("w-full q-mb-sm"):
-                            ui.link(r.title or r.url, r.url, new_tab=True).classes(
-                                "text-body2 text-weight-medium"
-                            )
-                            ui.label(r.author).classes("text-caption text-grey")
-                            preview = r.chunk[:200] + (
-                                "…" if len(r.chunk) > 200 else ""
-                            )
-                            ui.label(preview).classes("text-body2")
-                    ui.button("Close", on_click=dlg.close).props("flat").classes(
-                        "q-mt-sm"
-                    )
-                dlg.open()
-            finally:
-                search_btn.props(remove="loading")  # type: ignore[has-type]
-
-        search_input.on("keydown.enter.prevent", run_search)
         search_btn = (
-            ui.button("Search", on_click=run_search)
+            ui.button("Search")
             .props('unelevated type="button"')
             .classes("w-full q-mt-xs")
         )
@@ -147,14 +118,26 @@ async def main_page() -> None:
         ui.label("Past Sessions").classes("text-subtitle2 q-mb-xs")
         sessions_container = ui.column().classes("w-full gap-1")
 
-    # ── Main content ────────────────────────────────────────────────────────
+    return (
+        content_header,
+        content_container,
+        search_input,
+        search_btn,
+        sessions_container,
+    )
+
+
+def _build_main_content() -> (
+    tuple[ui.column, ui.input, ui.button, ui.expansion, ui.select, ui.markdown]
+):
+    """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-pa-md gap-4"):
         # Voice session card
         with ui.card().classes("w-full"):
             ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
 
-        # Transcript card — turns appended directly via ui.on('transcript')
+        # Transcript card
         with ui.card().classes("w-full"):
             ui.label("Transcript").classes("text-subtitle1 q-mb-sm")
             transcript_container = (
@@ -171,27 +154,12 @@ async def main_page() -> None:
                     .classes("flex-1")
                     .props("outlined dense disable")
                 )
-
-                async def send_chat() -> None:
-                    text = chat_input.value.strip()
-                    if not text:
-                        return
-                    chat_input.set_value("")
-                    await ui.run_javascript(
-                        f"lkSendChat({json.dumps(text)})", timeout=5.0
-                    )
-
-                chat_input.on("keydown.enter.prevent", send_chat)
-                chat_send_btn = ui.button(icon="send", on_click=send_chat).props(
-                    "flat round dense disable"
-                )
+                chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
         # Today's notes — collapsed by default
         with ui.expansion("Today's Notes", icon="notes").classes("w-full") as notes_exp:
             notes_select = (
-                ui.select(
-                    options={}, value=None, on_change=lambda e: load_notes(e.value)
-                )
+                ui.select(options={}, value=None)
                 .props("outlined dense")
                 .classes("w-full q-mb-sm")
             )
@@ -201,13 +169,106 @@ async def main_page() -> None:
                 .style("overflow-wrap:break-word; word-break:break-word; min-width:0")
             )
 
-    # ── Mute FAB — hidden until connected ─────────────────────────────────
+    return (
+        transcript_container,
+        chat_input,
+        chat_send_btn,
+        notes_exp,
+        notes_select,
+        notes_md,
+    )
+
+
+def _build_mute_fab() -> None:
+    """Build the mute floating action button."""
     with ui.page_sticky(position="bottom-left", x_offset=18, y_offset=18):
         ui.button(
             icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
         ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white lk-hidden")
 
-    # ── Callbacks ────────────────────────────────────────────────────────────
+
+# ── Page ───────────────────────────────────────────────────────────────────────
+
+
+@ui.page("/")
+async def main_page() -> None:
+    """Single-page app: header + left drawer (contents/search) + main content."""
+
+    # Inject LiveKit JS once per page load — must be called before layout elements.
+    ui.add_body_html(_AUDIO_WIDGET_JS)
+
+    # Set Quasar theme colors and global CSS overrides.
+    ui.colors(primary="#264653", negative="#e07a5f")  # dark-mode overrides in _CSS
+    ui.add_css(_CSS)
+
+    # ── Layout ────────────────────────────────────────────────────────────────
+    _dark, drawer = _build_header()
+
+    (
+        content_header,
+        content_container,
+        search_input,
+        search_btn,
+        sessions_container,
+    ) = _build_drawer_contents(drawer)
+
+    (
+        transcript_container,
+        chat_input,
+        chat_send_btn,
+        notes_exp,
+        notes_select,
+        notes_md,
+    ) = _build_main_content()
+
+    _build_mute_fab()
+
+    # ── Search handler ─────────────────────────────────────────────────────────
+
+    async def run_search() -> None:
+        query = search_input.value.strip()
+        if not query:
+            return
+        log.info("Search: %r", query)
+        search_btn.props("loading")
+        try:
+            results = await run.io_bound(vector_store.search, query, n_results=5)
+            log.info("Search returned %d results", len(results))
+            with ui.dialog() as dlg, ui.card().classes("w-full").style(
+                "max-width:min(560px, 90vw)"
+            ):
+                ui.label(f'Results for "{query}"').classes("text-subtitle1 q-mb-sm")
+                if not results:
+                    ui.label("No results found.").classes("text-caption text-grey")
+                for r in results:
+                    with ui.card().classes("w-full q-mb-sm"):
+                        ui.link(r.title or r.url, r.url, new_tab=True).classes(
+                            "text-body2 text-weight-medium"
+                        )
+                        ui.label(r.author).classes("text-caption text-grey")
+                        preview = r.chunk[:200] + ("…" if len(r.chunk) > 200 else "")
+                        ui.label(preview).classes("text-body2")
+                ui.button("Close", on_click=dlg.close).props("flat").classes("q-mt-sm")
+            dlg.open()
+        finally:
+            search_btn.props(remove="loading")
+
+    search_input.on("keydown.enter.prevent", run_search)
+    search_btn.on("click", run_search)
+
+    # ── Chat handler ───────────────────────────────────────────────────────────
+
+    async def send_chat() -> None:
+        text = chat_input.value.strip()
+        if not text:
+            return
+        chat_input.set_value("")
+        await ui.run_javascript(f"lkSendChat({json.dumps(text)})", timeout=5.0)
+
+    chat_input.on("keydown.enter.prevent", send_chat)
+    chat_send_btn.on("click", send_chat)
+
+    # ── Refresh callbacks ──────────────────────────────────────────────────────
 
     async def refresh_contents() -> None:
         today = date.today()
@@ -242,11 +303,10 @@ async def main_page() -> None:
         if not date_str:
             return
         p = NOTES_DIR / f"{date_str}_notes.md"
-        content = (
-            await run.io_bound(p.read_text)
-            if p.exists()
-            else "*No notes for this date.*"
-        )
+        try:
+            content = await run.io_bound(p.read_text)
+        except FileNotFoundError:
+            content = "*No notes for this date.*"
         notes_md.set_content(content)
 
     async def refresh_notes() -> None:
@@ -269,8 +329,7 @@ async def main_page() -> None:
             notes_select.set_value(today_str)
         await load_notes(notes_select.value)
 
-    _SESSIONS_DEFAULT = 5
-    _SESSIONS_MAX = 20
+    notes_select.on("update:model-value", lambda e: load_notes(e.args))
 
     async def refresh_sessions() -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, _SESSIONS_MAX)
@@ -404,9 +463,9 @@ async def main_page() -> None:
                 sent=(role == "user"),
             )
 
-    # ── WebSocket push handlers (replaces HTTP POST + polling timer) ─────────
+    # ── WebSocket push handlers ────────────────────────────────────────────
 
-    def on_transcript(e) -> None:
+    def on_transcript(e) -> None:  # type: ignore[no-untyped-def]
         """Called instantly when JS emits a final transcript segment."""
         role = e.args.get("role", "user")
         text = e.args.get("text", "").strip()
@@ -415,7 +474,7 @@ async def main_page() -> None:
         _add_chat_message(role, text, datetime.now().strftime("%H:%M"))
         _scroll_transcript()
 
-    def on_lk_status(e) -> None:
+    def on_lk_status(e) -> None:  # type: ignore[no-untyped-def]
         """Update chat input and transcript when LiveKit connects/disconnects."""
         if e.args.get("connected"):
             chat_input.props(remove="disable")
@@ -431,7 +490,7 @@ async def main_page() -> None:
             if e.args.get("explicit"):
                 transcript_container.clear()
 
-    async def on_lk_restore(e) -> None:
+    async def on_lk_restore(e) -> None:  # type: ignore[no-untyped-def]
         """Restore transcript from session_store when auto-reconnecting after a page refresh."""
         room_name = e.args.get("room", "")
         if not room_name:
@@ -457,7 +516,10 @@ async def main_page() -> None:
     await refresh_notes()
     await refresh_sessions()
 
-    # Timers — scoped to this client connection
-    ui.timer(10.0, refresh_notes)
-    ui.timer(30.0, refresh_sessions)
-    ui.timer(60.0, refresh_contents)
+    # Timers — scoped to this client connection.
+    # Cancel previous timers if the page is revisited within the same session
+    # to prevent accumulation.
+    _timers: list[ui.timer] = []
+    _timers.append(ui.timer(10.0, refresh_notes))
+    _timers.append(ui.timer(30.0, refresh_sessions))
+    _timers.append(ui.timer(60.0, refresh_contents))
