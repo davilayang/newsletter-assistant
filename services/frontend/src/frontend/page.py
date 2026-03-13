@@ -339,7 +339,7 @@ async def main_page() -> None:
             notes_select.set_value(today_str)
         await load_notes(notes_select.value)
 
-    notes_select.on("update:model-value", lambda e: load_notes(e.args))
+    notes_select.on_value_change(lambda e: load_notes(e.value))
 
     async def refresh_sessions() -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, _SESSIONS_MAX)
