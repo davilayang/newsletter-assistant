@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 
 from datetime import date, datetime
@@ -24,13 +25,15 @@ _CSS = """
 body.body--dark {
   --clr-header:  #1a1a2e;
   --q-primary:   #4a9aa5;
+  --clr-muted:   #adb5bd;
 }
+:root { --clr-muted: #767676; }
 
 body { font-size: 16px; }
 .q-message { width: 100%; }
 .q-header { background: var(--clr-header) !important; transition: background 0.3s; }
 
-#lk-connect, #lk-disconnect {
+.lk-btn {
   padding: 8px 22px;
   font-size: 0.95rem;
   font-weight: 500;
@@ -41,18 +44,21 @@ body { font-size: 16px; }
   cursor: pointer;
   transition: opacity 0.15s, filter 0.15s;
 }
+.lk-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.lk-btn:disabled { opacity: 0.35; cursor: default; }
+.lk-btn:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
 #lk-connect    { background: var(--clr-connect); color: #fff; }
 #lk-disconnect { background: var(--clr-disconnect); color: #fff; }
-#lk-connect:hover:not(:disabled),
-#lk-disconnect:hover:not(:disabled) { filter: brightness(1.12); }
-#lk-connect:disabled, #lk-disconnect:disabled {
-  opacity: 0.35;
-  cursor: default;
+#lk-resume-audio {
+  display: none;
+  background: #f0a500;
+  color: #fff;
+  border-radius: 4px;
 }
 
 #lk-mute-fab.lk-hidden { display: none !important; }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; }
   #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
 }
@@ -85,7 +91,7 @@ async def main_page() -> None:
 
     # ── Left drawer — contents + search ──────────────────────────────────
     with ui.left_drawer(top_corner=True, bottom_corner=True).props(
-        "breakpoint=768 width=560"
+        "breakpoint=768 width=380"
     ) as drawer:
         content_header = ui.label("Today's Newsletter Contents").classes(
             "text-subtitle1 q-mb-sm"
@@ -108,7 +114,7 @@ async def main_page() -> None:
                 results = await run.io_bound(vector_store.search, query, n_results=5)
                 log.info("Search returned %d results", len(results))
                 with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                    "max-width:560px; max-width:min(560px, 90vw)"
+                    "max-width:min(560px, 90vw)"
                 ):
                     ui.label(f'Results for "{query}"').classes("text-subtitle1 q-mb-sm")
                     if not results:
@@ -119,7 +125,10 @@ async def main_page() -> None:
                                 "text-body2 text-weight-medium"
                             )
                             ui.label(r.author).classes("text-caption text-grey")
-                            ui.label(r.chunk[:200] + "…").classes("text-body2")
+                            preview = r.chunk[:200] + (
+                                "…" if len(r.chunk) > 200 else ""
+                            )
+                            ui.label(preview).classes("text-body2")
                     ui.button("Close", on_click=dlg.close).props("flat").classes(
                         "q-mt-sm"
                     )
@@ -142,9 +151,7 @@ async def main_page() -> None:
     with ui.column().classes("w-full q-pa-md gap-4"):
         # Voice session card
         with ui.card().classes("w-full"):
-            with ui.row().classes("items-center q-mb-sm gap-2"):
-                ui.label("Voice Session").classes("text-subtitle1")
-                status_badge = ui.badge("Disconnected", color="grey").props("rounded")
+            ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
 
         # Transcript card — turns appended directly via ui.on('transcript')
@@ -153,14 +160,14 @@ async def main_page() -> None:
             transcript_container = (
                 ui.column()
                 .classes("w-full gap-2 overflow-auto q-pa-sm")
-                .style("max-height:400px")
+                .style("max-height:calc(100vh - 380px)")
                 .props("id=transcript-scroll")
             )
 
             # Text chat input
             with ui.row().classes("w-full items-center gap-2 q-mt-sm"):
                 chat_input = (
-                    ui.input(placeholder="Type a message…")
+                    ui.input(placeholder="Connect to start chatting")
                     .classes("flex-1")
                     .props("outlined dense disable")
                 )
@@ -170,7 +177,9 @@ async def main_page() -> None:
                     if not text:
                         return
                     chat_input.set_value("")
-                    await ui.run_javascript(f"lkSendChat({text!r})", timeout=5.0)
+                    await ui.run_javascript(
+                        f"lkSendChat({json.dumps(text)})", timeout=5.0
+                    )
 
                 chat_input.on("keydown.enter.prevent", send_chat)
                 chat_send_btn = ui.button(icon="send", on_click=send_chat).props(
@@ -260,15 +269,18 @@ async def main_page() -> None:
             notes_select.set_value(today_str)
         await load_notes(notes_select.value)
 
+    _SESSIONS_DEFAULT = 5
+    _SESSIONS_MAX = 20
+
     async def refresh_sessions() -> None:
-        sessions = await run.io_bound(session_store.get_recent_sessions, 10)
+        sessions = await run.io_bound(session_store.get_recent_sessions, _SESSIONS_MAX)
         log.debug("Refreshed sessions: %d found", len(sessions))
         sessions_container.clear()
         with sessions_container:
             if not sessions:
                 ui.label("No past sessions.").classes("text-caption text-grey")
             else:
-                for s in sessions:
+                for i, s in enumerate(sessions):
                     label = s.started_at.strftime("%b %d %H:%M")
                     summary = (s.summary or "No summary")[:80]
 
@@ -280,20 +292,21 @@ async def main_page() -> None:
                         with ui.dialog() as dlg, ui.card().classes("w-full").style(
                             "max-width:560px"
                         ):
+                            short_id = (
+                                sid.rsplit("-", 1)[-1][:6] if "-" in sid else sid[:6]
+                            )
                             ui.label(
-                                f"{started.strftime('%b %d, %Y %H:%M')} — {sid[:8]}"
+                                f"{started.strftime('%b %d, %Y %H:%M')} — {short_id}"
                             ).classes("text-subtitle1 q-mb-sm")
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
-                            ).style("max-height:60vh"):
+                            ).style("max-height:60vh") as dlg_col:
                                 for t in turns:
-                                    ui.chat_message(
-                                        text=t.content,
-                                        name="Assistant"
-                                        if t.role == "assistant"
-                                        else "You",
-                                        stamp=t.timestamp.strftime("%H:%M"),
-                                        sent=(t.role == "user"),
+                                    _add_chat_message(
+                                        t.role,
+                                        t.content,
+                                        t.timestamp.strftime("%H:%M"),
+                                        container=dlg_col,
                                     )
                             ui.button("Close", on_click=dlg.close).props(
                                 "flat"
@@ -303,15 +316,40 @@ async def main_page() -> None:
                     async def delete_session(
                         sid: str = s.session_id,
                     ) -> None:
-                        log.info("Deleting session %s", sid)
-                        await run.io_bound(session_store.delete_session, sid)
-                        await run.io_bound(vector_store.delete_session, sid)
-                        log.info("Deleted session %s", sid)
-                        await refresh_sessions()
+                        with ui.dialog() as confirm, ui.card():
+                            ui.label("Delete this session?").classes("text-subtitle1")
+                            ui.label("This cannot be undone.").classes(
+                                "text-caption text-grey"
+                            )
+                            with ui.row().classes("q-mt-sm justify-end gap-2"):
+                                ui.button("Cancel", on_click=confirm.close).props(
+                                    "flat"
+                                )
 
-                    with ui.card().classes("w-full q-pa-xs cursor-pointer").on(
-                        "click", show_transcript
-                    ):
+                                async def do_delete() -> None:
+                                    confirm.close()
+                                    log.info("Deleting session %s", sid)
+                                    await run.io_bound(
+                                        session_store.delete_session, sid
+                                    )
+                                    await run.io_bound(vector_store.delete_session, sid)
+                                    log.info("Deleted session %s", sid)
+                                    await refresh_sessions()
+
+                                ui.button(
+                                    "Delete", on_click=do_delete, color="negative"
+                                ).props("flat")
+                        confirm.open()
+
+                    card = (
+                        ui.card()
+                        .classes("w-full q-pa-xs cursor-pointer")
+                        .on("click", show_transcript)
+                    )
+                    if i >= _SESSIONS_DEFAULT:
+                        card.set_visibility(False)
+                        card.classes("session-overflow")
+                    with card:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
                                 ui.label(label).classes(
@@ -322,6 +360,47 @@ async def main_page() -> None:
                                 "flat round dense size=sm"
                             ).on("click.stop", lambda: None)
 
+                if len(sessions) > _SESSIONS_DEFAULT:
+                    show_more_btn = (
+                        ui.button(
+                            "Show more",
+                            icon="expand_more",
+                        )
+                        .props("flat dense size=sm")
+                        .classes("w-full q-mt-xs")
+                    )
+
+                    def toggle_sessions() -> None:
+                        expanding = show_more_btn.text == "Show more"
+                        for el in sessions_container:
+                            if "session-overflow" in el._classes:
+                                el.set_visibility(expanding)
+                        show_more_btn.set_text(
+                            "Show less" if expanding else "Show more"
+                        )
+
+                    show_more_btn.on("click", toggle_sessions)
+
+    # ── Helpers ─────────────────────────────────────────────────────────────
+
+    def _scroll_transcript() -> None:
+        ui.run_javascript(
+            "const el = document.getElementById('transcript-scroll');"
+            "if (el) el.scrollTop = el.scrollHeight;"
+        )
+
+    def _add_chat_message(
+        role: str, text: str, stamp: str, *, container: ui.column | None = None
+    ) -> None:
+        target = container or transcript_container
+        with target:
+            ui.chat_message(
+                text=text,
+                name="Assistant" if role == "assistant" else "You",
+                stamp=stamp,
+                sent=(role == "user"),
+            )
+
     # ── WebSocket push handlers (replaces HTTP POST + polling timer) ─────────
 
     def on_transcript(e) -> None:
@@ -330,33 +409,45 @@ async def main_page() -> None:
         text = e.args.get("text", "").strip()
         if not text:
             return
-        with transcript_container:
-            ui.chat_message(
-                text=text,
-                name="Assistant" if role == "assistant" else "You",
-                stamp=datetime.now().strftime("%H:%M"),
-                sent=(role == "user"),
-            )
-        ui.run_javascript(
-            "const el = document.getElementById('transcript-scroll');"
-            "if (el) el.scrollTop = el.scrollHeight;"
-        )
+        _add_chat_message(role, text, datetime.now().strftime("%H:%M"))
+        _scroll_transcript()
 
     def on_lk_status(e) -> None:
-        """Update the Python-side status badge and chat input when LiveKit connects/disconnects."""
+        """Update chat input and transcript when LiveKit connects/disconnects."""
         if e.args.get("connected"):
-            status_badge.set_text("Connected")
-            status_badge.props("color=positive")
             chat_input.props(remove="disable")
+            chat_input._props["placeholder"] = "Type a message…"
+            chat_input.update()
             chat_send_btn.props(remove="disable")
         else:
-            status_badge.set_text("Disconnected")
-            status_badge.props("color=grey")
             chat_input.props(add="disable")
+            chat_input._props["placeholder"] = "Connect to start chatting"
+            chat_input.update()
             chat_send_btn.props(add="disable")
+            # Only clear transcript on explicit user disconnect, not on page refresh.
+            if e.args.get("explicit"):
+                transcript_container.clear()
+
+    async def on_lk_restore(e) -> None:
+        """Restore transcript from session_store when auto-reconnecting after a page refresh."""
+        room_name = e.args.get("room", "")
+        if not room_name:
+            return
+        # Clear BEFORE the async DB call to avoid wiping messages that arrive
+        # during the await (e.g. agent greeting on rejoin).
+        transcript_container.clear()
+        # The agent uses the room name as session_id.
+        turns = await run.io_bound(session_store.get_session_turns, room_name)
+        if not turns:
+            return
+        log.info("Restoring %d transcript turns for room %s", len(turns), room_name)
+        for t in turns:
+            _add_chat_message(t.role, t.content, t.timestamp.strftime("%H:%M"))
+        _scroll_transcript()
 
     ui.on("transcript", on_transcript)
     ui.on("lk_status", on_lk_status)
+    ui.on("lk_restore", on_lk_restore)
 
     # Initial load
     await refresh_contents()

@@ -3,44 +3,73 @@
 
 from __future__ import annotations
 
+import logging
+import uuid
+
 from core.config import settings
+from fastapi import Query
 from fastapi.responses import JSONResponse
 from nicegui import app
 
-_ROOM = "newsletter"
+log = logging.getLogger(__name__)
+
+_ROOM_PREFIX = "newsletter-"
 _AGENT_NAME = "newsletter"
+_ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min after last participant leaves
 
 
 @app.get("/token", response_model=None)
-async def get_token() -> dict | JSONResponse:
-    """Return a LiveKit JWT and dispatch the agent to the room."""
+async def get_token(
+    room: str | None = Query(default=None, description="Room name to rejoin"),
+) -> dict | JSONResponse:
+    """Return a LiveKit JWT and dispatch the agent to the room.
+
+    If ``room`` is provided, issue a token for that existing room (rejoin).
+    Otherwise create a fresh room with a unique name.
+    """
     from livekit import api  # noqa: PLC0415
     from livekit.api import AccessToken, VideoGrants  # noqa: PLC0415
+
+    room_name = room if room else f"{_ROOM_PREFIX}{uuid.uuid4().hex[:12]}"
+    identity = f"user-{uuid.uuid4().hex[:8]}"
 
     try:
         token = (
             AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-            .with_grants(VideoGrants(room_join=True, room=_ROOM))
-            .with_identity("user")
+            .with_grants(VideoGrants(room_join=True, room=room_name))
+            .with_identity(identity)
             .to_jwt()
         )
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
 
-    # Dispatch the agent to the room so it joins when the user connects.
-    # If the agent worker isn't running the dispatch is silently skipped.
     lk = api.LiveKitAPI(
         url=settings.livekit_url,
         api_key=settings.livekit_api_key,
         api_secret=settings.livekit_api_secret,
     )
     try:
-        await lk.agent_dispatch.create_dispatch(
-            api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=_ROOM)
+        # Pre-create the room with timeout limits so orphaned rooms get cleaned up.
+        # CreateRoom is idempotent — safe to call on rejoin.
+        await lk.room.create_room(
+            api.CreateRoomRequest(
+                name=room_name,
+                empty_timeout=_ROOM_EMPTY_TIMEOUT,
+            )
         )
     except Exception:
-        pass  # agent worker not running — user can still join the empty room
+        log.warning("Failed to create room %s", room_name, exc_info=True)
+
+    try:
+        # Dispatch the agent only for new rooms — on rejoin the agent is
+        # already present (close_on_disconnect=False keeps it alive).
+        if not room:
+            await lk.agent_dispatch.create_dispatch(
+                api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
+            )
+    except Exception:
+        log.warning("Failed to dispatch agent to room %s", room_name, exc_info=True)
     finally:
         await lk.aclose()
 
-    return {"token": token, "url": str(settings.livekit_url)}
+    return {"token": token, "url": str(settings.livekit_url), "room": room_name}

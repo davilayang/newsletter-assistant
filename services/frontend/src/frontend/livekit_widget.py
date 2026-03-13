@@ -9,12 +9,13 @@
 # The visible controls — no script tags allowed here.
 _AUDIO_WIDGET_HTML = """
 <div style="display:flex; flex-direction:column; gap:8px;">
-  <span id="lk-status" style="font-size:0.85rem; color:#888;">Disconnected</span>
+  <span id="lk-status" aria-live="polite" style="font-size:0.85rem; color:var(--clr-muted);">Disconnected</span>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
-    <button id="lk-connect"    onclick="lkConnect()">Connect</button>
-    <button id="lk-disconnect" onclick="lkDisconnect()" disabled>Disconnect</button>
+    <button id="lk-connect" class="lk-btn" onclick="lkConnect()">Connect</button>
+    <button id="lk-disconnect" class="lk-btn" onclick="lkDisconnect()" disabled>Disconnect</button>
   </div>
-  <div id="lk-interim" style="font-size:0.85rem; color:#888; font-style:italic; min-height:1.2em;"></div>
+  <button id="lk-resume-audio" class="lk-btn" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
+  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted); font-style:italic; min-height:1.2em;"></div>
 </div>
 """
 
@@ -22,11 +23,35 @@ _AUDIO_WIDGET_HTML = """
 _AUDIO_WIDGET_JS = """
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.17.2/dist/livekit-client.umd.min.js"></script>
 <script>
-const { Room, RoomEvent, Track, createLocalAudioTrack } = LivekitClient;
+const { Room, RoomEvent, Track, ParticipantKind, createLocalAudioTrack } = LivekitClient;
 
 let _room = null;
 let _micTrack = null;
 let _wakeLock = null;
+let _agentWaitTimer = null;
+
+// Segment-based transcript ordering: Map preserves insertion order = creation
+// order = chronological. We only emit segments to Python in this order, which
+// ensures correct display even when user interrupts the assistant.
+const _segments = new Map();  // segmentId -> {role, text, final, emitted}
+let _segmentFlushTimer = null;
+
+const _SESSION_KEY = 'lk_session';
+
+function _saveSession(roomName) {
+  sessionStorage.setItem(_SESSION_KEY, JSON.stringify({ room: roomName }));
+}
+
+function _clearSession() {
+  sessionStorage.removeItem(_SESSION_KEY);
+}
+
+function _getSavedSession() {
+  try {
+    const raw = sessionStorage.getItem(_SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
 
 async function _acquireWakeLock() {
   if ('wakeLock' in navigator) {
@@ -54,6 +79,41 @@ function lkSetStatus(msg) {
   document.getElementById('lk-status').textContent = msg;
 }
 
+// Emit finalized segments to Python in Map insertion order (= chronological).
+// Stops at the first non-final segment to preserve ordering. If a segment
+// stays non-final for >2s (e.g. interrupted speech that never finalizes),
+// emit it as-is so we don't block the transcript.
+function _flushSegments() {
+  if (_segmentFlushTimer) { clearTimeout(_segmentFlushTimer); _segmentFlushTimer = null; }
+  let blocked = false;
+  for (const [id, entry] of _segments) {
+    if (entry.emitted) continue;
+    if (!entry.final) {
+      // Non-final segment blocking the queue — schedule a forced flush.
+      if (!_segmentFlushTimer) {
+        _segmentFlushTimer = setTimeout(() => {
+          // Force-emit stale non-final segments.
+          for (const [, e] of _segments) {
+            if (!e.emitted && !e.final) e.final = true;
+          }
+          _flushSegments();
+        }, 2000);
+      }
+      blocked = true;
+      break;
+    }
+    entry.emitted = true;
+    emitEvent('transcript', { role: entry.role, text: entry.text });
+  }
+  // Prune emitted segments to prevent memory growth.
+  if (!blocked) {
+    for (const [id, entry] of _segments) {
+      if (entry.emitted) _segments.delete(id);
+      else break;
+    }
+  }
+}
+
 function lkSetButtons(connected) {
   document.getElementById('lk-connect').disabled    = connected;
   document.getElementById('lk-disconnect').disabled = !connected;
@@ -61,55 +121,141 @@ function lkSetButtons(connected) {
   if (fab) fab.classList.toggle('lk-hidden', !connected);
 }
 
-async function lkConnect() {
+async function lkConnect(rejoinRoom) {
+  // Disable Connect button immediately to prevent double-clicks.
+  document.getElementById('lk-connect').disabled = true;
   lkSetStatus('Connecting\u2026');
   try {
-    const { token, url } = await fetch('/token').then(r => r.json());
+    // If rejoinRoom is provided, pass it as a query param to get a token for the same room.
+    const tokenUrl = rejoinRoom ? `/token?room=${encodeURIComponent(rejoinRoom)}` : '/token';
+    const resp = await fetch(tokenUrl);
+    if (!resp.ok) throw new Error(`Token request failed: ${resp.status} ${resp.statusText}`);
+    const { token, url, room } = await resp.json();
     if (!token) throw new Error('No token returned \u2014 check server logs.');
 
     _room = new Room();
 
     // Attach any audio track published by a remote participant (the agent).
+    // Guard against double-attach: only attach if no elements are already attached.
     _room.on(RoomEvent.TrackSubscribed, (track, _publication, _participant) => {
+      if (track.kind === Track.Kind.Audio && track.attachedElements.length === 0) {
+        track.attach();
+      }
+    });
+
+    // Detach audio elements when a track is unsubscribed to prevent orphaned <audio> tags.
+    _room.on(RoomEvent.TrackUnsubscribed, (track) => {
       if (track.kind === Track.Kind.Audio) {
-        track.attach();   // creates an <audio> element and appends it to <body>
+        track.detach();
       }
     });
 
     _room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
-      const role = participant?.isAgent ? 'assistant' : 'user';
+      const role = (participant?.kind === ParticipantKind.AGENT) ? 'assistant' : 'user';
       for (const seg of segments) {
+        // Track each segment by ID. Map insertion order = creation order = chronological.
+        if (!_segments.has(seg.id)) {
+          _segments.set(seg.id, { role, text: seg.text, final: seg.final, emitted: false });
+        } else {
+          const entry = _segments.get(seg.id);
+          entry.text = seg.text;
+          entry.final = seg.final;
+        }
+
         if (!seg.final) {
-          // Show interim text immediately in the widget — no Python roundtrip.
           document.getElementById('lk-interim').textContent = seg.text;
         } else {
-          // Final: clear interim display and push to Python over NiceGUI WebSocket.
           document.getElementById('lk-interim').textContent = '';
-          emitEvent('transcript', { role, text: seg.text });
+          _flushSegments();
         }
       }
     });
 
-    _room.on(RoomEvent.Disconnected, () => {
+    // Chrome autoplay policy blocks audio on auto-reconnect (no user gesture).
+    // Show a button so the user can click to resume playback.
+    _room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+      const btn = document.getElementById('lk-resume-audio');
+      if (btn && _room) btn.style.display = _room.canPlaybackAudio ? 'none' : 'inline-block';
+    });
+
+    // Capture reference so the Disconnected handler can check if it's still current.
+    const thisRoom = _room;
+
+    _room.on(RoomEvent.Disconnected, (reason) => {
       _releaseWakeLock();
-      lkSetStatus('Disconnected');
-      lkSetButtons(false);
-      emitEvent('lk_status', { connected: false });
-      _room = null;
-      _micTrack = null;
+      // Only update UI if this is the current room (not a stale room being torn down).
+      if (_room === thisRoom) {
+        lkSetStatus('Disconnected');
+        lkSetButtons(false);
+        emitEvent('lk_status', { connected: false });
+        _room = null;
+        _micTrack = null;
+      }
     });
 
     await _room.connect(url, token);
+
+    // Attach audio tracks already published by remote participants (e.g. agent
+    // still active after a page refresh). TrackSubscribed only fires for NEW
+    // tracks, so existing ones need to be attached manually on rejoin.
+    // Guard against double-attach in case TrackSubscribed already fired.
+    for (const p of _room.remoteParticipants.values()) {
+      for (const pub of p.trackPublications.values()) {
+        if (pub.track && pub.track.kind === Track.Kind.Audio && pub.track.attachedElements.length === 0) {
+          pub.track.attach();
+        }
+      }
+    }
+
     _micTrack = await createLocalAudioTrack();
     await _room.localParticipant.publishTrack(_micTrack);
 
+    // Check if the agent (remote participant) is present.
+    if (_room.remoteParticipants.size > 0) {
+      lkSetStatus('Connected \u2014 mic active');
+    } else {
+      lkSetStatus('Waiting for assistant\u2026');
+      // Listen for agent joining \u2014 update status immediately when it does.
+      const _onAgentJoined = () => {
+        _agentWaitTimer = null;
+        lkSetStatus('Connected \u2014 mic active');
+      };
+      _room.once(RoomEvent.ParticipantConnected, _onAgentJoined);
+      _agentWaitTimer = setTimeout(async () => {
+        _agentWaitTimer = null;
+        if (!_room || _room.remoteParticipants.size > 0) return;
+        _room.off(RoomEvent.ParticipantConnected, _onAgentJoined);
+        if (rejoinRoom) {
+          // On rejoin with no agent: old agent timed out \u2014 start fresh session.
+          console.log('No agent found in room after rejoin \u2014 starting fresh session');
+          _clearSession();
+          // Null out globals BEFORE disconnect so the Disconnected handler
+          // does not clobber the new connection's UI state.
+          const oldRoom = _room;
+          _room = null;
+          _micTrack = null;
+          await oldRoom.disconnect();
+          lkConnect();  // fresh connect
+        }
+        // For fresh connect with no agent: keep waiting \u2014 agent service may be slow.
+      }, 5000);
+    }
+
+    // Persist session so we can reconnect after a page refresh.
+    _saveSession(room);
+
     await _acquireWakeLock();
-    lkSetStatus('Connected \u2014 mic active');
     lkSetButtons(true);
-    emitEvent('lk_status', { connected: true });
+    emitEvent('lk_status', { connected: true, room });
   } catch (err) {
     lkSetStatus('Error: ' + err.message);
+    lkSetButtons(false);  // Re-enable Connect button on failure.
     console.error(err);
+    // If auto-reconnect failed (e.g. token expired, room destroyed), clear stale session.
+    if (rejoinRoom) {
+      _clearSession();
+      lkSetStatus('Session expired \u2014 click Connect to start a new one');
+    }
   }
 }
 
@@ -130,8 +276,22 @@ async function lkToggleMute() {
   }
 }
 
+async function lkResumeAudio() {
+  if (_room) {
+    await _room.startAudio();
+    document.getElementById('lk-resume-audio').style.display = 'none';
+  }
+}
+
 async function lkDisconnect() {
   _releaseWakeLock();
+  _clearSession();   // Explicit disconnect \u2014 clear persisted session.
+  // Cancel any pending agent-wait timer to prevent stale callbacks.
+  if (_agentWaitTimer) {
+    clearTimeout(_agentWaitTimer);
+    _agentWaitTimer = null;
+  }
+  emitEvent('lk_status', { connected: false, explicit: true });
   if (_room) await _room.disconnect();
 }
 
@@ -139,7 +299,34 @@ async function lkDisconnect() {
 async function lkSendChat(text) {
   if (!_room || _room.state !== 'connected') return;
   await _room.localParticipant.sendText(text, { topic: 'lk.chat' });
-  emitEvent('transcript', { role: 'user', text });
+  // Route through segment Map so typed messages wait behind any
+  // non-final assistant segments, preserving chronological order.
+  const syntheticId = 'CHAT_' + Date.now();
+  _segments.set(syntheticId, { role: 'user', text, final: true, emitted: false });
+  _flushSegments();
+}
+
+// Auto-reconnect on page load if a previous session exists.
+function _tryAutoReconnect() {
+  const saved = _getSavedSession();
+  if (saved && saved.room) {
+    console.log('Auto-reconnecting to room:', saved.room);
+    // Disable Connect button immediately to prevent double-clicks during restore.
+    document.getElementById('lk-connect').disabled = true;
+    lkSetStatus('Restoring session\u2026');
+    // Emit event so Python side can restore transcript before audio connects.
+    emitEvent('lk_restore', { room: saved.room });
+    // Delay connect so Python has time to restore transcript from DB
+    // before the agent's greeting arrives via the transcript event.
+    setTimeout(() => lkConnect(saved.room), 600);
+  }
+}
+
+// DOMContentLoaded may already have fired when the script is injected by NiceGUI.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _tryAutoReconnect);
+} else {
+  _tryAutoReconnect();
 }
 </script>
 """

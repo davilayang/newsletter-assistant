@@ -1,6 +1,7 @@
 # src/agent/agent.py
 # LiveKit voice agent — agent definition and session wiring.
 
+import asyncio
 import logging
 import re
 import uuid
@@ -23,7 +24,7 @@ from livekit.agents import (
     ModelSettings,
     room_io,
 )
-from livekit.plugins import cartesia, groq, openai, silero
+from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
 from .memory import build_chat_context, generate_session_summary
@@ -156,15 +157,31 @@ server = AgentServer(setup_fnc=prewarm)  # type: ignore[call-arg]
 
 @server.rtc_session(agent_name="newsletter")
 async def session(ctx: JobContext):
-    session_id = ctx.job.metadata or str(uuid.uuid4())
-    session_store.create_session(session_id)
+    # Use room name as session_id so the frontend can restore transcripts by room.
+    session_id = ctx.room.name or ctx.job.metadata or str(uuid.uuid4())
 
+    # If this session already exists (agent rejoining after user refresh),
+    # skip creating a duplicate — just continue appending turns.
+    existing_turns = session_store.get_session_turns(session_id)
+    is_rejoin = len(existing_turns) > 0
+    if not is_rejoin:
+        session_store.create_session(session_id)
+
+    # Build chat context and load prior turns BEFORE creating the agent,
+    # so the LLM sees full conversation history from the start.
     chat_ctx = build_chat_context()
+    if is_rejoin:
+        for turn in existing_turns:
+            if turn.role in ("user", "assistant"):
+                chat_ctx.add_message(role=turn.role, content=turn.content)
+        logger.info(
+            "Rejoin session %s with %d prior turns", session_id, len(existing_turns)
+        )
 
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
         llm=openai.LLM(model="gpt-4.1-mini"),
-        tts=cartesia.TTS(voice="2f251ac3-89a9-4a77-a452-704b474ccd01"),  # Lucy
+        tts=openai.TTS(voice="nova"),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
@@ -180,35 +197,82 @@ async def session(ctx: JobContext):
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
 
+    # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---
+    _IDLE_TIMEOUT_SECONDS = 5 * 60  # 5 minutes
+    _idle_task: asyncio.Task | None = None
+
+    @ctx.room.on("participant_disconnected")
+    def _on_user_left(participant):
+        nonlocal _idle_task
+        # Only start idle timer for user participants, not other agents.
+        if not participant.identity.startswith("user"):
+            return
+        logger.info(
+            "User disconnected: identity=%s — starting %ds idle timer",
+            participant.identity,
+            _IDLE_TIMEOUT_SECONDS,
+        )
+
+        async def _shutdown_after_idle():
+            await asyncio.sleep(_IDLE_TIMEOUT_SECONDS)
+            logger.info(
+                "Idle timeout reached — shutting down agent session %s", session_id
+            )
+            await agent_session.aclose()
+
+        _idle_task = asyncio.create_task(_shutdown_after_idle())
+
+    @ctx.room.on("participant_connected")
+    def _on_user_joined(participant):
+        nonlocal _idle_task
+        if not participant.identity.startswith("user"):
+            return
+        if _idle_task and not _idle_task.done():
+            _idle_task.cancel()
+            logger.info(
+                "User reconnected: identity=%s — cancelled idle timer",
+                participant.identity,
+            )
+            _idle_task = None
+
     await agent_session.start(
         room=ctx.room,
         agent=NewsletterAssistant(chat_ctx=chat_ctx),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),
+            # Keep agent alive during brief disconnects (e.g. page refresh)
+            # so the same session persists without spinning up a new agent.
+            close_on_disconnect=False,
         ),
     )
 
-    has_history = session_store.get_last_session_summary() is not None
-    if has_history:
+    if is_rejoin:
         await agent_session.generate_reply(
-            instructions=dedent(
-                """\
-                Greet the user warmly according to current time. Briefly mention you
-                remember the previous conversation based on the session summaries.
-                Offer to load their newsletter or continue where you left off."
-            """
-            )
+            instructions="The user has reconnected after a page refresh. "
+            "Briefly acknowledge you're still here and ready to continue."
         )
     else:
-        await agent_session.generate_reply(
-            instructions=dedent(
-                """\
-                Greet the user warmly according to current time and offer to
-                load their newsletter, also mention what kind of newsletters
-                are available.
-            """
+        has_history = session_store.get_last_session_summary() is not None
+        if has_history:
+            await agent_session.generate_reply(
+                instructions=dedent(
+                    """\
+                    Greet the user warmly according to current time. Briefly mention you
+                    remember the previous conversation based on the session summaries.
+                    Offer to load their newsletter or continue where you left off."
+                """
+                )
             )
-        )
+        else:
+            await agent_session.generate_reply(
+                instructions=dedent(
+                    """\
+                    Greet the user warmly according to current time and offer to
+                    load their newsletter, also mention what kind of newsletters
+                    are available.
+                """
+                )
+            )
 
     # Generate summary after disconnect
     async def on_shutdown() -> None:

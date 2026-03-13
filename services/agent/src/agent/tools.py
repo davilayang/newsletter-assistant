@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+
 from datetime import date, datetime, timedelta
 
 from core.notes import save_note as _save_note
@@ -66,6 +67,9 @@ async def list_newsletters(
         subject: Filter emails by subject line keywords (e.g. "transformers").
         unread_only: If True, only return unread emails. Default is False.
     """
+    # TODO: the docstring for this tool can be simplified
+    # At basic only need to: find letters on a given date, so other things are
+    # just wasting tokens
     logger.info(
         "list_newsletters: newsletter=%s recency=%s date_on=%s after=%s before=%s "
         "subject=%s unread=%s",
