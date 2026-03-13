@@ -62,7 +62,27 @@ help = "Run the voice agent (loads .env). Modes: console (default), dev, start"
 [tool.poe.tasks.pipeline]
 cmd = "python -m knowledge.pipeline"
 envfile = ".env"
-help = "Run the scraping pipeline once (loads .env)"
+help = "(legacy) Run the scraping pipeline once (loads .env)"
+
+[tool.poe.tasks.index-knowledge]
+cmd = "python -m pipeline index-knowledge ${source} ${since} ${statuses}"
+envfile = ".env"
+help = "Index raw_store content into ChromaDB (Prefect flow)"
+
+  [[tool.poe.tasks.index-knowledge.args]]
+  name = "source"
+  default = ""
+  options = ["--source"]
+
+  [[tool.poe.tasks.index-knowledge.args]]
+  name = "since"
+  default = ""
+  options = ["--since"]
+
+  [[tool.poe.tasks.index-knowledge.args]]
+  name = "statuses"
+  default = ""
+  options = ["--statuses"]
 
 [tool.poe.tasks.frontend]
 cmd = "python -m frontend.app"
