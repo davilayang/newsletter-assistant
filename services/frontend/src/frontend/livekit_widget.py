@@ -30,6 +30,12 @@ let _micTrack = null;
 let _wakeLock = null;
 let _agentWaitTimer = null;
 
+// Segment-based transcript ordering: Map preserves insertion order = creation
+// order = chronological. We only emit segments to Python in this order, which
+// ensures correct display even when user interrupts the assistant.
+const _segments = new Map();  // segmentId -> {role, text, final, emitted}
+let _segmentFlushTimer = null;
+
 const _SESSION_KEY = 'lk_session';
 
 function _saveSession(roomName) {
@@ -73,6 +79,41 @@ function lkSetStatus(msg) {
   document.getElementById('lk-status').textContent = msg;
 }
 
+// Emit finalized segments to Python in Map insertion order (= chronological).
+// Stops at the first non-final segment to preserve ordering. If a segment
+// stays non-final for >2s (e.g. interrupted speech that never finalizes),
+// emit it as-is so we don't block the transcript.
+function _flushSegments() {
+  if (_segmentFlushTimer) { clearTimeout(_segmentFlushTimer); _segmentFlushTimer = null; }
+  let blocked = false;
+  for (const [id, entry] of _segments) {
+    if (entry.emitted) continue;
+    if (!entry.final) {
+      // Non-final segment blocking the queue — schedule a forced flush.
+      if (!_segmentFlushTimer) {
+        _segmentFlushTimer = setTimeout(() => {
+          // Force-emit stale non-final segments.
+          for (const [, e] of _segments) {
+            if (!e.emitted && !e.final) e.final = true;
+          }
+          _flushSegments();
+        }, 2000);
+      }
+      blocked = true;
+      break;
+    }
+    entry.emitted = true;
+    emitEvent('transcript', { role: entry.role, text: entry.text });
+  }
+  // Prune emitted segments to prevent memory growth.
+  if (!blocked) {
+    for (const [id, entry] of _segments) {
+      if (entry.emitted) _segments.delete(id);
+      else break;
+    }
+  }
+}
+
 function lkSetButtons(connected) {
   document.getElementById('lk-connect').disabled    = connected;
   document.getElementById('lk-disconnect').disabled = !connected;
@@ -112,13 +153,20 @@ async function lkConnect(rejoinRoom) {
     _room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
       const role = (participant?.kind === ParticipantKind.AGENT) ? 'assistant' : 'user';
       for (const seg of segments) {
+        // Track each segment by ID. Map insertion order = creation order = chronological.
+        if (!_segments.has(seg.id)) {
+          _segments.set(seg.id, { role, text: seg.text, final: seg.final, emitted: false });
+        } else {
+          const entry = _segments.get(seg.id);
+          entry.text = seg.text;
+          entry.final = seg.final;
+        }
+
         if (!seg.final) {
-          // Show interim text immediately in the widget \u2014 no Python roundtrip.
           document.getElementById('lk-interim').textContent = seg.text;
         } else {
-          // Final: clear interim display and push to Python over NiceGUI WebSocket.
           document.getElementById('lk-interim').textContent = '';
-          emitEvent('transcript', { role, text: seg.text });
+          _flushSegments();
         }
       }
     });
