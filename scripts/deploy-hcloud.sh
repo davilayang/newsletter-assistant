@@ -13,10 +13,11 @@
 # Env vars can also be set inline: HETZNER_SERVER=... ./scripts/deploy-hcloud.sh deploy
 #
 # Variables:
+#   IDENTITY_FILE     Path to SSH private key (required)
 #   HETZNER_SERVER or DEPLOY_TARGET    SSH target for the deploy user (required)
+#   REPO_URL          Git clone URL (required)
 #   DEPLOY_USER       Non-root user created during bootstrap (default: deploy)
 #   DEPLOY_TARGET     SSH target for setup/deploy commands (default: DEPLOY_USER@SERVER_IP)
-#   REPO_URL          Git clone URL (default: git@github.com:davilayang/newsletter-assistant.git)
 #   TAILSCALE_SERVE   Set to 1 to enable Tailscale Serve on port 8080
 
 set -euo pipefail
@@ -34,6 +35,8 @@ if [ -f "${PROJECT_DIR}/.env.deploy" ]; then
     set +a
 fi
 
+# Set Variables from .env.deploy
+: "${IDENTITY_FILE:=}"
 : "${DEPLOY_USER:=deploy}"
 : "${TAILSCALE_SERVE:=}"
 REMOTE_DIR="newsletter-assistant"
@@ -61,14 +64,19 @@ deploy_target() { echo "${DEPLOY_TARGET:-${DEPLOY_USER}@$(server_ip)}"; }
     || error "Set HETZNER_SERVER or DEPLOY_TARGET in .env.deploy"
 [ -n "${REPO_URL:-}" ] \
     || error "Set REPO_URL in .env.deploy"
+[ -n "${IDENTITY_FILE}" ] || error "Set IDENTITY_FILE in .env.deploy (e.g. ~/.ssh/id_ed25519)"
+[ -f "${IDENTITY_FILE}" ] || error "Identity file not found: ${IDENTITY_FILE}"
 
 cd "$PROJECT_DIR"
 
 # --- Remote helpers -----------------------------------------------------------
 
+# SSH options with identity file
+ssh_opts() { echo "-o ConnectTimeout=10 -i ${IDENTITY_FILE} -o IdentitiesOnly=yes"; }
+
 # Run a command on the server as deploy user
 run_deploy() {
-    ssh -o ConnectTimeout=10 "$(deploy_target)" "$@"
+    ssh $(ssh_opts) "$(deploy_target)" "$@"
 }
 
 # Compose command with production env overrides
@@ -92,7 +100,7 @@ do_setup() {
     target="$(deploy_target)"
 
     info "Setting up project on ${target}..."
-    ssh -o ConnectTimeout=10 "$target" true 2>/dev/null \
+    ssh $(ssh_opts) "$target" true 2>/dev/null \
         || error "Cannot SSH to ${target} — run 'bootstrap' first"
 
     # Clone repo
@@ -144,7 +152,7 @@ do_deploy() {
     target="$(deploy_target)"
 
     info "Deploying to ${target}..."
-    ssh -o ConnectTimeout=10 "$target" true 2>/dev/null \
+    ssh $(ssh_opts) "$target" true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
     # Verify .env exists on server
