@@ -15,6 +15,7 @@
 #   IDENTITY_FILE     Path to SSH private key (required)
 #   HETZNER_SERVER    SSH target, e.g. root@89.167.19.115 (required)
 #   DEPLOY_USER       Non-root user to create (default: deploy)
+#   DEPLOY_PASSWORD   Sudo password for deploy user (required)
 #   TAILSCALE_AUTHKEY Pre-authenticated key (skips interactive login)
 #
 
@@ -33,6 +34,7 @@ if [ -f "${SCRIPT_DIR}/../.env.deploy" ]; then
 fi
 
 : "${DEPLOY_USER:=deploy}"
+: "${DEPLOY_PASSWORD:=}"
 : "${TAILSCALE_AUTHKEY:=}"
 IDENTITY_FILE="${IDENTITY_FILE:-}"
 HETZNER_SERVER="${HETZNER_SERVER:-}"
@@ -83,6 +85,7 @@ shift $((OPTIND - 1))
 [ -n "$IDENTITY_FILE" ] || error "Identity file required: -i <path> (e.g. -i ~/.ssh/id_ed25519)"
 [ -f "$IDENTITY_FILE" ] || error "Identity file not found: ${IDENTITY_FILE}"
 [ -n "$HETZNER_SERVER" ] || error "Server required: -s <user@ip> (e.g. -s root@89.167.120.123)"
+[ -n "$DEPLOY_PASSWORD" ] || error "Set DEPLOY_PASSWORD in .env.deploy"
 
 preflight() {
     info "Connecting to $(server_ip)..."
@@ -138,8 +141,8 @@ step_hcloud_firewall() {
 }
 
 
-# Create a non-root user (no sudo) and install the local SSH public key
-# into their authorized_keys. Also installs base packages (curl, git, rsync).
+# Create a deploy user with sudo (password required), install the local SSH
+# public key into their authorized_keys. Also installs base packages.
 step_user() {
     info "Creating deploy user: ${DEPLOY_USER}..."
     local ssh_pubkey
@@ -152,6 +155,7 @@ step_user() {
 set -euo pipefail
 
 NEW_USER="${DEPLOY_USER}"
+NEW_PASS="${DEPLOY_PASSWORD}"
 SSH_PUBKEY="${ssh_pubkey}"
 
 export DEBIAN_FRONTEND=noninteractive
@@ -164,6 +168,11 @@ else
     useradd -m -s /bin/bash "\${NEW_USER}"
     echo "    Created \${NEW_USER}."
 fi
+
+# Set password and add to sudo group
+echo "\${NEW_USER}:\${NEW_PASS}" | chpasswd
+usermod -aG sudo "\${NEW_USER}"
+echo "    Password set, added to sudo group."
 
 SSH_DIR="/home/\${NEW_USER}/.ssh"
 mkdir -p "\${SSH_DIR}"
@@ -282,6 +291,16 @@ step_tailscale() {
 }
 
 
+# Enable Tailscale Serve to expose port 8080 over HTTPS at the Tailscale hostname.
+# Requires Tailscale to be installed and authenticated (step_tailscale).
+step_tailscale_serve() {
+    info "Enabling Tailscale Serve on port 8080..."
+    run_root "tailscale serve --bg --https=443 8080"
+    run_root "tailscale serve status"
+    info "Done."
+}
+
+
 # Lock down sshd: disable root login and password auth, allow pubkey only,
 # reduce max auth tries and login grace time. Backs up original config once.
 step_harden() {
@@ -348,5 +367,6 @@ step_firewall
 step_fail2ban
 step_docker
 step_tailscale
+# step_tailscale_serve  # enable Tailscale Serve for HTTPS access
 step_harden           # must be last — disables root login
 print_summary

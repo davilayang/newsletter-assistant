@@ -112,9 +112,9 @@ do_setup() {
         run_deploy "git clone ${REPO_URL} ~/${REMOTE_DIR}"
     fi
 
-    # Copy secrets (one-time — deploy does NOT re-sync these)
-    info "Copying .env, creds/, and config/..."
-    rsync -azv -e "ssh $(ssh_opts)" .env "${target}:~/${REMOTE_DIR}/"
+    # Copy config and credentials
+    info "Copying .env.example, creds/, and config/..."
+    rsync -azv -e "ssh $(ssh_opts)" .env.example "${target}:~/${REMOTE_DIR}/"
     rsync -azv -e "ssh $(ssh_opts)" creds/ "${target}:~/${REMOTE_DIR}/creds/"
     rsync -azv -e "ssh $(ssh_opts)" config/ "${target}:~/${REMOTE_DIR}/config/"
 
@@ -136,8 +136,9 @@ do_setup() {
     echo " SSH:     ssh ${target}"
     echo " Project: ~/${REMOTE_DIR}"
     echo ""
-    echo " Next step:"
-    echo "   ./scripts/deploy-hcloud.sh deploy"
+    echo " Next steps:"
+    echo "   1. ssh ${target} 'cd ~/${REMOTE_DIR} && cp .env.example .env && nano .env'"
+    echo "   2. ./scripts/deploy-hcloud.sh deploy"
     echo ""
 }
 
@@ -187,6 +188,7 @@ do_deploy() {
     echo ""
     info "Deploy complete!"
     info "Access via Tailscale — check: ssh ${target} 'tailscale serve status'"
+    info "Enable Tailscale Serve: ssh ${target} 'sudo tailscale serve --bg --https=443 8080'"
 }
 
 # ==============================================================================
