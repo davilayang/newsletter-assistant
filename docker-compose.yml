@@ -50,6 +50,7 @@ services:
     profiles:
       - tools
 
+  # NOTE: Allow editing sessions data store
   sqlite-web-sessions:
     image: ${DOCKER_USER:-local}/sqlite-web
     platform: ${PLATFORM:-}
@@ -61,7 +62,6 @@ services:
       - "0.0.0.0"
       - "--port"
       - "8082"
-      - "--read-only"
       - "--no-browser"
       - "/data/sessions.db"
     ports:

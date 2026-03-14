@@ -138,7 +138,8 @@ case "${1:-}" in
 
         PI_IP="${PI#*@}"
         info "Deployed! Access at https://${PI_IP}:8080"
-        info "SQLite browsers: http://${PI_IP}:8081 (articles) / http://${PI_IP}:8082 (sessions)"
+        info "SQLite browsers: "
+        info "  http://${PI_IP}.local:8081 (raw data) / http://${PI_IP}.local:8082 (sessions)"
         ;;
 
     *)
