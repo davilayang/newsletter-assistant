@@ -411,7 +411,9 @@ async def main_page() -> None:
                             ).style("max-height:60vh") as dlg_col:
                                 if summary:
                                     ui.label(summary).classes(
-                                        "text-body2 text-grey q-mb-sm"
+                                        "text-body2 text-grey-7 q-mb-sm q-pl-sm"
+                                    ).style(
+                                        "border-left: 3px solid var(--clr-muted); font-style: italic"
                                     )
                                     ui.separator().classes("q-mb-xs")
                                 for t in turns:
