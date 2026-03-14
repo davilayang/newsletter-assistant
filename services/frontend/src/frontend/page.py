@@ -109,7 +109,7 @@ _SESSIONS_MAX = 20
 
 def _build_header() -> ui.left_drawer:
     """Build header bar and left drawer shell. Returns drawer."""
-    dark = ui.dark_mode()
+    dark = ui.dark_mode(None)
     with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
         drawer_toggle_btn = (
             ui.button(icon="menu")
