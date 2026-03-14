@@ -125,41 +125,42 @@ step_hcloud_firewall() {
 }
 
 
-# Create a non-root user with sudo access and install the local SSH public key
+# Create a non-root user (no sudo) and install the local SSH public key
 # into their authorized_keys. Also installs base packages (curl, git, rsync).
 step_user() {
     info "Creating deploy user: ${DEPLOY_USER}..."
     local ssh_pubkey
     ssh_pubkey="$(get_ssh_pubkey)"
 
-    run_root bash -s "$DEPLOY_USER" "$ssh_pubkey" <<'EOF'
+    # Use a non-quoted heredoc so variables are expanded locally before
+    # being sent to the remote shell. This avoids SSH argument re-splitting
+    # issues with the SSH public key (which contains spaces).
+    run_root bash <<USEREOF
 set -euo pipefail
-NEW_USER="$1"; SSH_PUBKEY="$2"
+
+NEW_USER="${DEPLOY_USER}"
+SSH_PUBKEY="${ssh_pubkey}"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q curl git rsync
 
-if id "${NEW_USER}" &>/dev/null; then
-    echo "    User ${NEW_USER} already exists."
+if id "\${NEW_USER}" &>/dev/null; then
+    echo "    User \${NEW_USER} already exists."
 else
-    useradd -m -s /bin/bash "${NEW_USER}"
-    usermod -aG sudo "${NEW_USER}"
-    # Allow passwordless sudo (no password is set for this user)
-    echo "${NEW_USER} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${NEW_USER}"
-    chmod 440 "/etc/sudoers.d/${NEW_USER}"
-    echo "    Created ${NEW_USER} (with passwordless sudo)."
+    useradd -m -s /bin/bash "\${NEW_USER}"
+    echo "    Created \${NEW_USER}."
 fi
 
-SSH_DIR="/home/${NEW_USER}/.ssh"
-mkdir -p "${SSH_DIR}"
-echo "${SSH_PUBKEY}" >> "${SSH_DIR}/authorized_keys"
-sort -u "${SSH_DIR}/authorized_keys" -o "${SSH_DIR}/authorized_keys"
-chmod 700 "${SSH_DIR}"
-chmod 600 "${SSH_DIR}/authorized_keys"
-chown -R "${NEW_USER}:${NEW_USER}" "${SSH_DIR}"
-echo "    SSH key installed for ${NEW_USER}."
-EOF
+SSH_DIR="/home/\${NEW_USER}/.ssh"
+mkdir -p "\${SSH_DIR}"
+echo "\${SSH_PUBKEY}" >> "\${SSH_DIR}/authorized_keys"
+sort -u "\${SSH_DIR}/authorized_keys" -o "\${SSH_DIR}/authorized_keys"
+chmod 700 "\${SSH_DIR}"
+chmod 600 "\${SSH_DIR}/authorized_keys"
+chown -R "\${NEW_USER}:\${NEW_USER}" "\${SSH_DIR}"
+echo "    SSH key installed for \${NEW_USER}."
+USEREOF
     info "Done."
 }
 
@@ -321,23 +322,18 @@ print_summary() {
     echo " Firewall:    SSH (22) + Tailscale (41641) only"
     echo " fail2ban:    active"
     echo ""
-    echo " Next step:"
-    echo "   ./scripts/deploy-hetzner.sh setup"
-    echo ""
-    echo " IMPORTANT: verify SSH access as ${DEPLOY_USER} before closing this session."
 }
 
 # ==============================================================================
 # Main — runs all steps in order. Comment out any step to skip it.
 # ==============================================================================
 
-step_hcloud_firewall  # runs locally via hcloud CLI — must come before SSH steps
+# step_hcloud_firewall  # runs locally via hcloud CLI — must come before SSH steps
 preflight
 step_user
 step_firewall
 step_fail2ban
 step_docker
 step_tailscale
-TS_IP=$(run_root "tailscale ip -4 2>/dev/null" || true)  # grab before root is disabled
-# step_harden           # must be last — disables root login
+step_harden           # must be last — disables root login
 print_summary
