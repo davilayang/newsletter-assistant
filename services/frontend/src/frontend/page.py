@@ -553,13 +553,16 @@ async def main_page() -> None:
         role: str, text: str, stamp: str, *, container: ui.column | None = None
     ) -> None:
         target = container or transcript_container
+        is_user = role == "user"
+        bg = "teal-2" if is_user else "blue-grey-3"
+        text_color = "teal-10" if is_user else "blue-grey-10"
         with target:
             ui.chat_message(
                 text=text,
-                name="Assistant" if role == "assistant" else "You",
+                name="Assistant" if not is_user else "You",
                 stamp=stamp,
-                sent=(role == "user"),
-            )
+                sent=is_user,
+            ).props(f"bg-color={bg} text-color={text_color}")
 
     # ── WebSocket push handlers ────────────────────────────────────────────
 
