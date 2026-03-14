@@ -35,13 +35,13 @@ _CSS = """
   --clr-header:     #264653;
   --clr-connect:    #2a9d8f;
   --clr-disconnect: #e07a5f;
+  --clr-muted:      #767676;
 }
 body.body--dark {
   --clr-header:  #1a1a2e;
   --q-primary:   #4a9aa5;
   --clr-muted:   #adb5bd;
 }
-:root { --clr-muted: #767676; }
 
 body { font-size: 16px; }
 .q-message { width: 100%; }
@@ -67,7 +67,6 @@ body { font-size: 16px; }
   display: none;
   background: #f0a500;
   color: #fff;
-  border-radius: 4px;
 }
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
@@ -75,9 +74,41 @@ body { font-size: 16px; }
 .quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
 .quick-reply-chip:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
 
+/* Drawer link hover feedback */
+.q-drawer a:hover { text-decoration: underline; }
+
+/* Session card hover */
+.q-card.cursor-pointer:hover {
+  background: rgba(0, 0, 0, 0.04);
+  transition: background 0.15s;
+}
+body.body--dark .q-card.cursor-pointer:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Dark mode drawer background separation */
+body.body--dark .q-drawer {
+  background: #16213e;
+}
+
 @media (max-width: 768px) {
-  .q-drawer { width: 75vw !important; min-width: 0 !important; }
+  .q-drawer { width: 75vw !important; min-width: 0 !important; padding: 8px !important; }
+  .q-page .q-pa-md { padding: 8px !important; }
+  .q-page .gap-4 { gap: 8px !important; }
   #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
+
+  /* Reduce header height on mobile to 48px (dense-toolbar standard, tap-safe) */
+  .q-header { height: 48px !important; min-height: 48px !important; padding: 0 8px !important; }
+
+  /* Step title down from text-h6 (1.25rem) to subtitle1 scale (1rem).
+     NiceGUI places children directly in .q-header — no .q-toolbar wrapper. */
+  .q-header .text-h6 { font-size: 1rem !important; font-weight: 500 !important; }
+
+  /* Hide the "Dark" text label inside the switch; the toggle control itself remains */
+  .q-header .q-toggle__label { display: none !important; }
+
+  /* Recover transcript height from thinner header (66px -> 48px = +18px) */
+  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 362px) !important; }
 }
 """
 
@@ -90,7 +121,7 @@ _SESSIONS_MAX = 20
 
 def _build_header() -> ui.left_drawer:
     """Build header bar and left drawer shell. Returns drawer."""
-    dark = ui.dark_mode()
+    dark = ui.dark_mode(None)
     with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
         drawer_toggle_btn = (
             ui.button(icon="menu")
@@ -102,8 +133,11 @@ def _build_header() -> ui.left_drawer:
         )
         ui.switch("Dark").bind_value(dark).props("dense").classes("flex-none")
 
-    drawer = ui.left_drawer(top_corner=True, bottom_corner=True).props(
-        "breakpoint=768 width=380"
+    drawer = (
+        ui.left_drawer(top_corner=True, bottom_corner=True)
+        .props("breakpoint=768 width=380 bordered")
+        .classes("q-pa-md")
+        .style("overflow-y: auto")
     )
     drawer_toggle_btn.on("click", lambda: drawer.toggle())
     return drawer
@@ -115,23 +149,30 @@ def _build_drawer_contents(
     """Build the drawer contents: article list, search, and sessions. Returns refs."""
     with drawer:
         content_header = ui.label("Today's Newsletter Contents").classes(
-            "text-subtitle1 q-mb-sm"
+            "text-subtitle1 text-weight-bold q-mb-sm"
         )
         content_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-md")
-        ui.label("Search Knowledge Base").classes("text-subtitle2 q-mb-xs")
-        search_input = (
-            ui.input(placeholder="Search…").classes("w-full").props("outlined dense")
+        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.label("Search Knowledge Base").classes(
+            "text-overline text-weight-bold text-grey-6 q-mb-xs"
         )
-        search_btn = (
-            ui.button("Search")
-            .props('unelevated type="button"')
-            .classes("w-full q-mt-xs")
-        )
+        with ui.column().classes("w-full gap-2"):
+            search_input = (
+                ui.input(placeholder="Search articles…")
+                .classes("w-full")
+                .props("outlined dense clearable")
+            )
+            search_btn = (
+                ui.button("Search", icon="search")
+                .props('unelevated type="button"')
+                .classes("w-full")
+            )
 
-        ui.separator().classes("q-my-md")
-        ui.label("Past Sessions").classes("text-subtitle2 q-mb-xs")
+        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.label("Past Sessions").classes(
+            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+        )
         sessions_container = ui.column().classes("w-full gap-1")
 
     return (
@@ -332,9 +373,14 @@ async def main_page() -> None:
         with content_container:
             if not contents:
                 content_header.set_text("Today's Newsletter Contents")
-                ui.label(f"No content today. {total} total in database.").classes(
-                    "text-caption text-grey"
-                )
+                with ui.column().classes("w-full items-center q-py-md gap-1"):
+                    ui.icon("inbox", size="2rem").classes("text-grey-4")
+                    ui.label("No articles today").classes(
+                        "text-caption text-grey text-center"
+                    )
+                    ui.label(f"{total} total in knowledge base").classes(
+                        "text-caption text-grey-4 text-center"
+                    )
             else:
                 content_header.set_text(
                     f"Today's Newsletter Contents ({len(contents)} today / {total} total)"
@@ -344,7 +390,9 @@ async def main_page() -> None:
                         item.title or item.url or item.content_id,
                         item.url or "#",
                         new_tab=True,
-                    ).classes("text-body2 q-mb-xs")
+                    ).classes("text-body2 q-mb-sm block").style(
+                        "line-height:1.4; overflow-wrap:break-word; word-break:break-word"
+                    )
 
     async def load_notes(date_str: str | None) -> None:
         """Load notes for a specific date."""
@@ -385,7 +433,11 @@ async def main_page() -> None:
         sessions_container.clear()
         with sessions_container:
             if not sessions:
-                ui.label("No past sessions.").classes("text-caption text-grey")
+                with ui.column().classes("w-full items-center q-py-md gap-1"):
+                    ui.icon("history", size="2rem").classes("text-grey-4")
+                    ui.label("No past sessions").classes(
+                        "text-caption text-grey text-center"
+                    )
             else:
                 for i, s in enumerate(sessions):
                     label = s.started_at.strftime("%b %d %H:%M")
@@ -406,13 +458,16 @@ async def main_page() -> None:
                             ui.label(
                                 f"{started.strftime('%b %d, %Y %H:%M')} — {short_id}"
                             ).classes("text-subtitle1 q-mb-sm")
-                            if summary:
-                                ui.label(summary).classes(
-                                    "text-body2 text-grey q-mb-sm"
-                                )
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
                             ).style("max-height:60vh") as dlg_col:
+                                if summary:
+                                    ui.label(summary).classes(
+                                        "text-body2 text-grey-7 q-mb-sm q-pl-sm"
+                                    ).style(
+                                        "border-left: 3px solid var(--clr-muted); font-style: italic"
+                                    )
+                                    ui.separator().classes("q-mb-xs")
                                 for t in turns:
                                     _add_chat_message(
                                         t.role,
@@ -455,7 +510,8 @@ async def main_page() -> None:
 
                     card = (
                         ui.card()
-                        .classes("w-full q-pa-xs cursor-pointer")
+                        .classes("w-full q-pa-sm cursor-pointer")
+                        .props("flat bordered")
                         .on("click", show_transcript)
                     )
                     if i >= _SESSIONS_DEFAULT:
@@ -464,9 +520,7 @@ async def main_page() -> None:
                     with card:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
-                                ui.label(label).classes(
-                                    "text-caption text-weight-medium"
-                                )
+                                ui.label(label).classes("text-body2 text-weight-medium")
                                 ui.label(summary).classes("text-caption text-grey")
                             ui.button(icon="delete", on_click=delete_session).props(
                                 "flat round dense size=sm"
@@ -478,8 +532,8 @@ async def main_page() -> None:
                             "Show more",
                             icon="expand_more",
                         )
-                        .props("flat dense size=sm")
-                        .classes("w-full q-mt-xs")
+                        .props("outline dense size=sm color=grey-7")
+                        .classes("w-full q-mt-sm")
                     )
 
                     def toggle_sessions() -> None:
@@ -490,9 +544,12 @@ async def main_page() -> None:
                                 and "session-overflow" in el._classes
                             ):
                                 el.set_visibility(expanding)
-                        show_more_btn.set_text(
-                            "Show less" if expanding else "Show more"
-                        )
+                        if expanding:
+                            show_more_btn.set_text("Show less")
+                            show_more_btn.props("icon=expand_less")
+                        else:
+                            show_more_btn.set_text("Show more")
+                            show_more_btn.props("icon=expand_more")
 
                     show_more_btn.on("click", toggle_sessions)
 
@@ -508,13 +565,16 @@ async def main_page() -> None:
         role: str, text: str, stamp: str, *, container: ui.column | None = None
     ) -> None:
         target = container or transcript_container
+        is_user = role == "user"
+        bg = "teal-2" if is_user else "blue-grey-3"
+        text_color = "teal-10" if is_user else "blue-grey-10"
         with target:
             ui.chat_message(
                 text=text,
-                name="Assistant" if role == "assistant" else "You",
+                name="Assistant" if not is_user else "You",
                 stamp=stamp,
-                sent=(role == "user"),
-            )
+                sent=is_user,
+            ).props(f"bg-color={bg} text-color={text_color}")
 
     # ── WebSocket push handlers ────────────────────────────────────────────
 
@@ -532,7 +592,6 @@ async def main_page() -> None:
         if e.args.get("connected"):
             chat_input.props(remove="disable")
             chat_input.props('placeholder="Type a message…"')
-            chat_input.update()
             chat_send_btn.props(remove="disable")
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
@@ -540,7 +599,6 @@ async def main_page() -> None:
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
-            chat_input.update()
             chat_send_btn.props(add="disable")
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")
