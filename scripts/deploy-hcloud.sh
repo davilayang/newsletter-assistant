@@ -2,7 +2,7 @@
 # Deploy newsletter-assistant to a Hetzner VPS via Docker Compose.
 #
 # Prerequisites:
-#   Run ./scripts/bootstrap-hetzner.sh first to provision the server.
+#   Run ./scripts/bootstrap-hcloud.sh first to provision the server.
 #
 # Usage:
 #   ./scripts/deploy-hetzner.sh setup                # one-time: clone repo, copy secrets, create data dir
