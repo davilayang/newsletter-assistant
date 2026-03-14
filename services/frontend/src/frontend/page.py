@@ -160,7 +160,7 @@ def _build_drawer_contents(
         )
         with ui.column().classes("w-full gap-2"):
             search_input = (
-                ui.input(placeholder="Search articles and sessions…")
+                ui.input(placeholder="Search articles…")
                 .classes("w-full")
                 .props("outlined dense clearable")
             )
