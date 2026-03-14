@@ -33,6 +33,7 @@ NOTES/
 
 # Environment variables
 .env
+.env.deploy
 
 # Kubernetes secrets with real values
 k8s/secret.yaml
