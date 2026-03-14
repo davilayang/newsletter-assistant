@@ -182,6 +182,9 @@ async def session(ctx: JobContext):
             model="qwen3.5",
             base_url="https://ollama.com/v1",
             api_key=settings.ollama_api_key,
+            temperature=0.7,
+            max_completion_tokens=512,
+            parallel_tool_calls=False,
         ),
         tts=openai.TTS(voice="nova"),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
