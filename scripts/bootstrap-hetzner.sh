@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
 # Bootstrap a Hetzner VPS: harden server, install Docker + Tailscale.
+# Prerequisites:
+#   - Server created on Hetzner cloud with SSH Key
+#   - No Firewall configured
 #
 # Usage:
-#   ./scripts/bootstrap-hetzner.sh all                # run all steps
-#   ./scripts/bootstrap-hetzner.sh user               # create deploy user + SSH key
-#   ./scripts/bootstrap-hetzner.sh harden             # harden SSH config
-#   ./scripts/bootstrap-hetzner.sh firewall           # configure UFW
-#   ./scripts/bootstrap-hetzner.sh fail2ban           # install + configure fail2ban
-#   ./scripts/bootstrap-hetzner.sh docker             # install Docker Engine + Compose
-#   ./scripts/bootstrap-hetzner.sh tailscale          # install Tailscale with SSH
+#   ./scripts/bootstrap-hetzner.sh -i <ssh-key> -s user@ip-address
 #
-# Required env vars:
-#   HETZNER_SERVER    SSH target, e.g. root@89.167.120.123
+# Required:
+#   -i IDENTITY_FILE  Path to SSH private key
+#   -s SERVER         SSH target (user and ip address (v4 or v6))
 #
 # Optional env vars:
 #   DEPLOY_USER       Non-root user to create (default: deploy)
@@ -21,8 +19,9 @@ set -euo pipefail
 
 # --- Config ------------------------------------------------------------------
 
-HETZNER_SERVER="${HETZNER_SERVER:-}"
+HETZNER_SERVER=""
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
+IDENTITY_FILE=""
 TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -33,33 +32,44 @@ info()  { printf "\033[1;34m==> %s\033[0m\n" "$*"; }
 warn()  { printf "\033[1;33mWARN: %s\033[0m\n" "$*"; }
 error() { printf "\033[1;31mERROR: %s\033[0m\n" "$*" >&2; exit 1; }
 
-usage() {
-    sed -n '2,/^$/s/^# //p' "$0"
-    exit 1
-}
-
 server_ip() { echo "${HETZNER_SERVER#*@}"; }
 
+# SSH/SCP with identity file
+ssh_opts() {
+    local opts="-o ConnectTimeout=10"
+    [ -n "$IDENTITY_FILE" ] && opts="$opts -i $IDENTITY_FILE -o IdentitiesOnly=yes"
+    echo "$opts"
+}
+
 run_root() {
-    ssh -o ConnectTimeout=10 "root@$(server_ip)" "$@"
+    ssh $(ssh_opts) "root@$(server_ip)" "$@"
 }
 
-# Resolve local SSH public key
+scp_root() {
+    scp -q $(ssh_opts) "$@"
+}
+
+# Resolve SSH public key from the identity file
 get_ssh_pubkey() {
-    local pubkey=""
-    for key_file in ~/.ssh/id_ed25519.pub ~/.ssh/id_rsa.pub; do
-        if [ -f "$key_file" ]; then
-            pubkey=$(cat "$key_file")
-            break
-        fi
-    done
-    [ -n "$pubkey" ] || error "No SSH public key found (~/.ssh/id_ed25519.pub or ~/.ssh/id_rsa.pub)"
-    echo "$pubkey"
+    local pub_file="${IDENTITY_FILE}.pub"
+    [ -f "$pub_file" ] || error "Public key not found: ${pub_file}"
+    cat "$pub_file"
 }
 
-# --- Pre-flight checks -------------------------------------------------------
+# --- Argument parsing --------------------------------------------------------
 
-[ -n "$HETZNER_SERVER" ] || error "Set HETZNER_SERVER (e.g. root@89.167.120.123)"
+while getopts "i:s:" opt; do
+    case "$opt" in
+        i) IDENTITY_FILE="$OPTARG" ;;
+        s) HETZNER_SERVER="$OPTARG" ;;
+        *) error "Unknown option: -$OPTARG" ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+[ -n "$IDENTITY_FILE" ] || error "Identity file required: -i <path> (e.g. -i ~/.ssh/id_ed25519)"
+[ -f "$IDENTITY_FILE" ] || error "Identity file not found: ${IDENTITY_FILE}"
+[ -n "$HETZNER_SERVER" ] || error "Server required: -s <user@ip> (e.g. -s root@89.167.120.123)"
 
 preflight() {
     info "Connecting to $(server_ip)..."
@@ -71,6 +81,8 @@ preflight() {
 # Steps
 # ==============================================================================
 
+# Create a non-root user with sudo access and install the local SSH public key
+# into their authorized_keys. Also installs base packages (curl, git, rsync).
 step_user() {
     info "Creating deploy user: ${DEPLOY_USER}..."
     local ssh_pubkey
@@ -103,6 +115,8 @@ EOF
     info "Done."
 }
 
+# Lock down sshd: disable root login and password auth, allow pubkey only,
+# reduce max auth tries and login grace time. Backs up original config once.
 step_harden() {
     info "Hardening SSH..."
 
@@ -134,6 +148,8 @@ EOF
     info "Done."
 }
 
+# Configure UFW: deny all incoming by default, allow only SSH (22/tcp)
+# and Tailscale (41641/udp). No HTTP/HTTPS — access is via Tailscale only.
 step_firewall() {
     info "Configuring UFW..."
 
@@ -152,6 +168,8 @@ EOF
     info "Done."
 }
 
+# Install and configure fail2ban for SSH brute-force protection.
+# Bans IPs for 1 hour after 5 failed attempts within 10 minutes.
 step_fail2ban() {
     info "Installing fail2ban..."
 
@@ -179,6 +197,9 @@ EOF
     info "Done."
 }
 
+# Install Docker Engine + Compose plugin from Docker's official apt repo
+# (not snap). Adds the deploy user to the docker group so they can run
+# containers without sudo.
 step_docker() {
     info "Installing Docker..."
 
@@ -211,6 +232,9 @@ EOF
     info "Done."
 }
 
+# Install Tailscale and enable Tailscale SSH (--ssh flag) for secure remote
+# access without exposing port 22 publicly. Uses setup-tailscale.sh from
+# this repo. Set TAILSCALE_AUTHKEY to skip interactive browser login.
 step_tailscale() {
     info "Installing Tailscale..."
 
@@ -218,7 +242,7 @@ step_tailscale() {
     [ -n "$TAILSCALE_AUTHKEY" ] && ts_env="TAILSCALE_AUTHKEY=${TAILSCALE_AUTHKEY}"
 
     local remote_path="/tmp/setup-tailscale.sh"
-    scp -q "$SCRIPT_DIR/setup-tailscale.sh" "root@$(server_ip):${remote_path}"
+    scp_root "$SCRIPT_DIR/setup-tailscale.sh" "root@$(server_ip):${remote_path}"
     run_root "chmod +x ${remote_path} && env TAILSCALE_FLAGS='--ssh' ${ts_env} bash ${remote_path}"
 
     info "Done."
@@ -246,32 +270,17 @@ print_summary() {
     echo " Firewall:    SSH (22) + Tailscale (41641) only"
     echo " fail2ban:    active"
     echo ""
-    echo " Next step:"
-    echo "   ./scripts/deploy-hetzner.sh setup"
-    echo ""
-    echo " IMPORTANT: verify SSH access as ${DEPLOY_USER} before closing this session."
 }
 
 # ==============================================================================
-# Main
+# Main — runs all steps in order. Comment out any step to skip it.
 # ==============================================================================
 
-case "${1:-}" in
-    all)
-        preflight
-        step_user
-        step_harden
-        step_firewall
-        step_fail2ban
-        step_docker
-        step_tailscale
-        print_summary
-        ;;
-    user)      preflight; step_user ;;
-    harden)    preflight; step_harden ;;
-    firewall)  preflight; step_firewall ;;
-    fail2ban)  preflight; step_fail2ban ;;
-    docker)    preflight; step_docker ;;
-    tailscale) preflight; step_tailscale ;;
-    *)         usage ;;
-esac
+preflight
+step_user
+step_firewall
+step_fail2ban
+step_docker
+step_tailscale
+step_harden          # must be last — disables root login
+print_summary
