@@ -1,6 +1,6 @@
 # Open-Source & Alternative Model Options
 
-This document covers alternative LLM, STT, and TTS providers supported by LiveKit Agents plugins, focusing on open-source and cost-effective options beyond the current defaults (OpenAI LLM, Groq STT, OpenAI TTS).
+This document covers alternative LLM, STT, and TTS providers supported by LiveKit Agents plugins, focusing on open-source and cost-effective options beyond the defaults. Currently using Ollama Cloud (qwen3.5) for LLM, Groq for STT, and OpenAI for TTS.
 
 ## Current Configuration
 
@@ -8,7 +8,14 @@ This document covers alternative LLM, STT, and TTS providers supported by LiveKi
 # services/agent/src/agent/agent.py
 agent_session = AgentSession(
     stt=groq.STT(model="whisper-large-v3"),
-    llm=openai.LLM(model="gpt-4.1-mini"),
+    llm=openai.LLM(
+        model="qwen3.5",
+        base_url="https://ollama.com/v1",
+        api_key=settings.ollama_api_key,
+        temperature=0.7,
+        max_completion_tokens=512,
+        parallel_tool_calls=False,
+    ),
     tts=openai.TTS(voice="nova"),
     vad=ctx.proc.userdata["vad"],  # silero VAD (always local)
 )
@@ -18,17 +25,17 @@ agent_session = AgentSession(
 
 ## LLM Options
 
-### OpenAI (current)
+### OpenAI
 - **Plugin:** `livekit-agents[openai]`
-- **Models:** `gpt-4.1-mini` (current), `gpt-4.1`, `gpt-4o`, `gpt-4o-mini`
+- **Models:** `gpt-4.1-mini`, `gpt-4.1`, `gpt-4o`, `gpt-4o-mini`
 - **Env:** `OPENAI_API_KEY`
 - **Tool calling:** Excellent — reliably respects `tool_choice`
 
-### Ollama Cloud
+### Ollama Cloud (current)
 - **Plugin:** `livekit-agents[openai]` (uses OpenAI-compatible API)
 - **Base URL:** `https://ollama.com/v1`
 - **Env:** `OLLAMA_API_KEY` (create at https://ollama.com/settings/keys)
-- **Setup:** `openai.LLM(model="qwen3.5", base_url="https://ollama.com/v1", api_key=settings.ollama_api_key)`
+- **Recommended params:** `temperature=0.7`, `max_completion_tokens=512`, `parallel_tool_calls=False`
 - **Available cloud models** (see https://ollama.com/search?c=cloud):
   - `qwen3.5` (0.8b–122b) — multimodal, vision + thinking
   - `qwen3-coder-next` — coding/agentic
@@ -160,16 +167,23 @@ AgentSession(
 ```
 Single API key, fast inference, open-source models.
 
-### Ollama Cloud + Groq
+### Ollama Cloud + Groq (current)
 ```python
 AgentSession(
     stt=groq.STT(model="whisper-large-v3"),
-    llm=openai.LLM(model="qwen3.5", base_url="https://ollama.com/v1", api_key=...),
-    tts=groq.TTS(model="playai-tts"),
+    llm=openai.LLM(
+        model="qwen3.5",
+        base_url="https://ollama.com/v1",
+        api_key=settings.ollama_api_key,
+        temperature=0.7,
+        max_completion_tokens=512,
+        parallel_tool_calls=False,
+    ),
+    tts=openai.TTS(voice="nova"),
     vad=silero.VAD.load(),
 )
 ```
-Open-source LLM via Ollama Cloud, Groq for STT/TTS.
+Open-source LLM via Ollama Cloud, Groq for STT, OpenAI for TTS.
 
 ### Fully Self-Hosted (Ollama local)
 ```python
