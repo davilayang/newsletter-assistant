@@ -11,17 +11,18 @@
 #   -i IDENTITY_FILE  Path to SSH private key
 #   -s SERVER         SSH target (user and ip address (v4 or v6))
 #
-# Optional env vars:
+# Optional env vars (export <key>=<value>):
 #   DEPLOY_USER       Non-root user to create (default: deploy)
 #   TAILSCALE_AUTHKEY Pre-authenticated key (skips interactive login)
+#
 
 set -euo pipefail
 
 # --- Config ------------------------------------------------------------------
 
+IDENTITY_FILE=""
 HETZNER_SERVER=""
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
-IDENTITY_FILE=""
 TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
