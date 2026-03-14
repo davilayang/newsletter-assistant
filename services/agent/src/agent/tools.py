@@ -10,7 +10,7 @@ import dateparser  # type: ignore[import-untyped]
 
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
-from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher import fetch_and_cache, get_fetch_tiers, source_key_for_url
 from knowledge.session_store import add_preference as _add_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
@@ -104,14 +104,13 @@ async def list_newsletters(
     subject: str | None = None,
     unread_only: bool = False,
 ) -> str:
-    """List newsletter emails from Gmail. Returns subject, date, and message ID.
+    """List Gmail newsletter emails. Returns subject, date, and message ID.
 
     Args:
         newsletter: "medium" (default), "boring cash cow", or "the batch".
-        date: When to look. A date like "2026-03-09", or a phrase like
-            "today" (default), "yesterday", "last week", "this month".
+        date: "today" (default), "yesterday", "last week", "this month", or YYYY-MM-DD.
         subject: Filter by subject keyword.
-        unread_only: Only unread emails. Default False.
+        unread_only: Return only unread emails.
     """
     logger.info(
         "list_newsletters: newsletter=%s date=%s subject=%s unread=%s",
@@ -167,8 +166,7 @@ async def fetch_newsletter(
     message_id: str,
     source_key: str,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Medium returns article listings
-    (titles + URLs); The Batch and others return full parsed content.
+    """Fetch and parse a newsletter email. Medium returns article listings (titles + URLs); other sources return full content.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
@@ -215,13 +213,13 @@ async def save_note(
     article_url: str,
     source: str = "Medium",
 ) -> str:
-    """Save a note about an article to today's markdown notes file.
+    """Append a note about an article to today's markdown notes file.
 
     Args:
-        content: Note text.
-        article_title: Article title.
-        article_url: Article URL.
-        source: Newsletter name (e.g. "Medium", "The Batch", "Boring Cash Cow").
+        content: The note text (user's observation or summary).
+        article_title: Title of the article.
+        article_url: URL of the article.
+        source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
     """
     logger.info("save_note: title=%r source=%s", article_title, source)
     try:
@@ -237,16 +235,15 @@ async def save_note(
     return f"Note saved to {path}."
 
 
-# TODO: using Literal to limit the source_key
 @function_tool()
 async def read_listing_content(
     context: RunContext, url: str, source_key: str = "medium"
 ) -> str | None:
-    """Fetch full content for a listing-based newsletter article (e.g. Medium).
+    """Fetch full article content from a URL returned by fetch_newsletter.
+    Use ONLY for URLs from a newsletter listing — not URLs the user speaks directly.
 
     Args:
-        url: Article URL from the newsletter listing.
-        source_key: Newsletter source key (default: "medium").
+        source_key: Newsletter source key. Default "medium".
     """
     logger.info("read_listing_content: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
@@ -289,9 +286,9 @@ async def read_listing_content(
 
     if not content:
         logger.warning("read_listing_content: no content for %s", url)
-        raise ToolError(
-            f"Could not retrieve content for {url}. "
-            "The article may be blocked or the auth state may need refreshing."
+        return (
+            f"Could not fetch the article at {url}. "
+            "It may be paywalled, blocked, or unavailable."
         )
 
     logger.info(
@@ -302,13 +299,11 @@ async def read_listing_content(
 
 @function_tool()
 async def index_content(context: RunContext, content_id: str) -> str:
-    """Add a content item to the vector knowledge base.
+    """Add content to the vector knowledge base.
     ONLY call after the user confirms. Never call without asking first.
 
     Args:
-        content_id: Content identifier.
-            Medium articles: "medium::<article_url>".
-            Newsletters: "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
+        content_id: "medium::<article_url>", "web::<url>", or "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
@@ -354,12 +349,9 @@ async def index_content(context: RunContext, content_id: str) -> str:
 # TODO: perhaps separate tool for content and conversations
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search past indexed content and past voice conversations.
-    Only finds content explicitly indexed via index_content — not everything
-    read this session. For current-session context, use conversation history instead.
-
-    Args:
-        query: Natural-language search query.
+    """Search previously indexed articles and past conversations.
+    Only finds content indexed via index_content, not everything read this session.
+    For this session's context, use conversation history instead.
     """
     logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()
@@ -397,15 +389,9 @@ async def recall(context: RunContext, query: str) -> str:
 
 @function_tool()
 async def set_preference(context: RunContext, instruction: str) -> str:
-    """Save a user preference as a standing instruction for future sessions.
-
+    """Persist a standing user instruction for future sessions.
     Trigger on: "always", "never", "I prefer", "remember that", "from now on".
-    Write a clear, self-contained sentence the assistant can follow later.
-
-    Args:
-        instruction: A natural-language instruction (e.g. "Keep summaries to 2-3 sentences",
-                     "Tell a joke at the start of each conversation",
-                     "Skip sponsor sections in newsletters").
+    Write a clear, self-contained sentence the assistant can act on later.
     """
     logger.info("set_preference: %s", instruction)
     loop = asyncio.get_running_loop()
@@ -415,3 +401,91 @@ async def set_preference(context: RunContext, instruction: str) -> str:
     )
     logger.info("set_preference: saved")
     return f"Preference saved: {instruction}"
+
+
+@function_tool()
+async def read_article(context: RunContext, url: str) -> str | None:
+    """Fetch and return the full content of any URL the user provides directly.
+    Do NOT use for URLs that came from fetch_newsletter — use read_listing_content instead.
+    """
+    logger.info("read_article: url=%s", url)
+    loop = asyncio.get_running_loop()
+
+    src_key = source_key_for_url(url)
+    content_id = store.make_content_id(src_key, url)
+
+    # Check cache first
+    cached = await loop.run_in_executor(
+        None, lambda: store.get_content_by_id(content_id)
+    )
+    if cached and cached.content_md:
+        logger.info("read_article: cache hit for %s", content_id)
+        return cached.content_md[:_MAX_CONTENT_CHARS]
+
+    # Build source-aware fetch plan and try each tier
+    tiers = get_fetch_tiers(url)
+    context.session.generate_reply(
+        instructions="Tell the user you're fetching the article now."
+    )
+
+    content = ""
+    for i, (tier_name, fetcher) in enumerate(tiers):
+        logger.info("read_article: trying tier %s for %s", tier_name, url)
+        try:
+            fn = fetcher  # bind for closure
+            task = asyncio.ensure_future(loop.run_in_executor(None, lambda: fn(url)))
+            await context.speech_handle.wait_if_not_interrupted([task])
+            if context.speech_handle.interrupted:
+                logger.info("read_article: interrupted by user")
+                task.cancel()
+                return None
+            content = task.result()
+        except Exception as exc:
+            logger.warning(
+                "read_article: tier %s failed for %s: %s", tier_name, url, exc
+            )
+            content = ""
+
+        if content:
+            logger.info(
+                "read_article: tier %s success for %s (%d chars)",
+                tier_name,
+                url,
+                len(content),
+            )
+            break
+
+        # Voice update before next tier (skip on last)
+        if i < len(tiers) - 1:
+            context.session.generate_reply(
+                instructions="Tell the user that method didn't work, trying another approach."
+            )
+
+    if not content:
+        logger.warning("read_article: all tiers failed for %s", url)
+        return (
+            f"Could not fetch the article at {url}. "
+            "It may be paywalled, blocked by Cloudflare, or unavailable."
+        )
+
+    # Persist to store
+    newsletter_id = await loop.run_in_executor(
+        None, lambda: store.ensure_newsletter_id(src_key, url)
+    )
+    await loop.run_in_executor(
+        None,
+        lambda: store.upsert_content(
+            content_id=content_id,
+            newsletter_id=newsletter_id,
+            source_key=src_key,
+            content_date=None,
+            title="",
+            content_md=content,
+            author="",
+            url=url,
+            scrape_status="full",
+        ),
+    )
+
+    logger.info("read_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS]))
+    return content[:_MAX_CONTENT_CHARS]

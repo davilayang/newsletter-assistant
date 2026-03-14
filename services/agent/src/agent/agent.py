@@ -63,6 +63,7 @@ from .tools import (
     fetch_newsletter,
     index_content,
     list_newsletters,
+    read_article,
     read_listing_content,
     recall,
     save_note,
@@ -94,10 +95,17 @@ class NewsletterAssistant(Agent):
                into broad themes (e.g. "AI/ML", "Web Development")
                with counts — do NOT list individual titles yet.
                When the user picks a theme, share those titles.
-               Only call read_listing_content when the user asks
-               for a specific article.
+               Only call read_listing_content when the user picks
+               an article from the fetched listing.
+               If the user speaks a URL directly, call read_article
+               instead — not read_listing_content.
             4. For content newsletters (e.g. The Batch): summarise
                and discuss directly.
+
+            Direct URL requests:
+            - If the user speaks or types an article URL, call
+              read_article immediately.
+            - Do not call list_newsletters or fetch_newsletter first.
 
             Style:
             - Speak naturally. No markdown, bullet symbols,
@@ -124,6 +132,7 @@ class NewsletterAssistant(Agent):
             tools=[
                 list_newsletters,
                 fetch_newsletter,
+                read_article,
                 read_listing_content,
                 index_content,
                 save_note,

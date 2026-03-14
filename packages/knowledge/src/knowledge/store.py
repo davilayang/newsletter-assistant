@@ -243,6 +243,30 @@ def get_newsletters(
     return [_row_to_newsletter(r) for r in rows]
 
 
+def ensure_newsletter_id(
+    source_key: str,
+    url: str,
+    content_date: date | None = None,
+    db_path: Path = DB_PATH,
+) -> int:
+    """Get or create a newsletter_id for an ad-hoc content item.
+
+    Checks if a content row already exists for the URL; if so, reuses its
+    newsletter_id. Otherwise creates a placeholder newsletter record.
+    """
+    content_id = make_content_id(source_key, url)
+    existing = get_content_by_id(content_id, db_path)
+    if existing:
+        return existing.newsletter_id
+    return upsert_newsletter(
+        source_key=source_key,
+        newsletter_date=content_date,
+        subject=f"{source_key} - ad-hoc",
+        content_md="",
+        db_path=db_path,
+    )
+
+
 # ── Content functions ─────────────────────────────────────────────────────────
 
 
