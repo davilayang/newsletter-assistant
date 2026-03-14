@@ -33,10 +33,10 @@ if [ -f "${SCRIPT_DIR}/../.env.deploy" ]; then
     set +a
 fi
 
+: "${DEPLOY_USER:=deploy}"
+: "${TAILSCALE_AUTHKEY:=}"
 IDENTITY_FILE="${IDENTITY_FILE:-}"
 HETZNER_SERVER="${HETZNER_SERVER:-}"
-DEPLOY_USER="${DEPLOY_USER:-deploy}"
-TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY:-}"
 
 # --- Helpers -----------------------------------------------------------------
 
@@ -78,6 +78,8 @@ while getopts "i:s:" opt; do
     esac
 done
 shift $((OPTIND - 1))
+
+# --- Pre-flight checks -------------------------------------------------------
 
 [ -n "$IDENTITY_FILE" ] || error "Identity file required: -i <path> (e.g. -i ~/.ssh/id_ed25519)"
 [ -f "$IDENTITY_FILE" ] || error "Identity file not found: ${IDENTITY_FILE}"
