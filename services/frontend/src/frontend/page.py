@@ -406,13 +406,14 @@ async def main_page() -> None:
                             ui.label(
                                 f"{started.strftime('%b %d, %Y %H:%M')} — {short_id}"
                             ).classes("text-subtitle1 q-mb-sm")
-                            if summary:
-                                ui.label(summary).classes(
-                                    "text-body2 text-grey q-mb-sm"
-                                )
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
                             ).style("max-height:60vh") as dlg_col:
+                                if summary:
+                                    ui.label(summary).classes(
+                                        "text-body2 text-grey q-mb-sm"
+                                    )
+                                    ui.separator().classes("q-mb-xs")
                                 for t in turns:
                                     _add_chat_message(
                                         t.role,
