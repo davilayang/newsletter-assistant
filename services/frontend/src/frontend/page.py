@@ -97,6 +97,19 @@ body.body--dark .q-drawer {
   .q-page .q-pa-md { padding: 8px !important; }
   .q-page .gap-4 { gap: 8px !important; }
   #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
+
+  /* Reduce header height on mobile to 48px (dense-toolbar standard, tap-safe) */
+  .q-header { height: 48px !important; min-height: 48px !important; padding: 0 8px !important; }
+
+  /* Step title down from text-h6 (1.25rem) to subtitle1 scale (1rem).
+     NiceGUI places children directly in .q-header — no .q-toolbar wrapper. */
+  .q-header .text-h6 { font-size: 1rem !important; font-weight: 500 !important; }
+
+  /* Hide the "Dark" text label inside the switch; the toggle control itself remains */
+  .q-header .q-toggle__label { display: none !important; }
+
+  /* Recover transcript height from thinner header (66px -> 48px = +18px) */
+  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 362px) !important; }
 }
 """
 
