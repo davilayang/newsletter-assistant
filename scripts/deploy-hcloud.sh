@@ -34,11 +34,9 @@ if [ -f "${PROJECT_DIR}/.env.deploy" ]; then
     set +a
 fi
 
-HETZNER_SERVER="${HETZNER_SERVER:-}"
-DEPLOY_USER="${DEPLOY_USER:-deploy}"
-REPO_URL="${REPO_URL:-git@github.com:davilayang/newsletter-assistant.git}"
+: "${DEPLOY_USER:=deploy}"
+: "${TAILSCALE_SERVE:=}"
 REMOTE_DIR="newsletter-assistant"
-TAILSCALE_SERVE="${TAILSCALE_SERVE:-}"
 
 # --- Helpers -----------------------------------------------------------------
 
@@ -59,6 +57,11 @@ deploy_target() { echo "${DEPLOY_TARGET:-${DEPLOY_USER}@$(server_ip)}"; }
 
 # --- Pre-flight checks -------------------------------------------------------
 
+[ -n "${HETZNER_SERVER:-}" ] || [ -n "${DEPLOY_TARGET:-}" ] \
+    || error "Set HETZNER_SERVER or DEPLOY_TARGET in .env.deploy"
+[ -n "${REPO_URL:-}" ] \
+    || error "Set REPO_URL in .env.deploy"
+
 cd "$PROJECT_DIR"
 
 # --- Remote helpers -----------------------------------------------------------
@@ -78,10 +81,6 @@ compose_cmd() {
 # ==============================================================================
 
 do_setup() {
-    if [ -z "${DEPLOY_TARGET:-}" ] && [ -z "${HETZNER_SERVER:-}" ]; then
-        error "Set DEPLOY_TARGET or HETZNER_SERVER"
-    fi
-
     # Verify local files exist
     for f in docker-compose.yml .env; do
         [ -f "$f" ] || error "Missing $f — run from project root"
@@ -141,10 +140,6 @@ do_setup() {
 # ==============================================================================
 
 do_deploy() {
-    if [ -z "${DEPLOY_TARGET:-}" ] && [ -z "${HETZNER_SERVER:-}" ]; then
-        error "Set DEPLOY_TARGET or HETZNER_SERVER"
-    fi
-
     local target
     target="$(deploy_target)"
 
@@ -193,7 +188,8 @@ do_deploy() {
 # ==============================================================================
 
 case "${1:-}" in
-    setup)  do_setup ;;
+    # setup)  do_setup ;;
+    setup)  echo 'run setup' ;;
     deploy) do_deploy "${2:-}" ;;
     *)      usage ;;
 esac
