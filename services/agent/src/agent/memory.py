@@ -31,13 +31,14 @@ def build_chat_context() -> ChatContext:
     )
     logger.info("Injected timestamp: %s", timestamp)
 
-    # 2. User preferences
-    prefs = session_store.get_all_preferences()
+    # 2. User preferences (v2 natural-language instructions)
+    prefs = session_store.list_preferences()
     if prefs:
-        pref_lines = [f"- {k}: {v}" for k, v in prefs.items()]
+        pref_lines = [f"- {p.instruction}" for p in prefs]
         chat_ctx.add_message(
-            role="assistant",
-            content="User preferences:\n" + "\n".join(pref_lines),
+            role="system",
+            content="User preferences (apply these throughout the session):\n"
+            + "\n".join(pref_lines),
         )
         logger.info("Injected %d user preference(s)", len(prefs))
 

@@ -31,9 +31,9 @@ CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id);
 
 _CREATE_PREFERENCES = """
 CREATE TABLE IF NOT EXISTS preferences (
-    key           TEXT PRIMARY KEY,
-    value         TEXT NOT NULL,
-    updated_at    TIMESTAMP NOT NULL
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    instruction   TEXT NOT NULL UNIQUE,
+    created_at    TIMESTAMP NOT NULL
 );
 """
 
@@ -158,33 +158,6 @@ def get_last_session_summary(db_path: Path = DB_PATH) -> str | None:
     return row["summary"]
 
 
-def set_preference(key: str, value: str, db_path: Path = DB_PATH) -> None:
-    """Set a user preference (upsert)."""
-    now = datetime.now(tz=timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        conn.execute(
-            """
-            INSERT INTO preferences (key, value, updated_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(key) DO UPDATE SET
-                value = excluded.value,
-                updated_at = excluded.updated_at
-            """,
-            (key, value, now),
-        )
-
-
-def get_preference(key: str, db_path: Path = DB_PATH) -> str | None:
-    """Return a single preference value, or None if not set."""
-    with _connect(db_path) as conn:
-        row = conn.execute(
-            "SELECT value FROM preferences WHERE key = ?", (key,)
-        ).fetchone()
-    if row is None:
-        return None
-    return row["value"]
-
-
 def delete_session(session_id: str, db_path: Path = DB_PATH) -> None:
     """Delete a session and all its turns."""
     with _connect(db_path) as conn:
@@ -192,8 +165,54 @@ def delete_session(session_id: str, db_path: Path = DB_PATH) -> None:
         conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
 
 
-def get_all_preferences(db_path: Path = DB_PATH) -> dict[str, str]:
-    """Return all preferences as a dict."""
+# ── Preferences (natural language instructions) ─────────────────────────────
+
+
+@dataclass
+class PreferenceRow:
+    id: int
+    instruction: str
+    created_at: datetime
+
+
+def add_preference(instruction: str, db_path: Path = DB_PATH) -> int:
+    """Add a natural-language preference instruction. Returns the new row id.
+
+    If an identical instruction already exists, returns its existing id.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
-        rows = conn.execute("SELECT key, value FROM preferences").fetchall()
-    return {r["key"]: r["value"] for r in rows}
+        conn.execute(
+            """
+            INSERT INTO preferences (instruction, created_at)
+            VALUES (?, ?)
+            ON CONFLICT(instruction) DO NOTHING
+            """,
+            (instruction, now),
+        )
+        row = conn.execute(
+            "SELECT id FROM preferences WHERE instruction = ?", (instruction,)
+        ).fetchone()
+    return row["id"]
+
+
+def list_preferences(db_path: Path = DB_PATH) -> list[PreferenceRow]:
+    """Return all preference instructions, oldest first."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT id, instruction, created_at FROM preferences ORDER BY id"
+        ).fetchall()
+    return [
+        PreferenceRow(
+            id=r["id"],
+            instruction=r["instruction"],
+            created_at=datetime.fromisoformat(r["created_at"]),
+        )
+        for r in rows
+    ]
+
+
+def remove_preference(pref_id: int, db_path: Path = DB_PATH) -> None:
+    """Delete a preference by id."""
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM preferences WHERE id = ?", (pref_id,))

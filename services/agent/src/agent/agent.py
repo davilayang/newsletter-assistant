@@ -110,6 +110,8 @@ class NewsletterAssistant(Agent):
             Memory:
             - Use recall to search past indexed articles and conversations.
             - When the user expresses a persistent preference, use set_preference.
+            - A "User preferences" block may appear in your context.
+              Apply every item in it — they override your defaults.
         """
         )
 
