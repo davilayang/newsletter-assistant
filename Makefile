@@ -1,6 +1,6 @@
 # --- Local dev ---
 
-.PHONY: build up down logs pipeline
+.PHONY: build up down logs pipeline dev
 
 build:  ## Build images for local dev
 	docker compose build
@@ -13,6 +13,9 @@ down:  ## Stop all services
 
 logs:  ## Tail logs for all services
 	docker compose logs -f
+
+dev:  ## Run frontend and agent in dev mode (uv)
+	uv run poe frontend & uv run poe agent dev & wait
 
 pipeline:  ## Run pipeline locally
 	docker compose --profile pipeline run --rm pipeline
