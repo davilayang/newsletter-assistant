@@ -5,14 +5,15 @@
 #   Run ./scripts/bootstrap-hcloud.sh first to provision the server.
 #
 # Usage:
-#   ./scripts/deploy-hetzner.sh setup                # one-time: clone repo, copy secrets, create data dir
-#   ./scripts/deploy-hetzner.sh deploy               # pull latest main, rebuild, restart
-#   ./scripts/deploy-hetzner.sh deploy --no-build    # restart without rebuilding images
+#   ./scripts/deploy-hcloud.sh setup                # Setup only
+#   ./scripts/deploy-hcloud.sh deploy               # Pull latest, Rebuild & Restart
+#   ./scripts/deploy-hcloud.sh deploy --no-build    # Restart Only
 #
-# Required env vars:
-#   HETZNER_SERVER or DEPLOY_TARGET    SSH target for the deploy user
+# Config is loaded from .env.deploy (create from .env.deploy.example).
+# Env vars can also be set inline: HETZNER_SERVER=... ./scripts/deploy-hcloud.sh deploy
 #
-# Optional env vars:
+# Variables:
+#   HETZNER_SERVER or DEPLOY_TARGET    SSH target for the deploy user (required)
 #   DEPLOY_USER       Non-root user created during bootstrap (default: deploy)
 #   DEPLOY_TARGET     SSH target for setup/deploy commands (default: DEPLOY_USER@SERVER_IP)
 #   REPO_URL          Git clone URL (default: git@github.com:davilayang/newsletter-assistant.git)
@@ -22,14 +23,22 @@ set -euo pipefail
 
 # --- Config ------------------------------------------------------------------
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# Source deploy config if it exists
+if [ -f "${PROJECT_DIR}/.env.deploy" ]; then
+    set -a
+    # shellcheck source=/dev/null
+    source "${PROJECT_DIR}/.env.deploy"
+    set +a
+fi
+
 HETZNER_SERVER="${HETZNER_SERVER:-}"
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
 REPO_URL="${REPO_URL:-git@github.com:davilayang/newsletter-assistant.git}"
 REMOTE_DIR="newsletter-assistant"
 TAILSCALE_SERVE="${TAILSCALE_SERVE:-}"
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # --- Helpers -----------------------------------------------------------------
 

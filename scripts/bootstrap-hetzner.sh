@@ -11,7 +11,10 @@
 #   -i IDENTITY_FILE  Path to SSH private key
 #   -s SERVER         SSH target (user and ip address (v4 or v6))
 #
-# Optional env vars (export <key>=<value>):
+# Config is loaded from .env.deploy (create from .env.deploy.example).
+# Env vars can also be set inline or via export.
+#
+# Variables:
 #   DEPLOY_USER       Non-root user to create (default: deploy)
 #   TAILSCALE_AUTHKEY Pre-authenticated key (skips interactive login)
 #
@@ -20,12 +23,20 @@ set -euo pipefail
 
 # --- Config ------------------------------------------------------------------
 
-IDENTITY_FILE=""
-HETZNER_SERVER=""
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Source deploy config if it exists
+if [ -f "${SCRIPT_DIR}/../.env.deploy" ]; then
+    set -a
+    # shellcheck source=/dev/null
+    source "${SCRIPT_DIR}/../.env.deploy"
+    set +a
+fi
+
+IDENTITY_FILE="${IDENTITY_FILE:-}"
+HETZNER_SERVER="${HETZNER_SERVER:-}"
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
 TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY:-}"
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # --- Helpers -----------------------------------------------------------------
 
