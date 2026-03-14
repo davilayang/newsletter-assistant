@@ -91,6 +91,11 @@ body.body--dark .q-drawer {
   background: #16213e;
 }
 
+/* Preference delete button — muted at rest, negative on hover */
+.pref-delete-btn { color: rgba(0, 0, 0, 0.28) !important; transition: color 0.15s; }
+body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
+.pref-delete-btn:hover { color: var(--q-negative) !important; }
+
 @media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; padding: 8px !important; }
   .q-page .q-pa-md { padding: 8px !important; }
@@ -175,7 +180,7 @@ def _build_drawer_contents(
         )
         sessions_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-md")
+        ui.separator().classes("q-my-lg").style("opacity: 0.35")
         ui.label("Preferences").classes(
             "text-overline text-weight-bold text-grey-6 q-mb-xs"
         )
@@ -561,8 +566,33 @@ async def main_page() -> None:
 
                     show_more_btn.on("click", toggle_sessions)
 
+    # Reusable confirmation dialog for preference deletion
+    with ui.dialog() as pref_confirm_dlg, ui.card().style(
+        "max-width: min(420px, 90vw); width: 100%"
+    ):
+        pref_confirm_label = ui.label().classes("text-subtitle1")
+        pref_confirm_text = (
+            ui.label()
+            .classes("text-body2 text-grey-8")
+            .style("overflow-wrap: break-word; word-break: break-word")
+        )
+        _pref_to_delete: dict[str, int] = {}
+
+        async def _do_pref_delete() -> None:
+            pref_confirm_dlg.close()
+            pref_id = _pref_to_delete.get("id")
+            if pref_id is not None:
+                await run.io_bound(session_store.remove_preference, pref_id)
+                await refresh_preferences()
+
+        with ui.row().classes("q-mt-sm justify-end gap-2"):
+            ui.button("Cancel", on_click=pref_confirm_dlg.close).props("flat")
+            ui.button("Delete", on_click=_do_pref_delete, color="negative").props(
+                "flat"
+            )
+
     async def refresh_preferences() -> None:
-        prefs = await run.io_bound(session_store.get_all_preferences)
+        prefs = await run.io_bound(session_store.list_preferences)
         preferences_container.clear()
         with preferences_container:
             if not prefs:
@@ -572,38 +602,30 @@ async def main_page() -> None:
                         "text-caption text-grey text-center"
                     )
             else:
-                for key, value in prefs.items():
+                for pref in prefs:
 
-                    async def delete_pref(k: str = key) -> None:
-                        with ui.dialog() as confirm, ui.card():
-                            ui.label("Delete this preference?").classes(
-                                "text-subtitle1"
+                    async def delete_pref(
+                        p: int = pref.id, t: str = pref.instruction
+                    ) -> None:
+                        _pref_to_delete["id"] = p
+                        pref_confirm_label.set_text("Delete this preference?")
+                        pref_confirm_text.set_text(t)
+                        pref_confirm_dlg.open()
+
+                    with ui.row().classes(
+                        "w-full items-center no-wrap gap-1 q-py-xs q-px-xs"
+                    ):
+                        with ui.column().classes("flex-1 gap-0").style("min-width: 0"):
+                            ui.label(pref.instruction).classes("text-caption").style(
+                                "overflow-wrap: break-word; word-break: break-word"
                             )
-                            ui.label(f"{k}").classes("text-caption text-grey")
-                            with ui.row().classes("q-mt-sm justify-end gap-2"):
-                                ui.button("Cancel", on_click=confirm.close).props(
-                                    "flat"
-                                )
-
-                                async def do_delete() -> None:
-                                    confirm.close()
-                                    await run.io_bound(
-                                        session_store.delete_preference, k
-                                    )
-                                    await refresh_preferences()
-
-                                ui.button(
-                                    "Delete", on_click=do_delete, color="negative"
-                                ).props("flat")
-                        confirm.open()
-
-                    with ui.row().classes("w-full items-center no-wrap"):
-                        with ui.column().classes("flex-1 gap-0"):
-                            ui.label(key).classes("text-body2 text-weight-medium")
-                            ui.label(value).classes("text-caption text-grey")
+                            ui.label(pref.created_at.strftime("%b %d, %Y")).classes(
+                                "text-caption text-grey-5"
+                            ).style("font-size: 0.65rem")
                         ui.button(icon="delete", on_click=delete_pref).props(
-                            "flat round dense size=sm"
-                        ).on("click.stop", lambda: None)
+                            "flat round dense size=xs"
+                        ).classes("pref-delete-btn").on("click.stop", lambda: None)
+                    ui.separator().classes("q-my-xs").style("opacity: 0.25")
 
     # ── Helpers ─────────────────────────────────────────────────────────────
 

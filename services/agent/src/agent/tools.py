@@ -11,7 +11,7 @@ import dateparser  # type: ignore[import-untyped]
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache
-from knowledge.session_store import set_preference as _set_preference
+from knowledge.session_store import add_preference as _add_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
@@ -396,18 +396,22 @@ async def recall(context: RunContext, query: str) -> str:
 
 
 @function_tool()
-async def set_preference(context: RunContext, key: str, value: str) -> str:
-    """Save a user preference across sessions. Trigger on: "always", "never", "I prefer", "remember that".
+async def set_preference(context: RunContext, instruction: str) -> str:
+    """Save a user preference as a standing instruction for future sessions.
+
+    Trigger on: "always", "never", "I prefer", "remember that", "from now on".
+    Write a clear, self-contained sentence the assistant can follow later.
 
     Args:
-        key: Preference label (e.g. "summary_style", "skip_sponsors").
-        value: Preference value (e.g. "bullet points", "true").
+        instruction: A natural-language instruction (e.g. "Keep summaries to 2-3 sentences",
+                     "Tell a joke at the start of each conversation",
+                     "Skip sponsor sections in newsletters").
     """
-    logger.info("set_preference: %s=%s", key, value)
+    logger.info("set_preference: %s", instruction)
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(
         None,
-        lambda: _set_preference(key, value),
+        lambda: _add_preference(instruction),
     )
-    logger.info("set_preference: saved %s", key)
-    return f"Preference saved: {key} = {value}"
+    logger.info("set_preference: saved")
+    return f"Preference saved: {instruction}"

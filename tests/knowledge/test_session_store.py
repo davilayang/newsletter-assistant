@@ -5,16 +5,15 @@ from pathlib import Path
 import pytest
 
 from knowledge.session_store import (
+    add_preference,
     append_turn,
     create_session,
-    delete_preference,
     end_session,
-    get_all_preferences,
     get_last_session_summary,
-    get_preference,
     get_recent_sessions,
     get_session_turns,
-    set_preference,
+    list_preferences,
+    remove_preference,
 )
 
 
@@ -81,38 +80,32 @@ def test_get_last_session_summary(db: Path) -> None:
     assert get_last_session_summary(db_path=db) == "Second session"
 
 
-def test_set_and_get_preference(db: Path) -> None:
-    set_preference("summary_style", "bullet points", db_path=db)
-    assert get_preference("summary_style", db_path=db) == "bullet points"
+def test_add_and_list_preferences(db: Path) -> None:
+    add_preference("Keep summaries to 2-3 sentences", db_path=db)
+    add_preference("Tell a joke at the start", db_path=db)
+    prefs = list_preferences(db_path=db)
+    assert len(prefs) == 2
+    assert prefs[0].instruction == "Keep summaries to 2-3 sentences"
+    assert prefs[1].instruction == "Tell a joke at the start"
 
 
-def test_preference_upsert(db: Path) -> None:
-    set_preference("style", "verbose", db_path=db)
-    set_preference("style", "concise", db_path=db)
-    assert get_preference("style", db_path=db) == "concise"
+def test_add_preference_dedup(db: Path) -> None:
+    id1 = add_preference("Be concise", db_path=db)
+    id2 = add_preference("Be concise", db_path=db)
+    assert id1 == id2
+    assert len(list_preferences(db_path=db)) == 1
 
 
-def test_get_preference_missing(db: Path) -> None:
-    assert get_preference("nonexistent", db_path=db) is None
+def test_remove_preference(db: Path) -> None:
+    pref_id = add_preference("Skip sponsors", db_path=db)
+    assert len(list_preferences(db_path=db)) == 1
+    remove_preference(pref_id, db_path=db)
+    assert len(list_preferences(db_path=db)) == 0
 
 
-def test_get_all_preferences(db: Path) -> None:
-    set_preference("a", "1", db_path=db)
-    set_preference("b", "2", db_path=db)
-    prefs = get_all_preferences(db_path=db)
-    assert prefs == {"a": "1", "b": "2"}
+def test_remove_preference_nonexistent(db: Path) -> None:
+    remove_preference(9999, db_path=db)  # should not raise
 
 
-def test_get_all_preferences_empty(db: Path) -> None:
-    assert get_all_preferences(db_path=db) == {}
-
-
-def test_delete_preference(db: Path) -> None:
-    set_preference("style", "concise", db_path=db)
-    assert get_preference("style", db_path=db) == "concise"
-    delete_preference("style", db_path=db)
-    assert get_preference("style", db_path=db) is None
-
-
-def test_delete_preference_nonexistent(db: Path) -> None:
-    delete_preference("no_such_key", db_path=db)  # should not raise
+def test_list_preferences_empty(db: Path) -> None:
+    assert list_preferences(db_path=db) == []
