@@ -5,16 +5,15 @@
 #   - No Firewall configured
 #
 # Usage:
-#   ./scripts/bootstrap-hcloud.sh -i <ssh-key> -s user@ip-address
-#
-# Required:
-#   -i IDENTITY_FILE  Path to SSH private key
-#   -s SERVER         SSH target (user and ip address (v4 or v6))
+#   ./scripts/bootstrap-hcloud.sh                         # uses .env.deploy
+#   ./scripts/bootstrap-hcloud.sh -i <key> -s user@ip     # override via flags
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
-# Env vars can also be set inline or via export.
+# Flags -i and -s override .env.deploy values.
 #
 # Variables:
+#   IDENTITY_FILE     Path to SSH private key (required)
+#   HETZNER_SERVER    SSH target, e.g. root@89.167.19.115 (required)
 #   DEPLOY_USER       Non-root user to create (default: deploy)
 #   TAILSCALE_AUTHKEY Pre-authenticated key (skips interactive login)
 #
