@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     # LLM
     openai_api_key: str = ""
     anthropic_api_key: str = ""
+    ollama_api_key: str = ""
 
     # Article fetcher
     jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
