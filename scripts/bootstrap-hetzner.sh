@@ -36,7 +36,7 @@ server_ip() { echo "${HETZNER_SERVER#*@}"; }
 
 # SSH/SCP with identity file
 ssh_opts() {
-    local opts="-o ConnectTimeout=10"
+    local opts="-o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
     [ -n "$IDENTITY_FILE" ] && opts="$opts -i $IDENTITY_FILE -o IdentitiesOnly=yes"
     echo "$opts"
 }
@@ -73,13 +73,57 @@ shift $((OPTIND - 1))
 
 preflight() {
     info "Connecting to $(server_ip)..."
-    ssh -o ConnectTimeout=10 "root@$(server_ip)" true 2>/dev/null \
+    run_root true 2>/dev/null \
         || error "Cannot SSH to root@$(server_ip)"
 }
 
 # ==============================================================================
 # Steps
 # ==============================================================================
+
+# Create or update a Hetzner Cloud firewall via hcloud CLI and apply it to the
+# server. Allows SSH (22/tcp) and Tailscale (41641/udp) only. Runs locally
+# (not on the server) — requires hcloud CLI authenticated.
+step_hcloud_firewall() {
+    info "Configuring Hetzner Cloud firewall..."
+
+    command -v hcloud >/dev/null || error "hcloud CLI not found — install from https://github.com/hetznercloud/cli"
+
+    local fw_name="hcloud-a-fw"
+    local server_name
+    server_name=$(hcloud server list -o noheader -o columns=name | head -1)
+    [ -n "$server_name" ] || error "No server found in hcloud — check hcloud context"
+
+    # Delete existing firewall if it exists (recreate with correct rules)
+    if hcloud firewall describe "$fw_name" &>/dev/null; then
+        info "Removing existing firewall: ${fw_name}..."
+        # Remove from server first if applied
+        hcloud firewall remove-from-resource "$fw_name" --type server --server "$server_name" 2>/dev/null || true
+        hcloud firewall delete "$fw_name"
+    fi
+
+    info "Creating firewall: ${fw_name}..."
+    hcloud firewall create --name "$fw_name"
+
+    # SSH — allow from anywhere (Tailscale SSH will eventually replace this)
+    hcloud firewall add-rule "$fw_name" \
+        --direction in --protocol tcp --port 22 \
+        --source-ips 0.0.0.0/0 --source-ips ::/0 \
+        --description "SSH"
+
+    # Tailscale WireGuard — allow from anywhere (UDP hole-punching needs this)
+    hcloud firewall add-rule "$fw_name" \
+        --direction in --protocol udp --port 41641 \
+        --source-ips 0.0.0.0/0 --source-ips ::/0 \
+        --description "Tailscale"
+
+    info "Applying firewall to server: ${server_name}..."
+    hcloud firewall apply-to-resource "$fw_name" --type server --server "$server_name"
+
+    hcloud firewall describe "$fw_name"
+    info "Done."
+}
+
 
 # Create a non-root user with sudo access and install the local SSH public key
 # into their authorized_keys. Also installs base packages (curl, git, rsync).
@@ -100,7 +144,11 @@ if id "${NEW_USER}" &>/dev/null; then
     echo "    User ${NEW_USER} already exists."
 else
     useradd -m -s /bin/bash "${NEW_USER}"
-    echo "    Created ${NEW_USER}."
+    usermod -aG sudo "${NEW_USER}"
+    # Allow passwordless sudo (no password is set for this user)
+    echo "${NEW_USER} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${NEW_USER}"
+    chmod 440 "/etc/sudoers.d/${NEW_USER}"
+    echo "    Created ${NEW_USER} (with passwordless sudo)."
 fi
 
 SSH_DIR="/home/${NEW_USER}/.ssh"
@@ -115,38 +163,6 @@ EOF
     info "Done."
 }
 
-# Lock down sshd: disable root login and password auth, allow pubkey only,
-# reduce max auth tries and login grace time. Backs up original config once.
-step_harden() {
-    info "Hardening SSH..."
-
-    run_root bash <<'EOF'
-set -euo pipefail
-SSHD_CONFIG="/etc/ssh/sshd_config"
-[ -f "${SSHD_CONFIG}.bak" ] || cp "${SSHD_CONFIG}" "${SSHD_CONFIG}.bak"
-
-apply() {
-    local key="$1" value="$2"
-    if grep -qE "^#?${key}" "${SSHD_CONFIG}"; then
-        sed -i "s|^#\?${key}.*|${key} ${value}|" "${SSHD_CONFIG}"
-    else
-        echo "${key} ${value}" >> "${SSHD_CONFIG}"
-    fi
-}
-
-apply "PermitRootLogin"        "no"
-apply "PasswordAuthentication" "no"
-apply "PubkeyAuthentication"   "yes"
-apply "X11Forwarding"          "no"
-apply "AllowAgentForwarding"   "no"
-apply "MaxAuthTries"           "3"
-apply "LoginGraceTime"         "30"
-
-sshd -t && systemctl restart ssh
-echo "    SSH hardened."
-EOF
-    info "Done."
-}
 
 # Configure UFW: deny all incoming by default, allow only SSH (22/tcp)
 # and Tailscale (41641/udp). No HTTP/HTTPS — access is via Tailscale only.
@@ -167,6 +183,7 @@ ufw status verbose
 EOF
     info "Done."
 }
+
 
 # Install and configure fail2ban for SSH brute-force protection.
 # Bans IPs for 1 hour after 5 failed attempts within 10 minutes.
@@ -196,6 +213,7 @@ echo "    fail2ban active."
 EOF
     info "Done."
 }
+
 
 # Install Docker Engine + Compose plugin from Docker's official apt repo
 # (not snap). Adds the deploy user to the docker group so they can run
@@ -232,6 +250,7 @@ EOF
     info "Done."
 }
 
+
 # Install Tailscale and enable Tailscale SSH (--ssh flag) for secure remote
 # access without exposing port 22 publicly. Uses setup-tailscale.sh from
 # this repo. Set TAILSCALE_AUTHKEY to skip interactive browser login.
@@ -248,39 +267,77 @@ step_tailscale() {
     info "Done."
 }
 
+
+# Lock down sshd: disable root login and password auth, allow pubkey only,
+# reduce max auth tries and login grace time. Backs up original config once.
+step_harden() {
+    info "Hardening SSH..."
+
+    run_root bash <<'EOF'
+set -euo pipefail
+SSHD_CONFIG="/etc/ssh/sshd_config"
+[ -f "${SSHD_CONFIG}.bak" ] || cp "${SSHD_CONFIG}" "${SSHD_CONFIG}.bak"
+
+apply() {
+    local key="$1" value="$2"
+    if grep -qE "^#?${key}" "${SSHD_CONFIG}"; then
+        sed -i "s|^#\?${key}.*|${key} ${value}|" "${SSHD_CONFIG}"
+    else
+        echo "${key} ${value}" >> "${SSHD_CONFIG}"
+    fi
+}
+
+apply "PermitRootLogin"        "no"
+apply "PasswordAuthentication" "no"
+apply "PubkeyAuthentication"   "yes"
+apply "X11Forwarding"          "no"
+apply "AllowAgentForwarding"   "no"
+apply "MaxAuthTries"           "3"
+apply "LoginGraceTime"         "30"
+
+sshd -t && systemctl restart ssh
+echo "    SSH hardened."
+EOF
+    info "Done."
+}
+
+
 # ==============================================================================
 # Summary
 # ==============================================================================
 
 print_summary() {
-    local ts_ip
-    ts_ip=$(run_root "tailscale ip -4 2>/dev/null" || true)
-
     echo ""
     echo "========================================="
     echo " Bootstrap complete!"
     echo "========================================="
     echo ""
     echo " Server:      $(server_ip)"
-    [ -n "$ts_ip" ] && echo " Tailscale:   ${ts_ip}"
+    [ -n "${TS_IP:-}" ] && echo " Tailscale:   ${TS_IP}"
     echo " Deploy user: ${DEPLOY_USER}"
     echo " SSH:         ssh ${DEPLOY_USER}@$(server_ip)"
-    [ -n "$ts_ip" ] && echo "              ssh ${DEPLOY_USER}@${ts_ip}  (via Tailscale)"
+    [ -n "${TS_IP:-}" ] && echo "              ssh ${DEPLOY_USER}@${TS_IP}  (via Tailscale)"
     echo ""
     echo " Firewall:    SSH (22) + Tailscale (41641) only"
     echo " fail2ban:    active"
     echo ""
+    echo " Next step:"
+    echo "   ./scripts/deploy-hetzner.sh setup"
+    echo ""
+    echo " IMPORTANT: verify SSH access as ${DEPLOY_USER} before closing this session."
 }
 
 # ==============================================================================
 # Main — runs all steps in order. Comment out any step to skip it.
 # ==============================================================================
 
+step_hcloud_firewall  # runs locally via hcloud CLI — must come before SSH steps
 preflight
 step_user
 step_firewall
 step_fail2ban
 step_docker
 step_tailscale
-step_harden          # must be last — disables root login
+TS_IP=$(run_root "tailscale ip -4 2>/dev/null" || true)  # grab before root is disabled
+# step_harden           # must be last — disables root login
 print_summary
