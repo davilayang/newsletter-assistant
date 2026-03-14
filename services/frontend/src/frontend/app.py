@@ -31,6 +31,6 @@ if __name__ in ("__main__", "__mp_main__"):
         storage_secret=settings.storage_secret or "change-me-set-STORAGE_SECRET",
         favicon="📰",
         dark=None,  # follows browser preference
-        reload=False,
+        reload=_local,
         **ssl_kwargs,
     )
