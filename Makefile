@@ -66,7 +66,7 @@ pipeline:  ## Run pipeline locally
 .PHONY: hetzner-bootstrap hetzner-setup hetzner-deploy
 
 hetzner-bootstrap:  ## One-time Hetzner server hardening + Docker + Tailscale
-	./scripts/bootstrap-hetzner.sh
+	./scripts/bootstrap-hcloud.sh
 
 hetzner-setup:  ## One-time project setup (clone repo, copy secrets)
 	./scripts/deploy-hetzner.sh setup

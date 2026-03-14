@@ -5,7 +5,7 @@
 #   - No Firewall configured
 #
 # Usage:
-#   ./scripts/bootstrap-hetzner.sh -i <ssh-key> -s user@ip-address
+#   ./scripts/bootstrap-hcloud.sh -i <ssh-key> -s user@ip-address
 #
 # Required:
 #   -i IDENTITY_FILE  Path to SSH private key
