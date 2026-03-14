@@ -35,13 +35,13 @@ _CSS = """
   --clr-header:     #264653;
   --clr-connect:    #2a9d8f;
   --clr-disconnect: #e07a5f;
+  --clr-muted:      #767676;
 }
 body.body--dark {
   --clr-header:  #1a1a2e;
   --q-primary:   #4a9aa5;
   --clr-muted:   #adb5bd;
 }
-:root { --clr-muted: #767676; }
 
 body { font-size: 16px; }
 .q-message { width: 100%; }
@@ -67,7 +67,6 @@ body { font-size: 16px; }
   display: none;
   background: #f0a500;
   color: #fff;
-  border-radius: 4px;
 }
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
@@ -593,7 +592,6 @@ async def main_page() -> None:
         if e.args.get("connected"):
             chat_input.props(remove="disable")
             chat_input.props('placeholder="Type a message…"')
-            chat_input.update()
             chat_send_btn.props(remove="disable")
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
@@ -601,7 +599,6 @@ async def main_page() -> None:
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
-            chat_input.update()
             chat_send_btn.props(add="disable")
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")
