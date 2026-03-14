@@ -197,3 +197,9 @@ def get_all_preferences(db_path: Path = DB_PATH) -> dict[str, str]:
     with _connect(db_path) as conn:
         rows = conn.execute("SELECT key, value FROM preferences").fetchall()
     return {r["key"]: r["value"] for r in rows}
+
+
+def delete_preference(key: str, db_path: Path = DB_PATH) -> None:
+    """Delete a single user preference by key."""
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM preferences WHERE key = ?", (key,))

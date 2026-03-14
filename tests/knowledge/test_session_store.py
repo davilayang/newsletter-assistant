@@ -7,6 +7,7 @@ import pytest
 from knowledge.session_store import (
     append_turn,
     create_session,
+    delete_preference,
     end_session,
     get_all_preferences,
     get_last_session_summary,
@@ -104,3 +105,14 @@ def test_get_all_preferences(db: Path) -> None:
 
 def test_get_all_preferences_empty(db: Path) -> None:
     assert get_all_preferences(db_path=db) == {}
+
+
+def test_delete_preference(db: Path) -> None:
+    set_preference("style", "concise", db_path=db)
+    assert get_preference("style", db_path=db) == "concise"
+    delete_preference("style", db_path=db)
+    assert get_preference("style", db_path=db) is None
+
+
+def test_delete_preference_nonexistent(db: Path) -> None:
+    delete_preference("no_such_key", db_path=db)  # should not raise

@@ -145,8 +145,8 @@ def _build_header() -> ui.left_drawer:
 
 def _build_drawer_contents(
     drawer: ui.left_drawer,
-) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column]:
-    """Build the drawer contents: article list, search, and sessions. Returns refs."""
+) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.column]:
+    """Build the drawer contents: article list, search, sessions, and preferences. Returns refs."""
     with drawer:
         content_header = ui.label("Today's Newsletter Contents").classes(
             "text-subtitle1 text-weight-bold q-mb-sm"
@@ -175,12 +175,19 @@ def _build_drawer_contents(
         )
         sessions_container = ui.column().classes("w-full gap-1")
 
+        ui.separator().classes("q-my-md")
+        ui.label("Preferences").classes(
+            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+        )
+        preferences_container = ui.column().classes("w-full gap-1")
+
     return (
         content_header,
         content_container,
         search_input,
         search_btn,
         sessions_container,
+        preferences_container,
     )
 
 
@@ -281,6 +288,7 @@ async def main_page() -> None:
         search_input,
         search_btn,
         sessions_container,
+        preferences_container,
     ) = _build_drawer_contents(drawer)
 
     (
@@ -553,6 +561,50 @@ async def main_page() -> None:
 
                     show_more_btn.on("click", toggle_sessions)
 
+    async def refresh_preferences() -> None:
+        prefs = await run.io_bound(session_store.get_all_preferences)
+        preferences_container.clear()
+        with preferences_container:
+            if not prefs:
+                with ui.column().classes("w-full items-center q-py-md gap-1"):
+                    ui.icon("tune", size="2rem").classes("text-grey-4")
+                    ui.label("No preferences set").classes(
+                        "text-caption text-grey text-center"
+                    )
+            else:
+                for key, value in prefs.items():
+
+                    async def delete_pref(k: str = key) -> None:
+                        with ui.dialog() as confirm, ui.card():
+                            ui.label("Delete this preference?").classes(
+                                "text-subtitle1"
+                            )
+                            ui.label(f"{k}").classes("text-caption text-grey")
+                            with ui.row().classes("q-mt-sm justify-end gap-2"):
+                                ui.button("Cancel", on_click=confirm.close).props(
+                                    "flat"
+                                )
+
+                                async def do_delete() -> None:
+                                    confirm.close()
+                                    await run.io_bound(
+                                        session_store.delete_preference, k
+                                    )
+                                    await refresh_preferences()
+
+                                ui.button(
+                                    "Delete", on_click=do_delete, color="negative"
+                                ).props("flat")
+                        confirm.open()
+
+                    with ui.row().classes("w-full items-center no-wrap"):
+                        with ui.column().classes("flex-1 gap-0"):
+                            ui.label(key).classes("text-body2 text-weight-medium")
+                            ui.label(value).classes("text-caption text-grey")
+                        ui.button(icon="delete", on_click=delete_pref).props(
+                            "flat round dense size=sm"
+                        ).on("click.stop", lambda: None)
+
     # ── Helpers ─────────────────────────────────────────────────────────────
 
     def _scroll_transcript() -> None:
@@ -632,8 +684,10 @@ async def main_page() -> None:
     await refresh_contents()
     await refresh_notes()
     await refresh_sessions()
+    await refresh_preferences()
 
     # Timers — scoped to this client connection by NiceGUI (auto-cleaned on disconnect).
     ui.timer(10.0, refresh_notes)
     ui.timer(30.0, refresh_sessions)
+    ui.timer(120.0, refresh_preferences)
     ui.timer(60.0, refresh_contents)
