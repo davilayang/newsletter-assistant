@@ -326,6 +326,16 @@ function _tryAutoReconnect() {
   }
 }
 
+// Keyboard shortcut: press 'M' to toggle mute (ignored when typing in inputs).
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+    e.preventDefault();
+    lkToggleMute();
+  }
+});
+
 // DOMContentLoaded may already have fired when the script is injected by NiceGUI.
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', _tryAutoReconnect);
