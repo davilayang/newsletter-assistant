@@ -100,7 +100,7 @@ do_setup() {
     target="$(deploy_target)"
 
     info "Setting up project on ${target}..."
-    ssh $(ssh_opts) "$target" true 2>/dev/null \
+    run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target} — run 'bootstrap' first"
 
     # Clone repo
@@ -114,18 +114,16 @@ do_setup() {
 
     # Copy secrets (one-time — deploy does NOT re-sync these)
     info "Copying .env, creds/, and config/..."
-    rsync -azv .env "${target}:~/${REMOTE_DIR}/"
-    rsync -azv creds/ "${target}:~/${REMOTE_DIR}/creds/"
-    rsync -azv config/ "${target}:~/${REMOTE_DIR}/config/"
+    rsync -azv -e "ssh $(ssh_opts)" .env "${target}:~/${REMOTE_DIR}/"
+    rsync -azv -e "ssh $(ssh_opts)" creds/ "${target}:~/${REMOTE_DIR}/creds/"
+    rsync -azv -e "ssh $(ssh_opts)" config/ "${target}:~/${REMOTE_DIR}/config/"
 
     # Create data directory
     run_deploy "mkdir -p ~/${REMOTE_DIR}/data"
 
-    # Tailscale Serve (if requested)
+    # Tailscale Serve (if requested) — requires root, print manual command
     if [ "${TAILSCALE_SERVE}" = "1" ]; then
-        info "Enabling Tailscale Serve on port 8080..."
-        run_deploy "sudo tailscale serve --bg --https=443 8080" \
-            || warn "Tailscale Serve failed — enable manually: sudo tailscale serve --bg --https=443 8080"
+        warn "Enable Tailscale Serve manually as root: tailscale serve --bg --https=443 8080"
     fi
 
     # ── Summary ──────────────────────────────────────────────────────────────
@@ -139,7 +137,7 @@ do_setup() {
     echo " Project: ~/${REMOTE_DIR}"
     echo ""
     echo " Next step:"
-    echo "   ./scripts/deploy-hetzner.sh deploy"
+    echo "   ./scripts/deploy-hcloud.sh deploy"
     echo ""
 }
 
@@ -152,7 +150,7 @@ do_deploy() {
     target="$(deploy_target)"
 
     info "Deploying to ${target}..."
-    ssh $(ssh_opts) "$target" true 2>/dev/null \
+    run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
     # Verify .env exists on server
@@ -164,7 +162,7 @@ do_deploy() {
     run_deploy "cd ~/${REMOTE_DIR} && git fetch origin && git reset --hard origin/main"
 
     # Sync config/ only (tracked in git but may have local overrides)
-    rsync -azv config/ "${target}:~/${REMOTE_DIR}/config/"
+    rsync -azv -e "ssh $(ssh_opts)" config/ "${target}:~/${REMOTE_DIR}/config/"
 
     local compose
     compose="$(compose_cmd)"
@@ -196,8 +194,7 @@ do_deploy() {
 # ==============================================================================
 
 case "${1:-}" in
-    # setup)  do_setup ;;
-    setup)  echo 'run setup' ;;
+    setup)  do_setup ;;
     deploy) do_deploy "${2:-}" ;;
     *)      usage ;;
 esac
