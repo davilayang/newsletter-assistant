@@ -61,6 +61,19 @@ scale-up:  ## Scale agent to 1
 pipeline:  ## Run pipeline locally
 	docker compose --profile pipeline run --rm pipeline
 
+# --- Hetzner Docker Compose ---
+
+.PHONY: hetzner-bootstrap hetzner-setup hetzner-deploy
+
+hetzner-bootstrap:  ## One-time Hetzner server hardening + Docker + Tailscale
+	./scripts/bootstrap-hetzner.sh
+
+hetzner-setup:  ## One-time project setup (clone repo, copy secrets)
+	./scripts/deploy-hetzner.sh setup
+
+hetzner-deploy:  ## Deploy latest main to Hetzner
+	./scripts/deploy-hetzner.sh deploy
+
 # --- Helpers ---
 
 .PHONY: help
