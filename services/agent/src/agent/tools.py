@@ -321,8 +321,10 @@ async def read_user_article(
     )
 
     def _on_tier_failed(tier_name: str) -> None:
-        context.session.generate_reply(
-            instructions="Tell the user that method didn't work, trying another approach."
+        loop.call_soon_threadsafe(
+            lambda: context.session.generate_reply(
+                instructions="Tell the user that method didn't work, trying another approach."
+            )
         )
 
     task = asyncio.ensure_future(
