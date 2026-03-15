@@ -8,12 +8,9 @@
 from __future__ import annotations
 
 import logging
-import time
 
 from collections.abc import Callable
 from datetime import date
-
-from core.config import settings
 
 from knowledge import store
 
@@ -22,52 +19,34 @@ from .routing import get_fetch_tiers, source_key_for_url
 
 logger = logging.getLogger(__name__)
 
-_CAMOUFOX_BATCH_SIZE = 3
-_JINA_INTER_REQUEST_DELAY = 5.0
 
-
-def fetch_medium_articles(urls: list[str]) -> dict[str, str]:
-    """Tiered fetch for a batch of Medium URLs. Returns url -> markdown.
+def fetch_medium_article(url: str) -> str:
+    """Tiered fetch for a single Medium URL. Returns markdown or empty string.
 
     Tries tiers in order: Jina Reader -> RapidAPI -> headless browser.
-    Empty string is returned for any URL where all tiers fail.
     """
-    results: dict[str, str] = {}
-    tier2_needed: list[str] = []
-
     # Tier 1: Jina
-    needs_jina_delay = not settings.jina_api_key
-    for i, url in enumerate(urls):
-        if needs_jina_delay and i > 0:
-            logger.debug("Jina inter-request delay %.1fs", _JINA_INTER_REQUEST_DELAY)
-            time.sleep(_JINA_INTER_REQUEST_DELAY)
-        content = jina.fetch(url)
-        if content:
-            logger.info("Tier 1 (Jina) success: %s (%d chars)", url, len(content))
-            results[url] = content
-        else:
-            tier2_needed.append(url)
+    content = jina.fetch(url)
+    if content:
+        logger.info("Tier 1 (Jina) success: %s (%d chars)", url, len(content))
+        return content
 
     # Tier 2: RapidAPI (mediumapi.com)
-    tier3_needed: list[str] = []
-    for url in tier2_needed:
-        content = rapid_api.fetch(url)
-        if content:
-            logger.info("Tier 2 (RapidAPI) success: %s (%d chars)", url, len(content))
-            results[url] = content
-        else:
-            tier3_needed.append(url)
+    content = rapid_api.fetch(url)
+    if content:
+        logger.info("Tier 2 (RapidAPI) success: %s (%d chars)", url, len(content))
+        return content
 
-    # Tier 3: headless browser (camoufox) in batches
-    if tier3_needed:
-        logger.info("Tier 3 (headless browser): %d URL(s) remaining", len(tier3_needed))
-        for i in range(0, len(tier3_needed), _CAMOUFOX_BATCH_SIZE):
-            batch = tier3_needed[i : i + _CAMOUFOX_BATCH_SIZE]
-            logger.info("headless browser: fetching batch of %d URL(s)", len(batch))
-            batch_results = headless_browser.fetch_articles(batch)
-            results.update(batch_results)
-
-    return results
+    # Tier 3: headless browser (camoufox)
+    # NOTE: Not working
+    logger.info("Tier 3 (headless browser): fetching %s", url)
+    batch_results = headless_browser.fetch_articles([url])
+    content = batch_results.get(url, "")
+    if content:
+        logger.info(
+            "Tier 3 (headless browser) success: %s (%d chars)", url, len(content)
+        )
+    return content
 
 
 def fetch_and_cache_medium(
@@ -83,8 +62,7 @@ def fetch_and_cache_medium(
     Used by the agent's fetch_listing_article tool so fetches are not thrown away.
     Returns empty string if all tiers fail.
     """
-    content_map = fetch_medium_articles([url])
-    content = content_map.get(url, "")
+    content = fetch_medium_article(url)
 
     if content:
         scrape_status = "full"

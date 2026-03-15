@@ -12,7 +12,7 @@ import pytest
 from knowledge.fetcher.jina import fetch as _fetch_via_jina
 from knowledge.fetcher.orchestrator import (
     fetch_and_cache_medium,
-    fetch_medium_articles,
+    fetch_medium_article,
 )
 from knowledge.fetcher.rapid_api import _medium_article_id
 from knowledge.fetcher.rapid_api import fetch as _fetch_via_mediumapi
@@ -156,14 +156,14 @@ def test_mediumapi_skipped_on_404(
 
 
 # ---------------------------------------------------------------------------
-# fetch_medium_articles — escalation logic
+# fetch_medium_article — escalation logic
 # ---------------------------------------------------------------------------
 
 
 @patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
 @patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
 @patch("knowledge.fetcher.orchestrator.jina.fetch")
-def test_fetch_medium_articles_jina_success_no_escalation(
+def test_fetch_medium_article_jina_success_no_escalation(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
     mock_camoufox: MagicMock,
@@ -171,9 +171,9 @@ def test_fetch_medium_articles_jina_success_no_escalation(
     url = "https://medium.com/article-abc12345678"
     mock_jina.return_value = _VALID_CONTENT
 
-    results = fetch_medium_articles([url])
+    result = fetch_medium_article(url)
 
-    assert results[url] == _VALID_CONTENT
+    assert result == _VALID_CONTENT
     mock_mediumapi.assert_not_called()
     mock_camoufox.assert_not_called()
 
@@ -181,7 +181,7 @@ def test_fetch_medium_articles_jina_success_no_escalation(
 @patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
 @patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
 @patch("knowledge.fetcher.orchestrator.jina.fetch")
-def test_fetch_medium_articles_escalates_to_tier2(
+def test_fetch_medium_article_escalates_to_tier2(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
     mock_camoufox: MagicMock,
@@ -190,16 +190,16 @@ def test_fetch_medium_articles_escalates_to_tier2(
     mock_jina.return_value = ""
     mock_mediumapi.return_value = _VALID_CONTENT
 
-    results = fetch_medium_articles([url])
+    result = fetch_medium_article(url)
 
-    assert results[url] == _VALID_CONTENT
+    assert result == _VALID_CONTENT
     mock_camoufox.assert_not_called()
 
 
 @patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
 @patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
 @patch("knowledge.fetcher.orchestrator.jina.fetch")
-def test_fetch_medium_articles_escalates_to_tier3(
+def test_fetch_medium_article_escalates_to_tier3(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
     mock_camoufox: MagicMock,
@@ -209,16 +209,16 @@ def test_fetch_medium_articles_escalates_to_tier3(
     mock_mediumapi.return_value = ""
     mock_camoufox.return_value = {url: _VALID_CONTENT}
 
-    results = fetch_medium_articles([url])
+    result = fetch_medium_article(url)
 
-    assert results[url] == _VALID_CONTENT
+    assert result == _VALID_CONTENT
     mock_camoufox.assert_called_once_with([url])
 
 
 @patch("knowledge.fetcher.orchestrator.headless_browser.fetch_articles")
 @patch("knowledge.fetcher.orchestrator.rapid_api.fetch")
 @patch("knowledge.fetcher.orchestrator.jina.fetch")
-def test_fetch_medium_articles_all_tiers_fail(
+def test_fetch_medium_article_all_tiers_fail(
     mock_jina: MagicMock,
     mock_mediumapi: MagicMock,
     mock_camoufox: MagicMock,
@@ -228,9 +228,9 @@ def test_fetch_medium_articles_all_tiers_fail(
     mock_mediumapi.return_value = ""
     mock_camoufox.return_value = {url: ""}
 
-    results = fetch_medium_articles([url])
+    result = fetch_medium_article(url)
 
-    assert results[url] == ""
+    assert result == ""
 
 
 # ---------------------------------------------------------------------------
@@ -239,14 +239,14 @@ def test_fetch_medium_articles_all_tiers_fail(
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content")
-@patch("knowledge.fetcher.orchestrator.fetch_medium_articles")
+@patch("knowledge.fetcher.orchestrator.fetch_medium_article")
 def test_fetch_and_cache_medium_stores_full_content(
     mock_fetch: MagicMock,
     mock_upsert_content: MagicMock,
     tmp_path: Path,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_fetch.return_value = {url: _VALID_CONTENT}
+    mock_fetch.return_value = _VALID_CONTENT
 
     result = fetch_and_cache_medium(url, title="My Article", author="Alice")
 
@@ -257,13 +257,13 @@ def test_fetch_and_cache_medium_stores_full_content(
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content")
-@patch("knowledge.fetcher.orchestrator.fetch_medium_articles")
+@patch("knowledge.fetcher.orchestrator.fetch_medium_article")
 def test_fetch_and_cache_medium_stores_snippet_on_failure(
     mock_fetch: MagicMock,
     mock_upsert_content: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_fetch.return_value = {url: ""}
+    mock_fetch.return_value = ""
 
     result = fetch_and_cache_medium(url)
 

@@ -1,7 +1,7 @@
 # knowledge/fetcher — Tiered article fetcher.
 #
 # Public API:
-#   fetch_medium_articles(urls) → dict[str, str]
+#   fetch_medium_article(url) → str
 #   fetch_and_cache_medium(url, ...) → str
 #   fetch_and_cache_generic(url, ...) → str
 #   get_fetch_tiers(url) → list[(name, fn)]
@@ -10,14 +10,14 @@
 from knowledge.fetcher.orchestrator import (
     fetch_and_cache_generic,
     fetch_and_cache_medium,
-    fetch_medium_articles,
+    fetch_medium_article,
 )
 from knowledge.fetcher.routing import get_fetch_tiers, source_key_for_url
 
 __all__ = [
     "fetch_and_cache_generic",
     "fetch_and_cache_medium",
-    "fetch_medium_articles",
+    "fetch_medium_article",
     "get_fetch_tiers",
     "source_key_for_url",
 ]
