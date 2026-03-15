@@ -7,25 +7,26 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from urllib.parse import urlparse
+
+import yaml
 
 from core.config import settings
 
 from . import jina, rapid_api, tavily
 
-# Domains that belong to Medium's platform, add more to for parsing
-# TODO: move to a config YAML
-_MEDIUM_DOMAINS = {
-    "medium.com",
-    "towardsdatascience.com",
-    "betterprogramming.pub",
-    "levelup.gitconnected.com",
-    "betterhumans.pub",
-    "uxdesign.cc",
-    "javascript.plainenglish.io",
-    "python.plainenglish.io",
-    "blog.devgenius.io",
-}
+_NEWSLETTERS_PATH = Path(__file__).parents[5] / "config" / "newsletters.yaml"
+
+
+def _load_medium_domains() -> set[str]:
+    """Load Medium platform domains from newsletters.yaml."""
+    with _NEWSLETTERS_PATH.open() as f:
+        data = yaml.safe_load(f)
+    return set(data.get("medium", {}).get("domains", []))
+
+
+_MEDIUM_DOMAINS = _load_medium_domains()
 
 
 def is_medium_url(url: str) -> bool:
