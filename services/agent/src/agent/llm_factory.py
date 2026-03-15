@@ -57,15 +57,25 @@ def build_summary_llm() -> FallbackAdapter:
     Returns:
         A FallbackAdapter: Ollama -> OpenAI mini -> OpenAI nano.
     """
+    _summary_kwargs: dict[str, Any] = dict(temperature=0.7, max_completion_tokens=200)
     primary = openai.LLM(
         model=settings.llm_primary_model,
         base_url=settings.llm_primary_base_url,
         api_key=settings.ollama_api_key,
+        **_summary_kwargs,
     )
     primary._label = f"ollama/{settings.llm_primary_model}"
-    secondary = openai.LLM(model="gpt-4.1-mini", api_key=settings.openai_api_key)
+    secondary = openai.LLM(
+        model="gpt-4.1-mini",
+        api_key=settings.openai_api_key,
+        **_summary_kwargs,
+    )
     secondary._label = "openai/gpt-4.1-mini"
-    tertiary = openai.LLM(model="gpt-4.1-nano", api_key=settings.openai_api_key)
+    tertiary = openai.LLM(
+        model="gpt-4.1-nano",
+        api_key=settings.openai_api_key,
+        **_summary_kwargs,
+    )
     tertiary._label = "openai/gpt-4.1-nano"
     return FallbackAdapter(
         llm=[primary, secondary, tertiary],

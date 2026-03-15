@@ -83,14 +83,26 @@ async def generate_session_summary(session_id: str) -> None:
         chat_ctx.add_message(
             role="system",
             content=dedent(
+                """\
+                Write a session summary for a voice newsletter assistant.
+
+                Rules:
+                - First sentence: name the newsletter(s) and 2-4 key topics covered.
+                  This sentence is shown truncated to 80 characters in the UI, so make
+                  it specific and information-dense from the very first word.
+                  Good: "Medium Daily Digest — RAG architectures, LFM 2.5 model, Docker alternatives."
+                  Bad:  "The user explored the Medium Daily Digest newsletter, focusing on..."
+                - Total length: 3-5 sentences, 60-90 words. Use fewer sentences for
+                  short or aborted sessions.
+                - Trivial sessions (< 3 substantive exchanges): write one sentence only.
+                - For each article or topic discussed, include a 2-5 word label.
+                  Use short titles verbatim only if they are under 8 words.
+                - Omit routine actions (saving notes, indexing articles). Only mention
+                  a save/index if the user stated a specific reason or follow-up intent.
+                - Do not start with "The user", "The conversation", "During the session",
+                  or "The AI assistant". Lead with the newsletter name or topic.
+                - Plain text only. No bullet points, markdown, or special characters.
                 """
-                Summarise this voice conversation between the
-                AI Newsletter Assistant and the user. Focus on
-                which newsletters and articles were discussed.
-                Include any actions taken or decisions made.
-                Write 3 to 5 sentences; use more only for
-                content-dense sessions.
-            """
             ),
         )
         chat_ctx.add_message(role="user", content=transcript[:8000])
