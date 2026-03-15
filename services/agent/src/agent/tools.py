@@ -281,18 +281,23 @@ async def fetch_listing_article(
         logger.info("fetch_listing_article: returning full %d chars", len(content))
         return content
 
+    is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
     logger.info(
         "fetch_listing_article: returning %d/%d chars%s",
         len(truncated),
         len(content),
-        " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
+        " (truncated)" if is_truncated else "",
     )
-    if len(content) > _MAX_CONTENT_CHARS:
-        truncated += (
-            f"\n\n[TRUNCATED — showing {_MAX_CONTENT_CHARS:,} of {len(content):,} chars. "
-            "The full article is saved in the knowledge base.]"
+    if is_truncated:
+        prefix = (
+            f"[INSTRUCTION: This article is truncated. You are seeing "
+            f"{_MAX_CONTENT_CHARS:,} of {len(content):,} characters. "
+            f"You MUST tell the user the article is too long to read in full and "
+            f"offer to fetch the complete version if they want it. "
+            f"Do NOT present this as a complete summary.]\n\n"
         )
+        return prefix + truncated
     return truncated
 
 
@@ -350,20 +355,23 @@ async def read_user_article(
         logger.info("read_user_article: returning full %d chars", len(content))
         return content
 
+    is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
     logger.info(
         "read_user_article: returning %d/%d chars%s",
         len(truncated),
         len(content),
-        " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
+        " (truncated)" if is_truncated else "",
     )
-    if len(content) > _MAX_CONTENT_CHARS:
-        truncated += dedent(
-            f"""\
-            \n[TRUNCATED — showing {_MAX_CONTENT_CHARS:,} of {len(content):,} chars.
-            Alert the user article is truncated and full can be retrieved if aggreed.]
-            """
+    if is_truncated:
+        prefix = (
+            f"[INSTRUCTION: This article is truncated. You are seeing "
+            f"{_MAX_CONTENT_CHARS:,} of {len(content):,} characters. "
+            f"You MUST tell the user the article is too long to read in full and "
+            f"ask if they want you to fetch the complete version. "
+            f"Do NOT present this as a complete summary.]\n\n"
         )
+        return prefix + truncated
     return truncated
 
 
