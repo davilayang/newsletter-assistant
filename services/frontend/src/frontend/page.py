@@ -217,11 +217,11 @@ def _build_main_content() -> (
             )
 
             # Text chat input
-            with ui.row().classes("w-full items-center gap-2 q-mt-sm"):
+            with ui.row().classes("w-full items-end gap-2 q-mt-sm"):
                 chat_input = (
-                    ui.input(placeholder="Connect to start chatting")
+                    ui.textarea(placeholder="Connect to start chatting")
                     .classes("flex-1")
-                    .props("outlined dense disable")
+                    .props("outlined dense disable autogrow rows=1")
                 )
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
@@ -358,7 +358,12 @@ async def main_page() -> None:
         chat_input.set_value("")
         await ui.run_javascript(f"lkSendChat({json.dumps(text)})", timeout=5.0)
 
-    chat_input.on("keydown.enter.prevent", send_chat)
+    # Enter sends (via emit → Python handler), Shift+Enter inserts newline
+    chat_input.on(
+        "keydown.enter",
+        send_chat,
+        js_handler="(e) => { if (e.shiftKey) return; e.preventDefault(); emit(); }",
+    )
     chat_send_btn.on("click", send_chat)
 
     # Wire quick reply chip buttons
