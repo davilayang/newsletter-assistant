@@ -32,6 +32,7 @@ from .memory import build_chat_context, generate_session_summary
 
 logger = logging.getLogger(__name__)
 
+
 # ---------------------------------------------------------------------------
 # TTS text normalisation
 # ---------------------------------------------------------------------------
@@ -116,6 +117,18 @@ class NewsletterAssistant(Agent):
         )
 
         logger.debug(instructions)
+
+        # Debug: log all chat_ctx messages to trace what the LLM sees
+
+        if chat_ctx:
+            for i, msg in enumerate(chat_ctx.items):
+                if hasattr(msg, "role") and hasattr(msg, "text_content"):
+                    logger.info(
+                        "chat_ctx[%d] role=%s: %s",
+                        i,
+                        msg.role,
+                        (msg.text_content or "")[:300],
+                    )
 
         super().__init__(
             instructions=instructions,

@@ -18,7 +18,7 @@ import yaml
 from core.gmail import ops as gmail_ops
 
 from knowledge import store, vector_store
-from knowledge.fetcher import fetch_articles
+from knowledge.fetcher import fetch_medium_articles
 from knowledge.fetcher.headless_browser import check_auth_state
 from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.boring_cashcow import parse_cashcow_html
@@ -196,7 +196,7 @@ def _process_listing_email(
         listings_to_fetch.append(listing)
 
     urls_to_fetch = [item.url for item in listings_to_fetch]
-    fetched_contents = fetch_articles(urls_to_fetch) if urls_to_fetch else {}
+    fetched_contents = fetch_medium_articles(urls_to_fetch) if urls_to_fetch else {}
 
     count = 0
     for listing in listings[:max_articles]:

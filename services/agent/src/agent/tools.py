@@ -29,11 +29,8 @@ import dateparser  # type: ignore[import-untyped]
 
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
-from knowledge.fetcher import fetch_and_cache, get_fetch_tiers, source_key_for_url
-from knowledge.session_store import (
-    add_preference as _add_preference,
-    list_preferences as _list_preferences,
-)
+from knowledge.fetcher import fetch_and_cache_generic, fetch_and_cache_medium
+from knowledge.session_store import add_preference as _add_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
@@ -245,7 +242,7 @@ async def fetch_listing_article(
         fetch_task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
-                lambda: fetch_and_cache(
+                lambda: fetch_and_cache_medium(
                     url,
                     title=cached.title if cached else "",
                     author=cached.author if cached else "",
@@ -287,58 +284,29 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
     logger.info("read_user_article: url=%s", url)
     loop = asyncio.get_running_loop()
 
-    src_key = source_key_for_url(url)
-    content_id = store.make_content_id(src_key, url)
-
-    # Check cache first
-    cached = await loop.run_in_executor(
-        None, lambda: store.get_content_by_id(content_id)
-    )
-    if cached and cached.content_md:
-        logger.info("read_user_article: cache hit for %s", content_id)
-        return cached.content_md[:_MAX_CONTENT_CHARS]
-
-    # Build source-aware fetch plan and try each tier
-    tiers = get_fetch_tiers(url)
     context.session.generate_reply(
         instructions="Tell the user you're fetching the article now."
     )
 
-    content = ""
-    for i, (tier_name, fetcher) in enumerate(tiers):
-        logger.info("read_user_article: trying tier %s for %s", tier_name, url)
-        try:
-            fn = fetcher  # bind for closure
-            task = asyncio.ensure_future(loop.run_in_executor(None, lambda: fn(url)))
+    def _on_tier_failed(tier_name: str) -> None:
+        context.session.generate_reply(
+            instructions="Tell the user that method didn't work, trying another approach."
+        )
 
-            await context.speech_handle.wait_if_not_interrupted([task])
-            if context.speech_handle.interrupted:
-                logger.info("read_user_article: interrupted by user")
-                task.cancel()
-                return None
-            content = task.result()
-            # Content validation is done in fetcher's `fetch` method,
-            # E.g. see "src/knowledge/fetcher/jina"
-        except Exception as exc:
-            logger.warning(
-                "read_user_article: tier %s failed for %s: %s", tier_name, url, exc
-            )
-            content = ""
+    task = asyncio.ensure_future(
+        loop.run_in_executor(
+            None,
+            lambda: fetch_and_cache_generic(url, on_tier_failed=_on_tier_failed),
+        )
+    )
 
-        if content:
-            logger.info(
-                "read_user_article: tier %s success for %s (%d chars)",
-                tier_name,
-                url,
-                len(content),
-            )
-            break
+    await context.speech_handle.wait_if_not_interrupted([task])
+    if context.speech_handle.interrupted:
+        logger.info("read_user_article: interrupted by user")
+        task.cancel()
+        return None
 
-        # Voice update before next tier (skip on last)
-        if i < len(tiers) - 1:
-            context.session.generate_reply(
-                instructions="Tell the user that method didn't work, trying another approach."
-            )
+    content = task.result()
 
     if not content:
         logger.warning("read_user_article: all tiers failed for %s", url)
@@ -346,22 +314,6 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
             f"Could not fetch the article at {url}. "
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
-
-    # Persist to store
-    await loop.run_in_executor(
-        None,
-        lambda: store.upsert_content(
-            content_id=content_id,
-            source_key=src_key,
-            content_date=None,
-            title="",
-            content_md=content,
-            author="",
-            url=url,
-            scrape_status="full",
-            content_origin="user",
-        ),
-    )
 
     logger.info(
         "read_user_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
