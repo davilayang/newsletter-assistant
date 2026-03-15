@@ -1,5 +1,17 @@
 # src/agent/tools.py
 # Function tool definitions for the NewsletterAssistant agent.
+"""
+Available Tools:
+
+  - list_newsletters     — list Gmail newsletter emails by source, date, subject
+  - fetch_newsletter     — fetch and parse a newsletter email by message ID
+  - read_listing_content — fetch full article content from a newsletter listing URL
+  - read_article         — fetch full content of any URL the user provides directly
+  - save_note            — append a note about an article to today's notes file
+  - index_content        — add fetched content to the vector knowledge base
+  - recall               — search indexed articles and past conversations
+  - set_preference       — persist a standing user instruction for future sessions
+"""
 
 import asyncio
 import logging
@@ -206,36 +218,6 @@ async def fetch_newsletter(
 
 
 @function_tool()
-async def save_note(
-    context: RunContext,
-    content: str,
-    article_title: str,
-    article_url: str,
-    source: str = "Medium",
-) -> str:
-    """Append a note about an article to today's markdown notes file.
-
-    Args:
-        content: The note text (user's observation or summary).
-        article_title: Title of the article.
-        article_url: URL of the article.
-        source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
-    """
-    logger.info("save_note: title=%r source=%s", article_title, source)
-    try:
-        loop = asyncio.get_running_loop()
-        path = await loop.run_in_executor(
-            None,
-            lambda: _save_note(content, article_title, article_url, source),
-        )
-    except OSError as exc:
-        logger.error("save_note: failed — %s", exc)
-        raise ToolError(f"Failed to save note: {exc}") from exc
-    logger.info("save_note: saved to %s", path)
-    return f"Note saved to {path}."
-
-
-@function_tool()
 async def read_listing_content(
     context: RunContext, url: str, source_key: str = "medium"
 ) -> str | None:
@@ -295,6 +277,124 @@ async def read_listing_content(
         "read_listing_content: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
     )
     return content[:_MAX_CONTENT_CHARS]
+
+
+@function_tool()
+async def read_article(context: RunContext, url: str) -> str | None:
+    """Fetch and return the full content of any URL the user provides directly.
+    Do NOT use for URLs that came from fetch_newsletter — use read_listing_content instead.
+    """
+    logger.info("read_article: url=%s", url)
+    loop = asyncio.get_running_loop()
+
+    src_key = source_key_for_url(url)
+    content_id = store.make_content_id(src_key, url)
+
+    # Check cache first
+    cached = await loop.run_in_executor(
+        None, lambda: store.get_content_by_id(content_id)
+    )
+    if cached and cached.content_md:
+        logger.info("read_article: cache hit for %s", content_id)
+        return cached.content_md[:_MAX_CONTENT_CHARS]
+
+    # Build source-aware fetch plan and try each tier
+    tiers = get_fetch_tiers(url)
+    context.session.generate_reply(
+        instructions="Tell the user you're fetching the article now."
+    )
+
+    content = ""
+    for i, (tier_name, fetcher) in enumerate(tiers):
+        logger.info("read_article: trying tier %s for %s", tier_name, url)
+        try:
+            fn = fetcher  # bind for closure
+            task = asyncio.ensure_future(loop.run_in_executor(None, lambda: fn(url)))
+            await context.speech_handle.wait_if_not_interrupted([task])
+            if context.speech_handle.interrupted:
+                logger.info("read_article: interrupted by user")
+                task.cancel()
+                return None
+            content = task.result()
+        except Exception as exc:
+            logger.warning(
+                "read_article: tier %s failed for %s: %s", tier_name, url, exc
+            )
+            content = ""
+
+        if content:
+            logger.info(
+                "read_article: tier %s success for %s (%d chars)",
+                tier_name,
+                url,
+                len(content),
+            )
+            break
+
+        # Voice update before next tier (skip on last)
+        if i < len(tiers) - 1:
+            context.session.generate_reply(
+                instructions="Tell the user that method didn't work, trying another approach."
+            )
+
+    if not content:
+        logger.warning("read_article: all tiers failed for %s", url)
+        return (
+            f"Could not fetch the article at {url}. "
+            "It may be paywalled, blocked by Cloudflare, or unavailable."
+        )
+
+    # Persist to store
+    newsletter_id = await loop.run_in_executor(
+        None, lambda: store.ensure_newsletter_id(src_key, url)
+    )
+    await loop.run_in_executor(
+        None,
+        lambda: store.upsert_content(
+            content_id=content_id,
+            newsletter_id=newsletter_id,
+            source_key=src_key,
+            content_date=None,
+            title="",
+            content_md=content,
+            author="",
+            url=url,
+            scrape_status="full",
+        ),
+    )
+
+    logger.info("read_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS]))
+    return content[:_MAX_CONTENT_CHARS]
+
+
+@function_tool()
+async def save_note(
+    context: RunContext,
+    content: str,
+    article_title: str,
+    article_url: str,
+    source: str = "Medium",
+) -> str:
+    """Append a note about an article to today's markdown notes file.
+
+    Args:
+        content: The note text (user's observation or summary).
+        article_title: Title of the article.
+        article_url: URL of the article.
+        source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
+    """
+    logger.info("save_note: title=%r source=%s", article_title, source)
+    try:
+        loop = asyncio.get_running_loop()
+        path = await loop.run_in_executor(
+            None,
+            lambda: _save_note(content, article_title, article_url, source),
+        )
+    except OSError as exc:
+        logger.error("save_note: failed — %s", exc)
+        raise ToolError(f"Failed to save note: {exc}") from exc
+    logger.info("save_note: saved to %s", path)
+    return f"Note saved to {path}."
 
 
 @function_tool()
@@ -401,91 +501,3 @@ async def set_preference(context: RunContext, instruction: str) -> str:
     )
     logger.info("set_preference: saved")
     return f"Preference saved: {instruction}"
-
-
-@function_tool()
-async def read_article(context: RunContext, url: str) -> str | None:
-    """Fetch and return the full content of any URL the user provides directly.
-    Do NOT use for URLs that came from fetch_newsletter — use read_listing_content instead.
-    """
-    logger.info("read_article: url=%s", url)
-    loop = asyncio.get_running_loop()
-
-    src_key = source_key_for_url(url)
-    content_id = store.make_content_id(src_key, url)
-
-    # Check cache first
-    cached = await loop.run_in_executor(
-        None, lambda: store.get_content_by_id(content_id)
-    )
-    if cached and cached.content_md:
-        logger.info("read_article: cache hit for %s", content_id)
-        return cached.content_md[:_MAX_CONTENT_CHARS]
-
-    # Build source-aware fetch plan and try each tier
-    tiers = get_fetch_tiers(url)
-    context.session.generate_reply(
-        instructions="Tell the user you're fetching the article now."
-    )
-
-    content = ""
-    for i, (tier_name, fetcher) in enumerate(tiers):
-        logger.info("read_article: trying tier %s for %s", tier_name, url)
-        try:
-            fn = fetcher  # bind for closure
-            task = asyncio.ensure_future(loop.run_in_executor(None, lambda: fn(url)))
-            await context.speech_handle.wait_if_not_interrupted([task])
-            if context.speech_handle.interrupted:
-                logger.info("read_article: interrupted by user")
-                task.cancel()
-                return None
-            content = task.result()
-        except Exception as exc:
-            logger.warning(
-                "read_article: tier %s failed for %s: %s", tier_name, url, exc
-            )
-            content = ""
-
-        if content:
-            logger.info(
-                "read_article: tier %s success for %s (%d chars)",
-                tier_name,
-                url,
-                len(content),
-            )
-            break
-
-        # Voice update before next tier (skip on last)
-        if i < len(tiers) - 1:
-            context.session.generate_reply(
-                instructions="Tell the user that method didn't work, trying another approach."
-            )
-
-    if not content:
-        logger.warning("read_article: all tiers failed for %s", url)
-        return (
-            f"Could not fetch the article at {url}. "
-            "It may be paywalled, blocked by Cloudflare, or unavailable."
-        )
-
-    # Persist to store
-    newsletter_id = await loop.run_in_executor(
-        None, lambda: store.ensure_newsletter_id(src_key, url)
-    )
-    await loop.run_in_executor(
-        None,
-        lambda: store.upsert_content(
-            content_id=content_id,
-            newsletter_id=newsletter_id,
-            source_key=src_key,
-            content_date=None,
-            title="",
-            content_md=content,
-            author="",
-            url=url,
-            scrape_status="full",
-        ),
-    )
-
-    logger.info("read_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS]))
-    return content[:_MAX_CONTENT_CHARS]
