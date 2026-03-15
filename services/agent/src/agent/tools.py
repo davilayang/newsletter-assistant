@@ -29,7 +29,7 @@ import dateparser  # type: ignore[import-untyped]
 
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
-from knowledge.fetcher import fetch_and_cache_generic, fetch_and_cache_medium
+from knowledge.fetcher import fetch_and_cache
 from knowledge.session_store import add_preference as _add_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
@@ -242,11 +242,11 @@ async def fetch_listing_article(
         fetch_task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
-                lambda: fetch_and_cache_medium(
+                lambda: fetch_and_cache(
                     url,
                     title=cached.title if cached else "",
                     author=cached.author if cached else "",
-                    newsletter_date=cached.content_date if cached else None,
+                    content_date=cached.content_date if cached else None,
                     newsletter_id=cached.newsletter_id if cached else None,
                     source_key=source_key,
                 ),
@@ -296,7 +296,9 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
     task = asyncio.ensure_future(
         loop.run_in_executor(
             None,
-            lambda: fetch_and_cache_generic(url, on_tier_failed=_on_tier_failed),
+            lambda: fetch_and_cache(
+                url, on_tier_failed=_on_tier_failed, content_origin="user"
+            ),
         )
     )
 

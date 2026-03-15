@@ -1,23 +1,21 @@
 # knowledge/fetcher — Tiered article fetcher.
 #
 # Public API:
-#   fetch_medium_article(url) → str
-#   fetch_and_cache_medium(url, ...) → str
-#   fetch_and_cache_generic(url, ...) → str
+#   fetch_and_cache(url, ...) → str
 #   get_fetch_tiers(url) → list[(name, fn)]
 #   source_key_for_url(url) → str
+#   is_medium_url(url) → bool
 
 from knowledge.fetcher.orchestrator import (
-    fetch_and_cache_generic,
-    fetch_and_cache_medium,
-    fetch_medium_article,
+    fetch_and_cache,
+    get_fetch_tiers,
+    is_medium_url,
+    source_key_for_url,
 )
-from knowledge.fetcher.routing import get_fetch_tiers, source_key_for_url
 
 __all__ = [
-    "fetch_and_cache_generic",
-    "fetch_and_cache_medium",
-    "fetch_medium_article",
+    "fetch_and_cache",
     "get_fetch_tiers",
+    "is_medium_url",
     "source_key_for_url",
 ]
