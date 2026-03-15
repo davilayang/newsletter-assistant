@@ -27,6 +27,7 @@ from livekit.agents import (
 from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
+from .llm_factory import build_agent_llm
 from .memory import build_chat_context, generate_session_summary
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,6 @@ def _normalize_for_speech(text: str) -> str:
     return text
 
 
-from core.config import settings
 from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
@@ -176,16 +176,19 @@ async def session(ctx: JobContext):
             "Rejoin session %s with %d prior turns", session_id, len(existing_turns)
         )
 
+    llm = build_agent_llm()
+
+    @llm.on("llm_availability_changed")
+    def _on_llm_availability(event):
+        logger.warning(
+            "LLM availability changed: %s -> %s",
+            event.llm,
+            "available" if event.available else "unavailable",
+        )
+
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
-        llm=openai.LLM(
-            model="qwen3.5",
-            base_url="https://ollama.com/v1",
-            api_key=settings.ollama_api_key,
-            temperature=0.7,
-            max_completion_tokens=512,
-            parallel_tool_calls=False,
-        ),
+        llm=llm,
         tts=openai.TTS(voice="nova"),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )

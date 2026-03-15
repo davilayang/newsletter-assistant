@@ -8,7 +8,8 @@ from textwrap import dedent
 
 from knowledge import session_store, vector_store
 from livekit.agents import ChatContext, llm
-from livekit.plugins import openai
+
+from .llm_factory import build_summary_llm
 
 logger = logging.getLogger(__name__)
 
@@ -62,9 +63,7 @@ def build_chat_context() -> ChatContext:
     return chat_ctx
 
 
-async def generate_session_summary(
-    session_id: str, model: str = "gpt-4.1-mini"
-) -> None:
+async def generate_session_summary(session_id: str) -> None:
     """Generate a summary of the session transcript and persist it.
 
     Runs after disconnect — fire-and-forget, non-blocking.
@@ -96,7 +95,7 @@ async def generate_session_summary(
         )
         chat_ctx.add_message(role="user", content=transcript[:8000])
 
-        llm_instance = openai.LLM(model=model)
+        llm_instance = build_summary_llm()
         response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
         summary = response.text
 
