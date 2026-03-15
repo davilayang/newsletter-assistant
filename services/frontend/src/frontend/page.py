@@ -151,7 +151,7 @@ def _build_drawer_contents(
 ) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.column]:
     """Build the drawer contents: article list, search, sessions, and preferences. Returns refs."""
     with drawer:
-        content_header = ui.label("Today's Newsletter Contents").classes(
+        content_header = ui.label("Today's Contents").classes(
             "text-subtitle1 text-weight-bold q-mb-sm"
         )
         content_container = ui.column().classes("w-full gap-1")
@@ -378,18 +378,16 @@ async def main_page() -> None:
 
     async def refresh_contents() -> None:
         today = date.today()
-        all_today = await run.io_bound(
-            store.get_contents, source_key="medium", since=today
-        )
+        all_today = await run.io_bound(store.get_contents, since=today)
         contents = list(
             reversed([c for c in all_today if c.scrape_status != "pending"])
         )
-        total = await run.io_bound(store.count_contents, source_key="medium")
+        total = await run.io_bound(store.count_contents)
         log.debug("Refreshed contents: %d today, %d total", len(contents), total)
         content_container.clear()
         with content_container:
             if not contents:
-                content_header.set_text("Today's Newsletter Contents")
+                content_header.set_text("Today's Contents")
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
                     ui.icon("inbox", size="2rem").classes("text-grey-4")
                     ui.label("No articles today").classes(
@@ -400,7 +398,7 @@ async def main_page() -> None:
                     )
             else:
                 content_header.set_text(
-                    f"Today's Newsletter Contents ({len(contents)} today / {total} total)"
+                    f"Today's Contents ({len(contents)} today / {total} total)"
                 )
                 for item in contents:
                     ui.link(
