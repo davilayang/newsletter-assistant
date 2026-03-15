@@ -32,5 +32,8 @@ if __name__ in ("__main__", "__mp_main__"):
         favicon="📰",
         dark=None,  # follows browser preference
         reload=_local,
+        uvicorn_reload_dirs=str(os.path.dirname(os.path.abspath(__file__)))
+        if _local
+        else None,
         **ssl_kwargs,
     )
