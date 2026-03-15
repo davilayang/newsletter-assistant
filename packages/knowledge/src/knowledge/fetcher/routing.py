@@ -13,7 +13,8 @@ from core.config import settings
 
 from . import jina, rapid_api, tavily
 
-# Domains that belong to Medium's platform.
+# Domains that belong to Medium's platform, add more to for parsing
+# TODO: move to a config YAML
 _MEDIUM_DOMAINS = {
     "medium.com",
     "towardsdatascience.com",
@@ -54,6 +55,7 @@ def get_fetch_tiers(url: str) -> list[FetchTier]:
     Medium URLs: Jina → RapidAPI → (future: Jina cookie-forward)
     Other URLs:  Jina → Tavily
     """
+
     if is_medium_url(url):
         tiers: list[FetchTier] = [("jina", jina.fetch)]
         if settings.rapidapi_key:

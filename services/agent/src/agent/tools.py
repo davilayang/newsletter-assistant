@@ -22,6 +22,7 @@ import asyncio
 import logging
 
 from datetime import date, datetime, timedelta
+from textwrap import dedent
 from typing import Literal
 
 import dateparser  # type: ignore[import-untyped]
@@ -173,10 +174,13 @@ async def list_newsletters(
     lines = [f"Found {len(emails)} {cfg['label']} email(s):\n"]
     for i, email in enumerate(emails, 1):
         lines.append(
-            f"{i}. {email['subject']}\n"
-            f"   Date: {email['received_at']}\n"
-            f"   ID: {email['message_id']}\n"
-            f"   Source: {email['source_key']}"
+            dedent(
+                f"""\
+            {i}. {email['subject']}
+               Date: {email['received_at']}
+               ID: {email['message_id']}
+               Source: {email['source_key']}"""
+            )
         )
     return "\n".join(lines)
 
@@ -187,8 +191,8 @@ async def fetch_newsletter(
     message_id: str,
     source_key: NewsletterSource,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Medium returns article listings
-    (titles + URLs); other sources return full content.
+    """Fetch and parse a newsletter email. Returns articles listings (titles + URLs)
+    or full content based on Email's format.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
@@ -200,29 +204,22 @@ async def fetch_newsletter(
         instructions="Tell the user you're fetching the newsletter now."
     )
 
-    fetch_task = asyncio.ensure_future(
-        newsletters.fetch_email_content(message_id, source_key)
-    )
-
-    # TODO: this should be added to fetch_listing_article
-    await context.speech_handle.wait_if_not_interrupted([fetch_task])
-    if context.speech_handle.interrupted:
-        logger.info("fetch_newsletter: interrupted by user")
-        fetch_task.cancel()
-        return None
+    # The Batch, tries to fetch from Email's Web URL first with jina.ai
+    # Others, just parse the Email's HTML
+    result = await newsletters.fetch_email_content(message_id, source_key)
 
     logger.info("fetch_newsletter: completed for message_id=%s", message_id)
-    return fetch_task.result()
+    return result
 
 
 @function_tool()
 async def fetch_listing_article(
-    context: RunContext, url: str, source_key: NewsletterSource = "medium"
+    context: RunContext, url: str, source_key: Literal["medium"] = "medium"
 ) -> str | None:
     """Fetch the full text of an article URL returned by fetch_newsletter.
 
     Args:
-        source_key: Newsletter source. Default "medium".
+        source_key: Default "medium", listing-based newsletter source.
     """
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
@@ -236,7 +233,6 @@ async def fetch_listing_article(
         content = cached.content_md
     else:
         logger.info("fetch_listing_article: cache miss, fetching %s", url)
-        # Give the user a progress update while fetching
         context.session.generate_reply(
             instructions="Tell the user you're fetching the article now."
         )
@@ -278,7 +274,11 @@ async def fetch_listing_article(
 
 @function_tool()
 async def read_user_article(context: RunContext, url: str) -> str | None:
-    """Fetch the full text of a URL the user stated in conversation."""
+    """Fetch the full article of a URL the user provided in conversation
+
+    Args:
+        url: Valid URL
+    """
     logger.info("read_user_article: url=%s", url)
     loop = asyncio.get_running_loop()
 
@@ -305,12 +305,15 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
         try:
             fn = fetcher  # bind for closure
             task = asyncio.ensure_future(loop.run_in_executor(None, lambda: fn(url)))
+
             await context.speech_handle.wait_if_not_interrupted([task])
             if context.speech_handle.interrupted:
                 logger.info("read_user_article: interrupted by user")
                 task.cancel()
                 return None
             content = task.result()
+            # Content validation is done in fetcher's `fetch` method,
+            # E.g. see "src/knowledge/fetcher/jina"
         except Exception as exc:
             logger.warning(
                 "read_user_article: tier %s failed for %s: %s", tier_name, url, exc
@@ -367,15 +370,15 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
 @function_tool()
 async def save_note(
     context: RunContext,
-    content: str,
+    note_text: str,
     article_title: str,
     article_url: str,
-    source: str = "Medium",
+    source: str = "medium",
 ) -> str:
     """Append a note about an article to today's markdown notes file.
 
     Args:
-        content: The note text (user's observation or summary).
+        note_text: Text content for the note (user's observation or summary).
         article_title: Title of the article.
         article_url: URL of the article.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
@@ -385,7 +388,7 @@ async def save_note(
         loop = asyncio.get_running_loop()
         path = await loop.run_in_executor(
             None,
-            lambda: _save_note(content, article_title, article_url, source),
+            lambda: _save_note(note_text, article_title, article_url, source),
         )
     except OSError as exc:
         logger.error("save_note: failed — %s", exc)
@@ -397,10 +400,11 @@ async def save_note(
 @function_tool()
 async def index_content(context: RunContext, content_id: str) -> str:
     """Add content to the vector knowledge base.
-    ONLY call after the user confirms. Never call without asking first.
+    ONLY call when user confirms the request. NEVER call without asking first.
 
     Args:
-        content_id: "medium::<article_url>", "web::<url>", or "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
+        content_id - "medium::<article_url>", "web::<url>", or
+                     "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
@@ -443,7 +447,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
     return f"Indexed: {cached.title or content_id}"
 
 
-# TODO: perhaps separate tool for content and conversations
+# TODO: Needs to redesign, not really used in converation at the moment
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
     """Search previously indexed articles and past conversations.
@@ -486,11 +490,16 @@ async def recall(context: RunContext, query: str) -> str:
 
 @function_tool()
 async def set_preference(context: RunContext, instruction: str) -> str:
-    """Persist a standing user instruction for future sessions.
+    """Persist a standing user instruction for future converations.
     Trigger on: "always", "never", "I prefer", "remember that", "from now on".
-    Write a clear, self-contained sentence the assistant can act on later.
+    Write a concise and clear sentence the Assistant can follow.
+
+    Args:
+        instruction: User-stated preference to persist.
     """
+
     logger.info("set_preference: %s", instruction)
+
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(
         None,
