@@ -35,16 +35,16 @@ class TestLLMFactory:
             adapter = build_agent_llm()
         assert len(adapter._llm_instances) == 3
 
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-openai-key"})
     def test_build_summary_llm_returns_fallback_adapter(self):
-        from agent.llm_factory import build_summary_llm
+        with patch("agent.llm_factory.settings", _make_mock_settings()):
+            from agent.llm_factory import build_summary_llm
 
-        adapter = build_summary_llm()
+            adapter = build_summary_llm()
         assert isinstance(adapter, FallbackAdapter)
 
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-openai-key"})
-    def test_build_summary_llm_has_two_llms(self):
-        from agent.llm_factory import build_summary_llm
+    def test_build_summary_llm_has_three_llms(self):
+        with patch("agent.llm_factory.settings", _make_mock_settings()):
+            from agent.llm_factory import build_summary_llm
 
-        adapter = build_summary_llm()
-        assert len(adapter._llm_instances) == 2
+            adapter = build_summary_llm()
+        assert len(adapter._llm_instances) == 3

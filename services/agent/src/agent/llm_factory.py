@@ -49,14 +49,19 @@ def build_agent_llm() -> FallbackAdapter:
 
 
 def build_summary_llm() -> FallbackAdapter:
-    """Build a lighter FallbackAdapter for session summary generation.
+    """Build a FallbackAdapter for session summary generation.
 
     Returns:
-        A FallbackAdapter wrapping two OpenAI models in priority order.
+        A FallbackAdapter: Ollama -> OpenAI mini -> OpenAI nano.
     """
-    primary = openai.LLM(model="gpt-4.1-mini")
-    fallback = openai.LLM(model="gpt-4.1-nano")
+    primary = openai.LLM(
+        model=settings.llm_primary_model,
+        base_url=settings.llm_primary_base_url,
+        api_key=settings.ollama_api_key,
+    )
+    secondary = openai.LLM(model="gpt-4.1-mini", api_key=settings.openai_api_key)
+    tertiary = openai.LLM(model="gpt-4.1-nano", api_key=settings.openai_api_key)
     return FallbackAdapter(
-        llm=[primary, fallback],
+        llm=[primary, secondary, tertiary],
         attempt_timeout=15.0,
     )
