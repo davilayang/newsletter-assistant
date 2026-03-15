@@ -42,9 +42,9 @@ def build_agent_llm() -> FallbackAdapter:
         **_COMMON_KWARGS,
     )
     return FallbackAdapter(
-        llm=[primary, secondary, tertiary],
+        llm=[secondary, tertiary],
         attempt_timeout=settings.llm_fallback_timeout,
-        max_retry_per_llm=1,
+        max_retry_per_llm=0,
     )
 
 
