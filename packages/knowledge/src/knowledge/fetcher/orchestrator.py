@@ -134,6 +134,12 @@ def fetch_and_cache(
                 len(content),
             )
             break
+        else:
+            logger.warning(
+                "fetch_and_cache: tier %s returned empty for %s",
+                tier_name,
+                url,
+            )
 
         # Notify caller before next tier (skip on last)
         if on_tier_failed and i < len(tiers) - 1:
