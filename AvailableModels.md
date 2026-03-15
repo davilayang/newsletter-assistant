@@ -1,25 +1,38 @@
-# Open-Source & Alternative Model Options
+# Available Models & Fallback Configuration
 
-This document covers alternative LLM, STT, and TTS providers supported by LiveKit Agents plugins, focusing on open-source and cost-effective options beyond the defaults. Currently using Ollama Cloud (qwen3.5) for LLM, Groq for STT, and OpenAI for TTS.
+This document covers LLM, STT, and TTS providers supported by LiveKit Agents plugins, the current fallback chain, and known model quirks.
 
-## Current Configuration
+## Current Fallback Chain
 
-```python
-# services/agent/src/agent/agent.py
-agent_session = AgentSession(
-    stt=groq.STT(model="whisper-large-v3"),
-    llm=openai.LLM(
-        model="qwen3.5",
-        base_url="https://ollama.com/v1",
-        api_key=settings.ollama_api_key,
-        temperature=0.7,
-        max_completion_tokens=512,
-        parallel_tool_calls=False,
-    ),
-    tts=openai.TTS(voice="nova"),
-    vad=ctx.proc.userdata["vad"],  # silero VAD (always local)
-)
+The agent uses a `FallbackAdapter` that tries LLMs in order. If the primary times out or errors, it falls to the next.
+
 ```
+Primary:   Ollama Cloud (nemotron-3-super)  →  10s timeout
+Secondary: Groq (llama-3.3-70b-versatile)
+Tertiary:  OpenAI (gpt-4.1-mini)
+```
+
+Configured in `services/agent/src/agent/llm_factory.py`. Default model set in `packages/core/src/core/config.py`.
+
+### Summary LLM (session summaries after disconnect)
+
+```
+Primary:   Ollama Cloud (nemotron-3-super)  →  15s timeout
+Secondary: OpenAI (gpt-4.1-mini)
+Tertiary:  OpenAI (gpt-4.1-nano)
+```
+
+### Current Full Stack
+
+| Component | Provider | Model | Plugin |
+|---|---|---|---|
+| LLM (primary) | Ollama Cloud | `nemotron-3-super` | `livekit-agents[openai]` |
+| LLM (fallback 1) | Groq | `llama-3.3-70b-versatile` | `livekit-agents[groq]` |
+| LLM (fallback 2) | OpenAI | `gpt-4.1-mini` | `livekit-agents[openai]` |
+| STT | Groq | `whisper-large-v3` | `livekit-agents[groq]` |
+| TTS | OpenAI | `gpt-4o-mini-tts` (voice: nova) | `livekit-agents[openai]` |
+| VAD | Silero | silero (local) | `livekit-agents[silero]` |
+| Embeddings | ChromaDB | `all-MiniLM-L6-v2` (local) | — |
 
 ---
 
@@ -31,32 +44,25 @@ agent_session = AgentSession(
 - **Env:** `OPENAI_API_KEY`
 - **Tool calling:** Excellent — reliably respects `tool_choice`
 
-### Ollama Cloud (current)
+### Ollama Cloud (current primary)
 - **Plugin:** `livekit-agents[openai]` (uses OpenAI-compatible API)
 - **Base URL:** `https://ollama.com/v1`
 - **Env:** `OLLAMA_API_KEY` (create at https://ollama.com/settings/keys)
 - **Recommended params:** `temperature=0.7`, `max_completion_tokens=512`, `parallel_tool_calls=False`
 - **Available cloud models** (see https://ollama.com/search?c=cloud):
+  - `nemotron-3-super` (120b MoE, 12b active) — **current default**, strong agentic/tool-use, configurable reasoning
+  - `nemotron-3-nano` (30b MoE, 3.5b active) — fastest, 1M context, good for low-latency
   - `qwen3.5` (0.8b–122b) — multimodal, vision + thinking
-  - `qwen3-coder-next` — coding/agentic
-  - `qwen3-vl` (2b–235b) — vision-language
   - `devstral-small-2` (24b) — tool use and code editing
-  - `ministral-3` (3b–14b) — edge deployment
-  - `glm-5` (744b total, 40b active) — reasoning
+  - `glm-5` (744b total, 40b active) — reasoning, 128K context
+  - `glm-4.7` — 198K context, strong tool-use
   - `deepseek-v3.2` — reasoning and efficiency
-  - `nemotron-3-super` (120b) — MoE, 12b active
   - `cogito-2.1` (671b) — MIT licensed
-- **Known issues:**
-  - Many open-source models do NOT reliably respect `tool_choice=none`, causing spurious tool calls. You may see errors like: `received a tool call with tool_choice set to 'none', ignoring`
-  - Larger parameter sizes (32b+) tend to follow tool instructions better
-  - Best candidates for tool-calling: `qwen3.5` (larger sizes), `devstral-small-2`
 
-### Ollama (self-hosted)
-- **Plugin:** `livekit-agents[openai]`
-- **Base URL:** `http://localhost:11434/v1` (default)
-- **Setup:** `openai.LLM.with_ollama(model="llama3.1")` or use `openai.LLM(model="...", base_url="http://localhost:11434/v1")`
-- **No API key needed** for local
-- **Models:** Any model pulled locally via `ollama pull <model>`
+#### Known Issues (Ollama Cloud)
+
+- **Qwen 3.x thinking mode breaks voice greeting:** Qwen 3 models use `<think>...</think>` tags for reasoning. LiveKit strips these tokens (`strip_thinking_tokens` in `livekit/agents/llm/utils.py`), but if the model spends all its `max_completion_tokens` on thinking before producing visible output, TTS receives nothing. Symptom: agent doesn't greet on connect, only responds after user speaks first. **Fix:** Switch to a non-thinking model (e.g. `nemotron-3-super`) or increase `max_completion_tokens`.
+- **`tool_choice=none` not reliably respected:** Many open-source models ignore `tool_choice=none`, causing spurious tool calls. You may see: `received a tool call with tool_choice set to 'none', ignoring`. Larger parameter sizes (32b+) tend to follow tool instructions better.
 
 ### Groq LLM
 - **Plugin:** `livekit-agents[groq]`
@@ -64,6 +70,10 @@ agent_session = AgentSession(
 - **Env:** `GROQ_API_KEY`
 - **Setup:** `groq.LLM(model="llama-3.3-70b-versatile")`
 - **Pros:** Very fast inference (custom LPU hardware)
+
+#### Known Issues
+
+- Free tier has 12,000 TPM limit for `llama-3.3-70b-versatile` — too low for this agent's workload (a single session easily exceeds it). Use as fallback, not primary.
 
 ### Google
 - **Plugin:** `livekit-agents[google]`
@@ -165,25 +175,22 @@ AgentSession(
     vad=silero.VAD.load(),
 )
 ```
-Single API key, fast inference, open-source models.
+Single API key, fast inference, open-source models. Note: Groq free tier TPM limits may be too low for LLM.
 
-### Ollama Cloud + Groq (current)
+### Ollama Cloud + Groq + OpenAI (current)
 ```python
 AgentSession(
     stt=groq.STT(model="whisper-large-v3"),
-    llm=openai.LLM(
-        model="qwen3.5",
-        base_url="https://ollama.com/v1",
-        api_key=settings.ollama_api_key,
-        temperature=0.7,
-        max_completion_tokens=512,
-        parallel_tool_calls=False,
-    ),
+    llm=FallbackAdapter([
+        openai.LLM(model="nemotron-3-super", base_url="https://ollama.com/v1"),
+        groq.LLM(model="llama-3.3-70b-versatile"),
+        openai.LLM(model="gpt-4.1-mini"),
+    ]),
     tts=openai.TTS(voice="nova"),
     vad=silero.VAD.load(),
 )
 ```
-Open-source LLM via Ollama Cloud, Groq for STT, OpenAI for TTS.
+Open-source primary LLM with reliable fallbacks, Groq for STT, OpenAI for TTS.
 
 ### Fully Self-Hosted (Ollama local)
 ```python
