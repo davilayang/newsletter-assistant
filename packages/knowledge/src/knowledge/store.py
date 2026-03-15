@@ -7,8 +7,6 @@
 #   processing_log        — (deprecated) Gmail message dedup — moving to Dagster
 #   pipeline_runs         — (deprecated) Pipeline execution history — moving to Dagster
 
-from __future__ import annotations
-
 import json
 import sqlite3
 

@@ -1,8 +1,6 @@
 # src/frontend/page.py
 # NiceGUI page layout, refresh callbacks, and timers.
 
-from __future__ import annotations
-
 import json
 import logging
 

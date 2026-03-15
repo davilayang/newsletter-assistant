@@ -2,8 +2,6 @@
 # Unit tests for the tiered article fetcher.
 # All HTTP calls are mocked — no network access required.
 
-from __future__ import annotations
-
 from unittest.mock import MagicMock, patch
 
 import pytest

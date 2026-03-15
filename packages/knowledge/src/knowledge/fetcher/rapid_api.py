@@ -1,8 +1,6 @@
 # knowledge/fetcher/rapid_api.py
 # Tier 2: mediumapi.com via RapidAPI — handles Medium paywall.
 
-from __future__ import annotations
-
 import logging
 import re
 

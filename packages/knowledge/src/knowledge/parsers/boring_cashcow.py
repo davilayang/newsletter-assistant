@@ -1,8 +1,6 @@
 # knowledge/parsers/boring_cashcow.py
 # Parser for "Boring Cash Cow" (David Maker / ConvertKit) newsletter emails.
 
-from __future__ import annotations
-
 import email
 import re
 

@@ -1,8 +1,6 @@
 # src/knowledge/vector_store.py
 # ChromaDB vector store — chunk, embed, and search content.
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path

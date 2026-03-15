@@ -1,8 +1,6 @@
 # knowledge/parsers/the_batch.py
 # Parser for "The Batch" (DeepLearning.AI) newsletter emails.
 
-from __future__ import annotations
-
 import email
 import re
 

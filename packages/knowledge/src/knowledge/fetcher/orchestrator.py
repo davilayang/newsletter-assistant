@@ -4,8 +4,6 @@
 # Single entry point: fetch_and_cache(url, ...) → str
 # Source-aware tier routing is built-in (Medium vs generic URLs).
 
-from __future__ import annotations
-
 import logging
 
 from collections.abc import Callable
@@ -27,7 +25,7 @@ _NEWSLETTERS_PATH = Path(__file__).parents[5] / "config" / "newsletters.yaml"
 
 
 # ---------------------------------------------------------------------------
-# Source-aware routing (formerly routing.py)
+# Source-aware routing
 # ---------------------------------------------------------------------------
 
 

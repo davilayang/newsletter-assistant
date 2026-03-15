@@ -4,8 +4,6 @@
 # Supports all registered newsletter sources. Listing-based newsletters (Medium)
 # get tiered fetching; content newsletters store full email content as markdown.
 
-from __future__ import annotations
-
 import logging
 import sys
 

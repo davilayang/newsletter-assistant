@@ -1,8 +1,6 @@
 # knowledge/fetcher/tavily.py
 # Tavily Extract — general-purpose URL content extraction.
 
-from __future__ import annotations
-
 import logging
 
 from core.config import settings
