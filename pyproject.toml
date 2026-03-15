@@ -69,6 +69,16 @@ cmd = "python -m frontend.app"
 envfile = ".env"
 help = "Run the NiceGUI frontend UI (loads .env)"
 
+## Ops ##
+
+[tool.poe.tasks.tunnel-sqlite]
+shell = """
+  source .env.deploy 2>/dev/null
+  ssh -L 8081:127.0.0.1:8081 -L 8082:127.0.0.1:8082 \
+    -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+"""
+help = "SSH tunnel to remote sqlite-web (raw:8081, sessions:8082)"
+
 ## Code QA ##
 
 [tool.poe.tasks.test]
