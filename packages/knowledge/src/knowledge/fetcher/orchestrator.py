@@ -74,7 +74,7 @@ def fetch_and_cache(
 ) -> str:
     """Fetch one article, persist to store, return markdown.
 
-    Used by the agent's read_article tool so live fetches are not thrown away.
+    Used by the agent's read_user_article tool so live fetches are not thrown away.
     Returns empty string if all tiers fail.
     """
     content_map = fetch_articles([url])

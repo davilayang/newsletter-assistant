@@ -1,12 +1,14 @@
 # src/agent/tools.py
 # Function tool definitions for the NewsletterAssistant agent.
+# Takeaway: Tool naming should be as precise as possible, and using the right
+# verb. Multiple simple tools is preferred over one complex tool.
 """
 Available Tools:
 
   - list_newsletters     — list Gmail newsletter emails by source, date, subject
   - fetch_newsletter     — fetch and parse a newsletter email by message ID
-  - read_listing_content — fetch full article content from a newsletter listing URL
-  - read_article         — fetch full content of any URL the user provides directly
+  - fetch_listing_article — fetch full article content from a newsletter listing URL
+  - read_user_article    — fetch full content of any URL the user provides directly
   - save_note            — append a note about an article to today's notes file
   - index_content        — add fetched content to the vector knowledge base
   - recall               — search indexed articles and past conversations
@@ -218,16 +220,15 @@ async def fetch_newsletter(
 
 
 @function_tool()
-async def read_listing_content(
+async def fetch_listing_article(
     context: RunContext, url: str, source_key: str = "medium"
 ) -> str | None:
-    """Fetch full article content from a URL returned by fetch_newsletter.
-    Use ONLY for URLs from a newsletter listing — not URLs the user speaks directly.
+    """Fetch the full text of an article URL returned by fetch_newsletter.
 
     Args:
         source_key: Newsletter source key. Default "medium".
     """
-    logger.info("read_listing_content: url=%s source_key=%s", url, source_key)
+    logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
 
     content_id = store.make_content_id(source_key, url)
@@ -235,10 +236,10 @@ async def read_listing_content(
         None, lambda: store.get_content_by_id(content_id)
     )
     if cached and cached.content_md:
-        logger.info("read_listing_content: cache hit for %s", content_id)
+        logger.info("fetch_listing_article: cache hit for %s", content_id)
         content = cached.content_md
     else:
-        logger.info("read_listing_content: cache miss, fetching %s", url)
+        logger.info("fetch_listing_article: cache miss, fetching %s", url)
         # Give the user a progress update while fetching
         context.session.generate_reply(
             instructions="Tell the user you're fetching the article now."
@@ -260,31 +261,29 @@ async def read_listing_content(
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         if context.speech_handle.interrupted:
-            logger.info("read_listing_content: interrupted by user")
+            logger.info("fetch_listing_article: interrupted by user")
             fetch_task.cancel()
             return None
 
         content = fetch_task.result()
 
     if not content:
-        logger.warning("read_listing_content: no content for %s", url)
+        logger.warning("fetch_listing_article: no content for %s", url)
         return (
             f"Could not fetch the article at {url}. "
             "It may be paywalled, blocked, or unavailable."
         )
 
     logger.info(
-        "read_listing_content: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
+        "fetch_listing_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
     )
     return content[:_MAX_CONTENT_CHARS]
 
 
 @function_tool()
-async def read_article(context: RunContext, url: str) -> str | None:
-    """Fetch and return the full content of any URL the user provides directly.
-    Do NOT use for URLs that came from fetch_newsletter — use read_listing_content instead.
-    """
-    logger.info("read_article: url=%s", url)
+async def read_user_article(context: RunContext, url: str) -> str | None:
+    """Fetch the full text of a URL the user stated in conversation."""
+    logger.info("read_user_article: url=%s", url)
     loop = asyncio.get_running_loop()
 
     src_key = source_key_for_url(url)
@@ -295,7 +294,7 @@ async def read_article(context: RunContext, url: str) -> str | None:
         None, lambda: store.get_content_by_id(content_id)
     )
     if cached and cached.content_md:
-        logger.info("read_article: cache hit for %s", content_id)
+        logger.info("read_user_article: cache hit for %s", content_id)
         return cached.content_md[:_MAX_CONTENT_CHARS]
 
     # Build source-aware fetch plan and try each tier
@@ -306,25 +305,25 @@ async def read_article(context: RunContext, url: str) -> str | None:
 
     content = ""
     for i, (tier_name, fetcher) in enumerate(tiers):
-        logger.info("read_article: trying tier %s for %s", tier_name, url)
+        logger.info("read_user_article: trying tier %s for %s", tier_name, url)
         try:
             fn = fetcher  # bind for closure
             task = asyncio.ensure_future(loop.run_in_executor(None, lambda: fn(url)))
             await context.speech_handle.wait_if_not_interrupted([task])
             if context.speech_handle.interrupted:
-                logger.info("read_article: interrupted by user")
+                logger.info("read_user_article: interrupted by user")
                 task.cancel()
                 return None
             content = task.result()
         except Exception as exc:
             logger.warning(
-                "read_article: tier %s failed for %s: %s", tier_name, url, exc
+                "read_user_article: tier %s failed for %s: %s", tier_name, url, exc
             )
             content = ""
 
         if content:
             logger.info(
-                "read_article: tier %s success for %s (%d chars)",
+                "read_user_article: tier %s success for %s (%d chars)",
                 tier_name,
                 url,
                 len(content),
@@ -338,7 +337,7 @@ async def read_article(context: RunContext, url: str) -> str | None:
             )
 
     if not content:
-        logger.warning("read_article: all tiers failed for %s", url)
+        logger.warning("read_user_article: all tiers failed for %s", url)
         return (
             f"Could not fetch the article at {url}. "
             "It may be paywalled, blocked by Cloudflare, or unavailable."
@@ -363,7 +362,9 @@ async def read_article(context: RunContext, url: str) -> str | None:
         ),
     )
 
-    logger.info("read_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS]))
+    logger.info(
+        "read_user_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
+    )
     return content[:_MAX_CONTENT_CHARS]
 
 

@@ -60,11 +60,11 @@ from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
 from .tools import (
+    fetch_listing_article,
     fetch_newsletter,
     index_content,
     list_newsletters,
-    read_article,
-    read_listing_content,
+    read_user_article,
     recall,
     save_note,
     set_preference,
@@ -80,28 +80,26 @@ class NewsletterAssistant(Agent):
     def __init__(self, chat_ctx: ChatContext | None = None) -> None:
         instructions = dedent(
             f"""\
-            You are a personal reading assistant for email newsletters.
-            You help the user review what arrived in their inbox.
+            You are a personal reading assistant for Email Newsletters. You help
+            the user review and summarise what arrived in their inbox.
 
-            Available newsletters: {NEWSLETTER_NAMES}.
-            Default to latest from Medium.
+            Supported newsletters: {NEWSLETTER_NAMES}. Default to latest Medium.
 
-            Workflow:
-            1. Call list_newsletters and present subjects and dates
-               briefly.
-            2. Wait for the user to pick an email before calling
-               fetch_newsletter. NEVER auto-fetch.
-            3. For listing newsletters (e.g. Medium): group articles
-               into broad themes with counts then introduce.
-               When user picks a theme, share content titles.
-               Only call read_listing_content when the user picks
+            Usual Workflow:
+            1. Call list_newsletters and present subjects and dates.
+            2. Wait for user to pick an Email before calling fetch_newsletter.
+               - DO NOT auto-fetch.
+            3. For newsletter with more than one contents: group contents into
+               broad themes with counts and then introduce them.
+            4. When user picks a theme, share shorterened content titles.
+               - Call fetch_listing_article when the user picks
                an article from the fetched listing.
             4. For content newsletters (e.g. The Batch): summarise
                and discuss directly.
 
             Direct URL requests:
             - If the user speaks or types an article URL, call
-              read_article immediately.
+              read_user_article immediately.
             - Do not call list_newsletters or fetch_newsletter first.
 
             Style:
@@ -129,10 +127,10 @@ class NewsletterAssistant(Agent):
             tools=[
                 list_newsletters,
                 fetch_newsletter,
-                read_article,
-                read_listing_content,
-                index_content,
+                fetch_listing_article,
+                read_user_article,
                 save_note,
+                index_content,
                 recall,
                 set_preference,
             ],
