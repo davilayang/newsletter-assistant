@@ -72,6 +72,16 @@ services:
     profiles:
       - tools
 
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "${APP_HOST:-127.0.0.1}:9999:8080"
+    restart: unless-stopped
+    profiles:
+      - tools
+
   pipeline:
     image: ${DOCKER_USER:-local}/newsletter-pipeline:latest
     platform: ${PLATFORM:-}
