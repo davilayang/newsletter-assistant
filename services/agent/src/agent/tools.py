@@ -268,10 +268,14 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
+    truncated = content[:_MAX_CONTENT_CHARS]
     logger.info(
-        "fetch_listing_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
+        "fetch_listing_article: returning %d/%d chars%s",
+        len(truncated),
+        len(content),
+        " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
     )
-    return content[:_MAX_CONTENT_CHARS]
+    return truncated
 
 
 @function_tool()
@@ -317,10 +321,14 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
+    truncated = content[:_MAX_CONTENT_CHARS]
     logger.info(
-        "read_user_article: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
+        "read_user_article: returning %d/%d chars%s",
+        len(truncated),
+        len(content),
+        " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
     )
-    return content[:_MAX_CONTENT_CHARS]
+    return truncated
 
 
 @function_tool()
