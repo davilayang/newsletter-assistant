@@ -129,10 +129,10 @@ async def list_newsletters(
     """List Gmail newsletter emails. Returns subject, date, and message ID.
 
     Args:
-        newsletter: Default "medium", newsletter source.
-        date: Default "today", or "yesterday", or "YYYY-MM-DD" date string.
-        unread_only: Default "False", True to return only unread.
+        newsletter: Newsletter source. Default "medium".
+        date: Date filter. Default "today". Also accepts "yesterday" or YYYY-MM-DD.
         subject: Keyword to filter by subject.
+        unread_only: Set to true to return only unread emails. Default false.
     """
     logger.info(
         "list_newsletters: newsletter=%s date=%s subject=%s unread=%s",
@@ -191,12 +191,12 @@ async def fetch_newsletter(
     message_id: str,
     source_key: NewsletterSource,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Returns articles listings (titles + URLs)
-    or full content based on Email's format.
+    """Fetch and parse a newsletter email. Returns article listings (titles + URLs)
+    or full content depending on the newsletter format.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
-        source_key: Newsletter source.
+        source_key: Copy the Source field from list_newsletters output.
     """
     logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
 
@@ -219,8 +219,10 @@ async def fetch_listing_article(
     """Fetch the full text of an article URL returned by fetch_newsletter.
 
     Args:
-        source_key: Default "medium", listing-based newsletter source.
+        url: Article URL from the fetch_newsletter listing output.
     """
+    # Only supports 'medium' now, so remove the source_key args to reduce tokens
+
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
 
@@ -277,7 +279,7 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
     """Fetch the full article of a URL the user provided in conversation
 
     Args:
-        url: Valid URL
+        url: Valid URL from user
     """
     logger.info("read_user_article: url=%s", url)
     loop = asyncio.get_running_loop()
@@ -383,6 +385,7 @@ async def save_note(
         article_url: URL of the article.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
     """
+    # TODO: possible to save more tokens in docstring by simplifying the inputs
     logger.info("save_note: title=%r source=%s", article_title, source)
     try:
         loop = asyncio.get_running_loop()
@@ -403,8 +406,9 @@ async def index_content(context: RunContext, content_id: str) -> str:
     ONLY call when user confirms the request. NEVER call without asking first.
 
     Args:
-        content_id - "medium::<article_url>", "web::<url>", or
-                     "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
+        content_id: Built from the article just discussed. Use "medium::<url>"
+            for Medium articles, "web::<url>" for user-provided URLs, or
+            "<source_key>::<date>" for content newsletters (e.g. "the_batch::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
@@ -451,8 +455,8 @@ async def index_content(context: RunContext, content_id: str) -> str:
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
     """Search previously indexed articles and past conversations.
-    Only finds content indexed via index_content, not everything read this session.
-    For this session's context, use conversation history instead.
+    Call when the user asks about content from a previous session.
+    For current session context, use conversation history instead.
     """
     logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()
@@ -490,9 +494,9 @@ async def recall(context: RunContext, query: str) -> str:
 
 @function_tool()
 async def set_preference(context: RunContext, instruction: str) -> str:
-    """Persist a standing user instruction for future converations.
-    Trigger on: "always", "never", "I prefer", "remember that", "from now on".
-    Write a concise and clear sentence the Assistant can follow.
+    """Persist a standing user instruction for future conversations.
+    Trigger when the user expresses an ongoing preference or rule.
+    Write a concise and clear sentence the assistant can follow.
 
     Args:
         instruction: User-stated preference to persist.
