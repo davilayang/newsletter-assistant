@@ -226,9 +226,8 @@ async def fetch_listing_article(
 
     Args:
         url: Article URL from the fetch_newsletter listing output.
-        bypass_truncation: Default False. Do NOT set True unless the user
-            explicitly asked for the full text (e.g. "full article",
-            "don't cut it off"). Incorrect use inflates token usage.
+        bypass_truncation: Default False. True ONLY on explicit user request
+            ("full article", "don't cut off").
     """
     # Only supports 'medium' now, so remove the source_key args to reduce tokens
 
@@ -290,12 +289,12 @@ async def fetch_listing_article(
         " (truncated)" if is_truncated else "",
     )
     if is_truncated:
-        prefix = (
-            f"[INSTRUCTION: This article is truncated. You are seeing "
-            f"{_MAX_CONTENT_CHARS:,} of {len(content):,} characters. "
-            f"You MUST tell the user the article is too long to read in full and "
-            f"offer to fetch the complete version if they want it. "
-            f"Do NOT present this as a complete summary.]\n\n"
+        prefix = dedent(
+            f"""\
+            [Partial Article Only ({_MAX_CONTENT_CHARS:,} of {len(content):,} chars).
+            DO NOT summarise yet. Tell the user the article was truncated and ask:
+            should you summarise now, or fetch the full article then summaries?
+            Wait for their answer.]\n\n"""
         )
         return prefix + truncated
     return truncated
@@ -311,9 +310,8 @@ async def read_user_article(
 
     Args:
         url: Valid URL from user.
-        bypass_truncation: Default False. Do NOT set True unless the user
-            explicitly asked for the full text (e.g. "full article",
-            "entire thing"). Incorrect use inflates token usage.
+        bypass_truncation: Default False. True ONLY on explicit user request
+            ("full article", "don't cut off").
     """
     logger.info("read_user_article: url=%s", url)
     loop = asyncio.get_running_loop()
@@ -364,12 +362,12 @@ async def read_user_article(
         " (truncated)" if is_truncated else "",
     )
     if is_truncated:
-        prefix = (
-            f"[INSTRUCTION: This article is truncated. You are seeing "
-            f"{_MAX_CONTENT_CHARS:,} of {len(content):,} characters. "
-            f"You MUST tell the user the article is too long to read in full and "
-            f"ask if they want you to fetch the complete version. "
-            f"Do NOT present this as a complete summary.]\n\n"
+        prefix = dedent(
+            f"""\
+            [Partial Article Only ({_MAX_CONTENT_CHARS:,} of {len(content):,} chars).
+            DO NOT summarise yet. Tell the user the article was truncated and ask:
+            should you summarise now, or fetch the full article then summaries?
+            Wait for their answer.]\n\n"""
         )
         return prefix + truncated
     return truncated

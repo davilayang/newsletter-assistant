@@ -6,9 +6,6 @@
 - label: Show Themes
   message: Group the articles by theme and tell me how many are in each
 
-- label: Go Deeper
-  message: Dive deeper into this article
-
 - label: Summarize
   message: Summarize this article
 
@@ -17,9 +14,6 @@
 
 - label: Save to Knowledge
   message: Yes, save this to my knowledge base
-
-- label: What Did I Read?
-  message: What have I read about this topic in my knowledge base?
 
 - label: Enough
   message: Stop and wait for further instructions, reply 'understood' to confirm.
