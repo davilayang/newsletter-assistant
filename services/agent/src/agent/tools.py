@@ -16,6 +16,7 @@ Takeaway:
   - Tool naming should be as precise as possible, using the right verb.
   - Multiple simple tools is preferred over one complex tool
   - Starting with the same verb (fetch) helps group them
+  - Semantic bias existed, full_content might make LLM wants
 """
 
 import asyncio
@@ -214,12 +215,20 @@ async def fetch_newsletter(
 
 @function_tool()
 async def fetch_listing_article(
-    context: RunContext, url: str, source_key: Literal["medium"] = "medium"
+    context: RunContext,
+    url: str,
+    source_key: Literal["medium"] = "medium",
+    bypass_truncation: bool = False,
 ) -> str | None:
-    """Fetch the full text of an article URL returned by fetch_newsletter.
+    """Fetch the text of an article URL from a fetch_newsletter listing.
+
+    Returns a truncated excerpt by default.
 
     Args:
         url: Article URL from the fetch_newsletter listing output.
+        bypass_truncation: Default False. Do NOT set True unless the user
+            explicitly asked for the full text (e.g. "full article",
+            "don't cut it off"). Incorrect use inflates token usage.
     """
     # Only supports 'medium' now, so remove the source_key args to reduce tokens
 
@@ -268,6 +277,10 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
+    if bypass_truncation:
+        logger.info("fetch_listing_article: returning full %d chars", len(content))
+        return content
+
     truncated = content[:_MAX_CONTENT_CHARS]
     logger.info(
         "fetch_listing_article: returning %d/%d chars%s",
@@ -275,15 +288,27 @@ async def fetch_listing_article(
         len(content),
         " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
     )
+    if len(content) > _MAX_CONTENT_CHARS:
+        truncated += (
+            f"\n\n[TRUNCATED — showing {_MAX_CONTENT_CHARS:,} of {len(content):,} chars. "
+            "The full article is saved in the knowledge base.]"
+        )
     return truncated
 
 
 @function_tool()
-async def read_user_article(context: RunContext, url: str) -> str | None:
-    """Fetch the full article of a URL the user provided in conversation
+async def read_user_article(
+    context: RunContext, url: str, bypass_truncation: bool = False
+) -> str | None:
+    """Fetch an article from a URL provided by the user.
+
+    Returns a truncated excerpt by default.
 
     Args:
-        url: Valid URL from user
+        url: Valid URL from user.
+        bypass_truncation: Default False. Do NOT set True unless the user
+            explicitly asked for the full text (e.g. "full article",
+            "entire thing"). Incorrect use inflates token usage.
     """
     logger.info("read_user_article: url=%s", url)
     loop = asyncio.get_running_loop()
@@ -321,6 +346,10 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
+    if bypass_truncation:
+        logger.info("read_user_article: returning full %d chars", len(content))
+        return content
+
     truncated = content[:_MAX_CONTENT_CHARS]
     logger.info(
         "read_user_article: returning %d/%d chars%s",
@@ -328,6 +357,13 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
         len(content),
         " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
     )
+    if len(content) > _MAX_CONTENT_CHARS:
+        truncated += dedent(
+            f"""\
+            \n[TRUNCATED — showing {_MAX_CONTENT_CHARS:,} of {len(content):,} chars.
+            Alert the user article is truncated and full can be retrieved if aggreed.]
+            """
+        )
     return truncated
 
 
