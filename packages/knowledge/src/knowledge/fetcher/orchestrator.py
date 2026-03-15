@@ -1,118 +1,161 @@
 # knowledge/fetcher/orchestrator.py
-# Waterfall fetch logic: Jina → RapidAPI → headless browser (camoufox).
-
-from __future__ import annotations
+# Waterfall fetch logic for article content.
+#
+# Single entry point: fetch_and_cache(url, ...) → str
+# Source-aware tier routing is built-in (Medium vs generic URLs).
 
 import logging
-import time
 
+from collections.abc import Callable
 from datetime import date
+from pathlib import Path
+from urllib.parse import urlparse
+
+import yaml
 
 from core.config import settings
 
 from knowledge import store
 
-from . import headless_browser, jina, rapid_api
+from . import jina, rapid_api, tavily
 
 logger = logging.getLogger(__name__)
 
-_CAMOUFOX_BATCH_SIZE = 3
-_JINA_INTER_REQUEST_DELAY = 5.0
+_NEWSLETTERS_PATH = Path(__file__).parents[5] / "config" / "newsletters.yaml"
 
 
-def fetch_articles(urls: list[str]) -> dict[str, str]:
-    """Tiered fetch for a batch of URLs. Returns url -> markdown.
+# ---------------------------------------------------------------------------
+# Source-aware routing
+# ---------------------------------------------------------------------------
 
-    Tries tiers in order: Jina Reader -> RapidAPI -> headless browser.
-    Empty string is returned for any URL where all tiers fail.
+
+def _load_medium_domains() -> set[str]:
+    """Load Medium platform domains from newsletters.yaml."""
+    with _NEWSLETTERS_PATH.open() as f:
+        data = yaml.safe_load(f)
+    return set(data.get("medium", {}).get("domains", []))
+
+
+_MEDIUM_DOMAINS = _load_medium_domains()
+
+
+def is_medium_url(url: str) -> bool:
+    """Check if a URL belongs to a Medium-hosted domain."""
+    try:
+        hostname = urlparse(url).hostname or ""
+    except Exception:
+        return False
+    hostname = hostname.removeprefix("www.")
+    return hostname in _MEDIUM_DOMAINS
+
+
+def source_key_for_url(url: str) -> str:
+    """Derive a source_key from a URL for storage purposes."""
+    if is_medium_url(url):
+        return "medium"
+    return "web"
+
+
+FetchTier = tuple[str, Callable[[str], str]]
+
+
+def get_fetch_tiers(url: str) -> list[FetchTier]:
+    """Return ordered (tier_name, fetch_fn) pairs for a URL.
+
+    Medium URLs: Jina → RapidAPI
+    Other URLs:  Jina → Tavily
     """
-    results: dict[str, str] = {}
-    tier2_needed: list[str] = []
+    if is_medium_url(url):
+        tiers: list[FetchTier] = [("jina", jina.fetch)]
+        if settings.rapidapi_key:
+            tiers.append(("rapidapi", rapid_api.fetch))
+        # TODO: Using jina with cookie forward
+        return tiers
 
-    # Tier 1: Jina
-    needs_jina_delay = not settings.jina_api_key
-    for i, url in enumerate(urls):
-        if needs_jina_delay and i > 0:
-            logger.debug("Jina inter-request delay %.1fs", _JINA_INTER_REQUEST_DELAY)
-            time.sleep(_JINA_INTER_REQUEST_DELAY)
-        content = jina.fetch(url)
-        if content:
-            logger.info("Tier 1 (Jina) success: %s (%d chars)", url, len(content))
-            results[url] = content
-        else:
-            tier2_needed.append(url)
+    # Generic Flow
+    tiers = [("jina", jina.fetch)]
+    if settings.tavily_api_key:
+        tiers.append(("tavily", tavily.fetch))
+    return tiers
 
-    # Tier 2: RapidAPI (mediumapi.com)
-    tier3_needed: list[str] = []
-    for url in tier2_needed:
-        content = rapid_api.fetch(url)
-        if content:
-            logger.info("Tier 2 (RapidAPI) success: %s (%d chars)", url, len(content))
-            results[url] = content
-        else:
-            tier3_needed.append(url)
 
-    # Tier 3: headless browser (camoufox) in batches
-    if tier3_needed:
-        logger.info("Tier 3 (headless browser): %d URL(s) remaining", len(tier3_needed))
-        for i in range(0, len(tier3_needed), _CAMOUFOX_BATCH_SIZE):
-            batch = tier3_needed[i : i + _CAMOUFOX_BATCH_SIZE]
-            logger.info("headless browser: fetching batch of %d URL(s)", len(batch))
-            batch_results = headless_browser.fetch_articles(batch)
-            results.update(batch_results)
-
-    return results
+# ---------------------------------------------------------------------------
+# Unified fetch + cache
+# ---------------------------------------------------------------------------
 
 
 def fetch_and_cache(
     url: str,
+    *,
     title: str = "",
     author: str = "",
-    newsletter_date: date | None = None,
+    content_date: date | None = None,
     newsletter_id: int | None = None,
-    source_key: str = "medium",
+    source_key: str | None = None,
+    content_origin: str = "newsletter",
+    on_tier_failed: Callable[[str], None] | None = None,
 ) -> str:
-    """Fetch one article, persist to store, return markdown.
+    """Fetch any URL using source-aware tiers, persist to store, return markdown.
 
-    Used by the agent's read_article tool so live fetches are not thrown away.
+    Determines the fetch tier order based on URL (Medium vs generic).
+    Calls on_tier_failed(tier_name) between tiers so callers can provide UX updates.
     Returns empty string if all tiers fail.
     """
-    content_map = fetch_articles([url])
-    content = content_map.get(url, "")
+    src_key = source_key or source_key_for_url(url)
+    content_id = store.make_content_id(src_key, url)
 
-    if content:
-        scrape_status = "full"
-    else:
-        logger.warning("All tiers failed for %s — content unavailable", url)
-        scrape_status = "snippet_only"
+    # Check cache first
+    cached = store.get_content_by_id(content_id)
+    if cached and cached.content_md:
+        logger.info("fetch_and_cache: cache hit for %s", content_id)
+        return cached.content_md
 
-    content_id = store.make_content_id(source_key, url)
+    tiers = get_fetch_tiers(url)
+    content = ""
 
-    # Ensure we have a newsletter_id to satisfy the FK constraint
-    if newsletter_id is None:
-        # Try to find existing content row for the newsletter_id
-        existing = store.get_content_by_id(content_id)
-        if existing:
-            newsletter_id = existing.newsletter_id
-        else:
-            # Create a placeholder newsletter record
-            newsletter_id = store.upsert_newsletter(
-                source_key=source_key,
-                newsletter_date=newsletter_date,
-                subject=f"{source_key} - {newsletter_date.isoformat() if newsletter_date else 'unknown'}",
-                content_md="",
+    for i, (tier_name, fetcher) in enumerate(tiers):
+        logger.info("fetch_and_cache: trying tier %s for %s", tier_name, url)
+        try:
+            content = fetcher(url)
+        except Exception as exc:
+            logger.warning(
+                "fetch_and_cache: tier %s failed for %s: %s",
+                tier_name,
+                url,
+                exc,
             )
+            content = ""
 
+        if content:
+            logger.info(
+                "fetch_and_cache: tier %s success for %s (%d chars)",
+                tier_name,
+                url,
+                len(content),
+            )
+            break
+
+        # Notify caller before next tier (skip on last)
+        if on_tier_failed and i < len(tiers) - 1:
+            on_tier_failed(tier_name)
+
+    scrape_status = "full" if content else "snippet_only"
+
+    if not content:
+        logger.warning("fetch_and_cache: all tiers failed for %s", url)
+
+    # Persist to store (even on failure, to record the attempt with metadata)
     store.upsert_content(
         content_id=content_id,
-        newsletter_id=newsletter_id,
-        source_key=source_key,
-        content_date=newsletter_date,
+        source_key=src_key,
+        content_date=content_date,
         title=title,
         content_md=content,
         author=author,
         url=url,
         scrape_status=scrape_status,
+        newsletter_id=newsletter_id,
+        content_origin=content_origin,
     )
 
     return content

@@ -2,8 +2,6 @@
 # Tier 3: camoufox headless browser — Medium-authenticated fetching.
 # Extracted from medium.py.
 
-from __future__ import annotations
-
 import asyncio
 import logging
 import random

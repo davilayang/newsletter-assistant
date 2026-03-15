@@ -2,8 +2,6 @@
 # Parse Medium newsletter HTML emails — extract article listing cards.
 # Pure parsing logic only; no network access, no database writes.
 
-from __future__ import annotations
-
 import logging
 import re
 

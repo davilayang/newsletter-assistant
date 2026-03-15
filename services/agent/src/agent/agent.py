@@ -32,6 +32,7 @@ from .memory import build_chat_context, generate_session_summary
 
 logger = logging.getLogger(__name__)
 
+
 # ---------------------------------------------------------------------------
 # TTS text normalisation
 # ---------------------------------------------------------------------------
@@ -60,10 +61,11 @@ from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
 from .tools import (
+    fetch_listing_article,
     fetch_newsletter,
     index_content,
     list_newsletters,
-    read_listing_content,
+    read_user_article,
     recall,
     save_note,
     set_preference,
@@ -79,38 +81,36 @@ class NewsletterAssistant(Agent):
     def __init__(self, chat_ctx: ChatContext | None = None) -> None:
         instructions = dedent(
             f"""\
-            You are a personal reading assistant for email newsletters.
-            You help the user review what arrived in their inbox.
+            You are a personal reading assistant for Email Newsletters. You help
+            the user review and summarise what arrived in their inbox.
 
-            Available newsletters: {NEWSLETTER_NAMES}.
-            Default to "medium" and latest one.
+            Supported newsletters: {NEWSLETTER_NAMES}. Default to latest Medium.
 
-            Workflow:
-            1. Call list_newsletters and present subjects and dates
-               briefly.
-            2. Wait for the user to pick an email before calling
-               fetch_newsletter. Never auto-fetch.
-            3. For listing newsletters (e.g. Medium): group articles
-               into broad themes (e.g. "AI/ML", "Web Development")
-               with counts — do NOT list individual titles yet.
-               When the user picks a theme, share those titles.
-               Only call read_listing_content when the user asks
-               for a specific article.
-            4. For content newsletters (e.g. The Batch): summarise
-               and discuss directly.
+            Usual Workflow:
+            1. Call list_newsletters and present subjects and dates.
+            2. Wait for user to pick an email before calling fetch_newsletter.
+               - DO NOT auto-fetch.
+            3. For listing-based newsletters: group article titles into broad
+               themes with counts, then introduce them.
+               - When user picks a theme, share shortened article titles.
+               - Call fetch_listing_article when the user picks an article.
+            4. For content newsletters: summarise and discuss.
+
+            Direct URL requests:
+            - If user provides an URL, call read_user_article immediately.
+            - DO NOT call list_newsletters or fetch_newsletter first.
 
             Style:
-            - Speak naturally. No markdown, bullet symbols,
-              asterisks, or emojis — you are speaking, not writing.
+            - Speak naturally. No markdown, bullet symbols, asterisks, or emojis
+              — you are speaking, not writing.
             - Summaries: 2 to 3 sentences, then invite follow-up.
-            - Notes: confirm what was saved and to which file.
-            - After discussing an article, ask if the user wants it
-              saved to their knowledge base. Only call index_content
-              if they say yes.
+            - After discussions, ask if the user wants it saved to their
+              knowledge base. Only call index_content if they say yes.
 
             Memory:
-            - Use recall to search past indexed articles and conversations.
-            - When the user expresses a persistent preference, use set_preference.
+            - Call recall when the user asks about content from a previous
+              session, e.g. "did we discuss", "what have I saved", "anything
+              about [topic]". Do not call it for the current session.
             - A "User preferences" block may appear in your context.
               Apply every item in it — they override your defaults.
         """
@@ -124,9 +124,10 @@ class NewsletterAssistant(Agent):
             tools=[
                 list_newsletters,
                 fetch_newsletter,
-                read_listing_content,
-                index_content,
+                fetch_listing_article,
+                read_user_article,
                 save_note,
+                index_content,
                 recall,
                 set_preference,
             ],

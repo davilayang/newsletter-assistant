@@ -32,5 +32,6 @@ if __name__ in ("__main__", "__mp_main__"):
         favicon="📰",
         dark=None,  # follows browser preference
         reload=_local,
+        uvicorn_reload_dirs="./services/frontend",
         **ssl_kwargs,
     )

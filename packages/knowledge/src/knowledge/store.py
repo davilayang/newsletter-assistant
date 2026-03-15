@@ -7,8 +7,6 @@
 #   processing_log        — (deprecated) Gmail message dedup — moving to Dagster
 #   pipeline_runs         — (deprecated) Pipeline execution history — moving to Dagster
 
-from __future__ import annotations
-
 import json
 import sqlite3
 
@@ -37,8 +35,9 @@ CREATE INDEX IF NOT EXISTS idx_newsletters_source_date
 
 CREATE TABLE IF NOT EXISTS contents (
     content_id       TEXT PRIMARY KEY,
-    newsletter_id    INTEGER NOT NULL REFERENCES newsletters(id),
+    newsletter_id    INTEGER REFERENCES newsletters(id),
     source_key       TEXT NOT NULL,
+    content_origin   TEXT NOT NULL DEFAULT 'newsletter',
     content_date     DATE,
     title            TEXT NOT NULL DEFAULT '',
     author           TEXT NOT NULL DEFAULT '',
@@ -57,6 +56,8 @@ CREATE INDEX IF NOT EXISTS idx_contents_source_date
     ON contents(source_key, content_date);
 CREATE INDEX IF NOT EXISTS idx_contents_vector_status
     ON contents(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
+CREATE INDEX IF NOT EXISTS idx_contents_origin
+    ON contents(content_origin);
 
 -- DEPRECATED: will be removed when migrating to Dagster-based pipeline
 CREATE TABLE IF NOT EXISTS processing_log (
@@ -101,8 +102,9 @@ class NewsletterRow:
 @dataclass
 class ContentRow:
     content_id: str
-    newsletter_id: int
+    newsletter_id: int | None
     source_key: str
+    content_origin: str
     content_date: date | None
     title: str
     author: str
@@ -156,6 +158,9 @@ def _row_to_content(r: sqlite3.Row) -> ContentRow:
         content_id=r["content_id"],
         newsletter_id=r["newsletter_id"],
         source_key=r["source_key"],
+        content_origin=r["content_origin"]
+        if "content_origin" in r.keys()
+        else "newsletter",
         content_date=date.fromisoformat(r["content_date"])
         if r["content_date"]
         else None,
@@ -213,10 +218,16 @@ def upsert_newsletter(
                 gmail_message_id,
             ),
         )
-        row = conn.execute(
-            "SELECT id FROM newsletters WHERE source_key = ? AND newsletter_date = ?",
-            (source_key, newsletter_date.isoformat() if newsletter_date else None),
-        ).fetchone()
+        if newsletter_date:
+            row = conn.execute(
+                "SELECT id FROM newsletters WHERE source_key = ? AND newsletter_date = ?",
+                (source_key, newsletter_date.isoformat()),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT id FROM newsletters WHERE source_key = ? AND newsletter_date IS NULL",
+                (source_key,),
+            ).fetchone()
         return row["id"]
 
 
@@ -248,7 +259,6 @@ def get_newsletters(
 
 def upsert_content(
     content_id: str,
-    newsletter_id: int,
     source_key: str,
     content_date: date | None,
     title: str,
@@ -256,6 +266,8 @@ def upsert_content(
     author: str = "",
     url: str | None = None,
     scrape_status: str = "full",
+    newsletter_id: int | None = None,
+    content_origin: str = "newsletter",
     db_path: Path = DB_PATH,
 ) -> None:
     """Insert or update a content item. Idempotent on content_id.
@@ -268,21 +280,22 @@ def upsert_content(
         conn.execute(
             """
             INSERT INTO contents
-                (content_id, newsletter_id, source_key, content_date, title, author,
-                 url, content_md, scrape_status, stored_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (content_id, newsletter_id, source_key, content_origin,
+                 content_date, title, author, url, content_md, scrape_status, stored_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(content_id) DO UPDATE SET
-                newsletter_id = excluded.newsletter_id,
-                title         = excluded.title,
-                author        = excluded.author,
-                content_md    = excluded.content_md,
-                scrape_status = excluded.scrape_status,
-                stored_at     = excluded.stored_at
+                newsletter_id  = COALESCE(contents.newsletter_id, excluded.newsletter_id),
+                title          = excluded.title,
+                author         = excluded.author,
+                content_md     = excluded.content_md,
+                scrape_status  = excluded.scrape_status,
+                stored_at      = excluded.stored_at
             """,
             (
                 content_id,
                 newsletter_id,
                 source_key,
+                content_origin,
                 content_date.isoformat() if content_date else None,
                 title,
                 author,

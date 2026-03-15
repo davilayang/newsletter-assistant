@@ -12,6 +12,16 @@ medium:
   query: from:noreply@medium.com 'Medium Daily Digest'
   type: listing_based
   max_articles: 5
+  domains: # Used to parse with Medium API
+    - medium.com
+    - towardsdatascience.com
+    - betterprogramming.pub
+    - levelup.gitconnected.com
+    - betterhumans.pub
+    - uxdesign.cc
+    - javascript.plainenglish.io
+    - python.plainenglish.io
+    - blog.devgenius.io
 
 boring cash cow:
   label: BoringCashCow

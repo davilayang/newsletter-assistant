@@ -26,11 +26,13 @@ def build_agent_llm() -> FallbackAdapter:
         api_key=settings.ollama_api_key,
         **_COMMON_KWARGS,
     )
+    primary._label = f"ollama/{settings.llm_primary_model}"
     secondary = groq.LLM(
         model=settings.llm_groq_model,
         api_key=settings.groq_api_key,
         **_COMMON_KWARGS,
     )
+    secondary._label = f"groq/{settings.llm_groq_model}"
     tertiary = openai.LLM(
         model=settings.llm_fallback_model,
         **(
@@ -41,6 +43,7 @@ def build_agent_llm() -> FallbackAdapter:
         api_key=settings.openai_api_key,
         **_COMMON_KWARGS,
     )
+    tertiary._label = f"openai/{settings.llm_fallback_model}"
     return FallbackAdapter(
         llm=[primary, secondary, tertiary],
         attempt_timeout=settings.llm_fallback_timeout,
@@ -59,8 +62,11 @@ def build_summary_llm() -> FallbackAdapter:
         base_url=settings.llm_primary_base_url,
         api_key=settings.ollama_api_key,
     )
+    primary._label = f"ollama/{settings.llm_primary_model}"
     secondary = openai.LLM(model="gpt-4.1-mini", api_key=settings.openai_api_key)
+    secondary._label = "openai/gpt-4.1-mini"
     tertiary = openai.LLM(model="gpt-4.1-nano", api_key=settings.openai_api_key)
+    tertiary._label = "openai/gpt-4.1-nano"
     return FallbackAdapter(
         llm=[primary, secondary, tertiary],
         attempt_timeout=15.0,

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     # Article fetcher
     jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
     rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
+    tavily_api_key: str = ""  # optional — Tavily Extract for generic URLs
 
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies

@@ -1,8 +1,6 @@
 # knowledge/fetcher/jina.py
 # Tier 1: Jina Reader — free/paid markdown extraction service.
 
-from __future__ import annotations
-
 import logging
 
 import httpx

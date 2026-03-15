@@ -1,8 +1,6 @@
 # src/agent/newsletters.py
 # Newsletter config loading, resolution, and per-source fetch helpers.
 
-from __future__ import annotations
-
 import asyncio
 import functools
 

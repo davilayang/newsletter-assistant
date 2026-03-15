@@ -4,8 +4,6 @@
 # Supports all registered newsletter sources. Listing-based newsletters (Medium)
 # get tiered fetching; content newsletters store full email content as markdown.
 
-from __future__ import annotations
-
 import logging
 import sys
 
@@ -18,8 +16,7 @@ import yaml
 from core.gmail import ops as gmail_ops
 
 from knowledge import store, vector_store
-from knowledge.fetcher import fetch_articles
-from knowledge.fetcher.headless_browser import check_auth_state
+from knowledge.fetcher import fetch_and_cache
 from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.boring_cashcow import parse_cashcow_html
 from knowledge.parsers.medium import Listing, parse_medium_newsletter
@@ -80,9 +77,6 @@ def run(newsletter_date: date | None = None) -> None:
     newsletters_new = 0
 
     try:
-        # Pre-flight: check Medium auth state once before any browser use
-        check_auth_state()
-
         for key, cfg in config.items():
             source = SOURCES.get(key)
             if source is None:
@@ -195,8 +189,16 @@ def _process_listing_email(
         logger.info("    Queued:  %s", listing.url)
         listings_to_fetch.append(listing)
 
-    urls_to_fetch = [item.url for item in listings_to_fetch]
-    fetched_contents = fetch_articles(urls_to_fetch) if urls_to_fetch else {}
+    fetched_contents: dict[str, str] = {}
+    for listing in listings_to_fetch:
+        fetched_contents[listing.url] = fetch_and_cache(
+            listing.url,
+            title=listing.title,
+            author=listing.author,
+            content_date=newsletter_date,
+            newsletter_id=newsletter_id,
+            source_key=source_key,
+        )
 
     count = 0
     for listing in listings[:max_articles]:

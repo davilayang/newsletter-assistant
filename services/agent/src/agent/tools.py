@@ -1,10 +1,29 @@
 # src/agent/tools.py
 # Function tool definitions for the NewsletterAssistant agent.
+"""
+Available Tools:
+
+  - list_newsletters      — list Gmail newsletter emails by source, date, subject
+  - fetch_newsletter      — fetch and parse a newsletter email by message ID
+  - fetch_listing_article — fetch full article content from a newsletter listing URL
+  - read_user_article     — fetch full content of any URL the user provides directly
+  - save_note             — append a note about an article to today's notes file
+  - index_content         — add fetched content to the vector knowledge base
+  - recall                — search indexed articles and past conversations
+  - set_preference        — persist a standing user instruction for future sessions
+
+Takeaway:
+  - Tool naming should be as precise as possible, using the right verb.
+  - Multiple simple tools is preferred over one complex tool
+  - Starting with the same verb (fetch) helps group them
+"""
 
 import asyncio
 import logging
 
 from datetime import date, datetime, timedelta
+from textwrap import dedent
+from typing import Literal
 
 import dateparser  # type: ignore[import-untyped]
 
@@ -21,6 +40,9 @@ logger = logging.getLogger(__name__)
 # Truncate fetched content to this length before passing to the LLM,
 # to keep context usage predictable.
 _MAX_CONTENT_CHARS = 12_000
+
+# Literal type shared across tools so the LLM sees an enum of valid values.
+NewsletterSource = Literal["medium", "boring cash cow", "the batch"]
 
 
 def _parse_date_param(value: str) -> date | None:
@@ -99,19 +121,18 @@ def _build_date_query(date_str: str) -> tuple[str, str | None]:
 @function_tool()
 async def list_newsletters(
     context: RunContext,
-    newsletter: str = "medium",
+    newsletter: NewsletterSource = "medium",
     date: str = "today",
     subject: str | None = None,
     unread_only: bool = False,
 ) -> str:
-    """List newsletter emails from Gmail. Returns subject, date, and message ID.
+    """List Gmail newsletter emails. Returns subject, date, and message ID.
 
     Args:
-        newsletter: "medium" (default), "boring cash cow", or "the batch".
-        date: When to look. A date like "2026-03-09", or a phrase like
-            "today" (default), "yesterday", "last week", "this month".
-        subject: Filter by subject keyword.
-        unread_only: Only unread emails. Default False.
+        newsletter: Newsletter source. Default "medium".
+        date: Date filter. Default "today". Also accepts "yesterday" or YYYY-MM-DD.
+        subject: Keyword to filter by subject.
+        unread_only: Set to true to return only unread emails. Default false.
     """
     logger.info(
         "list_newsletters: newsletter=%s date=%s subject=%s unread=%s",
@@ -153,10 +174,13 @@ async def list_newsletters(
     lines = [f"Found {len(emails)} {cfg['label']} email(s):\n"]
     for i, email in enumerate(emails, 1):
         lines.append(
-            f"{i}. {email['subject']}\n"
-            f"   Date: {email['received_at']}\n"
-            f"   ID: {email['message_id']}\n"
-            f"   Source: {email['source_key']}"
+            dedent(
+                f"""\
+            {i}. {email['subject']}
+               Date: {email['received_at']}
+               ID: {email['message_id']}
+               Source: {email['source_key']}"""
+            )
         )
     return "\n".join(lines)
 
@@ -165,90 +189,41 @@ async def list_newsletters(
 async def fetch_newsletter(
     context: RunContext,
     message_id: str,
-    source_key: str,
+    source_key: NewsletterSource,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Medium returns article listings
-    (titles + URLs); The Batch and others return full parsed content.
+    """Fetch and parse a newsletter email. Returns article listings (titles + URLs)
+    or full content depending on the newsletter format.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
-        source_key: "medium", "the_batch", or "boring_cashcow".
+        source_key: Copy the Source field from list_newsletters output.
     """
     logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
-    # Normalize source_key: spaces to underscores for config lookup
-    normalized_key = source_key.replace(" ", "_")
-    # But the config uses spaces for some keys
-    if (
-        normalized_key not in newsletters.NEWSLETTERS
-        and source_key not in newsletters.NEWSLETTERS
-    ):
-        # Try fuzzy resolve
-        result = newsletters.resolve(source_key)
-        if result:
-            source_key = result[0]
-    elif source_key not in newsletters.NEWSLETTERS:
-        source_key = normalized_key
 
     context.session.generate_reply(
         instructions="Tell the user you're fetching the newsletter now."
     )
 
-    fetch_task = asyncio.ensure_future(
-        newsletters.fetch_email_content(message_id, source_key)
-    )
-
-    await context.speech_handle.wait_if_not_interrupted([fetch_task])
-    if context.speech_handle.interrupted:
-        logger.info("fetch_newsletter: interrupted by user")
-        fetch_task.cancel()
-        return None
+    # The Batch, tries to fetch from Email's Web URL first with jina.ai
+    # Others, just parse the Email's HTML
+    result = await newsletters.fetch_email_content(message_id, source_key)
 
     logger.info("fetch_newsletter: completed for message_id=%s", message_id)
-    return fetch_task.result()
+    return result
 
 
 @function_tool()
-async def save_note(
-    context: RunContext,
-    content: str,
-    article_title: str,
-    article_url: str,
-    source: str = "Medium",
-) -> str:
-    """Save a note about an article to today's markdown notes file.
-
-    Args:
-        content: Note text.
-        article_title: Article title.
-        article_url: Article URL.
-        source: Newsletter name (e.g. "Medium", "The Batch", "Boring Cash Cow").
-    """
-    logger.info("save_note: title=%r source=%s", article_title, source)
-    try:
-        loop = asyncio.get_running_loop()
-        path = await loop.run_in_executor(
-            None,
-            lambda: _save_note(content, article_title, article_url, source),
-        )
-    except OSError as exc:
-        logger.error("save_note: failed — %s", exc)
-        raise ToolError(f"Failed to save note: {exc}") from exc
-    logger.info("save_note: saved to %s", path)
-    return f"Note saved to {path}."
-
-
-# TODO: using Literal to limit the source_key
-@function_tool()
-async def read_listing_content(
-    context: RunContext, url: str, source_key: str = "medium"
+async def fetch_listing_article(
+    context: RunContext, url: str, source_key: Literal["medium"] = "medium"
 ) -> str | None:
-    """Fetch full content for a listing-based newsletter article (e.g. Medium).
+    """Fetch the full text of an article URL returned by fetch_newsletter.
 
     Args:
-        url: Article URL from the newsletter listing.
-        source_key: Newsletter source key (default: "medium").
+        url: Article URL from the fetch_newsletter listing output.
     """
-    logger.info("read_listing_content: url=%s source_key=%s", url, source_key)
+    # Only supports 'medium' now, so remove the source_key args to reduce tokens
+
+    logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
 
     content_id = store.make_content_id(source_key, url)
@@ -256,11 +231,10 @@ async def read_listing_content(
         None, lambda: store.get_content_by_id(content_id)
     )
     if cached and cached.content_md:
-        logger.info("read_listing_content: cache hit for %s", content_id)
+        logger.info("fetch_listing_article: cache hit for %s", content_id)
         content = cached.content_md
     else:
-        logger.info("read_listing_content: cache miss, fetching %s", url)
-        # Give the user a progress update while fetching
+        logger.info("fetch_listing_article: cache miss, fetching %s", url)
         context.session.generate_reply(
             instructions="Tell the user you're fetching the article now."
         )
@@ -272,7 +246,7 @@ async def read_listing_content(
                     url,
                     title=cached.title if cached else "",
                     author=cached.author if cached else "",
-                    newsletter_date=cached.content_date if cached else None,
+                    content_date=cached.content_date if cached else None,
                     newsletter_id=cached.newsletter_id if cached else None,
                     source_key=source_key,
                 ),
@@ -281,34 +255,122 @@ async def read_listing_content(
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         if context.speech_handle.interrupted:
-            logger.info("read_listing_content: interrupted by user")
+            logger.info("fetch_listing_article: interrupted by user")
             fetch_task.cancel()
             return None
 
         content = fetch_task.result()
 
     if not content:
-        logger.warning("read_listing_content: no content for %s", url)
-        raise ToolError(
-            f"Could not retrieve content for {url}. "
-            "The article may be blocked or the auth state may need refreshing."
+        logger.warning("fetch_listing_article: no content for %s", url)
+        return (
+            f"Could not fetch the article at {url}. "
+            "It may be paywalled, blocked, or unavailable."
         )
 
+    truncated = content[:_MAX_CONTENT_CHARS]
     logger.info(
-        "read_listing_content: returning %d chars", len(content[:_MAX_CONTENT_CHARS])
+        "fetch_listing_article: returning %d/%d chars%s",
+        len(truncated),
+        len(content),
+        " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
     )
-    return content[:_MAX_CONTENT_CHARS]
+    return truncated
+
+
+@function_tool()
+async def read_user_article(context: RunContext, url: str) -> str | None:
+    """Fetch the full article of a URL the user provided in conversation
+
+    Args:
+        url: Valid URL from user
+    """
+    logger.info("read_user_article: url=%s", url)
+    loop = asyncio.get_running_loop()
+
+    context.session.generate_reply(
+        instructions="Tell the user you're fetching the article now."
+    )
+
+    def _on_tier_failed(tier_name: str) -> None:
+        context.session.generate_reply(
+            instructions="Tell the user that method didn't work, trying another approach."
+        )
+
+    task = asyncio.ensure_future(
+        loop.run_in_executor(
+            None,
+            lambda: fetch_and_cache(
+                url, on_tier_failed=_on_tier_failed, content_origin="user"
+            ),
+        )
+    )
+
+    await context.speech_handle.wait_if_not_interrupted([task])
+    if context.speech_handle.interrupted:
+        logger.info("read_user_article: interrupted by user")
+        task.cancel()
+        return None
+
+    content = task.result()
+
+    if not content:
+        logger.warning("read_user_article: all tiers failed for %s", url)
+        return (
+            f"Could not fetch the article at {url}. "
+            "It may be paywalled, blocked by Cloudflare, or unavailable."
+        )
+
+    truncated = content[:_MAX_CONTENT_CHARS]
+    logger.info(
+        "read_user_article: returning %d/%d chars%s",
+        len(truncated),
+        len(content),
+        " (truncated)" if len(content) > _MAX_CONTENT_CHARS else "",
+    )
+    return truncated
+
+
+@function_tool()
+async def save_note(
+    context: RunContext,
+    note_text: str,
+    article_title: str,
+    article_url: str,
+    source: str = "medium",
+) -> str:
+    """Append a note about an article to today's markdown notes file.
+
+    Args:
+        note_text: Text content for the note (user's observation or summary).
+        article_title: Title of the article.
+        article_url: URL of the article.
+        source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
+    """
+    # TODO: possible to save more tokens in docstring by simplifying the inputs
+    logger.info("save_note: title=%r source=%s", article_title, source)
+    try:
+        loop = asyncio.get_running_loop()
+        path = await loop.run_in_executor(
+            None,
+            lambda: _save_note(note_text, article_title, article_url, source),
+        )
+    except OSError as exc:
+        logger.error("save_note: failed — %s", exc)
+        raise ToolError(f"Failed to save note: {exc}") from exc
+    logger.info("save_note: saved to %s", path)
+    return f"Note saved to {path}."
 
 
 @function_tool()
 async def index_content(context: RunContext, content_id: str) -> str:
-    """Add a content item to the vector knowledge base.
-    ONLY call after the user confirms. Never call without asking first.
+    """Add content to the vector knowledge base.
+    ONLY call when user confirms the request. NEVER call without asking first.
 
     Args:
-        content_id: Content identifier.
-            Medium articles: "medium::<article_url>".
-            Newsletters: "<source_key>::<date>" (e.g. "the_batch::2026-03-09").
+        content_id: Built from the article just discussed. Use "medium::<url>"
+            for Medium articles, "web::<url>" for user-provided URLs, or
+            "<source_key>::<date>" for content newsletters (e.g. "the_batch::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
@@ -351,15 +413,12 @@ async def index_content(context: RunContext, content_id: str) -> str:
     return f"Indexed: {cached.title or content_id}"
 
 
-# TODO: perhaps separate tool for content and conversations
+# TODO: Needs to redesign, not really used in converation at the moment
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search past indexed content and past voice conversations.
-    Only finds content explicitly indexed via index_content — not everything
-    read this session. For current-session context, use conversation history instead.
-
-    Args:
-        query: Natural-language search query.
+    """Search previously indexed articles and past conversations.
+    Call when the user asks about content from a previous session.
+    For current session context, use conversation history instead.
     """
     logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()
@@ -397,17 +456,16 @@ async def recall(context: RunContext, query: str) -> str:
 
 @function_tool()
 async def set_preference(context: RunContext, instruction: str) -> str:
-    """Save a user preference as a standing instruction for future sessions.
-
-    Trigger on: "always", "never", "I prefer", "remember that", "from now on".
-    Write a clear, self-contained sentence the assistant can follow later.
+    """Persist a standing user instruction for future conversations.
+    Trigger when the user expresses an ongoing preference or rule.
+    Write a concise and clear sentence the assistant can follow.
 
     Args:
-        instruction: A natural-language instruction (e.g. "Keep summaries to 2-3 sentences",
-                     "Tell a joke at the start of each conversation",
-                     "Skip sponsor sections in newsletters").
+        instruction: User-stated preference to persist.
     """
+
     logger.info("set_preference: %s", instruction)
+
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(
         None,
