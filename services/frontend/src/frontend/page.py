@@ -368,11 +368,21 @@ async def main_page() -> None:
 
     # Wire quick reply chip buttons
     for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
+        action = qr.get("action", "send")
 
-        async def send_quick_reply(msg: str = qr["message"]) -> None:
-            await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
+        if action == "fill":
 
-        chip_btn.on("click", send_quick_reply)
+            async def fill_chat(msg: str = qr["message"]) -> None:
+                chat_input.set_value(msg)
+                chat_input.run_method("focus")
+
+            chip_btn.on("click", fill_chat)
+        else:
+
+            async def send_quick_reply(msg: str = qr["message"]) -> None:
+                await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
+
+            chip_btn.on("click", send_quick_reply)
 
     # ── Refresh callbacks ──────────────────────────────────────────────────────
 
