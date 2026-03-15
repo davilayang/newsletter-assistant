@@ -1,24 +1,28 @@
 # src/agent/tools.py
 # Function tool definitions for the NewsletterAssistant agent.
-# Takeaway: Tool naming should be as precise as possible, and using the right
-# verb. Multiple simple tools is preferred over one complex tool.
 """
 Available Tools:
 
-  - list_newsletters     — list Gmail newsletter emails by source, date, subject
-  - fetch_newsletter     — fetch and parse a newsletter email by message ID
+  - list_newsletters      — list Gmail newsletter emails by source, date, subject
+  - fetch_newsletter      — fetch and parse a newsletter email by message ID
   - fetch_listing_article — fetch full article content from a newsletter listing URL
-  - read_user_article    — fetch full content of any URL the user provides directly
-  - save_note            — append a note about an article to today's notes file
-  - index_content        — add fetched content to the vector knowledge base
-  - recall               — search indexed articles and past conversations
-  - set_preference       — persist a standing user instruction for future sessions
+  - read_user_article     — fetch full content of any URL the user provides directly
+  - save_note             — append a note about an article to today's notes file
+  - index_content         — add fetched content to the vector knowledge base
+  - recall                — search indexed articles and past conversations
+  - set_preference        — persist a standing user instruction for future sessions
+
+Takeaway:
+  - Tool naming should be as precise as possible, using the right verb.
+  - Multiple simple tools is preferred over one complex tool
+  - Starting with the same verb (fetch) helps group them
 """
 
 import asyncio
 import logging
 
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 import dateparser  # type: ignore[import-untyped]
 
@@ -35,6 +39,9 @@ logger = logging.getLogger(__name__)
 # Truncate fetched content to this length before passing to the LLM,
 # to keep context usage predictable.
 _MAX_CONTENT_CHARS = 12_000
+
+# Literal type shared across tools so the LLM sees an enum of valid values.
+NewsletterSource = Literal["medium", "boring cash cow", "the batch"]
 
 
 def _parse_date_param(value: str) -> date | None:
@@ -113,7 +120,7 @@ def _build_date_query(date_str: str) -> tuple[str, str | None]:
 @function_tool()
 async def list_newsletters(
     context: RunContext,
-    newsletter: str = "medium",
+    newsletter: NewsletterSource = "medium",
     date: str = "today",
     subject: str | None = None,
     unread_only: bool = False,
@@ -121,10 +128,10 @@ async def list_newsletters(
     """List Gmail newsletter emails. Returns subject, date, and message ID.
 
     Args:
-        newsletter: "medium" (default), "boring cash cow", or "the batch".
-        date: "today" (default), "yesterday", "last week", "this month", or YYYY-MM-DD.
-        subject: Filter by subject keyword.
-        unread_only: Return only unread emails.
+        newsletter: Default "medium", newsletter source.
+        date: Default "today", or "yesterday", or "YYYY-MM-DD" date string.
+        unread_only: Default "False", True to return only unread.
+        subject: Keyword to filter by subject.
     """
     logger.info(
         "list_newsletters: newsletter=%s date=%s subject=%s unread=%s",
@@ -178,28 +185,16 @@ async def list_newsletters(
 async def fetch_newsletter(
     context: RunContext,
     message_id: str,
-    source_key: str,
+    source_key: NewsletterSource,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Medium returns article listings (titles + URLs); other sources return full content.
+    """Fetch and parse a newsletter email. Medium returns article listings
+    (titles + URLs); other sources return full content.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
-        source_key: "medium", "the_batch", or "boring_cashcow".
+        source_key: Newsletter source.
     """
     logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
-    # Normalize source_key: spaces to underscores for config lookup
-    normalized_key = source_key.replace(" ", "_")
-    # But the config uses spaces for some keys
-    if (
-        normalized_key not in newsletters.NEWSLETTERS
-        and source_key not in newsletters.NEWSLETTERS
-    ):
-        # Try fuzzy resolve
-        result = newsletters.resolve(source_key)
-        if result:
-            source_key = result[0]
-    elif source_key not in newsletters.NEWSLETTERS:
-        source_key = normalized_key
 
     context.session.generate_reply(
         instructions="Tell the user you're fetching the newsletter now."
@@ -209,6 +204,7 @@ async def fetch_newsletter(
         newsletters.fetch_email_content(message_id, source_key)
     )
 
+    # TODO: this should be added to fetch_listing_article
     await context.speech_handle.wait_if_not_interrupted([fetch_task])
     if context.speech_handle.interrupted:
         logger.info("fetch_newsletter: interrupted by user")
@@ -221,12 +217,12 @@ async def fetch_newsletter(
 
 @function_tool()
 async def fetch_listing_article(
-    context: RunContext, url: str, source_key: str = "medium"
+    context: RunContext, url: str, source_key: NewsletterSource = "medium"
 ) -> str | None:
     """Fetch the full text of an article URL returned by fetch_newsletter.
 
     Args:
-        source_key: Newsletter source key. Default "medium".
+        source_key: Newsletter source. Default "medium".
     """
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
