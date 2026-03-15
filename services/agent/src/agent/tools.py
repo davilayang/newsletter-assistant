@@ -30,7 +30,10 @@ import dateparser  # type: ignore[import-untyped]
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache, get_fetch_tiers, source_key_for_url
-from knowledge.session_store import add_preference as _add_preference
+from knowledge.session_store import (
+    add_preference as _add_preference,
+    list_preferences as _list_preferences,
+)
 from livekit.agents import RunContext, ToolError, function_tool
 
 from agent import newsletters
@@ -345,14 +348,10 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
         )
 
     # Persist to store
-    newsletter_id = await loop.run_in_executor(
-        None, lambda: store.ensure_newsletter_id(src_key, url)
-    )
     await loop.run_in_executor(
         None,
         lambda: store.upsert_content(
             content_id=content_id,
-            newsletter_id=newsletter_id,
             source_key=src_key,
             content_date=None,
             title="",
@@ -360,6 +359,7 @@ async def read_user_article(context: RunContext, url: str) -> str | None:
             author="",
             url=url,
             scrape_status="full",
+            content_origin="user",
         ),
     )
 
