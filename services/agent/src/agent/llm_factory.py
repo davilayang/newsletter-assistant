@@ -24,6 +24,7 @@ def build_agent_llm() -> FallbackAdapter:
         model=settings.llm_primary_model,
         base_url=settings.llm_primary_base_url,
         api_key=settings.ollama_api_key,
+        extra_body={"think": False},
         **_COMMON_KWARGS,
     )
     primary._label = f"ollama/{settings.llm_primary_model}"
@@ -64,6 +65,7 @@ def build_summary_llm() -> FallbackAdapter:
         model=settings.llm_primary_model,
         base_url=settings.llm_primary_base_url,
         api_key=settings.ollama_api_key,
+        extra_body={"think": False},
         **_summary_kwargs,
     )
     primary._label = f"ollama/{settings.llm_primary_model}"
