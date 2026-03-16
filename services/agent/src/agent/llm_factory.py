@@ -57,7 +57,7 @@ def build_summary_llm() -> FallbackAdapter:
     Returns:
         A FallbackAdapter: Ollama -> OpenAI mini -> OpenAI nano.
     """
-    _summary_kwargs: dict[str, Any] = dict(temperature=0.7, max_completion_tokens=200)
+    _summary_kwargs: dict[str, Any] = dict(temperature=0.7, max_completion_tokens=500)
     primary = openai.LLM(
         model=settings.llm_primary_model,
         base_url=settings.llm_primary_base_url,
