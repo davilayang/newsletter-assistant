@@ -27,12 +27,14 @@ def build_agent_llm() -> FallbackAdapter:
         **_COMMON_KWARGS,
     )
     primary._label = f"ollama/{settings.llm_primary_model}"
+
     secondary = groq.LLM(
         model=settings.llm_groq_model,
         api_key=settings.groq_api_key,
         **_COMMON_KWARGS,
     )
     secondary._label = f"groq/{settings.llm_groq_model}"
+
     tertiary = openai.LLM(
         model=settings.llm_fallback_model,
         **(

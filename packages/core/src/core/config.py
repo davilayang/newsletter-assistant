@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # LLM fallback chain
     llm_primary_model: str = "nemotron-3-super"
     llm_primary_base_url: str = "https://ollama.com/v1"
-    llm_groq_model: str = "llama-3.3-70b-versatile"
+    llm_groq_model: str = "openai/gpt-oss-20b"
     llm_fallback_model: str = "gpt-4.1-mini"
     llm_fallback_base_url: str = ""
     llm_fallback_timeout: float = 10.0
