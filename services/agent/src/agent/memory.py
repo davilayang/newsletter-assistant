@@ -84,28 +84,33 @@ async def generate_session_summary(session_id: str) -> None:
             role="system",
             content=dedent(
                 """\
-                Write a session summary for a voice newsletter assistant.
+                Summarize a voice session for a newsletter reading assistant.
 
                 Rules:
-                - First sentence: name the newsletter(s) and 2-4 key topics covered.
-                  This sentence is shown truncated to 80 characters in the UI, so make
-                  it specific and information-dense from the very first word.
-                  Good: "Medium Daily Digest — RAG architectures, LFM 2.5 model, Docker alternatives."
-                  Bad:  "The user explored the Medium Daily Digest newsletter, focusing on..."
-                - Total length: 3-5 sentences, 60-90 words. Use fewer sentences for
-                  short or aborted sessions.
-                - Trivial sessions (< 3 substantive exchanges): write one sentence only.
-                - For each article or topic discussed, include a 2-5 word label.
-                  Use short titles verbatim only if they are under 8 words.
-                - Omit routine actions (saving notes, indexing articles). Only mention
-                  a save/index if the user stated a specific reason or follow-up intent.
-                - Do not start with "The user", "The conversation", "During the session",
-                  or "The AI assistant". Lead with the newsletter name or topic.
-                - Plain text only. No bullet points, markdown, or special characters.
+                - Focus on what the USER engaged with: articles chosen, questions
+                  asked, opinions expressed, topics discussed. Skip assistant
+                  greetings, article listings, and theme groupings — routine.
+                - First sentence: lead with the content source(s) and 2-4 key
+                  topics. This sentence appears truncated at 80 characters in the
+                  UI; make it information-dense. Do NOT begin with "The user",
+                  "The conversation", "During", or "This session".
+                  Good: "Medium + The Batch — RAG chunking strategies, LFM 2.5 benchmarks."
+                  Good: "User-provided Docker alternatives article — migration tradeoffs."
+                  Bad:  "The user explored the Medium Daily Digest, focusing on..."
+                - Do not use temporal self-references ("today", "this session",
+                  "just now"). The summary is read in future sessions with a date
+                  prefix attached.
+                - Length: 5-8 sentences, 80-150 words. Trivial sessions (fewer than
+                  3 substantive exchanges): one sentence only, no word-count target.
+                - Refer to articles and topics by short labels (2-5 words).
+                  Paraphrase long titles; use verbatim only if already short.
+                - Omit routine actions (saving notes, indexing). Mention a save or
+                  index only if the user explained why or stated a follow-up plan.
+                - Plain text only. No bullets, markdown, or special characters.
                 """
             ),
         )
-        chat_ctx.add_message(role="user", content=transcript[:8000])
+        chat_ctx.add_message(role="user", content=transcript)
 
         llm_instance = build_summary_llm()
         response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
