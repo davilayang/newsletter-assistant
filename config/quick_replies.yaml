@@ -12,9 +12,6 @@
 - label: Save Knowledge
   message: Yes, index the content to knowledge base.
 
-- label: Enough
-  message: Stop and wait for further instructions, reply 'understood' to confirm.
-
 - label: Summarize
   message: Summarize that article ...
   action: fill  # populates chat input for editing before send
@@ -26,3 +23,6 @@
 - label: Read This
   message: Read this article from URL ...
   action: fill
+
+- label: Enough
+  message: Stop and wait for further instructions, reply 'understood' to confirm.
