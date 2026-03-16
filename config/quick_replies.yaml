@@ -4,16 +4,25 @@
 # Keep labels short (under 16 characters) so chips fit on one row.
 
 - label: Show Themes
-  message: Group the articles by theme and tell me how many are in each
-
-- label: Summarize
-  message: Summarize this article
+  message: Group the articles by theme and tell me how many are in each.
 
 - label: Save Note
-  message: Save that as a note
+  message: Save that as a note.
 
-- label: Save to Knowledge
-  message: Yes, save this to my knowledge base
+- label: Save Knowledge
+  message: Yes, index the content to knowledge base.
+
+- label: Summarize
+  message: Summarize that article ...
+  action: fill  # populates chat input for editing before send
+
+- label: Recall Memory
+  message: Help me recall about ...
+  action: fill  # populates chat input for editing before send
+
+- label: Read This
+  message: Read this article from URL ...
+  action: fill
 
 - label: Enough
   message: Stop and wait for further instructions, reply 'understood' to confirm.

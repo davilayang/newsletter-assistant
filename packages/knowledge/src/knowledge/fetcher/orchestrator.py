@@ -9,7 +9,7 @@ import logging
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 import yaml
 
@@ -47,6 +47,12 @@ def is_medium_url(url: str) -> bool:
         return False
     hostname = hostname.removeprefix("www.")
     return hostname in _MEDIUM_DOMAINS
+
+
+def normalize_url(url: str) -> str:
+    """Strip query parameters and fragments from a URL."""
+    parsed = urlparse(url)
+    return urlunparse(parsed._replace(query="", fragment="")).rstrip("/")
 
 
 def source_key_for_url(url: str) -> str:
@@ -101,6 +107,7 @@ def fetch_and_cache(
     Calls on_tier_failed(tier_name) between tiers so callers can provide UX updates.
     Returns empty string if all tiers fail.
     """
+    url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
     content_id = store.make_content_id(src_key, url)
 
