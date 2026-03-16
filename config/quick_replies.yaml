@@ -16,8 +16,8 @@
   message: Summarize that article ...
   action: fill  # populates chat input for editing before send
 
-- label: Recall Earlier
-  message: What did I read about ...
+- label: Recall Memory
+  message: Help me recall about ...
   action: fill  # populates chat input for editing before send
 
 - label: Read This
