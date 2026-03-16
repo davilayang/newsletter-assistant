@@ -8,7 +8,7 @@ The agent uses a `FallbackAdapter` that tries LLMs in order. If the primary time
 
 ```
 Primary:   Ollama Cloud (nemotron-3-super)  →  10s timeout
-Secondary: Groq (llama-3.3-70b-versatile)
+Secondary: Groq (openai/gpt-oss-20b)
 Tertiary:  OpenAI (gpt-4.1-mini)
 ```
 
@@ -27,9 +27,9 @@ Tertiary:  OpenAI (gpt-4.1-nano)
 | Component | Provider | Model | Plugin |
 |---|---|---|---|
 | LLM (primary) | Ollama Cloud | `nemotron-3-super` | `livekit-agents[openai]` |
-| LLM (fallback 1) | Groq | `llama-3.3-70b-versatile` | `livekit-agents[groq]` |
+| LLM (fallback 1) | Groq | `openai/gpt-oss-20b` | `livekit-agents[groq]` |
 | LLM (fallback 2) | OpenAI | `gpt-4.1-mini` | `livekit-agents[openai]` |
-| STT | Groq | `whisper-large-v3` | `livekit-agents[groq]` |
+| STT | Groq | `whisper-large-v3-turbo` | `livekit-agents[groq]` |
 | TTS | OpenAI | `gpt-4o-mini-tts` (voice: nova) | `livekit-agents[openai]` |
 | VAD | Silero | silero (local) | `livekit-agents[silero]` |
 | Embeddings | ChromaDB | `all-MiniLM-L6-v2` (local) | — |
@@ -66,14 +66,15 @@ Tertiary:  OpenAI (gpt-4.1-nano)
 
 ### Groq LLM
 - **Plugin:** `livekit-agents[groq]`
-- **Default model:** `llama-3.3-70b-versatile`
+- **Default model:** `openai/gpt-oss-20b`
 - **Env:** `GROQ_API_KEY`
-- **Setup:** `groq.LLM(model="llama-3.3-70b-versatile")`
-- **Pros:** Very fast inference (custom LPU hardware)
+- **Setup:** `groq.LLM(model="openai/gpt-oss-20b")`
+- **Pros:** Very fast inference (custom LPU hardware), 1000 tps
+- **Available models:** `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `meta-llama/llama-4-scout-17b-16e-instruct`, `moonshotai/kimi-k2-instruct`, `qwen/qwen3-32b`
 
 #### Known Issues
 
-- Free tier has 12,000 TPM limit for `llama-3.3-70b-versatile` — too low for this agent's workload (a single session easily exceeds it). Use as fallback, not primary.
+- Free tier TPM limits may be too low for this agent's workload (a single session easily exceeds it). Use as fallback, not primary.
 
 ### Google
 - **Plugin:** `livekit-agents[google]`
@@ -92,7 +93,7 @@ Tertiary:  OpenAI (gpt-4.1-nano)
 - **Plugin:** `livekit-agents[groq]`
 - **Model:** `whisper-large-v3` (current), `whisper-large-v3-turbo`
 - **Env:** `GROQ_API_KEY`
-- **Setup:** `groq.STT(model="whisper-large-v3")`
+- **Setup:** `groq.STT(model="whisper-large-v3-turbo")`
 - **Pros:** Very fast Whisper inference via Groq's hardware
 
 ### Deepgram
@@ -170,7 +171,7 @@ Tertiary:  OpenAI (gpt-4.1-nano)
 ```python
 AgentSession(
     stt=groq.STT(model="whisper-large-v3-turbo"),
-    llm=groq.LLM(model="llama-3.3-70b-versatile"),
+    llm=groq.LLM(model="openai/gpt-oss-20b"),
     tts=groq.TTS(model="playai-tts", voice="Arista-PlayAI"),
     vad=silero.VAD.load(),
 )
@@ -180,10 +181,10 @@ Single API key, fast inference, open-source models. Note: Groq free tier TPM lim
 ### Ollama Cloud + Groq + OpenAI (current)
 ```python
 AgentSession(
-    stt=groq.STT(model="whisper-large-v3"),
+    stt=groq.STT(model="whisper-large-v3-turbo"),
     llm=FallbackAdapter([
         openai.LLM(model="nemotron-3-super", base_url="https://ollama.com/v1"),
-        groq.LLM(model="llama-3.3-70b-versatile"),
+        groq.LLM(model="openai/gpt-oss-20b"),
         openai.LLM(model="gpt-4.1-mini"),
     ]),
     tts=openai.TTS(voice="nova"),
@@ -195,7 +196,7 @@ Open-source primary LLM with reliable fallbacks, Groq for STT, OpenAI for TTS.
 ### Fully Self-Hosted (Ollama local)
 ```python
 AgentSession(
-    stt=groq.STT(model="whisper-large-v3"),  # still cloud, or use local Whisper
+    stt=groq.STT(model="whisper-large-v3-turbo"),  # still cloud, or use local Whisper
     llm=openai.LLM.with_ollama(model="llama3.1"),
     tts=openai.TTS(voice="nova"),  # still cloud
     vad=silero.VAD.load(),
