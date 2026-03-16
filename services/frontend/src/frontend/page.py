@@ -70,6 +70,7 @@ body { font-size: 16px; }
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
 
 .quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.quick-reply-chip .on-left { margin-right: 0px; }
 .quick-reply-chip:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
 
 /* Drawer link hover feedback */
@@ -225,13 +226,19 @@ def _build_main_content() -> (
                 )
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
-            # Quick reply chips
+            # Quick reply chips — "fill" chips get an edit icon + teal tint
             quick_reply_row = ui.row().classes("w-full gap-1 q-mt-sm flex-wrap")
             with quick_reply_row:
                 for qr in _QUICK_REPLIES:
+                    action = qr.get("action", "send")
+                    if action == "fill":
+                        props_str = "outline rounded dense size=sm color=teal-6 icon=sym_o_edit disable"
+                    else:
+                        props_str = (
+                            "outline rounded dense size=sm color=blue-grey-5 disable"
+                        )
                     ui.button(qr["label"]).props(
-                        "outline rounded dense size=sm color=grey-7 disable"
-                        ' title="Connect to enable quick replies"'
+                        props_str + ' title="Connect to enable quick replies"'
                     ).classes("quick-reply-chip")
 
         # Today's notes — collapsed by default
