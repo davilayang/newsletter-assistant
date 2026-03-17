@@ -399,13 +399,14 @@ def set_vector_status(content_id: str, status: str, db_path: Path = DB_PATH) -> 
 
 
 def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> int:
+    clauses = ["scrape_status != 'pending'"]
+    params: list[str] = []
+    if source_key:
+        clauses.append("source_key = ?")
+        params.append(source_key)
+    where = " WHERE " + " AND ".join(clauses)
     with _connect(db_path) as conn:
-        if source_key:
-            row = conn.execute(
-                "SELECT COUNT(*) FROM contents WHERE source_key = ?", (source_key,)
-            ).fetchone()
-        else:
-            row = conn.execute("SELECT COUNT(*) FROM contents").fetchone()
+        row = conn.execute(f"SELECT COUNT(*) FROM contents{where}", params).fetchone()
     return row[0]
 
 
