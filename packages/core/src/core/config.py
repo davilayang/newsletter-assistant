@@ -20,14 +20,6 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ollama_api_key: str = ""
 
-    # LLM fallback chain
-    llm_primary_model: str = "qwen3.5"
-    llm_primary_base_url: str = "https://ollama.com/v1"
-    llm_groq_model: str = "openai/gpt-oss-20b"
-    llm_fallback_model: str = "gpt-4.1-mini"
-    llm_fallback_base_url: str = ""
-    llm_fallback_timeout: float = 10.0
-
     # Article fetcher
     jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
     rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
