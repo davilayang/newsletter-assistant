@@ -291,7 +291,7 @@ def upsert_content(
                 content_date   = COALESCE(excluded.content_date, contents.content_date),
                 title          = excluded.title,
                 author         = CASE WHEN excluded.author != '' THEN excluded.author ELSE contents.author END,
-                content_md     = excluded.content_md,
+                content_md     = CASE WHEN LENGTH(excluded.content_md) >= LENGTH(contents.content_md) THEN excluded.content_md ELSE contents.content_md END,
                 scrape_status  = excluded.scrape_status,
                 fetch_tier     = COALESCE(excluded.fetch_tier, contents.fetch_tier),
                 fetch_attempts = contents.fetch_attempts + excluded.fetch_attempts,

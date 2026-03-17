@@ -69,6 +69,12 @@ async def generate_session_summary(session_id: str) -> None:
     Runs after disconnect — fire-and-forget, non-blocking.
     """
     try:
+        # Idempotent: skip if already summarized (e.g. idle timeout + shutdown both fire)
+        existing = session_store.get_session(session_id)
+        if existing and existing.ended_at is not None:
+            logger.info("Session %s already ended, skipping summary", session_id)
+            return
+
         turns = session_store.get_session_turns(session_id)
         logger.info(
             "Generating summary for session %s (%d turns)", session_id, len(turns)

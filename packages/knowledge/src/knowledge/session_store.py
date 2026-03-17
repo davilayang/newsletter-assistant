@@ -105,6 +105,22 @@ def append_turn(
         )
 
 
+def get_session(session_id: str, db_path: Path = DB_PATH) -> SessionRow | None:
+    """Return a single session by ID, or None if not found."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    return SessionRow(
+        session_id=row["session_id"],
+        started_at=datetime.fromisoformat(row["started_at"]),
+        ended_at=datetime.fromisoformat(row["ended_at"]) if row["ended_at"] else None,
+        summary=row["summary"],
+    )
+
+
 def get_session_turns(session_id: str, db_path: Path = DB_PATH) -> list[TurnRow]:
     """Return all turns for a session, ordered chronologically."""
     with _connect(db_path) as conn:
