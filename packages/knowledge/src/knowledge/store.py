@@ -287,7 +287,7 @@ def upsert_content(
                 newsletter_id  = COALESCE(contents.newsletter_id, excluded.newsletter_id),
                 content_date   = COALESCE(excluded.content_date, contents.content_date),
                 title          = excluded.title,
-                author         = excluded.author,
+                author         = CASE WHEN excluded.author != '' THEN excluded.author ELSE contents.author END,
                 content_md     = excluded.content_md,
                 scrape_status  = excluded.scrape_status,
                 stored_at      = excluded.stored_at

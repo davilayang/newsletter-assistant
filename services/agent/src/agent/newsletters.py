@@ -151,6 +151,7 @@ async def _fetch_listing_email(
                 _newsletter_id: int = _nl_id,
                 _url: str = item.url,
                 _title: str = item.title,
+                _author: str = item.author,
                 _nd: date | None = newsletter_date,
             ) -> None:
                 store.upsert_content(
@@ -159,6 +160,7 @@ async def _fetch_listing_email(
                     source_key=source_key,
                     content_date=_nd,
                     title=_title,
+                    author=_author,
                     content_md="",
                     url=_url,
                     scrape_status="pending",
