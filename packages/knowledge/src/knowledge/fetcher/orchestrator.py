@@ -111,10 +111,14 @@ def fetch_and_cache(
     src_key = source_key or source_key_for_url(url)
     content_id = store.make_content_id(src_key, url)
 
-    # Check cache first
+    # Check cache — by content_id first, then by URL to catch cross-source duplicates
+    # (e.g. a Medium article fetched via read_user_article would have content_id
+    # "web::<url>" but may already exist as "medium::<url>")
     cached = store.get_content_by_id(content_id)
+    if not cached or not cached.content_md:
+        cached = store.get_content_by_url(url)
     if cached and cached.content_md:
-        logger.info("fetch_and_cache: cache hit for %s", content_id)
+        logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
 
     tiers = get_fetch_tiers(url)
@@ -153,6 +157,8 @@ def fetch_and_cache(
             on_tier_failed(tier_name)
 
     scrape_status = "full" if content else "snippet_only"
+    successful_tier = tier_name if content else None
+    attempts = i + 1  # number of tiers tried
 
     if not content:
         logger.warning("fetch_and_cache: all tiers failed for %s", url)
@@ -167,6 +173,8 @@ def fetch_and_cache(
         author=author,
         url=url,
         scrape_status=scrape_status,
+        fetch_tier=successful_tier,
+        fetch_attempts=attempts,
         newsletter_id=newsletter_id,
         content_origin=content_origin,
     )

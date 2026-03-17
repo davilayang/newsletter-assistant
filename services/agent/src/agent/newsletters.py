@@ -140,35 +140,33 @@ async def _fetch_listing_email(
             ),
         )
 
-    # Create content stubs for each listing
+    # Create or update content stubs for each listing
     if newsletter_id is not None:
         for item in listings:
             content_id = store.make_content_id(source_key, item.url)
-            existing = await loop.run_in_executor(
-                None, store.get_content_by_id, content_id
-            )
-            if existing is None:
-                _nl_id: int = newsletter_id
+            _nl_id: int = newsletter_id
 
-                def _insert_stub(
-                    _content_id: str = content_id,
-                    _newsletter_id: int = _nl_id,
-                    _url: str = item.url,
-                    _title: str = item.title,
-                    _nd: date | None = newsletter_date,
-                ) -> None:
-                    store.upsert_content(
-                        content_id=_content_id,
-                        newsletter_id=_newsletter_id,
-                        source_key=source_key,
-                        content_date=_nd,
-                        title=_title,
-                        content_md="",
-                        url=_url,
-                        scrape_status="pending",
-                    )
+            def _upsert_stub(
+                _content_id: str = content_id,
+                _newsletter_id: int = _nl_id,
+                _url: str = item.url,
+                _title: str = item.title,
+                _author: str = item.author,
+                _nd: date | None = newsletter_date,
+            ) -> None:
+                store.upsert_content(
+                    content_id=_content_id,
+                    newsletter_id=_newsletter_id,
+                    source_key=source_key,
+                    content_date=_nd,
+                    title=_title,
+                    author=_author,
+                    content_md="",
+                    url=_url,
+                    scrape_status="pending",
+                )
 
-                await loop.run_in_executor(None, _insert_stub)
+            await loop.run_in_executor(None, _upsert_stub)
 
     date_str = (
         f" (received {newsletter_date.strftime('%a %d %b %Y')})"

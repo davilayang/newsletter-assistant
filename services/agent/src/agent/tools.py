@@ -132,7 +132,7 @@ async def list_newsletters(
     Args:
         newsletter: Newsletter source. Default "medium".
         date: Date filter. Default "today". Also accepts "yesterday" or YYYY-MM-DD.
-        subject: Keyword to filter by subject.
+        subject: Optional keyword to filter emails by subject line
         unread_only: Set to true to return only unread emails. Default false.
     """
     logger.info(
@@ -160,7 +160,8 @@ async def list_newsletters(
     if date_fragment:
         query = f"{query} {date_fragment}"
 
-    if subject:
+    _NULL_SENTINELS = {"none", "null", "n/a", "no filter", ""}
+    if subject and subject.lower().strip() not in _NULL_SENTINELS:
         query = f"{query} subject:{subject}"
     if unread_only:
         query = f"{query} is:unread"

@@ -266,6 +266,8 @@ def upsert_content(
     author: str = "",
     url: str | None = None,
     scrape_status: str = "full",
+    fetch_tier: str | None = None,
+    fetch_attempts: int = 0,
     newsletter_id: int | None = None,
     content_origin: str = "newsletter",
     db_path: Path = DB_PATH,
@@ -281,14 +283,18 @@ def upsert_content(
             """
             INSERT INTO contents
                 (content_id, newsletter_id, source_key, content_origin,
-                 content_date, title, author, url, content_md, scrape_status, stored_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 content_date, title, author, url, content_md, scrape_status,
+                 fetch_tier, fetch_attempts, stored_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(content_id) DO UPDATE SET
                 newsletter_id  = COALESCE(contents.newsletter_id, excluded.newsletter_id),
+                content_date   = COALESCE(excluded.content_date, contents.content_date),
                 title          = excluded.title,
-                author         = excluded.author,
+                author         = CASE WHEN excluded.author != '' THEN excluded.author ELSE contents.author END,
                 content_md     = excluded.content_md,
                 scrape_status  = excluded.scrape_status,
+                fetch_tier     = COALESCE(excluded.fetch_tier, contents.fetch_tier),
+                fetch_attempts = contents.fetch_attempts + excluded.fetch_attempts,
                 stored_at      = excluded.stored_at
             """,
             (
@@ -302,6 +308,8 @@ def upsert_content(
                 url,
                 content_md,
                 scrape_status,
+                fetch_tier,
+                fetch_attempts,
                 now,
             ),
         )
@@ -394,13 +402,14 @@ def set_vector_status(content_id: str, status: str, db_path: Path = DB_PATH) -> 
 
 
 def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> int:
+    clauses = ["scrape_status != 'pending'"]
+    params: list[str] = []
+    if source_key:
+        clauses.append("source_key = ?")
+        params.append(source_key)
+    where = " WHERE " + " AND ".join(clauses)
     with _connect(db_path) as conn:
-        if source_key:
-            row = conn.execute(
-                "SELECT COUNT(*) FROM contents WHERE source_key = ?", (source_key,)
-            ).fetchone()
-        else:
-            row = conn.execute("SELECT COUNT(*) FROM contents").fetchone()
+        row = conn.execute(f"SELECT COUNT(*) FROM contents{where}", params).fetchone()
     return row[0]
 
 
