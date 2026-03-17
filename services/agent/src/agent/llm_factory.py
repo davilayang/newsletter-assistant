@@ -1,11 +1,24 @@
 # src/agent/llm_factory.py
 # Factory functions for building LLM fallback chains.
 
+from pathlib import Path
 from typing import Any
 
-from core.config import model_config, settings
+import yaml
+from core.config import settings
 from livekit.agents.llm import FallbackAdapter
 from livekit.plugins import groq, openai
+
+_CONFIG_DIR = Path(__file__).parents[4] / "config"
+
+
+def _load_model_config() -> dict[str, Any]:
+    """Load LLM fallback chain config from config/models.yaml."""
+    with (_CONFIG_DIR / "models.yaml").open() as f:
+        return yaml.safe_load(f)
+
+
+model_config = _load_model_config()
 
 _COMMON_KWARGS: dict[str, Any] = dict(
     temperature=0.7,

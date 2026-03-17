@@ -2545,7 +2545,6 @@ dependencies = [
     { name = "google-auth-oauthlib" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
-    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -2555,7 +2554,6 @@ requires-dist = [
     { name = "google-auth-oauthlib", specifier = "==1.2.4" },
     { name = "pydantic", specifier = ">=2.4.2" },
     { name = "pydantic-settings", specifier = ">=2.0.3" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
 [[package]]

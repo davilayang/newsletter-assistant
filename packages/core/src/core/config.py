@@ -1,19 +1,7 @@
 # src/core/config.py
 # Application settings loaded from environment / .env file
 
-from pathlib import Path
-from typing import Any
-
-import yaml
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-_CONFIG_DIR = Path(__file__).parents[4] / "config"
-
-
-def load_model_config() -> dict[str, Any]:
-    """Load LLM fallback chain config from config/models.yaml."""
-    with (_CONFIG_DIR / "models.yaml").open() as f:
-        return yaml.safe_load(f)
 
 
 class Settings(BaseSettings):
@@ -47,4 +35,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-model_config = load_model_config()
