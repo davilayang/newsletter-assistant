@@ -154,16 +154,14 @@ async def _fetch_listing_email(
                 _author: str = item.author,
                 _nd: date | None = newsletter_date,
             ) -> None:
-                store.upsert_content(
+                store.create_content_stub(
                     content_id=_content_id,
                     newsletter_id=_newsletter_id,
                     source_key=source_key,
                     content_date=_nd,
                     title=_title,
                     author=_author,
-                    content_md="",
                     url=_url,
-                    scrape_status="pending",
                 )
 
             await loop.run_in_executor(None, _upsert_stub)
@@ -225,13 +223,14 @@ async def _fetch_content_email(
         await loop.run_in_executor(
             None,
             functools.partial(
-                store.upsert_content,
+                store.record_fetch_result,
                 content_id=content_id,
                 newsletter_id=newsletter_id,
                 source_key=source_key,
                 content_date=newsletter_date,
                 title=subject,
                 content_md=content_md,
+                scrape_status="full",
             ),
         )
 
