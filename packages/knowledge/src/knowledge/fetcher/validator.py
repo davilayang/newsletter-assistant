@@ -17,6 +17,7 @@ _BLOCK_MARKERS = (
     "read the rest of this story with a free account",
     "get access to this story",
     "create an account to read the full story",
+    "member-only story",
 )
 
 
