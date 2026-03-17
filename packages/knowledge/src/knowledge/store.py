@@ -359,7 +359,13 @@ def upsert_content_result(
                 now,
             ),
         )
-        # Conditionally update — status only advances, title/author preserved
+        # Check if new status outranks existing — do rank comparison in Python
+        row = conn.execute(
+            "SELECT scrape_status FROM contents WHERE content_id = ?",
+            (content_id,),
+        ).fetchone()
+        advance = rank_new >= _STATUS_RANK.get(row["scrape_status"], 0) if row else 1
+
         conn.execute(
             """
             UPDATE contents SET
@@ -368,18 +374,8 @@ def upsert_content_result(
                 title          = CASE WHEN title != '' THEN title ELSE ? END,
                 author         = CASE WHEN author != '' THEN author ELSE ? END,
                 url            = COALESCE(url, ?),
-                content_md     = CASE WHEN ? > (
-                    SELECT CASE scrape_status
-                        WHEN 'pending' THEN 0 WHEN 'snippet_only' THEN 1
-                        WHEN 'partial' THEN 2 WHEN 'full' THEN 3 ELSE 0
-                    END FROM contents WHERE content_id = ?
-                ) THEN ? ELSE content_md END,
-                scrape_status  = CASE WHEN ? > (
-                    SELECT CASE scrape_status
-                        WHEN 'pending' THEN 0 WHEN 'snippet_only' THEN 1
-                        WHEN 'partial' THEN 2 WHEN 'full' THEN 3 ELSE 0
-                    END FROM contents WHERE content_id = ?
-                ) THEN ? ELSE scrape_status END,
+                content_md     = CASE WHEN ? THEN ? ELSE content_md END,
+                scrape_status  = CASE WHEN ? THEN ? ELSE scrape_status END,
                 fetch_tier     = COALESCE(?, fetch_tier),
                 fetch_attempts = ?,
                 stored_at      = ?
@@ -391,12 +387,10 @@ def upsert_content_result(
                 title,
                 author,
                 url,
-                rank_new,
-                content_id,
-                content_md,  # content_md CASE
-                rank_new,
-                content_id,
-                scrape_status,  # scrape_status CASE
+                advance,
+                content_md,
+                advance,
+                scrape_status,
                 fetch_tier,
                 fetch_attempts,
                 now,
