@@ -212,7 +212,7 @@ def _process_listing_email(
             if existing and len(existing.content_md) >= 500:
                 count += 1
                 continue
-            store.record_fetch_result(
+            store.upsert_content_result(
                 content_id=content_id,
                 source_key=source_key,
                 content_md=listing.snippet,
@@ -280,7 +280,7 @@ def _process_content_email(
 
     # Also store in contents table (intentional duplication for uniform vector indexing)
     content_id = store.make_content_id(source_key, newsletter_date.isoformat())
-    store.record_fetch_result(
+    store.upsert_content_result(
         content_id=content_id,
         newsletter_id=newsletter_id,
         source_key=source_key,

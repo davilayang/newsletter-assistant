@@ -154,7 +154,7 @@ def test_mediumapi_skipped_on_404(
 # ---------------------------------------------------------------------------
 
 
-@patch("knowledge.fetcher.orchestrator.store.record_fetch_result")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 @patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_jina_success_no_escalation(
@@ -176,7 +176,7 @@ def test_fetch_and_cache_jina_success_no_escalation(
     assert mock_upsert.call_args.kwargs["scrape_status"] == "full"
 
 
-@patch("knowledge.fetcher.orchestrator.store.record_fetch_result")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 @patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_escalates_to_tier2(
@@ -196,7 +196,7 @@ def test_fetch_and_cache_escalates_to_tier2(
     mock_rapidapi.assert_called_once_with(url)
 
 
-@patch("knowledge.fetcher.orchestrator.store.record_fetch_result")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 @patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_all_tiers_fail(
@@ -216,7 +216,7 @@ def test_fetch_and_cache_all_tiers_fail(
     assert mock_upsert.call_args.kwargs["scrape_status"] == "snippet_only"
 
 
-@patch("knowledge.fetcher.orchestrator.store.record_fetch_result")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id")
 def test_fetch_and_cache_returns_cached(
     mock_get_cached: MagicMock,
@@ -231,7 +231,7 @@ def test_fetch_and_cache_returns_cached(
     mock_upsert.assert_not_called()
 
 
-@patch("knowledge.fetcher.orchestrator.store.record_fetch_result")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 @patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_passes_metadata(
@@ -251,7 +251,7 @@ def test_fetch_and_cache_passes_metadata(
     assert call_kwargs["scrape_status"] == "full"
 
 
-@patch("knowledge.fetcher.orchestrator.store.record_fetch_result")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 @patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_calls_on_tier_failed(

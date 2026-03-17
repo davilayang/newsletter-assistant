@@ -7,14 +7,14 @@ from pathlib import Path
 import pytest
 
 from knowledge.store import (
-    create_content_stub,
     get_content_by_id,
     get_contents,
     is_processed,
     make_content_id,
     mark_processed,
-    record_fetch_result,
     set_vector_status,
+    upsert_content_result,
+    upsert_content_stub,
     upsert_newsletter,
 )
 
@@ -38,14 +38,14 @@ def _make_newsletter(
 
 
 # ---------------------------------------------------------------------------
-# create_content_stub
+# upsert_content_stub
 # ---------------------------------------------------------------------------
 
 
 def test_stub_creates_pending_row(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/foo")
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
@@ -68,7 +68,7 @@ def test_stub_is_idempotent(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/bar")
     for _ in range(3):
-        create_content_stub(
+        upsert_content_stub(
             content_id=cid,
             newsletter_id=nl_id,
             source_key="medium",
@@ -85,7 +85,7 @@ def test_stub_does_not_overwrite_scraped_content(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/scraped")
 
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="# Full article content\n\nLong body here.",
@@ -97,7 +97,7 @@ def test_stub_does_not_overwrite_scraped_content(db: Path) -> None:
         db_path=db,
     )
 
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
@@ -118,7 +118,7 @@ def test_stub_updates_metadata_on_conflict(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/meta")
 
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
@@ -126,7 +126,7 @@ def test_stub_updates_metadata_on_conflict(db: Path) -> None:
         author="Old Author",
         db_path=db,
     )
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
@@ -146,14 +146,14 @@ def test_stub_preserves_title_when_empty(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/keep-title")
 
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
         title="Good Title",
         db_path=db,
     )
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
@@ -167,14 +167,14 @@ def test_stub_preserves_title_when_empty(db: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# record_fetch_result
+# upsert_content_result
 # ---------------------------------------------------------------------------
 
 
 def test_fetch_result_insert_and_retrieve(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/foo")
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="# Foo\n\nContent here.",
@@ -196,17 +196,17 @@ def test_fetch_result_insert_and_retrieve(db: Path) -> None:
 
 def test_fetch_result_status_advances(db: Path) -> None:
     """Status should advance from partial to full."""
-    nl_id = _make_newsletter(db)
+    _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/advance")
 
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="Short version",
         scrape_status="partial",
         db_path=db,
     )
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="Much longer full version of the article content",
@@ -222,17 +222,17 @@ def test_fetch_result_status_advances(db: Path) -> None:
 
 def test_fetch_result_status_does_not_regress(db: Path) -> None:
     """Status should never go backwards (e.g. full → snippet_only)."""
-    nl_id = _make_newsletter(db)
+    _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/noregress")
 
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="Full article body",
         scrape_status="full",
         db_path=db,
     )
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="",
@@ -251,14 +251,14 @@ def test_fetch_result_preserves_existing_title(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/title")
 
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
         title="Good Title From Listing",
         db_path=db,
     )
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="Full content",
@@ -277,7 +277,7 @@ def test_fetch_result_sets_attempts_not_accumulates(db: Path) -> None:
     """fetch_attempts should be set to the provided value, not added."""
     cid = make_content_id("medium", "https://medium.com/article/attempts")
 
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="",
@@ -285,7 +285,7 @@ def test_fetch_result_sets_attempts_not_accumulates(db: Path) -> None:
         fetch_attempts=2,
         db_path=db,
     )
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="Full content",
@@ -304,14 +304,14 @@ def test_fetch_result_snippet_only_not_downgraded_by_stub(db: Path) -> None:
     nl_id = _make_newsletter(db)
     cid = make_content_id("medium", "https://medium.com/article/snippet")
 
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="snippet text",
         scrape_status="snippet_only",
         db_path=db,
     )
-    create_content_stub(
+    upsert_content_stub(
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
@@ -332,7 +332,7 @@ def test_fetch_result_snippet_only_not_downgraded_by_stub(db: Path) -> None:
 
 def test_default_vector_status_is_pending(db: Path) -> None:
     cid = make_content_id("medium", "https://medium.com/a")
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="content",
@@ -346,7 +346,7 @@ def test_default_vector_status_is_pending(db: Path) -> None:
 
 def test_set_vector_status(db: Path) -> None:
     cid = make_content_id("medium", "https://medium.com/a")
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="content",
@@ -361,7 +361,7 @@ def test_set_vector_status(db: Path) -> None:
 
 def test_fetch_result_preserves_vector_status(db: Path) -> None:
     cid = make_content_id("medium", "https://medium.com/a")
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="v1",
@@ -370,7 +370,7 @@ def test_fetch_result_preserves_vector_status(db: Path) -> None:
         db_path=db,
     )
     set_vector_status(cid, "indexed", db_path=db)
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid,
         source_key="medium",
         content_md="v2 longer content",
@@ -388,7 +388,7 @@ def test_fetch_result_preserves_vector_status(db: Path) -> None:
 
 
 def test_get_contents_since_filter(db: Path) -> None:
-    record_fetch_result(
+    upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/old"),
         source_key="medium",
         content_date=date(2025, 12, 1),
@@ -398,7 +398,7 @@ def test_get_contents_since_filter(db: Path) -> None:
         url="https://medium.com/old",
         db_path=db,
     )
-    record_fetch_result(
+    upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/new"),
         source_key="medium",
         content_date=date(2026, 2, 28),
@@ -415,7 +415,7 @@ def test_get_contents_since_filter(db: Path) -> None:
 
 
 def test_get_contents_no_filter(db: Path) -> None:
-    record_fetch_result(
+    upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/a"),
         source_key="medium",
         content_date=date(2026, 1, 1),
@@ -424,7 +424,7 @@ def test_get_contents_no_filter(db: Path) -> None:
         scrape_status="full",
         db_path=db,
     )
-    record_fetch_result(
+    upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/b"),
         source_key="medium",
         content_date=date(2026, 2, 1),
@@ -438,7 +438,7 @@ def test_get_contents_no_filter(db: Path) -> None:
 
 
 def test_none_content_date(db: Path) -> None:
-    record_fetch_result(
+    upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/nodatearticle"),
         source_key="medium",
         content_date=None,
@@ -454,7 +454,7 @@ def test_none_content_date(db: Path) -> None:
 def test_get_contents_by_vector_status(db: Path) -> None:
     cid_a = make_content_id("medium", "https://medium.com/a")
     cid_b = make_content_id("medium", "https://medium.com/b")
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid_a,
         source_key="medium",
         title="A",
@@ -463,7 +463,7 @@ def test_get_contents_by_vector_status(db: Path) -> None:
         url="https://medium.com/a",
         db_path=db,
     )
-    record_fetch_result(
+    upsert_content_result(
         content_id=cid_b,
         source_key="medium",
         title="B",

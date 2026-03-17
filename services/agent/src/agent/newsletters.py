@@ -154,7 +154,7 @@ async def _fetch_listing_email(
                 _author: str = item.author,
                 _nd: date | None = newsletter_date,
             ) -> None:
-                store.create_content_stub(
+                store.upsert_content_stub(
                     content_id=_content_id,
                     newsletter_id=_newsletter_id,
                     source_key=source_key,
@@ -223,7 +223,7 @@ async def _fetch_content_email(
         await loop.run_in_executor(
             None,
             functools.partial(
-                store.record_fetch_result,
+                store.upsert_content_result,
                 content_id=content_id,
                 newsletter_id=newsletter_id,
                 source_key=source_key,

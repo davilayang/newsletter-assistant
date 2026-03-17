@@ -257,7 +257,7 @@ def get_newsletters(
 # ── Content functions ─────────────────────────────────────────────────────────
 
 
-def create_content_stub(
+def upsert_content_stub(
     content_id: str,
     source_key: str,
     newsletter_id: int,
@@ -304,11 +304,11 @@ def create_content_stub(
         )
 
 
-# Status rank used by record_fetch_result to prevent status regression.
+# Status rank used by upsert_content_result to prevent status regression.
 _STATUS_RANK = {"pending": 0, "snippet_only": 1, "partial": 2, "full": 3}
 
 
-def record_fetch_result(
+def upsert_content_result(
     content_id: str,
     source_key: str,
     content_md: str,
