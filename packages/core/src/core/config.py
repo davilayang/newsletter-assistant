@@ -1,7 +1,19 @@
 # src/core/config.py
 # Application settings loaded from environment / .env file
 
+from pathlib import Path
+from typing import Any
+
+import yaml
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_CONFIG_DIR = Path(__file__).parents[4] / "config"
+
+
+def load_model_config() -> dict[str, Any]:
+    """Load LLM fallback chain config from config/models.yaml."""
+    with (_CONFIG_DIR / "models.yaml").open() as f:
+        return yaml.safe_load(f)
 
 
 class Settings(BaseSettings):
@@ -20,14 +32,6 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ollama_api_key: str = ""
 
-    # LLM fallback chain
-    llm_primary_model: str = "qwen3.5"
-    llm_primary_base_url: str = "https://ollama.com/v1"
-    llm_groq_model: str = "openai/gpt-oss-20b"
-    llm_fallback_model: str = "gpt-4.1-mini"
-    llm_fallback_base_url: str = ""
-    llm_fallback_timeout: float = 10.0
-
     # Article fetcher
     jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
     rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
@@ -43,3 +47,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+model_config = load_model_config()
