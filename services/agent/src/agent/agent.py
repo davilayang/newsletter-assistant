@@ -229,7 +229,7 @@ async def session(ctx: JobContext):
             logger.info(
                 "Idle timeout reached — shutting down agent session %s", session_id
             )
-            await agent_session.aclose()
+            ctx.shutdown(reason="idle timeout")
 
         _idle_task = asyncio.create_task(_shutdown_after_idle())
 
