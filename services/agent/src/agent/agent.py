@@ -28,7 +28,7 @@ from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
 from .llm_factory import build_agent_llm
-from .memory import build_chat_context, generate_session_summary
+from .memory import build_chat_context, end_session_and_summarize
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +229,7 @@ async def session(ctx: JobContext):
             logger.info(
                 "Idle timeout reached — shutting down agent session %s", session_id
             )
-            await generate_session_summary(session_id)
+            end_session_and_summarize(session_id)
             ctx.shutdown(reason="idle timeout")
 
         _idle_task = asyncio.create_task(_shutdown_after_idle())
@@ -288,9 +288,10 @@ async def session(ctx: JobContext):
                 )
             )
 
-    # Generate summary after disconnect
+    # Fallback: if shutdown happens without idle timeout (e.g. room close),
+    # still end the session and spawn summary generation.
     async def on_shutdown() -> None:
-        await generate_session_summary(session_id)
+        end_session_and_summarize(session_id)
 
     ctx.add_shutdown_callback(on_shutdown)
 

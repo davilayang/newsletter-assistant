@@ -84,11 +84,20 @@ def create_session(session_id: str, db_path: Path = DB_PATH) -> None:
 def end_session(
     session_id: str, summary: str | None = None, db_path: Path = DB_PATH
 ) -> None:
-    """Mark a session as ended and optionally store a summary."""
+    """Mark a session as ended and optionally store a summary.
+
+    Safe to call multiple times: ended_at is only set on the first call,
+    and summary is only written when provided (never overwrites with NULL).
+    """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         conn.execute(
-            "UPDATE sessions SET ended_at = ?, summary = ? WHERE session_id = ?",
+            """
+            UPDATE sessions SET
+                ended_at = COALESCE(ended_at, ?),
+                summary  = COALESCE(?, summary)
+            WHERE session_id = ?
+            """,
             (now, summary, session_id),
         )
 
