@@ -285,6 +285,7 @@ def upsert_content(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(content_id) DO UPDATE SET
                 newsletter_id  = COALESCE(contents.newsletter_id, excluded.newsletter_id),
+                content_date   = COALESCE(excluded.content_date, contents.content_date),
                 title          = excluded.title,
                 author         = excluded.author,
                 content_md     = excluded.content_md,
