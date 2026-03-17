@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from knowledge.store import (
+    get_content_by_id,
     get_contents,
     is_processed,
     make_content_id,
@@ -243,6 +244,106 @@ def test_upsert_preserves_vector_status(db: Path) -> None:
     )
     rows = get_contents(db_path=db)
     assert rows[0].vector_status == "indexed"
+
+
+def test_stub_upsert_does_not_overwrite_content_md(db: Path) -> None:
+    """Simulates fetch_newsletter re-upserting a stub over already-scraped content."""
+    nl_id = _make_newsletter(db)
+    cid = make_content_id("medium", "https://medium.com/article/scraped")
+
+    # First: fetch_and_cache stores full content
+    upsert_content(
+        content_id=cid,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=date(2026, 2, 28),
+        title="Scraped Article",
+        author="Alice",
+        content_md="# Full article content\n\nLong body here.",
+        scrape_status="full",
+        db_path=db,
+    )
+
+    # Second: listing stub re-upsert with empty content_md and pending status
+    upsert_content(
+        content_id=cid,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=date(2026, 2, 28),
+        title="Scraped Article",
+        author="Alice",
+        content_md="",
+        scrape_status="pending",
+        db_path=db,
+    )
+
+    row = get_content_by_id(cid, db_path=db)
+    assert row is not None
+    assert row.content_md == "# Full article content\n\nLong body here."
+    assert row.scrape_status == "full"
+
+
+def test_longer_content_md_wins_on_upsert(db: Path) -> None:
+    """A re-fetch with more content should replace the existing."""
+    nl_id = _make_newsletter(db)
+    cid = make_content_id("medium", "https://medium.com/article/grow")
+
+    upsert_content(
+        content_id=cid,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=date(2026, 2, 28),
+        title="Article",
+        content_md="Short version",
+        scrape_status="partial",
+        db_path=db,
+    )
+    upsert_content(
+        content_id=cid,
+        newsletter_id=nl_id,
+        source_key="medium",
+        content_date=date(2026, 2, 28),
+        title="Article",
+        content_md="Much longer full version of the article content",
+        scrape_status="full",
+        db_path=db,
+    )
+
+    row = get_content_by_id(cid, db_path=db)
+    assert row is not None
+    assert row.content_md == "Much longer full version of the article content"
+    assert row.scrape_status == "full"
+
+
+def test_scrape_status_not_downgraded_to_pending(db: Path) -> None:
+    """scrape_status should not regress from full/partial back to pending."""
+    nl_id = _make_newsletter(db)
+    cid = make_content_id("medium", "https://medium.com/article/status")
+
+    for status in ("full", "partial"):
+        upsert_content(
+            content_id=cid,
+            newsletter_id=nl_id,
+            source_key="medium",
+            content_date=date(2026, 2, 28),
+            title="Article",
+            content_md="content",
+            scrape_status=status,
+            db_path=db,
+        )
+        upsert_content(
+            content_id=cid,
+            newsletter_id=nl_id,
+            source_key="medium",
+            content_date=date(2026, 2, 28),
+            title="Article",
+            content_md="",
+            scrape_status="pending",
+            db_path=db,
+        )
+        row = get_content_by_id(cid, db_path=db)
+        assert row is not None
+        assert row.scrape_status == status
 
 
 def test_get_contents_by_vector_status(db: Path) -> None:
