@@ -103,6 +103,8 @@ class NewsletterAssistant(Agent):
             Style:
             - Speak naturally. No markdown, bullet symbols, asterisks, or emojis
               — you are speaking, not writing.
+            - Always shorten article titles to a few key words when speaking,
+              e.g. "the RAG in enterprise article". Never read a full title verbatim.
             - Summaries: 2 to 3 sentences, then invite follow-up.
             - After discussions, ask if the user wants it saved to their
               knowledge base. Only call index_content if they say yes.

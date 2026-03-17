@@ -136,7 +136,7 @@ async def list_newsletters(
         unread_only: Set to true to return only unread emails. Default false.
     """
     logger.info(
-        "list_newsletters: newsletter=%s date=%s subject=%s unread=%s",
+        "list_newsletters: newsletter=%s date=%s subject=%r unread_only=%s",
         newsletter,
         date,
         subject,
