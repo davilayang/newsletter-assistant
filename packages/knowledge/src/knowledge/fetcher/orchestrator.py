@@ -164,7 +164,7 @@ def fetch_and_cache(
         logger.warning("fetch_and_cache: all tiers failed for %s", url)
 
     # Persist to store (even on failure, to record the attempt with metadata)
-    store.upsert_content(
+    store.upsert_content_result(
         content_id=content_id,
         source_key=src_key,
         content_date=content_date,

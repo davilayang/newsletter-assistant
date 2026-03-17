@@ -257,25 +257,22 @@ def get_newsletters(
 # ── Content functions ─────────────────────────────────────────────────────────
 
 
-def upsert_content(
+def upsert_content_stub(
     content_id: str,
     source_key: str,
-    content_date: date | None,
+    newsletter_id: int,
     title: str,
-    content_md: str,
     author: str = "",
     url: str | None = None,
-    scrape_status: str = "full",
-    fetch_tier: str | None = None,
-    fetch_attempts: int = 0,
-    newsletter_id: int | None = None,
+    content_date: date | None = None,
     content_origin: str = "newsletter",
     db_path: Path = DB_PATH,
 ) -> None:
-    """Insert or update a content item. Idempotent on content_id.
+    """Register an article seen in a newsletter listing. Safe to call repeatedly.
 
-    vector_status is intentionally excluded from the update — re-fetching
-    never resets an approved/indexed state.
+    Creates the row with scrape_status='pending' if it does not exist.
+    On conflict, refreshes listing metadata (title, author, newsletter_id,
+    content_date) but never touches content_md, scrape_status, or fetch_attempts.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
@@ -283,19 +280,68 @@ def upsert_content(
             """
             INSERT INTO contents
                 (content_id, newsletter_id, source_key, content_origin,
-                 content_date, title, author, url, content_md, scrape_status,
-                 fetch_tier, fetch_attempts, stored_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 content_date, title, author, url,
+                 content_md, scrape_status, fetch_attempts, stored_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 'pending', 0, ?)
             ON CONFLICT(content_id) DO UPDATE SET
-                newsletter_id  = COALESCE(contents.newsletter_id, excluded.newsletter_id),
-                content_date   = COALESCE(excluded.content_date, contents.content_date),
-                title          = excluded.title,
-                author         = CASE WHEN excluded.author != '' THEN excluded.author ELSE contents.author END,
-                content_md     = CASE WHEN LENGTH(excluded.content_md) >= LENGTH(contents.content_md) THEN excluded.content_md ELSE contents.content_md END,
-                scrape_status  = CASE WHEN contents.scrape_status IN ('full', 'partial') AND excluded.scrape_status = 'pending' THEN contents.scrape_status ELSE excluded.scrape_status END,
-                fetch_tier     = COALESCE(excluded.fetch_tier, contents.fetch_tier),
-                fetch_attempts = contents.fetch_attempts + excluded.fetch_attempts,
-                stored_at      = excluded.stored_at
+                newsletter_id = COALESCE(excluded.newsletter_id, contents.newsletter_id),
+                content_date  = COALESCE(excluded.content_date, contents.content_date),
+                title         = CASE WHEN excluded.title != '' THEN excluded.title ELSE contents.title END,
+                author        = CASE WHEN excluded.author != '' THEN excluded.author ELSE contents.author END,
+                url           = COALESCE(excluded.url, contents.url)
+            """,
+            (
+                content_id,
+                newsletter_id,
+                source_key,
+                content_origin,
+                content_date.isoformat() if content_date else None,
+                title,
+                author,
+                url,
+                now,
+            ),
+        )
+
+
+# Status rank used by upsert_content_result to prevent status regression.
+_STATUS_RANK = {"pending": 0, "snippet_only": 1, "partial": 2, "full": 3}
+
+
+def upsert_content_result(
+    content_id: str,
+    source_key: str,
+    content_md: str,
+    scrape_status: str,
+    fetch_tier: str | None = None,
+    fetch_attempts: int = 1,
+    title: str = "",
+    author: str = "",
+    url: str | None = None,
+    content_date: date | None = None,
+    newsletter_id: int | None = None,
+    content_origin: str = "newsletter",
+    db_path: Path = DB_PATH,
+) -> None:
+    """Record the result of a fetch attempt for a content item.
+
+    Status can only advance (pending → snippet_only → partial → full).
+    Preserves existing title/author when the incoming value is empty.
+    fetch_attempts is set to the provided value, not accumulated.
+    vector_status is never touched.
+    """
+    rank_new = _STATUS_RANK.get(scrape_status, 0)
+    now = datetime.now(tz=timezone.utc).isoformat()
+
+    with _connect(db_path) as conn:
+        # Ensure the row exists (no-op if already present)
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO contents
+                (content_id, newsletter_id, source_key, content_origin,
+                 content_date, title, author, url,
+                 content_md, scrape_status, fetch_tier, fetch_attempts, stored_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 content_id,
@@ -311,6 +357,44 @@ def upsert_content(
                 fetch_tier,
                 fetch_attempts,
                 now,
+            ),
+        )
+        # Check if new status outranks existing — do rank comparison in Python
+        row = conn.execute(
+            "SELECT scrape_status FROM contents WHERE content_id = ?",
+            (content_id,),
+        ).fetchone()
+        advance = rank_new >= _STATUS_RANK.get(row["scrape_status"], 0) if row else 1
+
+        conn.execute(
+            """
+            UPDATE contents SET
+                newsletter_id  = COALESCE(newsletter_id, ?),
+                content_date   = COALESCE(content_date, ?),
+                title          = CASE WHEN title != '' THEN title ELSE ? END,
+                author         = CASE WHEN author != '' THEN author ELSE ? END,
+                url            = COALESCE(url, ?),
+                content_md     = CASE WHEN ? THEN ? ELSE content_md END,
+                scrape_status  = CASE WHEN ? THEN ? ELSE scrape_status END,
+                fetch_tier     = COALESCE(?, fetch_tier),
+                fetch_attempts = ?,
+                stored_at      = ?
+            WHERE content_id = ?
+            """,
+            (
+                newsletter_id,
+                content_date.isoformat() if content_date else None,
+                title,
+                author,
+                url,
+                advance,
+                content_md,
+                advance,
+                scrape_status,
+                fetch_tier,
+                fetch_attempts,
+                now,
+                content_id,
             ),
         )
 
@@ -362,35 +446,6 @@ def get_contents(
             params,
         ).fetchall()
     return [_row_to_content(r) for r in rows]
-
-
-def set_content_scrape_result(
-    content_id: str,
-    content_md: str,
-    scrape_status: str,
-    fetch_tier: str | None = None,
-    db_path: Path = DB_PATH,
-) -> None:
-    """Update scrape result for a content item and increment fetch_attempts."""
-    with _connect(db_path) as conn:
-        conn.execute(
-            """
-            UPDATE contents
-            SET content_md     = ?,
-                scrape_status  = ?,
-                fetch_tier     = ?,
-                fetch_attempts = fetch_attempts + 1,
-                stored_at      = ?
-            WHERE content_id = ?
-            """,
-            (
-                content_md,
-                scrape_status,
-                fetch_tier,
-                datetime.now(tz=timezone.utc).isoformat(),
-                content_id,
-            ),
-        )
 
 
 def set_vector_status(content_id: str, status: str, db_path: Path = DB_PATH) -> None:

@@ -205,27 +205,29 @@ def _process_listing_email(
         content = fetched_contents.get(listing.url, "")
 
         if not content:
+            # fetch_and_cache already recorded the failed attempt;
+            # fall back to snippet only if no substantial content exists.
             content_id = store.make_content_id(source_key, listing.url)
             existing = store.get_content_by_id(content_id)
             if existing and len(existing.content_md) >= 500:
+                count += 1
                 continue
-            content = listing.snippet
-            scrape_status = "snippet_only"
-            logger.warning("    Snippet-only: %s (%d chars)", listing.url, len(content))
-        else:
-            scrape_status = "full"
+            store.upsert_content_result(
+                content_id=content_id,
+                source_key=source_key,
+                content_md=listing.snippet,
+                scrape_status="snippet_only",
+                newsletter_id=newsletter_id,
+                content_date=newsletter_date,
+                title=listing.title,
+                author=listing.author,
+                url=listing.url,
+            )
+            logger.warning(
+                "    Snippet-only: %s (%d chars)", listing.url, len(listing.snippet)
+            )
+        # else: fetch_and_cache already persisted the full content
 
-        store.upsert_content(
-            content_id=store.make_content_id(source_key, listing.url),
-            newsletter_id=newsletter_id,
-            source_key=source_key,
-            content_date=newsletter_date,
-            title=listing.title,
-            content_md=content,
-            author=listing.author,
-            url=listing.url,
-            scrape_status=scrape_status,
-        )
         count += 1
 
     return count
@@ -278,13 +280,14 @@ def _process_content_email(
 
     # Also store in contents table (intentional duplication for uniform vector indexing)
     content_id = store.make_content_id(source_key, newsletter_date.isoformat())
-    store.upsert_content(
+    store.upsert_content_result(
         content_id=content_id,
         newsletter_id=newsletter_id,
         source_key=source_key,
         content_date=newsletter_date,
         title=f"{source_key} - {newsletter_date.isoformat()}",
         content_md=content_md,
+        scrape_status="full",
     )
 
 
