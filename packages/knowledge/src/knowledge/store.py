@@ -267,6 +267,7 @@ def upsert_content(
     url: str | None = None,
     scrape_status: str = "full",
     fetch_tier: str | None = None,
+    fetch_attempts: int = 0,
     newsletter_id: int | None = None,
     content_origin: str = "newsletter",
     db_path: Path = DB_PATH,
@@ -283,8 +284,8 @@ def upsert_content(
             INSERT INTO contents
                 (content_id, newsletter_id, source_key, content_origin,
                  content_date, title, author, url, content_md, scrape_status,
-                 fetch_tier, stored_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 fetch_tier, fetch_attempts, stored_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(content_id) DO UPDATE SET
                 newsletter_id  = COALESCE(contents.newsletter_id, excluded.newsletter_id),
                 content_date   = COALESCE(excluded.content_date, contents.content_date),
@@ -293,6 +294,7 @@ def upsert_content(
                 content_md     = excluded.content_md,
                 scrape_status  = excluded.scrape_status,
                 fetch_tier     = COALESCE(excluded.fetch_tier, contents.fetch_tier),
+                fetch_attempts = contents.fetch_attempts + excluded.fetch_attempts,
                 stored_at      = excluded.stored_at
             """,
             (
@@ -307,6 +309,7 @@ def upsert_content(
                 content_md,
                 scrape_status,
                 fetch_tier,
+                fetch_attempts,
                 now,
             ),
         )

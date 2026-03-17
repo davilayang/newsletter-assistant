@@ -158,6 +158,7 @@ def fetch_and_cache(
 
     scrape_status = "full" if content else "snippet_only"
     successful_tier = tier_name if content else None
+    attempts = i + 1  # number of tiers tried
 
     if not content:
         logger.warning("fetch_and_cache: all tiers failed for %s", url)
@@ -173,6 +174,7 @@ def fetch_and_cache(
         url=url,
         scrape_status=scrape_status,
         fetch_tier=successful_tier,
+        fetch_attempts=attempts,
         newsletter_id=newsletter_id,
         content_origin=content_origin,
     )
