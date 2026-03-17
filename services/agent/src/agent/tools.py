@@ -132,9 +132,7 @@ async def list_newsletters(
     Args:
         newsletter: Newsletter source. Default "medium".
         date: Date filter. Default "today". Also accepts "yesterday" or YYYY-MM-DD.
-        subject: Optional keyword to filter emails by subject line. Omit entirely
-            when the user has not specified a subject filter — do not pass "None",
-            "null", or any placeholder string.
+        subject: Optional keyword to filter emails by subject line
         unread_only: Set to true to return only unread emails. Default false.
     """
     logger.info(
