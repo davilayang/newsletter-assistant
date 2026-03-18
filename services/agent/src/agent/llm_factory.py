@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
 from core.config import settings
 from livekit.agents.llm import FallbackAdapter
 from livekit.plugins import groq, openai
@@ -51,7 +52,9 @@ def _build_llm(
         if base_url:
             extra["base_url"] = base_url
         if provider == "ollama":
-            extra["extra_body"] = {"think": False}
+            extra["extra_body"] = {"think": False, "num_ctx": cfg.get("num_ctx", 8192)}
+        if cfg.get("extra_body"):
+            extra.setdefault("extra_body", {}).update(cfg["extra_body"])
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)
 
     llm._label = f"{provider}/{model}"
