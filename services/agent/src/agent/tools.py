@@ -209,10 +209,23 @@ async def fetch_newsletter(
 
     # The Batch, tries to fetch from Email's Web URL first with jina.ai
     # Others, just parse the Email's HTML
-    result = await newsletters.fetch_email_content(message_id, source_key)
+    content = await newsletters.fetch_email_content(message_id, source_key)
 
     logger.info("fetch_newsletter: completed for message_id=%s", message_id)
-    return result
+
+    # For content emails, prepend content_id
+    cfg = newsletters.NEWSLETTERS.get(source_key)
+    nl_type = cfg.get("type", "content_email") if cfg else "content_email"
+    if nl_type != "listing_based":
+        loop = asyncio.get_running_loop()
+        rows = await loop.run_in_executor(
+            None, lambda: store.get_contents(source_key=source_key)
+        )
+        content_id = rows[-1].content_id if rows else None
+        if content_id:
+            return f"[content_id: {content_id}]\n\n{content}"
+
+    return content
 
 
 @function_tool()
@@ -427,9 +440,8 @@ async def index_content(context: RunContext, content_id: str) -> str:
 
     Args:
         content_id: Copy verbatim from the "[content_id: ...]" line at the start
-            of the most recent fetch_listing_article or read_user_article output.
-            For content newsletters use "<source_key>::<date>"
-            (e.g. "the_batch::2026-03-09", "boring cash cow::2026-03-09").
+            of the most recent fetch_newsletter, fetch_listing_article, or
+            read_user_article output.
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()

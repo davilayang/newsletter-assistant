@@ -234,5 +234,4 @@ async def _fetch_content_email(
             ),
         )
 
-    # Truncate for voice context
-    return content_md[:6000]
+    return content_md
