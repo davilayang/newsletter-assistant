@@ -28,6 +28,19 @@ services:
       - ./config:/app/config
     restart: unless-stopped
 
+  kokoro-tts:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    environment:
+      - ONNX_NUM_THREADS=4
+      - ONNX_INTER_OP_THREADS=2
+      - LOG_LEVEL=INFO
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8880:8880"
+    mem_limit: 3g
+    restart: unless-stopped
+    profiles:
+      - tts
+
   sqlite-web-raw:
     image: ${DOCKER_USER:-local}/sqlite-web
     platform: ${PLATFORM:-}
