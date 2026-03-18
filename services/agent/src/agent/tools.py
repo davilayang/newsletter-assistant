@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 _MAX_CONTENT_CHARS = 12_000
 
 # Literal type shared across tools so the LLM sees an enum of valid values.
-NewsletterSource = Literal["medium", "boring cash cow", "the batch"]
+NewsletterSource = Literal["medium", "boring_cash_cow", "the_batch"]
 
 
 def _parse_date_param(value: str) -> date | None:
@@ -118,6 +118,9 @@ def _build_date_query(date_str: str) -> tuple[str, str | None]:
         "Ask the user for a specific date, then call this tool "
         "again with YYYY-MM-DD format.",
     )
+
+
+# Tools for Agent #
 
 
 @function_tool()
@@ -194,8 +197,8 @@ async def fetch_newsletter(
     message_id: str,
     source_key: NewsletterSource,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Returns article listings (titles + URLs)
-    or full content depending on the newsletter format.
+    """Fetch and parse a newsletter email. Returns article listings
+    (titles + URLs) or full content depending on the newsletter format.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
@@ -207,8 +210,8 @@ async def fetch_newsletter(
         instructions="Tell the user you're fetching the newsletter now."
     )
 
-    # The Batch, tries to fetch from Email's Web URL first with jina.ai
-    # Others, just parse the Email's HTML
+    # NOTE: With "The Batch", will try to fetch from Email's Web URL first with
+    # jina.ai. Others, just parse the Email's HTML
     content = await newsletters.fetch_email_content(message_id, source_key)
 
     logger.info("fetch_newsletter: completed for message_id=%s", message_id)
