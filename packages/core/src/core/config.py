@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
+    # TTS
+    tts_base_url: str | None = (
+        None  # None = OpenAI default; set for self-hosted (e.g. Kokoro)
+    )
+    tts_voice: str = "nova"
+
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""

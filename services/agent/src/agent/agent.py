@@ -57,6 +57,7 @@ def _normalize_for_speech(text: str) -> str:
     return text
 
 
+from core.config import settings
 from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
@@ -198,7 +199,7 @@ async def session(ctx: JobContext):
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3-turbo"),
         llm=llm,
-        tts=openai.TTS(voice="nova"),
+        tts=openai.TTS(voice=settings.tts_voice, base_url=settings.tts_base_url),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
