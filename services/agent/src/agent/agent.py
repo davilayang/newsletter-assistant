@@ -171,8 +171,12 @@ async def session(ctx: JobContext):
     # Build chat context and load prior turns BEFORE creating the agent,
     # so the LLM sees full conversation history from the start.
     # Qwen via Ollama drops mid-conversation system messages; inject as user instead.
-    _primary_is_ollama = model_config.get("primary", {}).get("provider") == "ollama"
-    chat_ctx = build_chat_context(system_as_user=_primary_is_ollama)
+    _primary = model_config.get("primary", {})
+    _is_ollama_qwen = (
+        _primary.get("provider") == "ollama"
+        and "qwen" in _primary.get("model", "").lower()
+    )
+    chat_ctx = build_chat_context(system_as_user=_is_ollama_qwen)
     if is_rejoin:
         for turn in existing_turns:
             if turn.role in ("user", "assistant"):
