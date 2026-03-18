@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     tts_base_url: str | None = (
         None  # None = OpenAI default; set for self-hosted (e.g. Kokoro)
     )
+    tts_model: str = "gpt-4o-mini-tts"  # use "kokoro" for self-hosted Kokoro
     tts_voice: str = "nova"
 
     # Phase 2: Neo4j
