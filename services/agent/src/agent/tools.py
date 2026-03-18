@@ -203,7 +203,8 @@ async def fetch_newsletter(
     logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
 
     context.session.generate_reply(
-        instructions="Tell the user you're fetching the newsletter now."
+        instructions="Tell the user you're fetching the newsletter now.",
+        tool_choice="none",
     )
 
     # The Batch, tries to fetch from Email's Web URL first with jina.ai
@@ -245,7 +246,8 @@ async def fetch_listing_article(
     else:
         logger.info("fetch_listing_article: cache miss, fetching %s", url)
         context.session.generate_reply(
-            instructions="Tell the user you're fetching the article now."
+            instructions="Tell the user you're fetching the article now.",
+            tool_choice="none",
         )
 
         fetch_task = asyncio.ensure_future(
@@ -318,22 +320,14 @@ async def read_user_article(
     loop = asyncio.get_running_loop()
 
     context.session.generate_reply(
-        instructions="Tell the user you're fetching the article now."
+        instructions="Tell the user you're fetching the article now.",
+        tool_choice="none",
     )
-
-    def _on_tier_failed(tier_name: str) -> None:
-        loop.call_soon_threadsafe(
-            lambda: context.session.generate_reply(
-                instructions="Tell the user that method didn't work, trying another approach."
-            )
-        )
 
     task = asyncio.ensure_future(
         loop.run_in_executor(
             None,
-            lambda: fetch_and_cache(
-                url, on_tier_failed=_on_tier_failed, content_origin="user"
-            ),
+            lambda: fetch_and_cache(url, content_origin="user"),
         )
     )
 
@@ -417,6 +411,8 @@ async def index_content(context: RunContext, content_id: str) -> str:
             for Medium articles, "web::<url>" for user-provided URLs, or
             "<source_key>::<date>" for content newsletters (e.g. "the_batch::2026-03-09").
     """
+    # FIXME: Let agent guess the "content_id" is brittle, easy to break for
+    # user provided URLs
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
 
@@ -432,7 +428,8 @@ async def index_content(context: RunContext, content_id: str) -> str:
         return f"Already indexed: {cached.title or content_id}"
 
     context.session.generate_reply(
-        instructions="Tell the user you're indexing the article now, it may take a moment."
+        instructions="Tell the user you're indexing the article now, it may take a moment.",
+        tool_choice="none",
     )
 
     meta: dict = {
