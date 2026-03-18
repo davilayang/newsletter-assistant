@@ -81,7 +81,7 @@ run_deploy() {
 
 # Compose command with production env overrides
 compose_cmd() {
-    echo "APP_HOST=0.0.0.0 AGENT_MODE=start docker compose --profile tools"
+    echo "APP_HOST=0.0.0.0 AGENT_MODE=start docker compose --profile tools --profile tts"
 }
 
 # ==============================================================================
