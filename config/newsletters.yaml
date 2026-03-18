@@ -23,12 +23,12 @@ medium:
     - python.plainenglish.io
     - blog.devgenius.io
 
-boring cash cow:
+boring_cash_cow:
   label: BoringCashCow
   query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
   type: content_email
 
-the batch:
+the_batch:
   label: The Batch @ DeepLearning.AI
   query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
   type: content_email

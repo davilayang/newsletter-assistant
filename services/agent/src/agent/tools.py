@@ -139,6 +139,8 @@ async def list_newsletters(
         subject: Optional keyword to filter emails by subject line
         unread_only: Set to true to return only unread emails. Default false.
     """
+    # TODO: Change the default to list all newsletter from today, should make
+    # the converation smoother, also update the instruciton workflow
     logger.info(
         "list_newsletters: newsletter=%s date=%s subject=%r unread_only=%s",
         newsletter,
@@ -155,7 +157,7 @@ async def list_newsletters(
         )
     key, cfg = result
 
-    query = cfg["query"]
+    query = cfg["query"] # Email Query
 
     # Build date filter
     date_fragment, err = _build_date_query(date)
@@ -218,6 +220,8 @@ async def fetch_newsletter(
 
     # For content emails, prepend content_id
     cfg = newsletters.NEWSLETTERS.get(source_key)
+    # TODO: should use resolve to avoid incorrect key passed
+    # TODO: add a helper to use newsletter.resolve
     nl_type = cfg.get("type", "content_email") if cfg else "content_email"
     if nl_type != "listing_based":
         loop = asyncio.get_running_loop()

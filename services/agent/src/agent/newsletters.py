@@ -30,9 +30,11 @@ NEWSLETTER_NAMES = ", ".join(f'"{k}"' for k in NEWSLETTERS)
 
 
 def resolve(name: str) -> tuple[str, dict] | None:
-    """Return (canonical_key, config) for a given name, using fuzzy matching."""
+    """Return (canonical_key, config) for a given name, using exact matching."""
     key = name.lower().strip()
-    if key in NEWSLETTERS:
+    # TODO: Remove fuzzy matching, tool will handle the incorrect keys
+    # and prompt LLM to use the right ones
+    if key in NEWSLETTERS.keys():
         return key, NEWSLETTERS[key]
     for canonical, cfg in NEWSLETTERS.items():
         if key in canonical or canonical in key:
