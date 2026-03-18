@@ -411,7 +411,10 @@ def get_content_by_id(content_id: str, db_path: Path = DB_PATH) -> ContentRow | 
 
 def get_content_by_url(url: str, db_path: Path = DB_PATH) -> ContentRow | None:
     with _connect(db_path) as conn:
-        row = conn.execute("SELECT * FROM contents WHERE url = ?", (url,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM contents WHERE url = ? ORDER BY length(content_md) DESC LIMIT 1",
+            (url,),
+        ).fetchone()
     if row is None:
         return None
     return _row_to_content(row)

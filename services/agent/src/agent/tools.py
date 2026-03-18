@@ -31,6 +31,7 @@ import dateparser  # type: ignore[import-untyped]
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from knowledge.session_store import add_preference as _add_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
@@ -43,7 +44,7 @@ logger = logging.getLogger(__name__)
 _MAX_CONTENT_CHARS = 12_000
 
 # Literal type shared across tools so the LLM sees an enum of valid values.
-NewsletterSource = Literal["medium", "boring cash cow", "the batch"]
+NewsletterSource = Literal["medium", "boring_cash_cow", "the_batch"]
 
 
 def _parse_date_param(value: str) -> date | None:
@@ -119,6 +120,9 @@ def _build_date_query(date_str: str) -> tuple[str, str | None]:
     )
 
 
+# Tools for Agent #
+
+
 @function_tool()
 async def list_newsletters(
     context: RunContext,
@@ -135,6 +139,8 @@ async def list_newsletters(
         subject: Optional keyword to filter emails by subject line
         unread_only: Set to true to return only unread emails. Default false.
     """
+    # TODO: Change the default to list all newsletter from today, should make
+    # the converation smoother, also update the instruciton workflow
     logger.info(
         "list_newsletters: newsletter=%s date=%s subject=%r unread_only=%s",
         newsletter,
@@ -151,7 +157,7 @@ async def list_newsletters(
         )
     key, cfg = result
 
-    query = cfg["query"]
+    query = cfg["query"]  # Email Query
 
     # Build date filter
     date_fragment, err = _build_date_query(date)
@@ -193,8 +199,8 @@ async def fetch_newsletter(
     message_id: str,
     source_key: NewsletterSource,
 ) -> str | None:
-    """Fetch and parse a newsletter email. Returns article listings (titles + URLs)
-    or full content depending on the newsletter format.
+    """Fetch and parse a newsletter email. Returns article listings
+    (titles + URLs) or full content depending on the newsletter format.
 
     Args:
         message_id: Gmail message ID from list_newsletters.
@@ -203,16 +209,31 @@ async def fetch_newsletter(
     logger.info("fetch_newsletter: message_id=%s source_key=%s", message_id, source_key)
 
     context.session.generate_reply(
-        instructions="Tell the user you're fetching the newsletter now.",
-        tool_choice="none",
+        instructions="Tell the user you're fetching the newsletter now."
     )
 
-    # The Batch, tries to fetch from Email's Web URL first with jina.ai
-    # Others, just parse the Email's HTML
-    result = await newsletters.fetch_email_content(message_id, source_key)
+    # NOTE: With "The Batch", will try to fetch from Email's Web URL first with
+    # jina.ai. Others, just parse the Email's HTML
+    content = await newsletters.fetch_email_content(message_id, source_key)
 
     logger.info("fetch_newsletter: completed for message_id=%s", message_id)
-    return result
+
+    # For content emails, prepend content_id
+    cfg = newsletters.NEWSLETTERS.get(source_key)
+    # TODO: should use resolve to avoid incorrect key passed
+    # TODO: add a helper to use newsletter.resolve
+    nl_type = cfg.get("type", "content_email") if cfg else "content_email"
+    if nl_type != "listing_based":
+        loop = asyncio.get_running_loop()
+        rows = await loop.run_in_executor(
+            None, lambda: store.get_contents(source_key=source_key)
+        )
+        content_id = rows[-1].content_id if rows else None
+        # append content_id at content prefix, mabye
+        if content_id:
+            return f"[content_id: {content_id}]\n\n{content}"
+
+    return content
 
 
 @function_tool()
@@ -246,8 +267,7 @@ async def fetch_listing_article(
     else:
         logger.info("fetch_listing_article: cache miss, fetching %s", url)
         context.session.generate_reply(
-            instructions="Tell the user you're fetching the article now.",
-            tool_choice="none",
+            instructions="Tell the user you're fetching the article now."
         )
 
         fetch_task = asyncio.ensure_future(
@@ -279,9 +299,14 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
+    # TODO: Move to structured output (dict/dataclass) when LiveKit supports
+    # non-string tool returns, so metadata fields like content_id and truncation
+    # info don't need to be embedded in the content string.
+    content_id_line = f"[content_id: {content_id}]"
+
     if bypass_truncation:
         logger.info("fetch_listing_article: returning full %d chars", len(content))
-        return content
+        return f"{content_id_line}\n\n{content}"
 
     is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
@@ -294,13 +319,14 @@ async def fetch_listing_article(
     if is_truncated:
         prefix = dedent(
             f"""\
+            {content_id_line}
             [Partial Article Only ({_MAX_CONTENT_CHARS:,} of {len(content):,} chars).
             DO NOT summarise yet. Tell the user the article was truncated and ask:
             should you summarise now, or fetch the full article then summaries?
             Wait for their answer.]\n\n"""
         )
         return prefix + truncated
-    return truncated
+    return f"{content_id_line}\n\n{truncated}"
 
 
 @function_tool()
@@ -320,14 +346,22 @@ async def read_user_article(
     loop = asyncio.get_running_loop()
 
     context.session.generate_reply(
-        instructions="Tell the user you're fetching the article now.",
-        tool_choice="none",
+        instructions="Tell the user you're fetching the article now."
     )
+
+    def _on_tier_failed(tier_name: str) -> None:
+        loop.call_soon_threadsafe(
+            lambda: context.session.generate_reply(
+                instructions="Tell the user that method didn't work, trying another approach."
+            )
+        )
 
     task = asyncio.ensure_future(
         loop.run_in_executor(
             None,
-            lambda: fetch_and_cache(url, content_origin="user"),
+            lambda: fetch_and_cache(
+                url, on_tier_failed=_on_tier_failed, content_origin="user"
+            ),
         )
     )
 
@@ -346,9 +380,14 @@ async def read_user_article(
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
+    normalized = normalize_url(url)
+    src_key = source_key_for_url(normalized)
+    content_id = store.make_content_id(src_key, normalized)
+    content_id_line = f"[content_id: {content_id}]"
+
     if bypass_truncation:
         logger.info("read_user_article: returning full %d chars", len(content))
-        return content
+        return f"{content_id_line}\n\n{content}"
 
     is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
@@ -361,13 +400,14 @@ async def read_user_article(
     if is_truncated:
         prefix = dedent(
             f"""\
+            {content_id_line}
             [Partial Article Only ({_MAX_CONTENT_CHARS:,} of {len(content):,} chars).
             DO NOT summarise yet. Tell the user the article was truncated and ask:
             should you summarise now, or fetch the full article then summaries?
             Wait for their answer.]\n\n"""
         )
         return prefix + truncated
-    return truncated
+    return f"{content_id_line}\n\n{truncated}"
 
 
 @function_tool()
@@ -407,12 +447,10 @@ async def index_content(context: RunContext, content_id: str) -> str:
     ONLY call when user confirms the request. NEVER call without asking first.
 
     Args:
-        content_id: Built from the article just discussed. Use "medium::<url>"
-            for Medium articles, "web::<url>" for user-provided URLs, or
-            "<source_key>::<date>" for content newsletters (e.g. "the_batch::2026-03-09").
+        content_id: Copy verbatim from the "[content_id: ...]" line at the start
+            of the most recent fetch_newsletter, fetch_listing_article, or
+            read_user_article output.
     """
-    # FIXME: Let agent guess the "content_id" is brittle, easy to break for
-    # user provided URLs
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
 
@@ -428,8 +466,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
         return f"Already indexed: {cached.title or content_id}"
 
     context.session.generate_reply(
-        instructions="Tell the user you're indexing the article now, it may take a moment.",
-        tool_choice="none",
+        instructions="Tell the user you're indexing the article now, it may take a moment."
     )
 
     meta: dict = {
