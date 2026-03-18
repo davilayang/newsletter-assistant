@@ -221,9 +221,8 @@ async def fetch_newsletter(
     logger.info("fetch_newsletter: completed for message_id=%s", message_id)
 
     # For content emails, build content_id from source_key + date
-    # TODO: this soruce_key to type can be handled better
-    cfg = newsletters.NEWSLETTERS.get(source_key)
-    nl_type = cfg.get("type", "content_email") if cfg else "content_email"
+    result = newsletters.resolve(source_key)
+    nl_type = result[1].get("type", "content_email") if result else "content_email"
     if nl_type != "listing_based" and newsletter_date:
         content_id = store.make_content_id(source_key, newsletter_date.isoformat())
         return f"[content_id: {content_id}]\n\n{content}"
