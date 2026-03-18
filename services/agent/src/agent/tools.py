@@ -227,6 +227,8 @@ async def fetch_newsletter(
         content_id = store.make_content_id(source_key, newsletter_date.isoformat())
         return f"[content_id: {content_id}]\n\n{content}"
 
+    # TODO: Consider truncating like fetch_listing_article / read_user_article
+    # (_MAX_CONTENT_CHARS) and prompting the user to request the full version.
     return content
 
 
