@@ -411,6 +411,8 @@ async def index_content(context: RunContext, content_id: str) -> str:
             for Medium articles, "web::<url>" for user-provided URLs, or
             "<source_key>::<date>" for content newsletters (e.g. "the_batch::2026-03-09").
     """
+    # FIXME: Let agent guess the "content_id" is brittle, easy to break for
+    # user provided URLs
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
 
