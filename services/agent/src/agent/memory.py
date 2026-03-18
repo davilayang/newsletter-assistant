@@ -11,12 +11,17 @@ from livekit.agents import ChatContext
 logger = logging.getLogger(__name__)
 
 
-def build_chat_context() -> ChatContext:
+def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
     """Build a pre-populated ChatContext with memory from prior sessions.
 
     Adds separate messages for today's date, user preferences, and recent
     session summaries so the LLM sees structured context rather than a
     single concatenated string.
+
+    Args:
+        system_as_user: If True, inject system-role messages as "user" instead.
+            Workaround for models (e.g. Qwen via Ollama) whose chat template
+            drops mid-conversation system messages.
     """
     chat_ctx = ChatContext()
 
@@ -34,7 +39,7 @@ def build_chat_context() -> ChatContext:
     if prefs:
         pref_lines = [f"- {p.instruction}" for p in prefs]
         chat_ctx.add_message(
-            role="system",
+            role="user" if system_as_user else "system",
             content="User preferences (apply these throughout the session):\n"
             + "\n".join(pref_lines),
         )

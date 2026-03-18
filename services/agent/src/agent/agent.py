@@ -27,7 +27,7 @@ from livekit.agents import (
 from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
-from .llm_factory import build_agent_llm
+from .llm_factory import build_agent_llm, model_config
 from .memory import build_chat_context, end_session_and_summarize
 
 logger = logging.getLogger(__name__)
@@ -170,7 +170,13 @@ async def session(ctx: JobContext):
 
     # Build chat context and load prior turns BEFORE creating the agent,
     # so the LLM sees full conversation history from the start.
-    chat_ctx = build_chat_context()
+    # Qwen via Ollama drops mid-conversation system messages; inject as user instead.
+    _primary = model_config.get("primary", {})
+    _is_ollama_qwen = (
+        _primary.get("provider") == "ollama"
+        and "qwen" in _primary.get("model", "").lower()
+    )
+    chat_ctx = build_chat_context(system_as_user=_is_ollama_qwen)
     if is_rejoin:
         for turn in existing_turns:
             if turn.role in ("user", "assistant"):
