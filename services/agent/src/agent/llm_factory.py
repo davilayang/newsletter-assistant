@@ -1,8 +1,6 @@
 # src/agent/llm_factory.py
 # Factory functions for building LLM fallback chains.
 
-# import logging
-# import os
 from pathlib import Path
 from typing import Any
 
@@ -11,25 +9,6 @@ import yaml
 from core.config import settings
 from livekit.agents.llm import FallbackAdapter
 from livekit.plugins import groq, openai
-
-# --- Debug: set LLM_DEBUG=1 to log raw LLM stream chunks (incl. thinking) ---
-# if os.environ.get("LLM_DEBUG"):
-#     logging.getLogger("openai").setLevel(logging.DEBUG)
-#     logging.getLogger("httpx").setLevel(logging.DEBUG)
-#
-#     from livekit.agents.inference import llm as _inf_llm
-#
-#     _orig_parse_choice = _inf_llm.LLMStream._parse_choice
-#     _chunk_logger = logging.getLogger("llm_debug.chunks")
-#
-#     def _debug_parse_choice(self, id, choice, thinking):
-#         delta = choice.delta
-#         if delta and delta.content:
-#             _chunk_logger.debug("raw chunk: %s", delta.content)
-#         return _orig_parse_choice(self, id, choice, thinking)
-#
-#     _inf_llm.LLMStream._parse_choice = _debug_parse_choice
-# --- End debug ---
 
 _CONFIG_DIR = Path(__file__).parents[4] / "config"
 
@@ -72,8 +51,6 @@ def _build_llm(
         extra: dict[str, Any] = {}
         if base_url:
             extra["base_url"] = base_url
-        if cfg.get("extra_body"):
-            extra["extra_body"] = cfg["extra_body"]
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)
 
     llm._label = f"{provider}/{model}"
