@@ -157,7 +157,7 @@ async def list_newsletters(
         )
     key, cfg = result
 
-    query = cfg["query"] # Email Query
+    query = cfg["query"]  # Email Query
 
     # Build date filter
     date_fragment, err = _build_date_query(date)
@@ -214,23 +214,19 @@ async def fetch_newsletter(
 
     # NOTE: With "The Batch", will try to fetch from Email's Web URL first with
     # jina.ai. Others, just parse the Email's HTML
-    content = await newsletters.fetch_email_content(message_id, source_key)
+    content, newsletter_date = await newsletters.fetch_email_content(
+        message_id, source_key
+    )
 
     logger.info("fetch_newsletter: completed for message_id=%s", message_id)
 
-    # For content emails, prepend content_id
+    # For content emails, build content_id from source_key + date
+    # TODO: this soruce_key to type can be handled better
     cfg = newsletters.NEWSLETTERS.get(source_key)
-    # TODO: should use resolve to avoid incorrect key passed
-    # TODO: add a helper to use newsletter.resolve
     nl_type = cfg.get("type", "content_email") if cfg else "content_email"
-    if nl_type != "listing_based":
-        loop = asyncio.get_running_loop()
-        rows = await loop.run_in_executor(
-            None, lambda: store.get_contents(source_key=source_key)
-        )
-        content_id = rows[-1].content_id if rows else None
-        if content_id:
-            return f"[content_id: {content_id}]\n\n{content}"
+    if nl_type != "listing_based" and newsletter_date:
+        content_id = store.make_content_id(source_key, newsletter_date.isoformat())
+        return f"[content_id: {content_id}]\n\n{content}"
 
     return content
 

@@ -84,13 +84,17 @@ async def list_emails(
     return results
 
 
-async def fetch_email_content(message_id: str, source_key: str) -> str:
+async def fetch_email_content(
+    message_id: str, source_key: str
+) -> tuple[str, date | None]:
     """Fetch, parse, store, and return the content of a single newsletter email.
 
     For listing-based newsletters (Medium): parses listings, creates content stubs,
     returns a numbered list.
     For content newsletters (The Batch, etc.): parses to markdown, stores in both
     newsletters and contents tables, returns the full content.
+
+    Returns (content_markdown, newsletter_date).
     """
     loop = asyncio.get_event_loop()
 
@@ -105,9 +109,11 @@ async def fetch_email_content(message_id: str, source_key: str) -> str:
     nl_type = cfg.get("type", "content_email") if cfg else "content_email"
 
     if nl_type == "listing_based":
-        return await _fetch_listing_email(html, source_key, newsletter_date, msg)
+        content = await _fetch_listing_email(html, source_key, newsletter_date, msg)
     else:
-        return await _fetch_content_email(html, source_key, newsletter_date, msg)
+        content = await _fetch_content_email(html, source_key, newsletter_date, msg)
+
+    return content, newsletter_date
 
 
 async def _fetch_listing_email(
@@ -236,4 +242,6 @@ async def _fetch_content_email(
             ),
         )
 
+    # TODO: Consider truncating like fetch_listing_article / read_user_article
+    # (_MAX_CONTENT_CHARS) and prompting the user to request the full version.
     return content_md

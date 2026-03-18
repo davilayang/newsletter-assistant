@@ -45,6 +45,7 @@ def _build_llm(
     api_key = _API_KEYS.get(provider, "")
     kwargs = extra_kwargs or _COMMON_KWARGS
 
+    llm: openai.LLM | groq.LLM
     if provider == "groq":
         llm = groq.LLM(model=model, api_key=api_key, **kwargs)
     else:
