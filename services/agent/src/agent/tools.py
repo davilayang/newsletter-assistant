@@ -278,6 +278,9 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
+    # TODO: Move to structured output (dict/dataclass) when LiveKit supports
+    # non-string tool returns, so metadata fields like content_id and truncation
+    # info don't need to be embedded in the content string.
     content_id_line = f"[content_id: {content_id}]"
 
     if bypass_truncation:
