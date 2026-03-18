@@ -32,7 +32,9 @@ NEWSLETTER_NAMES = ", ".join(f'"{k}"' for k in NEWSLETTERS)
 def resolve(name: str) -> tuple[str, dict] | None:
     """Return (canonical_key, config) for a given name, using fuzzy matching."""
     key = name.lower().strip()
-    if key in NEWSLETTERS:
+    # TODO: Remove fuzzy matching, tool will handle the incorrect keys
+    # and prompt LLM to use the right ones
+    if key in NEWSLETTERS.keys():
         return key, NEWSLETTERS[key]
     for canonical, cfg in NEWSLETTERS.items():
         if key in canonical or canonical in key:
@@ -82,13 +84,17 @@ async def list_emails(
     return results
 
 
-async def fetch_email_content(message_id: str, source_key: str) -> str:
+async def fetch_email_content(
+    message_id: str, source_key: str
+) -> tuple[str, date | None]:
     """Fetch, parse, store, and return the content of a single newsletter email.
 
     For listing-based newsletters (Medium): parses listings, creates content stubs,
     returns a numbered list.
     For content newsletters (The Batch, etc.): parses to markdown, stores in both
     newsletters and contents tables, returns the full content.
+
+    Returns (content_markdown, newsletter_date).
     """
     loop = asyncio.get_event_loop()
 
@@ -103,9 +109,11 @@ async def fetch_email_content(message_id: str, source_key: str) -> str:
     nl_type = cfg.get("type", "content_email") if cfg else "content_email"
 
     if nl_type == "listing_based":
-        return await _fetch_listing_email(html, source_key, newsletter_date, msg)
+        content = await _fetch_listing_email(html, source_key, newsletter_date, msg)
     else:
-        return await _fetch_content_email(html, source_key, newsletter_date, msg)
+        content = await _fetch_content_email(html, source_key, newsletter_date, msg)
+
+    return content, newsletter_date
 
 
 async def _fetch_listing_email(
@@ -234,5 +242,4 @@ async def _fetch_content_email(
             ),
         )
 
-    # Truncate for voice context
-    return content_md[:6000]
+    return content_md

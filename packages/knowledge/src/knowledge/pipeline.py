@@ -38,7 +38,7 @@ SOURCES: dict[str, dict] = {
         "type": "content_email",
         "parser": parse_the_batch_html,
     },
-    "boring_cashcow": {
+    "boring_cash_cow": {
         "type": "content_email",
         "parser": parse_cashcow_html,
     },

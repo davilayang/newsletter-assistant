@@ -114,13 +114,13 @@ def test_no_ck_section() -> None:
 def test_upsert_and_query(tmp_path) -> None:
     db = tmp_path / "test.db"
     upsert_newsletter(
-        source_key="boring_cashcow",
+        source_key="boring_cash_cow",
         newsletter_date=date(2026, 2, 28),
         subject="Boring Cash Cow - 2026-02-28",
         content_md="# Test\n\nSome content.",
         db_path=db,
     )
-    rows = get_newsletters("boring_cashcow", db_path=db)
+    rows = get_newsletters("boring_cash_cow", db_path=db)
     assert len(rows) == 1
     assert rows[0].subject == "Boring Cash Cow - 2026-02-28"
     assert rows[0].newsletter_date == date(2026, 2, 28)
@@ -129,20 +129,20 @@ def test_upsert_and_query(tmp_path) -> None:
 def test_upsert_idempotent(tmp_path) -> None:
     db = tmp_path / "test.db"
     upsert_newsletter(
-        source_key="boring_cashcow",
+        source_key="boring_cash_cow",
         newsletter_date=date(2026, 2, 28),
         subject="Test",
         content_md="v1",
         db_path=db,
     )
     upsert_newsletter(
-        source_key="boring_cashcow",
+        source_key="boring_cash_cow",
         newsletter_date=date(2026, 2, 28),
         subject="Test",
         content_md="v2",
         db_path=db,
     )
-    rows = get_newsletters("boring_cashcow", db_path=db)
+    rows = get_newsletters("boring_cash_cow", db_path=db)
     assert len(rows) == 1
     assert rows[0].content_md == "v2"
 
@@ -150,19 +150,19 @@ def test_upsert_idempotent(tmp_path) -> None:
 def test_get_newsletters_since(tmp_path) -> None:
     db = tmp_path / "test.db"
     upsert_newsletter(
-        source_key="boring_cashcow",
+        source_key="boring_cash_cow",
         newsletter_date=date(2026, 1, 1),
         subject="Old",
         content_md="old",
         db_path=db,
     )
     upsert_newsletter(
-        source_key="boring_cashcow",
+        source_key="boring_cash_cow",
         newsletter_date=date(2026, 3, 7),
         subject="New",
         content_md="new",
         db_path=db,
     )
-    rows = get_newsletters("boring_cashcow", since=date(2026, 3, 1), db_path=db)
+    rows = get_newsletters("boring_cash_cow", since=date(2026, 3, 1), db_path=db)
     assert len(rows) == 1
     assert rows[0].subject == "New"
