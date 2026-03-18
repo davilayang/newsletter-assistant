@@ -31,6 +31,7 @@ import dateparser  # type: ignore[import-untyped]
 from core.notes import save_note as _save_note
 from knowledge import store, vector_store
 from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from knowledge.session_store import add_preference as _add_preference
 from livekit.agents import RunContext, ToolError, function_tool
 
@@ -277,9 +278,11 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
+    content_id_line = f"[content_id: {content_id}]"
+
     if bypass_truncation:
         logger.info("fetch_listing_article: returning full %d chars", len(content))
-        return content
+        return f"{content_id_line}\n\n{content}"
 
     is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
@@ -292,13 +295,14 @@ async def fetch_listing_article(
     if is_truncated:
         prefix = dedent(
             f"""\
+            {content_id_line}
             [Partial Article Only ({_MAX_CONTENT_CHARS:,} of {len(content):,} chars).
             DO NOT summarise yet. Tell the user the article was truncated and ask:
             should you summarise now, or fetch the full article then summaries?
             Wait for their answer.]\n\n"""
         )
         return prefix + truncated
-    return truncated
+    return f"{content_id_line}\n\n{truncated}"
 
 
 @function_tool()
@@ -352,9 +356,14 @@ async def read_user_article(
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
+    normalized = normalize_url(url)
+    src_key = source_key_for_url(normalized)
+    content_id = store.make_content_id(src_key, normalized)
+    content_id_line = f"[content_id: {content_id}]"
+
     if bypass_truncation:
         logger.info("read_user_article: returning full %d chars", len(content))
-        return content
+        return f"{content_id_line}\n\n{content}"
 
     is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
@@ -367,13 +376,14 @@ async def read_user_article(
     if is_truncated:
         prefix = dedent(
             f"""\
+            {content_id_line}
             [Partial Article Only ({_MAX_CONTENT_CHARS:,} of {len(content):,} chars).
             DO NOT summarise yet. Tell the user the article was truncated and ask:
             should you summarise now, or fetch the full article then summaries?
             Wait for their answer.]\n\n"""
         )
         return prefix + truncated
-    return truncated
+    return f"{content_id_line}\n\n{truncated}"
 
 
 @function_tool()
@@ -413,10 +423,10 @@ async def index_content(context: RunContext, content_id: str) -> str:
     ONLY call when user confirms the request. NEVER call without asking first.
 
     Args:
-        content_id: Built from the article just discussed. Use "medium::<url>"
-            for Medium-hosted URLs (medium.com, towardsdatascience.com, etc.),
-            "web::<url>" for all other URLs, or
-            "<source_key>::<date>" for content newsletters (e.g. "the_batch::2026-03-09").
+        content_id: Copy verbatim from the "[content_id: ...]" line at the start
+            of the most recent fetch_listing_article or read_user_article output.
+            For content newsletters use "<source_key>::<date>"
+            (e.g. "the_batch::2026-03-09", "boring cash cow::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()
