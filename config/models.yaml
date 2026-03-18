@@ -8,6 +8,8 @@ primary:
   model: qwen3.5
   base_url: https://ollama.com/v1
   provider: ollama         # used for log labels
+  # model: qwen/qwen3-32b  # alternative: Qwen3 on Groq (128K ctx, fast inference)
+  # provider: groq
 
 secondary:
   model: openai/gpt-oss-20b
