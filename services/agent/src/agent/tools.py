@@ -414,7 +414,8 @@ async def index_content(context: RunContext, content_id: str) -> str:
 
     Args:
         content_id: Built from the article just discussed. Use "medium::<url>"
-            for Medium articles, "web::<url>" for user-provided URLs, or
+            for Medium-hosted URLs (medium.com, towardsdatascience.com, etc.),
+            "web::<url>" for all other URLs, or
             "<source_key>::<date>" for content newsletters (e.g. "the_batch::2026-03-09").
     """
     logger.info("index_content: content_id=%s", content_id)
