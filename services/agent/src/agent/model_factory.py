@@ -95,18 +95,18 @@ def build_summary_llm() -> LLMFallbackAdapter:
 
 def build_agent_tts() -> TTSFallbackAdapter:
     """Build a TTS FallbackAdapter: Kokoro -> OpenAI."""
-    tts_cfg = model_config.get("tts", {})
-    tts_fb = model_config.get("tts_fallback", {})
+    tts_cfg = model_config["tts"]
+    tts_fb = model_config["tts_fallback"]
     tts_url: str = os.environ.get("TTS_BASE_URL") or tts_cfg.get("base_url", "")
 
     primary = openai.TTS(
-        model=tts_cfg.get("model", "gpt-4o-mini-tts"),
-        voice=tts_cfg.get("voice", "nova"),
+        model=tts_cfg["model"],
+        voice=tts_cfg["voice"],
         base_url=tts_url or None,  # type: ignore[arg-type]
     )
     fallback = openai.TTS(
-        model=tts_fb.get("model", "gpt-4o-mini-tts"),
-        voice=tts_fb.get("voice", "nova"),
+        model=tts_fb["model"],
+        voice=tts_fb["voice"],
     )
 
     return TTSFallbackAdapter([primary, fallback])
