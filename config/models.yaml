@@ -9,7 +9,7 @@
 # https://ollama.com/search?c=cloud
 # ---------------------------------------------------------------------------
 primary:
-  model: qwen/qwen3-32b
+  model: llama-3.3-70b-versatile
   provider: groq
 
 secondary:

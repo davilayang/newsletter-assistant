@@ -148,8 +148,16 @@ class NewsletterAssistant(Agent):
         return Agent.default.tts_node(self, _normalised(), model_settings)
 
 
+# Suppress noisy "no request_id provided for TTS" warning from livekit.agents.
+# Kokoro TTS (via OpenAI-compatible API) doesn't set request_id, triggering this.
+class _SuppressTTSRequestIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "no request_id provided for TTS" not in record.getMessage()
+
+
 # Prewarm VAD once at process startup so the first session has no load lag.
 def prewarm(proc: JobProcess):
+    logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
 
 
