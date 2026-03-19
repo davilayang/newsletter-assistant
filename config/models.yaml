@@ -25,11 +25,12 @@ fallback:
 attempt_timeout: 10.0      # seconds before falling to next backend
 
 # ---------------------------------------------------------------------------
-# TTS — text-to-speech
-# https://github.com/remsky/Kokoro-FastAPI?tab=readme-ov-file
+# TTS — text-to-speech (Kokoros, Rust)
+# https://github.com/lucasjinreal/Kokoros
+# Previously: https://github.com/remsky/Kokoro-FastAPI (PyTorch memory leak: hexgrad/kokoro#152)
 # ---------------------------------------------------------------------------
 tts:
-  model: kokoro
+  model: kokoro                        # ignored by Kokoros server; kept for OpenAI API compat
   voice: af_bella
   base_url: http://localhost:8880/v1   # local dev; override with TTS_BASE_URL env var for Docker
 

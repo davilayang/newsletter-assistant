@@ -31,11 +31,10 @@ services:
     restart: unless-stopped
 
   kokoro-tts:
-    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.2.4
-    environment:
-      - API_LOG_LEVEL=INFO
+    image: ghcr.io/lucasjinreal/kokoros:main
+    command: openai --instances 1
     ports:
-      - "${APP_HOST:-127.0.0.1}:8880:8880"
+      - "${APP_HOST:-127.0.0.1}:8880:3000"
     mem_limit: 4g
     restart: unless-stopped
     profiles:
