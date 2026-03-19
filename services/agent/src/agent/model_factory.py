@@ -45,7 +45,11 @@ def _build_llm(
     provider = cfg["provider"]
     model = cfg["model"]
     base_url = cfg.get("base_url", "")
-    api_key = _API_KEYS.get(provider, "")
+    # Per-entry api_key_env override (e.g. OLLAMA_API_KEY_2), else provider default
+    api_key_env = cfg.get("api_key_env")
+    api_key = (
+        os.environ.get(api_key_env, "") if api_key_env else _API_KEYS.get(provider, "")
+    )
     kwargs = extra_kwargs or _COMMON_KWARGS
 
     llm: openai.LLM | groq.LLM

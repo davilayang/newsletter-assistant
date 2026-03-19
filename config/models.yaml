@@ -9,13 +9,15 @@
 # https://ollama.com/search?c=cloud
 # ---------------------------------------------------------------------------
 primary:
-  model: qwen/qwen3-32b
-  provider: groq
+  model: qwen3.5
+  base_url: https://ollama.com/v1
+  provider: ollama
 
 secondary:
   model: qwen3.5
   base_url: https://ollama.com/v1
   provider: ollama
+  api_key_env: OLLAMA_API_KEY_2   # second account to avoid rate limits
 
 fallback:
   model: gpt-4.1-mini
