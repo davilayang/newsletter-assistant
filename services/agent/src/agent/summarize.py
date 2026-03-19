@@ -12,7 +12,7 @@ from textwrap import dedent
 from knowledge import session_store, vector_store
 from livekit.agents import llm
 
-from .llm_factory import build_summary_llm
+from .model_factory import build_summary_llm
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)

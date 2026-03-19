@@ -16,6 +16,9 @@ logs:  ## Tail logs for all services
 
 dev:  ## Run frontend, agent, and Kokoro TTS in dev mode
 	docker compose --profile tts up -d kokoro-tts
+	@echo "Waiting for Kokoro TTS to be ready..."
+	@until curl -sf http://localhost:8880/v1/audio/voices > /dev/null 2>&1; do sleep 1; done
+	@echo "Kokoro TTS ready."
 	uv run poe frontend & uv run poe agent dev & wait
 	docker compose --profile tts stop kokoro-tts
 
