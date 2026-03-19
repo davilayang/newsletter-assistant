@@ -1,19 +1,21 @@
 # models.yaml
-# LLM fallback chain configuration for the voice agent.
-#
 # The agent tries each backend in order; if one fails or times out,
 # it falls through to the next.
 
+
+# ---------------------------------------------------------------------------
+# LLM fallback chain configuration for the voice agent.
+# https://console.groq.com/docs/models
+# https://ollama.com/search?c=cloud
+# ---------------------------------------------------------------------------
 primary:
-  model: qwen3.5
-  base_url: https://ollama.com/v1
-  provider: ollama         # used for log labels
-  # model: qwen/qwen3-32b  # alternative: Qwen3 on Groq (128K ctx, fast inference)
-  # provider: groq
+  model: qwen/qwen3-32b
+  provider: groq
 
 secondary:
-  model: openai/gpt-oss-20b
-  provider: groq
+  model: qwen3.5
+  base_url: https://ollama.com/v1
+  provider: ollama
 
 fallback:
   model: gpt-4.1-mini
