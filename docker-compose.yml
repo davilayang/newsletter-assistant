@@ -32,7 +32,7 @@ services:
 
   kokoro-tts:
     image: ghcr.io/lucasjinreal/kokoros:main
-    command: openai --instances 1
+    command: openai
     ports:
       - "${APP_HOST:-127.0.0.1}:8880:3000"
     mem_limit: 4g
