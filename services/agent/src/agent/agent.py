@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+import os
 import re
 import uuid
 
@@ -57,7 +58,6 @@ def _normalize_for_speech(text: str) -> str:
     return text
 
 
-from core.config import settings
 from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
@@ -196,13 +196,16 @@ async def session(ctx: JobContext):
             "available" if event.available else "unavailable",
         )
 
+    _tts = model_config.get("tts", {})
+    _tts_url: str = os.environ.get("TTS_BASE_URL") or _tts.get("base_url", "")
+
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3-turbo"),
         llm=llm,
         tts=openai.TTS(
-            model=settings.tts_model,
-            voice=settings.tts_voice,
-            base_url=settings.tts_base_url,
+            model=_tts.get("model", "gpt-4o-mini-tts"),
+            voice=_tts.get("voice", "nova"),
+            base_url=_tts_url or None,  # type: ignore[arg-type]
         ),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )

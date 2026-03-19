@@ -14,8 +14,10 @@ down:  ## Stop all services
 logs:  ## Tail logs for all services
 	docker compose logs -f
 
-dev:  ## Run frontend and agent in dev mode (uv)
+dev:  ## Run frontend, agent, and Kokoro TTS in dev mode
+	docker compose --profile tts up -d kokoro-tts
 	uv run poe frontend & uv run poe agent dev & wait
+	docker compose --profile tts stop kokoro-tts
 
 pipeline:  ## Run pipeline locally
 	docker compose --profile pipeline run --rm pipeline

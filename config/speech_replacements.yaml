@@ -23,6 +23,9 @@
 - pattern: '\bMLOps\b'
   replacement: 'M L ops'
 
+- pattern: '\bBI\b'
+  replacement: 'B I'
+
 # CamelCase names with awkward splits
 - pattern: '\bOpenAI\b'
   replacement: 'Open A I'

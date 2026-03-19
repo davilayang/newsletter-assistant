@@ -22,6 +22,8 @@ services:
       dockerfile: docker/agent/Dockerfile
     command: agent.agent ${AGENT_MODE:-dev --log-level=debug}
     env_file: .env
+    environment:
+      - TTS_BASE_URL=http://kokoro-tts:8880/v1
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds
@@ -29,11 +31,9 @@ services:
     restart: unless-stopped
 
   kokoro-tts:
-    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.2.4
     environment:
-      - ONNX_NUM_THREADS=4
-      - ONNX_INTER_OP_THREADS=2
-      - LOG_LEVEL=INFO
+      - API_LOG_LEVEL=INFO
     ports:
       - "${APP_HOST:-127.0.0.1}:8880:8880"
     mem_limit: 3g
