@@ -31,7 +31,7 @@ attempt_timeout: 10.0      # seconds before falling to next backend
 # ---------------------------------------------------------------------------
 tts:
   model: kokoro                        # ignored by Kokoros server; kept for OpenAI API compat
-  voice: af_bella
+  voice: af_heart
   base_url: http://localhost:3000/v1   # local dev; override with TTS_BASE_URL env var for Docker
 
 tts_fallback:
