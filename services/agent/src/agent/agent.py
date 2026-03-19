@@ -25,6 +25,7 @@ from livekit.agents import (
     ModelSettings,
     room_io,
 )
+from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai, silero
 from livekit.rtc import AudioFrame
 
@@ -197,16 +198,23 @@ async def session(ctx: JobContext):
         )
 
     _tts = model_config.get("tts", {})
+    _tts_fb = model_config.get("tts_fallback", {})
     _tts_url: str = os.environ.get("TTS_BASE_URL") or _tts.get("base_url", "")
+
+    _primary_tts = openai.TTS(
+        model=_tts.get("model", "gpt-4o-mini-tts"),
+        voice=_tts.get("voice", "nova"),
+        base_url=_tts_url or None,  # type: ignore[arg-type]
+    )
+    _fallback_tts = openai.TTS(
+        model=_tts_fb.get("model", "gpt-4o-mini-tts"),
+        voice=_tts_fb.get("voice", "nova"),
+    )
 
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3-turbo"),
         llm=llm,
-        tts=openai.TTS(
-            model=_tts.get("model", "gpt-4o-mini-tts"),
-            voice=_tts.get("voice", "nova"),
-            base_url=_tts_url or None,  # type: ignore[arg-type]
-        ),
+        tts=TTSFallbackAdapter([_primary_tts, _fallback_tts]),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
