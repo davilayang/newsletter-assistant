@@ -1,5 +1,7 @@
-# src/agent/llm_factory.py
-# Factory functions for building LLM fallback chains.
+# src/agent/model_factory.py
+# Factory functions for building LLM and TTS fallback chains.
+
+import os
 
 from pathlib import Path
 from typing import Any
@@ -7,14 +9,15 @@ from typing import Any
 import yaml
 
 from core.config import settings
-from livekit.agents.llm import FallbackAdapter
+from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
+from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
 
 _CONFIG_DIR = Path(__file__).parents[4] / "config"
 
 
 def _load_model_config() -> dict[str, Any]:
-    """Load LLM fallback chain config from config/models.yaml."""
+    """Load model config from config/models.yaml."""
     with (_CONFIG_DIR / "models.yaml").open() as f:
         return yaml.safe_load(f)
 
@@ -58,13 +61,9 @@ def _build_llm(
     return llm
 
 
-def build_agent_llm() -> FallbackAdapter:
-    """Build a FallbackAdapter: primary -> secondary -> fallback.
-
-    Returns:
-        A FallbackAdapter wrapping LLM backends in priority order.
-    """
-    return FallbackAdapter(
+def build_agent_llm() -> LLMFallbackAdapter:
+    """Build a FallbackAdapter: primary -> secondary -> fallback."""
+    return LLMFallbackAdapter(
         llm=[
             _build_llm(model_config["primary"]),
             _build_llm(model_config["secondary"]),
@@ -75,14 +74,10 @@ def build_agent_llm() -> FallbackAdapter:
     )
 
 
-def build_summary_llm() -> FallbackAdapter:
-    """Build a FallbackAdapter for session summary generation.
-
-    Returns:
-        A FallbackAdapter: primary -> OpenAI mini -> OpenAI nano.
-    """
+def build_summary_llm() -> LLMFallbackAdapter:
+    """Build a FallbackAdapter for session summary generation."""
     _summary_kwargs: dict[str, Any] = dict(temperature=0.7, max_completion_tokens=500)
-    return FallbackAdapter(
+    return LLMFallbackAdapter(
         llm=[
             _build_llm(model_config["primary"], extra_kwargs=_summary_kwargs),
             _build_llm(
@@ -96,3 +91,22 @@ def build_summary_llm() -> FallbackAdapter:
         ],
         attempt_timeout=15.0,
     )
+
+
+def build_agent_tts() -> TTSFallbackAdapter:
+    """Build a TTS FallbackAdapter: Kokoro -> OpenAI."""
+    tts_cfg = model_config.get("tts", {})
+    tts_fb = model_config.get("tts_fallback", {})
+    tts_url: str = os.environ.get("TTS_BASE_URL") or tts_cfg.get("base_url", "")
+
+    primary = openai.TTS(
+        model=tts_cfg.get("model", "gpt-4o-mini-tts"),
+        voice=tts_cfg.get("voice", "nova"),
+        base_url=tts_url or None,  # type: ignore[arg-type]
+    )
+    fallback = openai.TTS(
+        model=tts_fb.get("model", "gpt-4o-mini-tts"),
+        voice=tts_fb.get("voice", "nova"),
+    )
+
+    return TTSFallbackAdapter([primary, fallback])

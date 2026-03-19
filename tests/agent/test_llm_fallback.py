@@ -34,8 +34,8 @@ def _make_mock_settings() -> MagicMock:
 
 def _patches():
     return (
-        patch("agent.llm_factory.settings", _make_mock_settings()),
-        patch("agent.llm_factory.model_config", _MOCK_MODEL_CONFIG),
+        patch("agent.model_factory.settings", _make_mock_settings()),
+        patch("agent.model_factory.model_config", _MOCK_MODEL_CONFIG),
     )
 
 
@@ -43,7 +43,7 @@ class TestLLMFactory:
     def test_build_agent_llm_returns_fallback_adapter(self):
         p1, p2 = _patches()
         with p1, p2:
-            from agent.llm_factory import build_agent_llm
+            from agent.model_factory import build_agent_llm
 
             adapter = build_agent_llm()
         assert isinstance(adapter, FallbackAdapter)
@@ -51,7 +51,7 @@ class TestLLMFactory:
     def test_build_agent_llm_has_three_llms(self):
         p1, p2 = _patches()
         with p1, p2:
-            from agent.llm_factory import build_agent_llm
+            from agent.model_factory import build_agent_llm
 
             adapter = build_agent_llm()
         assert len(adapter._llm_instances) == 3
@@ -59,7 +59,7 @@ class TestLLMFactory:
     def test_build_summary_llm_returns_fallback_adapter(self):
         p1, p2 = _patches()
         with p1, p2:
-            from agent.llm_factory import build_summary_llm
+            from agent.model_factory import build_summary_llm
 
             adapter = build_summary_llm()
         assert isinstance(adapter, FallbackAdapter)
@@ -67,7 +67,7 @@ class TestLLMFactory:
     def test_build_summary_llm_has_three_llms(self):
         p1, p2 = _patches()
         with p1, p2:
-            from agent.llm_factory import build_summary_llm
+            from agent.model_factory import build_summary_llm
 
             adapter = build_summary_llm()
         assert len(adapter._llm_instances) == 3
