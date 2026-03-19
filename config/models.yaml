@@ -27,6 +27,7 @@ attempt_timeout: 10.0      # seconds before falling to next backend
 # ---------------------------------------------------------------------------
 # TTS — text-to-speech (Kokoros, Rust)
 # https://github.com/lucasjinreal/Kokoros
+# Previously: https://github.com/remsky/Kokoro-FastAPI (PyTorch memory leak: hexgrad/kokoro#152)
 # ---------------------------------------------------------------------------
 tts:
   model: kokoro                        # ignored by Kokoros server; kept for OpenAI API compat
