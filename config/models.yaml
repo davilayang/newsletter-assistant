@@ -29,4 +29,4 @@ attempt_timeout: 10.0      # seconds before falling to next backend
 tts:
   model: kokoro
   voice: af_nova
-  base_url: http://kokoro-tts:8880/v1   # Docker service; set "" to use OpenAI default
+  base_url: http://localhost:8880/v1   # local dev; override with TTS_BASE_URL env var for Docker

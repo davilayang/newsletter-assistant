@@ -22,6 +22,8 @@ services:
       dockerfile: docker/agent/Dockerfile
     command: agent.agent ${AGENT_MODE:-dev --log-level=debug}
     env_file: .env
+    environment:
+      - TTS_BASE_URL=http://kokoro-tts:8880/v1
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds

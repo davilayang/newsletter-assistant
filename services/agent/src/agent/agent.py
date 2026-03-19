@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+import os
 import re
 import uuid
 
@@ -196,12 +197,13 @@ async def session(ctx: JobContext):
         )
 
     _tts_cfg = model_config.get("tts", {})
+    _tts_base_url = os.environ.get("TTS_BASE_URL") or _tts_cfg.get("base_url", "")
     _tts_kwargs: dict[str, Any] = {
         "model": _tts_cfg.get("model", "gpt-4o-mini-tts"),
         "voice": _tts_cfg.get("voice", "nova"),
     }
-    if _tts_cfg.get("base_url"):
-        _tts_kwargs["base_url"] = _tts_cfg["base_url"]
+    if _tts_base_url:
+        _tts_kwargs["base_url"] = _tts_base_url
 
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3-turbo"),
