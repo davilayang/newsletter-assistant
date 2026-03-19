@@ -8,7 +8,7 @@ import uuid
 
 from pathlib import Path
 from textwrap import dedent
-from typing import AsyncIterable
+from typing import Any, AsyncIterable
 
 import yaml
 
@@ -57,7 +57,6 @@ def _normalize_for_speech(text: str) -> str:
     return text
 
 
-from core.config import settings
 from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
@@ -196,14 +195,18 @@ async def session(ctx: JobContext):
             "available" if event.available else "unavailable",
         )
 
+    _tts_cfg = model_config.get("tts", {})
+    _tts_kwargs: dict[str, Any] = {
+        "model": _tts_cfg.get("model", "gpt-4o-mini-tts"),
+        "voice": _tts_cfg.get("voice", "nova"),
+    }
+    if _tts_cfg.get("base_url"):
+        _tts_kwargs["base_url"] = _tts_cfg["base_url"]
+
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3-turbo"),
         llm=llm,
-        tts=openai.TTS(
-            model=settings.tts_model,
-            voice=settings.tts_voice,
-            base_url=settings.tts_base_url,
-        ),
+        tts=openai.TTS(**_tts_kwargs),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
     )
 
