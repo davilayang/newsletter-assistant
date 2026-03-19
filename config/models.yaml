@@ -9,7 +9,7 @@
 # https://ollama.com/search?c=cloud
 # ---------------------------------------------------------------------------
 primary:
-  model: openai/gpt-oss-120b
+  model: qwen/qwen3-32b
   provider: groq
 
 secondary:
