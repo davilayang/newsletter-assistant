@@ -7,6 +7,41 @@
 # Use \b for word boundaries, (?i) for case-insensitive matching.
 # Capture groups in pattern can be referenced as \1, \2 in replacement.
 
+# ---------------------------------------------------------------------------
+# Markdown stripping (must run before acronym/currency rules)
+# Uses simple character removal to handle streaming chunks correctly —
+# paired-delimiter patterns break when markdown tokens span chunk boundaries.
+# ---------------------------------------------------------------------------
+
+# Strip asterisks, tildes, backticks unconditionally
+- pattern: '[*~`]'
+  replacement: ''
+
+# Strip underscores at word boundaries (preserves snake_case identifiers)
+- pattern: '(?<!\w)_+|_+(?!\w)'
+  replacement: ''
+
+# Strip heading markers (## Heading → Heading)
+- pattern: '(?m)^\s*#{1,6}\s+'
+  replacement: ''
+
+# Strip bullet markers (- item, + item)
+- pattern: '(?m)^\s*[-+]\s+'
+  replacement: ''
+
+# Strip numbered list markers (1. item)
+- pattern: '(?m)^\s*\d+\.\s+'
+  replacement: ''
+
+# Extract link text, discard URL ([text](url) → text)
+- pattern: '\[([^\]]+)\]\([^)]+\)'
+  replacement: '\1'
+
+# Strip blockquotes (> text → text)
+- pattern: '(?m)^\s*>\s+'
+  replacement: ''
+
+# ---------------------------------------------------------------------------
 # Acronyms that TTS reads as words
 - pattern: '\bRAG\b'
   replacement: 'R A G'
