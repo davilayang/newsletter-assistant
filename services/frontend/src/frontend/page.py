@@ -271,8 +271,8 @@ def _build_mute_fab() -> None:
         "id=lk-mute-fab-wrap"
     ).classes("lk-hidden"):
         with ui.button(
-            icon="mic", on_click=lambda: ui.run_javascript("lkToggleMute()")
-        ).props("fab round id=lk-mute-fab").classes("bg-teal-4 text-white"):
+            icon="mic_off", on_click=lambda: ui.run_javascript("lkToggleMute()")
+        ).props("fab round id=lk-mute-fab").classes("bg-red-3 text-white"):
             ui.tooltip("Press M to toggle mic mute/unmute")
 
 
