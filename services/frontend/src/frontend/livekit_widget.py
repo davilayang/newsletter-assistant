@@ -212,17 +212,18 @@ async function lkConnect(rejoinRoom) {
     }
 
     _micTrack = await createLocalAudioTrack();
+    await _micTrack.mute();                              // always start muted
     await _room.localParticipant.publishTrack(_micTrack);
 
     // Check if the agent (remote participant) is present.
     if (_room.remoteParticipants.size > 0) {
-      lkSetStatus('Connected \u2014 mic active');
+      lkSetStatus('Connected \u2014 mic muted');
     } else {
       lkSetStatus('Waiting for assistant\u2026');
       // Listen for agent joining \u2014 update status immediately when it does.
       const _onAgentJoined = () => {
         _agentWaitTimer = null;
-        lkSetStatus('Connected \u2014 mic active');
+        lkSetStatus('Connected \u2014 mic muted');
       };
       _room.once(RoomEvent.ParticipantConnected, _onAgentJoined);
       _agentWaitTimer = setTimeout(async () => {
