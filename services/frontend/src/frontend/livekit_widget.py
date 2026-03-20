@@ -39,8 +39,8 @@ let _segmentFlushTimer = null;
 
 const _SESSION_KEY = 'lk_session';
 
-function _saveSession(roomName) {
-  sessionStorage.setItem(_SESSION_KEY, JSON.stringify({ room: roomName }));
+function _saveSession(roomName, identity) {
+  sessionStorage.setItem(_SESSION_KEY, JSON.stringify({ room: roomName, identity }));
 }
 
 function _clearSession() {
@@ -130,14 +130,19 @@ async function lkConnect(rejoinRoom) {
   document.getElementById('lk-connect').disabled = true;
   lkSetStatus('Connecting\u2026');
   try {
-    // If rejoinRoom is provided, pass it as a query param to get a token for the same room.
-    const tokenUrl = rejoinRoom ? `/token?room=${encodeURIComponent(rejoinRoom)}` : '/token';
+    // If rejoinRoom is provided, pass room + identity to get a token for the same participant.
+    const saved = _getSavedSession();
+    let tokenUrl = '/token';
+    if (rejoinRoom) {
+      tokenUrl = `/token?room=${encodeURIComponent(rejoinRoom)}`;
+      if (saved && saved.identity) tokenUrl += `&identity=${encodeURIComponent(saved.identity)}`;
+    }
     const resp = await fetch(tokenUrl);
     if (!resp.ok) throw new Error(`Token request failed: ${resp.status} ${resp.statusText}`);
     const { token, url, room } = await resp.json();
     if (!token) throw new Error('No token returned \u2014 check server logs.');
 
-    _room = new Room();
+    _room = new Room({ disconnectOnPageLeave: false });
 
     // Attach any audio track published by a remote participant (the agent).
     // Guard against double-attach: only attach if no elements are already attached.
@@ -197,6 +202,15 @@ async function lkConnect(rejoinRoom) {
       }
     });
 
+    _room.on(RoomEvent.Reconnecting, () => {
+      lkSetStatus('Reconnecting\u2026');
+    });
+
+    _room.on(RoomEvent.Reconnected, () => {
+      const micLabel = (_micTrack && !_micTrack.isMuted) ? 'mic active' : 'mic muted';
+      lkSetStatus('Connected \u2014 ' + micLabel);
+    });
+
     await _room.connect(url, token);
 
     // Attach audio tracks already published by remote participants (e.g. agent
@@ -247,7 +261,7 @@ async function lkConnect(rejoinRoom) {
     }
 
     // Persist session so we can reconnect after a page refresh.
-    _saveSession(room);
+    _saveSession(room, _room.localParticipant.identity);
 
     await _acquireWakeLock();
     lkSetButtons(true);

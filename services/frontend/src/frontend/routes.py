@@ -19,6 +19,8 @@ _ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min after last participant leaves
 @app.get("/token", response_model=None)
 async def get_token(
     room: str | None = Query(default=None, description="Room name to rejoin"),
+    identity: str
+    | None = Query(default=None, description="Participant identity to reuse on rejoin"),
 ) -> dict | JSONResponse:
     """Return a LiveKit JWT and dispatch the agent to the room.
 
@@ -29,7 +31,7 @@ async def get_token(
     from livekit.api import AccessToken, VideoGrants  # noqa: PLC0415
 
     room_name = room if room else f"{_ROOM_PREFIX}{uuid.uuid4().hex[:12]}"
-    identity = f"user-{uuid.uuid4().hex[:8]}"
+    identity = identity if (room and identity) else f"user-{uuid.uuid4().hex[:8]}"
 
     try:
         token = (
