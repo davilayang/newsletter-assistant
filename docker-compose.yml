@@ -12,7 +12,7 @@ services:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
-      - chroma-models:/root/.cache/chroma
+      - model-cache:/root/.cache
     restart: unless-stopped
 
   agent:
@@ -29,7 +29,7 @@ services:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
-      - chroma-models:/root/.cache/chroma
+      - model-cache:/root/.cache
     restart: unless-stopped
 
   kokoro-tts:
@@ -107,7 +107,7 @@ services:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
-      - chroma-models:/root/.cache/chroma
+      - model-cache:/root/.cache
     # Pipeline is opt-in — run manually:
     #   docker compose --profile pipeline run --rm pipeline
     #   docker compose --profile pipeline run --rm pipeline index
@@ -115,4 +115,4 @@ services:
       - pipeline
 
 volumes:
-  chroma-models:
+  model-cache:
