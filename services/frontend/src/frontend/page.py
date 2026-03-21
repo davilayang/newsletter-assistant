@@ -3,6 +3,7 @@
 
 import json
 import logging
+import math
 
 from datetime import date, datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ import yaml
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, store, vector_store
-from nicegui import run, ui
+from nicegui import events, run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 
@@ -116,8 +117,8 @@ body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 }
 """
 
-_SESSIONS_DEFAULT = 5
-_SESSIONS_MAX = 20
+_SESSIONS_PER_PAGE = 5
+_SESSIONS_MAX = 25
 
 
 # ── Component builders ────────────────────────────────────────────────────────
@@ -459,9 +460,12 @@ async def main_page() -> None:
 
     notes_select.on_value_change(lambda e: load_notes(e.value))
 
-    async def refresh_sessions() -> None:
+    async def refresh_sessions(*, page: int = 1) -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, _SESSIONS_MAX)
         log.debug("Refreshed sessions: %d found", len(sessions))
+        if sessions:
+            max_page = math.ceil(len(sessions) / _SESSIONS_PER_PAGE)
+            page = min(page, max_page)
         sessions_container.clear()
         with sessions_container:
             if not sessions:
@@ -471,6 +475,7 @@ async def main_page() -> None:
                         "text-caption text-grey text-center"
                     )
             else:
+                cards: list[ui.card] = []
                 for i, s in enumerate(sessions):
                     label = s.started_at.strftime("%b %d %H:%M")
                     summary = (s.summary or "No summary")[:80]
@@ -525,7 +530,9 @@ async def main_page() -> None:
                                     "flat"
                                 )
 
-                                async def do_delete() -> None:
+                                async def do_delete(
+                                    _page: int = page,
+                                ) -> None:
                                     confirm.close()
                                     log.info("Deleting session %s", sid)
                                     await run.io_bound(
@@ -533,7 +540,7 @@ async def main_page() -> None:
                                     )
                                     await run.io_bound(vector_store.delete_session, sid)
                                     log.info("Deleted session %s", sid)
-                                    await refresh_sessions()
+                                    await refresh_sessions(page=_page)
 
                                 ui.button(
                                     "Delete", on_click=do_delete, color="negative"
@@ -546,44 +553,44 @@ async def main_page() -> None:
                         .props("flat bordered")
                         .on("click", show_transcript)
                     )
-                    if i >= _SESSIONS_DEFAULT:
-                        card.set_visibility(False)
-                        card.classes("session-overflow")
+                    start = (page - 1) * _SESSIONS_PER_PAGE
+                    end = start + _SESSIONS_PER_PAGE
+                    card.set_visibility(start <= i < end)
                     with card:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
                                 ui.label(label).classes("text-body2 text-weight-medium")
                                 ui.label(summary).classes("text-caption text-grey")
                             ui.button(icon="delete", on_click=delete_session).props(
-                                "flat round dense size=sm"
+                                'flat round dense size=sm aria-label="Delete session"'
                             ).on("click.stop", lambda: None)
+                    cards.append(card)
 
-                if len(sessions) > _SESSIONS_DEFAULT:
-                    show_more_btn = (
-                        ui.button(
-                            "Show more",
-                            icon="expand_more",
-                        )
-                        .props("outline dense size=sm color=grey-7")
-                        .classes("w-full q-mt-sm")
+                if len(sessions) > _SESSIONS_PER_PAGE:
+                    total_pages = math.ceil(len(sessions) / _SESSIONS_PER_PAGE)
+
+                    def on_page_change(e: events.ValueChangeEventArguments) -> None:
+                        page = e.value
+                        start = (page - 1) * _SESSIONS_PER_PAGE
+                        end = start + _SESSIONS_PER_PAGE
+                        for idx, c in enumerate(cards):
+                            c.set_visibility(start <= idx < end)
+
+                    ui.pagination(
+                        1, total_pages, value=page, on_change=on_page_change
+                    ).props("dense size=sm color=grey-7").classes(
+                        "q-mt-sm justify-center"
                     )
 
-                    def toggle_sessions() -> None:
-                        expanding = show_more_btn.text == "Show more"
-                        for el in sessions_container:
-                            if (
-                                hasattr(el, "_classes")
-                                and "session-overflow" in el._classes
-                            ):
-                                el.set_visibility(expanding)
-                        if expanding:
-                            show_more_btn.set_text("Show less")
-                            show_more_btn.props("icon=expand_less")
-                        else:
-                            show_more_btn.set_text("Show more")
-                            show_more_btn.props("icon=expand_more")
-
-                    show_more_btn.on("click", toggle_sessions)
+                n = len(sessions)
+                if n >= _SESSIONS_MAX:
+                    ui.label(f"Showing {n} most recent sessions").classes(
+                        "text-caption text-grey text-center q-mt-xs"
+                    )
+                else:
+                    ui.label(f"{n} session{'s' if n != 1 else ''}").classes(
+                        "text-caption text-grey text-center q-mt-xs"
+                    )
 
     # Reusable confirmation dialog for preference deletion
     with ui.dialog() as pref_confirm_dlg, ui.card().style(
