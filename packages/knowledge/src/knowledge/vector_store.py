@@ -7,11 +7,12 @@ from pathlib import Path
 
 import chromadb
 
-from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
 CHROMA_PATH = Path("data/chroma")
 COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
+EMBEDDING_MODEL = "all-mpnet-base-v2"
 
 # Chunking parameters (rough token estimate: 1 token ≈ 4 chars)
 CHUNK_SIZE = 800  # target tokens per chunk
@@ -35,9 +36,10 @@ def _get_collection(
 ) -> chromadb.Collection:
     chroma_path.mkdir(parents=True, exist_ok=True)
     client = chromadb.PersistentClient(path=str(chroma_path))
+    ef = SentenceTransformerEmbeddingFunction(model_name=EMBEDDING_MODEL, device="cpu")
     return client.get_or_create_collection(
         name=collection_name,
-        embedding_function=DefaultEmbeddingFunction(),  # type: ignore[arg-type]  # all-MiniLM-L6-v2 (384-dim, runs locally)
+        embedding_function=ef,  # type: ignore[arg-type]  # all-mpnet-base-v2 (768-dim, runs locally on CPU)
         metadata={"hnsw:space": "cosine"},
     )
 

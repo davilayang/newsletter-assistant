@@ -6,6 +6,7 @@ dependencies = [
     "newsletter-core",
     "beautifulsoup4>=4.12",
     "chromadb>=0.6",
+    "sentence-transformers>=3.0",
     "camoufox>=0.4.11",
     "markdownify>=1.2.2",
     "httpx>=0.28.1",

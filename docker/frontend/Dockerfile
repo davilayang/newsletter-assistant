@@ -24,6 +24,10 @@ COPY config/ ./config/
 # Install workspace packages (editable) after source is copied
 RUN uv sync --frozen --no-dev --package newsletter-frontend
 
+# Pre-download the sentence-transformers embedding model so containers
+# start without fetching it at runtime.
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-mpnet-base-v2')"
+
 EXPOSE 8080
 
 ENTRYPOINT [".venv/bin/python", "-m"]
