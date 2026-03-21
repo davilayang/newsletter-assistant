@@ -118,7 +118,7 @@ body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 """
 
 _SESSIONS_PER_PAGE = 5
-_SESSIONS_MAX = 20
+_SESSIONS_MAX = 25
 
 
 # ── Component builders ────────────────────────────────────────────────────────
