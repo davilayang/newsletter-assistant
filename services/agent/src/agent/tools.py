@@ -417,7 +417,10 @@ async def save_note(
     """Append a note about an article to today's markdown notes file.
 
     Args:
-        note_text: Text content for the note (user's observation or summary).
+        note_text: A detailed written summary of the article (at least 150 words).
+            Include: the central argument or thesis, 3-5 key takeaways,
+            notable data points or examples, and any user observations
+            from the conversation. Write in full sentences and paragraphs.
         article_title: Title of the article.
         article_url: URL of the article.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".

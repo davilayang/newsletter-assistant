@@ -26,7 +26,7 @@ model_config = _load_model_config()
 
 _COMMON_KWARGS: dict[str, Any] = dict(
     temperature=0.7,
-    max_completion_tokens=512,
+    max_completion_tokens=1024,
     parallel_tool_calls=False,
 )
 
