@@ -117,6 +117,7 @@ body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 """
 
 _SESSIONS_DEFAULT = 5
+_SESSIONS_INCREMENT = 5
 _SESSIONS_MAX = 20
 
 
@@ -568,18 +569,35 @@ async def main_page() -> None:
                         .classes("w-full q-mt-sm")
                     )
 
+                    _visible_count = _SESSIONS_DEFAULT
+
                     def toggle_sessions() -> None:
-                        expanding = show_more_btn.text == "Show more"
-                        for el in sessions_container:
-                            if (
-                                hasattr(el, "_classes")
-                                and "session-overflow" in el._classes
+                        nonlocal _visible_count
+                        overflow_cards = [
+                            el
+                            for el in sessions_container
+                            if hasattr(el, "_classes")
+                            and "session-overflow" in el._classes
+                        ]
+                        total = _SESSIONS_DEFAULT + len(overflow_cards)
+
+                        if _visible_count < total:
+                            # Show next batch
+                            new_limit = min(_visible_count + _SESSIONS_INCREMENT, total)
+                            for idx, el in enumerate(
+                                overflow_cards, start=_SESSIONS_DEFAULT
                             ):
-                                el.set_visibility(expanding)
-                        if expanding:
-                            show_more_btn.set_text("Show less")
-                            show_more_btn.props("icon=expand_less")
+                                if idx < new_limit:
+                                    el.set_visibility(True)
+                            _visible_count = new_limit
+                            if _visible_count >= total:
+                                show_more_btn.set_text("Show less")
+                                show_more_btn.props("icon=expand_less")
                         else:
+                            # Collapse back to default
+                            for el in overflow_cards:
+                                el.set_visibility(False)
+                            _visible_count = _SESSIONS_DEFAULT
                             show_more_btn.set_text("Show more")
                             show_more_btn.props("icon=expand_more")
 
