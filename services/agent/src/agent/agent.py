@@ -3,14 +3,10 @@
 
 import asyncio
 import logging
-import re
 import uuid
 
-from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable
-
-import yaml
 
 from knowledge import session_store
 from livekit import agents
@@ -29,32 +25,9 @@ from livekit.rtc import AudioFrame
 
 from .memory import build_chat_context, end_session_and_summarize
 from .model_factory import build_agent_llm, build_agent_tts, model_config
+from .speech import normalize_for_speech
 
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# TTS text normalisation
-# ---------------------------------------------------------------------------
-_SPEECH_REPLACEMENTS_PATH = (
-    Path(__file__).parents[4] / "config" / "speech_replacements.yaml"
-)
-
-
-def _load_speech_replacements() -> list[tuple[re.Pattern, str]]:
-    """Load TTS normalisation rules from speech_replacements.yaml."""
-    with _SPEECH_REPLACEMENTS_PATH.open() as f:
-        entries = yaml.safe_load(f)
-    return [(re.compile(e["pattern"]), e["replacement"]) for e in entries]
-
-
-_SPEECH_REPLACEMENTS = _load_speech_replacements()
-
-
-def _normalize_for_speech(text: str) -> str:
-    for pattern, replacement in _SPEECH_REPLACEMENTS:
-        text = pattern.sub(replacement, text)
-    return text
 
 
 from core.gmail.client import get_gmail_service
@@ -144,7 +117,7 @@ class NewsletterAssistant(Agent):
 
         async def _normalised() -> AsyncIterable[str]:
             async for chunk in text:
-                yield _normalize_for_speech(chunk)
+                yield normalize_for_speech(chunk)
 
         return Agent.default.tts_node(self, _normalised(), model_settings)
 
