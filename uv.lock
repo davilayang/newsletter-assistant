@@ -2640,7 +2640,7 @@ requires-dist = [
     { name = "markdownify", specifier = ">=1.2.2" },
     { name = "newsletter-core", editable = "packages/core" },
     { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "sentence-transformers", specifier = ">=3.0" },
+    { name = "sentence-transformers", specifier = ">=5.3" },
     { name = "tavily-python", specifier = ">=0.5" },
 ]
 
