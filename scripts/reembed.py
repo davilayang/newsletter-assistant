@@ -9,6 +9,7 @@ Usage:
 
 import shutil
 import sys
+import time
 
 from pathlib import Path
 
@@ -29,28 +30,57 @@ def main() -> None:
         shutil.rmtree(chroma_path)
 
     # Re-embed articles from raw_store
-    print(f"Re-embedding articles with model: {vector_store.EMBEDDING_MODEL}")
     contents = [c for c in store.get_contents() if c.content_md]
-    count = vector_store.rebuild_from_contents(contents)
-    print(f"  Articles re-embedded: {count}")
+    print(
+        f"Re-embedding {len(contents)} articles "
+        f"with model: {vector_store.EMBEDDING_MODEL}"
+    )
+    t0 = time.time()
+    for i, item in enumerate(contents, 1):
+        title = item.title or item.content_id
+        print(f"  [{i}/{len(contents)}] {title}")
+        meta: dict = {
+            "title": item.title,
+            "author": item.author,
+            "content_date": item.content_date.isoformat() if item.content_date else "",
+        }
+        if item.url:
+            meta["url"] = item.url
+        vector_store.upsert_content(
+            content_id=item.content_id,
+            content_md=item.content_md,
+            metadata=meta,
+        )
+    article_elapsed = time.time() - t0
+    print(f"  Articles done: {len(contents)} in {article_elapsed:.1f}s")
 
     # Re-embed session transcripts
     sessions = get_recent_sessions(limit=100)
-    session_count = 0
+    sessions_with_turns = []
     for s in sessions:
         turns = get_session_turns(s.session_id)
-        if not turns:
-            continue
+        if turns:
+            sessions_with_turns.append((s, turns))
+
+    print(f"Re-embedding {len(sessions_with_turns)} sessions ...")
+    t0 = time.time()
+    for i, (s, turns) in enumerate(sessions_with_turns, 1):
+        date_str = s.started_at.strftime("%Y-%m-%d %H:%M") if s.started_at else s.session_id
+        print(f"  [{i}/{len(sessions_with_turns)}] {date_str} ({len(turns)} turns)")
         turns_text = "\n".join(f"{t.role}: {t.content}" for t in turns)
         meta = {
             "session_id": s.session_id,
             "started_at": s.started_at.isoformat() if s.started_at else "",
         }
         vector_store.upsert_session(s.session_id, turns_text, meta)
-        session_count += 1
-    print(f"  Sessions re-embedded: {session_count}")
+    session_elapsed = time.time() - t0
+    print(f"  Sessions done: {len(sessions_with_turns)} in {session_elapsed:.1f}s")
 
-    print("Done.")
+    print(
+        f"\nDone. Total: {len(contents)} articles + "
+        f"{len(sessions_with_turns)} sessions in "
+        f"{article_elapsed + session_elapsed:.1f}s"
+    )
 
 
 if __name__ == "__main__":
