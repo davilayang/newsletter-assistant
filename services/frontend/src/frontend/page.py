@@ -3,6 +3,7 @@
 
 import json
 import logging
+import math
 
 from datetime import date, datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ import yaml
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, store, vector_store
-from nicegui import run, ui
+from nicegui import events, run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 
@@ -116,8 +117,7 @@ body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 }
 """
 
-_SESSIONS_DEFAULT = 5
-_SESSIONS_INCREMENT = 5
+_SESSIONS_PER_PAGE = 5
 _SESSIONS_MAX = 20
 
 
@@ -472,6 +472,7 @@ async def main_page() -> None:
                         "text-caption text-grey text-center"
                     )
             else:
+                cards: list[ui.card] = []
                 for i, s in enumerate(sessions):
                     label = s.started_at.strftime("%b %d %H:%M")
                     summary = (s.summary or "No summary")[:80]
@@ -547,9 +548,7 @@ async def main_page() -> None:
                         .props("flat bordered")
                         .on("click", show_transcript)
                     )
-                    if i >= _SESSIONS_DEFAULT:
-                        card.set_visibility(False)
-                        card.classes("session-overflow")
+                    card.set_visibility(i < _SESSIONS_PER_PAGE)
                     with card:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
@@ -558,50 +557,25 @@ async def main_page() -> None:
                             ui.button(icon="delete", on_click=delete_session).props(
                                 "flat round dense size=sm"
                             ).on("click.stop", lambda: None)
+                    cards.append(card)
 
-                if len(sessions) > _SESSIONS_DEFAULT:
-                    show_more_btn = (
-                        ui.button(
-                            "Show more",
-                            icon="expand_more",
-                        )
-                        .props("outline dense size=sm color=grey-7")
-                        .classes("w-full q-mt-sm")
-                    )
+                if len(sessions) > _SESSIONS_PER_PAGE:
+                    total_pages = math.ceil(len(sessions) / _SESSIONS_PER_PAGE)
 
-                    _visible_count = _SESSIONS_DEFAULT
+                    def on_page_change(e: events.ValueChangeEventArguments) -> None:
+                        page = e.value
+                        start = (page - 1) * _SESSIONS_PER_PAGE
+                        end = start + _SESSIONS_PER_PAGE
+                        for idx, c in enumerate(cards):
+                            c.set_visibility(start <= idx < end)
 
-                    def toggle_sessions() -> None:
-                        nonlocal _visible_count
-                        overflow_cards = [
-                            el
-                            for el in sessions_container
-                            if hasattr(el, "_classes")
-                            and "session-overflow" in el._classes
-                        ]
-                        total = _SESSIONS_DEFAULT + len(overflow_cards)
+                    ui.pagination(1, total_pages, on_change=on_page_change).props(
+                        "dense size=sm color=grey-7"
+                    ).classes("q-mt-sm justify-center")
 
-                        if _visible_count < total:
-                            # Show next batch
-                            new_limit = min(_visible_count + _SESSIONS_INCREMENT, total)
-                            for idx, el in enumerate(
-                                overflow_cards, start=_SESSIONS_DEFAULT
-                            ):
-                                if idx < new_limit:
-                                    el.set_visibility(True)
-                            _visible_count = new_limit
-                            if _visible_count >= total:
-                                show_more_btn.set_text("Show less")
-                                show_more_btn.props("icon=expand_less")
-                        else:
-                            # Collapse back to default
-                            for el in overflow_cards:
-                                el.set_visibility(False)
-                            _visible_count = _SESSIONS_DEFAULT
-                            show_more_btn.set_text("Show more")
-                            show_more_btn.props("icon=expand_more")
-
-                    show_more_btn.on("click", toggle_sessions)
+                ui.label(f"Showing {len(sessions)} most recent sessions").classes(
+                    "text-caption text-grey text-center q-mt-xs"
+                )
 
     # Reusable confirmation dialog for preference deletion
     with ui.dialog() as pref_confirm_dlg, ui.card().style(
