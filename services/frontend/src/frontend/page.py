@@ -460,9 +460,12 @@ async def main_page() -> None:
 
     notes_select.on_value_change(lambda e: load_notes(e.value))
 
-    async def refresh_sessions() -> None:
+    async def refresh_sessions(*, page: int = 1) -> None:
         sessions = await run.io_bound(session_store.get_recent_sessions, _SESSIONS_MAX)
         log.debug("Refreshed sessions: %d found", len(sessions))
+        if sessions:
+            max_page = math.ceil(len(sessions) / _SESSIONS_PER_PAGE)
+            page = min(page, max_page)
         sessions_container.clear()
         with sessions_container:
             if not sessions:
@@ -527,7 +530,9 @@ async def main_page() -> None:
                                     "flat"
                                 )
 
-                                async def do_delete() -> None:
+                                async def do_delete(
+                                    _page: int = page,
+                                ) -> None:
                                     confirm.close()
                                     log.info("Deleting session %s", sid)
                                     await run.io_bound(
@@ -535,7 +540,7 @@ async def main_page() -> None:
                                     )
                                     await run.io_bound(vector_store.delete_session, sid)
                                     log.info("Deleted session %s", sid)
-                                    await refresh_sessions()
+                                    await refresh_sessions(page=_page)
 
                                 ui.button(
                                     "Delete", on_click=do_delete, color="negative"
@@ -548,7 +553,9 @@ async def main_page() -> None:
                         .props("flat bordered")
                         .on("click", show_transcript)
                     )
-                    card.set_visibility(i < _SESSIONS_PER_PAGE)
+                    start = (page - 1) * _SESSIONS_PER_PAGE
+                    end = start + _SESSIONS_PER_PAGE
+                    card.set_visibility(start <= i < end)
                     with card:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
@@ -569,13 +576,21 @@ async def main_page() -> None:
                         for idx, c in enumerate(cards):
                             c.set_visibility(start <= idx < end)
 
-                    ui.pagination(1, total_pages, on_change=on_page_change).props(
-                        "dense size=sm color=grey-7"
-                    ).classes("q-mt-sm justify-center")
+                    ui.pagination(
+                        1, total_pages, value=page, on_change=on_page_change
+                    ).props("dense size=sm color=grey-7").classes(
+                        "q-mt-sm justify-center"
+                    )
 
-                ui.label(f"Showing {len(sessions)} most recent sessions").classes(
-                    "text-caption text-grey text-center q-mt-xs"
-                )
+                n = len(sessions)
+                if n >= _SESSIONS_MAX:
+                    ui.label(f"Showing {n} most recent sessions").classes(
+                        "text-caption text-grey text-center q-mt-xs"
+                    )
+                else:
+                    ui.label(f"{n} session{'s' if n != 1 else ''}").classes(
+                        "text-caption text-grey text-center q-mt-xs"
+                    )
 
     # Reusable confirmation dialog for preference deletion
     with ui.dialog() as pref_confirm_dlg, ui.card().style(
