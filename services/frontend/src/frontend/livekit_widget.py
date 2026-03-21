@@ -29,6 +29,7 @@ let _room = null;
 let _micTrack = null;
 let _wakeLock = null;
 let _agentWaitTimer = null;
+let _keepaliveCtx = null;  // AudioContext for background audio keepalive
 
 // Segment-based transcript ordering: Map preserves insertion order = creation
 // order = chronological. We only emit segments to Python in this order, which
@@ -73,6 +74,52 @@ function _releaseWakeLock() {
     _wakeLock.release();
     _wakeLock = null;
     console.log('Wake Lock released');
+  }
+}
+
+// Media Session + silent audio keepalive.
+// On Android, an active MediaSession with audio triggers the browser to show a
+// media notification, which creates a foreground service. This prevents the OS
+// from suspending WebRTC audio when the browser is backgrounded.
+function _enableBackgroundAudio() {
+  if (_keepaliveCtx) return;
+  if (!('mediaSession' in navigator)) {
+    console.warn('MediaSession API not supported — background keepalive unavailable');
+    return;
+  }
+
+  _keepaliveCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const oscillator = _keepaliveCtx.createOscillator();
+  const gain = _keepaliveCtx.createGain();
+  gain.gain.value = 0.000001;  // inaudible
+  oscillator.connect(gain);
+  gain.connect(_keepaliveCtx.destination);
+  oscillator.start();
+
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: 'Newsletter Assistant',
+    artist: 'Voice Session Active',
+  });
+  navigator.mediaSession.playbackState = 'playing';
+
+  navigator.mediaSession.setActionHandler('pause', () => {
+    if (_micTrack && !_micTrack.isMuted) lkToggleMute();
+  });
+  navigator.mediaSession.setActionHandler('play', () => {
+    if (_micTrack && _micTrack.isMuted) lkToggleMute();
+  });
+
+  console.log('Background audio keepalive enabled');
+}
+
+function _disableBackgroundAudio() {
+  if (_keepaliveCtx) {
+    _keepaliveCtx.close();
+    _keepaliveCtx = null;
+  }
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.playbackState = 'none';
+    navigator.mediaSession.metadata = null;
   }
 }
 
@@ -192,6 +239,7 @@ async function lkConnect(rejoinRoom) {
 
     _room.on(RoomEvent.Disconnected, (reason) => {
       _releaseWakeLock();
+      _disableBackgroundAudio();
       // Only update UI if this is the current room (not a stale room being torn down).
       if (_room === thisRoom) {
         lkSetStatus('Disconnected');
@@ -264,6 +312,7 @@ async function lkConnect(rejoinRoom) {
     _saveSession(room, _room.localParticipant.identity);
 
     await _acquireWakeLock();
+    _enableBackgroundAudio();
     lkSetButtons(true);
     emitEvent('lk_status', { connected: true, room });
   } catch (err) {
@@ -304,6 +353,7 @@ async function lkResumeAudio() {
 
 async function lkDisconnect() {
   _releaseWakeLock();
+  _disableBackgroundAudio();
   _clearSession();   // Explicit disconnect \u2014 clear persisted session.
   // Cancel any pending agent-wait timer to prevent stale callbacks.
   if (_agentWaitTimer) {
