@@ -30,7 +30,7 @@ def main() -> None:
 
     # Re-embed articles from raw_store
     print(f"Re-embedding articles with model: {vector_store.EMBEDDING_MODEL}")
-    contents = store.get_all_with_content()
+    contents = [c for c in store.get_contents() if c.content_md]
     count = vector_store.rebuild_from_contents(contents)
     print(f"  Articles re-embedded: {count}")
 
