@@ -555,7 +555,7 @@ async def main_page() -> None:
                                 ui.label(label).classes("text-body2 text-weight-medium")
                                 ui.label(summary).classes("text-caption text-grey")
                             ui.button(icon="delete", on_click=delete_session).props(
-                                "flat round dense size=sm"
+                                'flat round dense size=sm aria-label="Delete session"'
                             ).on("click.stop", lambda: None)
                     cards.append(card)
 
