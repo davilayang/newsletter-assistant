@@ -235,11 +235,24 @@ async def session(ctx: JobContext):
             )
             _idle_task = None
 
+    async def _safe_text_input_cb(
+        sess: AgentSession, ev: room_io.TextInputEvent
+    ) -> None:
+        """Like the default callback, but tolerate non-interruptible speech."""
+        try:
+            await sess.interrupt()
+        except RuntimeError:
+            pass
+        sess.generate_reply(user_input=ev.text)
+
     await agent_session.start(
         room=ctx.room,
         agent=NewsletterAssistant(chat_ctx=chat_ctx),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),
+            text_input=room_io.TextInputOptions(
+                text_input_cb=_safe_text_input_cb,
+            ),
             # Keep agent alive during brief disconnects (e.g. page refresh)
             # so the same session persists without spinning up a new agent.
             close_on_disconnect=False,
