@@ -29,10 +29,6 @@
 - pattern: '(?m)^\s*[-+]\s+'
   replacement: ''
 
-# Strip numbered list markers (1. item)
-- pattern: '(?m)^\s*\d+\.\s+'
-  replacement: ''
-
 # Extract link text, discard URL ([text](url) → text)
 - pattern: '\[([^\]]+)\]\([^)]+\)'
   replacement: '\1'

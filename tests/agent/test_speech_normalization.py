@@ -34,8 +34,9 @@ class TestMarkdownStripping:
     def test_strips_bullet_plus(self):
         assert normalize_for_speech("+ another bullet") == "another bullet"
 
-    def test_strips_numbered_list(self):
-        assert normalize_for_speech("1. first item") == "first item"
+    def test_preserves_numbered_list(self):
+        # Numbered list rule removed — it broke decimal numbers like "19.2%"
+        assert normalize_for_speech("1. first item") == "1. first item"
 
     def test_strips_link(self):
         assert normalize_for_speech("[click here](https://example.com)") == "click here"
