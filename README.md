@@ -1,18 +1,17 @@
 # Email Newsletter Assistant
 
-A personal knowledge assistant built on Gmail and LiveKit. Talk to your newsletters by voice — ask questions, get summaries, take notes. A daily scraping pipeline accumulates article content into SQLite and ChromaDB for semantic search.
+A personal knowledge assistant built on Gmail and LiveKit. Talk to your newsletters by voice — ask questions, get summaries, take notes. Article content is stored in SQLite and ChromaDB for semantic search.
 
 ## Project Structure
 
 ```
 packages/
   core/              # Shared: Gmail client, config (pydantic-settings), notes writer
-  knowledge/         # Scraping pipeline, newsletter parsers, SQLite + ChromaDB stores
+  knowledge/         # Newsletter parsers, article fetcher, SQLite + ChromaDB stores
   mcp/               # MCP servers (Gmail)
 services/
   agent/             # LiveKit voice agent + LLM function tools
   frontend/          # NiceGUI web UI (voice session, article sidebar, transcript)
-  pipeline/          # Thin wrapper for pipeline CLI
 config/              # Newsletter registry (newsletters.yaml), TTS rules
 scripts/             # Deployment and setup scripts
 docker/              # Per-service Dockerfiles
@@ -33,7 +32,6 @@ creds/               # OAuth credentials — gitignored
    - [OpenAI](https://platform.openai.com/) — agent LLM (via LiveKit plugin)
    - [RapidAPI](https://rapidapi.com/) — article fetcher (mediumapi.com, Tier 2)
    - `STORAGE_SECRET` — signs NiceGUI browser session cookies. Generate with: `python -c "import secrets; print(secrets.token_urlsafe(32))"`
-4. **Medium session** (optional) — run `uv run python scripts/medium_login.py` to save browser credentials for full article content. Auth state is saved to `creds/medium_auth.json`. Re-run when sessions expire (typically weeks to months).
 
 ```bash
 uv sync
@@ -84,19 +82,16 @@ uv run poe frontend
 
 Opens at `http://127.0.0.1:8080`. The UI provides a voice session widget, article sidebar, and transcript view.
 
-### (WIP) Scraping Pipeline
+### Data Files
 
-```bash
-uv run poe pipeline
-```
-
-Reads unread newsletter emails from Gmail, fetches full article content, and stores everything in SQLite + ChromaDB. Idempotent — safe to run multiple times. Run daily via cron or Airflow.
-
-**Data files** (gitignored — back up `data/*.db`):
-- `data/raw_store.db` — Medium articles (source of truth)
+Gitignored — back up `data/*.db`:
+- `data/raw_store.db` — Article content (source of truth)
 - `data/the_batch.db` — The Batch newsletter sections
 - `data/boring_cashcow.db` — Boring Cash Cow newsletter sections
+- `data/sessions.db` — Voice session transcripts and user preferences
 - `data/chroma/` — ChromaDB vector index (rebuildable from raw_store.db)
+
+The scraping pipeline lives in a separate repo (`knowledge-pipeline`).
 
 ## Deployment (Raspberry Pi) using HTTPS
 
