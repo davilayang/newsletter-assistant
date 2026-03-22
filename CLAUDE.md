@@ -63,8 +63,7 @@ packages/
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
 
   knowledge/src/knowledge/  # Scraping + knowledge pipeline (Phase 2)
-    fetcher.py            # Tiered article fetcher: Jina Reader → mediumapi.com → camoufox (browser)
-    medium.py             # Medium newsletter HTML parser + camoufox browser fetcher
+    fetcher/              # Tiered article fetcher: Jina Reader → mediumapi.com → Tavily
     the_batch.py          # "The Batch" (DeepLearning.AI) newsletter email parser
     boring_cashcow.py     # "Boring Cash Cow" newsletter email parser
     store.py              # SQLite: newsletters + contents tables
@@ -115,7 +114,7 @@ tests/                    # Tests (stay at root)
 
 **Article fetcher tiers** (`knowledge/fetcher.py`):
 ```
-Jina Reader (free/paid) → mediumapi.com (RapidAPI) → camoufox (headless browser)
+Jina Reader (free/paid) → mediumapi.com (RapidAPI) → Tavily
 ```
 `fetch_and_cache(url)` is the single entry point used by the agent's `read_article` tool — every successful fetch is persisted to `raw_store` automatically.
 

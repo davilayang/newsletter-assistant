@@ -1,6 +1,5 @@
 # tests/knowledge/test_medium.py
 
-from knowledge.fetcher.headless_browser import check_auth_state
 from knowledge.fetcher.validator import is_valid_content
 from knowledge.parsers.medium import (
     Listing,
@@ -220,27 +219,3 @@ def test_cloudflare_ray_id_marker_is_invalid() -> None:
 def test_medium_paywall_is_invalid() -> None:
     paywall = "This story is only available to Medium members" + "x" * 600
     assert is_valid_content(paywall) is False
-
-
-# ---------------------------------------------------------------------------
-# check_auth_state (now in fetcher.headless_browser)
-# ---------------------------------------------------------------------------
-
-
-def test_check_auth_state_missing_logs_warning(tmp_path, caplog) -> None:
-    import logging
-
-    missing = tmp_path / "no_auth.json"
-    with caplog.at_level(logging.WARNING, logger="knowledge.fetcher.headless_browser"):
-        check_auth_state(missing)
-    assert any("not found" in r.message for r in caplog.records)
-
-
-def test_check_auth_state_fresh_file_no_warning(tmp_path, caplog) -> None:
-    import logging
-
-    auth = tmp_path / "auth.json"
-    auth.write_text("{}")
-    with caplog.at_level(logging.WARNING, logger="knowledge.fetcher.headless_browser"):
-        check_auth_state(auth)
-    assert not any("days old" in r.message for r in caplog.records)
