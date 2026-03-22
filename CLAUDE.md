@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A personal knowledge assistant built in two phases:
 - **Phase 1** — LiveKit voice agent that reads Gmail Medium newsletter emails each morning, summarises articles, answers questions, and takes notes
-- **Phase 2** — Daily scraping pipeline accumulates content into SQLite → ChromaDB (vector search) → Neo4j (knowledge graph)
+- **Phase 2** — Knowledge pipeline (separate repo: `knowledge-pipeline`) accumulates content into SQLite → ChromaDB (vector search) → Neo4j (knowledge graph)
 
 ## Package Manager
 
@@ -26,7 +26,6 @@ uv run <command>     # Run a command in the project virtualenv
 | `newsletter-mcp` | `packages/mcp` | MCP servers (Gmail) |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
-| `newsletter-pipeline` | `services/pipeline` | Thin wrapper for pipeline CLI |
 
 ## Common Commands (via `poe`)
 
@@ -49,7 +48,6 @@ uv run pytest tests/path/to/test_foo.py -v
 ```bash
 uv run poe agent               # Run voice agent (console mode, loads .env)
 uv run poe agent dev           # Run voice agent in dev mode
-uv run poe pipeline            # Run scraping pipeline once (loads .env)
 uv run poe frontend            # Run NiceGUI UI at http://127.0.0.1:8080 (loads .env)
 ```
 
@@ -69,10 +67,8 @@ packages/
     medium.py             # Medium newsletter HTML parser + camoufox browser fetcher
     the_batch.py          # "The Batch" (DeepLearning.AI) newsletter email parser
     boring_cashcow.py     # "Boring Cash Cow" newsletter email parser
-    pipeline.py           # run() — cron / Airflow PythonOperator entrypoint
-    raw_store.py          # SQLite: articles table + scrape_log for dedup (Medium)
-    batch_store.py        # SQLite store for The Batch newsletter
-    cashcow_store.py      # SQLite store for Boring Cash Cow newsletter
+    store.py              # SQLite: newsletters + contents tables
+
     session_store.py      # SQLite: voice session transcripts + user preferences
     vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search (articles + conversations)
     graph.py              # Neo4j (Phase 2+)
@@ -91,9 +87,6 @@ services/
     page.py               # Single-page layout: header, drawer (articles + search), voice session, transcript, notes
     routes.py             # FastAPI GET /token — issues LiveKit JWT and dispatches agent to room
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)
-
-  pipeline/src/pipeline/  # Thin wrapper — delegates to knowledge.pipeline
-    __main__.py           # CLI entrypoint
 
 config/                   # Runtime config files (not gitignored)
   newsletters.yaml        # Newsletter registry: name → Gmail query + metadata
@@ -114,7 +107,6 @@ creds/                    # GCP OAuth credentials — gitignored
 docker/                   # Per-service Dockerfiles
   agent/Dockerfile
   frontend/Dockerfile
-  pipeline/Dockerfile
 
 tests/                    # Tests (stay at root)
 ```
@@ -125,15 +117,9 @@ tests/                    # Tests (stay at root)
 ```
 Jina Reader (free/paid) → mediumapi.com (RapidAPI) → camoufox (headless browser)
 ```
-`fetch_and_cache(url)` is the single entry point used by both the pipeline and the agent's `read_article` tool — every successful fetch is persisted to `raw_store` automatically.
+`fetch_and_cache(url)` is the single entry point used by the agent's `read_article` tool — every successful fetch is persisted to `raw_store` automatically.
 
-**Data pipeline (Phase 2):**
-```
-Gmail → medium.py → raw_store (SQLite) → vector_store (ChromaDB) → graph (Neo4j)
-```
-ChromaDB is fully rebuildable from `raw_store.db`. Back up all `data/*.db` files.
-
-**Newsletter parsers:** Each newsletter source has its own parser + SQLite store pair (e.g. `the_batch.py` + `batch_store.py`, `boring_cashcow.py` + `cashcow_store.py`). Parsers take raw email HTML/MIME, extract sections into dataclasses, and the corresponding store persists them. When adding a new newsletter, follow this pattern: create a parser module and a dedicated store module.
+**Data pipeline:** Moved to separate repo (`knowledge-pipeline`). Back up all `data/*.db` files.
 
 ## MCP Server Configuration
 

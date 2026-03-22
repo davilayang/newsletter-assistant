@@ -18,7 +18,6 @@ members = [
     "newsletter-frontend",
     "newsletter-knowledge",
     "newsletter-mcp",
-    "newsletter-pipeline",
 ]
 
 [[package]]
@@ -2517,7 +2516,6 @@ dependencies = [
     { name = "newsletter-frontend" },
     { name = "newsletter-knowledge" },
     { name = "newsletter-mcp" },
-    { name = "newsletter-pipeline" },
 ]
 
 [package.dev-dependencies]
@@ -2545,7 +2543,6 @@ requires-dist = [
     { name = "newsletter-frontend", editable = "services/frontend" },
     { name = "newsletter-knowledge", editable = "packages/knowledge" },
     { name = "newsletter-mcp", editable = "packages/mcp" },
-    { name = "newsletter-pipeline", editable = "services/pipeline" },
 ]
 
 [package.metadata.requires-dev]
@@ -2648,23 +2645,6 @@ dependencies = [
 requires-dist = [
     { name = "mcp", extras = ["cli"], specifier = ">=1.25.0" },
     { name = "newsletter-core", editable = "packages/core" },
-]
-
-[[package]]
-name = "newsletter-pipeline"
-version = "0.1.0"
-source = { editable = "services/pipeline" }
-dependencies = [
-    { name = "newsletter-core" },
-    { name = "newsletter-knowledge" },
-    { name = "pyyaml" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "newsletter-core", editable = "packages/core" },
-    { name = "newsletter-knowledge", editable = "packages/knowledge" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
 [[package]]
