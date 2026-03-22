@@ -10,7 +10,7 @@ dependencies = [
     "newsletter-mcp",
     "newsletter-agent",
     "newsletter-frontend",
-    "newsletter-pipeline",
+    "torch",
 ]
 
 [tool.uv.sources]
@@ -19,7 +19,12 @@ newsletter-knowledge = { workspace = true }
 newsletter-mcp = { workspace = true }
 newsletter-agent = { workspace = true }
 newsletter-frontend = { workspace = true }
-newsletter-pipeline = { workspace = true }
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.uv.workspace]
 members = [
@@ -47,7 +52,7 @@ dev = [
 
 # Poe the Poet (Scripting) #
 
-## Agent and Scraping Pipeline
+## Agent and Frontend
 
 [tool.poe.tasks.agent]
 cmd = "python -m agent.agent ${mode}"
@@ -58,11 +63,6 @@ help = "Run the voice agent (loads .env). Modes: console (default), dev, start"
   name = "mode"
   default = "console"
   positional = true
-
-[tool.poe.tasks.pipeline]
-cmd = "python -m knowledge.pipeline"
-envfile = ".env"
-help = "Run the scraping pipeline once (loads .env)"
 
 [tool.poe.tasks.frontend]
 cmd = "python -m frontend.app"

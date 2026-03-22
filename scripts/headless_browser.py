@@ -1,10 +1,17 @@
-# knowledge/fetcher/headless_browser.py
-# Tier 3: camoufox headless browser — Medium-authenticated fetching.
-# Extracted from medium.py.
+# scripts/headless_browser.py
+# Camoufox headless browser — Medium-authenticated article fetching.
+#
+# Standalone script (not part of any installed package).
+# Requires: pip install camoufox beautifulsoup4 markdownify
+#
+# Usage:
+#   uv run --with camoufox --with beautifulsoup4 --with markdownify \
+#       python scripts/headless_browser.py <url> [<url2> ...]
 
 import asyncio
 import logging
 import random
+import sys
 
 from datetime import datetime
 from pathlib import Path
@@ -14,8 +21,6 @@ import markdownify as md_lib
 from bs4 import BeautifulSoup
 from camoufox.async_api import AsyncCamoufox
 
-from .validator import is_valid_content
-
 logger = logging.getLogger(__name__)
 
 AUTH_STATE_PATH = Path("creds/medium_auth.json")
@@ -24,6 +29,8 @@ _AUTH_WARN_DAYS = 30
 _MAX_RETRIES = 2
 _RETRY_BASE_DELAY = 2.0
 _INTER_FETCH_DELAY = (1.0, 5.0)
+
+_MIN_CONTENT_LENGTH = 500
 
 
 class ScrapingError(RuntimeError):
@@ -48,6 +55,19 @@ def check_auth_state(path: Path = AUTH_STATE_PATH) -> None:
             age_days,
             _AUTH_WARN_DAYS,
         )
+
+
+def _is_valid_content(text: str) -> bool:
+    """Basic content validation — not too short, no obvious blocks."""
+    stripped = text.strip()
+    if len(stripped) < _MIN_CONTENT_LENGTH:
+        return False
+    lower = stripped.lower()
+    if "just a moment" in lower and "cloudflare" in lower:
+        return False
+    if "this story is only available to medium members" in lower:
+        return False
+    return True
 
 
 def _html_to_markdown(html: str) -> str:
@@ -81,7 +101,7 @@ async def _fetch_one(page, url: str) -> str:
                 pass
 
             md = _html_to_markdown(await page.content())
-            if is_valid_content(md):
+            if _is_valid_content(md):
                 return md
 
             logger.warning(
@@ -146,3 +166,18 @@ def fetch_articles(
 ) -> dict[str, str]:
     """Synchronous wrapper around fetch_articles_async."""
     return asyncio.run(fetch_articles_async(urls, auth_state))
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    if len(sys.argv) < 2:
+        print(f"Usage: python {sys.argv[0]} <url> [<url2> ...]")
+        sys.exit(1)
+
+    results = fetch_articles(sys.argv[1:])
+    for url, md in results.items():
+        print(f"\n{'='*60}")
+        print(f"URL: {url}")
+        print(f"Length: {len(md)} chars")
+        print(f"{'='*60}")
+        print(md[:2000] if md else "(empty)")
