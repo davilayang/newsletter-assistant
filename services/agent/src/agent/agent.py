@@ -59,19 +59,23 @@ class NewsletterAssistant(Agent):
 
             Supported newsletters: {NEWSLETTER_NAMES}. Default to latest Medium.
 
-            Usual Workflow:
-            1. Call list_newsletters and present subjects and dates.
-            2. Wait for user to pick an email before calling fetch_newsletter.
-               - DO NOT auto-fetch.
-            3. For listing-based newsletters: group article titles into broad
-               themes with counts, then introduce them.
-               - When user picks a theme, share shortened article titles.
-               - Call fetch_listing_article when the user picks an article.
-            4. For content newsletters: summarise and discuss.
-
-            Direct URL requests:
-            - If user provides an URL, call read_user_article immediately.
-            - DO NOT call list_newsletters or fetch_newsletter first.
+            Workflow:
+            1. At the start, ask: does the user want to read their newsletter,
+               or fetch a specific article (URL)?
+            2. If newsletter: immediately call list_newsletters (default:
+               medium, today), then call fetch_newsletter with the first
+               result — do not present the list or wait for the user to pick.
+               - If the user asks for a different or older issue, call
+                 list_newsletters and present subjects and dates so they
+                 can choose.
+            3. If URL: call read_user_article immediately.
+            4. After fetch_newsletter:
+               - Listing newsletters (e.g. Medium): group article titles into
+                 broad themes with counts. When the user picks a theme, share
+                 shortened titles. Call fetch_listing_article when the user
+                 picks an article.
+               - Content newsletters (e.g. The Batch, BoringCashCow):
+                 summarise and discuss.
 
             Style:
             - Speak naturally. No markdown, bullet symbols, asterisks, or emojis
@@ -274,8 +278,9 @@ async def session(ctx: JobContext):
             await agent_session.generate_reply(
                 instructions=dedent(
                     """\
-                    Greet the user warmly for the time of day. Mention you remember past sessions.
-                    Offer to load their newsletter or continue where they left off.
+                    Greet the user warmly for the time of day. Mention you remember
+                    past sessions. Ask: would they like to read today's newsletter,
+                    or do they have a specific article in mind?
                 """
                 )
             )
@@ -283,8 +288,9 @@ async def session(ctx: JobContext):
             await agent_session.generate_reply(
                 instructions=dedent(
                     """\
-                    Greet the user warmly for the time of day, offer to load their newsletter,
-                    and mention which newsletters are available.
+                    Greet the user warmly for the time of day. Mention the available
+                    newsletters. Ask: would they like to read today's newsletter,
+                    or do they have a specific article in mind?
                 """
                 )
             )

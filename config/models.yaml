@@ -9,11 +9,7 @@
 # https://ollama.com/search?c=cloud
 # ---------------------------------------------------------------------------
 primary:
-  model: llama-3.3-70b-versatile
-  provider: groq
-
-secondary:
-  model: qwen3.5
+  model: nemotron-3-nano:30b
   base_url: https://ollama.com/v1
   provider: ollama
 
