@@ -9,6 +9,7 @@ from typing import Any
 import yaml
 
 from core.config import settings
+from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
@@ -61,14 +62,16 @@ def _build_llm(
     return llm
 
 
+_CHAIN_KEYS = ("primary", "secondary", "fallback")
+
+
 def build_agent_llm() -> LLMFallbackAdapter:
-    """Build a FallbackAdapter: primary -> secondary -> fallback."""
+    """Build a FallbackAdapter from configured LLM chain (primary -> ... -> fallback)."""
+    llm_list: list[LLM[Any]] = [
+        _build_llm(model_config[k]) for k in _CHAIN_KEYS if k in model_config
+    ]
     return LLMFallbackAdapter(
-        llm=[
-            _build_llm(model_config["primary"]),
-            _build_llm(model_config["secondary"]),
-            _build_llm(model_config["fallback"]),
-        ],
+        llm=llm_list,
         attempt_timeout=model_config.get("attempt_timeout", 10.0),
         max_retry_per_llm=1,
     )
