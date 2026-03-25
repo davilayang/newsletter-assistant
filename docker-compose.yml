@@ -30,6 +30,7 @@ services:
       - ./creds:/app/creds
       - ./config:/app/config
       - model-cache:/root/.cache
+    mem_limit: 3g  # above job_memory_limit_mb (2.5g) so LiveKit kills first
     restart: unless-stopped
 
   kokoro-tts:
@@ -95,24 +96,6 @@ services:
     restart: unless-stopped
     profiles:
       - tools
-
-  pipeline:
-    image: ${DOCKER_USER:-local}/newsletter-pipeline:latest
-    platform: ${PLATFORM:-}
-    build:
-      context: .
-      dockerfile: docker/pipeline/Dockerfile
-    env_file: .env
-    volumes:
-      - ./data:/app/data
-      - ./creds:/app/creds
-      - ./config:/app/config
-      - model-cache:/root/.cache
-    # Pipeline is opt-in — run manually:
-    #   docker compose --profile pipeline run --rm pipeline
-    #   docker compose --profile pipeline run --rm pipeline index
-    profiles:
-      - pipeline
 
 volumes:
   model-cache:
