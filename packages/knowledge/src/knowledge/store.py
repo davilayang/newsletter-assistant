@@ -4,10 +4,7 @@
 # Tables:
 #   newsletters           — One row per newsletter email (all sources)
 #   contents              — One row per indexable content item (all sources)
-#   processing_log        — (deprecated) Gmail message dedup — moving to Dagster
-#   pipeline_runs         — (deprecated) Pipeline execution history — moving to Dagster
 
-import json
 import sqlite3
 
 from dataclasses import dataclass
@@ -59,29 +56,6 @@ CREATE INDEX IF NOT EXISTS idx_contents_vector_status
 CREATE INDEX IF NOT EXISTS idx_contents_origin
     ON contents(content_origin);
 
--- DEPRECATED: will be removed when migrating to Dagster-based pipeline
-CREATE TABLE IF NOT EXISTS processing_log (
-    gmail_message_id  TEXT NOT NULL,
-    source_key        TEXT NOT NULL,
-    processed_at      TIMESTAMP NOT NULL,
-    item_count        INTEGER,
-    error             TEXT,
-    PRIMARY KEY (gmail_message_id, source_key)
-);
-
--- DEPRECATED: will be removed when migrating to Dagster-based pipeline
-CREATE TABLE IF NOT EXISTS pipeline_runs (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    started_at       TIMESTAMP NOT NULL,
-    finished_at      TIMESTAMP,
-    run_date         DATE NOT NULL,
-    status           TEXT NOT NULL DEFAULT 'running',
-    sources_run      TEXT,
-    articles_new     INTEGER DEFAULT 0,
-    articles_updated INTEGER DEFAULT 0,
-    newsletters_new  INTEGER DEFAULT 0,
-    error            TEXT
-);
 """
 
 
@@ -469,94 +443,3 @@ def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> in
     with _connect(db_path) as conn:
         row = conn.execute(f"SELECT COUNT(*) FROM contents{where}", params).fetchone()
     return row[0]
-
-
-# ── Deprecated: Processing log ───────────────────────────────────────────────
-# These functions will be removed when migrating to Dagster-based pipeline.
-
-
-def is_processed(
-    gmail_message_id: str,
-    source_key: str,
-    db_path: Path = DB_PATH,
-) -> bool:
-    with _connect(db_path) as conn:
-        row = conn.execute(
-            "SELECT 1 FROM processing_log WHERE gmail_message_id = ? AND source_key = ?",
-            (gmail_message_id, source_key),
-        ).fetchone()
-    return row is not None
-
-
-def mark_processed(
-    gmail_message_id: str,
-    source_key: str,
-    item_count: int = 0,
-    error: str | None = None,
-    db_path: Path = DB_PATH,
-) -> None:
-    now = datetime.now(tz=timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        conn.execute(
-            """
-            INSERT INTO processing_log (gmail_message_id, source_key, processed_at, item_count, error)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(gmail_message_id, source_key) DO NOTHING
-            """,
-            (gmail_message_id, source_key, now, item_count, error),
-        )
-
-
-# ── Deprecated: Pipeline runs ────────────────────────────────────────────────
-# These functions will be removed when migrating to Dagster-based pipeline.
-
-
-def open_pipeline_run(
-    run_date: date,
-    sources: list[str],
-    db_path: Path = DB_PATH,
-) -> int:
-    now = datetime.now(tz=timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        cursor = conn.execute(
-            """
-            INSERT INTO pipeline_runs (started_at, run_date, sources_run)
-            VALUES (?, ?, ?)
-            """,
-            (now, run_date.isoformat(), json.dumps(sources)),
-        )
-        return cursor.lastrowid  # type: ignore[return-value]
-
-
-def close_pipeline_run(
-    run_id: int,
-    status: str,
-    articles_new: int = 0,
-    articles_updated: int = 0,
-    newsletters_new: int = 0,
-    error: str | None = None,
-    db_path: Path = DB_PATH,
-) -> None:
-    now = datetime.now(tz=timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        conn.execute(
-            """
-            UPDATE pipeline_runs
-            SET finished_at       = ?,
-                status            = ?,
-                articles_new      = ?,
-                articles_updated  = ?,
-                newsletters_new   = ?,
-                error             = ?
-            WHERE id = ?
-            """,
-            (
-                now,
-                status,
-                articles_new,
-                articles_updated,
-                newsletters_new,
-                error,
-                run_id,
-            ),
-        )
