@@ -9,9 +9,7 @@ import pytest
 from knowledge.store import (
     get_content_by_id,
     get_contents,
-    is_processed,
     make_content_id,
-    mark_processed,
     set_vector_status,
     upsert_content_result,
     upsert_content_stub,
@@ -481,24 +479,3 @@ def test_get_contents_by_vector_status(db: Path) -> None:
     assert pending[0].url == "https://medium.com/b"
     assert len(indexed) == 1
     assert indexed[0].url == "https://medium.com/a"
-
-
-# ---------------------------------------------------------------------------
-# Processing log (deprecated but still used by pipeline)
-# ---------------------------------------------------------------------------
-
-
-def test_scrape_log_not_processed(db: Path) -> None:
-    assert not is_processed("msg-001", "medium", db_path=db)
-
-
-def test_scrape_log_mark_and_check(db: Path) -> None:
-    mark_processed("msg-001", "medium", db_path=db)
-    assert is_processed("msg-001", "medium", db_path=db)
-    assert not is_processed("msg-002", "medium", db_path=db)
-
-
-def test_scrape_log_mark_idempotent(db: Path) -> None:
-    mark_processed("msg-dup", "medium", db_path=db)
-    mark_processed("msg-dup", "medium", db_path=db)  # should not raise
-    assert is_processed("msg-dup", "medium", db_path=db)

@@ -1,7 +1,7 @@
 [project]
 name = "newsletter-assistant"
 version = "0.1.0"
-description = "Personal knowledge assistant — voice agent + scraping pipeline"
+description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

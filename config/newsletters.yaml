@@ -1,5 +1,5 @@
 # newsletters.yaml
-# Newsletter registry for the voice agent and pipeline.
+# Newsletter registry for the voice agent.
 #
 # Each entry:
 #   <canonical-name>:        # lowercase, used for fuzzy matching
