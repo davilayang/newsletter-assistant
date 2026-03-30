@@ -14,6 +14,7 @@ from knowledge import store
 from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.medium import parse_medium_newsletter
 from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
+from knowledge.parsers.tldr import parse_tldr_newsletter
 from livekit.agents import ToolError
 
 _NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
@@ -26,7 +27,19 @@ def _load_newsletters() -> dict[str, dict]:
 
 
 NEWSLETTERS: dict[str, dict] = _load_newsletters()
-NEWSLETTER_NAMES = ", ".join(f'"{k}"' for k in NEWSLETTERS)
+
+
+def _build_newsletter_names() -> str:
+    """Build a speech-alias mapping table for the LLM system prompt."""
+    lines: list[str] = []
+    for key, cfg in NEWSLETTERS.items():
+        aliases = cfg.get("speech_aliases", [cfg["label"]])
+        aliases_str = " / ".join(f'"{a}"' for a in aliases)
+        lines.append(f"  {aliases_str} → {key}")
+    return "\n".join(lines)
+
+
+NEWSLETTER_NAMES = _build_newsletter_names()
 
 
 def resolve(name: str) -> tuple[str, dict] | None:
@@ -116,6 +129,13 @@ async def fetch_email_content(
     return content, newsletter_date
 
 
+_LISTING_PARSERS: dict[str, object] = {
+    "medium": parse_medium_newsletter,
+    "tldr": parse_tldr_newsletter,
+    "tldr_data": parse_tldr_newsletter,
+}
+
+
 async def _fetch_listing_email(
     html: str,
     source_key: str,
@@ -125,7 +145,8 @@ async def _fetch_listing_email(
     """Parse listing-based email, create content stubs, return listing."""
     loop = asyncio.get_event_loop()
 
-    listings = parse_medium_newsletter(html)
+    parser = _LISTING_PARSERS.get(source_key, parse_medium_newsletter)
+    listings = parser(html)  # type: ignore[operator]
     if not listings:
         raise ToolError(
             "Could not extract article links. The email format may have changed."
@@ -143,7 +164,7 @@ async def _fetch_listing_email(
                 store.upsert_newsletter,
                 source_key=source_key,
                 newsletter_date=newsletter_date,
-                subject=msg.get("subject", "Medium Daily Digest"),
+                subject=msg.get("subject", source_key),
                 content_md=content_md,
             ),
         )
@@ -181,7 +202,10 @@ async def _fetch_listing_email(
     )
     lines = [f"Found {len(listings)} articles{date_str}:\n"]
     for i, item in enumerate(listings, 1):
-        lines.append(f"{i}. {item.title}\n   {item.url}")
+        entry = f"{i}. {item.title}\n   {item.url}"
+        if item.snippet:
+            entry += f"\n   {item.snippet}"
+        lines.append(entry)
     return "\n".join(lines)
 
 

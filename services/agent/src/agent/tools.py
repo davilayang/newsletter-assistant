@@ -43,8 +43,12 @@ logger = logging.getLogger(__name__)
 # to keep context usage predictable.
 _MAX_CONTENT_CHARS = 12_000
 
-# Literal type shared across tools so the LLM sees an enum of valid values.
-NewsletterSource = Literal["medium", "boring_cash_cow", "the_batch"]
+# Literal enum for list_newsletters — constrained decoding helps weaker models
+# pick valid keys. Update when newsletters.yaml changes.
+# fetch_newsletter and fetch_listing_article use str (LLM copies from output).
+NewsletterSource = Literal[
+    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data"
+]
 
 
 def _parse_date_param(value: str) -> date | None:
@@ -230,7 +234,7 @@ async def fetch_newsletter(
 async def fetch_listing_article(
     context: RunContext,
     url: str,
-    source_key: Literal["medium"] = "medium",
+    source_key: NewsletterSource = "medium",
     bypass_truncation: bool = False,
 ) -> str | None:
     """Fetch the text of an article URL from a fetch_newsletter listing.
@@ -242,8 +246,6 @@ async def fetch_listing_article(
         bypass_truncation: Default False. True ONLY on explicit user request
             ("full article", "don't cut off").
     """
-    # Only supports 'medium' now, so remove the source_key args to reduce tokens
-
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
     loop = asyncio.get_running_loop()
 
@@ -489,8 +491,10 @@ async def index_content(context: RunContext, content_id: str) -> str:
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
     """Search previously indexed articles and past conversations.
-    Call when the user asks about content from a previous session.
-    For current session context, use conversation history instead.
+    ONLY call when the user explicitly asks about PAST sessions, e.g.
+    "did we discuss this before", "what have I saved", "do I have notes on X".
+    Do NOT call for newsletter names (TLDR, Medium, The Batch, etc.) —
+    use list_newsletters for those.
     """
     logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()

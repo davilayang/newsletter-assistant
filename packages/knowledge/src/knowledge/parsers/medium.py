@@ -91,8 +91,6 @@ def parse_medium_newsletter(html_body: str) -> list[Listing]:
                 snippet=snippet[:500],
             )
         )
-        if len(listings) == 20:
-            break
 
     if 0 < len(listings) < _MIN_EXPECTED_LISTINGS:
         logger.warning(

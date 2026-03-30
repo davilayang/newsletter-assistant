@@ -6,12 +6,13 @@
 #     label: str             # human-readable name spoken by the agent
 #     query: str             # Gmail search query
 #     type: str              # "listing_based" or "content_email"
+#     speech_aliases: list   # spoken phrases that map to this key (for LLM prompt)
 
 medium:
   label: Medium Daily Digest
   query: from:noreply@medium.com 'Medium Daily Digest'
   type: listing_based
-  max_articles: 5
+  speech_aliases: [Medium, Medium Daily Digest]
   domains: # Used to parse with Medium API; "www." prefix can be skipped
     - betterhumans.pub
     - betterprogramming.pub
@@ -28,8 +29,22 @@ boring_cash_cow:
   label: BoringCashCow
   query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
   type: content_email
+  speech_aliases: [Boring Cash Cow, Boring CashCow]
 
 the_batch:
   label: The Batch @ DeepLearning.AI
   query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
   type: content_email
+  speech_aliases: [The Batch, deep learning AI, DeepLearning]
+
+tldr:
+  label: TLDR
+  query: from:"TLDR" -from:"TLDR Data"
+  type: listing_based
+  speech_aliases: [TLDR]
+
+tldr_data:
+  label: TLDR Data
+  query: from:"TLDR Data"
+  type: listing_based
+  speech_aliases: [TLDR data, data TLDR]

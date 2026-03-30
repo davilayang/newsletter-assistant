@@ -177,16 +177,6 @@ def test_parse_extracts_h3_snippet() -> None:
     assert "retrieval-augmented generation" in rag_article.snippet
 
 
-def test_parse_caps_at_20() -> None:
-    links = "".join(
-        f'<a href="https://medium.com/some-article-{i:08x}">Article {i}</a>\n'
-        for i in range(1, 26)
-    )
-    html = f"<html><body>{links}</body></html>"
-    articles = parse_medium_newsletter(html)
-    assert len(articles) <= 20
-
-
 # ---------------------------------------------------------------------------
 # is_valid_content (now in fetcher.validator)
 # ---------------------------------------------------------------------------
