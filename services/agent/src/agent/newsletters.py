@@ -14,6 +14,12 @@ from knowledge import store
 from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.medium import parse_medium_newsletter
 from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
+from knowledge.parsers.tldr import (
+    extract_view_online_url as extract_tldr_view_online_url,
+)
+from knowledge.parsers.tldr import (
+    parse_tldr_markdown,
+)
 from livekit.agents import ToolError
 
 _NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
@@ -110,6 +116,8 @@ async def fetch_email_content(
 
     if nl_type == "listing_based":
         content = await _fetch_listing_email(html, source_key, newsletter_date, msg)
+    elif nl_type == "listing_based_web":
+        content = await _fetch_listing_web_email(html, source_key, newsletter_date, msg)
     else:
         content = await _fetch_content_email(html, source_key, newsletter_date, msg)
 
@@ -182,6 +190,92 @@ async def _fetch_listing_email(
     lines = [f"Found {len(listings)} articles{date_str}:\n"]
     for i, item in enumerate(listings, 1):
         lines.append(f"{i}. {item.title}\n   {item.url}")
+    return "\n".join(lines)
+
+
+async def _fetch_listing_web_email(
+    html: str,
+    source_key: str,
+    newsletter_date: date | None,
+    msg: dict[str, str],
+) -> str:
+    """Extract View Online URL, fetch via Jina, parse into listings."""
+    loop = asyncio.get_event_loop()
+
+    web_url = extract_tldr_view_online_url(html)
+    if not web_url:
+        raise ToolError(
+            "Could not find 'View Online' link in the email. "
+            "The email format may have changed."
+        )
+
+    jina_content = await loop.run_in_executor(None, jina_fetch, web_url)
+    if not jina_content:
+        raise ToolError(f"Could not fetch the newsletter web page at {web_url}.")
+
+    cfg = NEWSLETTERS.get(source_key, {})
+    max_articles = cfg.get("max_articles", 10)
+    listings = parse_tldr_markdown(jina_content, max_articles=max_articles)
+
+    if not listings:
+        raise ToolError(
+            "Could not extract article links from the newsletter web page. "
+            "The page format may have changed."
+        )
+
+    # Store email as newsletter record
+    content_md = "\n".join(
+        f"{i}. [{item.title}]({item.url})" for i, item in enumerate(listings, 1)
+    )
+    newsletter_id: int | None = None
+    if newsletter_date:
+        newsletter_id = await loop.run_in_executor(
+            None,
+            functools.partial(
+                store.upsert_newsletter,
+                source_key=source_key,
+                newsletter_date=newsletter_date,
+                subject=msg.get("subject", source_key),
+                content_md=content_md,
+            ),
+        )
+
+    # Create content stubs for each listing
+    if newsletter_id is not None:
+        for item in listings:
+            content_id = store.make_content_id(source_key, item.url)
+            _nl_id: int = newsletter_id
+
+            def _upsert_stub(
+                _content_id: str = content_id,
+                _newsletter_id: int = _nl_id,
+                _url: str = item.url,
+                _title: str = item.title,
+                _nd: date | None = newsletter_date,
+            ) -> None:
+                store.upsert_content_stub(
+                    content_id=_content_id,
+                    newsletter_id=_newsletter_id,
+                    source_key=source_key,
+                    content_date=_nd,
+                    title=_title,
+                    author="",
+                    url=_url,
+                )
+
+            await loop.run_in_executor(None, _upsert_stub)
+
+    date_str = (
+        f" (received {newsletter_date.strftime('%a %d %b %Y')})"
+        if newsletter_date
+        else ""
+    )
+    lines = [f"Found {len(listings)} articles{date_str}:\n"]
+    for i, item in enumerate(listings, 1):
+        entry = f"{i}. {item.title}\n   {item.url}"
+        if item.snippet:
+            entry += f"\n   {item.snippet}"
+        lines.append(entry)
     return "\n".join(lines)
 
 

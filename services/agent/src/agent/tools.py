@@ -44,7 +44,9 @@ logger = logging.getLogger(__name__)
 _MAX_CONTENT_CHARS = 12_000
 
 # Literal type shared across tools so the LLM sees an enum of valid values.
-NewsletterSource = Literal["medium", "boring_cash_cow", "the_batch"]
+NewsletterSource = Literal[
+    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data"
+]
 
 
 def _parse_date_param(value: str) -> date | None:
@@ -217,7 +219,7 @@ async def fetch_newsletter(
     # For content emails, build content_id from source_key + date
     result = newsletters.resolve(source_key)
     nl_type = result[1].get("type", "content_email") if result else "content_email"
-    if nl_type != "listing_based" and newsletter_date:
+    if nl_type not in ("listing_based", "listing_based_web") and newsletter_date:
         content_id = store.make_content_id(source_key, newsletter_date.isoformat())
         return f"[content_id: {content_id}]\n\n{content}"
 
@@ -230,7 +232,7 @@ async def fetch_newsletter(
 async def fetch_listing_article(
     context: RunContext,
     url: str,
-    source_key: Literal["medium"] = "medium",
+    source_key: Literal["medium", "tldr", "tldr_data"] = "medium",
     bypass_truncation: bool = False,
 ) -> str | None:
     """Fetch the text of an article URL from a fetch_newsletter listing.
