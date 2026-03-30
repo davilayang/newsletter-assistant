@@ -213,9 +213,7 @@ async def _fetch_listing_web_email(
     if not jina_content:
         raise ToolError(f"Could not fetch the newsletter web page at {web_url}.")
 
-    cfg = NEWSLETTERS.get(source_key, {})
-    max_articles = cfg.get("max_articles", 10)
-    listings = parse_tldr_markdown(jina_content, max_articles=max_articles)
+    listings = parse_tldr_markdown(jina_content)
 
     if not listings:
         raise ToolError(

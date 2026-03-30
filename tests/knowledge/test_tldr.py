@@ -131,9 +131,10 @@ def test_parse_tldr_markdown_has_snippets():
     assert len(snippets) >= 1
 
 
-def test_parse_tldr_markdown_respects_max_articles():
-    listings = parse_tldr_markdown(_SAMPLE_JINA_MARKDOWN, max_articles=2)
-    assert len(listings) <= 2
+def test_parse_tldr_markdown_returns_all_articles():
+    listings = parse_tldr_markdown(_SAMPLE_JINA_MARKDOWN)
+    # Should return all non-sponsor, non-nav articles without capping
+    assert len(listings) >= 4
 
 
 def test_parse_tldr_markdown_empty():

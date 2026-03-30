@@ -11,7 +11,6 @@ medium:
   label: Medium Daily Digest
   query: from:noreply@medium.com 'Medium Daily Digest'
   type: listing_based
-  max_articles: 5
   domains: # Used to parse with Medium API; "www." prefix can be skipped
     - betterhumans.pub
     - betterprogramming.pub
@@ -38,10 +37,8 @@ tldr:
   label: TLDR
   query: from:dan_at_tldrnewsletter.com_papaya-uncloak-shy@duck.com subject:TLDR -subject:Data
   type: listing_based_web
-  max_articles: 10
 
 tldr_data:
   label: TLDR Data
   query: from:dan_at_tldrnewsletter.com_papaya-uncloak-shy@duck.com subject:'TLDR Data'
   type: listing_based_web
-  max_articles: 10

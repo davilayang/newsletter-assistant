@@ -47,7 +47,7 @@ def _is_excluded_url(url: str) -> bool:
     return any(domain == d or domain.endswith(f".{d}") for d in _EXCLUDED_DOMAINS)
 
 
-def parse_tldr_markdown(markdown: str, max_articles: int = 10) -> list[Listing]:
+def parse_tldr_markdown(markdown: str) -> list[Listing]:
     """Parse Jina Reader markdown from a TLDR web page into article listings.
 
     Expects markdown with sections like:
@@ -121,9 +121,6 @@ def parse_tldr_markdown(markdown: str, max_articles: int = 10) -> list[Listing]:
                 snippet=snippet[:500],
             )
         )
-
-        if len(listings) >= max_articles:
-            break
 
     if 0 < len(listings) < 3:
         logger.warning(
