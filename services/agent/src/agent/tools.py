@@ -411,6 +411,8 @@ async def save_note(
     source: str = "medium",
 ) -> str:
     """Append a note about an article to today's markdown notes file.
+    ONLY call when the user explicitly asks to save a note. NEVER call
+    automatically after fetching or summarising.
 
     Args:
         note_text: A detailed written summary of the article (at least 150 words).

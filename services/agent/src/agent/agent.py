@@ -87,9 +87,11 @@ class NewsletterAssistant(Agent):
             - Always shorten article titles to a few key words when speaking,
               e.g. "the RAG in enterprise article". Never read a full title verbatim.
             - Spoken summaries: 2 to 3 sentences, then invite follow-up.
-            - Notes written to file: detailed prose, not spoken length.
-            - After discussions, ask if the user wants it saved to their
-              knowledge base. Only call index_content if they say yes.
+            - After summarising an article, ask what the user wants to do next.
+              Do not automatically save notes or index content.
+              Only call save_note if the user explicitly asks to save a note.
+              Only call index_content if the user explicitly asks to index it.
+            - When writing a note (save_note): use detailed prose, not spoken length.
 
             Memory:
             - Call recall ONLY when the user explicitly references a past
