@@ -8,6 +8,7 @@
 #   ./scripts/deploy-hcloud.sh setup                # Setup only
 #   ./scripts/deploy-hcloud.sh deploy               # Pull latest, Rebuild & Restart
 #   ./scripts/deploy-hcloud.sh deploy --no-build    # Restart Only
+#   ./scripts/deploy-hcloud.sh creds                # Sync credentials only
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
 # Env vars can also be set inline: HETZNER_SERVER=... ./scripts/deploy-hcloud.sh deploy
@@ -192,11 +193,31 @@ do_deploy() {
 }
 
 # ==============================================================================
+# CREDS — sync credentials only
+# ==============================================================================
+
+do_creds() {
+    local target
+    target="$(deploy_target)"
+
+    [ -d creds ] || error "Missing creds/ directory"
+
+    info "Syncing credentials to ${target}..."
+    run_deploy true 2>/dev/null \
+        || error "Cannot SSH to ${target}"
+
+    rsync -azv -e "ssh $(ssh_opts)" creds/ "${target}:~/${REMOTE_DIR}/creds/"
+
+    info "Credentials synced."
+}
+
+# ==============================================================================
 # Main
 # ==============================================================================
 
 case "${1:-}" in
     setup)  do_setup ;;
     deploy) do_deploy "${2:-}" ;;
+    creds)  do_creds ;;
     *)      usage ;;
 esac

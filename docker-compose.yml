@@ -13,6 +13,11 @@ services:
       - ./creds:/app/creds
       - ./config:/app/config
       - model-cache:/root/.cache
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "10"
     restart: unless-stopped
 
   agent:
@@ -31,6 +36,11 @@ services:
       - ./config:/app/config
       - model-cache:/root/.cache
     mem_limit: 3g  # above job_memory_limit_mb (2.5g) so LiveKit kills first
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "10"
     restart: unless-stopped
 
   kokoro-tts:
@@ -39,6 +49,11 @@ services:
     ports:
       - "${APP_HOST:-127.0.0.1}:8880:3000"
     mem_limit: 4g
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "10"
     restart: unless-stopped
     profiles:
       - tts
