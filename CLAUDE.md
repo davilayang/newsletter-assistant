@@ -62,12 +62,18 @@ packages/
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
 
-  knowledge/src/knowledge/  # Scraping + knowledge pipeline (Phase 2)
-    fetcher/              # Tiered article fetcher: Jina Reader → mediumapi.com → Tavily
-    the_batch.py          # "The Batch" (DeepLearning.AI) newsletter email parser
-    boring_cashcow.py     # "Boring Cash Cow" newsletter email parser
+  knowledge/src/knowledge/  # Scraping, parsing, stores
+    parsers/              # Newsletter email parsers
+      medium.py           # Medium Daily Digest HTML → list of Listing objects
+      the_batch.py        # "The Batch" (DeepLearning.AI) HTML → markdown
+      boring_cashcow.py   # "Boring Cash Cow" ConvertKit HTML → markdown
+    fetcher/              # Tiered article fetcher
+      orchestrator.py     # fetch_and_cache() — single entry point, tier routing
+      jina.py             # Tier 1: Jina Reader (r.jina.ai)
+      rapid_api.py        # Tier 2: mediumapi.com (Medium URLs only)
+      tavily.py           # Tier 2: Tavily (non-Medium URLs)
+      validator.py        # Content validation (is_valid_content)
     store.py              # SQLite: newsletters + contents tables
-
     session_store.py      # SQLite: voice session transcripts + user preferences
     vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search (articles + conversations)
     graph.py              # Neo4j (Phase 2+)
@@ -77,9 +83,14 @@ packages/
       server.py           # FastMCP: get_unread_emails, create_draft_reply, send_draft_message
 
 services/
-  agent/src/agent/        # LiveKit voice agent (Phase 1)
-    agent.py              # AgentServer: Deepgram STT → Anthropic LLM → ElevenLabs TTS
-    tools.py              # LLM function tools: get_todays_newsletter, read_article, index_article, save_note, recall, set_preference
+  agent/src/agent/        # LiveKit voice agent
+    agent.py              # AgentServer: Groq STT → Ollama LLM (fallback: OpenAI) → Kokoro TTS (fallback: OpenAI)
+    model_factory.py      # LLM/TTS fallback chain builders from config/models.yaml
+    memory.py             # build_chat_context: injects timestamp, preferences, recent session summaries
+    summarize.py          # Post-session summary generation (subprocess, writes to session_store + vector_store)
+    newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
+    speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
+    tools.py              # LLM function tools: list_newsletters, fetch_newsletter, fetch_listing_article, read_user_article, save_note, index_content, recall, set_preference
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
@@ -88,11 +99,13 @@ services/
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)
 
 config/                   # Runtime config files (not gitignored)
-  newsletters.yaml        # Newsletter registry: name → Gmail query + metadata
-  speech_replacements.yaml  # TTS normalisation regex rules
+  models.yaml             # LLM primary/fallback chain + TTS voice config
+  newsletters.yaml        # Newsletter registry: name → Gmail query + type (listing_based | content_email)
+  quick_replies.yaml      # UI quick-reply chip labels and messages
+  speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
 
 data/                     # Runtime — gitignored
-  raw_store.db               # Medium articles SQLite store (back this up)
+  raw_store.db            # Medium articles SQLite store (back this up)
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
   sessions.db             # Voice session transcripts + user preferences
@@ -106,17 +119,42 @@ creds/                    # GCP OAuth credentials — gitignored
 docker/                   # Per-service Dockerfiles
   agent/Dockerfile
   frontend/Dockerfile
+  sqlite-web/Dockerfile   # SQLite web UI for DB inspection
+
+k8s/                      # Kubernetes deployment manifests (K3s)
+  namespace.yaml
+  pvc.yaml
+  kustomization.yaml
+  agent/deployment.yaml
+  frontend/deployment.yaml, ingress.yaml, service.yaml
+  cert-manager/cluster-issuer.yaml
+
+scripts/                  # Deployment & utility scripts
+  bootstrap-hcloud.sh     # Hetzner Cloud server provisioning
+  bootstrap-k3s.sh        # K3s cluster setup
+  deploy-hcloud.sh        # Deploy to Hetzner
+  deploy-pi.sh            # Deploy to Raspberry Pi
+  reembed.py              # Re-embed all content in ChromaDB
+  headless_browser.py     # Headless browser scraping utility
 
 tests/                    # Tests (stay at root)
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (raw_store, vector_store) for the UI sidebar.
 
-**Article fetcher tiers** (`knowledge/fetcher.py`):
+**Voice agent stack** (configurable via `config/models.yaml`):
 ```
-Jina Reader (free/paid) → mediumapi.com (RapidAPI) → Tavily
+STT:  Groq Whisper (whisper-large-v3-turbo)
+LLM:  Ollama nemotron-3-nano:30b (primary, 10s timeout) → OpenAI gpt-4.1-mini (fallback)
+TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
-`fetch_and_cache(url)` is the single entry point used by the agent's `read_article` tool — every successful fetch is persisted to `raw_store` automatically.
+
+**Article fetcher tiers** (`knowledge/fetcher/orchestrator.py`):
+```
+Medium URLs:  Jina Reader → mediumapi.com (RapidAPI)
+Other URLs:   Jina Reader → Tavily
+```
+`fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
 **Data pipeline:** Moved to separate repo (`knowledge-pipeline`). Back up all `data/*.db` files.
 
@@ -139,11 +177,14 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
 1. GCP OAuth 2.0 credentials at `creds/credentials.json` (Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs)
 2. `.env` file at project root — required keys (see `packages/core/src/core/config.py`):
    - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
-   - `DEEPGRAM_API_KEY`
-   - `OPENAI_API_KEY` (agent LLM)
-   - `ANTHROPIC_API_KEY`
+   - `GROQ_API_KEY` *(STT — Groq Whisper)*
+   - `OPENAI_API_KEY` *(LLM/TTS fallback)*
    - `STORAGE_SECRET` *(signs NiceGUI browser session cookies — generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`)*
-   - `JINA_API_KEY` *(optional — higher rate limits)*
    - `RAPIDAPI_KEY` *(required for Tier 2 mediumapi.com fetcher)*
+   - `OLLAMA_API_KEY` *(optional — if Ollama instance requires auth)*
+   - `JINA_API_KEY` *(optional — higher rate limits)*
+   - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
+4. Ollama running with `nemotron-3-nano:30b` model pulled (primary LLM)
+5. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*

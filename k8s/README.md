@@ -202,10 +202,6 @@ docker compose build
 
 # Push all images
 docker compose push
-
-# Or build + push the pipeline (behind a profile)
-docker compose --profile pipeline build
-docker compose --profile pipeline push
 ```
 
 ---
@@ -329,20 +325,9 @@ kh scale deploy/newsletter-agent --replicas=0 -n newsletter
 kh scale deploy/newsletter-agent --replicas=1 -n newsletter
 ```
 
-### Run the Pipeline
-
-The pipeline is **not deployed to k8s** — it runs locally via Docker Compose:
-
-```bash
-docker compose --profile pipeline run --rm pipeline
-docker compose --profile pipeline run --rm pipeline index
-```
 
 Or directly with `uv`:
 
-```bash
-uv run poe pipeline
-```
 
 ### Update Configs or Secrets config
 
