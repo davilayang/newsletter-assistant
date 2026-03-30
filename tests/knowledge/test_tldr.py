@@ -140,3 +140,56 @@ def test_parse_tldr_markdown_returns_all_articles():
 def test_parse_tldr_markdown_empty():
     assert parse_tldr_markdown("") == []
     assert parse_tldr_markdown("   ") == []
+
+
+# ---------------------------------------------------------------------------
+# Test with real inline Jina format (no newlines between articles)
+# ---------------------------------------------------------------------------
+
+_SAMPLE_JINA_INLINE = (
+    "# TLDR Data "
+    "[Sign Up](https://tldr.tech/data) |"
+    "[View Online](https://a.tldrnewsletter.com/web-version?ep=1) "
+    "T L D R # **TLDR Data 2026-03-30** "
+    "\U0001f4f1 # **Deep Dives** "
+    "[**How Notion Scaled AI Q&A (11 minute read)**]"
+    "(https://www.datatinkerer.io/p/notion-scaled) "
+    "Notion scaled its vector search architecture. "
+    "[**Analyzing query latency (6 minute read)**]"
+    "(https://www.datadoghq.com/blog/query-latency/) "
+    "Datadog focused on round-trip query latency. "
+    "\U0001f680 # **Opinions & Advice** "
+    "[**AI Hard Parts (8 minute read)**]"
+    "(https://joereis.substack.com/p/ai-hard-parts) "
+    "AI adoption is universal. "
+    "\U0001f4bb # **Launches & Tools** "
+    "[**Fivetran Pipeline (Sponsor)**]"
+    "(https://go.fivetran.com/signups/smb) "
+    "Manage data sources. "
+    "[**Datahike (GitHub Repo)**]"
+    "(https://github.com/replikativ/datahike) "
+    "Immutable Git-like database. "
+    "Want to advertise in TLDR? "
+    "[**advertise with us**](https://advertise.tldr.tech/) "
+)
+
+
+def test_parse_inline_format_finds_articles():
+    listings = parse_tldr_markdown(_SAMPLE_JINA_INLINE)
+    assert len(listings) >= 3
+    titles = [item.title for item in listings]
+    assert any("Notion" in t for t in titles)
+    assert any("latency" in t.lower() for t in titles)
+
+
+def test_parse_inline_format_filters_sponsors():
+    listings = parse_tldr_markdown(_SAMPLE_JINA_INLINE)
+    titles = [item.title for item in listings]
+    assert not any("Fivetran" in t for t in titles)
+
+
+def test_parse_inline_format_filters_nav():
+    listings = parse_tldr_markdown(_SAMPLE_JINA_INLINE)
+    urls = [item.url for item in listings]
+    assert not any("tldr.tech" in u for u in urls)
+    assert not any("advertise.tldr.tech" in u for u in urls)

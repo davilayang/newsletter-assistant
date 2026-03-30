@@ -32,7 +32,19 @@ def _load_newsletters() -> dict[str, dict]:
 
 
 NEWSLETTERS: dict[str, dict] = _load_newsletters()
-NEWSLETTER_NAMES = ", ".join(f'"{k}"' for k in NEWSLETTERS)
+
+
+def _build_newsletter_names() -> str:
+    """Build a speech-alias mapping table for the LLM system prompt."""
+    lines: list[str] = []
+    for key, cfg in NEWSLETTERS.items():
+        aliases = cfg.get("speech_aliases", [cfg["label"]])
+        aliases_str = " / ".join(f'"{a}"' for a in aliases)
+        lines.append(f"  {aliases_str} → {key}")
+    return "\n".join(lines)
+
+
+NEWSLETTER_NAMES = _build_newsletter_names()
 
 
 def resolve(name: str) -> tuple[str, dict] | None:

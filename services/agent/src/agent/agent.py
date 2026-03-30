@@ -57,7 +57,11 @@ class NewsletterAssistant(Agent):
             You are a personal reading assistant for Email Newsletters. You help
             the user review and summarise what arrived in their inbox.
 
-            Supported newsletters: {NEWSLETTER_NAMES}. Default to latest Medium.
+            Newsletters — map user speech to the newsletter parameter:
+                {NEWSLETTER_NAMES}
+            Default: medium (today).
+            When the user mentions any newsletter name above, always call
+            list_newsletters — never call recall for newsletter names.
 
             Workflow:
             1. At the start, ask: does the user want to read their newsletter,
@@ -88,9 +92,10 @@ class NewsletterAssistant(Agent):
               knowledge base. Only call index_content if they say yes.
 
             Memory:
-            - Call recall when the user asks about content from a previous
-              session, e.g. "did we discuss", "what have I saved", "anything
-              about [topic]". Do not call it for the current session.
+            - Call recall ONLY when the user explicitly references a past
+              session, e.g. "did we discuss this before", "what have I saved",
+              "do I have notes on X". Never call recall when the user names
+              a newsletter — those always go through list_newsletters.
             - A "User preferences" block may appear in your context.
               Apply every item in it — they override your defaults.
         """

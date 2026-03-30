@@ -38,9 +38,9 @@
   replacement: ''
 
 # ---------------------------------------------------------------------------
-# Acronyms that TTS reads as words
-- pattern: '\bRAG\b'
-  replacement: 'R A G'
+# Acronyms and abbreviations that TTS mispronounces
+- pattern: '\bQ&A\b'
+  replacement: 'Q and A'
 
 - pattern: '\bLLMs?\b'
   replacement: 'L L Ms'
