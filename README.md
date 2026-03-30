@@ -91,7 +91,6 @@ Gitignored — back up `data/*.db`:
 - `data/sessions.db` — Voice session transcripts and user preferences
 - `data/chroma/` — ChromaDB vector index (rebuildable from raw_store.db)
 
-The scraping pipeline lives in a separate repo (`knowledge-pipeline`).
 
 ## Deployment (Raspberry Pi) using HTTPS
 

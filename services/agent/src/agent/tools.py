@@ -129,7 +129,6 @@ async def list_newsletters(
     newsletter: NewsletterSource = "medium",
     date: str = "today",
     subject: str | None = None,
-    unread_only: bool = False,
 ) -> str:
     """List Gmail newsletter emails. Returns subject, date, and message ID.
 
@@ -137,16 +136,14 @@ async def list_newsletters(
         newsletter: Newsletter source. Default "medium".
         date: Date filter. Default "today". Also accepts "yesterday" or YYYY-MM-DD.
         subject: Optional keyword to filter emails by subject line
-        unread_only: Set to true to return only unread emails. Default false.
     """
     # TODO: Change the default to list all newsletter from today, should make
     # the converation smoother, also update the instruciton workflow
     logger.info(
-        "list_newsletters: newsletter=%s date=%s subject=%r unread_only=%s",
+        "list_newsletters: newsletter=%s date=%s subject=%r",
         newsletter,
         date,
         subject,
-        unread_only,
     )
     result = newsletters.resolve(newsletter)
     if result is None:
@@ -169,9 +166,6 @@ async def list_newsletters(
     _NULL_SENTINELS = {"none", "null", "n/a", "no filter", ""}
     if subject and subject.lower().strip() not in _NULL_SENTINELS:
         query = f"{query} subject:{subject}"
-    if unread_only:
-        query = f"{query} is:unread"
-
     emails = await newsletters.list_emails(key, query)
 
     if not emails:

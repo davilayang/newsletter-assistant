@@ -139,7 +139,11 @@ def prewarm(proc: JobProcess):
     proc.userdata["vad"] = silero.VAD.load()
 
 
-server = AgentServer(setup_fnc=prewarm)  # type: ignore[call-arg]
+server = AgentServer(
+    setup_fnc=prewarm,
+    job_memory_warn_mb=1500,  # default 500; baseline ~1 GB with VAD + STT + TTS
+    job_memory_limit_mb=2500,  # hard kill if leak; Docker mem_limit=3g is the last resort
+)  # type: ignore[call-arg]
 
 
 @server.rtc_session(agent_name="newsletter")

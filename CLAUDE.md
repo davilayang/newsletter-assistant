@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A personal knowledge assistant built in two phases:
 - **Phase 1** — LiveKit voice agent that reads Gmail Medium newsletter emails each morning, summarises articles, answers questions, and takes notes
-- **Phase 2** — Knowledge pipeline (separate repo: `knowledge-pipeline`) accumulates content into SQLite → ChromaDB (vector search) → Neo4j (knowledge graph)
+- **Phase 2** — Knowledge graph (separate repo: `knowledge-pipeline`) — Neo4j-based semantic search
 
 ## Package Manager
 
@@ -156,7 +156,7 @@ Other URLs:   Jina Reader → Tavily
 ```
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
-**Data pipeline:** Moved to separate repo (`knowledge-pipeline`). Back up all `data/*.db` files.
+**Data:** Back up all `data/*.db` files. The ingestion pipeline lives in a separate repo (`knowledge-pipeline`).
 
 ## MCP Server Configuration
 
