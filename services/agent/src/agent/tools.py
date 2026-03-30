@@ -221,7 +221,7 @@ async def fetch_newsletter(
     # For content emails, build content_id from source_key + date
     result = newsletters.resolve(source_key)
     nl_type = result[1].get("type", "content_email") if result else "content_email"
-    if nl_type not in ("listing_based", "listing_based_web") and newsletter_date:
+    if nl_type != "listing_based" and newsletter_date:
         content_id = store.make_content_id(source_key, newsletter_date.isoformat())
         return f"[content_id: {content_id}]\n\n{content}"
 

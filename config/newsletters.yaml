@@ -5,7 +5,7 @@
 #   <canonical-name>:        # lowercase, used for fuzzy matching
 #     label: str             # human-readable name spoken by the agent
 #     query: str             # Gmail search query
-#     type: str              # "listing_based", "content_email", or "listing_based_web"
+#     type: str              # "listing_based" or "content_email"
 #     speech_aliases: list   # spoken phrases that map to this key (for LLM prompt)
 
 medium:
@@ -40,11 +40,11 @@ the_batch:
 tldr:
   label: TLDR
   query: from:"TLDR" -from:"TLDR Data"
-  type: listing_based_web
+  type: listing_based
   speech_aliases: [TLDR]
 
 tldr_data:
   label: TLDR Data
   query: from:"TLDR Data"
-  type: listing_based_web
+  type: listing_based
   speech_aliases: [TLDR data, data TLDR]

@@ -1,14 +1,11 @@
 # knowledge/parsers/tldr.py
-# Parse TLDR newsletter web pages (fetched via Jina Reader) into article listings.
+# Parse TLDR newsletter emails and web pages into article listings.
 # Pure parsing logic only; no network access, no database writes.
-#
-# TODO: Add a parse_tldr_email_html(html) function that extracts articles
-# directly from the email HTML (titles, URLs, summaries are all in <a>+<span>
-# tags). This would skip the View Online → Jina step and be faster/more
-# reliable. Use as fallback when extract_view_online_url returns None.
 
 import logging
 import re
+
+from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 
@@ -49,18 +46,6 @@ _EXCLUDED_TITLES = {
 _FOOTER_SECTIONS = {"want to advertise in tldr", "want to work at tldr"}
 
 
-def extract_view_online_url(html: str) -> str | None:
-    """Extract the 'View Online' link from a TLDR newsletter email HTML."""
-    if not html or not html.strip():
-        return None
-    soup = BeautifulSoup(html, "html.parser")
-    for a_tag in soup.find_all("a"):
-        text = a_tag.get_text(strip=True)
-        if re.search(r"View Online", text, re.IGNORECASE) and a_tag.get("href"):
-            return str(a_tag["href"])
-    return None
-
-
 def _is_excluded_url(url: str) -> bool:
     """Check if a URL belongs to an excluded domain or path."""
     match = re.match(r"https?://([^/]+)(/.*)?", url)
@@ -73,65 +58,96 @@ def _is_excluded_url(url: str) -> bool:
     return any(path.startswith(prefix) for prefix in _EXCLUDED_PATH_PREFIXES)
 
 
-def parse_tldr_markdown(markdown: str) -> list[Listing]:
-    """Parse Jina Reader markdown from a TLDR web page into article listings.
+# ---------------------------------------------------------------------------
+# Tracking URL helpers
+# ---------------------------------------------------------------------------
 
-    Handles both newline-separated and inline formats from Jina Reader.
-    Matches patterns like: [**Title (X minute read)**](url)
+_TRACKING_RE = re.compile(r"https?://tracking\.tldrnewsletter\.com/CL0/([^/]+)/\d/")
 
-    Filters out sponsors, nav links, and footer content.
+
+def _extract_real_url(tracking_url: str) -> str | None:
+    """Decode the actual URL from a TLDR tracking redirect."""
+    m = _TRACKING_RE.match(tracking_url)
+    if not m:
+        return None
+    return unquote(m.group(1))
+
+
+def _clean_title(raw: str) -> str:
+    """Strip read-time, type tags, and bold markers from a title."""
+    title = raw.strip()
+    title = re.sub(r"\s*\(\d+\s+minute\s+read\)\s*$", "", title, flags=re.IGNORECASE)
+    title = re.sub(
+        r"\s*\((?:GitHub Repo|Tool|Repo)\)\s*$", "", title, flags=re.IGNORECASE
+    )
+    return title.strip()
+
+
+# ---------------------------------------------------------------------------
+# Email HTML parser
+# ---------------------------------------------------------------------------
+
+
+def parse_tldr_newsletter(html: str) -> list[Listing]:
+    """Parse TLDR newsletter email HTML into article listings.
+
+    Extracts articles directly from the email HTML structure:
+      <a href="tracking-url"><span><strong>Title</strong></span></a>
+      followed by <span>summary</span>
+
+    Returns deduplicated Listing objects, filtering sponsors and nav links.
     """
-    if not markdown or not markdown.strip():
+    if not html or not html.strip():
         return []
 
-    # Truncate at footer sections
-    for footer in _FOOTER_SECTIONS:
-        idx = markdown.lower().find(footer)
-        if idx != -1:
-            markdown = markdown[:idx]
+    soup = BeautifulSoup(html, "html.parser")
 
     listings: list[Listing] = []
     seen_urls: set[str] = set()
     sponsor_domains: set[str] = set()
+    in_footer = False
 
-    # Find all markdown links: [title](url)
-    # Use finditer to get positions for snippet extraction
-    link_re = re.compile(r"\[(?:\*\*)?(.+?)(?:\*\*)?\]\((https?://[^\)]+)\)")
+    # Find all <a> tags with a <strong> child (article links)
+    for a_tag in soup.find_all("a", href=True):
+        strong = a_tag.find("strong")
+        if not strong:
+            continue
 
-    matches = list(link_re.finditer(markdown))
-    for i, match in enumerate(matches):
-        title = match.group(1).strip()
-        url = match.group(2).strip()
+        raw_title = strong.get_text(strip=True)
+        if not raw_title:
+            continue
 
-        # Strip trailing bold markers and read-time suffix
-        title = re.sub(r"\*\*$", "", title).strip()
-        title = re.sub(
-            r"\s*\(\d+\s+minute\s+read\)\s*$", "", title, flags=re.IGNORECASE
-        ).strip()
-        title = re.sub(
-            r"\s*\((?:GitHub Repo|Tool|Repo)\)\s*$", "", title, flags=re.IGNORECASE
-        ).strip()
+        # Check for footer sections
+        if any(footer in raw_title.lower() for footer in _FOOTER_SECTIONS):
+            in_footer = True
+        if in_footer:
+            continue
 
         # Skip known non-article titles
+        title = _clean_title(raw_title)
         if title.lower() in _EXCLUDED_TITLES:
             continue
 
-        # Skip sponsors and record their domain to filter sub-links
-        if "(Sponsor)" in title:
-            domain_match = re.match(r"https?://([^/]+)", url)
+        # Skip sponsors and record domain
+        if "(Sponsor)" in raw_title:
+            href = str(a_tag["href"])
+            real_url = _extract_real_url(href) or href
+            domain_match = re.match(r"https?://([^/]+)", real_url)
             if domain_match:
                 sponsor_domains.add(domain_match.group(1).lower())
             continue
 
-        # Skip sub-links within sponsor blocks (same domain as a sponsor)
+        # Extract actual URL from tracking redirect
+        href = str(a_tag["href"])
+        url = _extract_real_url(href) or href
+        url = url.split("?")[0].rstrip("/")
+
+        # Skip sponsor sub-links
         domain_match = re.match(r"https?://([^/]+)", url)
         if domain_match and domain_match.group(1).lower() in sponsor_domains:
             continue
 
-        # Strip query params (tracking UTMs etc.)
-        url = url.split("?")[0].rstrip("/")
-
-        # Skip excluded domains
+        # Skip excluded domains/paths
         if _is_excluded_url(url):
             continue
 
@@ -140,16 +156,19 @@ def parse_tldr_markdown(markdown: str) -> list[Listing]:
             continue
         seen_urls.add(url)
 
-        # Extract snippet: text between this link's end and the next link's start
+        # Extract snippet from the next sibling <span> after the <a> tag
         snippet = ""
-        end_pos = match.end()
-        next_pos = matches[i + 1].start() if i + 1 < len(matches) else len(markdown)
-        between = markdown[end_pos:next_pos].strip()
-        # Clean up: remove leading section headers and take the first sentence/paragraph
-        between = re.sub(r"^[#*\s]+[^[]*?#\s*\*\*[^*]+\*\*\s*", "", between).strip()
-        if between and not between.startswith("[") and not between.startswith("#"):
-            # Take up to the first section header or link
-            snippet = re.split(r"\s*[#\[]", between)[0].strip()
+        # Walk up to the containing div.text-block, then get remaining text
+        parent_div = a_tag.find_parent("div", class_="text-block")
+        if parent_div:
+            # Get all text spans that aren't inside the <a> tag
+            for span in parent_div.find_all("span"):
+                if span.find_parent("a"):
+                    continue
+                text = span.get_text(strip=True)
+                if text and len(text) > 30:
+                    snippet = text
+                    break
 
         listings.append(
             Listing(
@@ -161,8 +180,8 @@ def parse_tldr_markdown(markdown: str) -> list[Listing]:
 
     if 0 < len(listings) < 3:
         logger.warning(
-            "Only %d listing(s) parsed from TLDR web page (expected 3+). "
-            "The page format may have changed.",
+            "Only %d listing(s) parsed from TLDR email HTML (expected 3+). "
+            "The email format may have changed.",
             len(listings),
         )
 
