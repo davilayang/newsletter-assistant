@@ -1,6 +1,11 @@
 # knowledge/parsers/tldr.py
 # Parse TLDR newsletter web pages (fetched via Jina Reader) into article listings.
 # Pure parsing logic only; no network access, no database writes.
+#
+# TODO: Add a parse_tldr_email_html(html) function that extracts articles
+# directly from the email HTML (titles, URLs, summaries are all in <a>+<span>
+# tags). This would skip the View Online → Jina step and be faster/more
+# reliable. Use as fallback when extract_view_online_url returns None.
 
 import logging
 import re
