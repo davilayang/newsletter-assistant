@@ -156,8 +156,8 @@ async def session(ctx: JobContext):
     # Use room name as session_id so the frontend can restore transcripts by room.
     session_id = ctx.room.name or ctx.job.metadata or str(uuid.uuid4())
 
-    # Create Langfuse trace for this session (no-op if unconfigured)
-    _trace = tracing.create_trace(session_id, _PROMPT_HASH, _PRIMARY_MODEL_LABEL)
+    # Start Langfuse session trace (no-op if unconfigured)
+    _trace = tracing.start_session_trace(session_id, _PROMPT_HASH, _PRIMARY_MODEL_LABEL)
 
     # If this session already exists (agent rejoining after user refresh),
     # skip creating a duplicate — just continue appending turns.
@@ -229,9 +229,7 @@ async def session(ctx: JobContext):
                 result=_result,
                 is_error=_is_error,
             )
-            tracing.span_tool_call(
-                _trace, call.name, call.arguments, _result, _is_error
-            )
+            tracing.span_tool_call(call.name, call.arguments, _result, _is_error)
             # Also log to turns for transcript continuity
             session_store.append_turn(
                 session_id,
@@ -260,7 +258,6 @@ async def session(ctx: JobContext):
             output_tokens=metrics.completion_tokens,
         )
         tracing.span_llm_event(
-            _trace,
             metrics.label,
             _is_fallback,
             _ttft_ms,
@@ -368,6 +365,7 @@ async def session(ctx: JobContext):
     # still end the session and spawn summary generation.
     async def on_shutdown() -> None:
         end_session_and_summarize(session_id)
+        tracing.end_session_trace(_trace)
         tracing.flush()
 
     ctx.add_shutdown_callback(on_shutdown)
