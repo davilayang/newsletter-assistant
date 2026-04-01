@@ -8,6 +8,10 @@ A personal knowledge assistant built in two phases:
 - **Phase 1** — LiveKit voice agent that reads Gmail Medium newsletter emails each morning, summarises articles, answers questions, and takes notes
 - **Phase 2** — Knowledge graph (separate repo: `knowledge-pipeline`) — Neo4j-based semantic search
 
+## Git Workflow
+
+Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.
+
 ## Package Manager
 
 This project uses [`uv`](https://docs.astral.sh/uv/) exclusively with **uv workspaces**. Do not use `pip` or `poetry`.
@@ -145,7 +149,7 @@ tests/                    # Tests (stay at root)
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
 STT:  Groq Whisper (whisper-large-v3-turbo)
-LLM:  Ollama nemotron-3-nano:30b (primary, 10s timeout) → OpenAI gpt-4.1-mini (fallback)
+LLM:  Ollama qwen3.5:35b (primary, 10s timeout) → OpenAI gpt-4.1-mini (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
 
@@ -186,5 +190,5 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
    - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
-4. Ollama running with `nemotron-3-nano:30b` model pulled (primary LLM)
+4. Ollama running with `qwen3.5:35b` model pulled (primary LLM)
 5. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*
