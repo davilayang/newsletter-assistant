@@ -7,8 +7,6 @@
 # instead of implicit OTel context propagation, because LiveKit event
 # handlers run in different async tasks where contextvars don't propagate.
 
-from __future__ import annotations
-
 import logging
 from dataclasses import dataclass
 from typing import Any
