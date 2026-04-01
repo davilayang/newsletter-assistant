@@ -53,9 +53,9 @@ get_gmail_service(interactive=False)
 
 import jinja2
 
-_PROMPT_PATH = Path(__file__).parent / "prompts" / "system.j2"
-_PROMPT_SOURCE = _PROMPT_PATH.read_text()
-_PROMPT_TEMPLATE = jinja2.Template(_PROMPT_SOURCE)
+_MAIN_AGENT_PROMPT_PATH = Path(__file__).parent / "prompts" / "main_agent.j2"
+_MAIN_AGENT_PROMPT_SOURCE = _MAIN_AGENT_PROMPT_PATH.read_text()
+_MAIN_AGENT_PROMPT_TEMPLATE = jinja2.Template(_MAIN_AGENT_PROMPT_SOURCE)
 
 # Tools list for hash computation and agent init
 _ALL_TOOLS = [
@@ -71,8 +71,12 @@ _ALL_TOOLS = [
 
 
 def _compute_prompt_hash() -> str:
-    """SHA256 of prompt template source + tool docstrings."""
-    parts = [_PROMPT_SOURCE]
+    """SHA256 of prompt template + tool docstrings, stored in sessions.prompt_hash.
+
+    Detects when the prompt or tool descriptions change between deployments,
+    enabling before/after comparison of agent behavior across versions.
+    """
+    parts = [_MAIN_AGENT_PROMPT_SOURCE]
     for tool in _ALL_TOOLS:
         parts.append(tool.__doc__ or "")
     return hashlib.sha256("".join(parts).encode()).hexdigest()[:16]
@@ -95,7 +99,9 @@ logger.info(
 
 class NewsletterAssistant(Agent):
     def __init__(self, chat_ctx: ChatContext | None = None) -> None:
-        instructions = _PROMPT_TEMPLATE.render(NEWSLETTER_NAMES=NEWSLETTER_NAMES)
+        instructions = _MAIN_AGENT_PROMPT_TEMPLATE.render(
+            NEWSLETTER_NAMES=NEWSLETTER_NAMES
+        )
 
         logger.debug(instructions)
 
