@@ -9,7 +9,7 @@
 # https://ollama.com/search?c=cloud
 # ---------------------------------------------------------------------------
 primary:
-  model: nemotron-3-nano:30b
+  model: qwen3.5:35b
   base_url: https://ollama.com/v1
   provider: ollama
 
