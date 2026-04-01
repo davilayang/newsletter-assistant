@@ -37,6 +37,39 @@ CREATE TABLE IF NOT EXISTS preferences (
 );
 """
 
+_CREATE_TOOL_CALLS = """
+CREATE TABLE IF NOT EXISTS tool_calls (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    tool_name     TEXT NOT NULL,
+    arguments     TEXT,
+    result        TEXT,
+    is_error      INTEGER NOT NULL DEFAULT 0,
+    timestamp     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tool_calls_session ON tool_calls(session_id);
+"""
+
+_CREATE_LLM_EVENTS = """
+CREATE TABLE IF NOT EXISTS llm_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    model_label   TEXT NOT NULL,
+    is_fallback   INTEGER NOT NULL DEFAULT 0,
+    ttft_ms       REAL,
+    total_ms      REAL,
+    input_tokens  INTEGER,
+    output_tokens INTEGER,
+    timestamp     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_llm_events_session ON llm_events(session_id);
+"""
+
+_MIGRATE_SESSIONS_V2 = [
+    "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
+    "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
+]
+
 
 @dataclass
 class SessionRow:
@@ -44,6 +77,8 @@ class SessionRow:
     started_at: datetime
     ended_at: datetime | None
     summary: str | None
+    prompt_n_docstrings_hash: str | None = None
+    model_config_hash: str | None = None
 
 
 @dataclass
@@ -52,6 +87,30 @@ class TurnRow:
     session_id: str
     role: str
     content: str
+    timestamp: datetime
+
+
+@dataclass
+class ToolCallRow:
+    id: int
+    session_id: str
+    tool_name: str
+    arguments: str | None
+    result: str | None
+    is_error: bool
+    timestamp: datetime
+
+
+@dataclass
+class LLMEventRow:
+    id: int
+    session_id: str
+    model_label: str
+    is_fallback: bool
+    ttft_ms: float | None
+    total_ms: float | None
+    input_tokens: int | None
+    output_tokens: int | None
     timestamp: datetime
 
 
@@ -65,19 +124,40 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
-    conn.executescript(_CREATE_SESSIONS + _CREATE_TURNS + _CREATE_PREFERENCES)
+    conn.execute("PRAGMA foreign_keys=ON;")
+    conn.executescript(
+        _CREATE_SESSIONS
+        + _CREATE_TURNS
+        + _CREATE_PREFERENCES
+        + _CREATE_TOOL_CALLS
+        + _CREATE_LLM_EVENTS
+    )
+    # Additive column migrations (idempotent)
+    for stmt in _MIGRATE_SESSIONS_V2:
+        try:
+            conn.execute(stmt)
+        except sqlite3.OperationalError:
+            pass  # column already exists
     conn.commit()
     _conn_cache[db_path] = conn
     return conn
 
 
-def create_session(session_id: str, db_path: Path = DB_PATH) -> None:
+def create_session(
+    session_id: str,
+    *,
+    prompt_n_docstrings_hash: str | None = None,
+    model_config_hash: str | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
     """Create a new session record."""
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         conn.execute(
-            "INSERT OR IGNORE INTO sessions (session_id, started_at) VALUES (?, ?)",
-            (session_id, now),
+            "INSERT OR IGNORE INTO sessions "
+            "(session_id, started_at, prompt_n_docstrings_hash, model_config_hash) "
+            "VALUES (?, ?, ?, ?)",
+            (session_id, now, prompt_n_docstrings_hash, model_config_hash),
         )
 
 
@@ -127,6 +207,8 @@ def get_session(session_id: str, db_path: Path = DB_PATH) -> SessionRow | None:
         started_at=datetime.fromisoformat(row["started_at"]),
         ended_at=datetime.fromisoformat(row["ended_at"]) if row["ended_at"] else None,
         summary=row["summary"],
+        prompt_n_docstrings_hash=row["prompt_n_docstrings_hash"],
+        model_config_hash=row["model_config_hash"],
     )
 
 
@@ -166,6 +248,8 @@ def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[Sessio
             started_at=datetime.fromisoformat(r["started_at"]),
             ended_at=datetime.fromisoformat(r["ended_at"]) if r["ended_at"] else None,
             summary=r["summary"],
+            prompt_n_docstrings_hash=r["prompt_n_docstrings_hash"],
+            model_config_hash=r["model_config_hash"],
         )
         for r in rows
     ]
@@ -184,10 +268,114 @@ def get_last_session_summary(db_path: Path = DB_PATH) -> str | None:
 
 
 def delete_session(session_id: str, db_path: Path = DB_PATH) -> None:
-    """Delete a session and all its turns."""
+    """Delete a session and all related data (turns, tool_calls, llm_events).
+
+    The turns table predates ON DELETE CASCADE, so we delete explicitly.
+    tool_calls and llm_events cascade automatically.
+    """
     with _connect(db_path) as conn:
         conn.execute("DELETE FROM turns WHERE session_id = ?", (session_id,))
         conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
+
+
+# ── Tool calls ───────────────────────────────────────────────────────────────
+
+
+def append_tool_call(
+    session_id: str,
+    tool_name: str,
+    arguments: str | None = None,
+    result: str | None = None,
+    is_error: bool = False,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Record a tool call made during a session."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO tool_calls "
+            "(session_id, tool_name, arguments, result, is_error, timestamp) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (session_id, tool_name, arguments, result, int(is_error), now),
+        )
+
+
+def get_tool_calls(session_id: str, db_path: Path = DB_PATH) -> list[ToolCallRow]:
+    """Return all tool calls for a session, ordered chronologically."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM tool_calls WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+    return [
+        ToolCallRow(
+            id=r["id"],
+            session_id=r["session_id"],
+            tool_name=r["tool_name"],
+            arguments=r["arguments"],
+            result=r["result"],
+            is_error=bool(r["is_error"]),
+            timestamp=datetime.fromisoformat(r["timestamp"]),
+        )
+        for r in rows
+    ]
+
+
+# ── LLM events ──────────────────────────────────────────────────────────────
+
+
+def append_llm_event(
+    session_id: str,
+    model_label: str,
+    is_fallback: bool = False,
+    ttft_ms: float | None = None,
+    total_ms: float | None = None,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Record an LLM call event during a session."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO llm_events "
+            "(session_id, model_label, is_fallback, ttft_ms, total_ms, "
+            "input_tokens, output_tokens, timestamp) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                model_label,
+                int(is_fallback),
+                ttft_ms,
+                total_ms,
+                input_tokens,
+                output_tokens,
+                now,
+            ),
+        )
+
+
+def get_llm_events(session_id: str, db_path: Path = DB_PATH) -> list[LLMEventRow]:
+    """Return all LLM events for a session, ordered chronologically."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM llm_events WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+    return [
+        LLMEventRow(
+            id=r["id"],
+            session_id=r["session_id"],
+            model_label=r["model_label"],
+            is_fallback=bool(r["is_fallback"]),
+            ttft_ms=r["ttft_ms"],
+            total_ms=r["total_ms"],
+            input_tokens=r["input_tokens"],
+            output_tokens=r["output_tokens"],
+            timestamp=datetime.fromisoformat(r["timestamp"]),
+        )
+        for r in rows
+    ]
 
 
 # ── Preferences (natural language instructions) ─────────────────────────────

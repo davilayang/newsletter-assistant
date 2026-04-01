@@ -6,12 +6,18 @@ import pytest
 
 from knowledge.session_store import (
     add_preference,
+    append_llm_event,
+    append_tool_call,
     append_turn,
     create_session,
+    delete_session,
     end_session,
     get_last_session_summary,
+    get_llm_events,
     get_recent_sessions,
+    get_session,
     get_session_turns,
+    get_tool_calls,
     list_preferences,
     remove_preference,
 )
@@ -109,3 +115,117 @@ def test_remove_preference_nonexistent(db: Path) -> None:
 
 def test_list_preferences_empty(db: Path) -> None:
     assert list_preferences(db_path=db) == []
+
+
+# ── Tool calls ───────────────────────────────────────────────────────────────
+
+
+def test_append_and_get_tool_calls(db: Path) -> None:
+    create_session("s1", db_path=db)
+    append_tool_call(
+        "s1",
+        tool_name="list_newsletters",
+        arguments='{"newsletter": "medium"}',
+        result="3 newsletters found",
+        db_path=db,
+    )
+    append_tool_call(
+        "s1",
+        tool_name="save_note",
+        arguments='{"note_text": "test"}',
+        result=None,
+        is_error=True,
+        db_path=db,
+    )
+    calls = get_tool_calls("s1", db_path=db)
+    assert len(calls) == 2
+    assert calls[0].tool_name == "list_newsletters"
+    assert calls[0].arguments == '{"newsletter": "medium"}'
+    assert calls[0].is_error is False
+    assert calls[1].tool_name == "save_note"
+    assert calls[1].is_error is True
+
+
+def test_get_tool_calls_empty(db: Path) -> None:
+    create_session("s1", db_path=db)
+    assert get_tool_calls("s1", db_path=db) == []
+
+
+# ── LLM events ──────────────────────────────────────────────────────────────
+
+
+def test_append_and_get_llm_events(db: Path) -> None:
+    create_session("s1", db_path=db)
+    append_llm_event(
+        "s1",
+        model_label="ollama/qwen3.5:35b",
+        is_fallback=False,
+        ttft_ms=450.0,
+        total_ms=2100.0,
+        input_tokens=512,
+        output_tokens=128,
+        db_path=db,
+    )
+    append_llm_event(
+        "s1",
+        model_label="openai/gpt-4.1-mini",
+        is_fallback=True,
+        ttft_ms=320.0,
+        total_ms=1800.0,
+        db_path=db,
+    )
+    events = get_llm_events("s1", db_path=db)
+    assert len(events) == 2
+    assert events[0].model_label == "ollama/qwen3.5:35b"
+    assert events[0].is_fallback is False
+    assert events[0].ttft_ms == 450.0
+    assert events[0].input_tokens == 512
+    assert events[1].model_label == "openai/gpt-4.1-mini"
+    assert events[1].is_fallback is True
+    assert events[1].input_tokens is None  # not provided
+
+
+def test_get_llm_events_empty(db: Path) -> None:
+    create_session("s1", db_path=db)
+    assert get_llm_events("s1", db_path=db) == []
+
+
+# ── Session hashes ───────────────────────────────────────────────────────────
+
+
+def test_create_session_with_hashes(db: Path) -> None:
+    create_session(
+        "s1",
+        prompt_n_docstrings_hash="abc123",
+        model_config_hash="def456",
+        db_path=db,
+    )
+    session = get_session("s1", db_path=db)
+    assert session is not None
+    assert session.prompt_n_docstrings_hash == "abc123"
+    assert session.model_config_hash == "def456"
+
+
+def test_create_session_without_hashes(db: Path) -> None:
+    create_session("s1", db_path=db)
+    session = get_session("s1", db_path=db)
+    assert session is not None
+    assert session.prompt_n_docstrings_hash is None
+    assert session.model_config_hash is None
+
+
+# ── Cascade delete ───────────────────────────────────────────────────────────
+
+
+def test_delete_session_cascades(db: Path) -> None:
+    create_session("s1", db_path=db)
+    append_turn("s1", "user", "Hello", db_path=db)
+    append_tool_call("s1", tool_name="list_newsletters", db_path=db)
+    append_llm_event("s1", model_label="ollama/qwen3.5:35b", db_path=db)
+
+    delete_session("s1", db_path=db)
+
+    assert get_session("s1", db_path=db) is None
+    assert get_session_turns("s1", db_path=db) == []
+    assert get_tool_calls("s1", db_path=db) == []
+    assert get_llm_events("s1", db_path=db) == []
