@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
+    # Langfuse (optional — tracing is no-op when keys are empty)
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = ""
+
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""

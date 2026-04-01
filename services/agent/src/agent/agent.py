@@ -27,6 +27,7 @@ from livekit.rtc import AudioFrame
 from .memory import build_chat_context, end_session_and_summarize
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
+from . import tracing
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,7 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
+    tracing.init()
 
 
 server = AgentServer(
@@ -153,6 +155,9 @@ server = AgentServer(
 async def session(ctx: JobContext):
     # Use room name as session_id so the frontend can restore transcripts by room.
     session_id = ctx.room.name or ctx.job.metadata or str(uuid.uuid4())
+
+    # Create Langfuse trace for this session (no-op if unconfigured)
+    _trace = tracing.create_trace(session_id, _PROMPT_HASH, _PRIMARY_MODEL_LABEL)
 
     # If this session already exists (agent rejoining after user refresh),
     # skip creating a duplicate — just continue appending turns.
@@ -211,16 +216,21 @@ async def session(ctx: JobContext):
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
 
-    # --- Capture tool calls ---
+    # --- Capture tool calls (dual-write: SQLite + Langfuse) ---
     @agent_session.on("function_tools_executed")
     def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
         for call, output in event.zipped():
+            _result = output.output[:500] if output else None
+            _is_error = output.is_error if output else False
             session_store.append_tool_call(
                 session_id=session_id,
                 tool_name=call.name,
                 arguments=call.arguments,
-                result=(output.output[:500] if output else None),
-                is_error=(output.is_error if output else False),
+                result=_result,
+                is_error=_is_error,
+            )
+            tracing.span_tool_call(
+                _trace, call.name, call.arguments, _result, _is_error
             )
             # Also log to turns for transcript continuity
             session_store.append_turn(
@@ -229,7 +239,7 @@ async def session(ctx: JobContext):
                 f"{call.name}({call.arguments[:200] if call.arguments else ''})",
             )
 
-    # --- Capture LLM metrics ---
+    # --- Capture LLM metrics (dual-write: SQLite + Langfuse) ---
     @agent_session.on("metrics_collected")
     def on_metrics(event) -> None:  # type: ignore[no-untyped-def]
         from livekit.agents.metrics.base import LLMMetrics
@@ -237,14 +247,26 @@ async def session(ctx: JobContext):
         metrics = event.metrics
         if not isinstance(metrics, LLMMetrics):
             return
+        _is_fallback = metrics.label != _PRIMARY_MODEL_LABEL
+        _ttft_ms = metrics.ttft * 1000
+        _total_ms = metrics.duration * 1000
         session_store.append_llm_event(
             session_id=session_id,
             model_label=metrics.label,
-            is_fallback=(metrics.label != _PRIMARY_MODEL_LABEL),
-            ttft_ms=metrics.ttft * 1000,
-            total_ms=metrics.duration * 1000,
+            is_fallback=_is_fallback,
+            ttft_ms=_ttft_ms,
+            total_ms=_total_ms,
             input_tokens=metrics.prompt_tokens,
             output_tokens=metrics.completion_tokens,
+        )
+        tracing.span_llm_event(
+            _trace,
+            metrics.label,
+            _is_fallback,
+            _ttft_ms,
+            _total_ms,
+            metrics.prompt_tokens,
+            metrics.completion_tokens,
         )
 
     # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---
@@ -346,6 +368,7 @@ async def session(ctx: JobContext):
     # still end the session and spawn summary generation.
     async def on_shutdown() -> None:
         end_session_and_summarize(session_id)
+        tracing.flush()
 
     ctx.add_shutdown_callback(on_shutdown)
 
