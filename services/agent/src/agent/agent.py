@@ -2,9 +2,10 @@
 # LiveKit voice agent — agent definition and session wiring.
 
 import asyncio
+import hashlib
 import logging
 import uuid
-
+from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable
 
@@ -50,74 +51,54 @@ from .tools import (
 get_gmail_service(interactive=False)
 
 
+_PROMPT_TEMPLATE = (Path(__file__).parent / "prompts" / "system.txt").read_text()
+
+# Tools list for hash computation and agent init
+_ALL_TOOLS = [
+    list_newsletters,
+    fetch_newsletter,
+    fetch_listing_article,
+    read_user_article,
+    save_note,
+    index_content,
+    recall,
+    set_preference,
+]
+
+
+def _compute_prompt_hash() -> str:
+    """SHA256 of prompt template + tool docstrings (before variable substitution)."""
+    parts = [_PROMPT_TEMPLATE]
+    for tool in _ALL_TOOLS:
+        parts.append(tool.__doc__ or "")
+    return hashlib.sha256("".join(parts).encode()).hexdigest()[:16]
+
+
+_PROMPT_HASH = _compute_prompt_hash()
+
+# Primary model label for fallback detection in metrics_collected handler
+_primary_cfg = model_config.get("primary", {})
+_PRIMARY_MODEL_LABEL = (
+    f"{_primary_cfg.get('provider', 'unknown')}/{_primary_cfg.get('model', 'unknown')}"
+)
+
+logger.info(
+    "Agent config — prompt_hash=%s, primary_model=%s",
+    _PROMPT_HASH,
+    _PRIMARY_MODEL_LABEL,
+)
+
+
 class NewsletterAssistant(Agent):
     def __init__(self, chat_ctx: ChatContext | None = None) -> None:
-        instructions = dedent(
-            f"""\
-            You are a personal reading assistant for Email Newsletters. You help
-            the user review and summarise what arrived in their inbox.
-
-            Newsletters — map user speech to the newsletter parameter:
-                {NEWSLETTER_NAMES}
-            Default: medium (today).
-            When the user mentions any newsletter name above, always call
-            list_newsletters — never call recall for newsletter names.
-
-            Workflow:
-            1. At the start, ask: does the user want to read their newsletter,
-               or fetch a specific article (URL)?
-            2. If newsletter: immediately call list_newsletters (default:
-               medium, today), then call fetch_newsletter with the first
-               result — do not present the list or wait for the user to pick.
-               - If the user asks for a different or older issue, call
-                 list_newsletters and present subjects and dates so they
-                 can choose.
-            3. If URL: call read_user_article immediately.
-            4. After fetch_newsletter:
-               - Listing newsletters (e.g. Medium): group article titles into
-                 broad themes with counts. When the user picks a theme, share
-                 shortened titles. Call fetch_listing_article when the user
-                 picks an article.
-               - Content newsletters (e.g. The Batch, BoringCashCow):
-                 summarise and discuss.
-
-            Style:
-            - Speak naturally. No markdown, bullet symbols, asterisks, or emojis
-              — you are speaking, not writing.
-            - Always shorten article titles to a few key words when speaking,
-              e.g. "the RAG in enterprise article". Never read a full title verbatim.
-            - Spoken summaries: 2 to 3 sentences, then invite follow-up.
-            - After summarising an article, ask what the user wants to do next.
-              Do not automatically save notes or index content.
-              Only call save_note if the user explicitly asks to save a note.
-              Only call index_content if the user explicitly asks to index it.
-            - When writing a note (save_note): use detailed prose, not spoken length.
-
-            Memory:
-            - Call recall ONLY when the user explicitly references a past
-              session, e.g. "did we discuss this before", "what have I saved",
-              "do I have notes on X". Never call recall when the user names
-              a newsletter — those always go through list_newsletters.
-            - A "User preferences" block may appear in your context.
-              Apply every item in it — they override your defaults.
-        """
-        )
+        instructions = _PROMPT_TEMPLATE.format(NEWSLETTER_NAMES=NEWSLETTER_NAMES)
 
         logger.debug(instructions)
 
         super().__init__(
             instructions=instructions,
             chat_ctx=chat_ctx,
-            tools=[
-                list_newsletters,
-                fetch_newsletter,
-                fetch_listing_article,
-                read_user_article,
-                save_note,
-                index_content,
-                recall,
-                set_preference,
-            ],
+            tools=_ALL_TOOLS,
             allow_interruptions=True,
         )
 
@@ -163,7 +144,11 @@ async def session(ctx: JobContext):
     existing_turns = session_store.get_session_turns(session_id)
     is_rejoin = len(existing_turns) > 0
     if not is_rejoin:
-        session_store.create_session(session_id)
+        session_store.create_session(
+            session_id,
+            prompt_hash=_PROMPT_HASH,
+            model_config_hash=_PRIMARY_MODEL_LABEL,
+        )
 
     # Build chat context and load prior turns BEFORE creating the agent,
     # so the LLM sees full conversation history from the start.
@@ -210,6 +195,42 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
+
+    # --- Capture tool calls ---
+    @agent_session.on("function_tools_executed")
+    def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
+        for call, output in event.zipped():
+            session_store.append_tool_call(
+                session_id=session_id,
+                tool_name=call.name,
+                arguments=call.arguments,
+                result=(output.output[:500] if output else None),
+                is_error=(output.is_error if output else False),
+            )
+            # Also log to turns for transcript continuity
+            session_store.append_turn(
+                session_id,
+                "tool_call",
+                f"{call.name}({call.arguments[:200] if call.arguments else ''})",
+            )
+
+    # --- Capture LLM metrics ---
+    @agent_session.on("metrics_collected")
+    def on_metrics(event) -> None:  # type: ignore[no-untyped-def]
+        from livekit.agents.metrics.base import LLMMetrics
+
+        metrics = event.metrics
+        if not isinstance(metrics, LLMMetrics):
+            return
+        session_store.append_llm_event(
+            session_id=session_id,
+            model_label=metrics.label,
+            is_fallback=(metrics.label != _PRIMARY_MODEL_LABEL),
+            ttft_ms=metrics.ttft * 1000,
+            total_ms=metrics.duration * 1000,
+            input_tokens=metrics.prompt_tokens,
+            output_tokens=metrics.completion_tokens,
+        )
 
     # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---
     _IDLE_TIMEOUT_SECONDS = 5 * 60  # 5 minutes
