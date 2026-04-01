@@ -27,6 +27,7 @@ from livekit.rtc import AudioFrame
 from .memory import build_chat_context, end_session_and_summarize
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
+from . import tracing
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,7 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
+    tracing.init()
 
 
 server = AgentServer(
