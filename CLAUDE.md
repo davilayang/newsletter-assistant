@@ -8,6 +8,10 @@ A personal knowledge assistant built in two phases:
 - **Phase 1** — LiveKit voice agent that reads Gmail Medium newsletter emails each morning, summarises articles, answers questions, and takes notes
 - **Phase 2** — Knowledge graph (separate repo: `knowledge-pipeline`) — Neo4j-based semantic search
 
+## Git Workflow
+
+Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.
+
 ## Package Manager
 
 This project uses [`uv`](https://docs.astral.sh/uv/) exclusively with **uv workspaces**. Do not use `pip` or `poetry`.
