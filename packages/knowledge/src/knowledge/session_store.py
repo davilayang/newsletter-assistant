@@ -66,7 +66,7 @@ CREATE INDEX IF NOT EXISTS idx_llm_events_session ON llm_events(session_id);
 """
 
 _MIGRATE_SESSIONS_V2 = [
-    "ALTER TABLE sessions ADD COLUMN prompt_hash TEXT",
+    "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
 ]
 
@@ -77,7 +77,7 @@ class SessionRow:
     started_at: datetime
     ended_at: datetime | None
     summary: str | None
-    prompt_hash: str | None = None
+    prompt_n_docstrings_hash: str | None = None
     model_config_hash: str | None = None
 
 
@@ -146,7 +146,7 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
 def create_session(
     session_id: str,
     *,
-    prompt_hash: str | None = None,
+    prompt_n_docstrings_hash: str | None = None,
     model_config_hash: str | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
@@ -155,9 +155,9 @@ def create_session(
     with _connect(db_path) as conn:
         conn.execute(
             "INSERT OR IGNORE INTO sessions "
-            "(session_id, started_at, prompt_hash, model_config_hash) "
+            "(session_id, started_at, prompt_n_docstrings_hash, model_config_hash) "
             "VALUES (?, ?, ?, ?)",
-            (session_id, now, prompt_hash, model_config_hash),
+            (session_id, now, prompt_n_docstrings_hash, model_config_hash),
         )
 
 
@@ -207,7 +207,7 @@ def get_session(session_id: str, db_path: Path = DB_PATH) -> SessionRow | None:
         started_at=datetime.fromisoformat(row["started_at"]),
         ended_at=datetime.fromisoformat(row["ended_at"]) if row["ended_at"] else None,
         summary=row["summary"],
-        prompt_hash=row["prompt_hash"],
+        prompt_n_docstrings_hash=row["prompt_n_docstrings_hash"],
         model_config_hash=row["model_config_hash"],
     )
 
@@ -248,7 +248,7 @@ def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[Sessio
             started_at=datetime.fromisoformat(r["started_at"]),
             ended_at=datetime.fromisoformat(r["ended_at"]) if r["ended_at"] else None,
             summary=r["summary"],
-            prompt_hash=r["prompt_hash"],
+            prompt_n_docstrings_hash=r["prompt_n_docstrings_hash"],
             model_config_hash=r["model_config_hash"],
         )
         for r in rows

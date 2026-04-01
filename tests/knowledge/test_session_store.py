@@ -196,13 +196,13 @@ def test_get_llm_events_empty(db: Path) -> None:
 def test_create_session_with_hashes(db: Path) -> None:
     create_session(
         "s1",
-        prompt_hash="abc123",
+        prompt_n_docstrings_hash="abc123",
         model_config_hash="def456",
         db_path=db,
     )
     session = get_session("s1", db_path=db)
     assert session is not None
-    assert session.prompt_hash == "abc123"
+    assert session.prompt_n_docstrings_hash == "abc123"
     assert session.model_config_hash == "def456"
 
 
@@ -210,7 +210,7 @@ def test_create_session_without_hashes(db: Path) -> None:
     create_session("s1", db_path=db)
     session = get_session("s1", db_path=db)
     assert session is not None
-    assert session.prompt_hash is None
+    assert session.prompt_n_docstrings_hash is None
     assert session.model_config_hash is None
 
 

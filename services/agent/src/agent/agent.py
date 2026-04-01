@@ -70,11 +70,16 @@ _ALL_TOOLS = [
 ]
 
 
-def _compute_prompt_hash() -> str:
-    """SHA256 of prompt template + tool docstrings, stored in sessions.prompt_hash.
+def _compute_prompt_n_docstrings_hash() -> str:
+    """SHA256 of the main agent prompt template + all tool docstrings.
 
-    Detects when the prompt or tool descriptions change between deployments,
-    enabling before/after comparison of agent behavior across versions.
+    Hashes the raw Jinja2 template source (before variable substitution)
+    concatenated with every tool's __doc__ string. Any change to the system
+    prompt text or a tool docstring produces a different hash.
+
+    Stored in sessions.prompt_n_docstrings_hash so each session records
+    which prompt configuration produced it, enabling before/after comparison
+    when prompts or tool descriptions are modified.
     """
     parts = [_MAIN_AGENT_PROMPT_SOURCE]
     for tool in _ALL_TOOLS:
@@ -82,7 +87,7 @@ def _compute_prompt_hash() -> str:
     return hashlib.sha256("".join(parts).encode()).hexdigest()[:16]
 
 
-_PROMPT_HASH = _compute_prompt_hash()
+_PROMPT_HASH = _compute_prompt_n_docstrings_hash()
 
 # Primary model label for fallback detection in metrics_collected handler
 _primary_cfg = model_config.get("primary", {})
@@ -91,7 +96,7 @@ _PRIMARY_MODEL_LABEL = (
 )
 
 logger.info(
-    "Agent config — prompt_hash=%s, primary_model=%s",
+    "Agent config — prompt_n_docstrings_hash=%s, primary_model=%s",
     _PROMPT_HASH,
     _PRIMARY_MODEL_LABEL,
 )
@@ -156,7 +161,7 @@ async def session(ctx: JobContext):
     if not is_rejoin:
         session_store.create_session(
             session_id,
-            prompt_hash=_PROMPT_HASH,
+            prompt_n_docstrings_hash=_PROMPT_HASH,
             model_config_hash=_PRIMARY_MODEL_LABEL,
         )
 
