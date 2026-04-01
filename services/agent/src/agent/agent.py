@@ -239,7 +239,8 @@ async def session(ctx: JobContext):
                 f"{call.name}({call.arguments[:200] if call.arguments else ''})",
             )
 
-    # --- Capture LLM metrics (dual-write: SQLite + Langfuse) ---
+    # --- Capture LLM metrics (SQLite only — Langfuse gets these from
+    #     LiveKit's built-in OTel llm_request spans automatically) ---
     @agent_session.on("metrics_collected")
     def on_metrics(event) -> None:  # type: ignore[no-untyped-def]
         from livekit.agents.metrics.base import LLMMetrics
@@ -247,26 +248,14 @@ async def session(ctx: JobContext):
         metrics = event.metrics
         if not isinstance(metrics, LLMMetrics):
             return
-        _is_fallback = metrics.label != _PRIMARY_MODEL_LABEL
-        _ttft_ms = metrics.ttft * 1000
-        _total_ms = metrics.duration * 1000
         session_store.append_llm_event(
             session_id=session_id,
             model_label=metrics.label,
-            is_fallback=_is_fallback,
-            ttft_ms=_ttft_ms,
-            total_ms=_total_ms,
+            is_fallback=(metrics.label != _PRIMARY_MODEL_LABEL),
+            ttft_ms=metrics.ttft * 1000,
+            total_ms=metrics.duration * 1000,
             input_tokens=metrics.prompt_tokens,
             output_tokens=metrics.completion_tokens,
-        )
-        tracing.span_llm_event(
-            _trace,
-            metrics.label,
-            _is_fallback,
-            _ttft_ms,
-            _total_ms,
-            metrics.prompt_tokens,
-            metrics.completion_tokens,
         )
 
     # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---

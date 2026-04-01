@@ -6,6 +6,10 @@
 # Uses Langfuse v4 API with explicit parent references (trace_context)
 # instead of implicit OTel context propagation, because LiveKit event
 # handlers run in different async tasks where contextvars don't propagate.
+#
+# LLM metrics (latency, tokens) are NOT traced here — LiveKit's own
+# OpenTelemetry instrumentation emits llm_request spans automatically.
+# We only trace tool calls, which LiveKit does not instrument.
 
 import logging
 from dataclasses import dataclass
@@ -23,7 +27,6 @@ class SessionTrace:
     trace_id: str
     span_id: str
     _agent_span: Any  # LangfuseAgent — the top-level observation
-    _ctx_mgr: Any  # context manager to close on shutdown
 
 
 def init() -> None:
@@ -66,7 +69,11 @@ def start_session_trace(
     prompt_n_docstrings_hash: str,
     model_label: str,
 ) -> SessionTrace | None:
-    """Start a top-level agent span for a voice session.
+    """Start a top-level agent observation for a voice session.
+
+    Uses start_observation (not start_as_current_observation) to avoid
+    setting OTel context that would break when end_session_trace is
+    called from a different async task (the shutdown callback).
 
     Returns a SessionTrace with IDs for explicit parenting of child spans,
     or None if Langfuse is not configured.
@@ -74,7 +81,7 @@ def start_session_trace(
     if not _client:
         return None
     try:
-        ctx_mgr = _client.start_as_current_observation(
+        agent_span = _client.start_observation(
             name="voice-session",
             as_type="agent",
             metadata={
@@ -83,12 +90,10 @@ def start_session_trace(
                 "model": model_label,
             },
         )
-        agent_span = ctx_mgr.__enter__()
         return SessionTrace(
             trace_id=agent_span.trace_id,
             span_id=agent_span.id,
             _agent_span=agent_span,
-            _ctx_mgr=ctx_mgr,
         )
     except Exception:
         logger.warning("Failed to create Langfuse session trace", exc_info=True)
@@ -96,11 +101,11 @@ def start_session_trace(
 
 
 def end_session_trace(trace: SessionTrace | None) -> None:
-    """Close the session trace context manager."""
+    """End the session trace observation."""
     if not trace:
         return
     try:
-        trace._ctx_mgr.__exit__(None, None, None)
+        trace._agent_span.end()
     except Exception:
         logger.debug("Failed to end Langfuse session trace", exc_info=True)
 
@@ -132,33 +137,6 @@ def span_tool_call(
         obs.end()
     except Exception:
         logger.debug("Failed to log tool call span", exc_info=True)
-
-
-def span_llm_event(
-    trace: SessionTrace | None,
-    model_label: str,
-    is_fallback: bool,
-    ttft_ms: float,
-    total_ms: float,
-    input_tokens: int,
-    output_tokens: int,
-) -> None:
-    """Log an LLM call as a Langfuse generation, explicitly parented."""
-    if not _client or not trace:
-        return
-    try:
-        obs = _client.start_observation(
-            trace_context=_trace_context(trace),
-            name=f"llm:{model_label}",
-            as_type="generation",
-            model=model_label,
-            metadata={"is_fallback": is_fallback, "ttft_ms": ttft_ms},
-            usage_details={"input": input_tokens, "output": output_tokens},
-        )
-        obs.update(output=f"duration={total_ms:.0f}ms")
-        obs.end()
-    except Exception:
-        logger.debug("Failed to log LLM generation span", exc_info=True)
 
 
 def flush() -> None:
