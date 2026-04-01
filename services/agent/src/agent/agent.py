@@ -229,7 +229,9 @@ async def session(ctx: JobContext):
                 result=_result,
                 is_error=_is_error,
             )
-            tracing.span_tool_call(call.name, call.arguments, _result, _is_error)
+            tracing.span_tool_call(
+                _trace, call.name, call.arguments, _result, _is_error
+            )
             # Also log to turns for transcript continuity
             session_store.append_turn(
                 session_id,
@@ -258,6 +260,7 @@ async def session(ctx: JobContext):
             output_tokens=metrics.completion_tokens,
         )
         tracing.span_llm_event(
+            _trace,
             metrics.label,
             _is_fallback,
             _ttft_ms,
@@ -366,7 +369,7 @@ async def session(ctx: JobContext):
     async def on_shutdown() -> None:
         end_session_and_summarize(session_id)
         tracing.end_session_trace(_trace)
-        tracing.flush()
+        await asyncio.get_event_loop().run_in_executor(None, tracing.flush)
 
     ctx.add_shutdown_callback(on_shutdown)
 

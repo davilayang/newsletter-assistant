@@ -1,13 +1,16 @@
 # src/agent/tracing.py
 # Langfuse tracing bridge — no-op when keys are not configured.
 # All public functions are safe to call unconditionally; they silently
-# return None or skip when Langfuse is unavailable.
+# skip when Langfuse is unavailable.
 #
-# Uses Langfuse v4 API (OpenTelemetry-based, context manager pattern).
+# Uses Langfuse v4 API with explicit parent references (trace_context)
+# instead of implicit OTel context propagation, because LiveKit event
+# handlers run in different async tasks where contextvars don't propagate.
 
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -15,8 +18,21 @@ logger = logging.getLogger(__name__)
 _client: Any = None  # Langfuse | None
 
 
+@dataclass
+class SessionTrace:
+    """Holds IDs needed to parent child spans under the session trace."""
+
+    trace_id: str
+    span_id: str
+    _agent_span: Any  # LangfuseAgent — the top-level observation
+    _ctx_mgr: Any  # context manager to close on shutdown
+
+
 def init() -> None:
-    """Initialize the Langfuse client if keys are configured."""
+    """Initialize the Langfuse client and verify credentials.
+
+    Must be called once at process startup (e.g. in prewarm).
+    """
     global _client
     try:
         from core.config import settings
@@ -51,28 +67,15 @@ def start_session_trace(
     session_id: str,
     prompt_n_docstrings_hash: str,
     model_label: str,
-) -> Any:
-    """Start a top-level agent observation for a voice session.
+) -> SessionTrace | None:
+    """Start a top-level agent span for a voice session.
 
-    Returns a context manager (entered). The caller should store it and
-    call end_session_trace() on shutdown to close it properly.
-    Returns None if Langfuse is not configured.
+    Returns a SessionTrace with IDs for explicit parenting of child spans,
+    or None if Langfuse is not configured.
     """
     if not _client:
         return None
     try:
-        from langfuse import propagate_attributes
-
-        # Propagate session_id and metadata to all nested observations
-        _propagate_ctx = propagate_attributes(
-            session_id=session_id,
-            metadata={
-                "prompt_n_docstrings_hash": prompt_n_docstrings_hash,
-                "model": model_label,
-            },
-        )
-        _propagate_ctx.__enter__()
-
         ctx_mgr = _client.start_as_current_observation(
             name="voice-session",
             as_type="agent",
@@ -82,56 +85,59 @@ def start_session_trace(
                 "model": model_label,
             },
         )
-        trace = ctx_mgr.__enter__()
-        # Store context managers for cleanup
-        trace._langfuse_ctx_mgr = ctx_mgr
-        trace._langfuse_propagate_ctx = _propagate_ctx
-        return trace
+        agent_span = ctx_mgr.__enter__()
+        return SessionTrace(
+            trace_id=agent_span.trace_id,
+            span_id=agent_span.id,
+            _agent_span=agent_span,
+            _ctx_mgr=ctx_mgr,
+        )
     except Exception:
-        logger.warning("Failed to create Langfuse trace", exc_info=True)
+        logger.warning("Failed to create Langfuse session trace", exc_info=True)
         return None
 
 
-def end_session_trace(trace: Any) -> None:
-    """End the session trace and its context managers."""
+def end_session_trace(trace: SessionTrace | None) -> None:
+    """Close the session trace context manager."""
     if not trace:
         return
     try:
-        ctx_mgr = getattr(trace, "_langfuse_ctx_mgr", None)
-        if ctx_mgr:
-            ctx_mgr.__exit__(None, None, None)
-        propagate_ctx = getattr(trace, "_langfuse_propagate_ctx", None)
-        if propagate_ctx:
-            propagate_ctx.__exit__(None, None, None)
+        trace._ctx_mgr.__exit__(None, None, None)
     except Exception:
-        logger.debug("Failed to end Langfuse trace", exc_info=True)
+        logger.debug("Failed to end Langfuse session trace", exc_info=True)
+
+
+def _trace_context(trace: SessionTrace) -> dict:
+    """Build a trace_context dict for explicit parenting."""
+    return {"trace_id": trace.trace_id, "parent_span_id": trace.span_id}
 
 
 def span_tool_call(
+    trace: SessionTrace | None,
     tool_name: str,
     arguments: str | None,
     result: str | None,
     is_error: bool,
 ) -> None:
-    """Log a tool call as a Langfuse tool span.
-
-    Automatically nests under the current active observation (the session trace).
-    """
-    if not _client:
+    """Log a tool call as a Langfuse tool span, explicitly parented."""
+    if not _client or not trace:
         return
     try:
-        with _client.start_as_current_observation(
+        obs = _client.start_observation(
+            trace_context=_trace_context(trace),
             name=tool_name,
             as_type="tool",
             input=arguments,
             level="ERROR" if is_error else "DEFAULT",
-        ) as span:
-            span.update(output=result[:500] if result else None)
+        )
+        obs.update(output=result[:500] if result else None)
+        obs.end()
     except Exception:
         logger.debug("Failed to log tool call span", exc_info=True)
 
 
 def span_llm_event(
+    trace: SessionTrace | None,
     model_label: str,
     is_fallback: bool,
     ttft_ms: float,
@@ -139,27 +145,30 @@ def span_llm_event(
     input_tokens: int,
     output_tokens: int,
 ) -> None:
-    """Log an LLM call as a Langfuse generation.
-
-    Automatically nests under the current active observation (the session trace).
-    """
-    if not _client:
+    """Log an LLM call as a Langfuse generation, explicitly parented."""
+    if not _client or not trace:
         return
     try:
-        with _client.start_as_current_observation(
+        obs = _client.start_observation(
+            trace_context=_trace_context(trace),
             name=f"llm:{model_label}",
             as_type="generation",
             model=model_label,
             metadata={"is_fallback": is_fallback, "ttft_ms": ttft_ms},
             usage_details={"input": input_tokens, "output": output_tokens},
-        ) as gen:
-            gen.update(output=f"duration={total_ms:.0f}ms")
+        )
+        obs.update(output=f"duration={total_ms:.0f}ms")
+        obs.end()
     except Exception:
         logger.debug("Failed to log LLM generation span", exc_info=True)
 
 
 def flush() -> None:
-    """Flush pending events to Langfuse. Call on shutdown."""
+    """Flush pending events to Langfuse. Call on shutdown.
+
+    Note: this is synchronous/blocking. In async contexts, run via
+    asyncio.get_event_loop().run_in_executor(None, tracing.flush).
+    """
     if not _client:
         return
     try:
