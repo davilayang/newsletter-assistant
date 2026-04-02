@@ -15,11 +15,24 @@ import os
 import pytest
 
 from deepeval import assert_test
-from deepeval.metrics import ToolCorrectnessMetric
+from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
 from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
 
 from .test_helpers import run_scenario
+
+# All available tools — passed to ToolCorrectnessMetric so it can
+# assess selection optimality across the full tool set.
+AVAILABLE_TOOLS = [
+    DeepEvalToolCall(name="list_newsletters"),
+    DeepEvalToolCall(name="fetch_newsletter"),
+    DeepEvalToolCall(name="fetch_listing_article"),
+    DeepEvalToolCall(name="read_user_article"),
+    DeepEvalToolCall(name="save_note"),
+    DeepEvalToolCall(name="index_content"),
+    DeepEvalToolCall(name="recall"),
+    DeepEvalToolCall(name="set_preference"),
+]
 
 # Skip all eval tests if no API key
 pytestmark = [
@@ -62,12 +75,21 @@ async def test_newsletter_name_routes_to_list_newsletters(
         turns=[{"role": "user", "content": user_input}],
     )
 
+    tools_called = _tool_calls_to_deepeval(response.tool_calls)
+
     test_case = LLMTestCase(
         input=user_input,
         actual_output=response.text or "",
         expected_tools=[
             DeepEvalToolCall(name="list_newsletters"),
         ],
-        tools_called=_tool_calls_to_deepeval(response.tool_calls),
+        tools_called=tools_called,
     )
-    assert_test(test_case, [ToolCorrectnessMetric()])
+
+    tool_correctness = ToolCorrectnessMetric(
+        available_tools=AVAILABLE_TOOLS,
+        should_exact_match=True,
+    )
+    argument_correctness = ArgumentCorrectnessMetric()
+
+    assert_test(test_case, [tool_correctness, argument_correctness])
