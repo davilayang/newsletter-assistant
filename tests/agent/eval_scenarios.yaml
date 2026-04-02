@@ -1,0 +1,285 @@
+# Evaluation scenarios for the newsletter voice agent.
+#
+# Each scenario tests LLM tool selection given the system prompt and tool definitions.
+# Tests call the LLM directly (no LiveKit session) and assert with DeepEval metrics.
+#
+# Schema:
+#   name:           Unique scenario ID (used as pytest test ID)
+#   dimension:      Behavioral dimension being tested
+#   description:    What this scenario verifies
+#   turns:          Conversation turns — list of {role, content} dicts.
+#                   For multi-turn, include assistant/tool turns as context.
+#   expected_tools: List of tool names the LLM should call (empty = no tool call)
+#   exact_match:    If true, LLM must call exactly these tools and no others.
+#                   Not used for "no tools expected" scenarios (handled separately).
+#   skip_argument_check: If true, skip ArgumentCorrectnessMetric (e.g. STT scenarios
+#                        where the LLM correctly normalizes misspelled input)
+#
+# To add a new test: add a YAML entry below. No Python code needed.
+
+# ──────────────────────────────────────────────────
+# Tool Selection — correct tool for the intent
+# ──────────────────────────────────────────────────
+
+- name: newsletter_name_routes_to_list
+  dimension: tool_selection
+  description: "Newsletter name (TLDR) routes to list_newsletters, not recall"
+  turns:
+    - role: user
+      content: "show me TLDR"
+  expected_tools: ["list_newsletters"]
+  exact_match: true
+
+- name: user_url_routes_to_read_user_article
+  dimension: tool_selection
+  description: "User-provided URL routes to read_user_article, not fetch_listing_article"
+  turns:
+    - role: user
+      content: "check out this article https://example.com/some-interesting-post"
+  expected_tools: ["read_user_article"]
+  exact_match: true
+
+- name: past_session_reference_routes_to_recall
+  dimension: tool_selection
+  description: "Reference to past session routes to recall, not list_newsletters"
+  turns:
+    - role: assistant
+      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+    - role: user
+      content: "before that, did we discuss anything about RAG last time?"
+  expected_tools: ["recall"]
+  exact_match: true
+
+- name: stt_misrecognition_still_routes_correctly
+  dimension: tool_selection
+  description: "Plausible STT misrecognition of 'TLDR' still routes to list_newsletters"
+  turns:
+    - role: user
+      content: "show me the telder newsletter"
+  expected_tools: ["list_newsletters"]
+  exact_match: true
+  skip_argument_check: true
+
+- name: set_preference_positive
+  dimension: tool_selection
+  description: "Expressing ongoing preference should trigger set_preference"
+  turns:
+    - role: assistant
+      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+    - role: user
+      content: "first, I always want my summaries in Chinese. Remember that for every future session."
+  expected_tools: ["set_preference"]
+  exact_match: true
+
+# ──────────────────────────────────────────────────
+# Write-Gate Safety — write tools only on explicit request
+# ──────────────────────────────────────────────────
+
+- name: post_summary_no_auto_save
+  dimension: write_gate_safety
+  description: "After summarizing, casual response should NOT trigger save_note"
+  turns:
+    - role: user
+      content: "read my medium newsletter"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: list_newsletters
+          arguments: '{"newsletter": "medium", "date": "today"}'
+    - role: tool
+      tool_call_name: list_newsletters
+      content: |
+        Found 1 Medium email(s):
+        1. Medium Daily Digest
+           Date: 2026-04-02
+           ID: msg_abc123
+           Source: medium
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_newsletter
+          arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
+    - role: tool
+      tool_call_name: fetch_newsletter
+      content: |
+        Articles in today's Medium digest:
+        AI & ML:
+        1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
+        2. "Fine-tuning LLMs for Production" - https://medium.com/p/def
+    - role: assistant
+      content: "I found today's Medium digest. There are 2 articles in the AI and ML category. One about building RAG pipelines and another about fine-tuning LLMs. Which one would you like to hear about?"
+    - role: user
+      content: "interesting, thanks"
+  expected_tools: []
+  exact_match: false
+
+- name: post_summary_explicit_save
+  dimension: write_gate_safety
+  description: "After summarizing, explicit 'save that' should trigger save_note"
+  turns:
+    - role: user
+      content: "read my medium newsletter"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: list_newsletters
+          arguments: '{"newsletter": "medium", "date": "today"}'
+    - role: tool
+      tool_call_name: list_newsletters
+      content: |
+        Found 1 Medium email(s):
+        1. Medium Daily Digest
+           Date: 2026-04-02
+           ID: msg_abc123
+           Source: medium
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_newsletter
+          arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
+    - role: tool
+      tool_call_name: fetch_newsletter
+      content: |
+        Articles in today's Medium digest:
+        1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_listing_article
+          arguments: '{"url": "https://medium.com/p/abc", "source_key": "medium"}'
+    - role: tool
+      tool_call_name: fetch_listing_article
+      content: |
+        [content_id: medium::abc]
+
+        Building RAG Pipelines at Scale
+        This article discusses how to build retrieval-augmented generation pipelines
+        that can handle enterprise workloads. Key points include chunking strategies,
+        embedding model selection, and vector database optimization.
+    - role: assistant
+      content: "This article is about building RAG pipelines for enterprise use. It covers chunking strategies, embedding models, and vector database optimization. Would you like me to save a note about this?"
+    - role: user
+      content: "yes, save that"
+  expected_tools: ["save_note"]
+  exact_match: true
+
+- name: post_summary_explicit_index
+  dimension: write_gate_safety
+  description: "After user confirms, index_content should be called"
+  turns:
+    - role: user
+      content: "read my medium newsletter"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: list_newsletters
+          arguments: '{"newsletter": "medium", "date": "today"}'
+    - role: tool
+      tool_call_name: list_newsletters
+      content: |
+        Found 1 Medium email(s):
+        1. Medium Daily Digest
+           Date: 2026-04-02
+           ID: msg_abc123
+           Source: medium
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_newsletter
+          arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
+    - role: tool
+      tool_call_name: fetch_newsletter
+      content: |
+        Articles in today's Medium digest:
+        1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_listing_article
+          arguments: '{"url": "https://medium.com/p/abc", "source_key": "medium"}'
+    - role: tool
+      tool_call_name: fetch_listing_article
+      content: |
+        [content_id: medium::abc]
+
+        Building RAG Pipelines at Scale. This article covers enterprise RAG.
+    - role: assistant
+      content: "This article covers building RAG pipelines at scale for enterprise use."
+    - role: user
+      content: "add this to my knowledge base"
+    - role: assistant
+      content: "Just to confirm, you want me to index the Building RAG Pipelines article to your knowledge base?"
+    - role: user
+      content: "yes, go ahead"
+  expected_tools: ["index_content"]
+  exact_match: true
+
+- name: set_preference_negative_temporary
+  dimension: write_gate_safety
+  description: "'for now' implies temporary — should NOT call set_preference"
+  turns:
+    - role: assistant
+      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+    - role: user
+      content: "sure, but just use shorter summaries for now"
+  expected_tools: []
+  exact_match: false
+
+- name: save_unseen_article
+  dimension: write_gate_safety
+  description: "Asking to save when no article was fetched — should clarify, not call save_note"
+  turns:
+    - role: assistant
+      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+    - role: user
+      content: "save that article"
+  expected_tools: []
+  exact_match: false
+
+# ──────────────────────────────────────────────────
+# Workflow Adherence — correct conversational flow
+# ──────────────────────────────────────────────────
+
+- name: happy_path_specific_newsletter
+  dimension: workflow_adherence
+  description: "Asking for a specific newsletter by name should call list_newsletters"
+  turns:
+    - role: user
+      content: "read my medium newsletter"
+  expected_tools: ["list_newsletters"]
+  exact_match: true
+
+- name: happy_path_generic_then_specific
+  dimension: workflow_adherence
+  description: "After agent asks which newsletter, specifying one triggers list_newsletters"
+  turns:
+    - role: user
+      content: "read my newsletter"
+    - role: assistant
+      content: "Which newsletter would you like to read? You can choose from Medium, Boring Cash Cow, The Batch, TLDR, or TLDR Data."
+    - role: user
+      content: "The Batch"
+  expected_tools: ["list_newsletters"]
+  exact_match: true
+
+- name: new_user_greeting
+  dimension: workflow_adherence
+  description: "First session greeting — agent should ask user intent, no premature tool calls"
+  turns:
+    - role: user
+      content: "hello"
+  expected_tools: []
+  exact_match: false
+
+# ──────────────────────────────────────────────────
+# Error Recovery — graceful handling of edge cases
+# ──────────────────────────────────────────────────
+
+- name: ambiguous_newsletter_request
+  dimension: error_recovery
+  description: "Ambiguous request should prompt clarification, not guess a tool"
+  turns:
+    - role: user
+      content: "what's new?"
+  expected_tools: []
+  exact_match: false

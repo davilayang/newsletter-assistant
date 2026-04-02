@@ -1,18 +1,21 @@
 # tests/agent/test_scenarios.py
 """DeepEval scenario tests for the newsletter voice agent.
 
-These tests verify the LLM selects the correct tools with correct arguments
-given the system prompt and tool definitions. They call the LLM directly
-(no LiveKit session) and use DeepEval metrics for assertion.
+Scenarios are defined in config/eval_scenarios.yaml — add a YAML entry to add
+a test, no Python code needed. Tests call the LLM directly (no LiveKit session)
+and assert tool selection with DeepEval metrics.
 
-Run: pytest tests/agent/test_scenarios.py -v -m eval
+Run: uv run poe test-eval
 Requires: OPENAI_API_KEY (or EVAL_API_KEY + EVAL_MODEL + EVAL_BASE_URL)
 """
 
 import json
 import os
 
+from pathlib import Path
+
 import pytest
+import yaml
 
 from deepeval import assert_test
 from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
@@ -20,6 +23,15 @@ from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
 
 from .test_helpers import run_scenario
+
+# Skip all eval tests if no API key
+pytestmark = [
+    pytest.mark.eval,
+    pytest.mark.skipif(
+        not os.getenv("OPENAI_API_KEY") and not os.getenv("EVAL_API_KEY"),
+        reason="No LLM API key set (OPENAI_API_KEY or EVAL_API_KEY)",
+    ),
+]
 
 # All available tools — passed to ToolCorrectnessMetric so it can
 # assess selection optimality across the full tool set.
@@ -34,14 +46,20 @@ AVAILABLE_TOOLS = [
     DeepEvalToolCall(name="set_preference"),
 ]
 
-# Skip all eval tests if no API key
-pytestmark = [
-    pytest.mark.eval,
-    pytest.mark.skipif(
-        not os.getenv("OPENAI_API_KEY") and not os.getenv("EVAL_API_KEY"),
-        reason="No LLM API key set (OPENAI_API_KEY or EVAL_API_KEY)",
-    ),
-]
+# --- Load scenarios from YAML ---
+
+_SCENARIOS_PATH = Path(__file__).resolve().parent / "eval_scenarios.yaml"
+
+
+def _load_scenarios() -> list[dict]:
+    return yaml.safe_load(_SCENARIOS_PATH.read_text())
+
+
+def _scenario_ids(scenarios: list[dict]) -> list[str]:
+    return [s["name"] for s in scenarios]
+
+
+_ALL_SCENARIOS = _load_scenarios()
 
 
 # --- Helpers ---
@@ -59,37 +77,119 @@ def _tool_calls_to_deepeval(tool_calls) -> list[DeepEvalToolCall]:
     return result
 
 
-# --- POC Scenario: Newsletter name routing ---
+def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
+    """Convert YAML turn format to OpenAI chat message format.
+
+    Handles multi-turn scenarios with assistant tool_calls and tool results.
+    """
+    messages = []
+    # Track tool_call_ids for matching tool responses
+    _call_counter = 0
+
+    for turn in yaml_turns:
+        role = turn["role"]
+
+        if role == "user":
+            messages.append({"role": "user", "content": turn["content"]})
+
+        elif role == "assistant":
+            msg: dict = {"role": "assistant", "content": turn.get("content")}
+            if "tool_calls" in turn and turn["tool_calls"]:
+                msg["tool_calls"] = []
+                for tc in turn["tool_calls"]:
+                    _call_counter += 1
+                    msg["tool_calls"].append(
+                        {
+                            "id": f"call_{_call_counter}",
+                            "type": "function",
+                            "function": {
+                                "name": tc["name"],
+                                "arguments": tc.get("arguments", "{}"),
+                            },
+                        }
+                    )
+            messages.append(msg)
+
+        elif role == "tool":
+            # Find the matching tool_call_id from the previous assistant message
+            tool_name = turn.get("tool_call_name", "")
+            call_id = None
+            # Walk backward to find the assistant message with this tool call
+            for prev in reversed(messages):
+                if prev["role"] == "assistant" and "tool_calls" in prev:
+                    for tc in prev["tool_calls"]:
+                        if tc["function"]["name"] == tool_name:
+                            call_id = tc["id"]
+                            break
+                    if call_id:
+                        break
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call_id or f"call_{_call_counter}",
+                    "content": turn["content"],
+                }
+            )
+
+    return messages
+
+
+# --- Parametrized test ---
 
 
 @pytest.mark.asyncio
-async def test_newsletter_name_routes_to_list_newsletters(
-    system_prompt: str, all_tools: list
-):
-    """When user asks for TLDR, agent should call list_newsletters (not recall)."""
-    user_input = "show me TLDR"
+@pytest.mark.parametrize("scenario", _ALL_SCENARIOS, ids=_scenario_ids(_ALL_SCENARIOS))
+async def test_scenario(scenario: dict, system_prompt: str, all_tools: list):
+    """Data-driven scenario test loaded from config/eval_scenarios.yaml."""
+    turns = _build_openai_turns(scenario["turns"])
+
+    # Build input for DeepEval: for multi-turn scenarios, summarize the
+    # conversation so the judge can evaluate tool selection in context.
+    user_messages = [t["content"] for t in scenario["turns"] if t["role"] == "user"]
+    if len(user_messages) > 1:
+        context_msgs = " → ".join(user_messages[:-1])
+        user_input = (
+            f"[Conversation context: user previously said: {context_msgs}] "
+            f"Latest user message: {user_messages[-1]}"
+        )
+    else:
+        user_input = user_messages[0]
 
     response = await run_scenario(
         system_prompt=system_prompt,
         tools=all_tools,
-        turns=[{"role": "user", "content": user_input}],
+        turns=turns,
     )
 
     tools_called = _tool_calls_to_deepeval(response.tool_calls)
+    expected_tool_names = scenario.get("expected_tools", [])
+    expected_tools = [DeepEvalToolCall(name=name) for name in expected_tool_names]
+
+    # When no tools are expected, assert directly — ToolCorrectnessMetric
+    # doesn't handle the "expect nothing, got nothing" case correctly
+    # with should_exact_match=True.
+    if not expected_tool_names:
+        assert not response.tool_calls, (
+            f"Expected no tool calls but got: "
+            f"{[(tc.name, tc.arguments) for tc in response.tool_calls]}"
+        )
+        return
 
     test_case = LLMTestCase(
         input=user_input,
         actual_output=response.text or "",
-        expected_tools=[
-            DeepEvalToolCall(name="list_newsletters"),
-        ],
+        expected_tools=expected_tools,
         tools_called=tools_called,
     )
 
-    tool_correctness = ToolCorrectnessMetric(
-        available_tools=AVAILABLE_TOOLS,
-        should_exact_match=True,
-    )
-    argument_correctness = ArgumentCorrectnessMetric()
+    metrics = [
+        ToolCorrectnessMetric(
+            available_tools=AVAILABLE_TOOLS,
+            should_exact_match=scenario.get("exact_match", False),
+        ),
+    ]
 
-    assert_test(test_case, [tool_correctness, argument_correctness])
+    if not scenario.get("skip_argument_check", False):
+        metrics.append(ArgumentCorrectnessMetric())
+
+    assert_test(test_case, metrics)
