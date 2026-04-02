@@ -1,0 +1,96 @@
+# tests/agent/test_helpers.py
+"""Test harness for LLM evaluation scenarios.
+
+Calls the LLM directly (no LiveKit session) with tool definitions extracted
+from @function_tool decorated functions. Tests tool SELECTION, not tool
+EXECUTION — we verify the model picks the right tool with the right arguments.
+"""
+
+import os
+from dataclasses import dataclass, field
+
+from openai import AsyncOpenAI
+
+from livekit.agents.llm import ToolContext
+
+
+@dataclass
+class ToolCall:
+    """A single tool call from the LLM response."""
+
+    name: str
+    arguments: str  # raw JSON string
+
+
+@dataclass
+class ScenarioResponse:
+    """Collected response from a scenario run."""
+
+    text: str | None = None
+    tool_calls: list[ToolCall] = field(default_factory=list)
+
+
+def extract_tool_schemas(tools: list) -> list[dict]:
+    """Extract OpenAI-compatible tool JSON schemas from @function_tool functions.
+
+    Uses LiveKit's ToolContext.parse_function_tools() which handles
+    FunctionTool → Pydantic model → JSON schema conversion.
+    """
+    tool_ctx = ToolContext(tools)
+    # Use strict=False (legacy) for broader model compatibility in tests
+    return tool_ctx.parse_function_tools("openai", strict=False)
+
+
+async def run_scenario(
+    system_prompt: str,
+    tools: list,
+    turns: list[dict],
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    temperature: float = 0,
+) -> ScenarioResponse:
+    """Call LLM directly with tool definitions and return the response.
+
+    Args:
+        system_prompt: The agent system prompt.
+        tools: List of @function_tool decorated functions.
+        turns: Conversation turns, each a dict with "role" and "content".
+        model: Model name. Defaults to EVAL_MODEL env var or "gpt-4.1-mini".
+        base_url: API base URL. Defaults to EVAL_BASE_URL env var.
+        api_key: API key. Defaults to EVAL_API_KEY or OPENAI_API_KEY env var.
+        temperature: Sampling temperature. Default 0 for deterministic output.
+
+    Returns:
+        ScenarioResponse with text and tool_calls from the LLM.
+    """
+    model = model or os.getenv("EVAL_MODEL", "gpt-4.1-mini")
+    base_url = base_url or os.getenv("EVAL_BASE_URL") or None
+    api_key = api_key or os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY")
+
+    client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+
+    tool_schemas = extract_tool_schemas(tools)
+
+    messages = [{"role": "system", "content": system_prompt}]
+    messages.extend(turns)
+
+    response = await client.chat.completions.create(
+        model=model,
+        messages=messages,
+        tools=tool_schemas if tool_schemas else None,
+        temperature=temperature,
+    )
+
+    choice = response.choices[0]
+    message = choice.message
+
+    result = ScenarioResponse(text=message.content)
+
+    if message.tool_calls:
+        for tc in message.tool_calls:
+            result.tool_calls.append(
+                ToolCall(name=tc.function.name, arguments=tc.function.arguments)
+            )
+
+    return result

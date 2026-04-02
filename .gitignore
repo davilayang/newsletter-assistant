@@ -5,6 +5,7 @@ ai-plannings/
 PLAN/
 
 .claude/
+.deepeval/
 creds
 *.pem
 .zed
