@@ -1,8 +1,8 @@
 # tests/agent/test_scenarios.py
 """DeepEval scenario tests for the newsletter voice agent.
 
-Scenarios are defined in config/eval_scenarios.yaml — add a YAML entry to add
-a test, no Python code needed. Tests call the LLM directly (no LiveKit session)
+Scenarios are defined in tests/agent/eval_scenarios.yaml — add a YAML entry to
+add a test, no Python code needed. Use `variations` for alternative phrasings. Tests call the LLM directly (no LiveKit session)
 and assert tool selection with DeepEval metrics.
 
 Run: uv run poe test-eval
@@ -51,15 +51,49 @@ AVAILABLE_TOOLS = [
 _SCENARIOS_PATH = Path(__file__).resolve().parent / "eval_scenarios.yaml"
 
 
-def _load_scenarios() -> list[dict]:
-    return yaml.safe_load(_SCENARIOS_PATH.read_text())
+def _load_and_expand_scenarios() -> list[dict]:
+    """Load scenarios from YAML and expand variations into separate test cases.
+
+    A scenario with `variations` produces N+1 test cases: the original `turns`
+    plus one per variation (replacing the last user turn's content).
+    """
+    raw = yaml.safe_load(_SCENARIOS_PATH.read_text())
+    expanded = []
+
+    for scenario in raw:
+        # Always include the base scenario
+        expanded.append(scenario)
+
+        variations = scenario.get("variations", [])
+        if not variations:
+            continue
+
+        for variation in variations:
+            # Deep-copy turns and replace the last user message
+            import copy
+
+            variant = copy.deepcopy(scenario)
+            variant.pop("variations", None)
+
+            # Find and replace the last user turn
+            for turn in reversed(variant["turns"]):
+                if turn["role"] == "user":
+                    turn["content"] = variation
+                    break
+
+            # Create a short slug from the variation for the test ID
+            slug = variation[:40].replace(" ", "_").replace("/", "_")
+            variant["name"] = f"{scenario['name']}::{slug}"
+            expanded.append(variant)
+
+    return expanded
 
 
 def _scenario_ids(scenarios: list[dict]) -> list[str]:
     return [s["name"] for s in scenarios]
 
 
-_ALL_SCENARIOS = _load_scenarios()
+_ALL_SCENARIOS = _load_and_expand_scenarios()
 
 
 # --- Helpers ---
