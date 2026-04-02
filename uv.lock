@@ -2459,7 +2459,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "black", specifier = "==23.7.0" },
-    { name = "deepeval", specifier = ">=2.6.2" },
+    { name = "deepeval", specifier = ">=3.9.5" },
     { name = "ipython" },
     { name = "jupyterlab" },
     { name = "jupyterlab-vim" },
