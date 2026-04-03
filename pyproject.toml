@@ -104,6 +104,15 @@ help = "Run tests with verbose output (excludes slow eval tests)"
 cmd = "pytest -v -m eval"
 help = "Run LLM evaluation scenario tests (requires API keys)"
 
+[tool.poe.tasks.test-eval-one]
+cmd = "pytest tests/agent/test_scenarios.py -v -m eval -k ${name}"
+help = "Run a single eval scenario by name (e.g. uv run poe test-eval-one newsletter_name)"
+
+  [[tool.poe.tasks.test-eval-one.args]]
+  name = "name"
+  positional = true
+  required = true
+
 [tool.poe.tasks.fmt]
 cmd = "black --check packages/ services/ tests"
 help = "Check code formatting with black (does not modify)"
