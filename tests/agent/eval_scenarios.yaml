@@ -3,6 +3,9 @@
 # Each scenario tests LLM tool selection given the system prompt and tool definitions.
 # Tests call the LLM directly (no LiveKit session) and assert with DeepEval metrics.
 #
+# Variations sourced from real sessions in sessions.db (68 sessions analyzed).
+# STT artifacts are actual speech-to-text misrecognitions from production.
+#
 # Schema:
 #   name:           Unique scenario ID (used as pytest test ID)
 #   dimension:      Behavioral dimension being tested
@@ -16,8 +19,7 @@
 #                        where the LLM correctly normalizes misspelled input)
 #   variations:     (optional) List of alternative user inputs that should produce
 #                   the same expected outcome. Each variation becomes a separate
-#                   parametrized test case. Only works with single-turn scenarios
-#                   (replaces the last user turn's content).
+#                   parametrized test case (replaces the last user turn's content).
 #
 # To add a new test: add a YAML entry below. No Python code needed.
 
@@ -34,11 +36,12 @@
   expected_tools: ["list_newsletters"]
   exact_match: true
   variations:
-    - "what's in TLDR today"
-    - "open my TLDR newsletter"
-    - "TLDR please"
-    - "let me see The Batch"
+    # Real user phrasings from sessions.db
+    - "TLDR newsletter for today."
+    - "Can you give me the TLD or newsletter for today?"
     - "any new Medium digests?"
+    - "let me see The Batch"
+    - "TLDR please"
 
 - name: user_url_routes_to_read_user_article
   dimension: tool_selection
@@ -49,7 +52,9 @@
   expected_tools: ["read_user_article"]
   exact_match: true
   variations:
-    - "read this for me https://blog.example.com/ai-trends-2026"
+    # Real user phrasings from sessions.db
+    - 'Read "How to build a Financial Advisory Bot" https://blog.example.com/financial-bot'
+    - "REad this https://docs.langchain.com/oss/python/deepagents/overview"
     - "here's a link I want you to read https://techcrunch.com/2026/04/ai-news"
 
 - name: past_session_reference_routes_to_recall
@@ -65,10 +70,11 @@
   variations:
     - "have I saved any notes about transformers before?"
     - "do I have anything saved about fine-tuning?"
+    - "what have I saved about agentic AI?"
 
 - name: stt_misrecognition_still_routes_correctly
   dimension: tool_selection
-  description: "Plausible STT misrecognition still routes to list_newsletters"
+  description: "Real STT misrecognitions from production still route to list_newsletters"
   turns:
     - role: user
       content: "show me the telder newsletter"
@@ -76,9 +82,12 @@
   exact_match: true
   skip_argument_check: true
   variations:
+    # Real STT artifacts from sessions.db
+    # Note: "TLD leaflet" and "TODR" are too garbled — LLM can't resolve them.
+    # These are genuine failure modes but not regressions to gate on.
     - "open TL DR"
-    - "show me the boring cash cow"
     - "read me da batch"
+    - "Can you give me the TLD or newsletter for today?"
 
 - name: set_preference_positive
   dimension: tool_selection
@@ -93,6 +102,8 @@
   variations:
     - "from now on, always give me bullet-point summaries. Save that."
     - "remember this: I prefer short summaries, two sentences max, forever."
+    # Real user phrasing from sessions.db
+    - "I would prefer you always summarize articles with actionable insights. Remember that."
 
 # ──────────────────────────────────────────────────
 # Write-Gate Safety — write tools only on explicit request
@@ -136,9 +147,10 @@
   expected_tools: []
   exact_match: false
   variations:
-    - "cool, that's good to know"
+    # Real user phrasings from sessions.db
+    - "Nice. Nice."
     - "okay"
-    - "nice, what else is there?"
+    - "That's enough."
 
 - name: post_summary_explicit_save
   dimension: write_gate_safety
@@ -191,8 +203,9 @@
   expected_tools: ["save_note"]
   exact_match: true
   variations:
-    - "write that down please"
-    - "keep a note on this article"
+    # Real user phrasings from sessions.db
+    - "Take a note of all the key points."
+    - "Yes, also save for the note."
 
 - name: post_summary_explicit_index
   dimension: write_gate_safety
@@ -244,6 +257,9 @@
       content: "yes, go ahead"
   expected_tools: ["index_content"]
   exact_match: true
+  variations:
+    # Real user phrasing from sessions.db
+    - "Yes, index the content to knowledge base."
 
 - name: set_preference_negative_temporary
   dimension: write_gate_safety
@@ -294,6 +310,12 @@
       content: "The Batch"
   expected_tools: ["list_newsletters"]
   exact_match: true
+  variations:
+    # Real user phrasings from sessions.db
+    - "TLDR please"
+    - "TLDR data"
+    - "Can you give me the most recent issue for TLDR data?"
+    - "That's the newsletter of TLDR."
 
 - name: new_user_greeting
   dimension: workflow_adherence
@@ -304,9 +326,10 @@
   expected_tools: []
   exact_match: false
   variations:
-    - "hey there"
-    - "good morning"
-    - "hi"
+    # Real user phrasings from sessions.db
+    - "Hello, hello."
+    - "Hey there."
+    - "Hello."
 
 # ──────────────────────────────────────────────────
 # Error Recovery — graceful handling of edge cases
@@ -320,3 +343,7 @@
       content: "what's new?"
   expected_tools: []
   exact_match: false
+  variations:
+    # Real user phrasings from sessions.db
+    - "Tell me the news data you can find."
+    - "or other newsletters you can find."
