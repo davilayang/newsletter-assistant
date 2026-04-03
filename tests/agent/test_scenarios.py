@@ -30,17 +30,15 @@ from deepeval.test_case import ToolCall as DeepEvalToolCall
 
 from .test_helpers import run_scenario
 
-# Skip all eval tests if model or API key not configured
+# Skip module entirely if eval config is missing — avoids collecting 69 skipped tests
+if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
+    pytest.skip(
+        "EVAL_MODEL or EVAL_API_KEY not set (configure in .env.eval)",
+        allow_module_level=True,
+    )
+
 pytestmark = [
     pytest.mark.eval,
-    pytest.mark.skipif(
-        not os.getenv("EVAL_MODEL"),
-        reason="EVAL_MODEL not set (configure in .env.eval)",
-    ),
-    pytest.mark.skipif(
-        not os.getenv("EVAL_API_KEY"),
-        reason="EVAL_API_KEY not set (configure in .env.eval)",
-    ),
 ]
 
 # Tool names — passed to ToolCorrectnessMetric so it can
