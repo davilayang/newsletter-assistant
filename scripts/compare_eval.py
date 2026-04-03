@@ -2,7 +2,9 @@
 """Compare eval result JSON files (from pytest-json-report) across N models.
 
 Usage:
-    uv run python scripts/compare_eval.py results/model_a.json results/model_b.json [results/model_c.json ...]
+    uv run python scripts/compare_eval.py \
+        results/model_a.json results/model_b.json [results/model_c.json ...]
+    uv run python scripts/compare_eval.py results/*
 """
 
 import json
@@ -135,7 +137,13 @@ def main():
         else:
             delta = ""
 
-        print(f"{test:<{name_w}}  {row}  {delta}")
+        test_label = f"{BOLD}{YELLOW}{test}{RESET}" if has_diff else test
+        # ANSI codes don't count for padding, so pad manually when highlighted
+        if has_diff:
+            test_label += " " * (name_w - len(test))
+        else:
+            test_label = f"{test:<{name_w}}"
+        print(f"{test_label}  {row}  {delta}")
 
     # Summary
     print(f"\n{'-' * (name_w + (col_w + 2) * len(models) + 10)}")
