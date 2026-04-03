@@ -30,12 +30,16 @@ from deepeval.test_case import ToolCall as DeepEvalToolCall
 
 from .test_helpers import run_scenario
 
-# Skip all eval tests if no API key
+# Skip all eval tests if model or API key not configured
 pytestmark = [
     pytest.mark.eval,
     pytest.mark.skipif(
-        not os.getenv("OPENAI_API_KEY") and not os.getenv("EVAL_API_KEY"),
-        reason="No LLM API key set (OPENAI_API_KEY or EVAL_API_KEY)",
+        not os.getenv("EVAL_MODEL"),
+        reason="EVAL_MODEL not set (configure in .env.eval)",
+    ),
+    pytest.mark.skipif(
+        not os.getenv("EVAL_API_KEY") and not os.getenv("OPENAI_API_KEY"),
+        reason="No API key set (EVAL_API_KEY or OPENAI_API_KEY)",
     ),
 ]
 
