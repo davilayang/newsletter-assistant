@@ -2,11 +2,17 @@
 """DeepEval scenario tests for the newsletter voice agent.
 
 Scenarios are defined in tests/agent/scenarios/*.yaml — add a YAML entry to
-add a test, no Python code needed. Use `variations` for alternative phrasings. Tests call the LLM directly (no LiveKit session)
-and assert tool selection with DeepEval metrics.
+add a test, no Python code needed. Use `variations` for alternative phrasings.
 
-Run: uv run poe test-eval
-Requires: OPENAI_API_KEY (or EVAL_API_KEY + EVAL_MODEL + EVAL_BASE_URL)
+Tests call the LLM directly (no LiveKit session) and assert tool selection
+with DeepEval metrics (ToolCorrectnessMetric, ArgumentCorrectnessMetric).
+
+Run:
+    uv run poe test-eval                          # all scenarios
+    uv run poe test-eval-one newsletter_name      # by name (substring match)
+    uv run poe test-eval-one stt                  # all STT scenarios
+
+Requires: OPENAI_API_KEY (or EVAL_MODEL + EVAL_API_KEY + EVAL_BASE_URL)
 """
 
 import json
