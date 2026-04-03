@@ -52,8 +52,9 @@ uv run pytest tests/path/to/test_foo.py -v
 LLM evaluation tests verify the agent selects the correct tools with correct arguments. They call the LLM directly (no LiveKit session) and use [DeepEval](https://deepeval.com/) metrics.
 
 ```bash
-uv run poe test-eval                      # Run all eval scenarios
-uv run pytest "tests/agent/test_scenarios.py::test_scenario[SCENARIO_NAME]" -v -m eval  # Run one
+uv run poe test-eval                              # Run all eval scenarios
+uv run poe test-eval-one newsletter_name          # Run by name (substring match)
+uv run poe test-eval-one stt                      # All STT scenarios
 ```
 
 **Requires:** `OPENAI_API_KEY` env var (or `EVAL_MODEL` + `EVAL_API_KEY` + `EVAL_BASE_URL` for other providers).
