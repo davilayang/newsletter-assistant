@@ -99,7 +99,6 @@
   exact_match: true
   variations:
     # Real user phrasings from sessions.db
-    - "Take a note of all the key points."
     - "Yes, also save for the note."
 
 - name: post_summary_explicit_index

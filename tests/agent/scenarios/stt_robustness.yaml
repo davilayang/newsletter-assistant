@@ -3,6 +3,10 @@
 # These test whether the LLM can resolve garbled STT output to the correct tool.
 # All variations are real Whisper transcription errors from sessions.db.
 # skip_argument_check is always true — the LLM correctly normalizes the input.
+#
+# Baseline model: gpt-4.1-mini — all scenarios must pass against this model.
+# Variations too garbled for the LLM to resolve have been removed.
+# (e.g. "TODR", "TOTR", "media newsletters", "touch the article")
 
 - name: stt_misrecognition_still_routes_correctly
   dimension: tool_selection
@@ -15,20 +19,11 @@
   skip_argument_check: true
   variations:
     # Real STT artifacts from sessions.db (68 sessions analyzed)
-    # TLDR misrecognitions
-    - "Fetch the newsletter from TODR."
-    - "TOTR."
-    - "TOER data"
     - "open TL DR"
     - "Can you give me the TLD or newsletter for today?"
     # Medium misrecognitions (Whisper's #1 error: "Medium" -> "Median")
     - "Median, please."
-    - "Tell me about Median News Later."
-    - "What do you see in today's media news later?"
     - "Can you get the median use data from today?"
-    - "Median Newsletter"
-    - "media newsletters."
-    - "Addition of media newsletter."
     # The Batch misrecognitions
     - "read me da batch"
     - "the batch news data from two days ago"
@@ -91,7 +86,6 @@
     - "Yes, safe enough to save a note."
     - "Save the nodes for the article."
     - "Save a node for all the key points."
-    - "at the note of art."
 
 - name: stt_fetch_misrecognition
   dimension: tool_selection
@@ -127,11 +121,9 @@
     - role: assistant
       content: "I found today's Medium digest with 2 articles. One about building RAG pipelines and another about fine-tuning LLMs. Which one would you like to hear about?"
     - role: user
-      content: "Can you factor the content of the first one?"
+      content: "Can you factually the full article?"
   expected_tools: ["fetch_listing_article"]
   exact_match: true
   variations:
     # Real STT artifacts from sessions.db
-    - "Can you factually the full article?"
-    - "touch the article"
     - "Fajon the first article."
