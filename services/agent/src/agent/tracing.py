@@ -32,13 +32,12 @@ def init() -> None:
         return
 
     try:
+        from livekit.agents.telemetry import set_tracer_provider
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
             OTLPSpanExporter,
         )
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
-
-        from livekit.agents.telemetry import set_tracer_provider
 
         langfuse_auth = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
 

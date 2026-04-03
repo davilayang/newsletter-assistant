@@ -2,12 +2,12 @@
 """Shared fixtures for agent evaluation tests."""
 
 import os
+
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import jinja2
 import pytest
-
 
 # --- Load system prompt template ---
 _PROMPT_PATH = (

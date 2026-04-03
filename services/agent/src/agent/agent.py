@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import logging
 import uuid
+
 from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable
@@ -24,10 +25,10 @@ from livekit.agents import (
 from livekit.plugins import groq, silero
 from livekit.rtc import AudioFrame
 
+from . import tracing
 from .memory import build_chat_context, end_session_and_summarize
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
-from . import tracing
 
 logger = logging.getLogger(__name__)
 

@@ -7,11 +7,11 @@ EXECUTION — we verify the model picks the right tool with the right arguments.
 """
 
 import os
+
 from dataclasses import dataclass, field
 
-from openai import AsyncOpenAI
-
 from livekit.agents.llm import ToolContext
+from openai import AsyncOpenAI
 
 
 @dataclass
