@@ -65,7 +65,18 @@ def all_tools() -> list:
 
 
 def pytest_configure(config):
-    """Skip eval tests if no API key is available."""
-    if not os.getenv("OPENAI_API_KEY") and not os.getenv("EVAL_API_KEY"):
-        # Register marker so collection doesn't warn, but tests will be skipped
-        pass
+    """Print eval model config when running eval tests."""
+    # Only print when eval marker is selected
+    markers = config.option.markexpr
+    if markers and "eval" in markers:
+        model = os.getenv("EVAL_MODEL", "gpt-4.1-mini")
+        base_url = os.getenv("EVAL_BASE_URL", "(default)")
+        api_key = os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY", "")
+        key_hint = (
+            f"{api_key[:8]}...{api_key[-4:]}" if len(api_key) > 12 else "(not set)"
+        )
+        print(f"\n  Eval config:")
+        print(f"    model:    {model}")
+        print(f"    base_url: {base_url}")
+        print(f"    api_key:  {key_hint}")
+        print()
