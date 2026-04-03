@@ -79,14 +79,17 @@ shell = """
     echo "raw_store: http://localhost:8081"
     echo "sessions:  http://localhost:8082"
     ssh -L 8081:127.0.0.1:8081 -L 8082:127.0.0.1:8082 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+
   elif [ "${target}" = "dozzle" ]; then
     echo "Dozzle: http://localhost:9999"
     ssh -L 9999:127.0.0.1:9999 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+
   elif [ "${target}" = "all" ]; then
     echo "raw_store: http://localhost:8081"
     echo "sessions:  http://localhost:8082"
     echo "Dozzle:    http://localhost:9999"
     ssh -L 8081:127.0.0.1:8081 -L 8082:127.0.0.1:8082 -L 9999:127.0.0.1:9999 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+
   else
     echo "Usage: uv run poe tunnel <sqlite|dozzle|all>"
     exit 1
