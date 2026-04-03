@@ -33,17 +33,18 @@ pytestmark = [
     ),
 ]
 
-# All available tools — passed to ToolCorrectnessMetric so it can
+# Tool names — passed to ToolCorrectnessMetric so it can
 # assess selection optimality across the full tool set.
-AVAILABLE_TOOLS = [
-    DeepEvalToolCall(name="list_newsletters"),
-    DeepEvalToolCall(name="fetch_newsletter"),
-    DeepEvalToolCall(name="fetch_listing_article"),
-    DeepEvalToolCall(name="read_user_article"),
-    DeepEvalToolCall(name="save_note"),
-    DeepEvalToolCall(name="index_content"),
-    DeepEvalToolCall(name="recall"),
-    DeepEvalToolCall(name="set_preference"),
+# Descriptions are populated lazily in test_scenario() via _build_tool_descriptions().
+_TOOL_NAMES = [
+    "list_newsletters",
+    "fetch_newsletter",
+    "fetch_listing_article",
+    "read_user_article",
+    "save_note",
+    "index_content",
+    "recall",
+    "set_preference",
 ]
 
 # --- Load scenarios from YAML ---
@@ -102,16 +103,42 @@ _ALL_SCENARIOS = _load_and_expand_scenarios()
 # --- Helpers ---
 
 
-def _tool_calls_to_deepeval(tool_calls) -> list[DeepEvalToolCall]:
-    """Convert our ToolCall objects to DeepEval ToolCall format."""
+def _tool_calls_to_deepeval(
+    tool_calls, tool_descriptions: dict[str, str] | None = None
+) -> list[DeepEvalToolCall]:
+    """Convert our ToolCall objects to DeepEval ToolCall format.
+
+    Args:
+        tool_calls: List of ToolCall from run_scenario response.
+        tool_descriptions: Map of tool name → description from tool schemas.
+            Populating `description` improves LLM-as-judge metrics
+            (ArgumentCorrectnessMetric) by giving the judge context.
+    """
+    descriptions = tool_descriptions or {}
     result = []
     for tc in tool_calls:
         try:
             args = json.loads(tc.arguments) if tc.arguments else {}
         except json.JSONDecodeError:
             args = {}
-        result.append(DeepEvalToolCall(name=tc.name, input_parameters=args))
+        result.append(
+            DeepEvalToolCall(
+                name=tc.name,
+                description=descriptions.get(tc.name, ""),
+                input_parameters=args,
+            )
+        )
     return result
+
+
+def _build_tool_descriptions(tools: list) -> dict[str, str]:
+    """Extract tool name → description map from @function_tool functions."""
+    from .test_helpers import extract_tool_schemas
+
+    schemas = extract_tool_schemas(tools)
+    return {
+        s["function"]["name"]: s["function"].get("description", "") for s in schemas
+    }
 
 
 def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
@@ -198,7 +225,8 @@ async def test_scenario(scenario: dict, system_prompt: str, all_tools: list):
         turns=turns,
     )
 
-    tools_called = _tool_calls_to_deepeval(response.tool_calls)
+    tool_descriptions = _build_tool_descriptions(all_tools)
+    tools_called = _tool_calls_to_deepeval(response.tool_calls, tool_descriptions)
     expected_tool_names = scenario.get("expected_tools", [])
     expected_tools = [DeepEvalToolCall(name=name) for name in expected_tool_names]
 
@@ -219,9 +247,14 @@ async def test_scenario(scenario: dict, system_prompt: str, all_tools: list):
         tools_called=tools_called,
     )
 
+    available_tools = [
+        DeepEvalToolCall(name=name, description=tool_descriptions.get(name, ""))
+        for name in _TOOL_NAMES
+    ]
+
     metrics = [
         ToolCorrectnessMetric(
-            available_tools=AVAILABLE_TOOLS,
+            available_tools=available_tools,
             should_exact_match=scenario.get("exact_match", False),
         ),
     ]
