@@ -38,8 +38,8 @@ pytestmark = [
         reason="EVAL_MODEL not set (configure in .env.eval)",
     ),
     pytest.mark.skipif(
-        not os.getenv("EVAL_API_KEY") and not os.getenv("OPENAI_API_KEY"),
-        reason="No API key set (EVAL_API_KEY or OPENAI_API_KEY)",
+        not os.getenv("EVAL_API_KEY"),
+        reason="EVAL_API_KEY not set (configure in .env.eval)",
     ),
 ]
 

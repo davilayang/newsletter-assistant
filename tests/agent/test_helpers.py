@@ -70,11 +70,11 @@ async def run_scenario(
             "EVAL_MODEL not set. Configure it in .env.eval " "(see .env.eval.example)."
         )
     base_url = base_url or os.getenv("EVAL_BASE_URL") or None
-    api_key = api_key or os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY")
+    api_key = api_key or os.getenv("EVAL_API_KEY")
     if not api_key:
         raise ValueError(
-            "No API key set. Set EVAL_API_KEY in .env.eval "
-            "or OPENAI_API_KEY in .env."
+            "EVAL_API_KEY not set. Configure it in .env.eval "
+            "(see .env.eval.example)."
         )
 
     # Uses OpenAI SDK — works with any OpenAI-compatible endpoint

@@ -71,7 +71,7 @@ def pytest_configure(config):
     if markers and "eval" in markers:
         model = os.getenv("EVAL_MODEL", "(not set)")
         base_url = os.getenv("EVAL_BASE_URL", "(default)")
-        api_key = os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY", "")
+        api_key = os.getenv("EVAL_API_KEY", "")
         key_hint = (
             f"{api_key[:8]}...{api_key[-4:]}" if len(api_key) > 12 else "(not set)"
         )
