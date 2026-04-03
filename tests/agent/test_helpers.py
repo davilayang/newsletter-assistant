@@ -64,10 +64,14 @@ async def run_scenario(
     Returns:
         ScenarioResponse with text and tool_calls from the LLM.
     """
+    # Should require explicitly passing the model to evaluate
     model = model or os.getenv("EVAL_MODEL", "gpt-4.1-mini")
     base_url = base_url or os.getenv("EVAL_BASE_URL") or None
     api_key = api_key or os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY")
 
+    # Uses OpenAI SDK — works with any OpenAI-compatible endpoint
+    # (OpenAI, Ollama, vLLM, Together, etc.). For non-OpenAI providers
+    # (Anthropic, Gemini), use a proxy like LiteLLM or swap the client.
     client = AsyncOpenAI(api_key=api_key, base_url=base_url)
 
     tool_schemas = extract_tool_schemas(tools)
