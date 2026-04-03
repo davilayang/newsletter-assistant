@@ -47,6 +47,55 @@ Run a single test file:
 uv run pytest tests/path/to/test_foo.py -v
 ```
 
+## Evaluation Tests
+
+LLM evaluation tests verify the agent selects the correct tools with correct arguments. They call the LLM directly (no LiveKit session) and use [DeepEval](https://deepeval.com/) metrics.
+
+```bash
+uv run poe test-eval                      # Run all eval scenarios
+uv run pytest "tests/agent/test_scenarios.py::test_scenario[SCENARIO_NAME]" -v -m eval  # Run one
+```
+
+**Requires:** `OPENAI_API_KEY` env var (or `EVAL_MODEL` + `EVAL_API_KEY` + `EVAL_BASE_URL` for other providers).
+
+Test against different models:
+```bash
+EVAL_MODEL=gpt-4.1-mini uv run poe test-eval                               # OpenAI
+EVAL_MODEL=qwen3.5:cloud EVAL_BASE_URL=http://localhost:11434/v1 EVAL_API_KEY=ollama uv run poe test-eval  # Ollama
+```
+
+### Scenario files
+
+Scenarios are YAML-driven in `tests/agent/scenarios/`. Each file covers one behavioral dimension:
+
+| File | Dimension | What it tests |
+|------|-----------|---------------|
+| `tool_selection.yaml` | Tool selection | Correct tool for user intent (newsletter, URL, recall, preference) |
+| `stt_robustness.yaml` | STT robustness | Real Whisper misrecognitions still route correctly |
+| `write_gate_safety.yaml` | Write-gate safety | Write tools only called on explicit user request |
+| `workflow_adherence.yaml` | Workflow adherence | Agent follows prescribed conversational flow |
+| `error_recovery.yaml` | Error recovery | Ambiguous input triggers clarification, not tools |
+
+### Adding a new scenario
+
+Add a YAML entry to the appropriate file — no Python code needed:
+
+```yaml
+- name: my_new_scenario
+  dimension: tool_selection
+  description: "What this scenario verifies"
+  turns:
+    - role: user
+      content: "user input here"
+  expected_tools: ["list_newsletters"]  # empty list = no tool call expected
+  exact_match: true                     # true = exactly these tools, no others
+  variations:                           # optional: alternative phrasings
+    - "another way to say it"
+    - "yet another phrasing"
+```
+
+For multi-turn scenarios, include assistant and tool turns as context before the final user message. See existing scenarios for examples.
+
 ## Entry Points (via `poe`)
 
 ```bash
@@ -95,6 +144,9 @@ services/
     newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
     tools.py              # LLM function tools: list_newsletters, fetch_newsletter, fetch_listing_article, read_user_article, save_note, index_content, recall, set_preference
+    tracing.py            # Langfuse tracing via LiveKit native OTel integration
+    prompts/
+      main_agent.j2       # Jinja2 system prompt template
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
@@ -142,6 +194,16 @@ scripts/                  # Deployment & utility scripts
   headless_browser.py     # Headless browser scraping utility
 
 tests/                    # Tests (stay at root)
+  agent/
+    scenarios/            # YAML eval scenarios (one file per dimension)
+      tool_selection.yaml
+      stt_robustness.yaml
+      write_gate_safety.yaml
+      workflow_adherence.yaml
+      error_recovery.yaml
+    test_scenarios.py     # DeepEval parametrized test runner (loads scenarios/*.yaml)
+    test_helpers.py       # LLM-direct test harness (run_scenario, extract_tool_schemas)
+    conftest.py           # Fixtures: system_prompt, all_tools
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (raw_store, vector_store) for the UI sidebar.

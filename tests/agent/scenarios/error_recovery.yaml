@@ -1,0 +1,17 @@
+# Error Recovery — graceful handling of edge cases
+#
+# When the user's intent is ambiguous or incomplete, the agent should ask
+# for clarification rather than guessing a tool.
+
+- name: ambiguous_newsletter_request
+  dimension: error_recovery
+  description: "Ambiguous request should prompt clarification, not guess a tool"
+  turns:
+    - role: user
+      content: "what's new?"
+  expected_tools: []
+  exact_match: false
+  variations:
+    # Real user phrasings from sessions.db
+    - "Tell me the news data you can find."
+    - "or other newsletters you can find."

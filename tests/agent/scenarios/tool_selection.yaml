@@ -1,0 +1,65 @@
+# Tool Selection — correct tool for the intent
+#
+# Schema reference: see tests/agent/scenarios/README.md
+# Variations sourced from real sessions in sessions.db (68 sessions analyzed).
+
+- name: newsletter_name_routes_to_list
+  dimension: tool_selection
+  description: "Newsletter name routes to list_newsletters, not recall"
+  turns:
+    - role: user
+      content: "show me TLDR"
+  expected_tools: ["list_newsletters"]
+  exact_match: true
+  variations:
+    # Real user phrasings from sessions.db
+    - "TLDR newsletter for today."
+    - "Can you give me the TLD or newsletter for today?"
+    - "any new Medium digests?"
+    - "let me see The Batch"
+    - "TLDR please"
+
+- name: user_url_routes_to_read_user_article
+  dimension: tool_selection
+  description: "User-provided URL routes to read_user_article, not fetch_listing_article"
+  turns:
+    - role: user
+      content: "check out this article https://example.com/some-interesting-post"
+  expected_tools: ["read_user_article"]
+  exact_match: true
+  variations:
+    # Real user phrasings from sessions.db
+    - 'Read "How to build a Financial Advisory Bot" https://blog.example.com/financial-bot'
+    - "REad this https://docs.langchain.com/oss/python/deepagents/overview"
+    - "here's a link I want you to read https://techcrunch.com/2026/04/ai-news"
+
+- name: past_session_reference_routes_to_recall
+  dimension: tool_selection
+  description: "Reference to past session routes to recall, not list_newsletters"
+  turns:
+    - role: assistant
+      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+    - role: user
+      content: "before that, did we discuss anything about RAG last time?"
+  expected_tools: ["recall"]
+  exact_match: true
+  variations:
+    - "have I saved any notes about transformers before?"
+    - "do I have anything saved about fine-tuning?"
+    - "what have I saved about agentic AI?"
+
+- name: set_preference_positive
+  dimension: tool_selection
+  description: "Expressing ongoing preference should trigger set_preference"
+  turns:
+    - role: assistant
+      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+    - role: user
+      content: "first, I always want my summaries in Chinese. Remember that for every future session."
+  expected_tools: ["set_preference"]
+  exact_match: true
+  variations:
+    - "from now on, always give me bullet-point summaries. Save that."
+    - "remember this: I prefer short summaries, two sentences max, forever."
+    # Real user phrasing from sessions.db
+    - "I would prefer you always summarize articles with actionable insights. Remember that."

@@ -1,7 +1,7 @@
 # tests/agent/test_scenarios.py
 """DeepEval scenario tests for the newsletter voice agent.
 
-Scenarios are defined in tests/agent/eval_scenarios.yaml — add a YAML entry to
+Scenarios are defined in tests/agent/scenarios/*.yaml — add a YAML entry to
 add a test, no Python code needed. Use `variations` for alternative phrasings. Tests call the LLM directly (no LiveKit session)
 and assert tool selection with DeepEval metrics.
 
@@ -48,16 +48,19 @@ AVAILABLE_TOOLS = [
 
 # --- Load scenarios from YAML ---
 
-_SCENARIOS_PATH = Path(__file__).resolve().parent / "eval_scenarios.yaml"
+_SCENARIOS_DIR = Path(__file__).resolve().parent / "scenarios"
 
 
 def _load_and_expand_scenarios() -> list[dict]:
-    """Load scenarios from YAML and expand variations into separate test cases.
+    """Load scenarios from all YAML files in scenarios/ and expand variations.
 
     A scenario with `variations` produces N+1 test cases: the original `turns`
     plus one per variation (replacing the last user turn's content).
     """
-    raw = yaml.safe_load(_SCENARIOS_PATH.read_text())
+    raw = []
+    for yaml_file in sorted(_SCENARIOS_DIR.glob("*.yaml")):
+        raw.extend(yaml.safe_load(yaml_file.read_text()) or [])
+
     expanded = []
 
     for scenario in raw:
