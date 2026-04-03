@@ -64,10 +64,18 @@ async def run_scenario(
     Returns:
         ScenarioResponse with text and tool_calls from the LLM.
     """
-    # Should require explicitly passing the model to evaluate
-    model = model or os.getenv("EVAL_MODEL", "gpt-4.1-mini")
+    model = model or os.getenv("EVAL_MODEL")
+    if not model:
+        raise ValueError(
+            "EVAL_MODEL not set. Configure it in .env.eval " "(see .env.eval.example)."
+        )
     base_url = base_url or os.getenv("EVAL_BASE_URL") or None
     api_key = api_key or os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError(
+            "No API key set. Set EVAL_API_KEY in .env.eval "
+            "or OPENAI_API_KEY in .env."
+        )
 
     # Uses OpenAI SDK — works with any OpenAI-compatible endpoint
     # (OpenAI, Ollama, vLLM, Together, etc.). For non-OpenAI providers

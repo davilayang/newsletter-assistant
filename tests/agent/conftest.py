@@ -69,7 +69,7 @@ def pytest_configure(config):
     # Only print when eval marker is selected
     markers = config.option.markexpr
     if markers and "eval" in markers:
-        model = os.getenv("EVAL_MODEL", "gpt-4.1-mini")
+        model = os.getenv("EVAL_MODEL", "(not set)")
         base_url = os.getenv("EVAL_BASE_URL", "(default)")
         api_key = os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY", "")
         key_hint = (
