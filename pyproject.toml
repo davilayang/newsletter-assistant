@@ -50,6 +50,7 @@ dev = [
     "playwright>=1.58.0",
     "playwright-stealth>=2.0.2",
     "types-pyyaml>=6.0.12.20250915",
+    "pytest-json-report>=1.5.0",
 ]
 
 # Poe the Poet (Scripting) #
@@ -114,13 +115,22 @@ cmd = "pytest -v -m 'not eval'"
 help = "Run tests with verbose output (excludes slow eval tests)"
 
 [tool.poe.tasks.test-eval]
-cmd = "pytest -v -m eval"
-envfile = [".env", ".env.eval"]
-help = "Run LLM evaluation scenario tests (loads .env.eval for model config)"
+shell = """
+  model="${EVAL_MODEL:-unknown}"
+  safe_model=$(echo "$model" | tr ':/' '-')
+  ts=$(date +%Y-%m-%dT%H-%M-%S)
+  outfile="results/eval_${safe_model}_${ts}.json"
+  mkdir -p results
+  pytest -v -m eval --json-report --json-report-file="$outfile"
+  echo ""
+  echo "Results saved to $outfile"
+"""
+envfile = ".env.eval"
+help = "Run LLM evaluation tests, save results to results/eval_<model>_<timestamp>.json"
 
 [tool.poe.tasks.test-eval-one]
 cmd = "pytest tests/agent/test_scenarios.py -v -m eval -k ${name}"
-envfile = [".env", ".env.eval"]
+envfile = ".env.eval"
 help = "Run a single eval scenario by name (e.g. uv run poe test-eval-one newsletter_name)"
 
   [[tool.poe.tasks.test-eval-one.args]]

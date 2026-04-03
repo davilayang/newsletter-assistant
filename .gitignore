@@ -38,6 +38,7 @@ NOTES/
 .env
 .env.deploy
 .env.eval
+results/
 
 # Kubernetes secrets with real values
 k8s/secret.yaml
