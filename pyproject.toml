@@ -115,10 +115,12 @@ help = "Run tests with verbose output (excludes slow eval tests)"
 
 [tool.poe.tasks.test-eval]
 cmd = "pytest -v -m eval"
-help = "Run LLM evaluation scenario tests (requires API keys)"
+envfile = [".env", ".env.eval"]
+help = "Run LLM evaluation scenario tests (loads .env.eval for model config)"
 
 [tool.poe.tasks.test-eval-one]
 cmd = "pytest tests/agent/test_scenarios.py -v -m eval -k ${name}"
+envfile = [".env", ".env.eval"]
 help = "Run a single eval scenario by name (e.g. uv run poe test-eval-one newsletter_name)"
 
   [[tool.poe.tasks.test-eval-one.args]]
