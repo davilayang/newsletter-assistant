@@ -1,18 +1,16 @@
 # Evaluations
 
-This document covers the evaluation infrastructure for the newsletter voice assistant — what exists, how to use it, and how to extend it.
+Evaluation infrastructure for the newsletter voice assistant.
 
 ## Overview
 
-Three complementary approaches catch different failure classes:
+| Layer | When | Purpose | Example | Status |
+|---|---|---|---|---|
+| **Scenario tests** | Before deploy | Prevent known failures | "show me TLDR" → must call `list_newsletters` | Implemented |
+| **Session evaluators** | Session end | Detect failures in production | Markdown in speech, unprompted save_note | Implemented |
+| **Retrospective eval** | Periodic | Discover new failure classes | Review sessions → find agent reads full titles aloud | Future |
 
-| Approach | When | What it catches | Status |
-|---|---|---|---|
-| **Scenario tests** (DeepEval) | Before deployment | "Will this prompt/model change break tool routing?" | Implemented |
-| **Session evaluators** (code-based) | At session end | "Did this session have markdown leakage or write-gate violations?" | Implemented |
-| **Retrospective eval** (ConversationalTestCase) | After sessions | "Which real sessions had problems we didn't anticipate?" | Future |
-
-Scenario tests **prevent** known failures. Session evaluators **detect** failures in real-time. Retrospective eval **discovers** new failure modes from real sessions — which then feed back into new scenario tests.
+Failures discovered in production feed back into new scenario tests (see [Improvement Flywheel](#improvement-flywheel)).
 
 ## Quick Start
 
