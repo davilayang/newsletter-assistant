@@ -18,7 +18,7 @@ set -euo pipefail
 
 PI="${PI:-rpi-a}" # e.g. user@ip-address
 PI_DIR="~/newsletter-assistant"
-SERVICES="frontend agent sqlite-web"
+SERVICES="frontend agent datasette"
 HTTP_PORT=9000
 
 # --- Helpers ----------------------------------------------------------------
@@ -43,7 +43,7 @@ sync_files() {
 
 image_for() {
     case "$1" in
-        sqlite-web) echo "local/sqlite-web" ;;
+        datasette) echo "local/datasette" ;;
         *)          echo "local/newsletter-$1" ;;
     esac
 }
@@ -51,7 +51,7 @@ image_for() {
 compose_svc_for() {
     # Map service name to compose service(s) to build
     case "$1" in
-        sqlite-web) echo "sqlite-web-raw" ;;
+        datasette) echo "datasette" ;;
         *)          echo "$1" ;;
     esac
 }
@@ -138,8 +138,7 @@ case "${1:-}" in
 
         PI_IP="${PI#*@}"
         info "Deployed! Access at https://${PI_IP}:8080"
-        info "SQLite browsers: "
-        info "  http://${PI_IP}.local:8081 (raw data) / http://${PI_IP}.local:8082 (sessions)"
+        info "Datasette: http://${PI_IP}.local:8081"
         ;;
 
     *)
