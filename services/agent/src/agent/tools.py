@@ -415,10 +415,10 @@ async def save_note(
     automatically after fetching or summarising.
 
     Args:
-        note_text: A detailed written summary of the article (at least 150 words).
-            Include: the central argument or thesis, 3-5 key takeaways,
-            notable data points or examples, and any user observations
-            from the conversation. Write in full sentences and paragraphs.
+        note_text: A detailed summary of the article (at least 150 words).
+            This is saved as a .md file, so markdown is welcome. Prefer ###
+            headings and bullet points when the note has 3+ distinct sections
+            or takeaways.
         article_title: Title of the article.
         article_url: URL of the article.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
