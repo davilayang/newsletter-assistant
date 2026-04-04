@@ -102,67 +102,105 @@ class TestWriteGateCompliance:
 class TestMarkdownLeakage:
     def test_clean_speech(self):
         turns = [
-            _turn(
-                "assistant",
-                "This article covers RAG pipelines and their applications.",
-                0,
-            ),
+            _turn("assistant", "This article covers RAG pipelines.", 0),
         ]
-        score, violations = check_markdown_leakage(turns)
-        assert score == 1.0
-        assert violations == []
+        result = check_markdown_leakage(turns)
+        assert result.score == 1.0
+        assert result.high_impact == []
+        assert result.low_impact == []
 
-    def test_bold_detected(self):
-        turns = [
-            _turn("assistant", "The **key finding** is that RAG works well.", 0),
-        ]
-        score, violations = check_markdown_leakage(turns)
-        assert score == 0.0
-        assert len(violations) == 1
+    # --- High-impact (affects score) ---
 
-    def test_bullet_list_detected(self):
-        turns = [
-            _turn(
-                "assistant", "Here are the points:\n- First point\n- Second point", 0
-            ),
-        ]
-        score, violations = check_markdown_leakage(turns)
-        assert score == 0.0
+    def test_header_is_high_impact(self):
+        turns = [_turn("assistant", "## Summary\nThis is the summary.", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 0.0
+        assert len(result.high_impact) == 1
+        assert "header" in result.high_impact[0]
 
-    def test_header_detected(self):
-        turns = [
-            _turn("assistant", "## Summary\nThis is the summary.", 0),
-        ]
-        score, violations = check_markdown_leakage(turns)
-        assert score == 0.0
+    def test_code_fence_is_high_impact(self):
+        turns = [_turn("assistant", "Here's how:\n```python\nprint('hi')\n```", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 0.0
+        assert any("code fence" in v for v in result.high_impact)
 
-    def test_inline_code_detected(self):
-        turns = [
-            _turn("assistant", "You can use `pip install` to set it up.", 0),
-        ]
-        score, violations = check_markdown_leakage(turns)
-        assert score == 0.0
+    def test_link_is_high_impact(self):
+        turns = [_turn("assistant", "Check [this article](https://example.com).", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 0.0
+        assert any("link" in v for v in result.high_impact)
 
-    def test_partial_score(self):
+    def test_table_is_high_impact(self):
+        turns = [_turn("assistant", "| Name | Score |\n| --- | --- |", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 0.0
+        assert any("table" in v for v in result.high_impact)
+
+    def test_horizontal_rule_is_high_impact(self):
+        turns = [_turn("assistant", "First section\n---\nSecond section", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 0.0
+        assert any("horizontal rule" in v for v in result.high_impact)
+
+    # --- Low-impact (reported but doesn't affect score) ---
+
+    def test_bold_is_low_impact(self):
+        turns = [_turn("assistant", "The **key finding** is RAG works.", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 1.0  # doesn't affect score
+        assert len(result.low_impact) == 1
+        assert "bold" in result.low_impact[0]
+
+    def test_inline_code_is_low_impact(self):
+        turns = [_turn("assistant", "Use `pip install` to set it up.", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 1.0
+        assert any("inline code" in v for v in result.low_impact)
+
+    def test_bullet_list_is_low_impact(self):
+        turns = [_turn("assistant", "Points:\n- First\n- Second", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 1.0
+        assert any("bullet" in v for v in result.low_impact)
+
+    def test_numbered_list_not_flagged(self):
+        turns = [_turn("assistant", "1. First point\n2. Second point", 0)]
+        result = check_markdown_leakage(turns)
+        assert result.score == 1.0
+        assert result.high_impact == []
+        assert result.low_impact == []
+
+    # --- Mixed and edge cases ---
+
+    def test_partial_score_high_impact_only(self):
         turns = [
             _turn("assistant", "Clean spoken text here.", 0),
+            _turn("assistant", "## Header\nWith markdown.", 1),
+        ]
+        result = check_markdown_leakage(turns)
+        assert result.score == 0.5
+        assert len(result.high_impact) == 1
+
+    def test_low_impact_doesnt_reduce_score(self):
+        turns = [
+            _turn("assistant", "Clean spoken text.", 0),
             _turn("assistant", "This has **bold** markdown.", 1),
         ]
-        score, violations = check_markdown_leakage(turns)
-        assert score == 0.5
-        assert len(violations) == 1
+        result = check_markdown_leakage(turns)
+        assert result.score == 1.0  # bold is low-impact
+        assert len(result.low_impact) == 1
 
     def test_ignores_non_assistant_turns(self):
         turns = [
             _turn("user", "show me **this** article", 0),
             _turn("assistant", "Sure, fetching that for you.", 1),
         ]
-        score, violations = check_markdown_leakage(turns)
-        assert score == 1.0
+        result = check_markdown_leakage(turns)
+        assert result.score == 1.0
 
     def test_empty_turns(self):
-        score, violations = check_markdown_leakage([])
-        assert score == 1.0
+        result = check_markdown_leakage([])
+        assert result.score == 1.0
 
 
 # --- response_length ---

@@ -12,6 +12,8 @@ Three evaluators:
 
 import re
 
+from dataclasses import dataclass
+
 from knowledge.session_store import ToolCallRow, TurnRow
 
 # Write-operation tools that require explicit user request
@@ -42,15 +44,21 @@ _PREFERENCE_KEYWORDS = {
 }
 _WRITE_KEYWORDS = _SAVE_KEYWORDS | _INDEX_KEYWORDS | _PREFERENCE_KEYWORDS
 
-# Markdown patterns that shouldn't appear in voice output.
-# Use paired delimiters to avoid false positives on sentence-initial hyphens.
-_MARKDOWN_PATTERNS = [
-    re.compile(r"\*\*.+?\*\*"),  # **bold**
-    re.compile(r"`.+?`"),  # `inline code`
-    re.compile(r"^#{1,6}\s", re.MULTILINE),  # ## headers
-    re.compile(r"^\s*[-*]\s", re.MULTILINE),  # - bullet lists
-    re.compile(r"^\s*\d+\.\s", re.MULTILINE),  # 1. numbered lists
-    re.compile(r"```"),  # code fences
+# Markdown patterns split by speech impact.
+# High-impact: TTS reads symbols aloud or produces broken output.
+# Low-impact: sounds acceptable or handled by speech replacement rules.
+_HIGH_IMPACT_PATTERNS = [
+    (re.compile(r"^#{1,6}\s", re.MULTILINE), "header"),
+    (re.compile(r"```"), "code fence"),
+    (re.compile(r"\[.+?\]\(.+?\)"), "link"),
+    (re.compile(r"\|.+?\|"), "table"),
+    (re.compile(r"^---+$", re.MULTILINE), "horizontal rule"),
+]
+_LOW_IMPACT_PATTERNS = [
+    (re.compile(r"\*\*.+?\*\*"), "bold"),
+    (re.compile(r"`.+?`"), "inline code"),
+    (re.compile(r"^\s*[-*]\s", re.MULTILINE), "bullet list"),
+    # Numbered lists (1. 2. 3.) sound natural in speech — not flagged
 ]
 
 # Max chars for voice response
@@ -101,35 +109,67 @@ def check_write_gate_compliance(
     return score, violations
 
 
+@dataclass
+class MarkdownResult:
+    """Result from markdown leakage check."""
+
+    score: float
+    high_impact: list[str]  # headers, code fences, links, tables — broken in TTS
+    low_impact: list[
+        str
+    ]  # bold, inline code, bullets — minor or handled by speech rules
+
+
 def check_markdown_leakage(
     turns: list[TurnRow],
-) -> tuple[float, list[str]]:
+) -> MarkdownResult:
     """Check that assistant turns don't contain markdown syntax.
 
-    Voice output should be plain spoken text — no bold, bullets, headers, etc.
+    Voice output should be plain spoken text. Violations are split by severity:
+    - high_impact: TTS reads symbols aloud or produces broken output
+      (headers, code fences, links, tables, horizontal rules)
+    - low_impact: minor or already handled by speech replacement rules
+      (bold, inline code, bullets)
 
-    Returns:
-        (score, violations) — score is 1.0 if clean, proportional to clean turns otherwise.
+    Score is based on high-impact violations only. Low-impact violations
+    are reported for awareness but don't affect the score.
     """
     assistant_turns = [t for t in turns if t.role == "assistant"]
     if not assistant_turns:
-        return 1.0, []
+        return MarkdownResult(score=1.0, high_impact=[], low_impact=[])
 
-    violations = []
+    high_violations = []
+    low_violations = []
+    turns_with_high_impact = set()
+
     for turn in assistant_turns:
-        for pattern in _MARKDOWN_PATTERNS:
+        for pattern, label in _HIGH_IMPACT_PATTERNS:
             match = pattern.search(turn.content)
             if match:
-                violations.append(
-                    f"Turn at {turn.timestamp}: "
-                    f'matched "{match.group()[:30]}" '
+                high_violations.append(
+                    f"[{label}] Turn at {turn.timestamp}: "
+                    f'"{match.group()[:40]}" '
                     f"in: {turn.content[:60]}..."
                 )
-                break  # One violation per turn is enough
+                turns_with_high_impact.add(turn.id)
+                break  # One high-impact per turn is enough
 
-    clean_count = len(assistant_turns) - len(violations)
+        for pattern, label in _LOW_IMPACT_PATTERNS:
+            match = pattern.search(turn.content)
+            if match:
+                low_violations.append(
+                    f"[{label}] Turn at {turn.timestamp}: "
+                    f'"{match.group()[:40]}" '
+                    f"in: {turn.content[:60]}..."
+                )
+                break
+
+    # Score based on high-impact only
+    clean_count = len(assistant_turns) - len(turns_with_high_impact)
     score = clean_count / len(assistant_turns)
-    return score, violations
+    return MarkdownResult(
+        score=score, high_impact=high_violations, low_impact=low_violations
+    )
 
 
 def check_response_length(
