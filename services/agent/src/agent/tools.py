@@ -415,12 +415,13 @@ async def save_note(
     automatically after fetching or summarising.
 
     Args:
-        note_text: A detailed summary of the article (at least 150 words)
-            formatted in markdown for readability. Use ### headings (never ## or #),
-            bullet points, and bold for key terms, but write in complete sentences —
-            avoid skeleton outlines. Include: the central argument or thesis, 3-5
-            key takeaways, notable data points or examples, and any user observations
-            from the conversation.
+        note_text: A detailed summary of the article (at least 150 words).
+            This is saved as a .md file, so markdown is welcome. Prefer ###
+            headings and bullet points when the note has 3+ distinct sections
+            or takeaways; use flowing prose for short single-topic notes.
+            Use ### for sub-headings; ## and # are reserved by the file structure.
+            Include: the central argument or thesis, key takeaways, notable data
+            points or examples, and any user observations from the conversation.
         article_title: Title of the article.
         article_url: URL of the article.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
