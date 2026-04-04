@@ -418,10 +418,7 @@ async def save_note(
         note_text: A detailed summary of the article (at least 150 words).
             This is saved as a .md file, so markdown is welcome. Prefer ###
             headings and bullet points when the note has 3+ distinct sections
-            or takeaways; use flowing prose for short single-topic notes.
-            Use ### for sub-headings; ## and # are reserved by the file structure.
-            Include: the central argument or thesis, key takeaways, notable data
-            points or examples, and any user observations from the conversation.
+            or takeaways.
         article_title: Title of the article.
         article_url: URL of the article.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
