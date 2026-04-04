@@ -3,11 +3,14 @@
 
 from datetime import datetime, timezone
 
-from knowledge.session_store import ToolCallRow, TurnRow
+from knowledge.session_store import LLMEventRow, ToolCallRow, TurnRow
 
 from agent.evaluators import (
+    check_duplicate_tool_calls,
     check_markdown_leakage,
     check_response_length,
+    check_title_verbatim,
+    check_ttft_latency,
     check_write_gate_compliance,
 )
 
@@ -289,4 +292,214 @@ class TestResponseLength:
 
     def test_empty_turns(self):
         score, violations = check_response_length([])
+        assert score == 1.0
+
+
+# --- Helpers for new evaluators ---
+
+
+def _llm_event(
+    model: str = "ollama/qwen3.5:cloud",
+    ttft_ms: float = 500,
+    is_fallback: bool = False,
+    minutes: int = 0,
+) -> LLMEventRow:
+    ts = datetime(2026, 4, 1, 12, minutes, 0, tzinfo=timezone.utc)
+    return LLMEventRow(
+        id=minutes,
+        session_id="test",
+        model_label=model,
+        is_fallback=is_fallback,
+        ttft_ms=ttft_ms,
+        total_ms=ttft_ms * 2,
+        input_tokens=100,
+        output_tokens=50,
+        timestamp=ts,
+    )
+
+
+def _tool_call_with_result(
+    name: str, arguments: str = "{}", result: str = "", minutes: int = 0
+) -> ToolCallRow:
+    ts = datetime(2026, 4, 1, 12, minutes, 0, tzinfo=timezone.utc)
+    return ToolCallRow(
+        id=minutes,
+        session_id="test",
+        tool_name=name,
+        arguments=arguments,
+        result=result,
+        is_error=False,
+        timestamp=ts,
+    )
+
+
+# --- ttft_latency ---
+
+
+class TestTTFTLatency:
+    def test_all_fast(self):
+        events = [
+            _llm_event(ttft_ms=300, minutes=0),
+            _llm_event(ttft_ms=500, minutes=1),
+        ]
+        score, violations = check_ttft_latency(events)
+        assert score == 1.0
+        assert violations == []
+
+    def test_slow_turn_flagged(self):
+        events = [
+            _llm_event(ttft_ms=300, minutes=0),
+            _llm_event(ttft_ms=3000, minutes=1),
+        ]
+        score, violations = check_ttft_latency(events)
+        assert score == 0.5
+        assert "3000ms" in violations[0]
+
+    def test_fallback_noted(self):
+        events = [
+            _llm_event(
+                model="openai/gpt-4.1-mini", ttft_ms=3000, is_fallback=True, minutes=0
+            )
+        ]
+        score, violations = check_ttft_latency(events)
+        assert score == 0.0
+        assert "[fallback]" in violations[0]
+
+    def test_custom_threshold(self):
+        events = [_llm_event(ttft_ms=600, minutes=0)]
+        score, violations = check_ttft_latency(events, max_ttft_ms=500)
+        assert score == 0.0
+
+    def test_no_ttft_data(self):
+        events = [
+            LLMEventRow(
+                id=0,
+                session_id="test",
+                model_label="ollama",
+                is_fallback=False,
+                ttft_ms=None,
+                total_ms=None,
+                input_tokens=None,
+                output_tokens=None,
+                timestamp=datetime(2026, 4, 1, 12, 0, 0, tzinfo=timezone.utc),
+            )
+        ]
+        score, violations = check_ttft_latency(events)
+        assert score == 1.0
+
+    def test_empty_events(self):
+        score, violations = check_ttft_latency([])
+        assert score == 1.0
+
+
+# --- duplicate_tool_calls ---
+
+
+class TestDuplicateToolCalls:
+    def test_no_duplicates(self):
+        calls = [
+            _tool_call("list_newsletters", 0),
+            _tool_call("fetch_newsletter", 1),
+        ]
+        score, violations = check_duplicate_tool_calls(calls)
+        assert score == 1.0
+
+    def test_identical_call_detected(self):
+        calls = [
+            _tool_call_with_result(
+                "fetch_listing_article", '{"url":"https://example.com"}', minutes=0
+            ),
+            _tool_call_with_result(
+                "fetch_listing_article", '{"url":"https://example.com"}', minutes=1
+            ),
+        ]
+        score, violations = check_duplicate_tool_calls(calls)
+        assert score == 0.0
+        assert "Duplicate" in violations[0]
+
+    def test_same_tool_different_args_is_ok(self):
+        """fetch with bypass_truncation=false then true is intentional."""
+        calls = [
+            _tool_call_with_result(
+                "fetch_listing_article",
+                '{"url":"https://example.com","bypass_truncation":false}',
+                minutes=0,
+            ),
+            _tool_call_with_result(
+                "fetch_listing_article",
+                '{"url":"https://example.com","bypass_truncation":true}',
+                minutes=1,
+            ),
+        ]
+        score, violations = check_duplicate_tool_calls(calls)
+        assert score == 1.0
+
+    def test_single_call(self):
+        calls = [_tool_call("list_newsletters", 0)]
+        score, violations = check_duplicate_tool_calls(calls)
+        assert score == 1.0
+
+    def test_empty_calls(self):
+        score, violations = check_duplicate_tool_calls([])
+        assert score == 1.0
+
+
+# --- title_verbatim ---
+
+
+class TestTitleVerbatim:
+    def test_title_shortened(self):
+        calls = [
+            _tool_call_with_result(
+                "fetch_newsletter",
+                result='1. "Building RAG Pipelines at Scale for Enterprise" - https://...',
+                minutes=0,
+            ),
+        ]
+        turns = [
+            _turn(
+                "assistant", "There's an article about RAG pipelines for enterprise.", 1
+            )
+        ]
+        score, violations = check_title_verbatim(calls, turns)
+        assert score == 1.0
+
+    def test_title_verbatim_flagged(self):
+        calls = [
+            _tool_call_with_result(
+                "fetch_newsletter",
+                result='1. "Building RAG Pipelines at Scale for Enterprise" - https://...',
+                minutes=0,
+            ),
+        ]
+        turns = [
+            _turn(
+                "assistant",
+                'The article "Building RAG Pipelines at Scale for Enterprise" discusses...',
+                1,
+            ),
+        ]
+        score, violations = check_title_verbatim(calls, turns)
+        assert score == 0.0
+        assert "verbatim" in violations[0]
+
+    def test_short_titles_not_checked(self):
+        """Titles under 6 words don't need shortening."""
+        calls = [
+            _tool_call_with_result(
+                "fetch_newsletter", result='1. "RAG Basics" - https://...', minutes=0
+            ),
+        ]
+        turns = [_turn("assistant", 'The article "RAG Basics" covers...', 1)]
+        score, violations = check_title_verbatim(calls, turns)
+        assert score == 1.0
+
+    def test_no_content_tools(self):
+        calls = [_tool_call("list_newsletters", 0)]
+        turns = [_turn("assistant", "Found 3 newsletters.", 1)]
+        score, violations = check_title_verbatim(calls, turns)
+        assert score == 1.0
+
+    def test_empty_data(self):
+        score, violations = check_title_verbatim([], [])
         assert score == 1.0
