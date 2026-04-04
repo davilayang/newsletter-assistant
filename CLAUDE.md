@@ -176,7 +176,7 @@ creds/                    # GCP OAuth credentials — gitignored
 docker/                   # Per-service Dockerfiles
   agent/Dockerfile
   frontend/Dockerfile
-  sqlite-web/Dockerfile   # SQLite web UI for DB inspection
+  datasette/Dockerfile    # Datasette web UI + JSON API for DB inspection
 
 k8s/                      # Kubernetes deployment manifests (K3s)
   namespace.yaml
