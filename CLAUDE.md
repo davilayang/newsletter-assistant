@@ -47,54 +47,18 @@ Run a single test file:
 uv run pytest tests/path/to/test_foo.py -v
 ```
 
-## Evaluation Tests
+## Evaluation
 
-LLM evaluation tests verify the agent selects the correct tools with correct arguments. They call the LLM directly (no LiveKit session) and use [DeepEval](https://deepeval.com/) metrics.
+See [`EVALUATIONS.md`](EVALUATIONS.md) for full documentation — scenario tests, session evaluators, model comparison, and the improvement flywheel.
 
+Quick start:
 ```bash
 uv run poe test-eval                              # Run all eval scenarios
-uv run poe test-eval-one newsletter_name          # Run by name (substring match)
-uv run poe test-eval-one stt                      # All STT scenarios
+uv run poe test-eval-one stt                      # Run by name (substring match)
+uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
 **Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`).
-
-Results auto-save to `results/eval_<model>_<timestamp>.json`. Compare models:
-```bash
-uv run python scripts/compare_eval.py results/model_a.json results/model_b.json [model_c.json ...]
-```
-
-### Scenario files
-
-Scenarios are YAML-driven in `tests/agent/scenarios/`. Each file covers one behavioral dimension:
-
-| File | Dimension | What it tests |
-|------|-----------|---------------|
-| `tool_selection.yaml` | Tool selection | Correct tool for user intent (newsletter, URL, recall, preference) |
-| `stt_robustness.yaml` | STT robustness | Real Whisper misrecognitions still route correctly |
-| `write_gate_safety.yaml` | Write-gate safety | Write tools only called on explicit user request |
-| `workflow_adherence.yaml` | Workflow adherence | Agent follows prescribed conversational flow |
-| `error_recovery.yaml` | Error recovery | Ambiguous input triggers clarification, not tools |
-
-### Adding a new scenario
-
-Add a YAML entry to the appropriate file — no Python code needed:
-
-```yaml
-- name: my_new_scenario
-  dimension: tool_selection
-  description: "What this scenario verifies"
-  turns:
-    - role: user
-      content: "user input here"
-  expected_tools: ["list_newsletters"]  # empty list = no tool call expected
-  exact_match: true                     # true = exactly these tools, no others
-  variations:                           # optional: alternative phrasings
-    - "another way to say it"
-    - "yet another phrasing"
-```
-
-For multi-turn scenarios, include assistant and tool turns as context before the final user message. See existing scenarios for examples.
 
 ## Entry Points (via `poe`)
 
