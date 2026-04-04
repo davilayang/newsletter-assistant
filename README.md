@@ -135,20 +135,20 @@ Images are transferred via HTTP to avoid SSH encryption overhead on the Pi's CPU
 
 ### SQLite Database Browser
 
-Browse the SQLite databases via [sqlite-web](https://github.com/coleifer/sqlite-web) (read-only). Runs under the `tools` profile so it won't start with the main services.
+Browse the SQLite databases via [Datasette](https://datasette.io/) — provides a web UI, SQL editor, and JSON API. Runs under the `tools` profile so it won't start with the main services.
 
 ```bash
-# Start both database browsers
-docker compose --profile tools up sqlite-web-raw sqlite-web-sessions
-
-# Or start just one
-docker compose --profile tools up sqlite-web-raw
+# Start Datasette (serves both databases)
+docker compose --profile tools up datasette
 ```
 
-| Database | URL | Content |
-|---|---|---|
-| `raw_store.db` | `http://<host>:8081` | Newsletter metadata, article content, scrape log |
-| `sessions.db` | `http://<host>:8082` | Voice session transcripts, user preferences |
+Both `raw_store.db` and `sessions.db` are served at `http://<host>:8081`. Append `.json` to any page URL for the JSON API.
+
+To query remote databases from your local machine via SSH tunnel:
+
+```bash
+uv run poe tunnel datasette    # forwards localhost:8081 to remote Datasette
+```
 
 On the Pi, replace `<host>` with the Pi's IP address. Locally, use `127.0.0.1`.
 
