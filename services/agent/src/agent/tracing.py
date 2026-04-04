@@ -14,9 +14,9 @@ import os
 
 logger = logging.getLogger(__name__)
 
-# Module-level session_id — set by set_session_id() when the agent session starts.
-# Used by _SessionIdSpanProcessor to inject session.id into all OTel spans.
+# Module-level state — set during agent session lifecycle.
 _session_id: str | None = None
+_trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
 
 
 def set_session_id(session_id: str) -> None:
@@ -29,6 +29,11 @@ def set_session_id(session_id: str) -> None:
     global _session_id
     _session_id = session_id
     logger.debug("Tracing session_id set to %s", session_id)
+
+
+def get_trace_id() -> str | None:
+    """Return the OTel trace ID captured from the first root span, or None."""
+    return _trace_id
 
 
 def init() -> None:
@@ -75,11 +80,16 @@ def init() -> None:
 
 
 class _SessionIdSpanProcessor:
-    """Injects session.id into every OTel span so Langfuse groups them by session."""
+    """Injects session.id into every OTel span and captures the root trace ID."""
 
     def on_start(self, span, parent_context=None):
+        global _trace_id
         if _session_id and span.is_recording():
             span.set_attribute("session.id", _session_id)
+        # Capture the trace ID from the first span we see
+        if _trace_id is None and span.context:
+            _trace_id = format(span.context.trace_id, "032x")
+            logger.debug("Captured OTel trace_id: %s", _trace_id)
 
     def on_end(self, span):
         pass

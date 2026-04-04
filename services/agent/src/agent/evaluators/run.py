@@ -71,98 +71,78 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     return scores
 
 
-def _langfuse_request(path: str, method: str = "GET", data: dict | None = None):
-    """Make an authenticated request to the Langfuse API.
+def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
+    """Post evaluation scores to Langfuse via REST API.
 
-    Returns parsed JSON response, or None on failure.
+    Gets the OTel trace ID from tracing module (captured during the session)
+    and attaches scores to it. No API query needed — avoids race conditions
+    with async span export.
+
+    Uses LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL
+    from environment. No-op if keys are not set.
     """
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
     host = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
 
     if not public_key or not secret_key:
-        return None
+        logger.debug("Langfuse keys not set — skipping score upload")
+        return
+
+    # Get trace ID from OTel span context (captured by _SessionIdSpanProcessor)
+    from agent import tracing
+
+    trace_id = tracing.get_trace_id()
+    if not trace_id:
+        logger.warning(
+            "No OTel trace_id captured for session %s — scores not posted",
+            session_id,
+        )
+        return
 
     import base64
 
     auth = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
-    url = f"{host.rstrip('/')}{path}"
-
-    payload = json.dumps(data).encode() if data else None
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Basic {auth}",
-        },
-        method=method,
-    )
-
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read())
-    except Exception:
-        logger.debug("Langfuse API request failed: %s %s", method, path, exc_info=True)
-        return None
-
-
-def _find_trace_id(session_id: str) -> str | None:
-    """Find the Langfuse trace ID by matching lk.room_name in recent traces."""
-    data = _langfuse_request("/api/public/traces?limit=10&orderBy=timestamp.desc")
-    if not data:
-        return None
-
-    for trace in data.get("data", []):
-        # LiveKit stores room name in metadata as lk.room_name
-        metadata = trace.get("metadata") or {}
-        if isinstance(metadata, dict):
-            room = metadata.get("lk.room_name", "")
-            if session_id in room:
-                return trace["id"]
-    return None
-
-
-def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
-    """Post evaluation scores to Langfuse via REST API.
-
-    Attempts to find the Langfuse trace for this session and attach scores.
-    Falls back to posting scores with just sessionId if trace not found.
-
-    Uses LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL
-    from environment. No-op if keys are not set.
-    """
-    public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
-    if not public_key:
-        logger.debug("Langfuse keys not set — skipping score upload")
-        return
-
-    # Try to find the trace ID for this session
-    trace_id = _find_trace_id(session_id)
-    if trace_id:
-        logger.debug("Found Langfuse trace %s for session %s", trace_id, session_id)
-    else:
-        logger.debug("No Langfuse trace found for session %s", session_id)
+    scores_url = f"{host.rstrip('/')}/api/public/scores"
 
     posted = 0
     for name, value in scores.items():
-        body: dict = {
-            "name": name,
-            "value": value,
-            "dataType": "NUMERIC",
-            "comment": f"Auto-evaluated at session end ({session_id})",
-        }
-        if trace_id:
-            body["traceId"] = trace_id
+        payload = json.dumps(
+            {
+                "traceId": trace_id,
+                "name": name,
+                "value": value,
+                "dataType": "NUMERIC",
+                "comment": f"Auto-evaluated at session end ({session_id})",
+            }
+        ).encode()
 
-        result = _langfuse_request("/api/public/scores", method="POST", data=body)
-        if result:
-            posted += 1
+        req = urllib.request.Request(
+            scores_url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {auth}",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status in (200, 201):
+                    posted += 1
+                else:
+                    body = resp.read().decode()
+                    logger.warning(
+                        "Score %s status %d: %s", name, resp.status, body[:200]
+                    )
+        except Exception:
+            logger.warning("Failed to post score %s", name, exc_info=True)
 
     logger.info(
-        "Posted %d/%d scores to Langfuse for session %s%s",
+        "Posted %d/%d scores to Langfuse trace %s for session %s",
         posted,
         len(scores),
+        trace_id,
         session_id,
-        f" (trace {trace_id})" if trace_id else "",
     )
