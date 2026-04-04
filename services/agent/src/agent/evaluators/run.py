@@ -71,50 +71,24 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     return scores
 
 
-def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
-    """Post evaluation scores to Langfuse via REST API.
+def _langfuse_request(path: str, method: str = "GET", data: dict | None = None):
+    """Make an authenticated request to the Langfuse API.
 
-    Uses LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL
-    from environment. No-op if keys are not set.
-
-    Scores are posted with the session_id as the trace name, since OTel
-    traces don't have a 1:1 session mapping. Uses the Langfuse ingestion
-    API to create score events.
+    Returns parsed JSON response, or None on failure.
     """
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
     host = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
 
     if not public_key or not secret_key:
-        logger.debug("Langfuse keys not set — skipping score upload")
-        return
+        return None
 
     import base64
 
     auth = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
-    url = f"{host.rstrip('/')}/api/public/ingestion"
+    url = f"{host.rstrip('/')}{path}"
 
-    # Build batch of score events
-    events = []
-    for name, value in scores.items():
-        events.append(
-            {
-                "id": f"{session_id}-{name}",
-                "type": "score-create",
-                "timestamp": None,
-                "body": {
-                    "name": name,
-                    "value": value,
-                    "dataType": "NUMERIC",
-                    "comment": f"Auto-evaluated at session end ({session_id})",
-                },
-            }
-        )
-
-    if not events:
-        return
-
-    payload = json.dumps({"batch": events}).encode()
+    payload = json.dumps(data).encode() if data else None
     req = urllib.request.Request(
         url,
         data=payload,
@@ -122,20 +96,73 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
             "Content-Type": "application/json",
             "Authorization": f"Basic {auth}",
         },
-        method="POST",
+        method=method,
     )
 
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
-            logger.info(
-                "Posted %d scores to Langfuse for session %s (status %d)",
-                len(events),
-                session_id,
-                resp.status,
-            )
+            return json.loads(resp.read())
     except Exception:
-        logger.warning(
-            "Failed to post scores to Langfuse for session %s",
-            session_id,
-            exc_info=True,
-        )
+        logger.debug("Langfuse API request failed: %s %s", method, path, exc_info=True)
+        return None
+
+
+def _find_trace_id(session_id: str) -> str | None:
+    """Find the Langfuse trace ID by matching lk.room_name in recent traces."""
+    data = _langfuse_request("/api/public/traces?limit=10&orderBy=timestamp.desc")
+    if not data:
+        return None
+
+    for trace in data.get("data", []):
+        # LiveKit stores room name in metadata as lk.room_name
+        metadata = trace.get("metadata") or {}
+        if isinstance(metadata, dict):
+            room = metadata.get("lk.room_name", "")
+            if session_id in room:
+                return trace["id"]
+    return None
+
+
+def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
+    """Post evaluation scores to Langfuse via REST API.
+
+    Attempts to find the Langfuse trace for this session and attach scores.
+    Falls back to posting scores with just sessionId if trace not found.
+
+    Uses LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL
+    from environment. No-op if keys are not set.
+    """
+    public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+    if not public_key:
+        logger.debug("Langfuse keys not set — skipping score upload")
+        return
+
+    # Try to find the trace ID for this session
+    trace_id = _find_trace_id(session_id)
+    if trace_id:
+        logger.debug("Found Langfuse trace %s for session %s", trace_id, session_id)
+    else:
+        logger.debug("No Langfuse trace found for session %s", session_id)
+
+    posted = 0
+    for name, value in scores.items():
+        body: dict = {
+            "name": name,
+            "value": value,
+            "dataType": "NUMERIC",
+            "comment": f"Auto-evaluated at session end ({session_id})",
+        }
+        if trace_id:
+            body["traceId"] = trace_id
+
+        result = _langfuse_request("/api/public/scores", method="POST", data=body)
+        if result:
+            posted += 1
+
+    logger.info(
+        "Posted %d/%d scores to Langfuse for session %s%s",
+        posted,
+        len(scores),
+        session_id,
+        f" (trace {trace_id})" if trace_id else "",
+    )

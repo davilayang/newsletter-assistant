@@ -14,6 +14,22 @@ import os
 
 logger = logging.getLogger(__name__)
 
+# Module-level session_id — set by set_session_id() when the agent session starts.
+# Used by _SessionIdSpanProcessor to inject session.id into all OTel spans.
+_session_id: str | None = None
+
+
+def set_session_id(session_id: str) -> None:
+    """Set the session ID for OTel span tagging.
+
+    Call this after the session_id is known (in the entrypoint, after room join).
+    All subsequent OTel spans will include session.id as an attribute,
+    which Langfuse uses to group traces into sessions.
+    """
+    global _session_id
+    _session_id = session_id
+    logger.debug("Tracing session_id set to %s", session_id)
+
 
 def init() -> None:
     """Configure OpenTelemetry to export LiveKit spans to Langfuse.
@@ -49,9 +65,27 @@ def init() -> None:
         ] = f"Authorization=Basic {langfuse_auth}"
 
         trace_provider = TracerProvider()
+        trace_provider.add_span_processor(_SessionIdSpanProcessor())
         trace_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
         set_tracer_provider(trace_provider)
 
         logger.info("Langfuse tracing enabled via OTel — host=%s", host)
     except Exception:
         logger.warning("Failed to initialize Langfuse tracing", exc_info=True)
+
+
+class _SessionIdSpanProcessor:
+    """Injects session.id into every OTel span so Langfuse groups them by session."""
+
+    def on_start(self, span, parent_context=None):
+        if _session_id and span.is_recording():
+            span.set_attribute("session.id", _session_id)
+
+    def on_end(self, span):
+        pass
+
+    def shutdown(self):
+        pass
+
+    def force_flush(self, timeout_millis=None):
+        pass

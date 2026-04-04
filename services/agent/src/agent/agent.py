@@ -157,6 +157,9 @@ async def session(ctx: JobContext):
     # Use room name as session_id so the frontend can restore transcripts by room.
     session_id = ctx.room.name or ctx.job.metadata or str(uuid.uuid4())
 
+    # Tag OTel spans with session_id so Langfuse groups traces by session
+    tracing.set_session_id(session_id)
+
     # If this session already exists (agent rejoining after user refresh),
     # skip creating a duplicate — just continue appending turns.
     existing_turns = session_store.get_session_turns(session_id)
