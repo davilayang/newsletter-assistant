@@ -105,6 +105,28 @@ uv run poe agent dev           # Run voice agent in dev mode
 uv run poe frontend            # Run NiceGUI UI at http://127.0.0.1:8080 (loads .env)
 ```
 
+## Datasette (DB Browser + JSON API)
+
+Datasette serves `raw_store.db` and `sessions.db` via web UI and JSON API on port 8081.
+
+```bash
+# Local: start via Docker
+docker compose --profile tools up datasette
+
+# Remote: SSH tunnel to server's Datasette
+uv run poe tunnel datasette
+```
+
+JSON API endpoints (once running at `http://localhost:8081`):
+```
+GET /-/databases.json                              # List databases
+GET /sessions/-/tables.json                        # List tables in sessions db
+GET /sessions/sessions.json?_size=5                # Query table (paginated)
+GET /sessions.json?sql=SELECT+*+FROM+sessions+LIMIT+5  # Arbitrary SQL
+```
+
+Append `.json` to any page URL or add `?_format=json` for JSON output.
+
 ## Architecture
 
 ```
