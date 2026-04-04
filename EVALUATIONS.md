@@ -105,6 +105,9 @@ Code-based evaluators in `services/agent/src/agent/evaluators/` that score real 
 | `check_write_gate_compliance` | `write_gate.py` | `tool_calls` + `turns` | Write-tools called without user request | 1.0 = compliant, 0.0 = any violation |
 | `check_markdown_leakage` | `markdown.py` | `turns` | Markdown in assistant speech (high/low impact split) | Proportion of clean turns (high-impact only) |
 | `check_response_length` | `response_length.py` | `turns` | Verbose responses for voice | Proportion within limit (summary: 2000, chat: 500) |
+| `check_ttft_latency` | `latency.py` | `llm_events` | Slow LLM responses (>2s TTFT) | Proportion of calls within limit |
+| `check_duplicate_tool_calls` | `tools.py` | `tool_calls` | Same tool + args called twice in a row (retry loops) | 1.0 = no duplicates, 0.0 = any found |
+| `check_title_verbatim` | `content.py` | `tool_calls` + `turns` | Full article titles (6+ words) spoken verbatim | Proportion of titles shortened |
 
 **Markdown severity levels:**
 - **High-impact (affects score):** headers, code fences, links, tables, horizontal rules — TTS reads symbols aloud
@@ -115,6 +118,21 @@ Code-based evaluators in `services/agent/src/agent/evaluators/` that score real 
 - Summary turns (after fetch tool calls): 2000 chars
 - Chat turns (greetings, questions, confirmations): 500 chars
 
+**TTFT latency:**
+- Default threshold: 2000ms — beyond this the user is waiting in silence
+- Violations include model label and whether fallback was used
+
+### Production results (2 sessions, April 2026)
+
+| Evaluator | Session 1 | Session 2 | Finding |
+|---|---|---|---|
+| Write-gate | 1.00 | 1.00 | All write-tools had user permission |
+| Markdown | 1.00 | 1.00 | No high-impact violations |
+| Response length | 0.68 | 0.65 | Agent verbose in Q&A chat turns |
+| TTFT latency | 0.27 | 0.30 | 70% of Ollama Cloud calls exceed 2s, spikes up to 32s |
+| Duplicate calls | 1.00 | 1.00 | No retry loops |
+| Title verbatim | 1.00 | 1.00 | Titles properly shortened |
+
 ### Planned (Roadmap)
 
 **Inline evaluators (at session end):**
@@ -122,10 +140,7 @@ Code-based evaluators in `services/agent/src/agent/evaluators/` that score real 
 | Evaluator | File | Data source | What it catches |
 |---|---|---|---|
 | `check_fallback_rate` | `latency.py` | `llm_events` | Ollama timeout → OpenAI fallback frequency |
-| `check_ttft_latency` | `latency.py` | `llm_events` | Slow turns where user waits in silence |
 | `check_tool_error_rate` | `tools.py` | `tool_calls` | Failed fetches, expired auth |
-| `check_duplicate_tool_calls` | `tools.py` | `tool_calls` | Same tool + args called twice (retry loops) |
-| `check_title_verbatim` | `content.py` | `turns` + tool results | Full article titles read aloud instead of shortened |
 
 **Async evaluators (nightly cron, expensive):**
 
@@ -193,6 +208,9 @@ services/agent/src/agent/
     write_gate.py             # tool_calls + turns
     markdown.py               # turns (high/low TTS impact)
     response_length.py        # turns (summary vs chat limits)
+    latency.py                # llm_events (TTFT threshold)
+    tools.py                  # tool_calls (duplicate detection)
+    content.py                # tool_calls + turns (title verbatim)
 
 scripts/
   compare_eval.py             # N-way model comparison with colored output
