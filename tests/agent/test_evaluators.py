@@ -207,31 +207,85 @@ class TestMarkdownLeakage:
 
 
 class TestResponseLength:
-    def test_short_response_passes(self):
-        turns = [_turn("assistant", "This is a short summary.", 0)]
+    def test_short_chat_passes(self):
+        turns = [_turn("assistant", "Which article would you like?", 0)]
         score, violations = check_response_length(turns)
         assert score == 1.0
 
-    def test_long_response_flagged(self):
+    def test_long_chat_flagged(self):
         turns = [_turn("assistant", "x" * 600, 0)]
         score, violations = check_response_length(turns)
         assert score == 0.0
+        assert "chat" in violations[0]
         assert "600 chars" in violations[0]
 
-    def test_custom_max_chars(self):
-        turns = [_turn("assistant", "x" * 200, 0)]
-        score, violations = check_response_length(turns, max_chars=100)
-        assert score == 0.0
-
-    def test_partial_score(self):
+    def test_summary_turn_has_higher_limit(self):
+        """A 1500-char response after fetch_newsletter is fine (summary limit: 2000)."""
         turns = [
-            _turn("assistant", "Short.", 0),
-            _turn("assistant", "x" * 600, 1),
-            _turn("assistant", "Also short.", 2),
+            _turn("tool_call", 'fetch_newsletter({"message_id":"abc"})', 0),
+            _turn("assistant", "x" * 1500, 1),
         ]
         score, violations = check_response_length(turns)
-        assert abs(score - 2 / 3) < 0.01
+        assert score == 1.0
+
+    def test_summary_turn_exceeding_limit_flagged(self):
+        turns = [
+            _turn("tool_call", 'fetch_newsletter({"message_id":"abc"})', 0),
+            _turn("assistant", "x" * 2500, 1),
+        ]
+        score, violations = check_response_length(turns)
+        assert score == 0.0
+        assert "summary" in violations[0]
+
+    def test_fetch_listing_article_triggers_summary(self):
+        turns = [
+            _turn(
+                "tool_call", 'fetch_listing_article({"url":"https://example.com"})', 0
+            ),
+            _turn("assistant", "x" * 1500, 1),
+        ]
+        score, violations = check_response_length(turns)
+        assert score == 1.0
+
+    def test_read_user_article_triggers_summary(self):
+        turns = [
+            _turn("tool_call", 'read_user_article({"url":"https://example.com"})', 0),
+            _turn("assistant", "x" * 1500, 1),
+        ]
+        score, violations = check_response_length(turns)
+        assert score == 1.0
+
+    def test_non_fetch_tool_uses_chat_limit(self):
+        """A turn after list_newsletters is chat, not summary."""
+        turns = [
+            _turn("tool_call", 'list_newsletters({"newsletter":"medium"})', 0),
+            _turn("assistant", "x" * 600, 1),
+        ]
+        score, violations = check_response_length(turns)
+        assert score == 0.0
+        assert "chat" in violations[0]
+
+    def test_mixed_summary_and_chat(self):
+        turns = [
+            _turn("tool_call", 'fetch_newsletter({"message_id":"abc"})', 0),
+            _turn("assistant", "x" * 1500, 1),  # summary — within limit
+            _turn("user", "interesting", 2),
+            _turn("assistant", "x" * 600, 3),  # chat — over limit
+        ]
+        score, violations = check_response_length(turns)
+        assert score == 0.5
         assert len(violations) == 1
+        assert "chat" in violations[0]
+
+    def test_custom_limits(self):
+        turns = [
+            _turn("tool_call", 'fetch_newsletter({"message_id":"abc"})', 0),
+            _turn("assistant", "x" * 200, 1),
+        ]
+        score, violations = check_response_length(
+            turns, max_summary_chars=100, max_chat_chars=50
+        )
+        assert score == 0.0
 
     def test_empty_turns(self):
         score, violations = check_response_length([])
