@@ -5,7 +5,10 @@
 import logging
 import re
 
-from urllib.parse import unquote
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import unquote, urlparse
+
+import httpx
 
 from bs4 import BeautifulSoup
 
@@ -186,3 +189,63 @@ def parse_tldr_newsletter(html: str) -> list[Listing]:
         )
 
     return listings
+
+
+# ---------------------------------------------------------------------------
+# Shortlink resolution
+# ---------------------------------------------------------------------------
+
+_SHORTLINK_HOST = "links.tldrnewsletter.com"
+
+
+def _resolve_one(url: str) -> str:
+    """Resolve a single TLDR shortlink via HEAD request.
+
+    Non-shortlink URLs pass through unchanged. On failure, returns the
+    original URL.
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.hostname != _SHORTLINK_HOST:
+            return url
+        resp = httpx.head(url, follow_redirects=False, timeout=5)
+        location = resp.headers.get("location")
+        if location:
+            # Strip query params (utm tracking)
+            return location.split("?")[0].rstrip("/")
+    except Exception:
+        logger.warning("Failed to resolve shortlink: %s", url, exc_info=True)
+    return url
+
+
+def resolve_shortlinks(listings: list[Listing]) -> list[Listing]:
+    """Resolve TLDR shortlinks to final URLs concurrently.
+
+    Non-shortlink URLs pass through unchanged. On failure, keeps original URL.
+    """
+    shortlink_indices = [
+        i
+        for i, item in enumerate(listings)
+        if urlparse(item.url).hostname == _SHORTLINK_HOST
+    ]
+    if not shortlink_indices:
+        return listings
+
+    urls_to_resolve = [listings[i].url for i in shortlink_indices]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        resolved = list(pool.map(_resolve_one, urls_to_resolve))
+
+    result = list(listings)
+    for idx, new_url in zip(shortlink_indices, resolved):
+        old = result[idx]
+        result[idx] = Listing(
+            url=new_url, title=old.title, snippet=old.snippet, author=old.author
+        )
+
+    resolved_count = sum(1 for o, n in zip(urls_to_resolve, resolved) if o != n)
+    if resolved_count:
+        logger.info(
+            "Resolved %d/%d TLDR shortlinks", resolved_count, len(urls_to_resolve)
+        )
+
+    return result

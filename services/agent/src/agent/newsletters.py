@@ -14,7 +14,7 @@ from knowledge import store
 from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.medium import parse_medium_newsletter
 from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
-from knowledge.parsers.tldr import parse_tldr_newsletter
+from knowledge.parsers.tldr import parse_tldr_newsletter, resolve_shortlinks
 from livekit.agents import ToolError
 
 _NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
@@ -151,6 +151,10 @@ async def _fetch_listing_email(
         raise ToolError(
             "Could not extract article links. The email format may have changed."
         )
+
+    # Resolve TLDR shortlinks to final destination URLs
+    if source_key in ("tldr", "tldr_data"):
+        listings = await loop.run_in_executor(None, resolve_shortlinks, listings)
 
     # Store email as newsletter record
     content_md = "\n".join(
