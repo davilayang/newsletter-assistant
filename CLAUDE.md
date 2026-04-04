@@ -57,12 +57,11 @@ uv run poe test-eval-one newsletter_name          # Run by name (substring match
 uv run poe test-eval-one stt                      # All STT scenarios
 ```
 
-**Requires:** `OPENAI_API_KEY` env var (or `EVAL_MODEL` + `EVAL_API_KEY` + `EVAL_BASE_URL` for other providers).
+**Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`).
 
-Test against different models:
+Results auto-save to `results/eval_<model>_<timestamp>.json`. Compare models:
 ```bash
-EVAL_MODEL=gpt-4.1-mini uv run poe test-eval                               # OpenAI
-EVAL_MODEL=qwen3.5:cloud EVAL_BASE_URL=http://localhost:11434/v1 EVAL_API_KEY=ollama uv run poe test-eval  # Ollama
+uv run python scripts/compare_eval.py results/model_a.json results/model_b.json [model_c.json ...]
 ```
 
 ### Scenario files
@@ -168,6 +167,7 @@ services/
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
     tools.py              # LLM function tools: list_newsletters, fetch_newsletter, fetch_listing_article, read_user_article, save_note, index_content, recall, set_preference
     tracing.py            # Langfuse tracing via LiveKit native OTel integration
+    evaluators.py         # Code-based session evaluators (write-gate, markdown, response length)
     prompts/
       main_agent.j2       # Jinja2 system prompt template
 
@@ -215,6 +215,7 @@ scripts/                  # Deployment & utility scripts
   deploy-pi.sh            # Deploy to Raspberry Pi
   reembed.py              # Re-embed all content in ChromaDB
   headless_browser.py     # Headless browser scraping utility
+  compare_eval.py         # Compare eval results across models (N-way, colored output)
 
 tests/                    # Tests (stay at root)
   agent/
@@ -234,7 +235,7 @@ tests/                    # Tests (stay at root)
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
 STT:  Groq Whisper (whisper-large-v3-turbo)
-LLM:  Ollama qwen3.5:35b (primary, 10s timeout) → OpenAI gpt-4.1-mini (fallback)
+LLM:  Ollama qwen3.5:cloud (primary, 10s timeout) → OpenAI gpt-4.1-mini (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
 
@@ -275,5 +276,5 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
    - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
-4. Ollama running with `qwen3.5:35b` model pulled (primary LLM)
+4. Ollama running with `qwen3.5:cloud` model pulled (primary LLM)
 5. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*
