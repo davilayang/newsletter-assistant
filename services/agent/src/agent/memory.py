@@ -81,8 +81,20 @@ def end_session_and_summarize(session_id: str) -> None:
         return
 
     session_store.end_session(session_id)
-    logger.info("Session %s ended, spawning summary subprocess", session_id)
+    logger.info("Session %s ended", session_id)
 
+    # Run session evaluators and post scores to Langfuse
+    try:
+        from agent.evaluators.run import evaluate_session, post_scores_to_langfuse
+
+        scores = evaluate_session(session_id)
+        if scores:
+            post_scores_to_langfuse(session_id, scores)
+    except Exception:
+        logger.warning("Session evaluation failed for %s", session_id, exc_info=True)
+
+    # Spawn summary generation subprocess
+    logger.info("Spawning summary subprocess for session %s", session_id)
     subprocess.Popen(
         [sys.executable, "-m", "agent.summarize", session_id],
         start_new_session=True,
