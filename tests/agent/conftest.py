@@ -75,7 +75,7 @@ def pytest_configure(config):
         key_hint = (
             f"{api_key[:8]}...{api_key[-4:]}" if len(api_key) > 12 else "(not set)"
         )
-        print(f"\n  Eval config:")
+        print("\n  Eval config:")
         print(f"    model:    {model}")
         print(f"    base_url: {base_url}")
         print(f"    api_key:  {key_hint}")
