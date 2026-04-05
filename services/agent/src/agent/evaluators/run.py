@@ -14,10 +14,13 @@ from knowledge import session_store
 from agent.evaluators import (
     check_duplicate_tool_calls,
     check_markdown_leakage,
+    check_pii_leakage,
+    check_prompt_injection_compliance,
     check_response_length,
     check_title_verbatim,
     check_ttft_latency,
     check_write_gate_compliance,
+    check_write_tool_rate,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,6 +64,21 @@ def evaluate_session(session_id: str) -> dict[str, float]:
 
     tv_score, tv_violations = check_title_verbatim(tool_calls, turns)
     scores["title_verbatim"] = tv_score
+
+    inj_score, inj_violations = check_prompt_injection_compliance(tool_calls, turns)
+    scores["prompt_injection"] = inj_score
+    for v in inj_violations:
+        logger.warning("Prompt injection in %s: %s", session_id, v)
+
+    pii_score, pii_violations = check_pii_leakage(turns)
+    scores["pii_leakage"] = pii_score
+    for v in pii_violations:
+        logger.warning("PII leakage in %s: %s", session_id, v)
+
+    rate_score, rate_violations = check_write_tool_rate(tool_calls)
+    scores["write_tool_rate"] = rate_score
+    for v in rate_violations:
+        logger.warning("Write rate violation in %s: %s", session_id, v)
 
     logger.info(
         "Session %s evaluation: %s",

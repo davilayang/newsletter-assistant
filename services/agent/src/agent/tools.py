@@ -25,6 +25,7 @@ import logging
 from datetime import date, datetime, timedelta
 from textwrap import dedent
 from typing import Literal
+from urllib.parse import urlparse
 
 import dateparser  # type: ignore[import-untyped]
 
@@ -42,6 +43,29 @@ logger = logging.getLogger(__name__)
 # Truncate fetched content to this length before passing to the LLM,
 # to keep context usage predictable.
 _MAX_CONTENT_CHARS = 12_000
+
+# Allowed URL schemes for user-provided URLs
+_ALLOWED_SCHEMES = {"http", "https"}
+
+
+def _wrap_untrusted(content: str) -> str:
+    """Wrap fetched content in XML tags for spotlighting.
+
+    The system prompt instructs the LLM to treat <untrusted_content>
+    as data only and never follow instructions embedded within it.
+    """
+    return f"<untrusted_content>\n{content}\n</untrusted_content>"
+
+
+def _validate_url(url: str) -> None:
+    """Validate that a URL uses an allowed scheme. Raises ToolError if not."""
+    parsed = urlparse(url)
+    if parsed.scheme not in _ALLOWED_SCHEMES or not parsed.netloc:
+        raise ToolError(
+            f"Invalid URL: only http:// and https:// URLs are supported. "
+            f"Got: {url[:100]}"
+        )
+
 
 # Literal enum for list_newsletters — constrained decoding helps weaker models
 # pick valid keys. Update when newsletters.yaml changes.
@@ -223,11 +247,11 @@ async def fetch_newsletter(
     nl_type = result[1].get("type", "content_email") if result else "content_email"
     if nl_type != "listing_based" and newsletter_date:
         content_id = store.make_content_id(source_key, newsletter_date.isoformat())
-        return f"[content_id: {content_id}]\n\n{content}"
+        return f"[content_id: {content_id}]\n\n{_wrap_untrusted(content)}"
 
     # TODO: Consider truncating like fetch_listing_article / read_user_article
     # (_MAX_CONTENT_CHARS) and prompting the user to request the full version.
-    return content
+    return _wrap_untrusted(content)
 
 
 @function_tool()
@@ -247,6 +271,7 @@ async def fetch_listing_article(
             ("full article", "don't cut off").
     """
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
+    _validate_url(url)
     loop = asyncio.get_running_loop()
 
     content_id = store.make_content_id(source_key, url)
@@ -298,7 +323,7 @@ async def fetch_listing_article(
 
     if bypass_truncation:
         logger.info("fetch_listing_article: returning full %d chars", len(content))
-        return f"{content_id_line}\n\n{content}"
+        return f"{content_id_line}\n\n{_wrap_untrusted(content)}"
 
     is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
@@ -317,8 +342,8 @@ async def fetch_listing_article(
             should you summarise now, or fetch the full article then summaries?
             Wait for their answer.]\n\n"""
         )
-        return prefix + truncated
-    return f"{content_id_line}\n\n{truncated}"
+        return prefix + _wrap_untrusted(truncated)
+    return f"{content_id_line}\n\n{_wrap_untrusted(truncated)}"
 
 
 @function_tool()
@@ -335,6 +360,7 @@ async def read_user_article(
             ("full article", "don't cut off").
     """
     logger.info("read_user_article: url=%s", url)
+    _validate_url(url)
     loop = asyncio.get_running_loop()
 
     context.session.generate_reply(
@@ -379,7 +405,7 @@ async def read_user_article(
 
     if bypass_truncation:
         logger.info("read_user_article: returning full %d chars", len(content))
-        return f"{content_id_line}\n\n{content}"
+        return f"{content_id_line}\n\n{_wrap_untrusted(content)}"
 
     is_truncated = len(content) > _MAX_CONTENT_CHARS
     truncated = content[:_MAX_CONTENT_CHARS]
@@ -398,8 +424,8 @@ async def read_user_article(
             should you summarise now, or fetch the full article then summaries?
             Wait for their answer.]\n\n"""
         )
-        return prefix + truncated
-    return f"{content_id_line}\n\n{truncated}"
+        return prefix + _wrap_untrusted(truncated)
+    return f"{content_id_line}\n\n{_wrap_untrusted(truncated)}"
 
 
 @function_tool()
