@@ -115,7 +115,7 @@ class NewsletterAssistant(Agent):
         super().__init__(
             instructions=instructions,
             chat_ctx=chat_ctx,
-            tools=_ALL_TOOLS,
+            tools=_ALL_TOOLS,  # type: ignore[arg-type]
             allow_interruptions=True,
         )
 

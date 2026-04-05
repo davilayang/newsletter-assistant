@@ -70,7 +70,7 @@ def init() -> None:
         ] = f"Authorization=Basic {langfuse_auth}"
 
         trace_provider = TracerProvider()
-        trace_provider.add_span_processor(_SessionIdSpanProcessor())
+        trace_provider.add_span_processor(_SessionIdSpanProcessor())  # type: ignore[arg-type]
         trace_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
         set_tracer_provider(trace_provider)
 
