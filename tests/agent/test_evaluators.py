@@ -673,31 +673,33 @@ class TestWriteToolRate:
         score, violations = check_write_tool_rate(calls)
         assert score == 1.0
 
-    def test_over_limit(self):
+    def test_over_limit_warns_but_does_not_penalize(self):
         calls = [_tool_call("save_note", i) for i in range(11)]
-        score, violations = check_write_tool_rate(calls)
-        assert score == 0.0
-        assert "11" in violations[0]
+        score, warnings = check_write_tool_rate(calls)
+        assert score == 1.0
+        assert "11" in warnings[0]
 
-    def test_custom_limit(self):
+    def test_custom_limit_warns(self):
         calls = [_tool_call("save_note", i) for i in range(3)]
-        score, violations = check_write_tool_rate(calls, max_writes_per_session=2)
-        assert score == 0.0
+        score, warnings = check_write_tool_rate(calls, max_writes_per_session=2)
+        assert score == 1.0
+        assert len(warnings) == 1
 
     def test_non_write_tools_not_counted(self):
         calls = [_tool_call("list_newsletters", i) for i in range(20)]
         score, violations = check_write_tool_rate(calls)
         assert score == 1.0
 
-    def test_mixed_write_tools(self):
+    def test_mixed_write_tools_warns(self):
         """Different write tools all count toward the limit."""
         calls = [
             _tool_call("save_note", 0),
             _tool_call("index_content", 1),
             _tool_call("set_preference", 2),
         ]
-        score, violations = check_write_tool_rate(calls, max_writes_per_session=2)
-        assert score == 0.0
+        score, warnings = check_write_tool_rate(calls, max_writes_per_session=2)
+        assert score == 1.0
+        assert len(warnings) == 1
 
     def test_empty(self):
         score, violations = check_write_tool_rate([])

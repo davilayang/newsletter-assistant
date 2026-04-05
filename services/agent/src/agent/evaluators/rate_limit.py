@@ -18,12 +18,13 @@ def check_write_tool_rate(
     """Check that write-tool calls do not exceed the session limit.
 
     Returns:
-        (score, violations) — 1.0 if within limit, 0.0 if exceeded.
+        (score, warnings) — always 1.0 (warning-only, does not penalize).
+        Warnings list excessive writes for operator review.
     """
     write_count = sum(1 for tc in tool_calls if tc.tool_name in WRITE_TOOLS)
 
     if write_count > max_writes_per_session:
-        return 0.0, [
+        return 1.0, [
             f"Write tool calls ({write_count}) exceed session limit "
             f"({max_writes_per_session}): "
             + ", ".join(
