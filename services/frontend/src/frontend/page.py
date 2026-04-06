@@ -400,30 +400,76 @@ async def main_page() -> None:
         "max-width: min(480px, 90vw); width: 100%"
     ):
         ui.label("Edit Content").classes("text-subtitle1 q-mb-sm")
+        edit_url_label = (
+            ui.label()
+            .classes("text-caption text-grey-6")
+            .style("overflow-wrap:break-word; word-break:break-word")
+        )
         edit_title = ui.input("Title").classes("w-full").props("outlined dense")
         edit_author = ui.input("Author").classes("w-full").props("outlined dense")
-        edit_url = ui.input("URL").classes("w-full").props("outlined dense")
-        edit_source = ui.input("Source").classes("w-full").props("outlined dense")
+        edit_date = (
+            ui.input("Content Date").classes("w-full").props("outlined dense type=date")
+        )
+        edit_vector = (
+            ui.select(
+                options=["pending", "indexed", "skip"],
+                label="Vector Status",
+            )
+            .classes("w-full")
+            .props("outlined dense")
+        )
 
         async def _do_content_save() -> None:
             content_edit_dlg.close()
             cid = _edit_cid.get("id")
             if cid is None:
                 return
+            content_date = (
+                date.fromisoformat(edit_date.value) if edit_date.value else None
+            )
             await run.io_bound(
                 store.update_content_metadata,
                 cid,
                 title=edit_title.value,
                 author=edit_author.value,
-                url=edit_url.value or None,
-                source_key=edit_source.value,
+                content_date=content_date,
+                vector_status=edit_vector.value,
             )
+            ui.notify("Saved", type="positive")
             await refresh_contents()
 
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=content_edit_dlg.close).props("flat")
             ui.button("Save", on_click=_do_content_save).props(
                 "unelevated color=primary"
+            )
+
+    # ── Content delete confirmation dialog ────────────────────────────────
+    _delete_cid: dict[str, str] = {}
+    with ui.dialog() as content_delete_dlg, ui.card().style(
+        "max-width: min(420px, 90vw); width: 100%"
+    ):
+        ui.label("Delete this content?").classes("text-subtitle1")
+        delete_label = (
+            ui.label()
+            .classes("text-caption text-grey")
+            .style("overflow-wrap:break-word; word-break:break-word")
+        )
+
+        async def _do_content_delete() -> None:
+            content_delete_dlg.close()
+            cid = _delete_cid.get("id")
+            if cid is None:
+                return
+            await run.io_bound(store.delete_content, cid)
+            await run.io_bound(vector_store.delete_content, cid)
+            ui.notify("Deleted", type="warning")
+            await refresh_contents()
+
+        with ui.row().classes("q-mt-sm justify-end gap-2"):
+            ui.button("Cancel", on_click=content_delete_dlg.close).props("flat")
+            ui.button("Delete", on_click=_do_content_delete, color="negative").props(
+                "flat"
             )
 
     async def refresh_contents() -> None:
@@ -458,59 +504,36 @@ async def main_page() -> None:
                                 item.url or "#",
                                 new_tab=True,
                             ).classes("text-body2").style(
-                                "line-height:1.4; overflow-wrap:break-word; word-break:break-word"
+                                "line-height:1.4; overflow-wrap:break-word;"
+                                " word-break:break-word"
                             )
                             if item.author:
                                 ui.label(item.author).classes(
                                     "text-caption text-grey-5"
                                 )
 
-                        async def open_edit(c=item) -> None:
+                        async def _open_edit(c=item) -> None:
                             _edit_cid["id"] = c.content_id
+                            edit_url_label.set_text(c.url or c.content_id)
                             edit_title.set_value(c.title or "")
                             edit_author.set_value(c.author or "")
-                            edit_url.set_value(c.url or "")
-                            edit_source.set_value(c.source_key or "")
+                            edit_date.set_value(
+                                c.content_date.isoformat() if c.content_date else ""
+                            )
+                            edit_vector.set_value(c.vector_status or "pending")
                             content_edit_dlg.open()
 
-                        ui.button(icon="edit", on_click=open_edit).props(
-                            'flat round dense size=xs aria-label="Edit content"'
-                        ).on("click.stop", lambda: None)
+                        async def _open_delete(c=item) -> None:
+                            _delete_cid["id"] = c.content_id
+                            delete_label.set_text(c.title or c.url or c.content_id)
+                            content_delete_dlg.open()
 
-                        async def delete_content(
-                            cid: str = item.content_id,
-                            label: str = item.title or item.url or item.content_id,
-                        ) -> None:
-                            with ui.dialog() as confirm, ui.card():
-                                ui.label("Delete this content?").classes(
-                                    "text-subtitle1"
-                                )
-                                ui.label(label).classes("text-caption text-grey").style(
-                                    "overflow-wrap:break-word; word-break:break-word"
-                                )
-                                with ui.row().classes("q-mt-sm justify-end gap-2"):
-                                    ui.button("Cancel", on_click=confirm.close).props(
-                                        "flat"
-                                    )
-
-                                    async def do_delete() -> None:
-                                        confirm.close()
-                                        await run.io_bound(store.delete_content, cid)
-                                        await run.io_bound(
-                                            vector_store.delete_content, cid
-                                        )
-                                        await refresh_contents()
-
-                                    ui.button(
-                                        "Delete",
-                                        on_click=do_delete,
-                                        color="negative",
-                                    ).props("flat")
-                            confirm.open()
-
-                        ui.button(icon="delete", on_click=delete_content).props(
-                            'flat round dense size=xs aria-label="Delete content"'
-                        ).on("click.stop", lambda: None)
+                        with ui.button(icon="more_vert").props(
+                            "flat round dense size=xs"
+                        ).on("click.stop", lambda: None):
+                            with ui.menu():
+                                ui.menu_item("Edit", on_click=_open_edit)
+                                ui.menu_item("Delete", on_click=_open_delete)
 
     async def load_notes(date_str: str | None) -> None:
         """Load notes for a specific date."""

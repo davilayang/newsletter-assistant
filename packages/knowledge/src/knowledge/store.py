@@ -445,13 +445,14 @@ def update_content_metadata(
     title: str | None = None,
     author: str | None = None,
     content_date: date | None = None,
-    source_key: str | None = None,
-    url: str | None = None,
+    vector_status: str | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
     """Update editable metadata fields for a content record.
 
-    Only non-None arguments are applied.
+    Only non-None arguments are applied. Fields that participate in
+    content_id derivation (url, source_key) are intentionally excluded
+    to preserve referential integrity with the vector store.
     """
     sets: list[str] = []
     params: list[str | date] = []
@@ -464,12 +465,9 @@ def update_content_metadata(
     if content_date is not None:
         sets.append("content_date = ?")
         params.append(content_date.isoformat())
-    if source_key is not None:
-        sets.append("source_key = ?")
-        params.append(source_key)
-    if url is not None:
-        sets.append("url = ?")
-        params.append(url)
+    if vector_status is not None:
+        sets.append("vector_status = ?")
+        params.append(vector_status)
     if not sets:
         return
     params.append(content_id)
