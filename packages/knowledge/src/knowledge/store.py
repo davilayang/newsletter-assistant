@@ -445,7 +445,6 @@ def update_content_metadata(
     title: str | None = None,
     author: str | None = None,
     content_date: date | None = None,
-    vector_status: str | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
     """Update editable metadata fields for a content record.
@@ -465,9 +464,6 @@ def update_content_metadata(
     if content_date is not None:
         sets.append("content_date = ?")
         params.append(content_date.isoformat())
-    if vector_status is not None:
-        sets.append("vector_status = ?")
-        params.append(vector_status)
     if not sets:
         return
     params.append(content_id)

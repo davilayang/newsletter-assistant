@@ -410,14 +410,6 @@ async def main_page() -> None:
         edit_date = (
             ui.input("Content Date").classes("w-full").props("outlined dense type=date")
         )
-        edit_vector = (
-            ui.select(
-                options=["pending", "indexed", "skip"],
-                label="Vector Status",
-            )
-            .classes("w-full")
-            .props("outlined dense")
-        )
 
         async def _do_content_save() -> None:
             content_edit_dlg.close()
@@ -433,7 +425,6 @@ async def main_page() -> None:
                 title=edit_title.value,
                 author=edit_author.value,
                 content_date=content_date,
-                vector_status=edit_vector.value,
             )
             ui.notify("Saved", type="positive")
             await refresh_contents()
@@ -520,7 +511,6 @@ async def main_page() -> None:
                             edit_date.set_value(
                                 c.content_date.isoformat() if c.content_date else ""
                             )
-                            edit_vector.set_value(c.vector_status or "pending")
                             content_edit_dlg.open()
 
                         async def _open_delete(c=item) -> None:
