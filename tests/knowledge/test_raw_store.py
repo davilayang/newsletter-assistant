@@ -386,6 +386,7 @@ def test_fetch_result_preserves_vector_status(db: Path) -> None:
 
 
 def test_get_contents_since_filter(db: Path) -> None:
+    """since filter uses stored_at (ingestion date), not content_date."""
     upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/old"),
         source_key="medium",
@@ -407,9 +408,13 @@ def test_get_contents_since_filter(db: Path) -> None:
         db_path=db,
     )
 
-    rows = get_contents(since=date(2026, 1, 1), db_path=db)
-    assert len(rows) == 1
-    assert rows[0].url == "https://medium.com/new"
+    # Both rows were stored "now", so since=today returns both
+    rows = get_contents(since=date.today(), db_path=db)
+    assert len(rows) == 2
+
+    # A future date filters out everything
+    rows = get_contents(since=date(2099, 1, 1), db_path=db)
+    assert len(rows) == 0
 
 
 def test_get_contents_no_filter(db: Path) -> None:

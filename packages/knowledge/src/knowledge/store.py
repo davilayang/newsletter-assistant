@@ -407,7 +407,7 @@ def get_contents(
         clauses.append("source_key = ?")
         params.append(source_key)
     if since is not None:
-        clauses.append("COALESCE(content_date, DATE(stored_at)) >= ?")
+        clauses.append("DATE(stored_at) >= ?")
         params.append(since.isoformat())
     if scrape_status is not None:
         clauses.append("scrape_status = ?")
