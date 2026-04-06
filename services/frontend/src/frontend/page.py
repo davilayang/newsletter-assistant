@@ -452,8 +452,8 @@ async def main_page() -> None:
             cid = _delete_cid.get("id")
             if cid is None:
                 return
-            await run.io_bound(store.delete_content, cid)
             await run.io_bound(vector_store.delete_content, cid)
+            await run.io_bound(store.delete_content, cid)
             ui.notify("Deleted", type="warning")
             await refresh_contents()
 
