@@ -433,6 +433,53 @@ def set_vector_status(content_id: str, status: str, db_path: Path = DB_PATH) -> 
         )
 
 
+def delete_content(content_id: str, db_path: Path = DB_PATH) -> None:
+    """Delete a content record by its primary key."""
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM contents WHERE content_id = ?", (content_id,))
+
+
+def update_content_metadata(
+    content_id: str,
+    *,
+    title: str | None = None,
+    author: str | None = None,
+    content_date: date | None = None,
+    source_key: str | None = None,
+    url: str | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Update editable metadata fields for a content record.
+
+    Only non-None arguments are applied.
+    """
+    sets: list[str] = []
+    params: list[str | date] = []
+    if title is not None:
+        sets.append("title = ?")
+        params.append(title)
+    if author is not None:
+        sets.append("author = ?")
+        params.append(author)
+    if content_date is not None:
+        sets.append("content_date = ?")
+        params.append(content_date.isoformat())
+    if source_key is not None:
+        sets.append("source_key = ?")
+        params.append(source_key)
+    if url is not None:
+        sets.append("url = ?")
+        params.append(url)
+    if not sets:
+        return
+    params.append(content_id)
+    with _connect(db_path) as conn:
+        conn.execute(
+            f"UPDATE contents SET {', '.join(sets)} WHERE content_id = ?",
+            params,
+        )
+
+
 def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> int:
     clauses = ["scrape_status != 'pending'"]
     params: list[str] = []

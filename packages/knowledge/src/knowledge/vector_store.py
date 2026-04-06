@@ -206,6 +206,14 @@ def delete_session(session_id: str, chroma_path: Path = CHROMA_PATH) -> None:
         collection.delete(ids=existing["ids"])
 
 
+def delete_content(content_id: str, chroma_path: Path = CHROMA_PATH) -> None:
+    """Delete all chunks for a content item from the contents collection."""
+    collection = _get_collection(COLLECTION_NAME, chroma_path)
+    existing = collection.get(where={"content_id": content_id})
+    if existing["ids"]:
+        collection.delete(ids=existing["ids"])
+
+
 def rebuild_from_contents(
     contents: Iterable,
     chroma_path: Path = CHROMA_PATH,
