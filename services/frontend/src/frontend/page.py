@@ -522,8 +522,10 @@ async def main_page() -> None:
                             "flat round dense size=xs"
                         ).on("click.stop", lambda: None):
                             with ui.menu():
-                                ui.menu_item("Edit", on_click=_open_edit)
-                                ui.menu_item("Delete", on_click=_open_delete)
+                                ui.menu_item("Edit", on_click=_open_edit).props("dense")
+                                ui.menu_item("Delete", on_click=_open_delete).props(
+                                    "dense"
+                                )
 
     async def load_notes(date_str: str | None) -> None:
         """Load notes for a specific date."""
