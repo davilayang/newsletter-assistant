@@ -407,7 +407,7 @@ def get_contents(
         clauses.append("source_key = ?")
         params.append(source_key)
     if since is not None:
-        clauses.append("COALESCE(content_date, DATE(stored_at)) >= ?")
+        clauses.append("DATE(stored_at) >= ?")
         params.append(since.isoformat())
     if scrape_status is not None:
         clauses.append("scrape_status = ?")
@@ -430,6 +430,47 @@ def set_vector_status(content_id: str, status: str, db_path: Path = DB_PATH) -> 
         conn.execute(
             "UPDATE contents SET vector_status = ? WHERE content_id = ?",
             (status, content_id),
+        )
+
+
+def delete_content(content_id: str, db_path: Path = DB_PATH) -> None:
+    """Delete a content record by its primary key."""
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM contents WHERE content_id = ?", (content_id,))
+
+
+def update_content_metadata(
+    content_id: str,
+    *,
+    title: str | None = None,
+    author: str | None = None,
+    content_date: date | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Update editable metadata fields for a content record.
+
+    Only non-None arguments are applied. Fields that participate in
+    content_id derivation (url, source_key) are intentionally excluded
+    to preserve referential integrity with the vector store.
+    """
+    sets: list[str] = []
+    params: list[str | date] = []
+    if title is not None:
+        sets.append("title = ?")
+        params.append(title)
+    if author is not None:
+        sets.append("author = ?")
+        params.append(author)
+    if content_date is not None:
+        sets.append("content_date = ?")
+        params.append(content_date.isoformat())
+    if not sets:
+        return
+    params.append(content_id)
+    with _connect(db_path) as conn:
+        conn.execute(
+            f"UPDATE contents SET {', '.join(sets)} WHERE content_id = ?",
+            params,
         )
 
 

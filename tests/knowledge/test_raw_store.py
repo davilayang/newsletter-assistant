@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 
 from knowledge.store import (
+    delete_content,
     get_content_by_id,
     get_contents,
     make_content_id,
     set_vector_status,
+    update_content_metadata,
     upsert_content_result,
     upsert_content_stub,
     upsert_newsletter,
@@ -386,6 +388,7 @@ def test_fetch_result_preserves_vector_status(db: Path) -> None:
 
 
 def test_get_contents_since_filter(db: Path) -> None:
+    """since filter uses stored_at (ingestion date), not content_date."""
     upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/old"),
         source_key="medium",
@@ -407,9 +410,13 @@ def test_get_contents_since_filter(db: Path) -> None:
         db_path=db,
     )
 
-    rows = get_contents(since=date(2026, 1, 1), db_path=db)
-    assert len(rows) == 1
-    assert rows[0].url == "https://medium.com/new"
+    # Both rows were stored "now", so since=today returns both
+    rows = get_contents(since=date.today(), db_path=db)
+    assert len(rows) == 2
+
+    # A future date filters out everything
+    rows = get_contents(since=date(2099, 1, 1), db_path=db)
+    assert len(rows) == 0
 
 
 def test_get_contents_no_filter(db: Path) -> None:
@@ -479,3 +486,90 @@ def test_get_contents_by_vector_status(db: Path) -> None:
     assert pending[0].url == "https://medium.com/b"
     assert len(indexed) == 1
     assert indexed[0].url == "https://medium.com/a"
+
+
+# ---------------------------------------------------------------------------
+# delete_content / update_content_metadata
+# ---------------------------------------------------------------------------
+
+
+def test_delete_content(db: Path) -> None:
+    cid = make_content_id("medium", "https://medium.com/to-delete")
+    upsert_content_result(
+        content_id=cid,
+        source_key="medium",
+        title="Delete Me",
+        content_md="content",
+        scrape_status="full",
+        db_path=db,
+    )
+    assert get_content_by_id(cid, db_path=db) is not None
+    delete_content(cid, db_path=db)
+    assert get_content_by_id(cid, db_path=db) is None
+
+
+def test_delete_content_nonexistent(db: Path) -> None:
+    """Deleting a non-existent content_id is a no-op (no error)."""
+    delete_content("does-not-exist", db_path=db)
+
+
+def test_update_content_metadata(db: Path) -> None:
+    cid = make_content_id("medium", "https://medium.com/editable")
+    upsert_content_result(
+        content_id=cid,
+        source_key="medium",
+        title="Old Title",
+        author="Old Author",
+        content_date=date(2026, 1, 1),
+        content_md="content",
+        scrape_status="full",
+        db_path=db,
+    )
+    update_content_metadata(
+        cid,
+        title="New Title",
+        author="New Author",
+        content_date=date(2026, 6, 15),
+        db_path=db,
+    )
+    row = get_content_by_id(cid, db_path=db)
+    assert row is not None
+    assert row.title == "New Title"
+    assert row.author == "New Author"
+    assert row.content_date == date(2026, 6, 15)
+
+
+def test_update_content_metadata_partial(db: Path) -> None:
+    """Updating only title should leave author unchanged."""
+    cid = make_content_id("medium", "https://medium.com/partial")
+    upsert_content_result(
+        content_id=cid,
+        source_key="medium",
+        title="Original",
+        author="Keep Me",
+        content_md="content",
+        scrape_status="full",
+        db_path=db,
+    )
+    update_content_metadata(cid, title="Updated", db_path=db)
+    row = get_content_by_id(cid, db_path=db)
+    assert row is not None
+    assert row.title == "Updated"
+    assert row.author == "Keep Me"
+
+
+def test_update_content_metadata_noop(db: Path) -> None:
+    """Calling with all None kwargs is a no-op."""
+    cid = make_content_id("medium", "https://medium.com/noop")
+    upsert_content_result(
+        content_id=cid,
+        source_key="medium",
+        title="Unchanged",
+        content_md="content",
+        scrape_status="full",
+        db_path=db,
+    )
+    update_content_metadata(cid, db_path=db)
+    row = get_content_by_id(cid, db_path=db)
+    assert row is not None
+    assert row.title == "Unchanged"
