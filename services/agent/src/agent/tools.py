@@ -283,9 +283,7 @@ async def fetch_listing_article(
         content = cached.content_md
     else:
         logger.info("fetch_listing_article: cache miss, fetching %s", url)
-        context.session.generate_reply(
-            instructions="Tell the user you're fetching the article now."
-        )
+        context.session.say("Fetching the article now.")
 
         fetch_task = asyncio.ensure_future(
             loop.run_in_executor(
@@ -380,14 +378,12 @@ async def read_user_article(
         logger.info("read_user_article: cache hit for %s", content_id)
         content = cached.content_md
     else:
-        context.session.generate_reply(
-            instructions="Tell the user you're fetching the article now."
-        )
+        context.session.say("Fetching the article now.")
 
         def _on_tier_failed(tier_name: str) -> None:
             loop.call_soon_threadsafe(
-                lambda: context.session.generate_reply(
-                    instructions="Tell the user that method didn't work, trying another approach."
+                lambda: context.session.say(
+                    "That method didn't work, trying another approach."
                 )
             )
 
