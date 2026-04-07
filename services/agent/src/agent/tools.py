@@ -363,33 +363,50 @@ async def read_user_article(
     _validate_url(url)
     loop = asyncio.get_running_loop()
 
-    context.session.generate_reply(
-        instructions="Tell the user you're fetching the article now."
+    # Check cache before firing generate_reply to avoid duplicate messages
+    # when fetch_and_cache returns instantly from its internal cache.
+    normalized = normalize_url(url)
+    src_key = source_key_for_url(normalized)
+    content_id = store.make_content_id(src_key, normalized)
+    cached = await loop.run_in_executor(
+        None, lambda: store.get_content_by_id(content_id)
     )
+    if not cached or not cached.content_md:
+        cached = await loop.run_in_executor(
+            None, lambda: store.get_content_by_url(normalized)
+        )
 
-    def _on_tier_failed(tier_name: str) -> None:
-        loop.call_soon_threadsafe(
-            lambda: context.session.generate_reply(
-                instructions="Tell the user that method didn't work, trying another approach."
+    if cached and cached.content_md:
+        logger.info("read_user_article: cache hit for %s", content_id)
+        content = cached.content_md
+    else:
+        context.session.generate_reply(
+            instructions="Tell the user you're fetching the article now."
+        )
+
+        def _on_tier_failed(tier_name: str) -> None:
+            loop.call_soon_threadsafe(
+                lambda: context.session.generate_reply(
+                    instructions="Tell the user that method didn't work, trying another approach."
+                )
+            )
+
+        task = asyncio.ensure_future(
+            loop.run_in_executor(
+                None,
+                lambda: fetch_and_cache(
+                    url, on_tier_failed=_on_tier_failed, content_origin="user"
+                ),
             )
         )
 
-    task = asyncio.ensure_future(
-        loop.run_in_executor(
-            None,
-            lambda: fetch_and_cache(
-                url, on_tier_failed=_on_tier_failed, content_origin="user"
-            ),
-        )
-    )
+        await context.speech_handle.wait_if_not_interrupted([task])
+        if context.speech_handle.interrupted:
+            logger.info("read_user_article: interrupted by user")
+            task.cancel()
+            return None
 
-    await context.speech_handle.wait_if_not_interrupted([task])
-    if context.speech_handle.interrupted:
-        logger.info("read_user_article: interrupted by user")
-        task.cancel()
-        return None
-
-    content = task.result()
+        content = task.result()
 
     if not content:
         logger.warning("read_user_article: all tiers failed for %s", url)
@@ -398,9 +415,6 @@ async def read_user_article(
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
-    normalized = normalize_url(url)
-    src_key = source_key_for_url(normalized)
-    content_id = store.make_content_id(src_key, normalized)
     content_id_line = f"[content_id: {content_id}]"
 
     if bypass_truncation:
