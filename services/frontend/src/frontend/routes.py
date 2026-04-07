@@ -19,7 +19,7 @@ _AGENT_NAME = "newsletter"
 _ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min after last participant leaves
 
 # ── Rate limiter (in-memory, per-IP) ──────────────────────────────────────────
-_RATE_LIMIT = 10  # max requests per window
+_RATE_LIMIT = 6  # max requests per window (429 on 7th)
 _RATE_WINDOW = 60  # seconds
 _rate_log: dict[str, list[float]] = defaultdict(list)
 
