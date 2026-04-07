@@ -49,7 +49,7 @@ _LOGIN_HTML = """\
 </style></head>
 <body><div class="card">
   <h2>Newsletter Assistant</h2>
-  {error}
+  %(error)s
   <form method="POST" action="/login">
     <input type="password" name="token" placeholder="Access token" required autofocus>
     <button type="submit">Sign in</button>
@@ -111,7 +111,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 @app.get("/login", response_model=None)
 async def login_page() -> HTMLResponse:
-    return HTMLResponse(_LOGIN_HTML.format(error=""))
+    return HTMLResponse(_LOGIN_HTML % {"error": ""})
 
 
 @app.post("/login", response_model=None)
@@ -137,7 +137,7 @@ async def login_submit(request: Request) -> Response:
         request.client.host if request.client else "unknown",
     )
     return HTMLResponse(
-        _LOGIN_HTML.format(error='<p class="error">Invalid token.</p>'),
+        _LOGIN_HTML % {"error": '<p class="error">Invalid token.</p>'},
         status_code=403,
     )
 
