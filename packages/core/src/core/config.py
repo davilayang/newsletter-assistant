@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
+    frontend_auth_token: str = (
+        ""  # protects frontend; if empty, auth is disabled (local dev)
+    )
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""
