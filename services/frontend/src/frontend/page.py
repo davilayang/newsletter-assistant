@@ -766,15 +766,38 @@ async def main_page() -> None:
     ) -> None:
         target = container or transcript_container
         is_user = role == "user"
-        bg = "teal-2" if is_user else "blue-grey-3"
-        text_color = "teal-10" if is_user else "blue-grey-10"
+        is_tool = role == "tool_call"
         with target:
-            ui.chat_message(
-                text=text,
-                name="Assistant" if not is_user else "You",
-                stamp=stamp,
-                sent=is_user,
-            ).props(f"bg-color={bg} text-color={text_color}")
+            if is_tool:
+                with ui.element("div").classes(
+                    "q-px-xs q-py-none text-caption text-grey-7"
+                ).style(
+                    "border-left:2px solid #bdbdbd;"
+                    " padding-left:6px; display:flex; align-items:start;"
+                    " gap:4px; width:100%; margin-top:-4px;"
+                    " line-height:1.2"
+                ).props(
+                    'aria-label="Tool call"'
+                ):
+                    ui.icon("build", size="13px").classes("text-grey-6").props(
+                        'aria-hidden="true"'
+                    ).style("margin-top:1px; flex-shrink:0")
+                    ui.label(text).style(
+                        "font-family:monospace; font-size:0.7rem;"
+                        " word-break:break-all; overflow-wrap:anywhere;"
+                        " min-width:0; flex:1;"
+                        " display:-webkit-box; -webkit-line-clamp:4;"
+                        " -webkit-box-orient:vertical; overflow:hidden"
+                    )
+            else:
+                bg = "teal-2" if is_user else "blue-grey-3"
+                text_color = "teal-10" if is_user else "blue-grey-10"
+                ui.chat_message(
+                    text=text,
+                    name="Assistant" if not is_user else "You",
+                    stamp=stamp,
+                    sent=is_user,
+                ).props(f"bg-color={bg} text-color={text_color}")
 
     # ── WebSocket push handlers ────────────────────────────────────────────
 
