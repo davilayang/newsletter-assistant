@@ -5,6 +5,7 @@ import hmac
 import logging
 import os
 
+from string import Template
 from typing import Any
 
 from core.config import settings
@@ -30,7 +31,8 @@ log = logging.getLogger(__name__)
 _AUTH_COOKIE = "auth_token"
 _PUBLIC_PATHS = {"/login", "/favicon.ico"}
 
-_LOGIN_HTML = """\
+_LOGIN_TMPL = Template(
+    """\
 <!DOCTYPE html>
 <html><head><title>Login — Newsletter Assistant</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -49,13 +51,14 @@ _LOGIN_HTML = """\
 </style></head>
 <body><div class="card">
   <h2>Newsletter Assistant</h2>
-  %(error)s
+  $error
   <form method="POST" action="/login">
     <input type="password" name="token" placeholder="Access token" required autofocus>
     <button type="submit">Sign in</button>
   </form>
 </div></body></html>
 """
+)
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
@@ -111,7 +114,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 @app.get("/login", response_model=None)
 async def login_page() -> HTMLResponse:
-    return HTMLResponse(_LOGIN_HTML % {"error": ""})
+    return HTMLResponse(_LOGIN_TMPL.substitute(error=""))
 
 
 @app.post("/login", response_model=None)
@@ -137,7 +140,7 @@ async def login_submit(request: Request) -> Response:
         request.client.host if request.client else "unknown",
     )
     return HTMLResponse(
-        _LOGIN_HTML % {"error": '<p class="error">Invalid token.</p>'},
+        _LOGIN_TMPL.substitute(error='<p class="error">Invalid token.</p>'),
         status_code=403,
     )
 
