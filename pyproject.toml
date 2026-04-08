@@ -84,18 +84,23 @@ shell = """
     echo "Dozzle: http://localhost:9999"
     ssh -L 9999:127.0.0.1:9999 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 
+  elif [ "${target}" = "dagster" ]; then
+    echo "Dagster: http://localhost:3000"
+    ssh -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+
   elif [ "${target}" = "all" ]; then
     echo "Datasette: http://localhost:8081"
     echo "Dozzle:    http://localhost:9999"
-    ssh -L 8081:127.0.0.1:8081 -L 9999:127.0.0.1:9999 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+    echo "Dagster:   http://localhost:3000"
+    ssh -L 8081:127.0.0.1:8081 -L 9999:127.0.0.1:9999 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 
   else
-    echo "Usage: uv run poe tunnel <datasette|dozzle|all>"
+    echo "Usage: uv run poe tunnel <datasette|dozzle|dagster|all>"
     exit 1
   fi
 """
 envfile = ".env.deploy"
-help = "SSH tunnel to remote services (datasette, dozzle, or all)"
+help = "SSH tunnel to remote services (datasette, dozzle, dagster, or all)"
 
   [[tool.poe.tasks.tunnel.args]]
   name = "target"
