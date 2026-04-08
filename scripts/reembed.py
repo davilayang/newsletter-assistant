@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-embed all content from raw_store and sessions into ChromaDB.
+"""Re-embed all content from raw_store, sessions, and notes into ChromaDB.
 
 Run after changing the embedding model to rebuild the vector index.
 
@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages" / "knowledge" / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages" / "core" / "src"))
 
+from core.notes import NOTES_DIR
 from knowledge import store, vector_store
 from knowledge.session_store import get_recent_sessions, get_session_turns
 
@@ -76,10 +77,31 @@ def main() -> None:
     session_elapsed = time.time() - t0
     print(f"  Sessions done: {len(sessions_with_turns)} in {session_elapsed:.1f}s")
 
+    # Re-embed notes files
+    notes_files = sorted(NOTES_DIR.glob("*_notes.md")) if NOTES_DIR.exists() else []
+    notes_indexed = 0
+    if notes_files:
+        print(f"Re-embedding {len(notes_files)} notes files ...")
+        t0 = time.time()
+        for i, nf in enumerate(notes_files, 1):
+            notes_date = nf.stem.removesuffix("_notes")
+            content = nf.read_text()
+            if not content.strip():
+                continue
+            print(f"  [{i}/{len(notes_files)}] {notes_date}")
+            vector_store.upsert_notes(notes_date=notes_date, notes_md=content)
+            notes_indexed += 1
+        notes_elapsed = time.time() - t0
+        print(f"  Notes done: {notes_indexed} in {notes_elapsed:.1f}s")
+    else:
+        notes_elapsed = 0.0
+        print("No notes files found, skipping.")
+
     print(
         f"\nDone. Total: {len(contents)} articles + "
-        f"{len(sessions_with_turns)} sessions in "
-        f"{article_elapsed + session_elapsed:.1f}s"
+        f"{len(sessions_with_turns)} sessions + "
+        f"{notes_indexed} notes in "
+        f"{article_elapsed + session_elapsed + notes_elapsed:.1f}s"
     )
 
 

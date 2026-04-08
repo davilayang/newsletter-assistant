@@ -528,7 +528,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
 # TODO: Needs to redesign, not really used in converation at the moment
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search previously indexed articles and past conversations.
+    """Search previously indexed articles, past conversations, and saved notes.
     ONLY call when the user explicitly asks about PAST sessions, e.g.
     "did we discuss this before", "what have I saved", "do I have notes on X".
     Do NOT call for newsletter names (TLDR, Medium, The Batch, etc.) —
@@ -544,9 +544,14 @@ async def recall(context: RunContext, query: str) -> str:
         None,
         lambda: vector_store.search_conversations(query, n_results=3),
     )
+    notes_results = await loop.run_in_executor(
+        None,
+        lambda: vector_store.search_notes(query, n_results=3),
+    )
 
     all_results = sorted(
-        content_results + conversation_results, key=lambda r: r.distance
+        content_results + conversation_results + notes_results,
+        key=lambda r: r.distance,
     )
 
     if not all_results:
@@ -558,6 +563,8 @@ async def recall(context: RunContext, query: str) -> str:
     for i, r in enumerate(all_results, 1):
         if r.source == "conversation":
             lines.append(f"{i}. [Past conversation on {r.title}]")
+        elif r.source == "note":
+            lines.append(f"{i}. [Saved note from {r.title}]")
         else:
             lines.append(
                 f"{i}. [{r.title or 'Untitled'}]({r.url})"
