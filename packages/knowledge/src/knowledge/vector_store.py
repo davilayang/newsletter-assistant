@@ -12,6 +12,7 @@ from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunct
 CHROMA_PATH = Path("data/chroma")
 COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
+NOTES_COLLECTION = "notes"
 EMBEDDING_MODEL = "all-mpnet-base-v2"
 
 # Chunking parameters (rough token estimate: 1 token ≈ 4 chars)
@@ -210,6 +211,79 @@ def delete_content(content_id: str, chroma_path: Path = CHROMA_PATH) -> None:
     """Delete all chunks for a content item from the contents collection."""
     collection = _get_collection(COLLECTION_NAME, chroma_path)
     existing = collection.get(where={"content_id": content_id})
+    if existing["ids"]:
+        collection.delete(ids=existing["ids"])
+
+
+def upsert_notes(
+    notes_date: str,
+    notes_md: str,
+    chroma_path: Path = CHROMA_PATH,
+) -> None:
+    """Chunk and embed a daily notes file into the notes collection.
+
+    Existing chunks for `notes_date` are deleted before upserting so
+    re-indexing the same day replaces previous embeddings.
+    `notes_date` should be an ISO date string like "2026-04-08".
+    """
+    collection = _get_collection(NOTES_COLLECTION, chroma_path)
+
+    existing = collection.get(where={"notes_date": notes_date})
+    if existing["ids"]:
+        collection.delete(ids=existing["ids"])
+
+    chunks = _chunk_text(notes_md)
+    if not chunks:
+        return
+
+    ids = [f"notes::{notes_date}::chunk{i}" for i in range(len(chunks))]
+    chunk_metadata = [
+        {"notes_date": notes_date, "chunk_index": i} for i in range(len(chunks))
+    ]
+
+    collection.upsert(ids=ids, documents=chunks, metadatas=chunk_metadata)  # type: ignore[arg-type]
+
+
+def search_notes(
+    query: str,
+    n_results: int = 5,
+    chroma_path: Path = CHROMA_PATH,
+) -> list[SearchResult]:
+    """Semantic search over stored notes."""
+    collection = _get_collection(NOTES_COLLECTION, chroma_path)
+    if collection.count() == 0:
+        return []
+
+    results = collection.query(
+        query_texts=[query],
+        n_results=min(n_results, collection.count()),
+        include=["documents", "metadatas", "distances"],
+    )
+
+    output: list[SearchResult] = []
+    docs = results["documents"][0] if results["documents"] else []
+    metas = results["metadatas"][0] if results["metadatas"] else []
+    dists = results["distances"][0] if results["distances"] else []
+
+    for doc, meta, dist in zip(docs, metas, dists):
+        output.append(
+            SearchResult(
+                url="",
+                title=str(meta.get("notes_date", "")),
+                author="",
+                chunk=doc,
+                distance=float(dist),
+                source="note",
+            )
+        )
+
+    return output
+
+
+def delete_notes(notes_date: str, chroma_path: Path = CHROMA_PATH) -> None:
+    """Delete all chunks for a date from the notes collection."""
+    collection = _get_collection(NOTES_COLLECTION, chroma_path)
+    existing = collection.get(where={"notes_date": notes_date})
     if existing["ids"]:
         collection.delete(ids=existing["ids"])
 

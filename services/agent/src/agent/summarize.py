@@ -7,8 +7,10 @@ import asyncio
 import logging
 import sys
 
+from datetime import date
 from textwrap import dedent
 
+from core.notes import NOTES_DIR
 from knowledge import session_store, vector_store
 from livekit.agents import llm
 
@@ -76,6 +78,16 @@ async def summarize(session_id: str) -> None:
         turns_text=transcript,
         metadata={"started_at": turns[0].timestamp.isoformat()},
     )
+
+    # Index today's notes file (if it exists) so notes become searchable via recall.
+    today_str = str(date.today())
+    notes_file = NOTES_DIR / f"{today_str}_notes.md"
+    if notes_file.exists():
+        notes_content = notes_file.read_text()
+        if notes_content.strip():
+            vector_store.upsert_notes(notes_date=today_str, notes_md=notes_content)
+            logger.info("Indexed notes for %s", today_str)
+
     logger.info("Session %s summarized and indexed", session_id)
 
 
