@@ -48,6 +48,9 @@
 - pattern: '\bSQL\b'
   replacement: 'sequel'
 
+- pattern: '\bRAGs?\b'
+  replacement: 'rag'
+
 - pattern: '\bNLP\b'
   replacement: 'N L P'
 
@@ -58,7 +61,7 @@
   replacement: 'B I'
 
 # CamelCase names with awkward splits
-- pattern: '\bOpenAI\b'
+- pattern: '(?i)\bOpenAI\b'
   replacement: 'Open A I'
 
 - pattern: '\bChatGPT\b'

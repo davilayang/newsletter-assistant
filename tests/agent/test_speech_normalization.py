@@ -66,7 +66,10 @@ class TestExistingRules:
     """Sanity-check that existing acronym/currency rules still work."""
 
     def test_rag_acronym(self):
-        assert normalize_for_speech("RAG") == "RAG"
+        assert normalize_for_speech("RAG") == "rag"
+
+    def test_rags_plural(self):
+        assert normalize_for_speech("RAGs") == "rag"
 
     def test_dollar_billions(self):
         assert normalize_for_speech("$5B") == "5 billion dollars"
