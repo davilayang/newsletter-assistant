@@ -1,5 +1,9 @@
 # tools/reasoning.py
 # Claude Code CLI as a reasoning backend for complex analysis tasks.
+#
+# Runs `claude -p` with stream-json output in a background asyncio task
+# so the voice agent can continue interacting with the user. Results are
+# injected back into the conversation via generate_reply() when ready.
 
 import asyncio
 import json
@@ -9,7 +13,7 @@ import subprocess
 
 from textwrap import dedent
 
-from livekit.agents import RunContext, ToolError, function_tool
+from livekit.agents import AgentSession, RunContext, ToolError, function_tool
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +26,9 @@ _DEEP_THINK_MAX_RESPONSE = 6_000
 # Base read-only tools always granted to the CLI.
 _BASE_TOOLS = ["Read", "Glob", "Grep"]
 _WEB_TOOLS = ["WebSearch", "WebFetch"]
+
+
+# --------------- pre-flight checks ---------------
 
 
 def _check_cli_available() -> None:
@@ -60,6 +67,9 @@ def _check_cli_auth() -> None:
         logger.warning("auth check failed — %s", exc)
 
 
+# --------------- prompt building ---------------
+
+
 def _build_prompt(task: str) -> str:
     """Build the system + task prompt sent to the Claude CLI."""
     return dedent(
@@ -82,39 +92,170 @@ def _build_prompt(task: str) -> str:
     )
 
 
-def _run_claude_cli(prompt: str, allowed_tools: list[str]) -> str:
-    """Invoke ``claude -p`` synchronously and return the result text.
+# --------------- streaming subprocess ---------------
 
-    Meant to be called inside ``loop.run_in_executor``.
-    Raises ToolError on non-zero exit and subprocess.TimeoutExpired on timeout.
-    """
-    result = subprocess.run(
-        [
-            "claude",
-            "-p",
-            prompt,
-            "--output-format",
-            "json",
-            "--allowedTools",
-            ",".join(allowed_tools),
-            "--no-session-persistence",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=_DEEP_THINK_TIMEOUT,
+
+def _log_stream_event(event: dict) -> None:
+    """Log a single stream-json event with structured fields."""
+    event_type = event.get("type", "unknown")
+
+    if event_type == "system":
+        subtype = event.get("subtype", "")
+        if subtype == "init":
+            model = event.get("model", "unknown")
+            logger.info("deep_think/stream: init — model=%s", model)
+        else:
+            logger.debug("deep_think/stream: system/%s", subtype)
+
+    elif event_type == "assistant":
+        msg = event.get("message", {})
+        content_blocks = msg.get("content", [])
+        for block in content_blocks:
+            block_type = block.get("type", "")
+            if block_type == "tool_use":
+                tool_name = block.get("name", "unknown")
+                logger.info("deep_think/stream: tool_use — %s", tool_name)
+            elif block_type == "text":
+                text_len = len(block.get("text", ""))
+                logger.debug("deep_think/stream: text chunk — %d chars", text_len)
+
+    elif event_type == "result":
+        duration_ms = event.get("duration_ms", 0)
+        cost_usd = event.get("total_cost_usd", 0)
+        usage = event.get("usage", {})
+        logger.info(
+            "deep_think/stream: result — duration=%dms cost=$%.4f "
+            "input_tokens=%d output_tokens=%d",
+            duration_ms,
+            cost_usd,
+            usage.get("input_tokens", 0) + usage.get("cache_read_input_tokens", 0),
+            usage.get("output_tokens", 0),
+        )
+
+    elif event_type == "rate_limit_event":
+        info = event.get("rate_limit_info", {})
+        logger.debug(
+            "deep_think/stream: rate_limit — status=%s", info.get("status", "unknown")
+        )
+
+    else:
+        logger.debug("deep_think/stream: %s", event_type)
+
+
+async def _run_claude_streaming(prompt: str, allowed_tools: list[str]) -> str:
+    """Run ``claude -p`` with stream-json output, log events, return result text."""
+    proc = await asyncio.create_subprocess_exec(
+        "claude",
+        "-p",
+        prompt,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--allowedTools",
+        ",".join(allowed_tools),
+        "--no-session-persistence",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
     )
-    if result.returncode != 0:
-        stderr_snippet = result.stderr[:300].strip()
-        logger.error("CLI returned %d: %s", result.returncode, stderr_snippet)
+
+    result_text = ""
+    assert proc.stdout is not None  # for type checker
+
+    try:
+        async with asyncio.timeout(_DEEP_THINK_TIMEOUT):
+            async for raw_line in proc.stdout:
+                line = raw_line.decode().strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    logger.debug("deep_think/stream: non-JSON line: %s", line[:100])
+                    continue
+
+                _log_stream_event(event)
+
+                # Extract result text from the final result event
+                if event.get("type") == "result":
+                    result_text = event.get("result", "")
+
+    except TimeoutError:
+        logger.error("deep_think: subprocess timed out after %ds", _DEEP_THINK_TIMEOUT)
+        proc.kill()
+        await proc.wait()
+        raise
+
+    await proc.wait()
+
+    if proc.returncode != 0:
+        stderr_bytes = await proc.stderr.read() if proc.stderr else b""
+        stderr_snippet = stderr_bytes.decode()[:300].strip()
+        logger.error("deep_think: CLI returned %d: %s", proc.returncode, stderr_snippet)
         raise ToolError(
             "Deep analysis failed. Claude may be unavailable or "
             "authentication has expired."
         )
+
+    return result_text
+
+
+# --------------- background task ---------------
+
+
+async def _run_deep_think_background(
+    session: AgentSession,
+    task: str,
+    allowed_tools: list[str],
+) -> None:
+    """Background task: run Claude CLI and inject result into conversation."""
+    prompt = _build_prompt(task)
+
     try:
-        parsed = json.loads(result.stdout)
-        return str(parsed.get("result", ""))
-    except (json.JSONDecodeError, KeyError):
-        return result.stdout.strip()
+        analysis = await _run_claude_streaming(prompt, allowed_tools)
+    except (TimeoutError, ToolError) as exc:
+        logger.error("deep_think/background: failed — %s", exc)
+        session.generate_reply(
+            instructions=(
+                "The deep analysis you started earlier could not be completed. "
+                "Briefly apologise and suggest the user try a more specific question."
+            )
+        )
+        return
+    except Exception:
+        logger.exception("deep_think/background: unexpected error")
+        session.generate_reply(
+            instructions=(
+                "The deep analysis encountered an unexpected error. "
+                "Briefly apologise to the user."
+            )
+        )
+        return
+
+    if not analysis:
+        logger.warning("deep_think/background: empty result")
+        session.generate_reply(
+            instructions=(
+                "The deep analysis finished but produced no result. "
+                "Let the user know and suggest rephrasing the question."
+            )
+        )
+        return
+
+    if len(analysis) > _DEEP_THINK_MAX_RESPONSE:
+        analysis = analysis[:_DEEP_THINK_MAX_RESPONSE] + "…"
+        logger.info(
+            "deep_think/background: truncated to %d chars", _DEEP_THINK_MAX_RESPONSE
+        )
+
+    logger.info("deep_think/background: completed, %d chars", len(analysis))
+
+    session.generate_reply(
+        instructions=(
+            "The deep analysis you started earlier is now complete. "
+            "Share these findings with the user in a conversational way:\n\n"
+            f"{analysis}"
+        )
+    )
 
 
 # --------------- function tool ---------------
@@ -127,6 +268,7 @@ async def deep_think(
     allow_web_search: bool = False,
 ) -> str:
     """Delegate a reasoning or research task to a more powerful AI backend.
+    Runs in the background — you can keep talking to the user while it works.
 
     Call ONLY on explicit user request for deeper analysis — e.g.
     "think harder", "dig deeper", "analyze this more carefully",
@@ -136,8 +278,6 @@ async def deep_think(
 
     Unlike recall (which retrieves stored knowledge), this tool performs
     NEW synthesis or multi-step reasoning on the task you describe.
-
-    Takes 10–60 seconds. Tell the user it will take a moment before calling.
 
     Args:
         task: What to analyze. Be specific: include article title, key
@@ -152,27 +292,12 @@ async def deep_think(
     _check_cli_auth()
 
     allowed_tools = _BASE_TOOLS + (_WEB_TOOLS if allow_web_search else [])
-    prompt = _build_prompt(task)
 
-    loop = asyncio.get_running_loop()
-    try:
-        analysis = await loop.run_in_executor(
-            None, lambda: _run_claude_cli(prompt, allowed_tools)
-        )
-    except subprocess.TimeoutExpired:
-        logger.error("deep_think: timed out after %ds", _DEEP_THINK_TIMEOUT)
-        raise ToolError(
-            "Deep analysis timed out. The question may be too broad — "
-            "try being more specific."
-        )
+    asyncio.create_task(
+        _run_deep_think_background(context.session, task, allowed_tools)
+    )
 
-    if not analysis:
-        logger.warning("deep_think: empty response")
-        return "The analysis didn't produce a result. Try rephrasing the question."
-
-    if len(analysis) > _DEEP_THINK_MAX_RESPONSE:
-        analysis = analysis[:_DEEP_THINK_MAX_RESPONSE] + "…"
-        logger.info("deep_think: truncated to %d chars", _DEEP_THINK_MAX_RESPONSE)
-
-    logger.info("deep_think: completed, %d chars", len(analysis))
-    return analysis
+    return (
+        "Deep analysis started in the background. "
+        "Continue the conversation — results will be shared when ready."
+    )
