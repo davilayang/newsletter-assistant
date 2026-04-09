@@ -11,6 +11,7 @@ Available Tools:
   - index_content         — add fetched content to the vector knowledge base
   - recall                — search indexed articles and past conversations
   - set_preference        — persist a standing user instruction for future sessions
+  - deep_think            — delegate complex reasoning to Claude Code CLI backend
 
 Takeaway:
   - Tool naming should be as precise as possible, using the right verb.
@@ -23,6 +24,7 @@ from .articles import read_user_article
 from .knowledge import index_content, recall, save_note
 from .newsletters import fetch_listing_article, fetch_newsletter, list_newsletters
 from .preferences import set_preference
+from .reasoning import deep_think
 
 __all__ = [
     "list_newsletters",
@@ -33,4 +35,5 @@ __all__ = [
     "index_content",
     "recall",
     "set_preference",
+    "deep_think",
 ]
