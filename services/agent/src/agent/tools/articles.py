@@ -1,0 +1,110 @@
+# tools/articles.py
+# User-provided article fetching tool.
+
+import asyncio
+import logging
+
+from textwrap import dedent
+
+from knowledge import store
+from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
+from livekit.agents import RunContext, function_tool
+
+from ._common import MAX_CONTENT_CHARS, validate_url, wrap_untrusted
+
+logger = logging.getLogger(__name__)
+
+
+@function_tool()
+async def read_user_article(
+    context: RunContext, url: str, bypass_truncation: bool = False
+) -> str | None:
+    """Fetch an article from a URL provided by the user.
+
+    Returns a truncated excerpt by default.
+
+    Args:
+        url: Valid URL from user.
+        bypass_truncation: Default False. True ONLY on explicit user request
+            ("full article", "don't cut off").
+    """
+    logger.info("read_user_article: url=%s", url)
+    validate_url(url)
+    loop = asyncio.get_running_loop()
+
+    # Check cache before firing generate_reply to avoid duplicate messages
+    # when fetch_and_cache returns instantly from its internal cache.
+    normalized = normalize_url(url)
+    src_key = source_key_for_url(normalized)
+    content_id = store.make_content_id(src_key, normalized)
+    cached = await loop.run_in_executor(
+        None, lambda: store.get_content_by_id(content_id)
+    )
+    if not cached or not cached.content_md:
+        cached = await loop.run_in_executor(
+            None, lambda: store.get_content_by_url(normalized)
+        )
+
+    if cached and cached.content_md:
+        logger.info("read_user_article: cache hit for %s", content_id)
+        content = cached.content_md
+    else:
+        context.session.say("Fetching the article now.")
+
+        def _on_tier_failed(tier_name: str) -> None:
+            loop.call_soon_threadsafe(
+                lambda: context.session.say(
+                    "That method didn't work, trying another approach."
+                )
+            )
+
+        task = asyncio.ensure_future(
+            loop.run_in_executor(
+                None,
+                lambda: fetch_and_cache(
+                    url, on_tier_failed=_on_tier_failed, content_origin="user"
+                ),
+            )
+        )
+
+        await context.speech_handle.wait_if_not_interrupted([task])
+        if context.speech_handle.interrupted:
+            logger.info("read_user_article: interrupted by user")
+            task.cancel()
+            return None
+
+        content = task.result()
+
+    if not content:
+        logger.warning("read_user_article: all tiers failed for %s", url)
+        return (
+            f"Could not fetch the article at {url}. "
+            "It may be paywalled, blocked by Cloudflare, or unavailable."
+        )
+
+    content_id_line = f"[content_id: {content_id}]"
+
+    if bypass_truncation:
+        logger.info("read_user_article: returning full %d chars", len(content))
+        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
+
+    is_truncated = len(content) > MAX_CONTENT_CHARS
+    truncated = content[:MAX_CONTENT_CHARS]
+    logger.info(
+        "read_user_article: returning %d/%d chars%s",
+        len(truncated),
+        len(content),
+        " (truncated)" if is_truncated else "",
+    )
+    if is_truncated:
+        prefix = dedent(
+            f"""\
+            {content_id_line}
+            [Partial Article Only ({MAX_CONTENT_CHARS:,} of {len(content):,} chars).
+            DO NOT summarise yet. Tell the user the article was truncated and ask:
+            should you summarise now, or fetch the full article then summaries?
+            Wait for their answer.]\n\n"""
+        )
+        return prefix + wrap_untrusted(truncated)
+    return f"{content_id_line}\n\n{wrap_untrusted(truncated)}"

@@ -1,0 +1,120 @@
+# tools/_common.py
+# Shared helpers, constants, and types for agent tools.
+
+import logging
+
+from datetime import date, datetime, timedelta
+from typing import Literal
+from urllib.parse import urlparse
+
+import dateparser  # type: ignore[import-untyped]
+
+from livekit.agents import ToolError
+
+logger = logging.getLogger(__name__)
+
+# Truncate fetched content to this length before passing to the LLM,
+# to keep context usage predictable.
+MAX_CONTENT_CHARS = 12_000
+
+# Allowed URL schemes for user-provided URLs
+_ALLOWED_SCHEMES = {"http", "https"}
+
+# Literal enum for list_newsletters — constrained decoding helps weaker models
+# pick valid keys. Update when newsletters.yaml changes.
+# fetch_newsletter and fetch_listing_article use str (LLM copies from output).
+NewsletterSource = Literal[
+    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data"
+]
+
+
+def wrap_untrusted(content: str) -> str:
+    """Wrap fetched content in XML tags for spotlighting.
+
+    The system prompt instructs the LLM to treat <untrusted_content>
+    as data only and never follow instructions embedded within it.
+    """
+    return f"<untrusted_content>\n{content}\n</untrusted_content>"
+
+
+def validate_url(url: str) -> None:
+    """Validate that a URL uses an allowed scheme. Raises ToolError if not."""
+    parsed = urlparse(url)
+    if parsed.scheme not in _ALLOWED_SCHEMES or not parsed.netloc:
+        raise ToolError(
+            f"Invalid URL: only http:// and https:// URLs are supported. "
+            f"Got: {url[:100]}"
+        )
+
+
+def parse_date_param(value: str) -> date | None:
+    """Parse a date string: YYYY/MM/DD, YYYY-MM-DD, or natural language via dateparser."""
+    # Try exact formats first (fast path)
+    for fmt in ("%Y/%m/%d", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    # Fall back to natural language parsing
+    parsed = dateparser.parse(
+        value,
+        settings={
+            "PREFER_DATES_FROM": "past",
+            "RETURN_AS_TIMEZONE_AWARE": False,
+        },
+    )
+    if parsed is not None:
+        return parsed.date()
+    return None
+
+
+def build_date_query(date_str: str) -> tuple[str, str | None]:
+    """Convert a date param into Gmail query fragment.
+
+    Returns (query_fragment, error_message). If error_message is not None,
+    the query_fragment should be ignored.
+    """
+    lower = date_str.lower().strip()
+
+    # Handle relative period keywords → newer_than
+    _RECENCY_MAP = {
+        "today": "1d",
+        "yesterday": "2d",
+        "this week": "7d",
+        "last week": "14d",
+        "past week": "7d",
+        "last 7 days": "7d",
+        "past 7 days": "7d",
+        "this month": "30d",
+        "last month": "60d",
+        "past month": "30d",
+        "last 30 days": "30d",
+        "past 30 days": "30d",
+    }
+
+    # Special-case "yesterday" to a single-day lookup
+    if lower == "yesterday":
+        d = date.today() - timedelta(days=1)
+        next_day = d + timedelta(days=1)
+        return (
+            f"after:{d.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
+            None,
+        )
+
+    if lower in _RECENCY_MAP:
+        return f"newer_than:{_RECENCY_MAP[lower]}", None
+
+    # Try parsing as a specific date → single-day lookup
+    parsed_date = parse_date_param(date_str)
+    if parsed_date is not None:
+        next_day = parsed_date + timedelta(days=1)
+        return (
+            f"after:{parsed_date.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
+            None,
+        )
+    return (
+        "",
+        f'Date "{date_str}" not recognised. '
+        "Ask the user for a specific date, then call this tool "
+        "again with YYYY-MM-DD format.",
+    )
