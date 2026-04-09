@@ -5,9 +5,13 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 WORKDIR /app
 
 # livekit-rtc requires libgobject-2.0 (glib) for its native FFI library
+# Node.js is required for Claude Code CLI (deep_think tool)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
-  && rm -rf /var/lib/apt/lists/*
+    nodejs \
+    npm \
+  && npm install -g @anthropic-ai/claude-code \
+  && rm -rf /var/lib/apt/lists/* /root/.npm
 
 # Install dependencies — this layer is cached until pyproject.toml / uv.lock change.
 # Copy workspace manifests needed to resolve newsletter-agent.
