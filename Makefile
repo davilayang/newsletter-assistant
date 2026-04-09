@@ -27,6 +27,9 @@ logs:  ## Tail logs for all services
 
 dev:  ## Run frontend + agent with Kokoro TTS via SSH tunnel to server
 
+	@-lsof -ti tcp:$(TTS_LOCAL_PORT) | xargs kill 2>/dev/null && \
+	  echo "Killed existing process on port $(TTS_LOCAL_PORT)" || true
+
 	@echo "Opening SSH tunnel $(_SSH_TARGET):$(TTS_REMOTE_PORT) \
 	  → localhost:$(TTS_LOCAL_PORT)…"
 	@ssh -f -N -L $(TTS_LOCAL_PORT):127.0.0.1:$(TTS_REMOTE_PORT) \
