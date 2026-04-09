@@ -47,6 +47,7 @@ from .tools import (
     save_note,
     set_preference,
 )
+from .tools.reasoning import cancel_deep_think
 
 # Validate Gmail auth at import time so the agent fails fast before any session starts.
 # Pass interactive=False so a missing/expired token raises RuntimeError instead of
@@ -205,6 +206,7 @@ async def session(ctx: JobContext):
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
+        userdata={"session_id": session_id},
     )
 
     # Capture transcript turns from the agent session
@@ -276,6 +278,7 @@ async def session(ctx: JobContext):
             logger.info(
                 "Idle timeout reached — shutting down agent session %s", session_id
             )
+            cancel_deep_think(agent_session)
             end_session_and_summarize(session_id)
             ctx.shutdown(reason="idle timeout")
 
@@ -353,6 +356,7 @@ async def session(ctx: JobContext):
     # Fallback: if shutdown happens without idle timeout (e.g. room close),
     # still end the session and spawn summary generation.
     async def on_shutdown() -> None:
+        cancel_deep_think(agent_session)
         end_session_and_summarize(session_id)
 
     ctx.add_shutdown_callback(on_shutdown)
