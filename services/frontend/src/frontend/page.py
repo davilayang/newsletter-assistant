@@ -259,7 +259,7 @@ def _build_main_content() -> (
     ]
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
-    with ui.column().classes("w-full q-pa-md gap-4"):
+    with ui.column().classes("w-full q-px-md q-pb-md gap-4"):
         # Voice session card
         with ui.card().classes("w-full"):
             ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
@@ -389,7 +389,9 @@ async def main_page() -> None:
     ) = _build_drawer_contents(drawer)
 
     # Tabs inside main content area (below header, above content)
-    with ui.tabs().classes("w-full").props("dense") as tabs:
+    with ui.tabs().classes("w-full").props(
+        "dense no-caps align=center inline-label"
+    ) as tabs:
         voice_tab = ui.tab("Voice", icon="mic")
         research_tab = ui.tab("Research", icon="science")
 

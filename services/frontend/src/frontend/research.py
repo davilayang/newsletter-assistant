@@ -55,8 +55,8 @@ class ResearchPanel:
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
-        with ui.column().classes("w-full q-pa-md").style(
-            "height: calc(100vh - 120px); display: flex; flex-direction: column"
+        with ui.column().classes("w-full q-px-md q-pb-md").style(
+            "height: calc(100vh - 160px); display: flex; flex-direction: column"
         ):
             # Article context card — compact
             self._context_card = ui.card().classes("w-full q-pa-sm")
