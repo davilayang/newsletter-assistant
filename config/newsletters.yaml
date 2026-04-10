@@ -7,12 +7,16 @@
 #     query: str             # Gmail search query
 #     type: str              # "listing_based" or "content_email"
 #     speech_aliases: list   # spoken phrases that map to this key (for LLM prompt)
+#     chip_label: str        # (optional) short label for UI chip (defaults to first speech alias)
+#     favicon_domain: str    # (optional) domain for Google favicon CDN logo on UI chip
 
 medium:
   label: Medium Daily Digest
   query: from:noreply@medium.com 'Medium Daily Digest'
   type: listing_based
   speech_aliases: [Medium, Medium Daily Digest]
+  chip_label: Medium
+  favicon_domain: medium.com
   domains: # Used to parse with Medium API; "www." prefix can be skipped
     - betterhumans.pub
     - betterprogramming.pub
@@ -30,21 +34,29 @@ boring_cash_cow:
   query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
   type: content_email
   speech_aliases: [Boring Cash Cow, Boring CashCow]
+  chip_label: BoringCashCow
+  favicon_domain: boringcashcow.com
 
 the_batch:
   label: The Batch @ DeepLearning.AI
   query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
   type: content_email
   speech_aliases: [The Batch, deep learning AI, DeepLearning]
+  chip_label: The Batch
+  favicon_domain: deeplearning.ai
 
 tldr:
   label: TLDR
   query: from:"TLDR" -from:"TLDR Data"
   type: listing_based
   speech_aliases: [TLDR]
+  chip_label: TLDR
+  favicon_domain: tldr.tech
 
 tldr_data:
   label: TLDR Data
   query: from:"TLDR Data"
   type: listing_based
   speech_aliases: [TLDR data, data TLDR]
+  chip_label: TLDR Data
+  favicon_domain: tldr.tech

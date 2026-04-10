@@ -18,7 +18,9 @@ from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 
 log = logging.getLogger(__name__)
 
-_QUICK_REPLIES_PATH = Path(__file__).parents[4] / "config" / "quick_replies.yaml"
+_CONFIG_DIR = Path(__file__).parents[4] / "config"
+_QUICK_REPLIES_PATH = _CONFIG_DIR / "quick_replies.yaml"
+_NEWSLETTERS_PATH = _CONFIG_DIR / "newsletters.yaml"
 
 
 def _load_quick_replies() -> list[dict[str, str]]:
@@ -27,47 +29,30 @@ def _load_quick_replies() -> list[dict[str, str]]:
         return yaml.safe_load(f)
 
 
-_QUICK_REPLIES: list[dict[str, str]] = _load_quick_replies()
+def _load_newsletter_chips() -> list[dict[str, str]]:
+    """Derive newsletter shortcut chip data from newsletters.yaml."""
+    with _NEWSLETTERS_PATH.open() as f:
+        registry: dict = yaml.safe_load(f)
+    chips: list[dict[str, str]] = []
+    for key, entry in registry.items():
+        chip_label = entry.get("chip_label") or entry["speech_aliases"][0]
+        logo = ""
+        if domain := entry.get("favicon_domain"):
+            logo = f"https://www.google.com/s2/favicons?domain={domain}&sz=64"
+        chips.append(
+            {
+                "key": key,
+                "label": chip_label,
+                "message": f"Read today's {chip_label} newsletter",
+                "title": entry["label"],
+                "logo": logo,
+            }
+        )
+    return chips
 
-# Newsletter shortcut chips shown in the Voice Session card.
-# Logo URLs use Google's favicon CDN at sz=64 for retina-quality at small display size.
-_NEWSLETTER_CHIPS: list[dict[str, str]] = [
-    {
-        "key": "medium",
-        "label": "Medium",
-        "message": "Read today's Medium newsletter",
-        "title": "Medium Daily Digest",
-        "logo": "https://www.google.com/s2/favicons?domain=medium.com&sz=64",
-    },
-    {
-        "key": "boring_cash_cow",
-        "label": "BoringCashCow",
-        "message": "Read today's BoringCashCow newsletter",
-        "title": "BoringCashCow",
-        "logo": "https://www.google.com/s2/favicons?domain=boringcashcow.com&sz=64",
-    },
-    {
-        "key": "the_batch",
-        "label": "The Batch",
-        "message": "Read today's The Batch newsletter",
-        "title": "The Batch @ DeepLearning.AI",
-        "logo": "https://www.google.com/s2/favicons?domain=deeplearning.ai&sz=64",
-    },
-    {
-        "key": "tldr",
-        "label": "TLDR",
-        "message": "Read today's TLDR newsletter",
-        "title": "TLDR",
-        "logo": "https://www.google.com/s2/favicons?domain=tldr.tech&sz=64",
-    },
-    {
-        "key": "tldr_data",
-        "label": "TLDR Data",
-        "message": "Read today's TLDR Data newsletter",
-        "title": "TLDR Data",
-        "logo": "https://www.google.com/s2/favicons?domain=tldr.tech&sz=64",
-    },
-]
+
+_QUICK_REPLIES: list[dict[str, str]] = _load_quick_replies()
+_NEWSLETTER_CHIPS: list[dict[str, str]] = _load_newsletter_chips()
 
 _CSS = """
 :root {
