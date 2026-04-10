@@ -54,7 +54,7 @@ class ResearchPanel:
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
-        with ui.column().classes("w-full q-px-md q-pb-md"):
+        with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
             # Article context card — compact
             self._context_card = ui.card().classes("w-full q-pa-sm")
             with self._context_card:

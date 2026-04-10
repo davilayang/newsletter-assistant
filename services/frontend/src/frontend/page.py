@@ -259,7 +259,7 @@ def _build_main_content() -> (
     ]
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
-    with ui.column().classes("w-full q-px-md q-pb-md gap-4"):
+    with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-4"):
         # Voice session card
         with ui.card().classes("w-full"):
             ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
@@ -398,7 +398,7 @@ async def main_page() -> None:
     with ui.tab_panels(tabs, value=voice_tab).classes("w-full flex-grow").props(
         "keep-alive"
     ):
-        with ui.tab_panel(voice_tab).classes("q-pa-none"):
+        with ui.tab_panel(voice_tab).style("padding: 0"):
             (
                 transcript_container,
                 chat_input,
@@ -410,7 +410,7 @@ async def main_page() -> None:
                 newsletter_chip_btns,
             ) = _build_main_content()
 
-        with ui.tab_panel(research_tab).classes("q-pa-none"):
+        with ui.tab_panel(research_tab).style("padding: 0"):
             from .research import build_research_panel
 
             build_research_panel()
