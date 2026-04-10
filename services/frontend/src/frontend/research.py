@@ -44,7 +44,6 @@ class ResearchPanel:
         self._session_id: str | None = None
         self._processing = False
         # UI elements — assigned in build(), never None after construction
-        self._scroll: ui.scroll_area
         self._input: ui.textarea
         self._send_btn: ui.button
         self._context_card: ui.card
@@ -55,9 +54,7 @@ class ResearchPanel:
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
-        with ui.column().classes("w-full q-px-md q-pb-md").style(
-            "height: calc(100vh - 160px); display: flex; flex-direction: column"
-        ):
+        with ui.column().classes("w-full q-px-md q-pb-md"):
             # Article context card — compact
             self._context_card = ui.card().classes("w-full q-pa-sm")
             with self._context_card:
@@ -83,22 +80,18 @@ class ResearchPanel:
                         "flat round dense size=xs"
                     )
 
-            # Empty state
-            self._empty_state = ui.column().classes(
-                "w-full items-center q-py-lg gap-2 flex-grow"
-            )
+            # Empty state — sits directly below context card, no flex fill needed
+            self._empty_state = ui.column().classes("w-full items-center q-py-lg gap-2")
             with self._empty_state:
                 ui.icon("science", size="3rem").classes("text-grey-6")
                 ui.label("Ask the voice agent to read an article first.").classes(
                     "text-body2 text-grey text-center"
                 )
 
-            # Message area — scrollable, takes remaining space
-            self._scroll = ui.scroll_area().classes("w-full").style("flex: 1")
-            with self._scroll:
-                self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
+            # Message area — grows naturally, page scroll handles overflow
+            self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
 
-            # Input area — pinned at bottom
+            # Input area — flows below messages, not pinned to viewport
             with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
                 self._input = (
                     ui.textarea(placeholder="Ask about this article...")
@@ -136,13 +129,13 @@ class ResearchPanel:
             self._context_url.set_text(hostname)
             self._context_card.set_visibility(True)
             self._empty_state.set_visibility(False)
-            self._scroll.set_visibility(True)
+            self._message_container.set_visibility(True)
             self._input.props(remove="disable")
             self._send_btn.props(remove="disable")
         else:
             self._context_card.set_visibility(False)
             self._empty_state.set_visibility(True)
-            self._scroll.set_visibility(False)
+            self._message_container.set_visibility(False)
             self._input.props(add="disable")
             self._send_btn.props(add="disable")
 
@@ -264,9 +257,10 @@ class ResearchPanel:
             log.error("research: failed to save note — %s", exc)
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll the message area to the bottom."""
-        if self._scroll:
-            self._scroll.scroll_to(percent=1.0)
+        """Scroll the page to the bottom so the latest message is visible."""
+        ui.run_javascript(
+            "window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'})"
+        )
 
 
 def build_research_panel() -> ResearchPanel:
