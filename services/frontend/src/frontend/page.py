@@ -43,7 +43,7 @@ def _load_newsletter_chips() -> list[dict[str, str]]:
             {
                 "key": key,
                 "label": chip_label,
-                "message": f"Fetch today's {chip_label} newsletter",
+                "message": f"Fetch today's {chip_label} newsletter [newsletter={key}]",
                 "title": entry["label"],
                 "logo": logo,
             }

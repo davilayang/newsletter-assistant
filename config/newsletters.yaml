@@ -33,8 +33,8 @@ boring_cash_cow:
   label: BoringCashCow
   query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
   type: content_email
-  speech_aliases: [Boring Cash Cow, Boring CashCow]
-  chip_label: BoringCashCow
+  speech_aliases: [Boring Cash Cow, Boring CashCow, BoringCashCow]
+  chip_label: Boring Cash Cow
   favicon_domain: boringcashcow.com
 
 the_batch:
@@ -57,6 +57,6 @@ tldr_data:
   label: TLDR Data
   query: from:"TLDR Data"
   type: listing_based
-  speech_aliases: [TLDR data, data TLDR]
+  speech_aliases: [TLDR data, data TLDR, TLDR Data]
   chip_label: TLDR Data
   favicon_domain: tldr.tech
