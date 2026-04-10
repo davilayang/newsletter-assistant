@@ -114,6 +114,16 @@ body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 
   /* Recover transcript height from thinner header (66px -> 48px = +18px) */
   .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 362px) !important; }
+
+  /* Sidebar rows — more vertical breathing room on mobile */
+  .sidebar-item-row { padding-top: 8px !important; padding-bottom: 8px !important; }
+
+  /* Action menu items — 44px minimum touch height */
+  .action-menu .q-item {
+    min-height: 44px !important;
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
 }
 """
 
@@ -459,8 +469,8 @@ async def main_page() -> None:
 
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=content_delete_dlg.close).props("flat")
-            ui.button("Delete", on_click=_do_content_delete, color="negative").props(
-                "flat"
+            ui.button("Delete", on_click=_do_content_delete).props(
+                "unelevated color=negative"
             )
 
     async def refresh_contents() -> None:
@@ -488,7 +498,9 @@ async def main_page() -> None:
                     f"Today's Contents ({len(contents)} today / {total} total)"
                 )
                 for item in contents:
-                    with ui.row().classes("w-full items-center no-wrap gap-1 q-py-xs"):
+                    with ui.row().classes(
+                        "w-full items-center no-wrap gap-1 q-py-xs sidebar-item-row"
+                    ):
                         with ui.column().classes("flex-1 gap-0").style("min-width: 0"):
                             ui.link(
                                 item.title or item.url or item.content_id,
@@ -519,13 +531,13 @@ async def main_page() -> None:
                             content_delete_dlg.open()
 
                         with ui.button(icon="more_vert").props(
-                            "flat round dense size=xs"
-                        ).on("click.stop", lambda: None):
-                            with ui.menu():
+                            'flat round dense size=sm aria-label="Content actions"'
+                        ).classes("flex-none").on("click.stop", lambda: None):
+                            with ui.menu().classes("action-menu"):
                                 ui.menu_item("Edit", on_click=_open_edit).props("dense")
                                 ui.menu_item("Delete", on_click=_open_delete).props(
                                     "dense"
-                                )
+                                ).classes("text-negative")
 
     async def load_notes(date_str: str | None) -> None:
         """Load notes for a specific date."""
@@ -620,7 +632,9 @@ async def main_page() -> None:
                     async def delete_session(
                         sid: str = s.session_id,
                     ) -> None:
-                        with ui.dialog() as confirm, ui.card():
+                        with ui.dialog() as confirm, ui.card().style(
+                            "max-width: min(420px, 90vw); width: 100%"
+                        ):
                             ui.label("Delete this session?").classes("text-subtitle1")
                             ui.label("This cannot be undone.").classes(
                                 "text-caption text-grey"
@@ -642,9 +656,9 @@ async def main_page() -> None:
                                     log.info("Deleted session %s", sid)
                                     await refresh_sessions(page=_page)
 
-                                ui.button(
-                                    "Delete", on_click=do_delete, color="negative"
-                                ).props("flat")
+                                ui.button("Delete", on_click=do_delete).props(
+                                    "unelevated color=negative"
+                                )
                         confirm.open()
 
                     card = (
@@ -713,8 +727,8 @@ async def main_page() -> None:
 
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=pref_confirm_dlg.close).props("flat")
-            ui.button("Delete", on_click=_do_pref_delete, color="negative").props(
-                "flat"
+            ui.button("Delete", on_click=_do_pref_delete).props(
+                "unelevated color=negative"
             )
 
     async def refresh_preferences() -> None:
@@ -739,7 +753,7 @@ async def main_page() -> None:
                         pref_confirm_dlg.open()
 
                     with ui.row().classes(
-                        "w-full items-center no-wrap gap-1 q-py-xs q-px-xs"
+                        "w-full items-center no-wrap gap-1 q-py-xs q-px-xs sidebar-item-row"
                     ):
                         with ui.column().classes("flex-1 gap-0").style("min-width: 0"):
                             ui.label(pref.instruction).classes("text-caption").style(
@@ -749,7 +763,7 @@ async def main_page() -> None:
                                 "text-caption text-grey-5"
                             ).style("font-size: 0.65rem")
                         ui.button(icon="delete", on_click=delete_pref).props(
-                            "flat round dense size=xs"
+                            'flat round dense size=sm aria-label="Delete preference"'
                         ).classes("pref-delete-btn").on("click.stop", lambda: None)
                     ui.separator().classes("q-my-xs").style("opacity: 0.25")
 
