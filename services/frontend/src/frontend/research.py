@@ -4,6 +4,7 @@
 import logging
 
 from pathlib import Path
+from urllib.parse import urlparse
 
 from core.claude_cli import run_claude, sanitise_input
 from nicegui import run, ui
@@ -13,15 +14,26 @@ log = logging.getLogger(__name__)
 _CONTEXT_FILE = Path("data/research_context/current_article.md")
 
 
-def _read_article_context() -> tuple[str, str] | None:
-    """Read current article context file. Returns (title, content) or None."""
+def _read_article_context() -> tuple[str, str, str] | None:
+    """Read current article context file.
+
+    Returns (title, url, content) or None if file doesn't exist.
+    The file format is: line 0 = "# title", line 1 = url, line 2+ = content.
+    """
     if not _CONTEXT_FILE.exists():
         return None
     text = _CONTEXT_FILE.read_text()
     lines = text.strip().split("\n", 2)
     title = lines[0].lstrip("# ").strip() if lines else "Untitled"
+    url = lines[1].strip() if len(lines) > 1 else ""
     content = lines[2] if len(lines) > 2 else ""
-    return title, content
+
+    # If title is a URL (write_article_context fallback), extract hostname
+    if title.startswith("http"):
+        parsed = urlparse(title)
+        title = parsed.hostname or title
+
+    return title, url, content
 
 
 class ResearchPanel:
@@ -43,38 +55,51 @@ class ResearchPanel:
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
-        with ui.column().classes("w-full q-pa-md gap-4"):
-            # Article context card
-            self._context_card = ui.card().classes("w-full")
+        with ui.column().classes("w-full q-pa-md").style(
+            "height: calc(100vh - 120px); display: flex; flex-direction: column"
+        ):
+            # Article context card — compact
+            self._context_card = ui.card().classes("w-full q-pa-sm")
             with self._context_card:
-                with ui.row().classes("w-full items-center no-wrap"):
-                    with ui.column().classes("flex-1 gap-0"):
-                        self._context_title = ui.label("No article loaded").classes(
-                            "text-subtitle2"
+                with ui.row().classes("w-full items-center no-wrap gap-2"):
+                    ui.icon("article", size="sm").classes("text-grey-6")
+                    self._context_title = (
+                        ui.label("No article loaded")
+                        .classes("text-body2 text-weight-medium")
+                        .style(
+                            "overflow: hidden; text-overflow: ellipsis;"
+                            " white-space: nowrap; flex: 1; min-width: 0"
                         )
-                        self._context_url = ui.label("").classes(
-                            "text-caption text-grey"
+                    )
+                    self._context_url = (
+                        ui.label("")
+                        .classes("text-caption text-grey")
+                        .style(
+                            "overflow: hidden; text-overflow: ellipsis;"
+                            " white-space: nowrap; max-width: 200px"
                         )
+                    )
                     ui.button(icon="close", on_click=self._clear_context).props(
-                        "flat round dense size=sm"
+                        "flat round dense size=xs"
                     )
 
             # Empty state
-            self._empty_state = ui.column().classes("w-full items-center q-py-lg gap-2")
+            self._empty_state = ui.column().classes(
+                "w-full items-center q-py-lg gap-2 flex-grow"
+            )
             with self._empty_state:
-                ui.icon("article", size="3rem").classes("text-grey-4")
+                ui.icon("science", size="3rem").classes("text-grey-6")
                 ui.label("Ask the voice agent to read an article first.").classes(
-                    "text-caption text-grey text-center"
+                    "text-body2 text-grey text-center"
                 )
 
-            # Message area
-            self._scroll = (
-                ui.scroll_area().classes("w-full").style("height: calc(100vh - 340px)")
-            )
-            self._message_container = ui.column().classes("w-full gap-3")
+            # Message area — scrollable, takes remaining space
+            self._scroll = ui.scroll_area().classes("w-full").style("flex: 1")
+            with self._scroll:
+                self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
 
-            # Input area
-            with ui.row().classes("w-full items-end gap-2"):
+            # Input area — pinned at bottom
+            with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
                 self._input = (
                     ui.textarea(placeholder="Ask about this article...")
                     .classes("flex-1")
@@ -104,13 +129,11 @@ class ResearchPanel:
         """Check if article context file exists and update the UI."""
         ctx = _read_article_context()
         if ctx:
-            title, _ = ctx
+            title, url, _ = ctx
             self._context_title.set_text(title)
-            url_line = ""
-            lines = _CONTEXT_FILE.read_text().strip().split("\n", 2)
-            if len(lines) > 1:
-                url_line = lines[1].strip()
-            self._context_url.set_text(url_line)
+            # Show just the hostname
+            hostname = urlparse(url).hostname or url
+            self._context_url.set_text(hostname)
             self._context_card.set_visibility(True)
             self._empty_state.set_visibility(False)
             self._scroll.set_visibility(True)
@@ -193,11 +216,8 @@ class ResearchPanel:
                     "bg-color=blue-grey-2 text-color=blue-grey-10"
                 ):
                     ui.markdown(result).classes("w-full")
-                    ui.label("Saved to notes").classes(
-                        "text-caption text-grey-5 q-mt-xs"
-                    )
 
-            # Save to notes
+            # Save to notes silently
             self._save_to_notes(text, result)
 
         except Exception as exc:
