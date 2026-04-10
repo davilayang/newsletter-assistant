@@ -83,6 +83,17 @@ async def read_user_article(
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
+    # Write article context for the Research panel
+    try:
+        from core.claude_cli import write_article_context
+
+        title = cached.title if cached else url
+        write_article_context(title or url, url, content)
+    except Exception:
+        logger.debug(
+            "read_user_article: failed to write research context", exc_info=True
+        )
+
     content_id_line = f"[content_id: {content_id}]"
 
     if bypass_truncation:
