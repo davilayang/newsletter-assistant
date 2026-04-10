@@ -18,7 +18,9 @@ from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 
 log = logging.getLogger(__name__)
 
-_QUICK_REPLIES_PATH = Path(__file__).parents[4] / "config" / "quick_replies.yaml"
+_CONFIG_DIR = Path(__file__).parents[4] / "config"
+_QUICK_REPLIES_PATH = _CONFIG_DIR / "quick_replies.yaml"
+_NEWSLETTERS_PATH = _CONFIG_DIR / "newsletters.yaml"
 
 
 def _load_quick_replies() -> list[dict[str, str]]:
@@ -27,7 +29,30 @@ def _load_quick_replies() -> list[dict[str, str]]:
         return yaml.safe_load(f)
 
 
+def _load_newsletter_chips() -> list[dict[str, str]]:
+    """Derive newsletter shortcut chip data from newsletters.yaml."""
+    with _NEWSLETTERS_PATH.open() as f:
+        registry: dict = yaml.safe_load(f)
+    chips: list[dict[str, str]] = []
+    for key, entry in registry.items():
+        chip_label = entry.get("chip_label") or entry["speech_aliases"][0]
+        logo = ""
+        if domain := entry.get("favicon_domain"):
+            logo = f"https://www.google.com/s2/favicons?domain={domain}&sz=64"
+        chips.append(
+            {
+                "key": key,
+                "label": chip_label,
+                "message": f"Fetch today's {chip_label} newsletter [newsletter={key}]",
+                "title": entry["label"],
+                "logo": logo,
+            }
+        )
+    return chips
+
+
 _QUICK_REPLIES: list[dict[str, str]] = _load_quick_replies()
+_NEWSLETTER_CHIPS: list[dict[str, str]] = _load_newsletter_chips()
 
 _CSS = """
 :root {
@@ -95,6 +120,21 @@ body.body--dark .q-drawer {
 .pref-delete-btn { color: rgba(0, 0, 0, 0.28) !important; transition: color 0.15s; }
 body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 .pref-delete-btn:hover { color: var(--q-negative) !important; }
+
+/* Newsletter shortcut chips */
+.newsletter-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.newsletter-chip .on-left { margin-right: 4px; }
+.newsletter-chip img { border-radius: 2px; }
+
+/* Newsletter shortcut zone — subtle inset background */
+.newsletter-shortcut-zone {
+  background: rgba(0, 0, 0, 0.035);
+  border-radius: 8px;
+  padding: 10px 12px 8px;
+}
+body.body--dark .newsletter-shortcut-zone {
+  background: rgba(255, 255, 255, 0.05);
+}
 
 @media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; padding: 8px !important; }
@@ -207,7 +247,16 @@ def _build_drawer_contents(
 
 
 def _build_main_content() -> (
-    tuple[ui.column, ui.input, ui.button, ui.row, ui.expansion, ui.select, ui.markdown]
+    tuple[
+        ui.column,
+        ui.input,
+        ui.button,
+        ui.row,
+        ui.expansion,
+        ui.select,
+        ui.markdown,
+        list[ui.button],
+    ]
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-pa-md gap-4"):
@@ -217,6 +266,31 @@ def _build_main_content() -> (
             # sanitize=False is safe here: _AUDIO_WIDGET_HTML is a static constant
             # with no user-interpolated data. Do NOT pass dynamic content.
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
+
+            # Newsletter shortcut chips — below Connect/Disconnect buttons.
+            # Enabled only when connected (same pattern as quick reply chips).
+            newsletter_chip_btns: list[ui.button] = []
+            with ui.element("div").classes("newsletter-shortcut-zone q-mt-sm"):
+                with ui.row().classes("items-center gap-1 q-mb-xs"):
+                    ui.icon("rss_feed").classes("text-grey-5").style(
+                        "font-size: 0.9rem"
+                    )
+                    ui.label("Read a newsletter").classes(
+                        "text-overline text-weight-bold text-grey-6"
+                    )
+                with ui.row().classes("w-full gap-1 flex-wrap"):
+                    for nl in _NEWSLETTER_CHIPS:
+                        icon_prop = f'img:{nl["logo"]}' if nl.get("logo") else "article"
+                        btn = (
+                            ui.button(nl["label"])
+                            .props(
+                                f"unelevated rounded dense size=sm color=teal-9 disable"
+                                f' icon="{icon_prop}"'
+                                f' title="Connect to read a newsletter"'
+                            )
+                            .classes("newsletter-chip")
+                        )
+                        newsletter_chip_btns.append(btn)
 
         # Transcript card
         with ui.card().classes("w-full"):
@@ -273,6 +347,7 @@ def _build_main_content() -> (
         notes_exp,
         notes_select,
         notes_md,
+        newsletter_chip_btns,
     )
 
 
@@ -321,6 +396,7 @@ async def main_page() -> None:
         notes_exp,
         notes_select,
         notes_md,
+        newsletter_chip_btns,
     ) = _build_main_content()
 
     _build_mute_fab()
@@ -401,6 +477,14 @@ async def main_page() -> None:
                 await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
 
             chip_btn.on("click", send_quick_reply)
+
+    # Wire newsletter shortcut chip buttons
+    for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS):
+
+        async def send_newsletter_chip(msg: str = nl["message"]) -> None:
+            await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
+
+        chip_btn.on("click", send_newsletter_chip)
 
     # ── Refresh callbacks ──────────────────────────────────────────────────────
 
@@ -833,6 +917,9 @@ async def main_page() -> None:
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
                 chip_btn.props(f'title="{qr["message"]}"')
+            for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS):
+                chip_btn.props(remove="disable")
+                chip_btn.props(f'title="{nl["title"]}"')
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
@@ -840,6 +927,9 @@ async def main_page() -> None:
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")
                 chip_btn.props('title="Connect to enable quick replies"')
+            for chip_btn in newsletter_chip_btns:
+                chip_btn.props(add="disable")
+                chip_btn.props('title="Connect to read a newsletter"')
             # Only clear transcript on explicit user disconnect, not on page refresh.
             if e.args.get("explicit"):
                 transcript_container.clear()
