@@ -29,6 +29,46 @@ def _load_quick_replies() -> list[dict[str, str]]:
 
 _QUICK_REPLIES: list[dict[str, str]] = _load_quick_replies()
 
+# Newsletter shortcut chips shown in the Voice Session card.
+# Logo URLs use Google's favicon CDN at sz=64 for retina-quality at small display size.
+_NEWSLETTER_CHIPS: list[dict[str, str]] = [
+    {
+        "key": "medium",
+        "label": "Medium",
+        "message": "Read today's Medium newsletter",
+        "title": "Medium Daily Digest",
+        "logo": "https://www.google.com/s2/favicons?domain=medium.com&sz=64",
+    },
+    {
+        "key": "boring_cash_cow",
+        "label": "BoringCashCow",
+        "message": "Read today's BoringCashCow newsletter",
+        "title": "BoringCashCow",
+        "logo": "https://www.google.com/s2/favicons?domain=boringcashcow.com&sz=64",
+    },
+    {
+        "key": "the_batch",
+        "label": "The Batch",
+        "message": "Read today's The Batch newsletter",
+        "title": "The Batch @ DeepLearning.AI",
+        "logo": "https://www.google.com/s2/favicons?domain=deeplearning.ai&sz=64",
+    },
+    {
+        "key": "tldr",
+        "label": "TLDR",
+        "message": "Read today's TLDR newsletter",
+        "title": "TLDR",
+        "logo": "https://www.google.com/s2/favicons?domain=tldr.tech&sz=64",
+    },
+    {
+        "key": "tldr_data",
+        "label": "TLDR Data",
+        "message": "Read today's TLDR Data newsletter",
+        "title": "TLDR Data",
+        "logo": "https://www.google.com/s2/favicons?domain=tldr.tech&sz=64",
+    },
+]
+
 _CSS = """
 :root {
   --clr-header:     #264653;
@@ -95,6 +135,11 @@ body.body--dark .q-drawer {
 .pref-delete-btn { color: rgba(0, 0, 0, 0.28) !important; transition: color 0.15s; }
 body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 .pref-delete-btn:hover { color: var(--q-negative) !important; }
+
+/* Newsletter shortcut chips */
+.newsletter-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.newsletter-chip .on-left { margin-right: 4px; }
+.newsletter-chip img { border-radius: 2px; }
 
 @media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; padding: 8px !important; }
@@ -207,7 +252,16 @@ def _build_drawer_contents(
 
 
 def _build_main_content() -> (
-    tuple[ui.column, ui.input, ui.button, ui.row, ui.expansion, ui.select, ui.markdown]
+    tuple[
+        ui.column,
+        ui.input,
+        ui.button,
+        ui.row,
+        ui.expansion,
+        ui.select,
+        ui.markdown,
+        list[ui.button],
+    ]
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-pa-md gap-4"):
@@ -217,6 +271,24 @@ def _build_main_content() -> (
             # sanitize=False is safe here: _AUDIO_WIDGET_HTML is a static constant
             # with no user-interpolated data. Do NOT pass dynamic content.
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
+
+            # Newsletter shortcut chips — below Connect/Disconnect buttons.
+            # Enabled only when connected (same pattern as quick reply chips).
+            ui.separator().classes("q-mt-sm q-mb-xs").style("opacity: 0.25")
+            newsletter_chip_btns: list[ui.button] = []
+            with ui.row().classes("w-full gap-1 flex-wrap"):
+                for nl in _NEWSLETTER_CHIPS:
+                    icon_prop = f'img:{nl["logo"]}' if nl.get("logo") else "article"
+                    btn = (
+                        ui.button(nl["label"])
+                        .props(
+                            f"unelevated rounded dense size=sm color=teal-8 disable"
+                            f' icon="{icon_prop}"'
+                            f' title="Connect to read a newsletter"'
+                        )
+                        .classes("newsletter-chip")
+                    )
+                    newsletter_chip_btns.append(btn)
 
         # Transcript card
         with ui.card().classes("w-full"):
@@ -273,6 +345,7 @@ def _build_main_content() -> (
         notes_exp,
         notes_select,
         notes_md,
+        newsletter_chip_btns,
     )
 
 
@@ -321,6 +394,7 @@ async def main_page() -> None:
         notes_exp,
         notes_select,
         notes_md,
+        newsletter_chip_btns,
     ) = _build_main_content()
 
     _build_mute_fab()
@@ -401,6 +475,14 @@ async def main_page() -> None:
                 await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
 
             chip_btn.on("click", send_quick_reply)
+
+    # Wire newsletter shortcut chip buttons
+    for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS):
+
+        async def send_newsletter_chip(msg: str = nl["message"]) -> None:
+            await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
+
+        chip_btn.on("click", send_newsletter_chip)
 
     # ── Refresh callbacks ──────────────────────────────────────────────────────
 
@@ -833,6 +915,9 @@ async def main_page() -> None:
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
                 chip_btn.props(f'title="{qr["message"]}"')
+            for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS):
+                chip_btn.props(remove="disable")
+                chip_btn.props(f'title="{nl["title"]}"')
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
@@ -840,6 +925,9 @@ async def main_page() -> None:
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")
                 chip_btn.props('title="Connect to enable quick replies"')
+            for chip_btn in newsletter_chip_btns:
+                chip_btn.props(add="disable")
+                chip_btn.props('title="Connect to read a newsletter"')
             # Only clear transcript on explicit user disconnect, not on page refresh.
             if e.args.get("explicit"):
                 transcript_container.clear()
