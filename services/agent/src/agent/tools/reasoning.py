@@ -17,6 +17,7 @@ import uuid
 
 from textwrap import dedent
 
+from core.notes import save_note as _save_note
 from knowledge.session_store import append_tool_call
 from livekit.agents import AgentSession, RunContext, ToolError, function_tool
 
@@ -96,7 +97,7 @@ def _check_cli_auth() -> None:
                 "has expired. An admin needs to run 'claude auth login' "
                 "on the server."
             )
-        logger.debug("auth OK — %s", info.get("email", "unknown"))
+        logger.debug("auth OK")
     except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError) as exc:
         logger.warning("auth check failed — %s", exc)
 
@@ -108,24 +109,14 @@ def _build_subagent_prompt(task: str) -> str:
     """Build the system + task prompt sent to the Claude CLI."""
     return dedent(
         f"""\
-        You are a research and reasoning assistant. Your output will be spoken
-        aloud by a text-to-speech engine in a voice conversation — never
-        displayed as text.
+        You are a research and reasoning assistant. Your output will be saved
+        as a markdown note and also summarised aloud by a voice assistant.
 
-        Formatting rules (strictly enforced):
-        - No markdown: no bullet points, asterisks, pound signs, hyphens as
-          list markers, code blocks, or backticks.
-        - Write in full sentences and short paragraphs only.
-        - Spell out numbers where natural: "about thirty percent" not "30%",
-          "three key points" not "3 key points". Leave proper nouns unchanged.
-        - Avoid em-dashes and parentheses — use commas or new sentences instead.
+        Formatting rules:
+        - Use valid markdown: headings (##), bullet points, bold for emphasis.
+        - Write in full sentences. Be structured and scannable.
         - Do not include your reasoning steps. Give the conclusion directly.
-
-        Use spoken transitions to structure the answer:
-        "The main finding is… Beyond that… The key implication is…"
-
-        Length: keep the total response under 250 words. A voice listener
-        cannot pause or re-read — conciseness is clarity.
+        - Keep the total response under 300 words.
 
         <task>{task}</task>"""
     )
@@ -177,7 +168,7 @@ async def _run_claude(
         ",".join(_DENIED_TOOLS),
         "--no-session-persistence",
         "--mcp-config",
-        "{}",
+        '{"mcpServers":{}}',
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
@@ -244,14 +235,23 @@ async def _run_claude(
     duration = response.get("duration_ms", 0)
     cost = response.get("total_cost_usd", 0)
     usage = response.get("usage", {})
+    result_text = str(response.get("result", ""))
+    word_count = len(result_text.split())
+    input_tokens = (
+        usage.get("input_tokens", 0)
+        + usage.get("cache_read_input_tokens", 0)
+        + usage.get("cache_creation_input_tokens", 0)
+    )
     logger.info(
         "deep_think/proc: finished — pid=%d duration=%dms cost=$%.4f "
-        "input_tokens=%d output_tokens=%d",
+        "input=%d output=%d result=%d chars/%d words",
         proc.pid,
         duration,
         cost,
-        usage.get("input_tokens", 0) + usage.get("cache_read_input_tokens", 0),
+        input_tokens,
         usage.get("output_tokens", 0),
+        len(result_text),
+        word_count,
     )
 
     return response
@@ -260,33 +260,58 @@ async def _run_claude(
 # --------------- result injection ---------------
 
 
-def _inject_result(session: AgentSession, analysis: str) -> None:
-    """Interrupt current speech and inject analysis via two-pass delivery."""
+def _save_research_note(task: str, analysis: str) -> None:
+    """Save the full analysis to notes for future recall."""
     try:
-        # interrupt() returns a Future, which is awaitable — but we call
-        # this from a sync-ish context within the background task, so we
-        # just fire it and don't await (the generate_reply will queue after).
+        path = _save_note(
+            analysis,
+            f"Deep Research Result: {task[:80]}",
+            "",
+            "deep_think",
+        )
+        logger.info("deep_think/notes: saved to %s", path)
+    except OSError as exc:
+        logger.error("deep_think/notes: failed to save — %s", exc)
+
+
+def _inject_result(session: AgentSession, task: str, analysis: str) -> None:
+    """Save full analysis to notes, then deliver summary via instructions.
+
+    FIXME: generate_reply(instructions=...) from a background task is
+    unreliable — it works when the agent is idle but gets silently dropped
+    when the agent is mid-turn (speaking or executing another tool).
+    Possible fixes:
+    1. Store result on userdata, let the LLM pick it up on next idle turn
+    2. Use a LiveKit speech completion callback to queue injection after
+       current speech finishes
+    3. Accept idle-only delivery — result is in notes and session store,
+       user can ask "what about that research?" to surface it
+    """
+    # Save full result to notes (persistent, searchable via recall)
+    _save_research_note(task, analysis)
+
+    try:
         session.interrupt()
     except RuntimeError:
         pass  # Nothing playing or session closing — fine
 
+    # Use instructions only (not user_input) so the raw analysis doesn't
+    # enter chat history as a fake "user" message. The LLM's summary
+    # response WILL be in history for follow-ups. Full text is in notes.
     try:
         session.generate_reply(
-            user_input=f"[Deep analysis result]\n{analysis}",
             instructions=(
-                "The deep analysis just completed. Respond in two parts:\n"
-                "\n"
-                "Part 1 — Spoken now (strictly 2 sentences max):\n"
+                "The deep analysis just completed. Here is the full result:\n\n"
+                f"{analysis}\n\n"
+                "Respond in two parts:\n"
+                "Part 1 — Spoken now (strictly 2 sentences max): "
                 "Announce the result is ready, then give a single headline "
                 "finding. No markdown. No lists. Spoken prose only.\n"
-                "\n"
-                "Part 2 — Offer (1 sentence):\n"
-                "Ask the user whether they want the full details or have "
-                "specific questions. Vary the phrasing naturally.\n"
-                "\n"
-                "Do NOT speak the full analysis now. It is preserved in "
-                "the conversation history and you can draw on it when the "
-                "user asks for more."
+                "Part 2 — Offer (1 sentence): "
+                "Ask the user whether they want more details or have "
+                "specific questions. Mention the full analysis has been "
+                "saved to notes for later reference.\n"
+                "Do NOT read out the full analysis."
             ),
         )
         logger.info("deep_think/inject: generate_reply called (two-pass)")
@@ -398,7 +423,7 @@ async def _run_deep_think_background(
     )
 
     logger.info("deep_think/background: completed, %d chars", len(analysis))
-    _inject_result(session, analysis)
+    _inject_result(session, task, analysis)
 
 
 # --------------- cancel tool ---------------

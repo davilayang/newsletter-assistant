@@ -70,14 +70,10 @@ class TestBuildPrompt:
         prompt = _build_subagent_prompt("my task")
         assert "<task>my task</task>" in prompt
 
-    def test_requests_spoken_style(self):
+    def test_requests_markdown_format(self):
         prompt = _build_subagent_prompt("anything")
-        assert "text-to-speech" in prompt
-        assert "250 words" in prompt
-
-    def test_no_markdown_rule(self):
-        prompt = _build_subagent_prompt("anything")
-        assert "No markdown" in prompt
+        assert "markdown" in prompt
+        assert "300 words" in prompt
 
 
 # --------------- _truncate_to_word_boundary ---------------
@@ -294,24 +290,38 @@ class TestRunClaude:
 
 
 class TestInjectResult:
-    def test_calls_generate_reply_with_two_pass(self):
-        session = MagicMock()
-        _inject_result(session, "Some analysis text.")
-        session.generate_reply.assert_called_once()
-        kwargs = session.generate_reply.call_args[1]
-        assert "Some analysis text" in kwargs["user_input"]
-        assert "Do NOT speak the full analysis now" in kwargs["instructions"]
+    def test_calls_generate_reply_with_instructions_only(self):
+        with patch("agent.tools.reasoning._save_note"):
+            session = MagicMock()
+            _inject_result(session, "my task", "Some analysis text.")
+            session.generate_reply.assert_called_once()
+            kwargs = session.generate_reply.call_args[1]
+            # Should use instructions (not user_input) to avoid fake user message
+            assert "user_input" not in kwargs
+            assert "Some analysis text" in kwargs["instructions"]
+            assert "saved to notes" in kwargs["instructions"]
+
+    def test_saves_to_notes(self):
+        with patch("agent.tools.reasoning._save_note") as mock_save:
+            session = MagicMock()
+            _inject_result(session, "Artemis analysis", "Full result here.")
+            mock_save.assert_called_once()
+            args = mock_save.call_args[0]
+            assert args[0] == "Full result here."
+            assert "Artemis" in args[1]
 
     def test_falls_back_to_say_on_runtime_error(self):
-        session = MagicMock()
-        session.generate_reply.side_effect = RuntimeError("session closing")
-        _inject_result(session, "Some analysis text.")
-        session.say.assert_called_once()
+        with patch("agent.tools.reasoning._save_note"):
+            session = MagicMock()
+            session.generate_reply.side_effect = RuntimeError("session closing")
+            _inject_result(session, "task", "Some analysis text.")
+            session.say.assert_called_once()
 
     def test_calls_interrupt_before_inject(self):
-        session = MagicMock()
-        _inject_result(session, "text")
-        session.interrupt.assert_called_once()
+        with patch("agent.tools.reasoning._save_note"):
+            session = MagicMock()
+            _inject_result(session, "task", "text")
+            session.interrupt.assert_called_once()
 
 
 class TestInjectError:
@@ -359,16 +369,17 @@ class TestRunDeepThinkBackground:
                 return_value=success_response,
             ),
             patch("agent.tools.reasoning.append_tool_call") as mock_append,
+            patch("agent.tools.reasoning._save_note"),
         ):
             await _run_deep_think_background(
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
             )
 
-        # Two-pass delivery via generate_reply
+        # Two-pass delivery via generate_reply (instructions only, no user_input)
         mock_session.generate_reply.assert_called_once()
         kwargs = mock_session.generate_reply.call_args[1]
-        assert "interesting patterns" in kwargs.get("user_input", "")
-        assert "Do NOT speak the full analysis" in kwargs.get("instructions", "")
+        assert "interesting patterns" in kwargs.get("instructions", "")
+        assert "user_input" not in kwargs
 
         # Should have recorded running + done
         assert mock_append.call_count == 2
@@ -436,6 +447,7 @@ class TestRunDeepThinkBackground:
                 return_value=success_response,
             ),
             patch("agent.tools.reasoning.append_tool_call"),
+            patch("agent.tools.reasoning._save_note"),
         ):
             await _run_deep_think_background(
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
@@ -473,14 +485,15 @@ class TestRunDeepThinkBackground:
                 },
             ),
             patch("agent.tools.reasoning.append_tool_call"),
+            patch("agent.tools.reasoning._save_note"),
         ):
             await _run_deep_think_background(
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
             )
 
         kwargs = mock_session.generate_reply.call_args[1]
-        user_input = kwargs.get("user_input", "")
-        assert len(user_input) < len(long_result)
+        instructions = kwargs.get("instructions", "")
+        assert len(instructions) < len(long_result)
 
     @pytest.mark.asyncio
     async def test_invocation_id_in_session_store(self, mock_session, success_response):
@@ -490,6 +503,7 @@ class TestRunDeepThinkBackground:
                 return_value=success_response,
             ),
             patch("agent.tools.reasoning.append_tool_call") as mock_append,
+            patch("agent.tools.reasoning._save_note"),
         ):
             await _run_deep_think_background(
                 mock_session, "sess-1", "analyze this", ["Read"], "abc123"
