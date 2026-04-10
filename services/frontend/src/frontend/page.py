@@ -388,16 +388,30 @@ async def main_page() -> None:
         preferences_container,
     ) = _build_drawer_contents(drawer)
 
-    (
-        transcript_container,
-        chat_input,
-        chat_send_btn,
-        quick_reply_row,
-        notes_exp,
-        notes_select,
-        notes_md,
-        newsletter_chip_btns,
-    ) = _build_main_content()
+    # Tabs inside main content area (below header, above content)
+    with ui.tabs().classes("w-full").props("dense") as tabs:
+        voice_tab = ui.tab("Voice", icon="mic")
+        research_tab = ui.tab("Research", icon="science")
+
+    with ui.tab_panels(tabs, value=voice_tab).classes("w-full flex-grow").props(
+        "keep-alive"
+    ):
+        with ui.tab_panel(voice_tab).classes("q-pa-none"):
+            (
+                transcript_container,
+                chat_input,
+                chat_send_btn,
+                quick_reply_row,
+                notes_exp,
+                notes_select,
+                notes_md,
+                newsletter_chip_btns,
+            ) = _build_main_content()
+
+        with ui.tab_panel(research_tab).classes("q-pa-none"):
+            from .research import build_research_panel
+
+            build_research_panel()
 
     _build_mute_fab()
 
