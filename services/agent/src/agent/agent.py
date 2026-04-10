@@ -37,6 +37,7 @@ from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
 from .tools import (
+    cancel_deep_analysis,
     deep_think,
     fetch_listing_article,
     fetch_newsletter,
@@ -72,6 +73,7 @@ _ALL_TOOLS = [
     recall,
     set_preference,
     deep_think,
+    cancel_deep_analysis,
 ]
 
 

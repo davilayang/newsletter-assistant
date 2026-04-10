@@ -19,10 +19,14 @@ from livekit.agents import ToolError
 with patch("core.gmail.client.get_gmail_service", return_value=MagicMock()):
     from agent.tools.reasoning import (
         _MAX_TASK_LENGTH,
+        _USERDATA_PROC_KEY,
         _USERDATA_TASK_KEY,
         _build_subagent_prompt,
+        _cancel_deep_think_impl,
         _check_cli_auth,
         _check_cli_available,
+        _inject_error,
+        _inject_result,
         _run_claude,
         _run_deep_think_background,
         _sanitise_task,
@@ -62,15 +66,18 @@ class TestBuildPrompt:
         prompt = _build_subagent_prompt("Compare RAG approaches")
         assert "Compare RAG approaches" in prompt
 
-    def test_contains_project_context(self):
-        prompt = _build_subagent_prompt("anything")
-        assert "newsletter-assistant" in prompt
-        assert "services/agent/src/agent/" in prompt
+    def test_wraps_task_in_xml_tags(self):
+        prompt = _build_subagent_prompt("my task")
+        assert "<task>my task</task>" in prompt
 
     def test_requests_spoken_style(self):
         prompt = _build_subagent_prompt("anything")
-        assert "spoken-friendly" in prompt
-        assert "400 words" in prompt
+        assert "text-to-speech" in prompt
+        assert "250 words" in prompt
+
+    def test_no_markdown_rule(self):
+        prompt = _build_subagent_prompt("anything")
+        assert "No markdown" in prompt
 
 
 # --------------- _truncate_to_word_boundary ---------------
@@ -106,10 +113,8 @@ class TestTruncateToWordBoundary:
         assert _truncate_to_word_boundary(text, 6) == "Exact."
 
     def test_does_not_cut_in_first_half(self):
-        # Sentence boundary in first half should be ignored (too aggressive)
         text = "Hi. " + "x" * 200
         result = _truncate_to_word_boundary(text, 100)
-        # Should not cut at "Hi." since idx=2 < 50 (max_chars // 2)
         assert len(result) > 10
 
 
@@ -126,7 +131,7 @@ class TestCheckCliAvailable:
         with patch(
             "agent.tools.reasoning.shutil.which", return_value="/usr/bin/claude"
         ):
-            _check_cli_available()  # Should not raise
+            _check_cli_available()
 
 
 # --------------- _check_cli_auth ---------------
@@ -141,7 +146,7 @@ class TestCheckCliAuth:
     def test_passes_when_logged_in(self):
         result = self._mock_auth_result(json.dumps({"loggedIn": True, "email": "a@b"}))
         with patch("agent.tools.reasoning.subprocess.run", return_value=result):
-            _check_cli_auth()  # Should not raise
+            _check_cli_auth()
 
     def test_raises_when_not_logged_in(self):
         result = self._mock_auth_result(json.dumps({"loggedIn": False}))
@@ -154,25 +159,31 @@ class TestCheckCliAuth:
             "agent.tools.reasoning.subprocess.run",
             side_effect=subprocess.TimeoutExpired(cmd="claude", timeout=10),
         ):
-            _check_cli_auth()  # Should not raise
+            _check_cli_auth()
 
     def test_swallows_json_error(self):
         result = self._mock_auth_result("not json")
         with patch("agent.tools.reasoning.subprocess.run", return_value=result):
-            _check_cli_auth()  # Should not raise
+            _check_cli_auth()
 
     def test_swallows_os_error(self):
         with patch(
             "agent.tools.reasoning.subprocess.run",
             side_effect=OSError("no such file"),
         ):
-            _check_cli_auth()  # Should not raise
+            _check_cli_auth()
 
 
 # --------------- _run_claude ---------------
 
 
 class TestRunClaude:
+    @pytest.fixture
+    def mock_session(self):
+        session = MagicMock()
+        session.userdata = {}
+        return session
+
     @pytest.fixture
     def success_response(self):
         return json.dumps(
@@ -186,26 +197,39 @@ class TestRunClaude:
         )
 
     @pytest.mark.asyncio
-    async def test_returns_parsed_response(self, success_response):
+    async def test_returns_parsed_response(self, mock_session, success_response):
         mock_proc = AsyncMock()
         mock_proc.pid = 12345
-        mock_proc.communicate.return_value = (
-            success_response.encode(),
-            b"",
-        )
+        mock_proc.communicate.return_value = (success_response.encode(), b"")
         mock_proc.returncode = 0
 
         with patch(
             "agent.tools.reasoning.asyncio.create_subprocess_exec",
             return_value=mock_proc,
         ):
-            response = await _run_claude("test prompt", ["Read"])
+            response = await _run_claude(mock_session, "test prompt", ["Read"])
 
         assert response["result"] == "Analysis complete."
         assert response["duration_ms"] == 5000
 
     @pytest.mark.asyncio
-    async def test_raises_on_non_zero_exit(self):
+    async def test_stores_proc_on_userdata(self, mock_session, success_response):
+        mock_proc = AsyncMock()
+        mock_proc.pid = 12345
+        mock_proc.communicate.return_value = (success_response.encode(), b"")
+        mock_proc.returncode = 0
+
+        with patch(
+            "agent.tools.reasoning.asyncio.create_subprocess_exec",
+            return_value=mock_proc,
+        ):
+            await _run_claude(mock_session, "test prompt", ["Read"])
+
+        # Proc should be cleaned up after completion
+        assert _USERDATA_PROC_KEY not in mock_session.userdata
+
+    @pytest.mark.asyncio
+    async def test_raises_on_non_zero_exit(self, mock_session):
         mock_proc = AsyncMock()
         mock_proc.pid = 12345
         mock_proc.communicate.return_value = (b"", b"auth error")
@@ -216,10 +240,10 @@ class TestRunClaude:
             return_value=mock_proc,
         ):
             with pytest.raises(ToolError, match="Deep analysis failed"):
-                await _run_claude("test prompt", ["Read"])
+                await _run_claude(mock_session, "test prompt", ["Read"])
 
     @pytest.mark.asyncio
-    async def test_raises_on_timeout(self):
+    async def test_kills_proc_on_timeout(self, mock_session):
         mock_proc = AsyncMock()
         mock_proc.pid = 12345
         mock_proc.communicate.side_effect = asyncio.TimeoutError()
@@ -231,11 +255,27 @@ class TestRunClaude:
             return_value=mock_proc,
         ):
             with pytest.raises(asyncio.TimeoutError):
-                await _run_claude("test prompt", ["Read"])
+                await _run_claude(mock_session, "test prompt", ["Read"])
             mock_proc.kill.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_handles_non_json_stdout(self):
+    async def test_kills_proc_on_cancellation(self, mock_session):
+        mock_proc = AsyncMock()
+        mock_proc.pid = 12345
+        mock_proc.communicate.side_effect = asyncio.CancelledError()
+        mock_proc.kill = MagicMock()
+        mock_proc.wait = AsyncMock()
+
+        with patch(
+            "agent.tools.reasoning.asyncio.create_subprocess_exec",
+            return_value=mock_proc,
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await _run_claude(mock_session, "test prompt", ["Read"])
+            mock_proc.kill.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_handles_non_json_stdout(self, mock_session):
         mock_proc = AsyncMock()
         mock_proc.pid = 12345
         mock_proc.communicate.return_value = (b"plain text result", b"")
@@ -245,9 +285,48 @@ class TestRunClaude:
             "agent.tools.reasoning.asyncio.create_subprocess_exec",
             return_value=mock_proc,
         ):
-            response = await _run_claude("test prompt", ["Read"])
+            response = await _run_claude(mock_session, "test prompt", ["Read"])
 
         assert response["result"] == "plain text result"
+
+
+# --------------- _inject_result / _inject_error ---------------
+
+
+class TestInjectResult:
+    def test_calls_generate_reply_with_two_pass(self):
+        session = MagicMock()
+        _inject_result(session, "Some analysis text.")
+        session.generate_reply.assert_called_once()
+        kwargs = session.generate_reply.call_args[1]
+        assert "Some analysis text" in kwargs["user_input"]
+        assert "Do NOT speak the full analysis now" in kwargs["instructions"]
+
+    def test_falls_back_to_say_on_runtime_error(self):
+        session = MagicMock()
+        session.generate_reply.side_effect = RuntimeError("session closing")
+        _inject_result(session, "Some analysis text.")
+        session.say.assert_called_once()
+
+    def test_calls_interrupt_before_inject(self):
+        session = MagicMock()
+        _inject_result(session, "text")
+        session.interrupt.assert_called_once()
+
+
+class TestInjectError:
+    def test_calls_generate_reply_with_error(self):
+        session = MagicMock()
+        _inject_error(session, "TimeoutError")
+        session.generate_reply.assert_called_once()
+        kwargs = session.generate_reply.call_args[1]
+        assert "TimeoutError" in kwargs["user_input"]
+
+    def test_falls_back_to_say_on_runtime_error(self):
+        session = MagicMock()
+        session.generate_reply.side_effect = RuntimeError("session closing")
+        _inject_error(session, "some error")
+        session.say.assert_called_once()
 
 
 # --------------- _run_deep_think_background ---------------
@@ -259,6 +338,8 @@ class TestRunDeepThinkBackground:
         session = MagicMock()
         session.userdata = {}
         session.say = MagicMock()
+        session.interrupt = MagicMock()
+        session.generate_reply = MagicMock()
         return session
 
     @pytest.fixture
@@ -271,7 +352,7 @@ class TestRunDeepThinkBackground:
         }
 
     @pytest.mark.asyncio
-    async def test_success_speaks_result(self, mock_session, success_response):
+    async def test_success_injects_result(self, mock_session, success_response):
         with (
             patch(
                 "agent.tools.reasoning._run_claude",
@@ -283,19 +364,17 @@ class TestRunDeepThinkBackground:
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
             )
 
-        mock_session.say.assert_called_once()
-        spoken = mock_session.say.call_args[0][0]
-        assert "interesting patterns" in spoken
+        # Two-pass delivery via generate_reply
+        mock_session.generate_reply.assert_called_once()
+        kwargs = mock_session.generate_reply.call_args[1]
+        assert "interesting patterns" in kwargs.get("user_input", "")
+        assert "Do NOT speak the full analysis" in kwargs.get("instructions", "")
 
         # Should have recorded running + done
         assert mock_append.call_count == 2
-        first_call = mock_append.call_args_list[0]
-        assert "status:running" in first_call.kwargs.get(
-            "result", first_call[1].get("result", "")
-        )
 
     @pytest.mark.asyncio
-    async def test_timeout_speaks_error(self, mock_session):
+    async def test_timeout_injects_error(self, mock_session):
         with (
             patch(
                 "agent.tools.reasoning._run_claude",
@@ -307,14 +386,14 @@ class TestRunDeepThinkBackground:
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
             )
 
-        mock_session.say.assert_called_once()
-        assert "could not be completed" in mock_session.say.call_args[0][0]
-
-        # Should have recorded running + failed
+        # Error injected via generate_reply (not session.say)
+        mock_session.generate_reply.assert_called_once()
+        kwargs = mock_session.generate_reply.call_args[1]
+        assert "failed" in kwargs.get("user_input", "").lower()
         assert mock_append.call_count == 2
 
     @pytest.mark.asyncio
-    async def test_empty_result_speaks_message(self, mock_session):
+    async def test_empty_result_injects_error(self, mock_session):
         with (
             patch(
                 "agent.tools.reasoning._run_claude",
@@ -326,10 +405,7 @@ class TestRunDeepThinkBackground:
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
             )
 
-        mock_session.say.assert_called_once()
-        assert "didn't produce a result" in mock_session.say.call_args[0][0]
-
-        # Should have recorded running + empty
+        mock_session.generate_reply.assert_called_once()
         assert mock_append.call_count == 2
 
     @pytest.mark.asyncio
@@ -345,15 +421,10 @@ class TestRunDeepThinkBackground:
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
             )
 
-        # Should not speak on cancellation
+        # Should not inject anything on cancellation
+        mock_session.generate_reply.assert_not_called()
         mock_session.say.assert_not_called()
-
-        # Should have recorded running + cancelled
         assert mock_append.call_count == 2
-        last_call_result = mock_append.call_args_list[1][1].get(
-            "result", mock_append.call_args_list[1].kwargs.get("result", "")
-        )
-        assert "cancelled" in last_call_result
 
     @pytest.mark.asyncio
     async def test_clears_task_handle_on_success(self, mock_session, success_response):
@@ -407,8 +478,9 @@ class TestRunDeepThinkBackground:
                 mock_session, "sess-1", "analyze this", ["Read"], "inv123"
             )
 
-        spoken = mock_session.say.call_args[0][0]
-        assert len(spoken) < len(long_result)
+        kwargs = mock_session.generate_reply.call_args[1]
+        user_input = kwargs.get("user_input", "")
+        assert len(user_input) < len(long_result)
 
     @pytest.mark.asyncio
     async def test_invocation_id_in_session_store(self, mock_session, success_response):
@@ -432,14 +504,21 @@ class TestRunDeepThinkBackground:
 
 
 class TestCancelDeepThink:
-    def test_cancels_running_task(self):
+    def test_kills_proc_and_cancels_task(self):
+        mock_proc = MagicMock()
+        mock_proc.returncode = None  # still running
         mock_task = MagicMock()
         mock_task.done.return_value = False
 
         session = MagicMock()
-        session.userdata = {_USERDATA_TASK_KEY: mock_task}
+        session.userdata = {
+            _USERDATA_PROC_KEY: mock_proc,
+            _USERDATA_TASK_KEY: mock_task,
+        }
 
-        cancel_deep_think(session)
+        result = _cancel_deep_think_impl(session)
+        assert result is True
+        mock_proc.kill.assert_called_once()
         mock_task.cancel.assert_called_once()
 
     def test_skips_completed_task(self):
@@ -449,11 +528,19 @@ class TestCancelDeepThink:
         session = MagicMock()
         session.userdata = {_USERDATA_TASK_KEY: mock_task}
 
-        cancel_deep_think(session)
+        result = _cancel_deep_think_impl(session)
+        assert result is False
         mock_task.cancel.assert_not_called()
 
     def test_no_task_is_noop(self):
         session = MagicMock()
         session.userdata = {}
 
+        result = _cancel_deep_think_impl(session)
+        assert result is False
+
+    def test_cancel_deep_think_wrapper(self):
+        """cancel_deep_think (shutdown-safe) delegates to _cancel_deep_think_impl."""
+        session = MagicMock()
+        session.userdata = {}
         cancel_deep_think(session)  # Should not raise

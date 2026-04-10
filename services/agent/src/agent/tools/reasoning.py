@@ -4,6 +4,8 @@
 # Runs `claude -p` with JSON output in a background asyncio task so the
 # voice agent can continue interacting with the user. Progress and results
 # are written to sessions.db via append_tool_call for inspectability.
+# Results are injected back via session.generate_reply() as a two-pass
+# delivery: headline summary first, full details on request.
 
 import asyncio
 import json
@@ -106,21 +108,26 @@ def _build_subagent_prompt(task: str) -> str:
     """Build the system + task prompt sent to the Claude CLI."""
     return dedent(
         f"""\
-        You are a reasoning assistant for a voice-agent project (newsletter-assistant).
-        The project is a LiveKit voice agent that reads newsletter emails each morning,
-        summarises articles, answers questions, and takes notes.
+        You are a research and reasoning assistant. Your output will be spoken
+        aloud by a text-to-speech engine in a voice conversation — never
+        displayed as text.
 
-        Key directories:
-        - services/agent/src/agent/ — voice agent (tools, memory, prompts)
-        - packages/core/ — shared primitives (config, Gmail client, notes)
-        - packages/knowledge/ — scraping, parsing, stores (SQLite, ChromaDB)
-        - config/ — runtime configuration YAML files
+        Formatting rules (strictly enforced):
+        - No markdown: no bullet points, asterisks, pound signs, hyphens as
+          list markers, code blocks, or backticks.
+        - Write in full sentences and short paragraphs only.
+        - Spell out numbers where natural: "about thirty percent" not "30%",
+          "three key points" not "3 key points". Leave proper nouns unchanged.
+        - Avoid em-dashes and parentheses — use commas or new sentences instead.
+        - Do not include your reasoning steps. Give the conclusion directly.
 
-        Task: {task}
+        Use spoken transitions to structure the answer:
+        "The main finding is… Beyond that… The key implication is…"
 
-        Respond in a spoken-friendly style (no markdown, no bullet symbols,
-        no code blocks). Keep under 400 words — your response will be read
-        aloud by a TTS engine."""
+        Length: keep the total response under 250 words. A voice listener
+        cannot pause or re-read — conciseness is clarity.
+
+        <task>{task}</task>"""
     )
 
 
@@ -147,14 +154,16 @@ def _truncate_to_word_boundary(text: str, max_chars: int) -> str:
 # --------------- subprocess ---------------
 
 
-async def _run_claude(prompt: str, allowed_tools: list[str]) -> dict:
+async def _run_claude(
+    session: AgentSession, prompt: str, allowed_tools: list[str]
+) -> dict:
     """Run ``claude -p`` with JSON output and return the parsed response.
 
     Returns the full JSON dict (contains ``result``, ``session_id``,
     ``duration_ms``, ``total_cost_usd``, ``usage``, etc.).
 
-    Stores the process handle on the calling task so it can be killed
-    on cancellation.
+    Stores the process handle on session.userdata so cancel_deep_think
+    can kill it.
     """
     proc = await asyncio.create_subprocess_exec(
         "claude",
@@ -167,21 +176,51 @@ async def _run_claude(prompt: str, allowed_tools: list[str]) -> dict:
         "--disallowedTools",
         ",".join(_DENIED_TOOLS),
         "--no-session-persistence",
+        "--mcp-config",
+        "{}",
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
 
+    # Store proc handle so cancel_deep_think can kill the subprocess
+    session.userdata[_USERDATA_PROC_KEY] = proc
+
     logger.info("deep_think/proc: started — pid=%d", proc.pid)
+
+    async def _heartbeat() -> None:
+        elapsed = 0
+        while True:
+            await asyncio.sleep(15)
+            elapsed += 15
+            if proc.returncode is not None:
+                return
+            logger.info(
+                "deep_think/proc: alive — pid=%d elapsed=%ds", proc.pid, elapsed
+            )
+
+    heartbeat_task = asyncio.create_task(_heartbeat())
 
     try:
         stdout_bytes, stderr_bytes = await asyncio.wait_for(
             proc.communicate(), timeout=_DEEP_THINK_TIMEOUT
         )
+    except asyncio.CancelledError:
+        logger.warning("deep_think/proc: cancelled — killing pid=%d", proc.pid)
+        proc.kill()
+        await proc.wait()
+        raise
     except asyncio.TimeoutError:
         logger.error("deep_think/proc: timed out — pid=%d", proc.pid)
         proc.kill()
         await proc.wait()
         raise
+    finally:
+        heartbeat_task.cancel()
+        try:
+            await heartbeat_task
+        except asyncio.CancelledError:
+            pass
+        session.userdata.pop(_USERDATA_PROC_KEY, None)
 
     if proc.returncode != 0:
         stderr_snippet = stderr_bytes.decode()[:300].strip()
@@ -199,6 +238,7 @@ async def _run_claude(prompt: str, allowed_tools: list[str]) -> dict:
     try:
         response = json.loads(stdout_bytes.decode())
     except json.JSONDecodeError:
+        logger.warning("deep_think/proc: non-JSON stdout, using raw text")
         response = {"result": stdout_bytes.decode().strip()}
 
     duration = response.get("duration_ms", 0)
@@ -215,6 +255,68 @@ async def _run_claude(prompt: str, allowed_tools: list[str]) -> dict:
     )
 
     return response
+
+
+# --------------- result injection ---------------
+
+
+def _inject_result(session: AgentSession, analysis: str) -> None:
+    """Interrupt current speech and inject analysis via two-pass delivery."""
+    try:
+        # interrupt() returns a Future, which is awaitable — but we call
+        # this from a sync-ish context within the background task, so we
+        # just fire it and don't await (the generate_reply will queue after).
+        session.interrupt()
+    except RuntimeError:
+        pass  # Nothing playing or session closing — fine
+
+    try:
+        session.generate_reply(
+            user_input=f"[Deep analysis result]\n{analysis}",
+            instructions=(
+                "The deep analysis just completed. Respond in two parts:\n"
+                "\n"
+                "Part 1 — Spoken now (strictly 2 sentences max):\n"
+                "Announce the result is ready, then give a single headline "
+                "finding. No markdown. No lists. Spoken prose only.\n"
+                "\n"
+                "Part 2 — Offer (1 sentence):\n"
+                "Ask the user whether they want the full details or have "
+                "specific questions. Vary the phrasing naturally.\n"
+                "\n"
+                "Do NOT speak the full analysis now. It is preserved in "
+                "the conversation history and you can draw on it when the "
+                "user asks for more."
+            ),
+        )
+        logger.info("deep_think/inject: generate_reply called (two-pass)")
+    except RuntimeError as exc:
+        logger.error("deep_think/inject: generate_reply failed — %s", exc)
+        try:
+            session.say(
+                f"I finished the deep analysis. Here's what I found. {analysis}"
+            )
+        except RuntimeError as say_exc:
+            logger.error("deep_think/inject: say() also failed — %s", say_exc)
+
+
+def _inject_error(session: AgentSession, error_msg: str) -> None:
+    """Inject an error notification into the conversation via generate_reply."""
+    try:
+        session.generate_reply(
+            user_input=f"[Deep analysis failed: {error_msg}]",
+            instructions=(
+                "The deep analysis encountered an error. Acknowledge briefly, "
+                "explain it's unavailable right now, and offer to help with "
+                "what you already know instead. "
+                "Keep it under 40 words. No markdown."
+            ),
+        )
+    except RuntimeError:
+        try:
+            session.say(f"Sorry, the deep analysis failed. {error_msg}")
+        except RuntimeError:
+            logger.error("deep_think/inject: could not notify user of error")
 
 
 # --------------- background task ---------------
@@ -237,7 +339,7 @@ async def _run_deep_think_background(
     )
 
     try:
-        response = await _run_claude(prompt, allowed_tools)
+        response = await _run_claude(session, prompt, allowed_tools)
     except asyncio.CancelledError:
         logger.warning("deep_think/background: cancelled (session shutting down)")
         append_tool_call(
@@ -249,17 +351,15 @@ async def _run_deep_think_background(
         )
         return
     except (asyncio.TimeoutError, ToolError) as exc:
+        error_msg = str(exc) or type(exc).__name__
         append_tool_call(
             session_id,
             "deep_think",
             arguments=args_with_id,
-            result=f"status:failed — {exc}",
+            result=f"status:failed — {error_msg}",
             is_error=True,
         )
-        session.say(
-            "Sorry, the deep analysis could not be completed. "
-            "Try asking a more specific question."
-        )
+        _inject_error(session, error_msg)
         return
     except Exception as exc:
         logger.exception("deep_think/background: unexpected error")
@@ -270,7 +370,7 @@ async def _run_deep_think_background(
             result=f"status:error — {exc}",
             is_error=True,
         )
-        session.say("Sorry, the deep analysis encountered an unexpected error.")
+        _inject_error(session, str(exc))
         return
     finally:
         # Clear task handle so new invocations are allowed
@@ -282,10 +382,7 @@ async def _run_deep_think_background(
         append_tool_call(
             session_id, "deep_think", arguments=args_with_id, result="status:empty"
         )
-        session.say(
-            "The deep analysis finished but didn't produce a result. "
-            "Try rephrasing the question."
-        )
+        _inject_error(session, "The analysis produced no result")
         return
 
     analysis = _truncate_to_word_boundary(analysis, _DEEP_THINK_MAX_RESPONSE)
@@ -301,21 +398,61 @@ async def _run_deep_think_background(
     )
 
     logger.info("deep_think/background: completed, %d chars", len(analysis))
-    session.say(f"I finished the deep analysis. Here's what I found. {analysis}")
+    _inject_result(session, analysis)
+
+
+# --------------- cancel tool ---------------
+
+
+def _cancel_deep_think_impl(session: AgentSession) -> bool:
+    """Cancel a running deep_think background task.
+
+    Kills the subprocess if running, then cancels the asyncio task.
+    Returns True if a task was cancelled, False if nothing was running.
+    """
+    cancelled = False
+
+    # Kill the subprocess first so it doesn't linger
+    proc = session.userdata.get(_USERDATA_PROC_KEY)
+    if proc and proc.returncode is None:
+        logger.info("deep_think: killing subprocess pid=%d", proc.pid)
+        proc.kill()
+        cancelled = True
+
+    # Then cancel the asyncio task
+    task: asyncio.Task | None = session.userdata.get(_USERDATA_TASK_KEY)
+    if task and not task.done():
+        logger.info("deep_think: cancelling background task")
+        task.cancel()
+        cancelled = True
+
+    return cancelled
 
 
 def cancel_deep_think(session: AgentSession) -> None:
     """Cancel a running deep_think background task.
 
-    Safe to call from shutdown callbacks. Kills the subprocess if running.
+    Safe to call from shutdown callbacks.
     """
-    task: asyncio.Task | None = session.userdata.get(_USERDATA_TASK_KEY)
-    if task and not task.done():
-        logger.info("deep_think: cancelling background task")
-        task.cancel()
+    _cancel_deep_think_impl(session)
 
 
-# --------------- function tool ---------------
+@function_tool()
+async def cancel_deep_analysis(context: RunContext) -> str:
+    """Cancel a deep analysis that is currently running in the background.
+
+    Call this when the user explicitly asks to stop or cancel — e.g.
+    "never mind", "cancel it", "stop the analysis", "forget it".
+    Do NOT call this proactively or when the user merely changes the subject.
+    """
+    cancelled = _cancel_deep_think_impl(context.session)
+    if cancelled:
+        logger.info("cancel_deep_analysis: cancelled by user request")
+        return "Deep analysis cancelled."
+    return "No deep analysis is currently running."
+
+
+# --------------- main tool ---------------
 
 
 @function_tool()
@@ -324,42 +461,45 @@ async def deep_think(
     task: str,
     allow_web_search: bool = False,
 ) -> str:
-    """Delegate a reasoning or research task to a more powerful AI backend.
-    Runs in the background — you can keep talking to the user while it works.
+    """Delegate a complex reasoning or research task to a more powerful AI
+    backend. The analysis runs in the background (30-120 seconds). You can
+    keep talking to the user while it works — results are injected back
+    when ready.
 
-    Call ONLY on explicit user request for deeper analysis — e.g.
-    "think harder", "dig deeper", "analyze this more carefully",
-    "compare these two articles", "what's the broader significance".
-    Do NOT call for simple Q&A, newsletter listing, or searching past
-    sessions (use recall for that).
+    USE this tool when the user explicitly signals they want more depth —
+    e.g. "think harder about this", "dig deeper", "analyze this more
+    carefully", "compare these two articles", "what's the broader
+    significance", "give me a thorough breakdown".
 
-    Unlike recall (which retrieves stored knowledge), this tool performs
-    NEW synthesis or multi-step reasoning on the task you describe.
+    DO NOT USE for:
+    - Direct questions you can answer from context ("what did the article say?")
+    - Newsletter listing or article retrieval (use list_newsletters / fetch)
+    - Searching conversation history (use recall)
+    - Clarifying or restating your own previous response
+    - Any task completable in one or two sentences
+
+    Unlike recall (retrieves stored knowledge), this tool performs NEW
+    multi-step synthesis. Prefer it only when genuine depth is needed.
 
     Args:
-        task: What to analyze. Be specific: include article title, key
-            claims, and the exact question. The more context here, the
-            better the result.
-        allow_web_search: Default False. Set True only when the user
-            explicitly asks to look something up online.
+        task: What to analyze. Include the article title, key claims, and
+            the exact question. More context produces better results.
+        allow_web_search: Set True ONLY when the user explicitly asks to
+            look something up online ("search for", "look it up", "check
+            online"). Do NOT infer this from general curiosity questions.
     """
     logger.info("deep_think: task=%r web=%s", task, allow_web_search)
 
-    # P1: Guard against concurrent calls
+    # Guard against concurrent calls
     existing: asyncio.Task | None = context.session.userdata.get(_USERDATA_TASK_KEY)
     if existing and not existing.done():
         return "A deep analysis is already in progress. Please wait for it to finish."
 
-    # Pre-flight checks run before the background task is spawned.
-    # _check_cli_available is instant (shutil.which). _check_cli_auth
-    # calls subprocess.run (~200ms) — acceptable since it only runs once
-    # per invocation. Both raise ToolError on failure, which LiveKit
-    # catches and returns to the LLM as a tool error message, so the
-    # agent can tell the user why the tool failed.
+    # Pre-flight checks. Both raise ToolError on failure, which LiveKit
+    # returns to the LLM as a tool error message.
     _check_cli_available()
     _check_cli_auth()
 
-    # P1: Sanitise input
     task = _sanitise_task(task)
 
     allowed_tools = _BASE_TOOLS + (_WEB_TOOLS if allow_web_search else [])
@@ -373,7 +513,7 @@ async def deep_think(
         name=f"deep_think_{invocation_id}",
     )
 
-    # P0: Store handle so shutdown callback can cancel it
+    # Store handle so shutdown callback and cancel tool can reach it
     context.session.userdata[_USERDATA_TASK_KEY] = task_handle
 
     def _on_task_done(t: asyncio.Task) -> None:  # type: ignore[type-arg]
@@ -386,6 +526,8 @@ async def deep_think(
     logger.info("deep_think: background task launched [%s]", invocation_id)
 
     return (
-        "Deep analysis started in the background. "
-        "Continue the conversation — results will be shared when ready."
+        f"Deep analysis started in the background (task id: {invocation_id}). "
+        "Continue the conversation — results will be shared when ready. "
+        "If the user asks whether it is still running, tell them yes and that "
+        "it typically takes 30 to 120 seconds."
     )
