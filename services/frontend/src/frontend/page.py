@@ -126,6 +126,16 @@ body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 .newsletter-chip .on-left { margin-right: 4px; }
 .newsletter-chip img { border-radius: 2px; }
 
+/* Newsletter shortcut zone — subtle inset background */
+.newsletter-shortcut-zone {
+  background: rgba(0, 0, 0, 0.035);
+  border-radius: 8px;
+  padding: 10px 12px 8px;
+}
+body.body--dark .newsletter-shortcut-zone {
+  background: rgba(255, 255, 255, 0.05);
+}
+
 @media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; padding: 8px !important; }
   .q-page .q-pa-md { padding: 8px !important; }
@@ -259,21 +269,28 @@ def _build_main_content() -> (
 
             # Newsletter shortcut chips — below Connect/Disconnect buttons.
             # Enabled only when connected (same pattern as quick reply chips).
-            ui.separator().classes("q-mt-sm q-mb-xs").style("opacity: 0.25")
             newsletter_chip_btns: list[ui.button] = []
-            with ui.row().classes("w-full gap-1 flex-wrap"):
-                for nl in _NEWSLETTER_CHIPS:
-                    icon_prop = f'img:{nl["logo"]}' if nl.get("logo") else "article"
-                    btn = (
-                        ui.button(nl["label"])
-                        .props(
-                            f"unelevated rounded dense size=sm color=teal-9 disable"
-                            f' icon="{icon_prop}"'
-                            f' title="Connect to read a newsletter"'
-                        )
-                        .classes("newsletter-chip")
+            with ui.element("div").classes("newsletter-shortcut-zone q-mt-sm"):
+                with ui.row().classes("items-center gap-1 q-mb-xs"):
+                    ui.icon("rss_feed").classes("text-grey-5").style(
+                        "font-size: 0.9rem"
                     )
-                    newsletter_chip_btns.append(btn)
+                    ui.label("Read a newsletter").classes(
+                        "text-overline text-weight-bold text-grey-6"
+                    )
+                with ui.row().classes("w-full gap-1 flex-wrap"):
+                    for nl in _NEWSLETTER_CHIPS:
+                        icon_prop = f'img:{nl["logo"]}' if nl.get("logo") else "article"
+                        btn = (
+                            ui.button(nl["label"])
+                            .props(
+                                f"unelevated rounded dense size=sm color=teal-9 disable"
+                                f' icon="{icon_prop}"'
+                                f' title="Connect to read a newsletter"'
+                            )
+                            .classes("newsletter-chip")
+                        )
+                        newsletter_chip_btns.append(btn)
 
         # Transcript card
         with ui.card().classes("w-full"):
