@@ -267,7 +267,7 @@ def _build_main_content() -> (
                     btn = (
                         ui.button(nl["label"])
                         .props(
-                            f"unelevated rounded dense size=sm color=primary disable"
+                            f"unelevated rounded dense size=sm color=teal-9 disable"
                             f' icon="{icon_prop}"'
                             f' title="Connect to read a newsletter"'
                         )
