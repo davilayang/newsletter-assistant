@@ -126,6 +126,11 @@ body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
 .newsletter-chip .on-left { margin-right: 4px; }
 .newsletter-chip img { border-radius: 2px; }
 
+/* Markdown inside chat bubbles — reduced from page-level but still distinct */
+.q-message .nicegui-markdown h1 { font-size: 1.4rem; font-weight: 700; margin: 1.2rem 0 0.4rem; }
+.q-message .nicegui-markdown h2 { font-size: 1.2rem; font-weight: 600; margin: 1.0rem 0 0.3rem; }
+.q-message .nicegui-markdown h3 { font-size: 1.05rem; font-weight: 600; margin: 0.8rem 0 0.25rem; }
+
 /* Newsletter shortcut zone — subtle inset background */
 .newsletter-shortcut-zone {
   background: rgba(0, 0, 0, 0.035);
