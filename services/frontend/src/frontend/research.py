@@ -9,9 +9,9 @@ import logging
 from datetime import date
 from urllib.parse import urlparse
 
-from core.claude_cli import run_claude, sanitise_input, write_article_context
+from core.claude_cli import run_claude, sanitise_input
 from knowledge import store
-from nicegui import run, ui
+from nicegui import ui
 
 log = logging.getLogger(__name__)
 
@@ -115,16 +115,11 @@ class ResearchPanel:
             articles = []
 
         if not articles:
-            # No articles today — try recent without date filter
+            # No articles today — get recent with scrape_status filter
+            # to avoid loading entire table into memory
             try:
-                all_contents = store.get_contents()
-                articles = [
-                    c
-                    for c in all_contents
-                    if c.scrape_status != "pending" and c.content_md
-                ][
-                    :5
-                ]  # Last 5 articles
+                recent = store.get_contents(scrape_status="full")
+                articles = [c for c in recent if c.content_md][-5:]
             except Exception:
                 articles = []
 
@@ -207,20 +202,11 @@ class ResearchPanel:
             article = self._selected_article
             article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
 
-            # First message includes article context inline
+            # First message includes article context inline.
+            # Follow-ups use --resume so Claude already has context.
             if self._session_id:
                 prompt = text
             else:
-                # Write context file so Claude can also re-read if needed
-                try:
-                    write_article_context(
-                        article.title or "",
-                        article.url or "",
-                        article_content,
-                    )
-                except Exception:
-                    pass  # Non-critical
-
                 prompt = (
                     f"Article context:\n"
                     f"Title: {article.title}\n"
@@ -230,9 +216,9 @@ class ResearchPanel:
                     f"Question: {text}"
                 )
 
-            response = await run.io_bound(
-                self._run_claude_sync, prompt, self._session_id
-            )
+            # run_claude is async (create_subprocess_exec) — await directly,
+            # no need for run.io_bound wrapper.
+            response = await run_claude(prompt, resume_session=self._session_id)
 
             result = response.get("result", "")
             session_id = response.get("session_id")
@@ -265,17 +251,6 @@ class ResearchPanel:
                 self._input.props(remove="disable")
                 self._send_btn.props(remove="disable")
             self._scroll_to_bottom()
-
-    def _run_claude_sync(self, prompt: str, session_id: str | None) -> dict:
-        """Synchronous wrapper for run_claude (called via run.io_bound)."""
-        import asyncio
-
-        return asyncio.run(
-            run_claude(
-                prompt,
-                resume_session=session_id,
-            )
-        )
 
     def _save_to_notes(self, question: str, result: str) -> None:
         """Save the research result to notes."""
