@@ -1,0 +1,121 @@
+/* services/frontend/src/frontend/styles.css
+   Global CSS overrides for the NiceGUI frontend.
+   Loaded via ui.add_css() in page.py. */
+
+/* ── Theme variables ──────────────────────────────────────────────────── */
+
+:root {
+  --clr-header:     #264653;
+  --clr-connect:    #2a9d8f;
+  --clr-disconnect: #e07a5f;
+  --clr-muted:      #767676;
+}
+body.body--dark {
+  --clr-header:  #1a1a2e;
+  --q-primary:   #4a9aa5;
+  --clr-muted:   #adb5bd;
+}
+
+/* ── Base ─────────────────────────────────────────────────────────────── */
+
+body { font-size: 16px; }
+.q-message { width: 100%; }
+.q-header { background: var(--clr-header) !important; transition: background 0.3s; }
+
+/* ── LiveKit buttons ──────────────────────────────────────────────────── */
+
+.lk-btn {
+  padding: 8px 22px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: opacity 0.15s, filter 0.15s;
+}
+.lk-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.lk-btn:disabled { opacity: 0.35; cursor: default; }
+.lk-btn:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
+#lk-connect    { background: var(--clr-connect); color: #fff; }
+#lk-disconnect { background: var(--clr-disconnect); color: #fff; }
+#lk-resume-audio {
+  display: none;
+  background: #f0a500;
+  color: #fff;
+}
+
+#lk-mute-fab-wrap.lk-hidden { display: none !important; }
+
+/* ── Chips ────────────────────────────────────────────────────────────── */
+
+.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.quick-reply-chip .on-left { margin-right: 0px; }
+.quick-reply-chip:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
+
+.newsletter-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.newsletter-chip .on-left { margin-right: 4px; }
+.newsletter-chip img { border-radius: 2px; }
+
+.newsletter-shortcut-zone {
+  background: rgba(0, 0, 0, 0.035);
+  border-radius: 8px;
+  padding: 10px 12px 8px;
+}
+body.body--dark .newsletter-shortcut-zone {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* ── Drawer ───────────────────────────────────────────────────────────── */
+
+.q-drawer a:hover { text-decoration: underline; }
+
+body.body--dark .q-drawer {
+  background: #16213e;
+}
+
+/* ── Cards ────────────────────────────────────────────────────────────── */
+
+.q-card.cursor-pointer:hover {
+  background: rgba(0, 0, 0, 0.04);
+  transition: background 0.15s;
+}
+body.body--dark .q-card.cursor-pointer:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* ── Preferences ──────────────────────────────────────────────────────── */
+
+.pref-delete-btn { color: rgba(0, 0, 0, 0.28) !important; transition: color 0.15s; }
+body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
+.pref-delete-btn:hover { color: var(--q-negative) !important; }
+
+/* ── Chat markdown ────────────────────────────────────────────────────── */
+
+.q-message .nicegui-markdown h1 { font-size: 1.4rem; font-weight: 700; margin: 1.2rem 0 0.4rem; }
+.q-message .nicegui-markdown h2 { font-size: 1.2rem; font-weight: 600; margin: 1.0rem 0 0.3rem; }
+.q-message .nicegui-markdown h3 { font-size: 1.05rem; font-weight: 600; margin: 0.8rem 0 0.25rem; }
+
+/* ── Mobile ───────────────────────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  .q-drawer { width: 75vw !important; min-width: 0 !important; padding: 8px !important; }
+  .q-page .q-pa-md { padding: 8px !important; }
+  .q-page .gap-4 { gap: 8px !important; }
+  #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
+
+  .q-header { height: 48px !important; min-height: 48px !important; padding: 0 8px !important; }
+  .q-header .text-h6 { font-size: 1rem !important; font-weight: 500 !important; }
+  .q-header .q-toggle__label { display: none !important; }
+
+  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 362px) !important; }
+
+  .sidebar-item-row { padding-top: 8px !important; padding-bottom: 8px !important; }
+
+  .action-menu .q-item {
+    min-height: 44px !important;
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
+}
