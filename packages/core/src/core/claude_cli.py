@@ -15,10 +15,11 @@ import subprocess
 logger = logging.getLogger(__name__)
 
 # Timeout for the Claude CLI subprocess (seconds).
-DEFAULT_TIMEOUT = 300
+# Configurable per-call via the timeout parameter.
+DEFAULT_TIMEOUT = 600
 
-# Maximum characters allowed in user-provided input.
-MAX_INPUT_LENGTH = 2_000
+# Maximum characters allowed in input. Callers can override via max_length param.
+MAX_INPUT_LENGTH = 10_000
 
 # Base read-only tools always granted to the CLI.
 BASE_TOOLS = ["Read", "Glob", "Grep"]

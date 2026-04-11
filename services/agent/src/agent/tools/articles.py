@@ -83,7 +83,8 @@ async def read_user_article(
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
-    # Write article context for the Research panel
+    # Write article context for the Research panel.
+    # TODO: Remove when Research panel queries raw_store.db directly (Phase 2).
     try:
         from core.claude_cli import write_article_context
 
