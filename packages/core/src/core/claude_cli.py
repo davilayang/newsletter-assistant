@@ -75,7 +75,10 @@ def check_cli_auth() -> dict | None:
         if info.get("loggedIn", False):
             logger.debug("claude_cli: auth OK")
             return info
-        logger.warning("claude_cli: not logged in — %s", info)
+        logger.warning(
+            "claude_cli: not logged in. "
+            "Run `uv run poe refresh-creds` locally to authenticate."
+        )
         return None
     except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError) as exc:
         logger.warning("claude_cli: auth check failed — %s", exc)

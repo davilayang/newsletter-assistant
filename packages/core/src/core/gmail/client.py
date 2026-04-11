@@ -56,8 +56,7 @@ def authenticate(interactive: bool = True) -> Credentials:
             if not interactive:
                 raise RuntimeError(
                     "Gmail credentials are missing or expired. "
-                    "Run `uv run python -m core.gmail.client` to re-authenticate, "
-                    "then restart the agent."
+                    "Run `uv run poe refresh-creds` locally to re-authenticate."
                 )
             flow = InstalledAppFlow.from_client_secrets_file(
                 str(CREDENTIALS_FILE), SCOPES
