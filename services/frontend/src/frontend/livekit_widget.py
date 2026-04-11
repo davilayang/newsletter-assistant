@@ -337,12 +337,12 @@ async function lkToggleMute() {
   const icon = fab ? fab.querySelector('.q-icon') : null;
   if (_micTrack.isMuted) {
     await _micTrack.unmute();
-    if (fab) fab.classList.replace('{fab_muted}', '{fab_active}');
+    if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_ACTIVE%%'); }
     if (icon) icon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
   } else {
     await _micTrack.mute();
-    if (fab) fab.classList.replace('{fab_active}', '{fab_muted}');
+    if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_MUTED%%'); }
     if (icon) icon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
   }
@@ -413,7 +413,7 @@ if (document.readyState === 'loading') {
 }
 </script>
 """.replace(
-    "{fab_active}", theme.component("fab_mic_active")
+    "%%FAB_ACTIVE%%", theme.component("fab_mic_active")
 ).replace(
-    "{fab_muted}", theme.component("fab_mic_muted")
+    "%%FAB_MUTED%%", theme.component("fab_mic_muted")
 )

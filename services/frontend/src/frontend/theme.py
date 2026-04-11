@@ -13,6 +13,8 @@ import yaml
 
 _THEMES_DIR = Path(__file__).parents[4] / "config" / "themes"
 _DEFAULT_THEME = "doom-64"
+_SCHEMA_VERSION = 1
+_REQUIRED_SECTIONS = {"name", "light", "dark", "quasar", "components"}
 
 
 class Theme:
@@ -21,8 +23,29 @@ class Theme:
     def __init__(self, name: str | None = None) -> None:
         name = name or os.environ.get("THEME", _DEFAULT_THEME)
         path = _THEMES_DIR / f"{name}.yaml"
-        with path.open() as f:
-            self._data: dict = yaml.safe_load(f)
+        try:
+            with path.open() as f:
+                self._data: dict = yaml.safe_load(f)
+        except FileNotFoundError:
+            available = sorted(p.stem for p in _THEMES_DIR.glob("*.yaml"))
+            raise FileNotFoundError(
+                f"Theme '{name}' not found at {path}. Available: {available}"
+            ) from None
+
+        self._validate(path)
+
+    def _validate(self, path: Path) -> None:
+        version = self._data.get("schema_version")
+        if version != _SCHEMA_VERSION:
+            raise ValueError(
+                f"Theme '{path.name}' has schema_version={version}, "
+                f"expected {_SCHEMA_VERSION}"
+            )
+        missing = _REQUIRED_SECTIONS - self._data.keys()
+        if missing:
+            raise ValueError(
+                f"Theme '{path.name}' missing required sections: {missing}"
+            )
 
     @property
     def name(self) -> str:
@@ -47,8 +70,14 @@ class Theme:
         return "\n".join(lines)
 
     def component(self, key: str) -> str:
-        """Look up a component color token (e.g. ``'chat_user_bg'``)."""
-        return self._data["components"][key]
+        """Look up a component color token (e.g. ``'btn_fetch'``)."""
+        try:
+            return self._data["components"][key]
+        except KeyError:
+            raise KeyError(
+                f"Theme component '{key}' not found in '{self.name}'. "
+                f"Available: {list(self._data['components'])}"
+            ) from None
 
 
 theme = Theme()

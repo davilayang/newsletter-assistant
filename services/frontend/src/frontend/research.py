@@ -16,8 +16,6 @@ from core.claude_cli import run_claude, sanitise_input
 from knowledge import store
 from nicegui import app, ui
 
-from .theme import theme
-
 log = logging.getLogger(__name__)
 
 # Maximum article content chars to include in the prompt context.
@@ -189,12 +187,12 @@ class ResearchPanel:
         with self._message_container:
             for msg in messages:
                 if msg["role"] == "user":
-                    ui.chat_message(text=msg["text"], name="You", sent=True).props(
-                        f"bg-color={theme.component('chat_user_bg')} text-color={theme.component('chat_user_text')}"
+                    ui.chat_message(text=msg["text"], name="You", sent=True).classes(
+                        "chat-msg-user"
                     )
                 else:
-                    ui.chat_message(text=msg["text"], name="Claude").props(
-                        f"bg-color={theme.component('chat_assistant_bg')} text-color={theme.component('chat_assistant_text')}"
+                    ui.chat_message(text=msg["text"], name="Claude").classes(
+                        "chat-msg-assistant"
                     )
 
     def _render_last_doc(self) -> None:
@@ -276,9 +274,7 @@ class ResearchPanel:
         # Add user message
         self._state["messages"].append({"role": "user", "text": text})
         with self._message_container:
-            ui.chat_message(text=text, name="You", sent=True).props(
-                f"bg-color={theme.component('chat_user_bg')} text-color={theme.component('chat_user_text')}"
-            )
+            ui.chat_message(text=text, name="You", sent=True).classes("chat-msg-user")
 
         # Show loading
         self._processing = True
@@ -286,9 +282,7 @@ class ResearchPanel:
         self._send_btn.props(add="disable")
 
         with self._message_container:
-            spinner_msg = ui.chat_message(name="Claude").props(
-                f"bg-color={theme.component('chat_assistant_bg')} text-color={theme.component('chat_assistant_text')}"
-            )
+            spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-assistant")
             with spinner_msg:
                 with ui.row().classes("items-center gap-2"):
                     ui.spinner(size="sm")
@@ -355,8 +349,8 @@ class ResearchPanel:
             spinner_msg.delete()
             self._state["messages"].append({"role": "claude", "text": result})
             with self._message_container:
-                ui.chat_message(text=result, name="Claude").props(
-                    f"bg-color={theme.component('chat_assistant_bg')} text-color={theme.component('chat_assistant_text')}"
+                ui.chat_message(text=result, name="Claude").classes(
+                    "chat-msg-assistant"
                 )
 
             # Check if Claude wrote a document
@@ -376,9 +370,7 @@ class ResearchPanel:
                 ui.chat_message(
                     text="Something went wrong. Please try again.",
                     name="Claude",
-                ).props(
-                    f"bg-color={theme.component('chat_error_bg')} text-color={theme.component('chat_error_text')}"
-                )
+                ).classes("chat-msg-error")
 
         finally:
             self._processing = False

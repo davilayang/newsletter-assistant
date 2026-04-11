@@ -796,22 +796,13 @@ async def main_page() -> None:
                         " -webkit-box-orient:vertical; overflow:hidden"
                     )
             else:
-                bg = (
-                    theme.component("chat_user_bg")
-                    if is_user
-                    else theme.component("chat_assistant_bg")
-                )
-                text_color = (
-                    theme.component("chat_user_text")
-                    if is_user
-                    else theme.component("chat_assistant_text")
-                )
+                cls = "chat-msg-user" if is_user else "chat-msg-assistant"
                 ui.chat_message(
                     text=text,
                     name="Assistant" if not is_user else "You",
                     stamp=stamp,
                     sent=is_user,
-                ).props(f"bg-color={bg} text-color={text_color}")
+                ).classes(cls)
 
     # ── WebSocket push handlers ────────────────────────────────────────────
 

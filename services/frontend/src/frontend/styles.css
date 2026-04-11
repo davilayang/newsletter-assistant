@@ -25,14 +25,25 @@ body { font-size: 16px; }
 .lk-btn:disabled { opacity: 0.35; cursor: default; }
 .lk-btn:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 #lk-connect    { background: var(--clr-primary); color: var(--clr-primary-foreground); }
-#lk-disconnect { background: var(--clr-destructive); color: #fff; }
+#lk-disconnect { background: var(--clr-destructive); color: var(--clr-destructive-foreground); }
 #lk-resume-audio {
   display: none;
   background: var(--clr-destructive);
-  color: #fff;
+  color: var(--clr-destructive-foreground);
 }
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
+
+/* ── Chat bubbles (theme-aware via --clr-* vars) ─────────────────────── */
+
+.chat-msg-user .q-message-text { background: var(--clr-chat-user-bg) !important; color: var(--clr-chat-user-text) !important; }
+.chat-msg-assistant .q-message-text { background: var(--clr-chat-assistant-bg) !important; color: var(--clr-chat-assistant-text) !important; }
+.chat-msg-error .q-message-text { background: var(--clr-chat-error-bg) !important; color: var(--clr-chat-error-text) !important; }
+
+/* Quasar injects a ::before arrow — match the bubble background */
+.chat-msg-user .q-message-text::before { color: var(--clr-chat-user-bg) !important; }
+.chat-msg-assistant .q-message-text::before { color: var(--clr-chat-assistant-bg) !important; }
+.chat-msg-error .q-message-text::before { color: var(--clr-chat-error-bg) !important; }
 
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
@@ -45,12 +56,12 @@ body { font-size: 16px; }
 .newsletter-chip img { border-radius: 2px; }
 
 .newsletter-shortcut-zone {
-  background: rgba(0, 0, 0, 0.035);
+  background: rgba(0, 0, 0, 0.07);
   border-radius: 8px;
   padding: 10px 12px 8px;
 }
 body.body--dark .newsletter-shortcut-zone {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
@@ -64,7 +75,7 @@ body.body--dark .q-drawer {
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
 .q-card.cursor-pointer:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: rgba(0, 0, 0, 0.07);
   transition: background 0.15s;
 }
 body.body--dark .q-card.cursor-pointer:hover {
@@ -73,8 +84,7 @@ body.body--dark .q-card.cursor-pointer:hover {
 
 /* ── Preferences ──────────────────────────────────────────────────────── */
 
-.pref-delete-btn { color: rgba(0, 0, 0, 0.28) !important; transition: color 0.15s; }
-body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
+.pref-delete-btn { color: var(--clr-muted-foreground) !important; transition: color 0.15s; }
 .pref-delete-btn:hover { color: var(--q-negative) !important; }
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */
