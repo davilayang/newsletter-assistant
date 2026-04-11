@@ -5,6 +5,10 @@
 # The two constants are used separately:
 #   _AUDIO_WIDGET_HTML  → ui.html(..., sanitize=False)
 #   _AUDIO_WIDGET_JS    → ui.add_body_html(...)
+#
+# JS class names for mic FAB are templated from the active theme.
+
+from .theme import theme
 
 # The visible controls — no script tags allowed here.
 _AUDIO_WIDGET_HTML = """
@@ -333,12 +337,12 @@ async function lkToggleMute() {
   const icon = fab ? fab.querySelector('.q-icon') : null;
   if (_micTrack.isMuted) {
     await _micTrack.unmute();
-    if (fab) fab.classList.replace('bg-red-3', 'bg-teal-4');
+    if (fab) fab.classList.replace('{fab_muted}', '{fab_active}');
     if (icon) icon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
   } else {
     await _micTrack.mute();
-    if (fab) fab.classList.replace('bg-teal-4', 'bg-red-3');
+    if (fab) fab.classList.replace('{fab_active}', '{fab_muted}');
     if (icon) icon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
   }
@@ -408,4 +412,8 @@ if (document.readyState === 'loading') {
   _tryAutoReconnect();
 }
 </script>
-"""
+""".replace(
+    "{fab_active}", theme.component("fab_mic_active")
+).replace(
+    "{fab_muted}", theme.component("fab_mic_muted")
+)

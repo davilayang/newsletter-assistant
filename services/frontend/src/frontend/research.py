@@ -16,6 +16,8 @@ from core.claude_cli import run_claude, sanitise_input
 from knowledge import store
 from nicegui import app, ui
 
+from .theme import theme
+
 log = logging.getLogger(__name__)
 
 # Maximum article content chars to include in the prompt context.
@@ -188,11 +190,11 @@ class ResearchPanel:
             for msg in messages:
                 if msg["role"] == "user":
                     ui.chat_message(text=msg["text"], name="You", sent=True).props(
-                        "bg-color=teal-2 text-color=teal-10"
+                        f"bg-color={theme.component('chat_user_bg')} text-color={theme.component('chat_user_text')}"
                     )
                 else:
                     ui.chat_message(text=msg["text"], name="Claude").props(
-                        "bg-color=deep-orange-1 text-color=black"
+                        f"bg-color={theme.component('chat_assistant_bg')} text-color={theme.component('chat_assistant_text')}"
                     )
 
     def _render_last_doc(self) -> None:
@@ -275,7 +277,7 @@ class ResearchPanel:
         self._state["messages"].append({"role": "user", "text": text})
         with self._message_container:
             ui.chat_message(text=text, name="You", sent=True).props(
-                "bg-color=teal-2 text-color=teal-10"
+                f"bg-color={theme.component('chat_user_bg')} text-color={theme.component('chat_user_text')}"
             )
 
         # Show loading
@@ -285,7 +287,7 @@ class ResearchPanel:
 
         with self._message_container:
             spinner_msg = ui.chat_message(name="Claude").props(
-                "bg-color=deep-orange-1 text-color=black"
+                f"bg-color={theme.component('chat_assistant_bg')} text-color={theme.component('chat_assistant_text')}"
             )
             with spinner_msg:
                 with ui.row().classes("items-center gap-2"):
@@ -354,7 +356,7 @@ class ResearchPanel:
             self._state["messages"].append({"role": "claude", "text": result})
             with self._message_container:
                 ui.chat_message(text=result, name="Claude").props(
-                    "bg-color=deep-orange-1 text-color=black"
+                    f"bg-color={theme.component('chat_assistant_bg')} text-color={theme.component('chat_assistant_text')}"
                 )
 
             # Check if Claude wrote a document
@@ -374,7 +376,9 @@ class ResearchPanel:
                 ui.chat_message(
                     text="Something went wrong. Please try again.",
                     name="Claude",
-                ).props("bg-color=red-2 text-color=red-10")
+                ).props(
+                    f"bg-color={theme.component('chat_error_bg')} text-color={theme.component('chat_error_text')}"
+                )
 
         finally:
             self._processing = False

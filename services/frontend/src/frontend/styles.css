@@ -1,26 +1,12 @@
 /* services/frontend/src/frontend/styles.css
    Global CSS overrides for the NiceGUI frontend.
-   Loaded via ui.add_css() in page.py. */
-
-/* ── Theme variables ──────────────────────────────────────────────────── */
-
-:root {
-  --clr-header:     #264653;
-  --clr-connect:    #2a9d8f;
-  --clr-disconnect: #e07a5f;
-  --clr-muted:      #767676;
-}
-body.body--dark {
-  --clr-header:  #1a1a2e;
-  --q-primary:   #4a9aa5;
-  --clr-muted:   #adb5bd;
-}
+   Loaded via ui.add_css() in page.py — AFTER theme.css which defines --clr-* vars. */
 
 /* ── Base ─────────────────────────────────────────────────────────────── */
 
 body { font-size: 16px; }
 .q-message { width: 100%; }
-.q-header { background: var(--clr-header) !important; transition: background 0.3s; }
+.q-header { background: var(--clr-sidebar) !important; transition: background 0.3s; }
 
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
 
@@ -37,12 +23,12 @@ body { font-size: 16px; }
 }
 .lk-btn:hover:not(:disabled) { filter: brightness(1.12); }
 .lk-btn:disabled { opacity: 0.35; cursor: default; }
-.lk-btn:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
-#lk-connect    { background: var(--clr-connect); color: #fff; }
-#lk-disconnect { background: var(--clr-disconnect); color: #fff; }
+.lk-btn:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
+#lk-connect    { background: var(--clr-primary); color: var(--clr-primary-foreground); }
+#lk-disconnect { background: var(--clr-destructive); color: #fff; }
 #lk-resume-audio {
   display: none;
-  background: #f0a500;
+  background: var(--clr-destructive);
   color: #fff;
 }
 
@@ -52,7 +38,7 @@ body { font-size: 16px; }
 
 .quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
 .quick-reply-chip .on-left { margin-right: 0px; }
-.quick-reply-chip:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
+.quick-reply-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
 .newsletter-chip { text-transform: none !important; font-size: 0.8rem !important; }
 .newsletter-chip .on-left { margin-right: 4px; }
@@ -72,7 +58,7 @@ body.body--dark .newsletter-shortcut-zone {
 .q-drawer a:hover { text-decoration: underline; }
 
 body.body--dark .q-drawer {
-  background: #16213e;
+  background: var(--clr-sidebar);
 }
 
 /* ── Cards ────────────────────────────────────────────────────────────── */

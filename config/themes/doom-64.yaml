@@ -4,6 +4,7 @@
 
 name: Doom 64
 description: Gothic dark theme — blood reds, charred blacks, sickly greens
+source: https://www.shadcn.io/theme/doom-64
 
 # ── OKLCH color tokens ──────────────────────────────────────────────────────
 # Injected as CSS custom properties (--clr-*) for :root and body.body--dark.

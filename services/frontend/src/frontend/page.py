@@ -175,7 +175,7 @@ def _build_main_content() -> (
                         btn = (
                             ui.button(nl["label"])
                             .props(
-                                f"unelevated rounded dense size=sm color=teal-9 disable"
+                                f"unelevated rounded dense size=sm color={theme.component('btn_fetch')} disable"
                                 f' icon="{icon_prop}"'
                                 f' title="Connect to read a newsletter"'
                             )
@@ -208,11 +208,9 @@ def _build_main_content() -> (
                 for qr in _QUICK_REPLIES:
                     action = qr.get("action", "send")
                     if action == "fill":
-                        props_str = "outline rounded dense size=sm color=teal-6 icon=sym_o_edit disable"
+                        props_str = f"outline rounded dense size=sm color={theme.component('chip_fill')} icon=sym_o_edit disable"
                     else:
-                        props_str = (
-                            "outline rounded dense size=sm color=blue-grey-5 disable"
-                        )
+                        props_str = f"outline rounded dense size=sm color={theme.component('chip_outline')} disable"
                     ui.button(qr["label"]).props(
                         props_str + ' title="Connect to enable quick replies"'
                     ).classes("quick-reply-chip")
@@ -249,7 +247,9 @@ def _build_mute_fab() -> None:
     ).classes("lk-hidden"):
         with ui.button(
             icon="mic_off", on_click=lambda: ui.run_javascript("lkToggleMute()")
-        ).props("fab round id=lk-mute-fab").classes("bg-red-3 text-white"):
+        ).props("fab round id=lk-mute-fab").classes(
+            f"{theme.component('fab_mic_muted')} text-white"
+        ):
             ui.tooltip("Press M to toggle mic mute/unmute")
 
 
@@ -778,7 +778,7 @@ async def main_page() -> None:
                 with ui.element("div").classes(
                     "q-px-xs q-py-none text-caption text-grey-7"
                 ).style(
-                    "border-left:2px solid #bdbdbd;"
+                    "border-left:2px solid var(--clr-border);"
                     " padding-left:6px; display:flex; align-items:start;"
                     " gap:4px; width:100%; margin-top:-4px;"
                     " line-height:1.2"
@@ -796,8 +796,16 @@ async def main_page() -> None:
                         " -webkit-box-orient:vertical; overflow:hidden"
                     )
             else:
-                bg = "teal-2" if is_user else "blue-grey-3"
-                text_color = "teal-10" if is_user else "blue-grey-10"
+                bg = (
+                    theme.component("chat_user_bg")
+                    if is_user
+                    else theme.component("chat_assistant_bg")
+                )
+                text_color = (
+                    theme.component("chat_user_text")
+                    if is_user
+                    else theme.component("chat_assistant_text")
+                )
                 ui.chat_message(
                     text=text,
                     name="Assistant" if not is_user else "You",
