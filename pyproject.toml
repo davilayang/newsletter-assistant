@@ -111,6 +111,20 @@ help = "SSH tunnel to remote services (datasette, dozzle, dagster, or all)"
 cmd = "./scripts/deploy-hcloud.sh deploy"
 help = "Deploy to Hetzner: pull latest, rebuild & restart"
 
+[tool.poe.tasks.refresh-creds]
+shell = """
+  echo "--- Gmail OAuth ---"
+  python -m core.gmail.client
+  echo ""
+  echo "--- Claude CLI ---"
+  claude auth login
+  mkdir -p creds/claude; cp ~/.claude/.credentials.json creds/claude/
+  fi
+  echo ""
+  echo "To sync to server: ./scripts/deploy-hcloud.sh creds"
+"""
+help = "Refresh Gmail + Claude credentials, copy to creds/ for Docker"
+
 ## Code QA ##
 
 [tool.poe.tasks.test]
