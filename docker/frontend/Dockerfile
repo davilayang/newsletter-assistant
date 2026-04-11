@@ -4,6 +4,13 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 
+# Node.js + Claude Code CLI (for the Research panel's claude -p calls)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    nodejs \
+    npm \
+  && npm install -g @anthropic-ai/claude-code \
+  && rm -rf /var/lib/apt/lists/* /root/.npm
+
 # Install dependencies — this layer is cached until pyproject.toml / uv.lock change.
 # Copy workspace manifests needed to resolve newsletter-frontend.
 COPY pyproject.toml uv.lock ./
