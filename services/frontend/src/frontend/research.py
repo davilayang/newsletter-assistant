@@ -206,17 +206,15 @@ class ResearchPanel:
         self._render_doc(path)
 
     def _render_doc(self, path: Path) -> None:
-        """Render a markdown document in the document viewer."""
+        """Render a markdown document in a collapsible expansion panel."""
         content = path.read_text()
         self._doc_container.clear()
         with self._doc_container:
-            with ui.card().classes("w-full q-pa-md"):
-                with ui.row().classes("w-full items-center q-mb-sm"):
-                    ui.icon("description", size="sm").classes("text-grey-6")
-                    ui.label(path.name).classes(
-                        "text-caption text-grey text-weight-medium"
-                    )
-                ui.markdown(content).classes("w-full")
+            with ui.expansion(path.name, icon="description", value=False).classes(
+                "w-full"
+            ).props("dense header-class=text-caption"):
+                with ui.card().classes("w-full q-pa-md").props("flat bordered"):
+                    ui.markdown(content).classes("w-full")
 
     def _find_new_doc(self) -> Path | None:
         """Check if Claude wrote a new document to the output directory."""
