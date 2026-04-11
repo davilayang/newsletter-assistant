@@ -2,10 +2,13 @@
 # FastAPI routes mounted on NiceGUI's internal FastAPI app.
 
 import logging
+import time
 import uuid
 
+from collections import defaultdict
+
 from core.config import settings
-from fastapi import Query
+from fastapi import Query, Request
 from fastapi.responses import JSONResponse
 from nicegui import app
 
@@ -15,9 +18,26 @@ _ROOM_PREFIX = "newsletter-"
 _AGENT_NAME = "newsletter"
 _ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min after last participant leaves
 
+# ── Rate limiter (in-memory, per-IP) ──────────────────────────────────────────
+_RATE_LIMIT = 6  # max requests per window (429 on 7th)
+_RATE_WINDOW = 60  # seconds
+_rate_log: dict[str, list[float]] = defaultdict(list)
+
+
+def _is_rate_limited(ip: str) -> bool:
+    now = time.monotonic()
+    hits = _rate_log[ip]
+    # Prune expired entries
+    _rate_log[ip] = [t for t in hits if now - t < _RATE_WINDOW]
+    if len(_rate_log[ip]) >= _RATE_LIMIT:
+        return True
+    _rate_log[ip].append(now)
+    return False
+
 
 @app.get("/token", response_model=None)
 async def get_token(
+    request: Request,
     room: str | None = Query(default=None, description="Room name to rejoin"),
     identity: str
     | None = Query(default=None, description="Participant identity to reuse on rejoin"),
@@ -27,6 +47,11 @@ async def get_token(
     If ``room`` is provided, issue a token for that existing room (rejoin).
     Otherwise create a fresh room with a unique name.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    if _is_rate_limited(client_ip):
+        log.warning("Rate limited /token request from %s", client_ip)
+        return JSONResponse({"error": "Too many requests"}, status_code=429)
+
     from livekit import api  # noqa: PLC0415
     from livekit.api import AccessToken, VideoGrants  # noqa: PLC0415
 
