@@ -61,8 +61,8 @@ dark:
   # Chat bubble colors (theme-aware, not Quasar static palette)
   chat-user-bg:            "oklch(0.6423 0.1467 133.0145)"   # secondary (green)
   chat-user-text:          "oklch(0 0 0)"
-  chat-assistant-bg:       "oklch(0.2850 0 0)"               # card
-  chat-assistant-text:     "oklch(0.9067 0 0)"               # foreground
+  chat-assistant-bg:       "oklch(0.3500 0 0)"               # lighter than card for visibility
+  chat-assistant-text:     "oklch(1.0000 0 0)"               # white for readability
   chat-error-bg:           "oklch(0.7839 0.1719 68.0943)"    # destructive
   chat-error-text:         "oklch(0 0 0)"
 
