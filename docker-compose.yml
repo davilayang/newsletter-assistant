@@ -8,9 +8,11 @@ services:
     ports:
       - "${APP_HOST:-127.0.0.1}:8080:8080"
     env_file: .env
+    environment:
+      - CLAUDE_CONFIG_DIR=/app/creds/claude
     volumes:
       - ./data:/app/data
-      - ./creds:/app/creds
+      - ./creds:/app/creds:ro
       - ./config:/app/config
       - model-cache:/root/.cache
     logging:
@@ -30,9 +32,10 @@ services:
     env_file: .env
     environment:
       - TTS_BASE_URL=http://kokoro-tts:3000/v1
+      - CLAUDE_CONFIG_DIR=/app/creds/claude
     volumes:
       - ./data:/app/data
-      - ./creds:/app/creds
+      - ./creds:/app/creds:ro
       - ./config:/app/config
       - model-cache:/root/.cache
     mem_limit: 3g  # above job_memory_limit_mb (2.5g) so LiveKit kills first

@@ -22,8 +22,8 @@ SCOPES: Sequence[str] = [
     "https://www.googleapis.com/auth/gmail.compose",
 ]
 
-CREDENTIALS_FILE = Path("creds/credentials.json")
-TOKEN_FILE = Path("creds/token.json")
+CREDENTIALS_FILE = Path("creds/gmail/credentials.json")
+TOKEN_FILE = Path("creds/gmail/token.json")
 
 
 def authenticate(interactive: bool = True) -> Credentials:
@@ -56,8 +56,7 @@ def authenticate(interactive: bool = True) -> Credentials:
             if not interactive:
                 raise RuntimeError(
                     "Gmail credentials are missing or expired. "
-                    "Run `uv run python -m core.gmail.client` to re-authenticate, "
-                    "then restart the agent."
+                    "Run `uv run poe refresh-creds` locally to re-authenticate."
                 )
             flow = InstalledAppFlow.from_client_secrets_file(
                 str(CREDENTIALS_FILE), SCOPES
