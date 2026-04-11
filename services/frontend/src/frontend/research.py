@@ -127,13 +127,7 @@ class ResearchPanel:
             # Pick most recent (last in list, sorted by stored_at)
             latest = articles[-1]
             # Only update if it's a different article
-            if (
-                self._selected_article is None
-                or self._selected_article.content_id != latest.content_id
-            ):
-                self._selected_article = latest
-                self._update_context_ui()
-        elif self._selected_article is None:
+            self._selected_article = latest
             self._update_context_ui()
 
     def _update_context_ui(self) -> None:
