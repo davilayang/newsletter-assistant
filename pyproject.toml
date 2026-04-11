@@ -117,16 +117,9 @@ shell = """
   python -m core.gmail.client
   echo ""
   echo "--- Claude CLI ---"
-  claude auth login
-  mkdir -p creds/claude
-  if [ "$(uname)" = "Darwin" ]; then
-    security find-generic-password -s "Claude Code-credentials" -w > creds/claude/.credentials.json
-  else
-    cp ~/.claude/.credentials.json creds/claude/.credentials.json
-  fi
-  echo "Claude credentials copied to creds/claude/"
-  echo ""
-  echo "To sync to server: ./scripts/deploy-hcloud.sh creds"
+  echo "Generating long-lived OAuth token (valid 1 year)..."
+  echo "Copy the token and add as CLAUDE_CODE_OAUTH_TOKEN in .env on the server."
+  claude setup-token
 """
 help = "Refresh Gmail + Claude credentials, copy to creds/ for Docker (macOS only)"
 
