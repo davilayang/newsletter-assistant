@@ -15,6 +15,7 @@ from knowledge import session_store, store, vector_store
 from nicegui import events, run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
+from .theme import theme
 
 log = logging.getLogger(__name__)
 
@@ -263,7 +264,8 @@ async def main_page() -> None:
     ui.add_body_html(_AUDIO_WIDGET_JS)
 
     # Set Quasar theme colors and global CSS overrides.
-    ui.colors(primary="#264653", negative="#e07a5f")  # dark-mode overrides in _CSS
+    ui.colors(**theme.quasar_colors)
+    ui.add_css(theme.css)
     ui.add_css(_CSS)
 
     # ── Layout ────────────────────────────────────────────────────────────────

@@ -1,0 +1,80 @@
+# Doom 64 — Gothic dark theme inspired by classic 90s shooters.
+# Blood reds, charred blacks, sickly greens.
+# Source: https://www.shadcn.io/theme/doom-64
+
+name: Doom 64
+description: Gothic dark theme — blood reds, charred blacks, sickly greens
+
+# ── OKLCH color tokens ──────────────────────────────────────────────────────
+# Injected as CSS custom properties (--clr-*) for :root and body.body--dark.
+
+light:
+  background:           "oklch(0.8452 0 0)"
+  foreground:           "oklch(0.2393 0 0)"
+  card:                 "oklch(0.7572 0 0)"
+  card-foreground:      "oklch(0.2393 0 0)"
+  primary:              "oklch(0.5016 0.1887 27.4816)"
+  primary-foreground:   "oklch(1.0000 0 0)"
+  secondary:            "oklch(0.4955 0.0896 126.1858)"
+  secondary-foreground: "oklch(1.0000 0 0)"
+  muted:                "oklch(0.7826 0 0)"
+  muted-foreground:     "oklch(0.4091 0 0)"
+  accent:               "oklch(0.5880 0.0993 245.7394)"
+  accent-foreground:    "oklch(1.0000 0 0)"
+  destructive:          "oklch(0.7076 0.1975 46.4558)"
+  border:               "oklch(0.4313 0 0)"
+  input:                "oklch(0.4313 0 0)"
+  ring:                 "oklch(0.5016 0.1887 27.4816)"
+  sidebar:              "oklch(0.7572 0 0)"
+  sidebar-foreground:   "oklch(0.2393 0 0)"
+
+dark:
+  background:           "oklch(0.2178 0 0)"
+  foreground:           "oklch(0.9067 0 0)"
+  card:                 "oklch(0.2850 0 0)"
+  card-foreground:      "oklch(0.9067 0 0)"
+  primary:              "oklch(0.6083 0.2090 27.0276)"
+  primary-foreground:   "oklch(1.0000 0 0)"
+  secondary:            "oklch(0.6423 0.1467 133.0145)"
+  secondary-foreground: "oklch(0 0 0)"
+  muted:                "oklch(0.2645 0 0)"
+  muted-foreground:     "oklch(0.7058 0 0)"
+  accent:               "oklch(0.7482 0.1235 244.7492)"
+  accent-foreground:    "oklch(0 0 0)"
+  destructive:          "oklch(0.7839 0.1719 68.0943)"
+  border:               "oklch(0.4091 0 0)"
+  input:                "oklch(0.4091 0 0)"
+  ring:                 "oklch(0.6083 0.2090 27.0276)"
+  sidebar:              "oklch(0.1913 0 0)"
+  sidebar-foreground:   "oklch(0.9067 0 0)"
+
+# ── Quasar hex colors ───────────────────────────────────────────────────────
+# Quasar's JS color system requires hex. Fed to ui.colors().
+
+quasar:
+  primary:   "#c0392b"
+  secondary: "#4a8c3f"
+  accent:    "#5b9bd5"
+  negative:  "#e67e22"
+  info:      "#5b9bd5"
+  warning:   "#e67e22"
+  positive:  "#4a8c3f"
+
+# ── Component color mappings ────────────────────────────────────────────────
+# Quasar utility class names used by Python code for chat bubbles, buttons,
+# chips, etc. Keeps Quasar-specific class names out of application logic.
+
+components:
+  chat_user_bg:        "green-3"
+  chat_user_text:      "green-10"
+  chat_assistant_bg:   "red-2"
+  chat_assistant_text: "red-10"
+  chat_error_bg:       "orange-2"
+  chat_error_text:     "orange-10"
+  btn_connect:         "primary"
+  btn_disconnect:      "negative"
+  btn_fetch:           "primary"
+  chip_fill:           "primary"
+  chip_outline:        "grey-7"
+  fab_mic_active:      "bg-primary"
+  fab_mic_muted:       "bg-red-3"
