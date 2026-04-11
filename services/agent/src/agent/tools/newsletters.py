@@ -188,18 +188,6 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
-    # Write article context for the Research panel.
-    # TODO: Remove when Research panel queries raw_store.db directly (Phase 2).
-    try:
-        from core.claude_cli import write_article_context
-
-        title = cached.title if cached else url
-        write_article_context(title or url, url, content)
-    except Exception:
-        logger.debug(
-            "fetch_listing_article: failed to write research context", exc_info=True
-        )
-
     # TODO: Move to structured output (dict/dataclass) when LiveKit supports
     # non-string tool returns, so metadata fields like content_id and truncation
     # info don't need to be embedded in the content string.

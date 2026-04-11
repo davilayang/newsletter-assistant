@@ -1,39 +1,22 @@
 # src/frontend/research.py
 # Research panel — text chat with Claude Code CLI about articles.
+#
+# Context comes from raw_store.db (most recent fetched article).
+# Claude has Read/Glob/Grep access to the codebase for analysis.
 
 import logging
 
-from pathlib import Path
+from datetime import date
 from urllib.parse import urlparse
 
-from core.claude_cli import run_claude, sanitise_input
+from core.claude_cli import run_claude, sanitise_input, write_article_context
+from knowledge import store
 from nicegui import run, ui
 
 log = logging.getLogger(__name__)
 
-_CONTEXT_FILE = Path("data/research_context/current_article.md")
-
-
-def _read_article_context() -> tuple[str, str, str] | None:
-    """Read current article context file.
-
-    Returns (title, url, content) or None if file doesn't exist.
-    The file format is: line 0 = "# title", line 1 = url, line 2+ = content.
-    """
-    if not _CONTEXT_FILE.exists():
-        return None
-    text = _CONTEXT_FILE.read_text()
-    lines = text.strip().split("\n", 2)
-    title = lines[0].lstrip("# ").strip() if lines else "Untitled"
-    url = lines[1].strip() if len(lines) > 1 else ""
-    content = lines[2] if len(lines) > 2 else ""
-
-    # If title is a URL (write_article_context fallback), extract hostname
-    if title.startswith("http"):
-        parsed = urlparse(title)
-        title = parsed.hostname or title
-
-    return title, url, content
+# Maximum article content chars to include in the prompt context.
+_MAX_ARTICLE_CONTEXT = 8_000
 
 
 class ResearchPanel:
@@ -43,6 +26,7 @@ class ResearchPanel:
         self._messages: list[dict] = []
         self._session_id: str | None = None
         self._processing = False
+        self._selected_article: store.ContentRow | None = None
         # UI elements — assigned in build(), never None after construction
         self._input: ui.textarea
         self._send_btn: ui.button
@@ -80,18 +64,18 @@ class ResearchPanel:
                         "flat round dense size=xs"
                     )
 
-            # Empty state — sits directly below context card, no flex fill needed
+            # Empty state
             self._empty_state = ui.column().classes("w-full items-center q-py-lg gap-2")
             with self._empty_state:
                 ui.icon("science", size="3rem").classes("text-grey-6")
-                ui.label("Ask the voice agent to read an article first.").classes(
+                ui.label("No articles fetched yet.").classes(
                     "text-body2 text-grey text-center"
                 )
 
-            # Message area — grows naturally, page scroll handles overflow
+            # Message area
             self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
 
-            # Input area — flows below messages, not pinned to viewport
+            # Input area
             with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
                 self._input = (
                     ui.textarea(placeholder="Ask about this article...")
@@ -110,22 +94,60 @@ class ResearchPanel:
             )
             self._send_btn.on("click", self._on_send)
 
-        # Check for existing context
-        self._refresh_context()
+        # Load most recent article from DB
+        self._load_latest_article()
 
-        # Poll for new article context every 10 seconds
-        ui.timer(10.0, self._refresh_context)
+        # Poll for new articles every 30 seconds
+        ui.timer(30.0, self._load_latest_article)
 
         return self
 
-    def _refresh_context(self) -> None:
-        """Check if article context file exists and update the UI."""
-        ctx = _read_article_context()
-        if ctx:
-            title, url, _ = ctx
+    def _load_latest_article(self) -> None:
+        """Load the most recent article from raw_store.db."""
+        try:
+            contents = store.get_contents(since=date.today())
+            # Filter to articles with actual content
+            articles = [
+                c for c in contents if c.scrape_status != "pending" and c.content_md
+            ]
+        except Exception:
+            log.debug("research: failed to query store", exc_info=True)
+            articles = []
+
+        if not articles:
+            # No articles today — try recent without date filter
+            try:
+                all_contents = store.get_contents()
+                articles = [
+                    c
+                    for c in all_contents
+                    if c.scrape_status != "pending" and c.content_md
+                ][
+                    :5
+                ]  # Last 5 articles
+            except Exception:
+                articles = []
+
+        if articles:
+            # Pick most recent (last in list, sorted by stored_at)
+            latest = articles[-1]
+            # Only update if it's a different article
+            if (
+                self._selected_article is None
+                or self._selected_article.content_id != latest.content_id
+            ):
+                self._selected_article = latest
+                self._update_context_ui()
+        elif self._selected_article is None:
+            self._update_context_ui()
+
+    def _update_context_ui(self) -> None:
+        """Update the context card based on selected article."""
+        article = self._selected_article
+        if article:
+            title = article.title or article.url or article.content_id
             self._context_title.set_text(title)
-            # Show just the hostname
-            hostname = urlparse(url).hostname or url
+            hostname = urlparse(article.url or "").hostname or ""
             self._context_url.set_text(hostname)
             self._context_card.set_visibility(True)
             self._empty_state.set_visibility(False)
@@ -141,16 +163,15 @@ class ResearchPanel:
 
     def _clear_context(self) -> None:
         """Clear the article context and reset the panel."""
-        if _CONTEXT_FILE.exists():
-            _CONTEXT_FILE.unlink()
+        self._selected_article = None
         self._messages.clear()
         self._session_id = None
         self._message_container.clear()
-        self._refresh_context()
+        self._update_context_ui()
 
     async def _on_send(self) -> None:
         """Handle user submitting a question."""
-        if self._processing:
+        if self._processing or not self._selected_article:
             return
         text = self._input.value.strip()
         if not text:
@@ -183,13 +204,30 @@ class ResearchPanel:
         self._scroll_to_bottom()
 
         try:
-            # Build prompt — first message includes context file path
+            article = self._selected_article
+            article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
+
+            # First message includes article context inline
             if self._session_id:
                 prompt = text
             else:
+                # Write context file so Claude can also re-read if needed
+                try:
+                    write_article_context(
+                        article.title or "",
+                        article.url or "",
+                        article_content,
+                    )
+                except Exception:
+                    pass  # Non-critical
+
                 prompt = (
-                    f"Read the article at {_CONTEXT_FILE} for context, "
-                    f"then answer: {text}"
+                    f"Article context:\n"
+                    f"Title: {article.title}\n"
+                    f"URL: {article.url}\n\n"
+                    f"{article_content}\n\n"
+                    f"---\n"
+                    f"Question: {text}"
                 )
 
             response = await run.io_bound(
@@ -223,8 +261,7 @@ class ResearchPanel:
 
         finally:
             self._processing = False
-            ctx = _read_article_context()
-            if ctx:
+            if self._selected_article:
                 self._input.props(remove="disable")
                 self._send_btn.props(remove="disable")
             self._scroll_to_bottom()
@@ -244,8 +281,7 @@ class ResearchPanel:
         """Save the research result to notes."""
         from core.notes import save_note
 
-        ctx = _read_article_context()
-        title = ctx[0] if ctx else "Research"
+        title = self._selected_article.title if self._selected_article else "Research"
         try:
             save_note(
                 result,
