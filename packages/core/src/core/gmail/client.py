@@ -22,8 +22,8 @@ SCOPES: Sequence[str] = [
     "https://www.googleapis.com/auth/gmail.compose",
 ]
 
-CREDENTIALS_FILE = Path("creds/credentials.json")
-TOKEN_FILE = Path("creds/token.json")
+CREDENTIALS_FILE = Path("creds/gmail/credentials.json")
+TOKEN_FILE = Path("creds/gmail/token.json")
 
 
 def authenticate(interactive: bool = True) -> Credentials:
