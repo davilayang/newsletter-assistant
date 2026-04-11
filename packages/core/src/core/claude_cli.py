@@ -144,7 +144,9 @@ async def run_claude(
         stderr=asyncio.subprocess.PIPE,
     )
 
-    logger.info("claude_cli: started — pid=%d", proc.pid)
+    import os
+
+    logger.info("claude_cli: started — pid=%d cwd=%s", proc.pid, os.getcwd())
 
     async def _heartbeat() -> None:
         elapsed = 0
