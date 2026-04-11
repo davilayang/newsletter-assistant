@@ -52,19 +52,10 @@ async def read_user_article(
     else:
         context.session.say("Fetching the article now.")
 
-        def _on_tier_failed(tier_name: str) -> None:
-            loop.call_soon_threadsafe(
-                lambda: context.session.say(
-                    "That method didn't work, trying another approach."
-                )
-            )
-
         task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
-                lambda: fetch_and_cache(
-                    url, on_tier_failed=_on_tier_failed, content_origin="user"
-                ),
+                lambda: fetch_and_cache(url, content_origin="user"),
             )
         )
 
