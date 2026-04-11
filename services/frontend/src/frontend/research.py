@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 
 from core.claude_cli import run_claude, sanitise_input
 from knowledge import store
-from nicegui import ui
+from nicegui import app, ui
 
 log = logging.getLogger(__name__)
 
@@ -19,12 +19,13 @@ log = logging.getLogger(__name__)
 _MAX_ARTICLE_CONTEXT = 8_000
 
 
+_STORAGE_KEY = "research_panel"
+
+
 class ResearchPanel:
     """Manages the research tab UI and Claude CLI interaction."""
 
     def __init__(self) -> None:
-        self._messages: list[dict] = []
-        self._session_id: str | None = None
         self._processing = False
         self._selected_article: store.ContentRow | None = None
         # UI elements — assigned in build(), never None after construction
@@ -35,6 +36,21 @@ class ResearchPanel:
         self._context_url: ui.label
         self._empty_state: ui.column
         self._message_container: ui.column
+
+    @property
+    def _state(self) -> dict:
+        """Per-user persistent state via app.storage.user.
+
+        Stores messages and Claude session_id across page reloads.
+        TODO: Move to sessions.db for durability and Datasette access.
+        """
+        if _STORAGE_KEY not in app.storage.user:
+            app.storage.user[_STORAGE_KEY] = {
+                "messages": [],
+                "session_id": None,
+                "article_id": None,
+            }
+        return app.storage.user[_STORAGE_KEY]
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
@@ -94,8 +110,9 @@ class ResearchPanel:
             )
             self._send_btn.on("click", self._on_send)
 
-        # Load most recent article from DB
+        # Load most recent article from DB and restore session
         self._load_latest_article()
+        self._restore_messages()
 
         # Poll for new articles every 30 seconds
         ui.timer(30.0, self._load_latest_article)
@@ -124,9 +141,13 @@ class ResearchPanel:
                 articles = []
 
         if articles:
-            # Pick most recent (last in list, sorted by stored_at)
             latest = articles[-1]
-            # Only update if it's a different article
+            # If article changed, reset Claude session
+            if self._state.get("article_id") != latest.content_id:
+                self._state["session_id"] = None
+                self._state["messages"] = []
+                self._state["article_id"] = latest.content_id
+                self._message_container.clear()
             self._selected_article = latest
             self._update_context_ui()
 
@@ -150,11 +171,30 @@ class ResearchPanel:
             self._input.props(add="disable")
             self._send_btn.props(add="disable")
 
+    def _restore_messages(self) -> None:
+        """Restore chat messages from persistent storage after page reload."""
+        messages = self._state.get("messages", [])
+        if not messages:
+            return
+        self._message_container.clear()
+        with self._message_container:
+            for msg in messages:
+                if msg["role"] == "user":
+                    ui.chat_message(text=msg["text"], name="You", sent=True).props(
+                        "bg-color=teal-2 text-color=teal-10"
+                    )
+                else:
+                    with ui.chat_message(name="Claude").props(
+                        "bg-color=deep-orange-1 text-color=black"
+                    ):
+                        ui.markdown(msg["text"]).classes("w-full")
+
     def _clear_context(self) -> None:
         """Clear the article context and reset the panel."""
         self._selected_article = None
-        self._messages.clear()
-        self._session_id = None
+        self._state["messages"] = []
+        self._state["session_id"] = None
+        self._state["article_id"] = None
         self._message_container.clear()
         self._update_context_ui()
 
@@ -170,7 +210,7 @@ class ResearchPanel:
         self._input.set_value("")
 
         # Add user message
-        self._messages.append({"role": "user", "text": text})
+        self._state["messages"].append({"role": "user", "text": text})
         with self._message_container:
             ui.chat_message(text=text, name="You", sent=True).props(
                 "bg-color=teal-2 text-color=teal-10"
@@ -183,7 +223,7 @@ class ResearchPanel:
 
         with self._message_container:
             spinner_msg = ui.chat_message(name="Claude").props(
-                "bg-color=blue-grey-2 text-color=blue-grey-10"
+                "bg-color=deep-orange-1 text-color=black"
             )
             with spinner_msg:
                 with ui.row().classes("items-center gap-2"):
@@ -198,7 +238,8 @@ class ResearchPanel:
 
             # First message includes article context inline.
             # Follow-ups use --resume so Claude already has context.
-            if self._session_id:
+            session_id = self._state.get("session_id")
+            if session_id:
                 prompt = text
             else:
                 prompt = (
@@ -212,19 +253,19 @@ class ResearchPanel:
 
             # run_claude is async (create_subprocess_exec) — await directly,
             # no need for run.io_bound wrapper.
-            response = await run_claude(prompt, resume_session=self._session_id)
+            response = await run_claude(prompt, resume_session=session_id)
 
             result = response.get("result", "")
-            session_id = response.get("session_id")
-            if session_id:
-                self._session_id = session_id
+            new_session_id = response.get("session_id")
+            if new_session_id:
+                self._state["session_id"] = new_session_id
 
             # Remove spinner, add response
             spinner_msg.delete()
-            self._messages.append({"role": "claude", "text": result})
+            self._state["messages"].append({"role": "claude", "text": result})
             with self._message_container:
                 with ui.chat_message(name="Claude").props(
-                    "bg-color=blue-grey-2 text-color=blue-grey-10"
+                    "bg-color=deep-orange-1 text-color=black"
                 ):
                     ui.markdown(result).classes("w-full")
 
