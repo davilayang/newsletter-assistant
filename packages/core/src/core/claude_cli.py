@@ -95,6 +95,8 @@ async def run_claude(
     allowed_tools: list[str] | None = None,
     denied_tools: list[str] | None = None,
     resume_session: str | None = None,
+    system_prompt: str | None = None,
+    permission_mode: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> dict:
     """Run ``claude -p`` with JSON output and return the parsed response.
@@ -104,6 +106,8 @@ async def run_claude(
         allowed_tools: Tools Claude can use. Defaults to BASE_TOOLS.
         denied_tools: Tools explicitly denied. Defaults to DENIED_TOOLS.
         resume_session: Session ID to resume (for multi-turn conversations).
+        system_prompt: Additional system prompt to append.
+        permission_mode: Permission mode (e.g. "acceptEdits", "default").
         timeout: Maximum seconds to wait. Defaults to DEFAULT_TIMEOUT.
 
     Returns:
@@ -132,6 +136,12 @@ async def run_claude(
         "--mcp-config",
         '{"mcpServers":{}}',
     ]
+
+    if system_prompt:
+        cmd.extend(["--append-system-prompt", system_prompt])
+
+    if permission_mode:
+        cmd.extend(["--permission-mode", permission_mode])
 
     if resume_session:
         cmd.extend(["--resume", resume_session])
