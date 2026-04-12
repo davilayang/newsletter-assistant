@@ -4,9 +4,11 @@
 
 /* ── Base ─────────────────────────────────────────────────────────────── */
 
-body { font-size: 16px; }
+body { font-size: 16px; background: var(--clr-background) !important; color: var(--clr-foreground); }
+.q-page { background: var(--clr-background) !important; }
 .q-message { width: 100%; }
 .q-header { background: var(--clr-sidebar) !important; transition: background 0.3s; }
+.q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
 
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
 
