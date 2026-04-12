@@ -588,9 +588,9 @@ async def main_page() -> None:
                         summary: str | None = s.summary,
                     ) -> None:
                         turns = await run.io_bound(session_store.get_session_turns, sid)
-                        with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                            "max-width:560px"
-                        ):
+                        with ui.dialog() as dlg, ui.card().classes(
+                            "w-full content-card"
+                        ).style("max-width:560px"):
                             short_id = (
                                 sid.rsplit("-", 1)[-1][:6] if "-" in sid else sid[:6]
                             )
@@ -776,7 +776,7 @@ async def main_page() -> None:
                 with ui.element("div").classes(
                     "q-px-xs q-py-none text-caption text-grey-7"
                 ).style(
-                    "border-left:2px solid var(--clr-border);"
+                    "border-left:2px solid var(--clr-accent);"
                     " padding-left:6px; display:flex; align-items:start;"
                     " gap:4px; width:100%; margin-top:-4px;"
                     " line-height:1.2"
