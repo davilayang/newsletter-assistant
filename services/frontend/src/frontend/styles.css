@@ -47,6 +47,13 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
 
+/* Muted mic FAB — subtle pulse signals active-but-silenced state */
+@keyframes muted-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--clr-destructive); }
+  50%      { box-shadow: 0 0 0 8px transparent; }
+}
+#lk-mute-fab.bg-negative { animation: muted-pulse 2s ease-in-out infinite; }
+
 /* ── Chat bubbles (theme-aware via --clr-* vars) ─────────────────────── */
 
 .chat-msg-user .q-message-text, .chat-msg-user .q-message-text-content { background: var(--clr-chat-user-bg) !important; color: var(--clr-chat-user-text) !important; }
@@ -57,6 +64,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .chat-msg-user .q-message-text::before { color: var(--clr-chat-user-bg) !important; }
 .chat-msg-assistant .q-message-text::before { color: var(--clr-chat-assistant-bg) !important; }
 .chat-msg-error .q-message-text::before { color: var(--clr-chat-error-bg) !important; }
+.chat-msg-error .q-message-text { border-left: 3px solid var(--clr-destructive) !important; }
 
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
@@ -106,7 +114,7 @@ body.body--dark .q-card.cursor-pointer:hover {
 /* ── Preferences ──────────────────────────────────────────────────────── */
 
 .pref-delete-btn { color: var(--clr-muted-foreground) !important; transition: color 0.15s; }
-.pref-delete-btn:hover { color: var(--q-negative) !important; }
+.pref-delete-btn:hover { color: var(--clr-destructive) !important; }
 
 /* ── Inputs ───────────────────────────────────────────────────────────── */
 

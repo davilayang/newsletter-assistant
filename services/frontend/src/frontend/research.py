@@ -110,7 +110,7 @@ class ResearchPanel:
             # Empty state
             self._empty_state = ui.column().classes("w-full items-center q-py-lg gap-2")
             with self._empty_state:
-                ui.icon("science", size="3rem").classes("text-grey-6")
+                ui.icon("science", size="3rem").style("color: var(--clr-accent)")
                 ui.label("No articles fetched yet.").classes(
                     "text-body2 text-grey text-center"
                 )
