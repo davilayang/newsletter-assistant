@@ -24,7 +24,7 @@ light:
   accent:                  "oklch(0.5880 0.0993 245.7394)"
   accent-foreground:       "oklch(1.0000 0 0)"
   destructive:             "oklch(0.7076 0.1975 46.4558)"
-  destructive-foreground:  "oklch(0.2393 0 0)"               # dark text on bright orange
+  destructive-foreground:  "oklch(1.0000 0 0)"               # white on orange — matches shadcn preview
   border:                  "oklch(0.4313 0 0)"
   input:                   "oklch(0.4313 0 0)"
   ring:                    "oklch(0.5016 0.1887 27.4816)"
@@ -46,7 +46,7 @@ dark:
   accent:                  "oklch(0.7482 0.1235 244.7492)"
   accent-foreground:       "oklch(0 0 0)"
   destructive:             "oklch(0.7839 0.1719 68.0943)"
-  destructive-foreground:  "oklch(0 0 0)"                    # dark text on bright orange
+  destructive-foreground:  "oklch(1.0000 0 0)"                # white on bright orange — matches shadcn preview
   border:                  "oklch(0.4091 0 0)"
   input:                   "oklch(0.4091 0 0)"
   ring:                    "oklch(0.6083 0.2090 27.0276)"

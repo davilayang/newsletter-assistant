@@ -17,6 +17,7 @@ Outputs a YAML theme file ready for config/themes/<name>.yaml.
 import re
 import sys
 import urllib.request
+
 from html.parser import HTMLParser
 
 
@@ -27,33 +28,55 @@ class ThemeExtractor(HTMLParser):
         super().__init__()
         self.modes: dict[str, dict[str, str]] = {}
         self._current_mode: str | None = None
+        self._pending_button_color: str | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         style = dict(attrs).get("style", "")
-        if not style or "--background:" not in style:
+        if not style:
             return
 
-        # Extract all CSS custom properties from the inline style
-        tokens: dict[str, str] = {}
-        for match in re.finditer(r"--([\w-]+):\s*(oklch\([^)]+\))", style):
-            tokens[match.group(1)] = match.group(2)
+        # Main extraction: CSS custom properties from the mode preview divs
+        if "--background:" in style:
+            tokens: dict[str, str] = {}
+            for match in re.finditer(r"--([\w-]+):\s*(oklch\([^)]+\))", style):
+                tokens[match.group(1)] = match.group(2)
 
-        if not tokens:
+            if not tokens:
+                return
+
+            # First match is light, second is dark
+            if not self.modes:
+                self._current_mode = "light"
+            elif "light" in self.modes and "dark" not in self.modes:
+                self._current_mode = "dark"
+            else:
+                return
+
+            self.modes[self._current_mode] = tokens
             return
 
-        # Determine mode from context — first match is light, second is dark
-        if not self.modes:
-            self._current_mode = "light"
-        elif "light" in self.modes and "dark" not in self.modes:
-            self._current_mode = "dark"
-        else:
-            return
-
-        self.modes[self._current_mode] = tokens
+        # Infer destructive-foreground from rendered Destructive button
+        if tag == "button" and self._current_mode:
+            color_match = re.search(r"color:\s*(#[0-9a-fA-F]{3,6}|oklch\([^)]+\))", style)
+            bg_match = re.search(r"background:\s*oklch\([^)]+\)", style)
+            if color_match and bg_match:
+                self._pending_button_color = color_match.group(1)
 
     def handle_data(self, data: str) -> None:
-        # Also try to detect mode from text labels
-        pass
+        # If this text is "Destructive" and we have a pending button color,
+        # use it as destructive-foreground for the current mode.
+        if (
+            data.strip() == "Destructive"
+            and self._pending_button_color
+            and self._current_mode
+        ):
+            color = self._pending_button_color
+            # Convert common hex values to oklch
+            hex_to_oklch = {"#fff": "oklch(1 0 0)", "#ffffff": "oklch(1 0 0)",
+                            "#000": "oklch(0 0 0)", "#000000": "oklch(0 0 0)"}
+            oklch_val = hex_to_oklch.get(color.lower(), color)
+            self.modes[self._current_mode]["destructive-foreground"] = oklch_val
+        self._pending_button_color = None
 
 
 def extract_title(html: str) -> str:
@@ -86,8 +109,8 @@ def to_yaml(name: str, description: str, modes: dict[str, dict[str, str]]) -> st
         "",
         "# ── OKLCH color tokens ──────────────────────────────────────────────────────",
         "# Injected as CSS custom properties (--clr-*) for :root and body.body--dark.",
-        "# Chat bubble and destructive-foreground tokens are auto-derived by theme.py",
-        "# from standard tokens (secondary, card, destructive, foreground).",
+        "# Chat bubble tokens are auto-derived by theme.py from standard tokens.",
+        "# destructive-foreground is inferred from the rendered Destructive button.",
         "",
     ]
 
@@ -100,7 +123,7 @@ def to_yaml(name: str, description: str, modes: dict[str, dict[str, str]]) -> st
         "secondary", "secondary-foreground",
         "muted", "muted-foreground",
         "accent", "accent-foreground",
-        "destructive",
+        "destructive", "destructive-foreground",
         "border", "input", "ring",
         "sidebar", "sidebar-foreground",
         "sidebar-primary", "sidebar-primary-foreground",
@@ -108,8 +131,8 @@ def to_yaml(name: str, description: str, modes: dict[str, dict[str, str]]) -> st
         "sidebar-border", "sidebar-ring",
     ]
 
-    # Chart and other tokens
-    extra_prefix = ["chart-", "font-", "spacing", "radius"]
+    # Non-color token prefixes to skip
+    skip_prefixes = ("chart-", "font-", "spacing", "radius")
 
     for mode in ("light", "dark"):
         tokens = modes.get(mode, {})
@@ -121,12 +144,13 @@ def to_yaml(name: str, description: str, modes: dict[str, dict[str, str]]) -> st
                 value = tokens[token]
                 lines.append(f'  {token + ":":<28s} "{value}"')
 
-        # Then any extra tokens (charts, etc.)
+        # Then any remaining tokens not in standard order (skip non-color)
         for token, value in tokens.items():
-            if token not in standard_order and any(token.startswith(p) for p in extra_prefix):
-                continue  # Skip non-color tokens
-            if token not in standard_order:
-                lines.append(f'  {token + ":":<28s} "{value}"')
+            if token in standard_order:
+                continue
+            if any(token.startswith(p) for p in skip_prefixes):
+                continue
+            lines.append(f'  {token + ":":<28s} "{value}"')
 
         lines.append("")
 
