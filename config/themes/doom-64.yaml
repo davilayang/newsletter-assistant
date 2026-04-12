@@ -52,10 +52,7 @@ dark:
   ring:                    "oklch(0.6083 0.2090 27.0276)"
   sidebar:                 "oklch(0.1913 0 0)"
   sidebar-foreground:      "oklch(0.9067 0 0)"
-  # Override: assistant bubble slightly lighter than card for readability
-  chat-assistant-bg:       "oklch(0.3500 0 0)"
-  chat-assistant-text:     "oklch(1.0000 0 0)"
-  # Other chat-* tokens auto-derived from standard tokens by theme.py
+  # chat-* tokens auto-derived from standard tokens by theme.py
 
 # ── Quasar hex colors ───────────────────────────────────────────────────────
 # Quasar's JS color system requires hex. Fed to ui.colors().

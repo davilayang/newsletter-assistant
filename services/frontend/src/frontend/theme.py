@@ -44,7 +44,7 @@ class Theme:
             "chat-user-bg": "secondary",
             "chat-user-text": "secondary-foreground",
             "chat-assistant-bg": "card",
-            "chat-assistant-text": "card-foreground",
+            "chat-assistant-text": "muted-foreground",
             "chat-error-bg": "destructive",
             "chat-error-text": "destructive-foreground",
         }
