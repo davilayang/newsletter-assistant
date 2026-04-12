@@ -1,26 +1,28 @@
 /* services/frontend/src/frontend/styles.css
    Global CSS overrides for the NiceGUI frontend.
-   Loaded via ui.add_css() in page.py. */
-
-/* ── Theme variables ──────────────────────────────────────────────────── */
-
-:root {
-  --clr-header:     #264653;
-  --clr-connect:    #2a9d8f;
-  --clr-disconnect: #e07a5f;
-  --clr-muted:      #767676;
-}
-body.body--dark {
-  --clr-header:  #1a1a2e;
-  --q-primary:   #4a9aa5;
-  --clr-muted:   #adb5bd;
-}
+   Loaded via ui.add_css() in page.py — AFTER theme.css which defines --clr-* vars. */
 
 /* ── Base ─────────────────────────────────────────────────────────────── */
 
-body { font-size: 16px; }
+body { font-size: 16px; background: var(--clr-background) !important; color: var(--clr-foreground); }
+/* Page surface slightly shifted from --background so content cards are distinct.
+   Blends toward foreground (adapts to any theme tint, not just white/black). */
+.q-page { background: color-mix(in oklch, var(--clr-background) 93%, var(--clr-foreground)) !important; }
 .q-message { width: 100%; }
-.q-header { background: var(--clr-header) !important; transition: background 0.3s; }
+.q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s; }
+.q-header .q-btn { color: var(--clr-sidebar-foreground) !important; }
+.q-header .q-toggle__label { color: var(--clr-sidebar-foreground) !important; }
+.q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
+/* Eliminate pure white from all Quasar surfaces */
+.q-menu, .q-tooltip, .q-dialog .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground) !important; }
+.q-tab-panels { background: transparent !important; }
+.q-separator { background: var(--clr-border) !important; }
+.separator-subtle { opacity: 0.35; }
+
+/* Active tab indicator — accent blue for navigation selection */
+.q-tabs .q-tab--active .q-tab__indicator { background: var(--clr-accent) !important; }
+.q-tabs .q-tab--active .q-tab__label,
+.q-tabs .q-tab--active .q-tab__icon { color: var(--clr-accent) !important; }
 
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
 
@@ -37,59 +39,165 @@ body { font-size: 16px; }
 }
 .lk-btn:hover:not(:disabled) { filter: brightness(1.12); }
 .lk-btn:disabled { opacity: 0.35; cursor: default; }
-.lk-btn:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
-#lk-connect    { background: var(--clr-connect); color: #fff; }
-#lk-disconnect { background: var(--clr-disconnect); color: #fff; }
+.lk-btn:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
+#lk-connect    { background: var(--clr-primary); color: var(--clr-primary-foreground); }
+#lk-disconnect { background: var(--clr-destructive); color: var(--clr-destructive-foreground); }
 #lk-resume-audio {
   display: none;
-  background: #f0a500;
-  color: #fff;
+  background: var(--clr-destructive);
+  color: var(--clr-destructive-foreground);
 }
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
 
+/* Muted mic FAB — subtle pulse signals active-but-silenced state */
+@keyframes muted-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--clr-destructive); }
+  50%      { box-shadow: 0 0 0 8px transparent; }
+}
+#lk-mute-fab.bg-negative { animation: muted-pulse 2s ease-in-out infinite; }
+
+/* ── Chat bubbles (theme-aware via --clr-* vars) ─────────────────────── */
+
+.chat-msg-user .q-message-text, .chat-msg-user .q-message-text-content { background: var(--clr-chat-user-bg) !important; color: var(--clr-chat-user-text) !important; }
+.chat-msg-assistant .q-message-text, .chat-msg-assistant .q-message-text-content { background: var(--clr-chat-assistant-bg) !important; color: var(--clr-chat-assistant-text) !important; }
+.chat-msg-error .q-message-text, .chat-msg-error .q-message-text-content { background: var(--clr-chat-error-bg) !important; color: var(--clr-chat-error-text) !important; }
+
+/* Quasar injects a ::before arrow — match the bubble background */
+.chat-msg-user .q-message-text::before { color: var(--clr-chat-user-bg) !important; }
+.chat-msg-assistant .q-message-text::before { color: var(--clr-chat-assistant-bg) !important; }
+.chat-msg-error .q-message-text::before { color: var(--clr-chat-error-bg) !important; }
+.chat-msg-error .q-message-text { border-left: 3px solid var(--clr-destructive) !important; }
+
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
-.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; border-color: var(--clr-border) !important; color: var(--clr-foreground) !important; }
 .quick-reply-chip .on-left { margin-right: 0px; }
-.quick-reply-chip:focus-visible { outline: 2px solid #4a9aa5; outline-offset: 2px; }
+.quick-reply-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
 .newsletter-chip { text-transform: none !important; font-size: 0.8rem !important; }
 .newsletter-chip .on-left { margin-right: 4px; }
 .newsletter-chip img { border-radius: 2px; }
 
 .newsletter-shortcut-zone {
-  background: rgba(0, 0, 0, 0.035);
+  background: var(--clr-muted);
+  color: var(--clr-muted-foreground);
   border-radius: 8px;
   padding: 10px 12px 8px;
 }
-body.body--dark .newsletter-shortcut-zone {
-  background: rgba(255, 255, 255, 0.05);
+/* Section header row inside the zone — only the first row (icon + label) */
+.newsletter-shortcut-zone > .nicegui-row:first-child {
+  border-left: 2px solid var(--clr-accent);
+  padding-left: 6px;
 }
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
 
-.q-drawer a:hover { text-decoration: underline; }
-
-body.body--dark .q-drawer {
-  background: #16213e;
+/* Drawer uses --background so --card session cards are visible.
+   Header stays at --sidebar for a distinct top bar. */
+.q-drawer, .q-drawer.q-drawer--on-top {
+  background-color: var(--clr-background) !important;
 }
+
+/* Article links — sidebar-scoped accent blue */
+.q-drawer a { color: var(--clr-sidebar-accent); }
+.q-drawer a:hover { text-decoration: underline; filter: brightness(1.15); }
+
+/* Session card borders — sidebar-border is darker than the shared surface */
+.q-drawer .q-card { border-color: var(--clr-sidebar-border) !important; }
+
+/* Section header — foreground (drawer is now on --background) + steel blue left-border */
+.q-drawer .text-overline {
+  color: var(--clr-foreground) !important;
+  opacity: 0.85;
+  border-left: 2px solid var(--clr-sidebar-accent);
+  padding-left: 6px;
+}
+
+/* Session card hover — blue left-border reveal instead of bg tint */
+.q-drawer .q-card.cursor-pointer {
+  border-left: 2px solid transparent;
+  transition: border-color 0.15s;
+}
+.q-drawer .q-card.cursor-pointer:hover {
+  background: unset;
+  border-left-color: var(--clr-sidebar-accent);
+}
+
+/* Search input focus ring — sidebar-scoped */
+.q-drawer .q-field--outlined.q-field--focused .q-field__control::before {
+  border-color: var(--clr-sidebar-accent) !important;
+}
+
+/* Pagination active page — accent blue */
+.q-drawer .q-pagination .q-btn--flat.q-btn--active {
+  color: var(--clr-sidebar-accent) !important;
+}
+
+/* Separators — sidebar-border token */
+.q-drawer .q-separator {
+  background: var(--clr-sidebar-border) !important;
+  opacity: 0.45;
+}
+
+/* Research context card — accent left border marks active context */
+.research-context-card { border-left: 3px solid var(--clr-accent) !important; }
+
+/* Expansion panel icons — destructive orange for saved/personal content */
+.q-expansion-item .q-item__section--avatar .q-icon { color: var(--clr-destructive) !important; opacity: 0.85; }
+
+/* ── Transcript card ──────────────────────────────────────────────────── */
+
+/* Main content cards use --background so child elements using --card
+   (assistant bubbles, newsletter zone) have contrast against their parent. */
+.content-card.q-card { background: var(--clr-background) !important; }
 
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
 .q-card.cursor-pointer:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: color-mix(in oklch, var(--clr-foreground) 7%, transparent) !important;
   transition: background 0.15s;
-}
-body.body--dark .q-card.cursor-pointer:hover {
-  background: rgba(255, 255, 255, 0.06);
 }
 
 /* ── Preferences ──────────────────────────────────────────────────────── */
 
-.pref-delete-btn { color: rgba(0, 0, 0, 0.28) !important; transition: color 0.15s; }
-body.body--dark .pref-delete-btn { color: rgba(255, 255, 255, 0.3) !important; }
-.pref-delete-btn:hover { color: var(--q-negative) !important; }
+.pref-delete-btn { color: var(--clr-muted-foreground) !important; transition: color 0.15s; }
+.pref-delete-btn:hover { color: var(--clr-destructive) !important; }
+
+/* ── Inputs ───────────────────────────────────────────────────────────── */
+
+/* Input surfaces should match the palette — not default white on grey cards */
+.q-field--outlined .q-field__control {
+  background: var(--clr-background) !important;
+}
+.q-field__native, .q-field__input {
+  color: var(--clr-foreground) !important;
+}
+.q-field__native::placeholder,
+.q-field__input::placeholder {
+  color: var(--clr-muted-foreground) !important;
+  opacity: 1;
+}
+.q-field--outlined .q-field__control::before {
+  border-color: var(--clr-border) !important;
+}
+/* Accent blue focus ring on inputs */
+.q-field--outlined.q-field--focused .q-field__control::before {
+  border-color: var(--clr-accent) !important;
+}
+
+/* ── Text on cards/sidebar ─────────────────────────────────────────────── */
+
+/* Quasar's .text-grey-* classes map to muted-foreground — the card subtitle
+   color designed for text on --background surfaces (cards and drawer alike). */
+/* Secondary text uses a single canonical class: text-grey → muted-foreground */
+.q-card .text-grey, .q-card .text-overline,
+.q-drawer .text-grey {
+  color: var(--clr-muted-foreground) !important;
+}
+/* Status indicators and placeholders use muted-foreground */
+#lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
+.q-btn[disabled] { opacity: 0.5 !important; }
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */
 

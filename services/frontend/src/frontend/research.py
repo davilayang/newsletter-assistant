@@ -81,10 +81,12 @@ class ResearchPanel:
 
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
             # Article context card — compact
-            self._context_card = ui.card().classes("w-full q-pa-sm")
+            self._context_card = ui.card().classes(
+                "w-full q-pa-sm research-context-card"
+            )
             with self._context_card:
                 with ui.row().classes("w-full items-center no-wrap gap-2"):
-                    ui.icon("article", size="sm").classes("text-grey-6")
+                    ui.icon("article", size="sm").style("color: var(--clr-accent)")
                     self._context_title = (
                         ui.label("No article loaded")
                         .classes("text-body2 text-weight-medium")
@@ -103,32 +105,36 @@ class ResearchPanel:
                     )
                     ui.button(icon="close", on_click=self._clear_context).props(
                         "flat round dense size=xs"
+                    ).style("color: var(--clr-destructive)")
+
+            # Chat section — same content-card pattern as voice transcript
+            with ui.card().classes("w-full content-card"):
+                # Empty state
+                self._empty_state = ui.column().classes(
+                    "w-full items-center q-py-lg gap-2"
+                )
+                with self._empty_state:
+                    ui.icon("science", size="3rem").style("color: var(--clr-accent)")
+                    ui.label("No articles fetched yet.").classes(
+                        "text-body2 text-grey text-center"
                     )
 
-            # Empty state
-            self._empty_state = ui.column().classes("w-full items-center q-py-lg gap-2")
-            with self._empty_state:
-                ui.icon("science", size="3rem").classes("text-grey-6")
-                ui.label("No articles fetched yet.").classes(
-                    "text-body2 text-grey text-center"
-                )
+                # Message area (chat bubbles)
+                self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
 
-            # Message area (chat bubbles)
-            self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
+                # Document viewer — renders markdown files written by Claude
+                self._doc_container = ui.column().classes("w-full q-pa-none")
 
-            # Document viewer — renders markdown files written by Claude
-            self._doc_container = ui.column().classes("w-full q-pa-none")
-
-            # Input area
-            with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
-                self._input = (
-                    ui.textarea(placeholder="Ask about this article...")
-                    .classes("flex-1")
-                    .props("outlined dense autogrow rows=1 disable")
-                )
-                self._send_btn = ui.button(icon="send").props(
-                    "flat round dense disable"
-                )
+                # Input area
+                with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
+                    self._input = (
+                        ui.textarea(placeholder="Ask about this article...")
+                        .classes("flex-1")
+                        .props("outlined dense autogrow rows=1 disable")
+                    )
+                    self._send_btn = ui.button(icon="send").props(
+                        "flat round dense disable"
+                    )
 
             # Wire events
             self._input.on(
@@ -187,12 +193,12 @@ class ResearchPanel:
         with self._message_container:
             for msg in messages:
                 if msg["role"] == "user":
-                    ui.chat_message(text=msg["text"], name="You", sent=True).props(
-                        "bg-color=teal-2 text-color=teal-10"
+                    ui.chat_message(text=msg["text"], name="You", sent=True).classes(
+                        "chat-msg-user"
                     )
                 else:
-                    ui.chat_message(text=msg["text"], name="Claude").props(
-                        "bg-color=deep-orange-1 text-color=black"
+                    ui.chat_message(text=msg["text"], name="Claude").classes(
+                        "chat-msg-assistant"
                     )
 
     def _render_last_doc(self) -> None:
@@ -274,9 +280,7 @@ class ResearchPanel:
         # Add user message
         self._state["messages"].append({"role": "user", "text": text})
         with self._message_container:
-            ui.chat_message(text=text, name="You", sent=True).props(
-                "bg-color=teal-2 text-color=teal-10"
-            )
+            ui.chat_message(text=text, name="You", sent=True).classes("chat-msg-user")
 
         # Show loading
         self._processing = True
@@ -284,9 +288,7 @@ class ResearchPanel:
         self._send_btn.props(add="disable")
 
         with self._message_container:
-            spinner_msg = ui.chat_message(name="Claude").props(
-                "bg-color=deep-orange-1 text-color=black"
-            )
+            spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-assistant")
             with spinner_msg:
                 with ui.row().classes("items-center gap-2"):
                     ui.spinner(size="sm")
@@ -353,8 +355,8 @@ class ResearchPanel:
             spinner_msg.delete()
             self._state["messages"].append({"role": "claude", "text": result})
             with self._message_container:
-                ui.chat_message(text=result, name="Claude").props(
-                    "bg-color=deep-orange-1 text-color=black"
+                ui.chat_message(text=result, name="Claude").classes(
+                    "chat-msg-assistant"
                 )
 
             # Check if Claude wrote a document
@@ -374,7 +376,7 @@ class ResearchPanel:
                 ui.chat_message(
                     text="Something went wrong. Please try again.",
                     name="Claude",
-                ).props("bg-color=red-2 text-color=red-10")
+                ).classes("chat-msg-error")
 
         finally:
             self._processing = False
