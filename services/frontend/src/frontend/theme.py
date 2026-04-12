@@ -19,6 +19,8 @@ _REQUIRED_COMPONENTS = {
     "btn_connect",
     "btn_disconnect",
     "btn_fetch",
+    "btn_save",
+    "btn_delete",
     "chip_fill",
     "chip_outline",
     "fab_mic_active",

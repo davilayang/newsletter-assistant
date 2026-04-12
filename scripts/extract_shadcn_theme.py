@@ -176,6 +176,8 @@ def to_yaml(name: str, description: str, modes: dict[str, dict[str, str]]) -> st
         '  btn_connect:         "primary"',
         '  btn_disconnect:      "negative"',
         '  btn_fetch:           "primary"',
+        '  btn_save:            "primary"',
+        '  btn_delete:          "negative"',
         '  chip_fill:           "primary"',
         '  chip_outline:        "grey-7"    # TODO: adjust for dark themes where grey-7 may be invisible',
         '  fab_mic_active:      "bg-positive"',

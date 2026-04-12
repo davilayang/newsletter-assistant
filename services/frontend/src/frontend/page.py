@@ -97,9 +97,9 @@ def _build_drawer_contents(
         )
         content_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.separator().classes("q-my-lg").classes("separator-subtle")
         ui.label("Search Knowledge Base").classes(
-            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+            "text-overline text-weight-bold text-grey q-mb-xs"
         )
         with ui.column().classes("w-full gap-2"):
             search_input = (
@@ -113,15 +113,15 @@ def _build_drawer_contents(
                 .classes("w-full")
             )
 
-        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.separator().classes("q-my-lg").classes("separator-subtle")
         ui.label("Past Sessions").classes(
-            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+            "text-overline text-weight-bold text-grey q-mb-xs"
         )
         sessions_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.separator().classes("q-my-lg").classes("separator-subtle")
         ui.label("Preferences").classes(
-            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+            "text-overline text-weight-bold text-grey q-mb-xs"
         )
         preferences_container = ui.column().classes("w-full gap-1")
 
@@ -161,11 +161,9 @@ def _build_main_content() -> (
             newsletter_chip_btns: list[ui.button] = []
             with ui.element("div").classes("newsletter-shortcut-zone q-mt-sm"):
                 with ui.row().classes("items-center gap-1 q-mb-xs"):
-                    ui.icon("rss_feed").classes("text-grey-5").style(
-                        "font-size: 0.9rem"
-                    )
+                    ui.icon("rss_feed").classes("text-grey").style("font-size: 0.9rem")
                     ui.label("Read a newsletter").classes(
-                        "text-overline text-weight-bold text-grey-6"
+                        "text-overline text-weight-bold text-grey"
                     )
                 with ui.row().classes("w-full gap-1 flex-wrap"):
                     for nl in _NEWSLETTER_CHIPS:
@@ -402,7 +400,7 @@ async def main_page() -> None:
         ui.label("Edit Content").classes("text-subtitle1 q-mb-sm")
         edit_url_label = (
             ui.label()
-            .classes("text-caption text-grey-6")
+            .classes("text-caption text-grey")
             .style("overflow-wrap:break-word; word-break:break-word")
         )
         edit_title = ui.input("Title").classes("w-full").props("outlined dense")
@@ -432,7 +430,7 @@ async def main_page() -> None:
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=content_edit_dlg.close).props("flat")
             ui.button("Save", on_click=_do_content_save).props(
-                "unelevated color=primary"
+                f"unelevated color={theme.component('btn_save')}"
             )
 
     # ── Content delete confirmation dialog ────────────────────────────────
@@ -460,7 +458,7 @@ async def main_page() -> None:
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=content_delete_dlg.close).props("flat")
             ui.button("Delete", on_click=_do_content_delete).props(
-                "unelevated color=negative"
+                f"unelevated color={theme.component('btn_delete')}"
             )
 
     async def refresh_contents() -> None:
@@ -476,12 +474,12 @@ async def main_page() -> None:
             if not contents:
                 content_header.set_text("Today's Contents")
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
-                    ui.icon("inbox", size="2rem").classes("text-grey-4")
+                    ui.icon("inbox", size="2rem").classes("text-grey")
                     ui.label("No articles today").classes(
                         "text-caption text-grey text-center"
                     )
                     ui.label(f"{total} total in knowledge base").classes(
-                        "text-caption text-grey-4 text-center"
+                        "text-caption text-grey text-center"
                     )
             else:
                 content_header.set_text(
@@ -501,9 +499,7 @@ async def main_page() -> None:
                                 " word-break:break-word"
                             )
                             if item.author:
-                                ui.label(item.author).classes(
-                                    "text-caption text-grey-5"
-                                )
+                                ui.label(item.author).classes("text-caption text-grey")
 
                         async def _open_edit(c=item) -> None:
                             _edit_cid["id"] = c.content_id
@@ -572,7 +568,7 @@ async def main_page() -> None:
         with sessions_container:
             if not sessions:
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
-                    ui.icon("history", size="2rem").classes("text-grey-4")
+                    ui.icon("history", size="2rem").classes("text-grey")
                     ui.label("No past sessions").classes(
                         "text-caption text-grey text-center"
                     )
@@ -602,7 +598,7 @@ async def main_page() -> None:
                             ).style("max-height:60vh") as dlg_col:
                                 if summary:
                                     ui.label(summary).classes(
-                                        "text-body2 text-grey-7 q-mb-sm q-pl-sm"
+                                        "text-body2 text-grey q-mb-sm q-pl-sm"
                                     ).style(
                                         "border-left: 3px solid var(--clr-accent); font-style: italic"
                                     )
@@ -647,7 +643,7 @@ async def main_page() -> None:
                                     await refresh_sessions(page=_page)
 
                                 ui.button("Delete", on_click=do_delete).props(
-                                    "unelevated color=negative"
+                                    f"unelevated color={theme.component('btn_delete')}"
                                 )
                         confirm.open()
 
@@ -701,7 +697,7 @@ async def main_page() -> None:
         pref_confirm_label = ui.label().classes("text-subtitle1")
         pref_confirm_text = (
             ui.label()
-            .classes("text-body2 text-grey-8")
+            .classes("text-body2 text-grey")
             .style("overflow-wrap: break-word; word-break: break-word")
         )
         _pref_to_delete: dict[str, int] = {}
@@ -716,7 +712,7 @@ async def main_page() -> None:
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=pref_confirm_dlg.close).props("flat")
             ui.button("Delete", on_click=_do_pref_delete).props(
-                "unelevated color=negative"
+                f"unelevated color={theme.component('btn_delete')}"
             )
 
     async def refresh_preferences() -> None:
@@ -725,7 +721,7 @@ async def main_page() -> None:
         with preferences_container:
             if not prefs:
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
-                    ui.icon("tune", size="2rem").classes("text-grey-4")
+                    ui.icon("tune", size="2rem").classes("text-grey")
                     ui.label("No preferences set").classes(
                         "text-caption text-grey text-center"
                     )
@@ -748,12 +744,12 @@ async def main_page() -> None:
                                 "overflow-wrap: break-word; word-break: break-word"
                             )
                             ui.label(pref.created_at.strftime("%b %d, %Y")).classes(
-                                "text-caption text-grey-5"
+                                "text-caption text-grey"
                             ).style("font-size: 0.65rem")
                         ui.button(icon="delete", on_click=delete_pref).props(
                             'flat round dense size=sm aria-label="Delete preference"'
                         ).classes("pref-delete-btn").on("click.stop", lambda: None)
-                    ui.separator().classes("q-my-xs").style("opacity: 0.25")
+                    ui.separator().classes("q-my-xs").classes("separator-subtle")
 
     # ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -772,7 +768,7 @@ async def main_page() -> None:
         with target:
             if is_tool:
                 with ui.element("div").classes(
-                    "q-px-xs q-py-none text-caption text-grey-7"
+                    "q-px-xs q-py-none text-caption text-grey"
                 ).style(
                     "border-left:2px solid var(--clr-accent);"
                     " padding-left:6px; display:flex; align-items:start;"

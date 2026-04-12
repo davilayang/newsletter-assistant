@@ -91,6 +91,8 @@ components:
   btn_connect:         "primary"
   btn_disconnect:      "negative"
   btn_fetch:           "primary"
+  btn_save:            "primary"
+  btn_delete:          "negative"
   chip_fill:           "primary"
   chip_outline:        "grey-7"
   # CSS utility classes for JS classList operations

@@ -413,7 +413,11 @@ if (document.readyState === 'loading') {
 }
 </script>
 """.replace(
-    "%%FAB_ACTIVE%%", theme.component("fab_mic_active")
+    # %%FAB_*%% placeholders are substituted once at import time from the
+    # active theme's component tokens. A server restart is needed to pick
+    # up theme changes. The %% delimiter avoids collision with f-strings.
+    "%%FAB_ACTIVE%%",
+    theme.component("fab_mic_active"),
 ).replace(
     "%%FAB_MUTED%%", theme.component("fab_mic_muted")
 )

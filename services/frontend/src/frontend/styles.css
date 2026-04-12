@@ -5,9 +5,9 @@
 /* ── Base ─────────────────────────────────────────────────────────────── */
 
 body { font-size: 16px; background: var(--clr-background) !important; color: var(--clr-foreground); }
-/* Page surface slightly shifted from --background so content cards are distinct */
-.q-page { background: color-mix(in oklch, var(--clr-background) 80%, white) !important; }
-body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 80%, black) !important; }
+/* Page surface slightly shifted from --background so content cards are distinct.
+   Blends toward foreground (adapts to any theme tint, not just white/black). */
+.q-page { background: color-mix(in oklch, var(--clr-background) 93%, var(--clr-foreground)) !important; }
 .q-message { width: 100%; }
 .q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s; }
 .q-header .q-btn { color: var(--clr-sidebar-foreground) !important; }
@@ -17,6 +17,7 @@ body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 
 .q-menu, .q-tooltip, .q-dialog .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground) !important; }
 .q-tab-panels { background: transparent !important; }
 .q-separator { background: var(--clr-border) !important; }
+.separator-subtle { opacity: 0.35; }
 
 /* Active tab indicator — accent blue for navigation selection */
 .q-tabs .q-tab--active .q-tab__indicator { background: var(--clr-accent) !important; }
@@ -83,6 +84,10 @@ body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 
   color: var(--clr-muted-foreground);
   border-radius: 8px;
   padding: 10px 12px 8px;
+}
+.newsletter-shortcut-zone .text-overline {
+  border-left: 2px solid var(--clr-accent);
+  padding-left: 6px;
 }
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
@@ -184,11 +189,9 @@ body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 
 
 /* Quasar's .text-grey-* classes map to muted-foreground — the card subtitle
    color designed for text on --background surfaces (cards and drawer alike). */
-.q-card .text-grey, .q-card .text-grey-4, .q-card .text-grey-5,
-.q-card .text-grey-6, .q-card .text-grey-7, .q-card .text-grey-8,
-.q-card .text-overline,
-.q-drawer .text-grey, .q-drawer .text-grey-4, .q-drawer .text-grey-5,
-.q-drawer .text-grey-6, .q-drawer .text-grey-7, .q-drawer .text-grey-8 {
+/* Secondary text uses a single canonical class: text-grey → muted-foreground */
+.q-card .text-grey, .q-card .text-overline,
+.q-drawer .text-grey {
   color: var(--clr-muted-foreground) !important;
 }
 /* Status indicators and placeholders use muted-foreground */
