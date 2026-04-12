@@ -150,7 +150,7 @@ def _build_main_content() -> (
     """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-4"):
         # Voice session card
-        with ui.card().classes("w-full"):
+        with ui.card().classes("w-full content-card"):
             ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
             # sanitize=False is safe here: _AUDIO_WIDGET_HTML is a static constant
             # with no user-interpolated data. Do NOT pass dynamic content.
@@ -182,7 +182,7 @@ def _build_main_content() -> (
                         newsletter_chip_btns.append(btn)
 
         # Transcript card
-        with ui.card().classes("w-full transcript-card"):
+        with ui.card().classes("w-full content-card"):
             ui.label("Transcript").classes("text-subtitle1 q-mb-sm")
             transcript_container = (
                 ui.column()

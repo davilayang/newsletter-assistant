@@ -100,10 +100,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Transcript card ──────────────────────────────────────────────────── */
 
-/* Assistant bubble bg = --clr-card, so the wrapping card must use
-   --clr-background (one step lighter in light mode, one step darker in dark)
-   to give the bubbles enough contrast. */
-.transcript-card.q-card { background: var(--clr-background) !important; }
+/* Main content cards use --background so child elements using --card
+   (assistant bubbles, newsletter zone) have contrast against their parent. */
+.content-card.q-card { background: var(--clr-background) !important; }
 
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
