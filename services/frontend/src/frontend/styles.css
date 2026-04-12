@@ -77,13 +77,10 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .newsletter-chip img { border-radius: 2px; }
 
 .newsletter-shortcut-zone {
-  background: rgba(0, 0, 0, 0.07);
+  background: var(--clr-muted);
+  color: var(--clr-muted-foreground);
   border-radius: 8px;
   padding: 10px 12px 8px;
-  color: var(--clr-card-foreground);
-}
-body.body--dark .newsletter-shortcut-zone {
-  background: rgba(255, 255, 255, 0.08);
 }
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
@@ -100,6 +97,13 @@ body.body--dark .newsletter-shortcut-zone {
 
 /* Expansion panel icons — destructive orange for saved/personal content */
 .q-expansion-item .q-item__section--avatar .q-icon { color: var(--clr-destructive) !important; opacity: 0.85; }
+
+/* ── Transcript card ──────────────────────────────────────────────────── */
+
+/* Assistant bubble bg = --clr-card, so the wrapping card must use
+   --clr-background (one step lighter in light mode, one step darker in dark)
+   to give the bubbles enough contrast. */
+.transcript-card.q-card { background: var(--clr-background) !important; }
 
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
@@ -140,21 +144,14 @@ body.body--dark .q-card.cursor-pointer:hover {
 
 /* ── Text on cards/sidebar ─────────────────────────────────────────────── */
 
-/* Quasar's .text-grey-* classes assume white backgrounds. On themed grey
-   surfaces (cards, sidebar), the muted-foreground contrast is too low for
-   small text (overline, caption). Use card-foreground for text on cards
-   and muted-foreground only for placeholders and status indicators. */
+/* Quasar's .text-grey-* classes map to muted-foreground — the card subtitle
+   color from the shadcn theme. Section headers (overline) also use it. */
 .q-card .text-grey, .q-card .text-grey-4, .q-card .text-grey-5,
 .q-card .text-grey-6, .q-card .text-grey-7, .q-card .text-grey-8,
 .q-drawer .text-grey, .q-drawer .text-grey-4, .q-drawer .text-grey-5,
-.q-drawer .text-grey-6, .q-drawer .text-grey-7, .q-drawer .text-grey-8 {
-  color: var(--clr-card-foreground) !important;
-  opacity: 0.7;
-}
-/* Section headers (overline) need full contrast — hierarchy from size/weight */
+.q-drawer .text-grey-6, .q-drawer .text-grey-7, .q-drawer .text-grey-8,
 .q-card .text-overline, .q-drawer .text-overline {
-  color: var(--clr-card-foreground) !important;
-  opacity: 0.85;
+  color: var(--clr-muted-foreground) !important;
 }
 /* Status indicators and placeholders use muted-foreground */
 #lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }

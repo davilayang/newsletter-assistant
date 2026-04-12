@@ -182,7 +182,7 @@ def _build_main_content() -> (
                         newsletter_chip_btns.append(btn)
 
         # Transcript card
-        with ui.card().classes("w-full"):
+        with ui.card().classes("w-full transcript-card"):
             ui.label("Transcript").classes("text-subtitle1 q-mb-sm")
             transcript_container = (
                 ui.column()
