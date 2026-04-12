@@ -8,8 +8,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-page { background: var(--clr-background) !important; }
 .q-message { width: 100%; }
 .q-header { background: var(--clr-sidebar) !important; transition: background 0.3s; }
-.q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
-body.body--dark .q-card { box-shadow: none; }
+.q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
 /* Eliminate pure white from all Quasar surfaces */
 .q-menu, .q-tooltip, .q-dialog .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground) !important; }
 .q-tab-panels { background: transparent !important; }
