@@ -92,11 +92,30 @@ body.body--dark .q-card.cursor-pointer:hover {
 
 /* ── Inputs ───────────────────────────────────────────────────────────── */
 
-body.body--dark .q-field__native::placeholder,
-body.body--dark .q-field__input::placeholder {
+/* Input surfaces should match the palette — not default white on grey cards */
+.q-field--outlined .q-field__control {
+  background: var(--clr-background) !important;
+}
+.q-field__native, .q-field__input {
+  color: var(--clr-foreground) !important;
+}
+.q-field__native::placeholder,
+.q-field__input::placeholder {
   color: var(--clr-muted-foreground) !important;
   opacity: 1;
 }
+.q-field--outlined .q-field__control::before {
+  border-color: var(--clr-border) !important;
+}
+
+/* ── Muted / disabled text ────────────────────────────────────────────── */
+
+/* Status text, labels, and disabled elements need enough contrast on grey */
+#lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
+.text-grey, .text-grey-4, .text-grey-5, .text-grey-6, .text-grey-7, .text-grey-8 {
+  color: var(--clr-muted-foreground) !important;
+}
+.q-btn[disabled] { opacity: 0.5 !important; }
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */
 
