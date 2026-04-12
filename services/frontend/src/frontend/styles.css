@@ -87,8 +87,10 @@ body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
 
+/* Drawer uses --background so --card session cards are visible.
+   Header stays at --sidebar for a distinct top bar. */
 .q-drawer, .q-drawer.q-drawer--on-top {
-  background-color: var(--clr-sidebar) !important;
+  background-color: var(--clr-background) !important;
 }
 
 /* Article links — sidebar-scoped accent blue */
@@ -98,9 +100,9 @@ body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 
 /* Session card borders — sidebar-border is darker than the shared surface */
 .q-drawer .q-card { border-color: var(--clr-sidebar-border) !important; }
 
-/* Section header — sidebar-foreground + steel blue left-border */
+/* Section header — foreground (drawer is now on --background) + steel blue left-border */
 .q-drawer .text-overline {
-  color: var(--clr-sidebar-foreground) !important;
+  color: var(--clr-foreground) !important;
   opacity: 0.85;
   border-left: 2px solid var(--clr-sidebar-accent);
   padding-left: 6px;
@@ -187,18 +189,14 @@ body.body--dark .q-card.cursor-pointer:hover {
 
 /* ── Text on cards/sidebar ─────────────────────────────────────────────── */
 
-/* Quasar's .text-grey-* classes map to muted-foreground on cards,
-   but sidebar-foreground in the drawer (different surface, different token). */
+/* Quasar's .text-grey-* classes map to muted-foreground — the card subtitle
+   color designed for text on --background surfaces (cards and drawer alike). */
 .q-card .text-grey, .q-card .text-grey-4, .q-card .text-grey-5,
 .q-card .text-grey-6, .q-card .text-grey-7, .q-card .text-grey-8,
-.q-card .text-overline {
-  color: var(--clr-muted-foreground) !important;
-}
-/* Drawer text uses sidebar-foreground at reduced opacity for hierarchy */
+.q-card .text-overline,
 .q-drawer .text-grey, .q-drawer .text-grey-4, .q-drawer .text-grey-5,
 .q-drawer .text-grey-6, .q-drawer .text-grey-7, .q-drawer .text-grey-8 {
-  color: var(--clr-sidebar-foreground) !important;
-  opacity: 0.7;
+  color: var(--clr-muted-foreground) !important;
 }
 /* Status indicators and placeholders use muted-foreground */
 #lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
