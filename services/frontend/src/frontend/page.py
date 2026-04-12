@@ -312,7 +312,7 @@ async def main_page() -> None:
     # Reuse a single dialog instance to avoid DOM accumulation on repeated searches.
     with ui.dialog() as search_dlg:
         search_dlg_container = (
-            ui.card().classes("w-full").style("max-width:min(560px, 90vw)")
+            ui.card().classes("w-full content-card").style("max-width:min(560px, 90vw)")
         )
 
     async def run_search() -> None:
