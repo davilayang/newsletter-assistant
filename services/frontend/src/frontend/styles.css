@@ -44,9 +44,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Chat bubbles (theme-aware via --clr-* vars) ─────────────────────── */
 
-.chat-msg-user .q-message-text { background: var(--clr-chat-user-bg) !important; color: var(--clr-chat-user-text) !important; }
-.chat-msg-assistant .q-message-text { background: var(--clr-chat-assistant-bg) !important; color: var(--clr-chat-assistant-text) !important; }
-.chat-msg-error .q-message-text { background: var(--clr-chat-error-bg) !important; color: var(--clr-chat-error-text) !important; }
+.chat-msg-user .q-message-text, .chat-msg-user .q-message-text-content { background: var(--clr-chat-user-bg) !important; color: var(--clr-chat-user-text) !important; }
+.chat-msg-assistant .q-message-text, .chat-msg-assistant .q-message-text-content { background: var(--clr-chat-assistant-bg) !important; color: var(--clr-chat-assistant-text) !important; }
+.chat-msg-error .q-message-text, .chat-msg-error .q-message-text-content { background: var(--clr-chat-error-bg) !important; color: var(--clr-chat-error-text) !important; }
 
 /* Quasar injects a ::before arrow — match the bubble background */
 .chat-msg-user .q-message-text::before { color: var(--clr-chat-user-bg) !important; }
