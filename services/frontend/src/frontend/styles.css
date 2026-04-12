@@ -5,7 +5,9 @@
 /* ── Base ─────────────────────────────────────────────────────────────── */
 
 body { font-size: 16px; background: var(--clr-background) !important; color: var(--clr-foreground); }
-.q-page { background: var(--clr-background) !important; }
+/* Page surface slightly shifted from --background so content cards are distinct */
+.q-page { background: color-mix(in oklch, var(--clr-background) 80%, white) !important; }
+body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 80%, black) !important; }
 .q-message { width: 100%; }
 .q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s; }
 .q-header .q-btn { color: var(--clr-sidebar-foreground) !important; }
