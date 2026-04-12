@@ -463,6 +463,32 @@ class ResearchPanel:
         except OSError as exc:
             log.error("research: failed to save note — %s", exc)
 
+    def load_session(self, research_session_id: str) -> None:
+        """Load a past research session by ID. Called from the sidebar."""
+        session = research_store.get_session(research_session_id)
+        if not session:
+            log.warning("research: session %s not found", research_session_id)
+            return
+
+        self._set_session_id(research_session_id)
+
+        # Restore article context from DB
+        ctxs = research_store.get_contexts(research_session_id)
+        article_ctx = next((c for c in ctxs if c.context_type == "article"), None)
+        if article_ctx:
+            self._context_title.set_text(article_ctx.title)
+            hostname = urlparse(article_ctx.url or "").hostname or ""
+            self._context_url.set_text(hostname)
+            self._context_card.set_visibility(True)
+            self._empty_state.set_visibility(False)
+            self._message_container.set_visibility(True)
+            self._input.props(remove="disable")
+            self._send_btn.props(remove="disable")
+
+        # Restore messages and last doc
+        self._restore_messages()
+        self._render_last_doc()
+
     def _scroll_to_bottom(self) -> None:
         """Scroll the page to the bottom so the latest message is visible."""
         ui.run_javascript(

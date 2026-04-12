@@ -89,8 +89,8 @@ def _build_header() -> ui.left_drawer:
 
 def _build_drawer_contents(
     drawer: ui.left_drawer,
-) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.column]:
-    """Build the drawer contents: article list, search, sessions, and preferences. Returns refs."""
+) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.column, ui.column]:
+    """Build the drawer contents: article list, search, sessions, researches, and preferences. Returns refs."""
     with drawer:
         content_header = ui.label("Today's Contents").classes(
             "text-subtitle1 text-weight-bold q-mb-sm"
@@ -120,6 +120,12 @@ def _build_drawer_contents(
         sessions_container = ui.column().classes("w-full gap-1")
 
         ui.separator().classes("q-my-lg").classes("separator-subtle")
+        ui.label("Past Researches").classes(
+            "text-overline text-weight-bold text-grey q-mb-xs"
+        )
+        research_sessions_container = ui.column().classes("w-full gap-1")
+
+        ui.separator().classes("q-my-lg").classes("separator-subtle")
         ui.label("Preferences").classes(
             "text-overline text-weight-bold text-grey q-mb-xs"
         )
@@ -131,6 +137,7 @@ def _build_drawer_contents(
         search_input,
         search_btn,
         sessions_container,
+        research_sessions_container,
         preferences_container,
     )
 
@@ -273,6 +280,7 @@ async def main_page() -> None:
         search_input,
         search_btn,
         sessions_container,
+        research_sessions_container,
         preferences_container,
     ) = _build_drawer_contents(drawer)
 
@@ -301,7 +309,7 @@ async def main_page() -> None:
         with ui.tab_panel(research_tab).style("padding: 0"):
             from .research import build_research_panel
 
-            build_research_panel()
+            research_panel = build_research_panel()
 
     _build_mute_fab()
 
@@ -690,6 +698,52 @@ async def main_page() -> None:
                         "text-caption text-grey text-center q-mt-xs"
                     )
 
+    async def refresh_research_sessions() -> None:
+        from knowledge import research_store
+
+        sessions = await run.io_bound(research_store.get_recent_sessions, 10)
+        research_sessions_container.clear()
+        with research_sessions_container:
+            if not sessions:
+                with ui.column().classes("w-full items-center q-py-md gap-1"):
+                    ui.icon("science", size="2rem").classes("text-grey")
+                    ui.label("No past researches").classes(
+                        "text-caption text-grey text-center"
+                    )
+            else:
+                for s in sessions:
+                    ctxs = await run.io_bound(
+                        research_store.get_contexts, s.research_session_id
+                    )
+                    article_ctx = next(
+                        (c for c in ctxs if c.context_type == "article"), None
+                    )
+                    title = article_ctx.title[:40] if article_ctx else "No article"
+                    date_label = s.updated_at.strftime("%b %d %H:%M")
+                    sid = s.research_session_id
+
+                    async def on_click(
+                        _sid: str = sid,
+                    ) -> None:
+                        research_panel.load_session(_sid)
+                        tabs.set_value(research_tab)
+
+                    card = (
+                        ui.card()
+                        .classes("w-full q-pa-sm cursor-pointer")
+                        .props("flat bordered")
+                        .on("click", on_click)
+                    )
+                    with card:
+                        with ui.column().classes("gap-0"):
+                            ui.label(title).classes(
+                                "text-body2 text-weight-medium"
+                            ).style(
+                                "overflow: hidden; text-overflow: ellipsis;"
+                                " white-space: nowrap"
+                            )
+                            ui.label(date_label).classes("text-caption text-grey")
+
     # Reusable confirmation dialog for preference deletion
     with ui.dialog() as pref_confirm_dlg, ui.card().classes("content-card").style(
         "max-width: min(420px, 90vw); width: 100%"
@@ -858,10 +912,12 @@ async def main_page() -> None:
     await refresh_contents()
     await refresh_notes()
     await refresh_sessions()
+    await refresh_research_sessions()
     await refresh_preferences()
 
     # Timers — scoped to this client connection by NiceGUI (auto-cleaned on disconnect).
     ui.timer(10.0, refresh_notes)
     ui.timer(30.0, refresh_sessions)
+    ui.timer(60.0, refresh_research_sessions)
     ui.timer(120.0, refresh_preferences)
     ui.timer(60.0, refresh_contents)
