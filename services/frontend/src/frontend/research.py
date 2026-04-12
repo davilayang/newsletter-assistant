@@ -83,7 +83,7 @@ class ResearchPanel:
             # New session button
             with ui.row().classes("w-full justify-end q-pb-xs"):
                 ui.button("+ New", on_click=self._new_session).props(
-                    "flat dense size=sm no-caps"
+                    "outline dense size=sm no-caps color=primary"
                 )
 
             # Article context card — compact
@@ -107,7 +107,7 @@ class ResearchPanel:
                         .classes("text-caption text-grey")
                         .style(
                             "overflow: hidden; text-overflow: ellipsis;"
-                            " white-space: nowrap; max-width: 200px"
+                            " white-space: nowrap; max-width: 120px"
                         )
                     )
                     ui.button(icon="close", on_click=self._clear_context).props(
@@ -137,7 +137,7 @@ class ResearchPanel:
                     self._input = (
                         ui.textarea(placeholder="Ask about this article...")
                         .classes("flex-1")
-                        .props("outlined dense autogrow rows=1 disable")
+                        .props("outlined dense autogrow rows=1 max-rows=6 disable")
                     )
                     self._send_btn = ui.button(icon="send").props(
                         "flat round dense disable"
@@ -320,7 +320,14 @@ class ResearchPanel:
 
     async def _on_send(self) -> None:
         """Handle user submitting a question."""
-        if self._processing or not self._selected_article:
+        if self._processing:
+            return
+        # Need either an article or a resumed Claude session to send
+        has_claude_session = False
+        if self._session_id:
+            session = research_store.get_session(self._session_id)
+            has_claude_session = bool(session and session.claude_session)
+        if not self._selected_article and not has_claude_session:
             return
         text = self._input.value.strip()
         if not text:
@@ -486,7 +493,7 @@ class ResearchPanel:
 
         self._set_session_id(research_session_id)
 
-        # Restore article context from DB
+        # Restore article context from DB and look up the ContentRow
         ctxs = research_store.get_contexts(research_session_id)
         article_ctx = next((c for c in ctxs if c.context_type == "article"), None)
         if article_ctx:
@@ -495,6 +502,20 @@ class ResearchPanel:
             self._context_url.set_text(hostname)
             self._context_card.set_visibility(True)
             self._empty_state.set_visibility(False)
+            # Look up the original article so _on_send works
+            if article_ctx.source_id:
+                try:
+                    content = store.get_content_by_id(article_ctx.source_id)
+                    if content:
+                        self._selected_article = content
+                except Exception:
+                    log.debug(
+                        "research: could not look up article %s", article_ctx.source_id
+                    )
+
+        # Enable input if we have a resumed Claude session (article context
+        # is already in the CLI session history) or a selected article
+        if session.claude_session or self._selected_article:
             self._message_container.set_visibility(True)
             self._input.props(remove="disable")
             self._send_btn.props(remove="disable")

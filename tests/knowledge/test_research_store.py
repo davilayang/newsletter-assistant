@@ -15,6 +15,7 @@ from knowledge.research_store import (
     get_latest_document,
     get_messages,
     get_recent_sessions,
+    get_recent_sessions_with_preview,
     get_session,
     remove_context,
     update_session,
@@ -317,3 +318,45 @@ def test_delete_session_does_not_affect_other_sessions(db: Path) -> None:
     delete_session(s1, db_path=db)
 
     assert get_messages(s2, db_path=db)[0].content == "s2 msg"
+
+
+# ── Session previews (single-query) ─────────────────────────────────────────
+
+
+def test_get_recent_sessions_with_preview(db: Path) -> None:
+    sid = create_session(db_path=db)
+    add_context(
+        sid,
+        "article",
+        "Meta's Token Tracking",
+        source_id="medium::abc",
+        db_path=db,
+    )
+    add_message(sid, "user", "How does token tracking work?", db_path=db)
+    add_message(sid, "claude", "Token tracking works by...", db_path=db)
+
+    previews = get_recent_sessions_with_preview(db_path=db)
+    assert len(previews) == 1
+    p = previews[0]
+    assert p.research_session_id == sid
+    assert p.first_question == "How does token tracking work?"
+    assert p.article_title == "Meta's Token Tracking"
+    assert p.article_source_id == "medium::abc"
+
+
+def test_get_recent_sessions_with_preview_no_messages(db: Path) -> None:
+    create_session(db_path=db)
+    previews = get_recent_sessions_with_preview(db_path=db)
+    assert len(previews) == 1
+    assert previews[0].first_question is None
+    assert previews[0].article_title is None
+
+
+def test_get_recent_sessions_with_preview_order(db: Path) -> None:
+    s1 = create_session(db_path=db)
+    s2 = create_session(db_path=db)
+    add_message(s1, "user", "First", db_path=db)
+    add_message(s2, "user", "Second", db_path=db)
+    # s1 gets bumped by the message, but s2's message is newer
+    previews = get_recent_sessions_with_preview(db_path=db)
+    assert previews[0].research_session_id == s2  # most recently updated

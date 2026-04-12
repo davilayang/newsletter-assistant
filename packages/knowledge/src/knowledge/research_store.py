@@ -81,6 +81,17 @@ class SessionRow:
 
 
 @dataclass
+class SessionPreview:
+    """Lightweight session info for sidebar display (single-query)."""
+
+    research_session_id: str
+    updated_at: datetime
+    first_question: str | None
+    article_title: str | None
+    article_source_id: str | None
+
+
+@dataclass
 class MessageRow:
     id: int
     research_session_id: str
@@ -210,6 +221,46 @@ def get_recent_sessions(limit: int = 20, db_path: Path = DB_PATH) -> list[Sessio
             (limit,),
         ).fetchall()
     return [_row_to_session(r) for r in rows]
+
+
+def get_recent_sessions_with_preview(
+    limit: int = 20, db_path: Path = DB_PATH
+) -> list[SessionPreview]:
+    """Return recent sessions with first question and article title in a single query."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                s.research_session_id,
+                s.updated_at,
+                (SELECT m.content FROM messages m
+                 WHERE m.research_session_id = s.research_session_id
+                   AND m.role = 'user'
+                 ORDER BY m.id LIMIT 1) AS first_question,
+                (SELECT c.title FROM contexts c
+                 WHERE c.research_session_id = s.research_session_id
+                   AND c.context_type = 'article'
+                 ORDER BY c.id LIMIT 1) AS article_title,
+                (SELECT c.source_id FROM contexts c
+                 WHERE c.research_session_id = s.research_session_id
+                   AND c.context_type = 'article'
+                 ORDER BY c.id LIMIT 1) AS article_source_id
+            FROM sessions s
+            ORDER BY s.updated_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [
+        SessionPreview(
+            research_session_id=r["research_session_id"],
+            updated_at=datetime.fromisoformat(r["updated_at"]),
+            first_question=r["first_question"],
+            article_title=r["article_title"],
+            article_source_id=r["article_source_id"],
+        )
+        for r in rows
+    ]
 
 
 def delete_session(research_session_id: str, db_path: Path = DB_PATH) -> None:

@@ -120,7 +120,7 @@ def _build_drawer_contents(
         sessions_container = ui.column().classes("w-full gap-1")
 
         ui.separator().classes("q-my-lg").classes("separator-subtle")
-        ui.label("Past Researches").classes(
+        ui.label("Research History").classes(
             "text-overline text-weight-bold text-grey q-mb-xs"
         )
         research_sessions_container = ui.column().classes("w-full gap-1")
@@ -704,46 +704,74 @@ async def main_page() -> None:
     async def refresh_research_sessions(*, page: int = 1) -> None:
         from knowledge import research_store
 
-        sessions = await run.io_bound(research_store.get_recent_sessions, _RESEARCH_MAX)
-        if sessions:
-            max_page = math.ceil(len(sessions) / _RESEARCH_PER_PAGE)
+        try:
+            previews = await run.io_bound(
+                research_store.get_recent_sessions_with_preview, _RESEARCH_MAX
+            )
+        except Exception:
+            log.debug("research sidebar: failed to load sessions", exc_info=True)
+            previews = []
+
+        if previews:
+            max_page = math.ceil(len(previews) / _RESEARCH_PER_PAGE)
             page = min(page, max_page)
         research_sessions_container.clear()
         with research_sessions_container:
-            if not sessions:
-                with ui.column().classes("w-full items-center q-py-md gap-1"):
+            if not previews:
+                with ui.column().classes("w-full items-center q-py-md gap-2"):
                     ui.icon("science", size="2rem").classes("text-grey")
-                    ui.label("No past researches").classes(
+                    ui.label("No research history").classes(
                         "text-caption text-grey text-center"
                     )
             else:
                 cards: list[ui.card] = []
-                for i, s in enumerate(sessions):
-                    sid = s.research_session_id
-                    # Title: first user question; subtitle: article title + date
-                    msgs = await run.io_bound(research_store.get_messages, sid)
-                    first_q = next((m.content for m in msgs if m.role == "user"), None)
+                for i, p in enumerate(previews):
+                    sid = p.research_session_id
+                    # Title: first user question
+                    fq = p.first_question
                     title = (
-                        first_q[:50] + "…"
-                        if first_q and len(first_q) > 50
-                        else first_q or "Empty session"
+                        fq[:50] + "…" if fq and len(fq) > 50 else fq or "Empty session"
                     )
-
-                    ctxs = await run.io_bound(research_store.get_contexts, sid)
-                    article_ctx = next(
-                        (c for c in ctxs if c.context_type == "article"), None
-                    )
-                    subtitle_parts = []
-                    subtitle_parts.append(s.updated_at.strftime("%b %d %H:%M"))
-                    if article_ctx:
-                        subtitle_parts.append(article_ctx.title[:30])
-                    subtitle = " — ".join(subtitle_parts)
+                    # Subtitle: date + article title
+                    subtitle = p.updated_at.strftime("%b %d %H:%M")
+                    if p.article_title:
+                        subtitle += f" — {p.article_title[:30]}"
 
                     async def on_click(
                         _sid: str = sid,
                     ) -> None:
                         research_panel.load_session(_sid)
                         tabs.set_value(research_tab)
+
+                    async def delete_research(
+                        _sid: str = sid,
+                        _page: int = page,
+                    ) -> None:
+                        with ui.dialog() as confirm, ui.card().classes(
+                            "content-card"
+                        ).style("max-width: min(420px, 90vw); width: 100%"):
+                            ui.label("Delete this research session?").classes(
+                                "text-subtitle1"
+                            )
+                            ui.label("This cannot be undone.").classes(
+                                "text-caption text-grey"
+                            )
+                            with ui.row().classes("q-mt-sm justify-end gap-2"):
+                                ui.button("Cancel", on_click=confirm.close).props(
+                                    "flat"
+                                )
+
+                                async def do_delete() -> None:
+                                    confirm.close()
+                                    await run.io_bound(
+                                        research_store.delete_session, _sid
+                                    )
+                                    await refresh_research_sessions(page=_page)
+
+                                ui.button("Delete", on_click=do_delete).props(
+                                    f"unelevated color={theme.component('btn_delete')}"
+                                )
+                        confirm.open()
 
                     card = (
                         ui.card()
@@ -755,18 +783,31 @@ async def main_page() -> None:
                     end = start + _RESEARCH_PER_PAGE
                     card.set_visibility(start <= i < end)
                     with card:
-                        with ui.column().classes("gap-0"):
-                            ui.label(title).classes(
-                                "text-body2 text-weight-medium"
-                            ).style(
-                                "overflow: hidden; text-overflow: ellipsis;"
-                                " white-space: nowrap"
-                            )
-                            ui.label(subtitle).classes("text-caption text-grey")
+                        with ui.row().classes(
+                            "w-full items-center no-wrap gap-1 q-py-xs sidebar-item-row"
+                        ):
+                            with ui.column().classes("flex-1 gap-0").style(
+                                "min-width: 0"
+                            ):
+                                ui.label(title).classes(
+                                    "text-body2 text-weight-medium"
+                                ).style(
+                                    "overflow: hidden; text-overflow: ellipsis;"
+                                    " white-space: nowrap"
+                                )
+                                ui.label(subtitle).classes(
+                                    "text-caption text-grey"
+                                ).style(
+                                    "overflow: hidden; text-overflow: ellipsis;"
+                                    " white-space: nowrap"
+                                )
+                            ui.button(icon="delete", on_click=delete_research).props(
+                                'flat round dense size=sm aria-label="Delete session"'
+                            ).classes("pref-delete-btn").on("click.stop", lambda: None)
                     cards.append(card)
 
-                if len(sessions) > _RESEARCH_PER_PAGE:
-                    total_pages = math.ceil(len(sessions) / _RESEARCH_PER_PAGE)
+                if len(previews) > _RESEARCH_PER_PAGE:
+                    total_pages = math.ceil(len(previews) / _RESEARCH_PER_PAGE)
 
                     def on_page_change(e: events.ValueChangeEventArguments) -> None:
                         pg = e.value
@@ -778,6 +819,11 @@ async def main_page() -> None:
                     ui.pagination(
                         1, total_pages, value=page, on_change=on_page_change
                     ).props("dense size=sm").classes("q-mt-sm justify-center")
+
+                n = len(previews)
+                ui.label(f"{n} session{'s' if n != 1 else ''}").classes(
+                    "text-caption text-grey text-center q-mt-xs"
+                )
 
     # Reusable confirmation dialog for preference deletion
     with ui.dialog() as pref_confirm_dlg, ui.card().classes("content-card").style(
