@@ -107,30 +107,34 @@ class ResearchPanel:
                         "flat round dense size=xs"
                     ).style("color: var(--clr-destructive)")
 
-            # Empty state
-            self._empty_state = ui.column().classes("w-full items-center q-py-lg gap-2")
-            with self._empty_state:
-                ui.icon("science", size="3rem").style("color: var(--clr-accent)")
-                ui.label("No articles fetched yet.").classes(
-                    "text-body2 text-grey text-center"
+            # Chat section — same content-card pattern as voice transcript
+            with ui.card().classes("w-full content-card"):
+                # Empty state
+                self._empty_state = ui.column().classes(
+                    "w-full items-center q-py-lg gap-2"
                 )
+                with self._empty_state:
+                    ui.icon("science", size="3rem").style("color: var(--clr-accent)")
+                    ui.label("No articles fetched yet.").classes(
+                        "text-body2 text-grey text-center"
+                    )
 
-            # Message area (chat bubbles)
-            self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
+                # Message area (chat bubbles)
+                self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
 
-            # Document viewer — renders markdown files written by Claude
-            self._doc_container = ui.column().classes("w-full q-pa-none")
+                # Document viewer — renders markdown files written by Claude
+                self._doc_container = ui.column().classes("w-full q-pa-none")
 
-            # Input area
-            with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
-                self._input = (
-                    ui.textarea(placeholder="Ask about this article...")
-                    .classes("flex-1")
-                    .props("outlined dense autogrow rows=1 disable")
-                )
-                self._send_btn = ui.button(icon="send").props(
-                    "flat round dense disable"
-                )
+                # Input area
+                with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
+                    self._input = (
+                        ui.textarea(placeholder="Ask about this article...")
+                        .classes("flex-1")
+                        .props("outlined dense autogrow rows=1 disable")
+                    )
+                    self._send_btn = ui.button(icon="send").props(
+                        "flat round dense disable"
+                    )
 
             # Wire events
             self._input.on(
