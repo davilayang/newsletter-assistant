@@ -105,7 +105,7 @@ class ResearchPanel:
                     )
                     ui.button(icon="close", on_click=self._clear_context).props(
                         "flat round dense size=xs"
-                    )
+                    ).style("color: var(--clr-destructive)")
 
             # Empty state
             self._empty_state = ui.column().classes("w-full items-center q-py-lg gap-2")
