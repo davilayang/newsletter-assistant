@@ -783,9 +783,9 @@ async def main_page() -> None:
                 ).props(
                     'aria-label="Tool call"'
                 ):
-                    ui.icon("build", size="13px").classes("text-grey-6").props(
-                        'aria-hidden="true"'
-                    ).style("margin-top:1px; flex-shrink:0")
+                    ui.icon("build", size="13px").style(
+                        "color: var(--clr-accent)"
+                    ).props('aria-hidden="true"').style("margin-top:1px; flex-shrink:0")
                     ui.label(text).style(
                         "font-family:monospace; font-size:0.7rem;"
                         " word-break:break-all; overflow-wrap:anywhere;"
