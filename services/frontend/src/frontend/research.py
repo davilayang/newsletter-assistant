@@ -19,6 +19,8 @@ from nicegui import app, ui
 log = logging.getLogger(__name__)
 
 # Maximum article content chars to include in the prompt context.
+# Set high (50K ≈ 12K tokens) since Claude CLI uses subscription auth
+# (no per-token cost) and articles lose meaning when heavily truncated.
 _MAX_ARTICLE_CONTEXT = 50_000
 
 # Directory where Claude writes research output documents.
@@ -168,17 +170,10 @@ class ResearchPanel:
 
         if articles:
             latest = articles[-1]
-            # Check if the article changed since the current session
-            if self._session_id:
-                session = research_store.get_session(self._session_id)
-                if session:
-                    ctxs = research_store.get_contexts(self._session_id)
-                    article_ctx = next(
-                        (c for c in ctxs if c.context_type == "article"), None
-                    )
-                    if article_ctx and article_ctx.source_id != latest.content_id:
-                        # Different article — don't auto-wipe, just update the card
-                        pass
+            # Don't auto-wipe the session when the article changes —
+            # the user may still be mid-conversation. The context card
+            # updates to show the latest article regardless.
+            # TODO: show a notification when a new article is available.
             self._selected_article = latest
             self._update_context_ui()
 
@@ -351,14 +346,7 @@ class ResearchPanel:
             if claude_session:
                 prompt = text
             else:
-                prompt = (
-                    f"Article context:\n"
-                    f"Title: {article.title}\n"
-                    f"URL: {article.url}\n\n"
-                    f"{article_content}\n\n"
-                    f"---\n"
-                    f"Question: {text}"
-                )
+                prompt = self._build_article_prompt(text, article, article_content)
 
             try:
                 response = await run_claude(
@@ -377,16 +365,8 @@ class ResearchPanel:
                         claude_session,
                     )
                     research_store.update_session(sid, claude_session=None)
-                    prompt = (
-                        f"Article context:\n"
-                        f"Title: {article.title}\n"
-                        f"URL: {article.url}\n\n"
-                        f"{article_content}\n\n"
-                        f"---\n"
-                        f"Question: {text}"
-                    )
                     response = await run_claude(
-                        prompt,
+                        self._build_article_prompt(text, article, article_content),
                         persist_session=True,
                         allowed_tools=_RESEARCH_TOOLS,
                         denied_tools=_RESEARCH_DENIED,
@@ -408,17 +388,21 @@ class ResearchPanel:
             document_id = None
             new_doc = self._find_new_doc()
             if new_doc:
-                content = new_doc.read_text()
-                title = None
-                for line in content.splitlines():
-                    if line.startswith("# "):
-                        title = line[2:].strip()
-                        break
-                document_id = research_store.add_document(
-                    sid, str(new_doc), content, title=title
-                )
-                self._render_doc(new_doc)
-                log.info("research: document written — %s", new_doc)
+                try:
+                    content = new_doc.read_text()
+                except FileNotFoundError:
+                    log.warning("research: doc disappeared — %s", new_doc)
+                else:
+                    title = None
+                    for line in content.splitlines():
+                        if line.startswith("# "):
+                            title = line[2:].strip()
+                            break
+                    document_id = research_store.add_document(
+                        sid, str(new_doc), content, title=title
+                    )
+                    self._render_doc(new_doc)
+                    log.info("research: document written — %s", new_doc)
 
             # Persist Claude message
             research_store.add_message(sid, "claude", result, document_id=document_id)
@@ -447,6 +431,20 @@ class ResearchPanel:
                 self._input.props(remove="disable")
                 self._send_btn.props(remove="disable")
             self._scroll_to_bottom()
+
+    @staticmethod
+    def _build_article_prompt(
+        question: str, article: store.ContentRow, article_content: str
+    ) -> str:
+        """Build a first-turn prompt with article context."""
+        return (
+            f"Article context:\n"
+            f"Title: {article.title}\n"
+            f"URL: {article.url}\n\n"
+            f"{article_content}\n\n"
+            f"---\n"
+            f"Question: {question}"
+        )
 
     def _save_to_notes(self, question: str, result: str) -> None:
         """Save the research result to notes."""

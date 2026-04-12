@@ -3,6 +3,7 @@
 # Separate DB (data/research.db) from voice sessions (data/sessions.db).
 
 import sqlite3
+import threading
 import uuid
 
 from dataclasses import dataclass
@@ -106,11 +107,18 @@ class DocumentRow:
 # ── Connection ───────────────────────────────────────────────────────────────
 
 _conn_cache: dict[Path, sqlite3.Connection] = {}
+_conn_lock = threading.Lock()
 
 
 def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    if db_path in _conn_cache:
-        return _conn_cache[db_path]
+    with _conn_lock:
+        if db_path in _conn_cache:
+            return _conn_cache[db_path]
+        return _create_connection(db_path)
+
+
+def _create_connection(db_path: Path) -> sqlite3.Connection:
+    """Create and cache a new DB connection. Must be called under _conn_lock."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -145,19 +153,26 @@ def create_session(db_path: Path = DB_PATH) -> str:
     return research_session_id
 
 
+_UNSET = object()
+
+
 def update_session(
     research_session_id: str,
     *,
-    claude_session: str | None = None,
+    claude_session: str | None | object = _UNSET,
     db_path: Path = DB_PATH,
 ) -> None:
-    """Update session fields. Only non-None kwargs are written. Always bumps updated_at."""
+    """Update session fields. Only provided kwargs are written. Always bumps updated_at.
+
+    Pass claude_session=None to explicitly clear it (set to NULL).
+    Omit claude_session to leave it unchanged.
+    """
     sets: list[str] = ["updated_at = ?"]
     params: list[str | None] = [_now()]
 
-    if claude_session is not None:
+    if claude_session is not _UNSET:
         sets.append("claude_session = ?")
-        params.append(claude_session)
+        params.append(claude_session)  # type: ignore[arg-type]
 
     params.append(research_session_id)
     with _connect(db_path) as conn:
@@ -210,6 +225,9 @@ def _row_to_session(row: sqlite3.Row) -> SessionRow:
 # ── Messages ─────────────────────────────────────────────────────────────────
 
 
+_VALID_ROLES = {"user", "claude", "error"}
+
+
 def add_message(
     research_session_id: str,
     role: str,
@@ -218,6 +236,8 @@ def add_message(
     db_path: Path = DB_PATH,
 ) -> int:
     """Append a message to a session. Returns the new message id."""
+    if role not in _VALID_ROLES:
+        raise ValueError(f"Invalid role {role!r}, expected one of {_VALID_ROLES}")
     now = _now()
     with _connect(db_path) as conn:
         cur = conn.execute(
@@ -258,6 +278,9 @@ def _row_to_message(row: sqlite3.Row) -> MessageRow:
 # ── Contexts ─────────────────────────────────────────────────────────────────
 
 
+_VALID_CONTEXT_TYPES = {"article", "codebase", "text"}
+
+
 def add_context(
     research_session_id: str,
     context_type: str,
@@ -268,6 +291,11 @@ def add_context(
     db_path: Path = DB_PATH,
 ) -> int:
     """Add a context item to a session. Returns the new context id."""
+    if context_type not in _VALID_CONTEXT_TYPES:
+        raise ValueError(
+            f"Invalid context_type {context_type!r}, "
+            f"expected one of {_VALID_CONTEXT_TYPES}"
+        )
     now = _now()
     with _connect(db_path) as conn:
         cur = conn.execute(

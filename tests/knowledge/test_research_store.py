@@ -1,7 +1,5 @@
 # tests/knowledge/test_research_store.py
 
-import sqlite3
-
 from pathlib import Path
 
 import pytest
@@ -61,6 +59,16 @@ def test_update_session_claude_session(db: Path) -> None:
     assert session_after is not None
     assert session_after.claude_session == "claude-abc-123"
     assert session_after.updated_at >= session_before.updated_at
+
+
+def test_update_session_clear_claude_session(db: Path) -> None:
+    sid = create_session(db_path=db)
+    update_session(sid, claude_session="claude-abc-123", db_path=db)
+    assert get_session(sid, db_path=db).claude_session == "claude-abc-123"  # type: ignore[union-attr]
+
+    # Explicitly clear to None
+    update_session(sid, claude_session=None, db_path=db)
+    assert get_session(sid, db_path=db).claude_session is None  # type: ignore[union-attr]
 
 
 def test_update_session_bumps_updated_at(db: Path) -> None:
@@ -154,7 +162,7 @@ def test_add_message_error_role(db: Path) -> None:
 
 def test_add_message_invalid_role(db: Path) -> None:
     sid = create_session(db_path=db)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ValueError, match="Invalid role"):
         add_message(sid, "invalid_role", "test", db_path=db)
 
 
@@ -211,7 +219,7 @@ def test_add_context_returns_id(db: Path) -> None:
 
 def test_add_context_invalid_type(db: Path) -> None:
     sid = create_session(db_path=db)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ValueError, match="Invalid context_type"):
         add_context(sid, "invalid_type", "Bad", db_path=db)
 
 
