@@ -4,7 +4,7 @@
 # Context comes from raw_store.db (most recent fetched article).
 # Claude has Read/Glob/Grep access to the codebase and Write access
 # to data/research_output/ for saving analysis documents.
-# Session state persists across page reloads via app.storage.user.
+# Session state persists in research.db (survives cookie clear / browser switch).
 
 import logging
 
@@ -13,18 +13,18 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude, sanitise_input
-from knowledge import store
+from knowledge import research_store, store
 from nicegui import app, ui
 
 log = logging.getLogger(__name__)
 
 # Maximum article content chars to include in the prompt context.
-_MAX_ARTICLE_CONTEXT = 8_000
+_MAX_ARTICLE_CONTEXT = 50_000
 
 # Directory where Claude writes research output documents.
 _OUTPUT_DIR = Path("data/research_output")
 
-# Storage key for persisting research session state
+# Browser storage key — only stores pointer to active DB session.
 _STORAGE_KEY = "research_panel"
 
 # Tools granted to Claude for research — read codebase + write new files.
@@ -50,6 +50,7 @@ class ResearchPanel:
     def __init__(self) -> None:
         self._processing = False
         self._selected_article: store.ContentRow | None = None
+        self._session_id: str | None = None
         # UI elements — assigned in build(), never None after construction
         self._input: ui.textarea
         self._send_btn: ui.button
@@ -60,20 +61,17 @@ class ResearchPanel:
         self._message_container: ui.column
         self._doc_container: ui.column
 
-    @property
-    def _state(self) -> dict:
-        """Per-user persistent state via app.storage.user.
+    def _get_session_id(self) -> str | None:
+        """Get the active research session ID from browser storage."""
+        state = app.storage.user.get(_STORAGE_KEY, {})
+        return state.get("research_session_id")
 
-        TODO: Move to sessions.db for durability and Datasette access.
-        """
-        if _STORAGE_KEY not in app.storage.user:
-            app.storage.user[_STORAGE_KEY] = {
-                "messages": [],
-                "session_id": None,
-                "article_id": None,
-                "last_doc": None,
-            }
-        return app.storage.user[_STORAGE_KEY]
+    def _set_session_id(self, research_session_id: str | None) -> None:
+        """Store the active research session ID in browser storage."""
+        app.storage.user[_STORAGE_KEY] = {
+            "research_session_id": research_session_id,
+        }
+        self._session_id = research_session_id
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
@@ -82,6 +80,7 @@ class ResearchPanel:
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
             # Article context card — compact
             self._context_card = ui.card().classes("w-full q-pa-sm")
+            self._context_card.set_visibility(False)
             with self._context_card:
                 with ui.row().classes("w-full items-center no-wrap gap-2"):
                     ui.icon("article", size="sm").classes("text-grey-6")
@@ -138,7 +137,8 @@ class ResearchPanel:
             )
             self._send_btn.on("click", self._on_send)
 
-        # Load article, restore session, render last doc
+        # Load session from DB, restore UI
+        self._session_id = self._get_session_id()
         self._load_latest_article()
         self._restore_messages()
         self._render_last_doc()
@@ -168,49 +168,67 @@ class ResearchPanel:
 
         if articles:
             latest = articles[-1]
-            if self._state.get("article_id") != latest.content_id:
-                self._state["session_id"] = None
-                self._state["messages"] = []
-                self._state["article_id"] = latest.content_id
-                self._state["last_doc"] = None
-                self._message_container.clear()
-                self._doc_container.clear()
+            # Check if the article changed since the current session
+            if self._session_id:
+                session = research_store.get_session(self._session_id)
+                if session:
+                    ctxs = research_store.get_contexts(self._session_id)
+                    article_ctx = next(
+                        (c for c in ctxs if c.context_type == "article"), None
+                    )
+                    if article_ctx and article_ctx.source_id != latest.content_id:
+                        # Different article — don't auto-wipe, just update the card
+                        pass
             self._selected_article = latest
             self._update_context_ui()
 
     def _restore_messages(self) -> None:
-        """Restore chat messages from persistent storage after page reload."""
-        messages = self._state.get("messages", [])
+        """Restore chat messages from research.db after page reload."""
+        if not self._session_id:
+            return
+        messages = research_store.get_messages(self._session_id)
         if not messages:
             return
         self._message_container.clear()
         with self._message_container:
             for msg in messages:
-                if msg["role"] == "user":
-                    ui.chat_message(text=msg["text"], name="You", sent=True).props(
+                if msg.role == "user":
+                    ui.chat_message(text=msg.content, name="You", sent=True).props(
                         "bg-color=teal-2 text-color=teal-10"
                     )
+                elif msg.role == "error":
+                    ui.chat_message(text=msg.content, name="Claude").props(
+                        "bg-color=red-2 text-color=red-10"
+                    )
                 else:
-                    ui.chat_message(text=msg["text"], name="Claude").props(
+                    ui.chat_message(text=msg.content, name="Claude").props(
                         "bg-color=deep-orange-1 text-color=black"
                     )
 
     def _render_last_doc(self) -> None:
         """Render the last document written by Claude."""
-        doc_path = self._state.get("last_doc")
-        if not doc_path:
+        if not self._session_id:
             return
-        path = Path(doc_path)
-        if not path.exists():
+        doc = research_store.get_latest_document(self._session_id)
+        if not doc:
             return
-        self._render_doc(path)
+        path = Path(doc.file_path)
+        if path.exists():
+            self._render_doc(path)
+        else:
+            # File deleted but content in DB — render from DB
+            self._render_doc_content(doc.title or path.name, doc.content)
 
     def _render_doc(self, path: Path) -> None:
         """Render a markdown document in a collapsible expansion panel."""
         content = path.read_text()
+        self._render_doc_content(path.name, content)
+
+    def _render_doc_content(self, title: str, content: str) -> None:
+        """Render markdown content in a collapsible expansion panel."""
         self._doc_container.clear()
         with self._doc_container:
-            with ui.expansion(path.name, icon="description", value=False).classes(
+            with ui.expansion(title, icon="description", value=False).classes(
                 "w-full"
             ).props("dense header-class=text-caption"):
                 with ui.card().classes("w-full q-pa-md").props("flat bordered"):
@@ -224,9 +242,11 @@ class ResearchPanel:
         if not files:
             return None
         latest = files[-1]
-        last_known = self._state.get("last_doc")
-        if last_known and str(latest) == last_known:
-            return None  # Same file as before
+        # Check against DB
+        if self._session_id:
+            existing = research_store.get_latest_document(self._session_id)
+            if existing and existing.file_path == str(latest):
+                return None
         return latest
 
     def _update_context_ui(self) -> None:
@@ -252,13 +272,36 @@ class ResearchPanel:
     def _clear_context(self) -> None:
         """Clear the article context and reset the panel."""
         self._selected_article = None
-        self._state["messages"] = []
-        self._state["session_id"] = None
-        self._state["article_id"] = None
-        self._state["last_doc"] = None
+        self._set_session_id(None)
         self._message_container.clear()
         self._doc_container.clear()
         self._update_context_ui()
+
+    def _ensure_session(self) -> str:
+        """Get or create a research session. Adds article context on creation."""
+        if self._session_id:
+            # Verify session still exists
+            session = research_store.get_session(self._session_id)
+            if session:
+                return self._session_id
+
+        # Create new session
+        sid = research_store.create_session()
+        self._set_session_id(sid)
+
+        # Add article as context
+        article = self._selected_article
+        if article:
+            research_store.add_context(
+                sid,
+                context_type="article",
+                title=article.title or article.url or article.content_id,
+                source_id=article.content_id,
+                url=article.url,
+                content_preview=(article.content_md or "")[:200],
+            )
+
+        return sid
 
     async def _on_send(self) -> None:
         """Handle user submitting a question."""
@@ -271,8 +314,11 @@ class ResearchPanel:
         text = sanitise_input(text)
         self._input.set_value("")
 
-        # Add user message
-        self._state["messages"].append({"role": "user", "text": text})
+        # Ensure we have a DB session
+        sid = self._ensure_session()
+
+        # Persist user message
+        research_store.add_message(sid, "user", text)
         with self._message_container:
             ui.chat_message(text=text, name="You", sent=True).props(
                 "bg-color=teal-2 text-color=teal-10"
@@ -298,8 +344,11 @@ class ResearchPanel:
             article = self._selected_article
             article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
 
-            session_id = self._state.get("session_id")
-            if session_id:
+            # Get Claude CLI session ID for --resume
+            session = research_store.get_session(sid)
+            claude_session = session.claude_session if session else None
+
+            if claude_session:
                 prompt = text
             else:
                 prompt = (
@@ -314,18 +363,20 @@ class ResearchPanel:
             try:
                 response = await run_claude(
                     prompt,
-                    resume_session=session_id,
+                    resume_session=claude_session,
+                    persist_session=True,
                     allowed_tools=_RESEARCH_TOOLS,
                     denied_tools=_RESEARCH_DENIED,
                     system_prompt=_SYSTEM_PROMPT,
                     permission_mode=_PERMISSION_MODE,
                 )
             except RuntimeError as exc:
-                if "No conversation found" in str(exc) and session_id:
+                if "No conversation found" in str(exc) and claude_session:
                     log.warning(
-                        "research: stale session %s, starting fresh", session_id
+                        "research: stale claude session %s, starting fresh",
+                        claude_session,
                     )
-                    self._state["session_id"] = None
+                    research_store.update_session(sid, claude_session=None)
                     prompt = (
                         f"Article context:\n"
                         f"Title: {article.title}\n"
@@ -336,6 +387,7 @@ class ResearchPanel:
                     )
                     response = await run_claude(
                         prompt,
+                        persist_session=True,
                         allowed_tools=_RESEARCH_TOOLS,
                         denied_tools=_RESEARCH_DENIED,
                         system_prompt=_SYSTEM_PROMPT,
@@ -345,24 +397,35 @@ class ResearchPanel:
                     raise
 
             result = response.get("result", "")
-            new_session_id = response.get("session_id")
-            if new_session_id:
-                self._state["session_id"] = new_session_id
+            new_claude_session = response.get("session_id")
+            if new_claude_session:
+                research_store.update_session(sid, claude_session=new_claude_session)
 
-            # Remove spinner, add short summary in chat
+            # Remove spinner, add response in chat
             spinner_msg.delete()
-            self._state["messages"].append({"role": "claude", "text": result})
+
+            # Check if Claude wrote a document
+            document_id = None
+            new_doc = self._find_new_doc()
+            if new_doc:
+                content = new_doc.read_text()
+                title = None
+                for line in content.splitlines():
+                    if line.startswith("# "):
+                        title = line[2:].strip()
+                        break
+                document_id = research_store.add_document(
+                    sid, str(new_doc), content, title=title
+                )
+                self._render_doc(new_doc)
+                log.info("research: document written — %s", new_doc)
+
+            # Persist Claude message
+            research_store.add_message(sid, "claude", result, document_id=document_id)
             with self._message_container:
                 ui.chat_message(text=result, name="Claude").props(
                     "bg-color=deep-orange-1 text-color=black"
                 )
-
-            # Check if Claude wrote a document
-            new_doc = self._find_new_doc()
-            if new_doc:
-                self._state["last_doc"] = str(new_doc)
-                self._render_doc(new_doc)
-                log.info("research: document written — %s", new_doc)
 
             # Save to notes silently
             self._save_to_notes(text, result)
@@ -370,9 +433,11 @@ class ResearchPanel:
         except Exception as exc:
             spinner_msg.delete()
             log.error("research: Claude CLI failed — %s", exc)
+            error_text = "Something went wrong. Please try again."
+            research_store.add_message(sid, "error", error_text)
             with self._message_container:
                 ui.chat_message(
-                    text="Something went wrong. Please try again.",
+                    text=error_text,
                     name="Claude",
                 ).props("bg-color=red-2 text-color=red-10")
 

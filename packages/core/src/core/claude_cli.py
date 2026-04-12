@@ -95,6 +95,7 @@ async def run_claude(
     allowed_tools: list[str] | None = None,
     denied_tools: list[str] | None = None,
     resume_session: str | None = None,
+    persist_session: bool = False,
     system_prompt: str | None = None,
     permission_mode: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
@@ -106,6 +107,8 @@ async def run_claude(
         allowed_tools: Tools Claude can use. Defaults to BASE_TOOLS.
         denied_tools: Tools explicitly denied. Defaults to DENIED_TOOLS.
         resume_session: Session ID to resume (for multi-turn conversations).
+        persist_session: If True, keeps the session on disk for later --resume.
+            Required for multi-turn conversations. Defaults to False (one-shot).
         system_prompt: Additional system prompt to append.
         permission_mode: Permission mode (e.g. "acceptEdits", "default").
         timeout: Maximum seconds to wait. Defaults to DEFAULT_TIMEOUT.
@@ -145,7 +148,7 @@ async def run_claude(
 
     if resume_session:
         cmd.extend(["--resume", resume_session])
-    else:
+    elif not persist_session:
         cmd.append("--no-session-persistence")
 
     proc = await asyncio.create_subprocess_exec(
