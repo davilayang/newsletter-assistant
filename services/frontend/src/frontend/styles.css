@@ -7,7 +7,9 @@
 body { font-size: 16px; background: var(--clr-background) !important; color: var(--clr-foreground); }
 .q-page { background: var(--clr-background) !important; }
 .q-message { width: 100%; }
-.q-header { background: var(--clr-sidebar) !important; transition: background 0.3s; }
+.q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s; }
+.q-header .q-btn { color: var(--clr-sidebar-foreground) !important; }
+.q-header .q-toggle__label { color: var(--clr-sidebar-foreground) !important; }
 .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
 /* Eliminate pure white from all Quasar surfaces */
 .q-menu, .q-tooltip, .q-dialog .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground) !important; }
@@ -65,6 +67,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   background: rgba(0, 0, 0, 0.07);
   border-radius: 8px;
   padding: 10px 12px 8px;
+  color: var(--clr-card-foreground);
 }
 body.body--dark .newsletter-shortcut-zone {
   background: rgba(255, 255, 255, 0.08);

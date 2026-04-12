@@ -70,9 +70,7 @@ def _build_header() -> ui.left_drawer:
     dark = ui.dark_mode(None)
     with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
         drawer_toggle_btn = (
-            ui.button(icon="menu")
-            .props("flat round dense color=white")
-            .classes("flex-none")
+            ui.button(icon="menu").props("flat round dense").classes("flex-none")
         )
         ui.label("Newsletter Assistant").classes("text-h6 flex-1").style(
             "overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
