@@ -114,13 +114,26 @@ body.body--dark .q-card.cursor-pointer:hover {
   border-color: var(--clr-border) !important;
 }
 
-/* ── Muted / disabled text ────────────────────────────────────────────── */
+/* ── Text on cards/sidebar ─────────────────────────────────────────────── */
 
-/* Status text, labels, and disabled elements need enough contrast on grey */
-#lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
-.text-grey, .text-grey-4, .text-grey-5, .text-grey-6, .text-grey-7, .text-grey-8 {
-  color: var(--clr-muted-foreground) !important;
+/* Quasar's .text-grey-* classes assume white backgrounds. On themed grey
+   surfaces (cards, sidebar), the muted-foreground contrast is too low for
+   small text (overline, caption). Use card-foreground for text on cards
+   and muted-foreground only for placeholders and status indicators. */
+.q-card .text-grey, .q-card .text-grey-4, .q-card .text-grey-5,
+.q-card .text-grey-6, .q-card .text-grey-7, .q-card .text-grey-8,
+.q-drawer .text-grey, .q-drawer .text-grey-4, .q-drawer .text-grey-5,
+.q-drawer .text-grey-6, .q-drawer .text-grey-7, .q-drawer .text-grey-8 {
+  color: var(--clr-card-foreground) !important;
+  opacity: 0.7;
 }
+/* Section headers (overline) need full contrast — hierarchy from size/weight */
+.q-card .text-overline, .q-drawer .text-overline {
+  color: var(--clr-card-foreground) !important;
+  opacity: 0.85;
+}
+/* Status indicators and placeholders use muted-foreground */
+#lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
 .q-btn[disabled] { opacity: 0.5 !important; }
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */
