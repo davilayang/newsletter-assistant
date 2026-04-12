@@ -177,9 +177,10 @@ def to_yaml(name: str, description: str, modes: dict[str, dict[str, str]]) -> st
         '  btn_disconnect:      "negative"',
         '  btn_fetch:           "primary"',
         '  chip_fill:           "primary"',
-        '  chip_outline:        "grey-7"',
+        '  chip_outline:        "grey-7"    # TODO: adjust for dark themes where grey-7 may be invisible',
         '  fab_mic_active:      "bg-positive"',
         '  fab_mic_muted:       "bg-negative"',
+        '  fab_mic_text:        "text-white"  # icon color on FAB — use "text-dark" for light-accent themes',
     ])
 
     return "\n".join(lines) + "\n"

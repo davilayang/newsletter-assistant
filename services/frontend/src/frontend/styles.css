@@ -117,10 +117,6 @@ body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 
   background: unset;
   border-left-color: var(--clr-sidebar-accent);
 }
-body.body--dark .q-drawer .q-card.cursor-pointer:hover {
-  background: unset;
-  border-left-color: var(--clr-sidebar-accent);
-}
 
 /* Search input focus ring — sidebar-scoped */
 .q-drawer .q-field--outlined.q-field--focused .q-field__control::before {
@@ -153,11 +149,8 @@ body.body--dark .q-drawer .q-card.cursor-pointer:hover {
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
 .q-card.cursor-pointer:hover {
-  background: rgba(0, 0, 0, 0.07);
+  background: color-mix(in oklch, var(--clr-foreground) 7%, transparent) !important;
   transition: background 0.15s;
-}
-body.body--dark .q-card.cursor-pointer:hover {
-  background: rgba(255, 255, 255, 0.06);
 }
 
 /* ── Preferences ──────────────────────────────────────────────────────── */

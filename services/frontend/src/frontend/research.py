@@ -86,7 +86,7 @@ class ResearchPanel:
             )
             with self._context_card:
                 with ui.row().classes("w-full items-center no-wrap gap-2"):
-                    ui.icon("article", size="sm").classes("text-grey-6")
+                    ui.icon("article", size="sm").style("color: var(--clr-accent)")
                     self._context_title = (
                         ui.label("No article loaded")
                         .classes("text-body2 text-weight-medium")

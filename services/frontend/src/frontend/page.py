@@ -246,7 +246,7 @@ def _build_mute_fab() -> None:
         with ui.button(
             icon="mic_off", on_click=lambda: ui.run_javascript("lkToggleMute()")
         ).props("fab round id=lk-mute-fab").classes(
-            f"{theme.component('fab_mic_muted')} text-white"
+            f"{theme.component('fab_mic_muted')} {theme.component('fab_mic_text')}"
         ):
             ui.tooltip("Press M to toggle mic mute/unmute")
 
@@ -396,7 +396,7 @@ async def main_page() -> None:
 
     # ── Content edit dialog ─────────────────────────────────────────────────
     _edit_cid: dict[str, str] = {}
-    with ui.dialog() as content_edit_dlg, ui.card().style(
+    with ui.dialog() as content_edit_dlg, ui.card().classes("content-card").style(
         "max-width: min(480px, 90vw); width: 100%"
     ):
         ui.label("Edit Content").classes("text-subtitle1 q-mb-sm")
@@ -437,7 +437,7 @@ async def main_page() -> None:
 
     # ── Content delete confirmation dialog ────────────────────────────────
     _delete_cid: dict[str, str] = {}
-    with ui.dialog() as content_delete_dlg, ui.card().style(
+    with ui.dialog() as content_delete_dlg, ui.card().classes("content-card").style(
         "max-width: min(420px, 90vw); width: 100%"
     ):
         ui.label("Delete this content?").classes("text-subtitle1")
@@ -622,9 +622,9 @@ async def main_page() -> None:
                     async def delete_session(
                         sid: str = s.session_id,
                     ) -> None:
-                        with ui.dialog() as confirm, ui.card().style(
-                            "max-width: min(420px, 90vw); width: 100%"
-                        ):
+                        with ui.dialog() as confirm, ui.card().classes(
+                            "content-card"
+                        ).style("max-width: min(420px, 90vw); width: 100%"):
                             ui.label("Delete this session?").classes("text-subtitle1")
                             ui.label("This cannot be undone.").classes(
                                 "text-caption text-grey"
@@ -667,7 +667,7 @@ async def main_page() -> None:
                                 ui.label(summary).classes("text-caption text-grey")
                             ui.button(icon="delete", on_click=delete_session).props(
                                 'flat round dense size=sm aria-label="Delete session"'
-                            ).on("click.stop", lambda: None)
+                            ).classes("pref-delete-btn").on("click.stop", lambda: None)
                     cards.append(card)
 
                 if len(sessions) > _SESSIONS_PER_PAGE:
@@ -682,9 +682,7 @@ async def main_page() -> None:
 
                     ui.pagination(
                         1, total_pages, value=page, on_change=on_page_change
-                    ).props("dense size=sm color=grey-7").classes(
-                        "q-mt-sm justify-center"
-                    )
+                    ).props("dense size=sm").classes("q-mt-sm justify-center")
 
                 n = len(sessions)
                 if n >= _SESSIONS_MAX:
@@ -697,7 +695,7 @@ async def main_page() -> None:
                     )
 
     # Reusable confirmation dialog for preference deletion
-    with ui.dialog() as pref_confirm_dlg, ui.card().style(
+    with ui.dialog() as pref_confirm_dlg, ui.card().classes("content-card").style(
         "max-width: min(420px, 90vw); width: 100%"
     ):
         pref_confirm_label = ui.label().classes("text-subtitle1")

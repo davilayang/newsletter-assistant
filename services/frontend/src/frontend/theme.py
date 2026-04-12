@@ -15,6 +15,16 @@ _THEMES_DIR = Path(__file__).parents[4] / "config" / "themes"
 _DEFAULT_THEME = "doom-64"
 _SCHEMA_VERSION = 1
 _REQUIRED_SECTIONS = {"name", "light", "dark", "quasar", "components"}
+_REQUIRED_COMPONENTS = {
+    "btn_connect",
+    "btn_disconnect",
+    "btn_fetch",
+    "chip_fill",
+    "chip_outline",
+    "fab_mic_active",
+    "fab_mic_muted",
+    "fab_mic_text",
+}
 
 
 class Theme:
@@ -41,10 +51,12 @@ class Theme:
         # Mapping: derived token → fallback standard token
         defaults = {
             "destructive-foreground": "foreground",
+            "popover": "card",
+            "popover-foreground": "card-foreground",
             "chat-user-bg": "secondary",
             "chat-user-text": "secondary-foreground",
             "chat-assistant-bg": "card",
-            "chat-assistant-text": "muted-foreground",
+            "chat-assistant-text": "card-foreground",
             "chat-error-bg": "destructive",
             "chat-error-text": "destructive-foreground",
         }
@@ -65,6 +77,11 @@ class Theme:
         if missing:
             raise ValueError(
                 f"Theme '{path.name}' missing required sections: {missing}"
+            )
+        missing_comp = _REQUIRED_COMPONENTS - self._data.get("components", {}).keys()
+        if missing_comp:
+            raise ValueError(
+                f"Theme '{path.name}' missing required components: {missing_comp}"
             )
 
     @property
