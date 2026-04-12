@@ -81,7 +81,9 @@ class ResearchPanel:
 
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
             # Article context card — compact
-            self._context_card = ui.card().classes("w-full q-pa-sm")
+            self._context_card = ui.card().classes(
+                "w-full q-pa-sm research-context-card"
+            )
             with self._context_card:
                 with ui.row().classes("w-full items-center no-wrap gap-2"):
                     ui.icon("article", size="sm").classes("text-grey-6")

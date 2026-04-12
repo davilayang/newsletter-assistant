@@ -16,6 +16,11 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-tab-panels { background: transparent !important; }
 .q-separator { background: var(--clr-border) !important; }
 
+/* Active tab indicator — accent blue for navigation selection */
+.q-tabs .q-tab--active .q-tab__indicator { background: var(--clr-accent) !important; }
+.q-tabs .q-tab--active .q-tab__label,
+.q-tabs .q-tab--active .q-tab__icon { color: var(--clr-accent) !important; }
+
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
 
 .lk-btn {
@@ -75,11 +80,15 @@ body.body--dark .newsletter-shortcut-zone {
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
 
-.q-drawer a:hover { text-decoration: underline; }
+.q-drawer a { color: var(--clr-accent); }
+.q-drawer a:hover { text-decoration: underline; filter: brightness(1.15); }
 
 .q-drawer, .q-drawer.q-drawer--on-top {
   background-color: var(--clr-sidebar) !important;
 }
+
+/* Research context card — accent left border marks active context */
+.research-context-card { border-left: 3px solid var(--clr-accent) !important; }
 
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
@@ -112,6 +121,10 @@ body.body--dark .q-card.cursor-pointer:hover {
 }
 .q-field--outlined .q-field__control::before {
   border-color: var(--clr-border) !important;
+}
+/* Accent blue focus ring on inputs */
+.q-field--outlined.q-field--focused .q-field__control::before {
+  border-color: var(--clr-accent) !important;
 }
 
 /* ── Text on cards/sidebar ─────────────────────────────────────────────── */
