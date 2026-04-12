@@ -604,7 +604,7 @@ async def main_page() -> None:
                                     ui.label(summary).classes(
                                         "text-body2 text-grey-7 q-mb-sm q-pl-sm"
                                     ).style(
-                                        "border-left: 3px solid var(--clr-muted); font-style: italic"
+                                        "border-left: 3px solid var(--clr-accent); font-style: italic"
                                     )
                                     ui.separator().classes("q-mb-xs")
                                 for t in turns:
