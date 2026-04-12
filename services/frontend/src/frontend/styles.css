@@ -188,13 +188,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Text on cards/sidebar ─────────────────────────────────────────────── */
 
-/* Quasar's .text-grey-* classes map to muted-foreground — the card subtitle
-   color designed for text on --background surfaces (cards and drawer alike). */
-/* Secondary text uses a single canonical class: text-grey → muted-foreground */
-.q-card .text-grey, .q-card .text-overline,
-.q-drawer .text-grey {
-  color: var(--clr-muted-foreground) !important;
-}
+/* .text-grey override is in page.py via @layer quasar_importants injection. */
+.q-card .text-overline { color: var(--clr-muted-foreground) !important; }
 /* Status indicators and placeholders use muted-foreground */
 #lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
 .q-btn[disabled] { opacity: 0.5 !important; }
