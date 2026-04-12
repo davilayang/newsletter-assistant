@@ -87,11 +87,51 @@ body.body--dark .q-page { background: color-mix(in oklch, var(--clr-background) 
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
 
-.q-drawer a { color: var(--clr-accent); }
-.q-drawer a:hover { text-decoration: underline; filter: brightness(1.15); }
-
 .q-drawer, .q-drawer.q-drawer--on-top {
   background-color: var(--clr-sidebar) !important;
+}
+
+/* Article links — sidebar-scoped accent blue */
+.q-drawer a { color: var(--clr-sidebar-accent); }
+.q-drawer a:hover { text-decoration: underline; filter: brightness(1.15); }
+
+/* Session card borders — sidebar-border is darker than the shared surface */
+.q-drawer .q-card { border-color: var(--clr-sidebar-border) !important; }
+
+/* Section header left-border — steel blue wayfinding marker */
+.q-drawer .text-overline {
+  border-left: 2px solid var(--clr-sidebar-accent);
+  padding-left: 6px;
+}
+
+/* Session card hover — blue left-border reveal instead of bg tint */
+.q-drawer .q-card.cursor-pointer {
+  border-left: 2px solid transparent;
+  transition: border-color 0.15s;
+}
+.q-drawer .q-card.cursor-pointer:hover {
+  background: unset;
+  border-left-color: var(--clr-sidebar-accent);
+}
+body.body--dark .q-drawer .q-card.cursor-pointer:hover {
+  background: unset;
+  border-left-color: var(--clr-sidebar-accent);
+}
+
+/* Search input focus ring — sidebar-scoped */
+.q-drawer .q-field--outlined.q-field--focused .q-field__control::before {
+  border-color: var(--clr-sidebar-accent) !important;
+}
+
+/* Pagination active page — accent blue */
+.q-drawer .q-pagination .q-btn--flat.q-btn--active {
+  color: var(--clr-sidebar-accent) !important;
+}
+
+/* Separators — sidebar-border token */
+.q-drawer .q-separator {
+  background: var(--clr-sidebar-border) !important;
+  opacity: 0.45;
 }
 
 /* Research context card — accent left border marks active context */

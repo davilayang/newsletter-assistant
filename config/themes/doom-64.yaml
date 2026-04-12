@@ -28,8 +28,14 @@ light:
   border:                  "oklch(0.4313 0 0)"
   input:                   "oklch(0.4313 0 0)"
   ring:                    "oklch(0.5016 0.1887 27.4816)"
-  sidebar:                 "oklch(0.7572 0 0)"
-  sidebar-foreground:      "oklch(0.2393 0 0)"
+  sidebar:                     "oklch(0.7572 0 0)"
+  sidebar-foreground:          "oklch(0.2393 0 0)"
+  sidebar-primary:             "oklch(0.5016 0.1887 27.4816)"
+  sidebar-primary-foreground:  "oklch(1.0000 0 0)"
+  sidebar-accent:              "oklch(0.5880 0.0993 245.7394)"
+  sidebar-accent-foreground:   "oklch(1.0000 0 0)"
+  sidebar-border:              "oklch(0.4313 0 0)"
+  sidebar-ring:                "oklch(0.5016 0.1887 27.4816)"
   # chat-* and destructive-foreground auto-derived from standard tokens by theme.py
 
 dark:
@@ -50,8 +56,14 @@ dark:
   border:                  "oklch(0.4091 0 0)"
   input:                   "oklch(0.4091 0 0)"
   ring:                    "oklch(0.6083 0.2090 27.0276)"
-  sidebar:                 "oklch(0.1913 0 0)"
-  sidebar-foreground:      "oklch(0.9067 0 0)"
+  sidebar:                     "oklch(0.1913 0 0)"
+  sidebar-foreground:          "oklch(0.9067 0 0)"
+  sidebar-primary:             "oklch(0.6083 0.2090 27.0276)"
+  sidebar-primary-foreground:  "oklch(1.0000 0 0)"
+  sidebar-accent:              "oklch(0.7482 0.1235 244.7492)"
+  sidebar-accent-foreground:   "oklch(0 0 0)"
+  sidebar-border:              "oklch(0.4091 0 0)"
+  sidebar-ring:                "oklch(0.6083 0.2090 27.0276)"
   # chat-* tokens auto-derived from standard tokens by theme.py
 
 # ── Quasar hex colors ───────────────────────────────────────────────────────
