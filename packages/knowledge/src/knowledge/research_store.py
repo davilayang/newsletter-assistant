@@ -15,47 +15,55 @@ DB_PATH = Path("data/research.db")
 # ── Schema ───────────────────────────────────────────────────────────────────
 
 _CREATE_SESSIONS = """
+-- One row per research conversation.
+-- Tracks the Claude CLI session ID for multi-turn --resume.
 CREATE TABLE IF NOT EXISTS sessions (
-    research_session_id  TEXT PRIMARY KEY,
-    claude_session       TEXT,
+    research_session_id  TEXT PRIMARY KEY,      -- UUID, generated on first message
+    claude_session       TEXT,                   -- Claude CLI --resume session_id
     created_at           TIMESTAMP NOT NULL,
-    updated_at           TIMESTAMP NOT NULL
+    updated_at           TIMESTAMP NOT NULL      -- bumped on every message or update
 );
 """
 
 _CREATE_MESSAGES = """
+-- One row per message (user question, Claude response, or error).
+-- Ordered by id for replay on page reload.
 CREATE TABLE IF NOT EXISTS messages (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     research_session_id  TEXT NOT NULL REFERENCES sessions(research_session_id) ON DELETE CASCADE,
     role                 TEXT NOT NULL CHECK (role IN ('user', 'claude', 'error')),
     content              TEXT NOT NULL,
-    document_id          INTEGER REFERENCES documents(id),
+    document_id          INTEGER REFERENCES documents(id),  -- links to doc Claude wrote this turn
     created_at           TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_msg_session ON messages(research_session_id);
 """
 
 _CREATE_CONTEXTS = """
+-- Context items attached to a session (articles, codebase repos, custom text).
+-- One session -> many contexts. Used by the context picker UI.
 CREATE TABLE IF NOT EXISTS contexts (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     research_session_id  TEXT NOT NULL REFERENCES sessions(research_session_id) ON DELETE CASCADE,
     context_type         TEXT NOT NULL CHECK (context_type IN ('article', 'codebase', 'text')),
-    source_id            TEXT,
-    title                TEXT NOT NULL,
-    url                  TEXT,
-    content_preview      TEXT,
+    source_id            TEXT,                   -- article content_id or codebase path (NULL for text)
+    title                TEXT NOT NULL,           -- display label
+    url                  TEXT,                    -- article URL (NULL for codebase/text)
+    content_preview      TEXT,                    -- first ~200 chars for card display
     created_at           TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ctx_session ON contexts(research_session_id);
 """
 
 _CREATE_DOCUMENTS = """
+-- Reports and analyses Claude wrote. Stores full markdown content
+-- so it survives file deletion. Linked to the message that triggered it.
 CREATE TABLE IF NOT EXISTS documents (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     research_session_id  TEXT NOT NULL REFERENCES sessions(research_session_id) ON DELETE CASCADE,
-    title                TEXT,
-    file_path            TEXT NOT NULL,
-    content              TEXT NOT NULL,
+    title                TEXT,                    -- extracted from first heading or filename
+    file_path            TEXT NOT NULL,            -- data/research_output/xxx.md
+    content              TEXT NOT NULL,            -- full markdown content
     created_at           TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_doc_session ON documents(research_session_id);
