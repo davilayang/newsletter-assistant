@@ -30,13 +30,7 @@ light:
   ring:                    "oklch(0.5016 0.1887 27.4816)"
   sidebar:                 "oklch(0.7572 0 0)"
   sidebar-foreground:      "oklch(0.2393 0 0)"
-  # Chat bubble colors (theme-aware, not Quasar static palette)
-  chat-user-bg:            "oklch(0.4955 0.0896 126.1858)"   # secondary
-  chat-user-text:          "oklch(1.0000 0 0)"
-  chat-assistant-bg:       "oklch(0.7572 0 0)"               # card
-  chat-assistant-text:     "oklch(0.2393 0 0)"               # foreground
-  chat-error-bg:           "oklch(0.7076 0.1975 46.4558)"    # destructive
-  chat-error-text:         "oklch(0.2393 0 0)"
+  # chat-* and destructive-foreground auto-derived from standard tokens by theme.py
 
 dark:
   background:              "oklch(0.2178 0 0)"
@@ -58,13 +52,10 @@ dark:
   ring:                    "oklch(0.6083 0.2090 27.0276)"
   sidebar:                 "oklch(0.1913 0 0)"
   sidebar-foreground:      "oklch(0.9067 0 0)"
-  # Chat bubble colors (theme-aware, not Quasar static palette)
-  chat-user-bg:            "oklch(0.6423 0.1467 133.0145)"   # secondary (green)
-  chat-user-text:          "oklch(0 0 0)"
-  chat-assistant-bg:       "oklch(0.3500 0 0)"               # lighter than card for visibility
-  chat-assistant-text:     "oklch(1.0000 0 0)"               # white for readability
-  chat-error-bg:           "oklch(0.7839 0.1719 68.0943)"    # destructive
-  chat-error-text:         "oklch(0 0 0)"
+  # Override: assistant bubble slightly lighter than card for readability
+  chat-assistant-bg:       "oklch(0.3500 0 0)"
+  chat-assistant-text:     "oklch(1.0000 0 0)"
+  # Other chat-* tokens auto-derived from standard tokens by theme.py
 
 # ── Quasar hex colors ───────────────────────────────────────────────────────
 # Quasar's JS color system requires hex. Fed to ui.colors().

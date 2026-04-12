@@ -32,7 +32,27 @@ class Theme:
                 f"Theme '{name}' not found at {path}. Available: {available}"
             ) from None
 
+        self._apply_defaults()
         self._validate(path)
+
+    def _apply_defaults(self) -> None:
+        """Derive missing tokens from standard ones so theme YAMLs only need
+        the standard shadcn token set."""
+        # Mapping: derived token → fallback standard token
+        defaults = {
+            "destructive-foreground": "foreground",
+            "chat-user-bg": "secondary",
+            "chat-user-text": "secondary-foreground",
+            "chat-assistant-bg": "card",
+            "chat-assistant-text": "card-foreground",
+            "chat-error-bg": "destructive",
+            "chat-error-text": "destructive-foreground",
+        }
+        for mode in ("light", "dark"):
+            tokens = self._data.get(mode, {})
+            for derived, fallback in defaults.items():
+                if derived not in tokens and fallback in tokens:
+                    tokens[derived] = tokens[fallback]
 
     def _validate(self, path: Path) -> None:
         version = self._data.get("schema_version")
