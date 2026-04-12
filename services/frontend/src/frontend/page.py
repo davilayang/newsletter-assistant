@@ -263,6 +263,12 @@ async def main_page() -> None:
     ui.colors(**theme.quasar_colors)
     ui.add_css(theme.css)
     ui.add_css(_CSS)
+    # Override Quasar's .text-grey inside the same @layer it uses
+    ui.add_head_html(
+        "<style>@layer quasar_importants {"
+        " .text-grey { color: var(--clr-muted-foreground) !important; }"
+        " }</style>"
+    )
 
     # ── Layout ────────────────────────────────────────────────────────────────
     drawer = _build_header()
