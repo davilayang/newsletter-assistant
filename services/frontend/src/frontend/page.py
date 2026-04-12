@@ -15,6 +15,7 @@ from knowledge import session_store, store, vector_store
 from nicegui import events, run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
+from .theme import theme
 
 log = logging.getLogger(__name__)
 
@@ -69,9 +70,7 @@ def _build_header() -> ui.left_drawer:
     dark = ui.dark_mode(None)
     with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
         drawer_toggle_btn = (
-            ui.button(icon="menu")
-            .props("flat round dense color=white")
-            .classes("flex-none")
+            ui.button(icon="menu").props("flat round dense").classes("flex-none")
         )
         ui.label("Newsletter Assistant").classes("text-h6 flex-1").style(
             "overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
@@ -98,9 +97,9 @@ def _build_drawer_contents(
         )
         content_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.separator().classes("q-my-lg").classes("separator-subtle")
         ui.label("Search Knowledge Base").classes(
-            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+            "text-overline text-weight-bold text-grey q-mb-xs"
         )
         with ui.column().classes("w-full gap-2"):
             search_input = (
@@ -114,15 +113,15 @@ def _build_drawer_contents(
                 .classes("w-full")
             )
 
-        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.separator().classes("q-my-lg").classes("separator-subtle")
         ui.label("Past Sessions").classes(
-            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+            "text-overline text-weight-bold text-grey q-mb-xs"
         )
         sessions_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-lg").style("opacity: 0.35")
+        ui.separator().classes("q-my-lg").classes("separator-subtle")
         ui.label("Preferences").classes(
-            "text-overline text-weight-bold text-grey-6 q-mb-xs"
+            "text-overline text-weight-bold text-grey q-mb-xs"
         )
         preferences_container = ui.column().classes("w-full gap-1")
 
@@ -151,7 +150,7 @@ def _build_main_content() -> (
     """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-4"):
         # Voice session card
-        with ui.card().classes("w-full"):
+        with ui.card().classes("w-full content-card"):
             ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
             # sanitize=False is safe here: _AUDIO_WIDGET_HTML is a static constant
             # with no user-interpolated data. Do NOT pass dynamic content.
@@ -162,11 +161,9 @@ def _build_main_content() -> (
             newsletter_chip_btns: list[ui.button] = []
             with ui.element("div").classes("newsletter-shortcut-zone q-mt-sm"):
                 with ui.row().classes("items-center gap-1 q-mb-xs"):
-                    ui.icon("rss_feed").classes("text-grey-5").style(
-                        "font-size: 0.9rem"
-                    )
+                    ui.icon("rss_feed").classes("text-grey").style("font-size: 0.9rem")
                     ui.label("Read a newsletter").classes(
-                        "text-overline text-weight-bold text-grey-6"
+                        "text-overline text-weight-bold text-grey"
                     )
                 with ui.row().classes("w-full gap-1 flex-wrap"):
                     for nl in _NEWSLETTER_CHIPS:
@@ -174,7 +171,7 @@ def _build_main_content() -> (
                         btn = (
                             ui.button(nl["label"])
                             .props(
-                                f"unelevated rounded dense size=sm color=teal-9 disable"
+                                f"unelevated rounded dense size=sm color={theme.component('btn_fetch')} disable"
                                 f' icon="{icon_prop}"'
                                 f' title="Connect to read a newsletter"'
                             )
@@ -183,7 +180,7 @@ def _build_main_content() -> (
                         newsletter_chip_btns.append(btn)
 
         # Transcript card
-        with ui.card().classes("w-full"):
+        with ui.card().classes("w-full content-card"):
             ui.label("Transcript").classes("text-subtitle1 q-mb-sm")
             transcript_container = (
                 ui.column()
@@ -207,11 +204,9 @@ def _build_main_content() -> (
                 for qr in _QUICK_REPLIES:
                     action = qr.get("action", "send")
                     if action == "fill":
-                        props_str = "outline rounded dense size=sm color=teal-6 icon=sym_o_edit disable"
+                        props_str = f"outline rounded dense size=sm color={theme.component('chip_fill')} icon=sym_o_edit disable"
                     else:
-                        props_str = (
-                            "outline rounded dense size=sm color=blue-grey-5 disable"
-                        )
+                        props_str = f"outline rounded dense size=sm color={theme.component('chip_outline')} disable"
                     ui.button(qr["label"]).props(
                         props_str + ' title="Connect to enable quick replies"'
                     ).classes("quick-reply-chip")
@@ -248,7 +243,9 @@ def _build_mute_fab() -> None:
     ).classes("lk-hidden"):
         with ui.button(
             icon="mic_off", on_click=lambda: ui.run_javascript("lkToggleMute()")
-        ).props("fab round id=lk-mute-fab").classes("bg-red-3 text-white"):
+        ).props("fab round id=lk-mute-fab").classes(
+            f"{theme.component('fab_mic_muted')} {theme.component('fab_mic_text')}"
+        ):
             ui.tooltip("Press M to toggle mic mute/unmute")
 
 
@@ -263,7 +260,8 @@ async def main_page() -> None:
     ui.add_body_html(_AUDIO_WIDGET_JS)
 
     # Set Quasar theme colors and global CSS overrides.
-    ui.colors(primary="#264653", negative="#e07a5f")  # dark-mode overrides in _CSS
+    ui.colors(**theme.quasar_colors)
+    ui.add_css(theme.css)
     ui.add_css(_CSS)
 
     # ── Layout ────────────────────────────────────────────────────────────────
@@ -312,7 +310,7 @@ async def main_page() -> None:
     # Reuse a single dialog instance to avoid DOM accumulation on repeated searches.
     with ui.dialog() as search_dlg:
         search_dlg_container = (
-            ui.card().classes("w-full").style("max-width:min(560px, 90vw)")
+            ui.card().classes("w-full content-card").style("max-width:min(560px, 90vw)")
         )
 
     async def run_search() -> None:
@@ -396,13 +394,13 @@ async def main_page() -> None:
 
     # ── Content edit dialog ─────────────────────────────────────────────────
     _edit_cid: dict[str, str] = {}
-    with ui.dialog() as content_edit_dlg, ui.card().style(
+    with ui.dialog() as content_edit_dlg, ui.card().classes("content-card").style(
         "max-width: min(480px, 90vw); width: 100%"
     ):
         ui.label("Edit Content").classes("text-subtitle1 q-mb-sm")
         edit_url_label = (
             ui.label()
-            .classes("text-caption text-grey-6")
+            .classes("text-caption text-grey")
             .style("overflow-wrap:break-word; word-break:break-word")
         )
         edit_title = ui.input("Title").classes("w-full").props("outlined dense")
@@ -432,12 +430,12 @@ async def main_page() -> None:
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=content_edit_dlg.close).props("flat")
             ui.button("Save", on_click=_do_content_save).props(
-                "unelevated color=primary"
+                f"unelevated color={theme.component('btn_save')}"
             )
 
     # ── Content delete confirmation dialog ────────────────────────────────
     _delete_cid: dict[str, str] = {}
-    with ui.dialog() as content_delete_dlg, ui.card().style(
+    with ui.dialog() as content_delete_dlg, ui.card().classes("content-card").style(
         "max-width: min(420px, 90vw); width: 100%"
     ):
         ui.label("Delete this content?").classes("text-subtitle1")
@@ -460,7 +458,7 @@ async def main_page() -> None:
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=content_delete_dlg.close).props("flat")
             ui.button("Delete", on_click=_do_content_delete).props(
-                "unelevated color=negative"
+                f"unelevated color={theme.component('btn_delete')}"
             )
 
     async def refresh_contents() -> None:
@@ -476,12 +474,12 @@ async def main_page() -> None:
             if not contents:
                 content_header.set_text("Today's Contents")
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
-                    ui.icon("inbox", size="2rem").classes("text-grey-4")
+                    ui.icon("inbox", size="2rem").classes("text-grey")
                     ui.label("No articles today").classes(
                         "text-caption text-grey text-center"
                     )
                     ui.label(f"{total} total in knowledge base").classes(
-                        "text-caption text-grey-4 text-center"
+                        "text-caption text-grey text-center"
                     )
             else:
                 content_header.set_text(
@@ -501,9 +499,7 @@ async def main_page() -> None:
                                 " word-break:break-word"
                             )
                             if item.author:
-                                ui.label(item.author).classes(
-                                    "text-caption text-grey-5"
-                                )
+                                ui.label(item.author).classes("text-caption text-grey")
 
                         async def _open_edit(c=item) -> None:
                             _edit_cid["id"] = c.content_id
@@ -572,7 +568,7 @@ async def main_page() -> None:
         with sessions_container:
             if not sessions:
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
-                    ui.icon("history", size="2rem").classes("text-grey-4")
+                    ui.icon("history", size="2rem").classes("text-grey")
                     ui.label("No past sessions").classes(
                         "text-caption text-grey text-center"
                     )
@@ -588,9 +584,9 @@ async def main_page() -> None:
                         summary: str | None = s.summary,
                     ) -> None:
                         turns = await run.io_bound(session_store.get_session_turns, sid)
-                        with ui.dialog() as dlg, ui.card().classes("w-full").style(
-                            "max-width:560px"
-                        ):
+                        with ui.dialog() as dlg, ui.card().classes(
+                            "w-full content-card"
+                        ).style("max-width:560px"):
                             short_id = (
                                 sid.rsplit("-", 1)[-1][:6] if "-" in sid else sid[:6]
                             )
@@ -602,9 +598,9 @@ async def main_page() -> None:
                             ).style("max-height:60vh") as dlg_col:
                                 if summary:
                                     ui.label(summary).classes(
-                                        "text-body2 text-grey-7 q-mb-sm q-pl-sm"
+                                        "text-body2 text-grey q-mb-sm q-pl-sm"
                                     ).style(
-                                        "border-left: 3px solid var(--clr-muted); font-style: italic"
+                                        "border-left: 3px solid var(--clr-accent); font-style: italic"
                                     )
                                     ui.separator().classes("q-mb-xs")
                                 for t in turns:
@@ -622,9 +618,9 @@ async def main_page() -> None:
                     async def delete_session(
                         sid: str = s.session_id,
                     ) -> None:
-                        with ui.dialog() as confirm, ui.card().style(
-                            "max-width: min(420px, 90vw); width: 100%"
-                        ):
+                        with ui.dialog() as confirm, ui.card().classes(
+                            "content-card"
+                        ).style("max-width: min(420px, 90vw); width: 100%"):
                             ui.label("Delete this session?").classes("text-subtitle1")
                             ui.label("This cannot be undone.").classes(
                                 "text-caption text-grey"
@@ -647,7 +643,7 @@ async def main_page() -> None:
                                     await refresh_sessions(page=_page)
 
                                 ui.button("Delete", on_click=do_delete).props(
-                                    "unelevated color=negative"
+                                    f"unelevated color={theme.component('btn_delete')}"
                                 )
                         confirm.open()
 
@@ -667,7 +663,7 @@ async def main_page() -> None:
                                 ui.label(summary).classes("text-caption text-grey")
                             ui.button(icon="delete", on_click=delete_session).props(
                                 'flat round dense size=sm aria-label="Delete session"'
-                            ).on("click.stop", lambda: None)
+                            ).classes("pref-delete-btn").on("click.stop", lambda: None)
                     cards.append(card)
 
                 if len(sessions) > _SESSIONS_PER_PAGE:
@@ -682,9 +678,7 @@ async def main_page() -> None:
 
                     ui.pagination(
                         1, total_pages, value=page, on_change=on_page_change
-                    ).props("dense size=sm color=grey-7").classes(
-                        "q-mt-sm justify-center"
-                    )
+                    ).props("dense size=sm").classes("q-mt-sm justify-center")
 
                 n = len(sessions)
                 if n >= _SESSIONS_MAX:
@@ -697,13 +691,13 @@ async def main_page() -> None:
                     )
 
     # Reusable confirmation dialog for preference deletion
-    with ui.dialog() as pref_confirm_dlg, ui.card().style(
+    with ui.dialog() as pref_confirm_dlg, ui.card().classes("content-card").style(
         "max-width: min(420px, 90vw); width: 100%"
     ):
         pref_confirm_label = ui.label().classes("text-subtitle1")
         pref_confirm_text = (
             ui.label()
-            .classes("text-body2 text-grey-8")
+            .classes("text-body2 text-grey")
             .style("overflow-wrap: break-word; word-break: break-word")
         )
         _pref_to_delete: dict[str, int] = {}
@@ -718,7 +712,7 @@ async def main_page() -> None:
         with ui.row().classes("q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=pref_confirm_dlg.close).props("flat")
             ui.button("Delete", on_click=_do_pref_delete).props(
-                "unelevated color=negative"
+                f"unelevated color={theme.component('btn_delete')}"
             )
 
     async def refresh_preferences() -> None:
@@ -727,7 +721,7 @@ async def main_page() -> None:
         with preferences_container:
             if not prefs:
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
-                    ui.icon("tune", size="2rem").classes("text-grey-4")
+                    ui.icon("tune", size="2rem").classes("text-grey")
                     ui.label("No preferences set").classes(
                         "text-caption text-grey text-center"
                     )
@@ -750,12 +744,12 @@ async def main_page() -> None:
                                 "overflow-wrap: break-word; word-break: break-word"
                             )
                             ui.label(pref.created_at.strftime("%b %d, %Y")).classes(
-                                "text-caption text-grey-5"
+                                "text-caption text-grey"
                             ).style("font-size: 0.65rem")
                         ui.button(icon="delete", on_click=delete_pref).props(
                             'flat round dense size=sm aria-label="Delete preference"'
                         ).classes("pref-delete-btn").on("click.stop", lambda: None)
-                    ui.separator().classes("q-my-xs").style("opacity: 0.25")
+                    ui.separator().classes("q-my-xs").classes("separator-subtle")
 
     # ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -774,18 +768,18 @@ async def main_page() -> None:
         with target:
             if is_tool:
                 with ui.element("div").classes(
-                    "q-px-xs q-py-none text-caption text-grey-7"
+                    "q-px-xs q-py-none text-caption text-grey"
                 ).style(
-                    "border-left:2px solid #bdbdbd;"
+                    "border-left:2px solid var(--clr-accent);"
                     " padding-left:6px; display:flex; align-items:start;"
                     " gap:4px; width:100%; margin-top:-4px;"
                     " line-height:1.2"
                 ).props(
                     'aria-label="Tool call"'
                 ):
-                    ui.icon("build", size="13px").classes("text-grey-6").props(
-                        'aria-hidden="true"'
-                    ).style("margin-top:1px; flex-shrink:0")
+                    ui.icon("build", size="13px").style(
+                        "color: var(--clr-accent)"
+                    ).props('aria-hidden="true"').style("margin-top:1px; flex-shrink:0")
                     ui.label(text).style(
                         "font-family:monospace; font-size:0.7rem;"
                         " word-break:break-all; overflow-wrap:anywhere;"
@@ -794,14 +788,13 @@ async def main_page() -> None:
                         " -webkit-box-orient:vertical; overflow:hidden"
                     )
             else:
-                bg = "teal-2" if is_user else "blue-grey-3"
-                text_color = "teal-10" if is_user else "blue-grey-10"
+                cls = "chat-msg-user" if is_user else "chat-msg-assistant"
                 ui.chat_message(
                     text=text,
                     name="Assistant" if not is_user else "You",
                     stamp=stamp,
                     sent=is_user,
-                ).props(f"bg-color={bg} text-color={text_color}")
+                ).classes(cls)
 
     # ── WebSocket push handlers ────────────────────────────────────────────
 

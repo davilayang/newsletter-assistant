@@ -5,17 +5,21 @@
 # The two constants are used separately:
 #   _AUDIO_WIDGET_HTML  → ui.html(..., sanitize=False)
 #   _AUDIO_WIDGET_JS    → ui.add_body_html(...)
+#
+# JS class names for mic FAB are templated from the active theme.
+
+from .theme import theme
 
 # The visible controls — no script tags allowed here.
 _AUDIO_WIDGET_HTML = """
 <div style="display:flex; flex-direction:column; gap:8px;">
-  <span id="lk-status" aria-live="polite" style="font-size:0.85rem; color:var(--clr-muted);">Disconnected</span>
+  <span id="lk-status" aria-live="polite" style="font-size:0.85rem; color:var(--clr-muted-foreground);">Disconnected</span>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
     <button id="lk-connect" class="lk-btn" onclick="lkConnect()">Connect</button>
     <button id="lk-disconnect" class="lk-btn" onclick="lkDisconnect()" disabled>Disconnect</button>
   </div>
   <button id="lk-resume-audio" class="lk-btn" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
-  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted); font-style:italic; min-height:1.2em;"></div>
+  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted-foreground); font-style:italic; min-height:1.2em;"></div>
 </div>
 """
 
@@ -333,12 +337,12 @@ async function lkToggleMute() {
   const icon = fab ? fab.querySelector('.q-icon') : null;
   if (_micTrack.isMuted) {
     await _micTrack.unmute();
-    if (fab) fab.classList.replace('bg-red-3', 'bg-teal-4');
+    if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_ACTIVE%%'); }
     if (icon) icon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
   } else {
     await _micTrack.mute();
-    if (fab) fab.classList.replace('bg-teal-4', 'bg-red-3');
+    if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_MUTED%%'); }
     if (icon) icon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
   }
@@ -408,4 +412,12 @@ if (document.readyState === 'loading') {
   _tryAutoReconnect();
 }
 </script>
-"""
+""".replace(
+    # %%FAB_*%% placeholders are substituted once at import time from the
+    # active theme's component tokens. A server restart is needed to pick
+    # up theme changes. The %% delimiter avoids collision with f-strings.
+    "%%FAB_ACTIVE%%",
+    theme.component("fab_mic_active"),
+).replace(
+    "%%FAB_MUTED%%", theme.component("fab_mic_muted")
+)
