@@ -698,10 +698,16 @@ async def main_page() -> None:
                         "text-caption text-grey text-center q-mt-xs"
                     )
 
-    async def refresh_research_sessions() -> None:
+    _RESEARCH_PER_PAGE = 3
+    _RESEARCH_MAX = 20
+
+    async def refresh_research_sessions(*, page: int = 1) -> None:
         from knowledge import research_store
 
-        sessions = await run.io_bound(research_store.get_recent_sessions, 10)
+        sessions = await run.io_bound(research_store.get_recent_sessions, _RESEARCH_MAX)
+        if sessions:
+            max_page = math.ceil(len(sessions) / _RESEARCH_PER_PAGE)
+            page = min(page, max_page)
         research_sessions_container.clear()
         with research_sessions_container:
             if not sessions:
@@ -711,16 +717,27 @@ async def main_page() -> None:
                         "text-caption text-grey text-center"
                     )
             else:
-                for s in sessions:
-                    ctxs = await run.io_bound(
-                        research_store.get_contexts, s.research_session_id
+                cards: list[ui.card] = []
+                for i, s in enumerate(sessions):
+                    sid = s.research_session_id
+                    # Title: first user question; subtitle: article title + date
+                    msgs = await run.io_bound(research_store.get_messages, sid)
+                    first_q = next((m.content for m in msgs if m.role == "user"), None)
+                    title = (
+                        first_q[:50] + "…"
+                        if first_q and len(first_q) > 50
+                        else first_q or "Empty session"
                     )
+
+                    ctxs = await run.io_bound(research_store.get_contexts, sid)
                     article_ctx = next(
                         (c for c in ctxs if c.context_type == "article"), None
                     )
-                    title = article_ctx.title[:40] if article_ctx else "No article"
-                    date_label = s.updated_at.strftime("%b %d %H:%M")
-                    sid = s.research_session_id
+                    subtitle_parts = []
+                    subtitle_parts.append(s.updated_at.strftime("%b %d %H:%M"))
+                    if article_ctx:
+                        subtitle_parts.append(article_ctx.title[:30])
+                    subtitle = " — ".join(subtitle_parts)
 
                     async def on_click(
                         _sid: str = sid,
@@ -734,6 +751,9 @@ async def main_page() -> None:
                         .props("flat bordered")
                         .on("click", on_click)
                     )
+                    start = (page - 1) * _RESEARCH_PER_PAGE
+                    end = start + _RESEARCH_PER_PAGE
+                    card.set_visibility(start <= i < end)
                     with card:
                         with ui.column().classes("gap-0"):
                             ui.label(title).classes(
@@ -742,7 +762,22 @@ async def main_page() -> None:
                                 "overflow: hidden; text-overflow: ellipsis;"
                                 " white-space: nowrap"
                             )
-                            ui.label(date_label).classes("text-caption text-grey")
+                            ui.label(subtitle).classes("text-caption text-grey")
+                    cards.append(card)
+
+                if len(sessions) > _RESEARCH_PER_PAGE:
+                    total_pages = math.ceil(len(sessions) / _RESEARCH_PER_PAGE)
+
+                    def on_page_change(e: events.ValueChangeEventArguments) -> None:
+                        pg = e.value
+                        s = (pg - 1) * _RESEARCH_PER_PAGE
+                        e2 = s + _RESEARCH_PER_PAGE
+                        for idx, c in enumerate(cards):
+                            c.set_visibility(s <= idx < e2)
+
+                    ui.pagination(
+                        1, total_pages, value=page, on_change=on_page_change
+                    ).props("dense size=sm").classes("q-mt-sm justify-center")
 
     # Reusable confirmation dialog for preference deletion
     with ui.dialog() as pref_confirm_dlg, ui.card().classes("content-card").style(

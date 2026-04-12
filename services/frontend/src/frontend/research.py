@@ -80,6 +80,12 @@ class ResearchPanel:
         _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
+            # New session button
+            with ui.row().classes("w-full justify-end q-pb-xs"):
+                ui.button("+ New", on_click=self._new_session).props(
+                    "flat dense size=sm no-caps"
+                )
+
             # Article context card — compact
             self._context_card = ui.card().classes(
                 "w-full q-pa-sm research-context-card"
@@ -277,6 +283,14 @@ class ResearchPanel:
         self._message_container.clear()
         self._doc_container.clear()
         self._update_context_ui()
+
+    def _new_session(self) -> None:
+        """Start a fresh research session, keeping the current article context."""
+        self._set_session_id(None)
+        self._message_container.clear()
+        self._doc_container.clear()
+        # Re-load latest article so the new session picks it up
+        self._load_latest_article()
 
     def _ensure_session(self) -> str:
         """Get or create a research session. Adds article context on creation."""
