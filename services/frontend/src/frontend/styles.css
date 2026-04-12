@@ -85,7 +85,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   border-radius: 8px;
   padding: 10px 12px 8px;
 }
-.newsletter-shortcut-zone .text-overline {
+/* Section header row inside the zone — accent bar on the row, not just the label */
+.newsletter-shortcut-zone .items-center {
   border-left: 2px solid var(--clr-accent);
   padding-left: 6px;
 }
