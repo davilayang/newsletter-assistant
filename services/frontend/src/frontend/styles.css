@@ -8,7 +8,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-page { background: var(--clr-background) !important; }
 .q-message { width: 100%; }
 .q-header { background: var(--clr-sidebar) !important; transition: background 0.3s; }
-.q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
+.q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
+body.body--dark .q-card { box-shadow: none; }
 
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
 
@@ -49,7 +50,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
-.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; border-color: var(--clr-border) !important; color: var(--clr-foreground) !important; }
 .quick-reply-chip .on-left { margin-right: 0px; }
 .quick-reply-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
@@ -88,6 +89,14 @@ body.body--dark .q-card.cursor-pointer:hover {
 
 .pref-delete-btn { color: var(--clr-muted-foreground) !important; transition: color 0.15s; }
 .pref-delete-btn:hover { color: var(--q-negative) !important; }
+
+/* ── Inputs ───────────────────────────────────────────────────────────── */
+
+body.body--dark .q-field__native::placeholder,
+body.body--dark .q-field__input::placeholder {
+  color: var(--clr-muted-foreground) !important;
+  opacity: 1;
+}
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */
 
