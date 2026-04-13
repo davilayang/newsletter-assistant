@@ -48,10 +48,10 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
 
-/* Muted mic FAB — subtle pulse signals active-but-silenced state */
+/* Muted mic FAB — pulse with brightness shift */
 @keyframes muted-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--clr-destructive); }
-  50%      { box-shadow: 0 0 0 8px transparent; }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--clr-destructive) 55%, transparent); filter: brightness(1.0); }
+  50%      { box-shadow: 0 0 0 10px transparent; filter: brightness(1.18); }
 }
 #lk-mute-fab.bg-negative { animation: muted-pulse 2s ease-in-out infinite; }
 
@@ -355,6 +355,32 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-drawer a:hover {
   text-decoration: none;
   background-size: 100% 1px;
+}
+
+/* Active state indicators */
+
+@keyframes border-breathe {
+  0%, 100% { border-color: color-mix(in oklch, var(--clr-primary) 40%, var(--clr-border)); }
+  50%       { border-color: color-mix(in oklch, var(--clr-primary) 75%, var(--clr-border)); }
+}
+
+/* Voice card breathes with primary border when connected (via :has) */
+.content-card:has(#lk-connect:disabled) {
+  border: 1px solid color-mix(in oklch, var(--clr-primary) 40%, var(--clr-border));
+  animation: border-breathe 3s ease-in-out infinite;
+}
+
+@keyframes active-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--clr-secondary) 40%, transparent); }
+  50%       { box-shadow: 0 0 0 8px transparent; }
+}
+
+/* Active mic FAB — calm green glow when unmuted */
+#lk-mute-fab.bg-positive { animation: active-glow 2.5s ease-in-out infinite; }
+
+/* Active tab indicator — accent glow */
+.q-tabs .q-tab--active .q-tab__indicator {
+  box-shadow: 0 0 6px color-mix(in oklch, var(--clr-accent) 60%, transparent);
 }
 
 /* Focused inputs — accent glow ring */
