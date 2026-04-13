@@ -20,7 +20,7 @@ if [ -f "${PROJECT_DIR}/.env.deploy" ]; then
     source "${PROJECT_DIR}/.env.deploy"
 fi
 
-PI="${PI:?Set PI in .env.deploy (e.g. PI=rpi-a)}"
+PI="${PI:?Set PI in .env.deploy (e.g. PI=user@hostname)}"
 PROXY_PORT="${PI_PROXY_PORT:-1080}"
 
 # --- Helpers ----------------------------------------------------------------
