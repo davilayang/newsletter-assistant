@@ -15,7 +15,7 @@ import yaml
 
 from core.config import settings
 
-from knowledge import podcast, store
+from knowledge import media, store
 
 from . import jina, rapid_api, tavily
 
@@ -70,9 +70,9 @@ def normalize_url(url: str) -> str:
 
 def source_key_for_url(url: str) -> str:
     """Derive a source_key from a URL for storage purposes."""
-    if podcast.is_youtube_url(url):
+    if media.is_youtube_url(url):
         return "youtube"
-    if podcast.is_audio_url(url):
+    if media.is_audio_url(url):
         return "podcast"
     if is_medium_url(url):
         return "medium"
@@ -140,7 +140,7 @@ def fetch_and_cache(
 
     # YouTube — pull existing transcript (free, no API key needed)
     if src_key == "youtube":
-        content = podcast.fetch_youtube_transcript(url)
+        content = media.fetch_youtube_transcript(url)
         scrape_status = "full" if content else "snippet_only"
         store.upsert_content_result(
             content_id=content_id,
@@ -160,9 +160,9 @@ def fetch_and_cache(
 
     # Audio URLs bypass tier routing — download and transcribe directly
     if src_key == "podcast":
-        audio_path = podcast.download_audio(url)
+        audio_path = media.download_audio(url)
         try:
-            content = podcast.transcribe(audio_path)
+            content = media.transcribe(audio_path)
         finally:
             audio_path.unlink(missing_ok=True)
 

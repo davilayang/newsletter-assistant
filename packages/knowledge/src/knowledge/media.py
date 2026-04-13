@@ -1,5 +1,5 @@
-# knowledge/podcast.py
-# Podcast audio download / transcription and YouTube transcript extraction (sync).
+# knowledge/media.py
+# Audio transcription (podcast) and video transcript extraction (YouTube).
 #
 # All functions are sync to match the existing fetcher modules
 # (jina.py, rapid_api.py, tavily.py) — fetch_and_cache runs in a
