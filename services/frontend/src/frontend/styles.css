@@ -393,6 +393,36 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   transition: box-shadow 0.18s ease;
 }
 
+/* Ambient effects — depth, gradients, smooth scroll */
+
+html { scroll-behavior: smooth; }
+.overflow-auto { scroll-behavior: smooth; }
+
+/* Header casts soft shadow for depth separation */
+.q-header {
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--clr-border) 60%, transparent),
+              0 2px 8px color-mix(in oklch, var(--clr-background) 80%, transparent);
+}
+
+/* Drawer inner shadow — soft separation from main content */
+.q-drawer {
+  box-shadow: inset -4px 0 12px color-mix(in oklch, var(--clr-background) 40%, transparent);
+}
+
+/* Newsletter shortcut zone — gradient adds texture */
+.newsletter-shortcut-zone {
+  background: linear-gradient(
+    135deg,
+    var(--clr-muted) 0%,
+    color-mix(in oklch, var(--clr-muted) 88%, var(--clr-accent)) 100%
+  ) !important;
+}
+
+/* Research context card — accent border glow */
+.research-context-card {
+  box-shadow: -4px 0 12px color-mix(in oklch, var(--clr-accent) 20%, transparent);
+}
+
 /* ── Reduced motion ──────────────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
