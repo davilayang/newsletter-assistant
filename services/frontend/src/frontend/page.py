@@ -181,9 +181,8 @@ def _build_main_content() -> (
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-4"):
-        # Voice session card
+        # Voice session card — title and status are inside the HTML widget
         with ui.card().classes("w-full content-card"):
-            ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
             # sanitize=False is safe here: _AUDIO_WIDGET_HTML is a static constant
             # with no user-interpolated data. Do NOT pass dynamic content.
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)

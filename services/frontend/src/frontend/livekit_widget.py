@@ -12,14 +12,23 @@ from .theme import theme
 
 # The visible controls — no script tags allowed here.
 _AUDIO_WIDGET_HTML = """
-<div style="display:flex; flex-direction:column; gap:8px;">
-  <span id="lk-status" aria-live="polite" style="font-size:0.85rem; color:var(--clr-muted-foreground);">Disconnected</span>
-  <div style="display:flex; gap:8px; flex-wrap:wrap;">
-    <button id="lk-connect" class="lk-btn" onclick="lkConnect()">Connect</button>
-    <button id="lk-disconnect" class="lk-btn" onclick="lkDisconnect()" disabled>Disconnect</button>
+<div id="lk-widget">
+  <div id="lk-session-header">
+    <span id="lk-session-icon" class="material-icons" aria-hidden="true">mic_off</span>
+    <span class="lk-session-title">Voice Session</span>
+    <span id="lk-status" aria-live="polite">Disconnected</span>
   </div>
-  <button id="lk-resume-audio" class="lk-btn" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
-  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted-foreground); font-style:italic; min-height:1.2em;"></div>
+  <div id="lk-session-sep"></div>
+  <button id="lk-connect" class="lk-btn lk-btn-primary" onclick="lkConnect()">
+    <span class="material-icons lk-btn-icon" aria-hidden="true" style="font-size:1.1em">mic</span>
+    Connect
+  </button>
+  <button id="lk-disconnect" class="lk-btn lk-btn-secondary" onclick="lkDisconnect()" disabled>
+    <span class="material-icons" aria-hidden="true" style="font-size:0.95em">call_end</span>
+    End session
+  </button>
+  <button id="lk-resume-audio" class="lk-btn lk-btn-primary" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
+  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted-foreground); font-style:italic; min-height:1.2em; margin-top:6px;"></div>
 </div>
 """
 
@@ -131,6 +140,13 @@ function lkSetStatus(msg) {
   document.getElementById('lk-status').textContent = msg;
 }
 
+function lkSetSessionIcon(iconName, colorVar) {
+  const el = document.getElementById('lk-session-icon');
+  if (!el) return;
+  el.textContent = iconName;
+  el.style.color = colorVar ? 'var(' + colorVar + ')' : '';
+}
+
 // Emit finalized segments to Python in Map insertion order (= chronological).
 // Stops at the first non-final segment to preserve ordering. If a segment
 // stays non-final for >2s (e.g. interrupted speech that never finalizes),
@@ -180,6 +196,7 @@ async function lkConnect(rejoinRoom) {
   // Disable Connect button immediately to prevent double-clicks.
   document.getElementById('lk-connect').disabled = true;
   lkSetStatus('Connecting\u2026');
+  lkSetSessionIcon('wifi_tethering', '--clr-accent');
   try {
     // If rejoinRoom is provided, pass room + identity to get a token for the same participant.
     const saved = _getSavedSession();
@@ -247,6 +264,7 @@ async function lkConnect(rejoinRoom) {
       // Only update UI if this is the current room (not a stale room being torn down).
       if (_room === thisRoom) {
         lkSetStatus('Disconnected');
+        lkSetSessionIcon('mic_off', '--clr-muted-foreground');
         lkSetButtons(false);
         emitEvent('lk_status', { connected: false });
         _room = null;
@@ -256,11 +274,14 @@ async function lkConnect(rejoinRoom) {
 
     _room.on(RoomEvent.Reconnecting, () => {
       lkSetStatus('Reconnecting\u2026');
+      lkSetSessionIcon('wifi_tethering', '--clr-accent');
     });
 
     _room.on(RoomEvent.Reconnected, () => {
-      const micLabel = (_micTrack && !_micTrack.isMuted) ? 'mic active' : 'mic muted';
+      const micActive = _micTrack && !_micTrack.isMuted;
+      const micLabel = micActive ? 'mic active' : 'mic muted';
       lkSetStatus('Connected \u2014 ' + micLabel);
+      lkSetSessionIcon(micActive ? 'mic' : 'mic_off', micActive ? '--clr-secondary' : '--clr-destructive');
     });
 
     await _room.connect(url, token);
@@ -284,12 +305,15 @@ async function lkConnect(rejoinRoom) {
     // Check if the agent (remote participant) is present.
     if (_room.remoteParticipants.size > 0) {
       lkSetStatus('Connected \u2014 mic muted');
+      lkSetSessionIcon('mic_off', '--clr-destructive');
     } else {
       lkSetStatus('Waiting for assistant\u2026');
+      lkSetSessionIcon('sensors', '--clr-accent');
       // Listen for agent joining \u2014 update status immediately when it does.
       const _onAgentJoined = () => {
         _agentWaitTimer = null;
         lkSetStatus('Connected \u2014 mic muted');
+        lkSetSessionIcon('mic_off', '--clr-destructive');
       };
       _room.once(RoomEvent.ParticipantConnected, _onAgentJoined);
       _agentWaitTimer = setTimeout(async () => {
@@ -321,6 +345,7 @@ async function lkConnect(rejoinRoom) {
     emitEvent('lk_status', { connected: true, room });
   } catch (err) {
     lkSetStatus('Error: ' + err.message);
+    lkSetSessionIcon('error_outline', '--clr-destructive');
     lkSetButtons(false);  // Re-enable Connect button on failure.
     console.error(err);
     // If auto-reconnect failed (e.g. token expired, room destroyed), clear stale session.
@@ -340,11 +365,13 @@ async function lkToggleMute() {
     if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_ACTIVE%%'); }
     if (icon) icon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
+    lkSetSessionIcon('mic', '--clr-secondary');
   } else {
     await _micTrack.mute();
     if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_MUTED%%'); }
     if (icon) icon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
+    lkSetSessionIcon('mic_off', '--clr-destructive');
   }
 }
 
@@ -387,6 +414,7 @@ function _tryAutoReconnect() {
     // Disable Connect button immediately to prevent double-clicks during restore.
     document.getElementById('lk-connect').disabled = true;
     lkSetStatus('Restoring session\u2026');
+    lkSetSessionIcon('wifi_tethering', '--clr-accent');
     // Emit event so Python side can restore transcript before audio connects.
     emitEvent('lk_restore', { room: saved.room });
     // Delay connect so Python has time to restore transcript from DB

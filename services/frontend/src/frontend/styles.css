@@ -24,26 +24,96 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-tabs .q-tab--active .q-tab__label,
 .q-tabs .q-tab--active .q-tab__icon { color: var(--clr-accent) !important; }
 
+/* ── Voice session widget ─────────────────────────────────────────────── */
+
+/* Stretch ui.html() wrapper to full card width so centering works */
+.content-card:has(#lk-widget) > * { width: 100%; }
+
+#lk-widget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#lk-session-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+#lk-session-icon {
+  font-size: 1.1rem;
+  color: var(--clr-muted-foreground);
+  transition: color 0.25s ease;
+}
+.lk-session-title {
+  font-size: 1rem;
+  font-weight: 500;
+}
+#lk-session-sep {
+  width: 100%;
+  height: 1px;
+  background: var(--clr-border);
+  opacity: 0.4;
+  margin-bottom: 12px;
+}
+#lk-interim {
+  width: 100%;
+  text-align: center;
+}
+
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
 
 .lk-btn {
-  padding: 8px 22px;
-  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 320px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 16px;
+  height: 40px;
+  font-size: 0.875rem;
   font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  text-transform: none;
   border: none;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
+  font-family: inherit;
 }
-.lk-btn:disabled { opacity: 0.35; cursor: default; }
+.lk-btn:disabled { opacity: 0.38; cursor: default; }
 .lk-btn:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
-#lk-connect    { background: var(--clr-primary); color: var(--clr-primary-foreground); }
-#lk-disconnect { background: var(--clr-destructive); color: var(--clr-destructive-foreground); }
+
+/* Primary action — Connect */
+.lk-btn-primary {
+  background: var(--clr-primary);
+  color: var(--clr-primary-foreground);
+}
+
+/* Secondary action — End session (demoted) */
+.lk-btn-secondary {
+  background: transparent;
+  color: var(--clr-destructive);
+  border: 1px solid color-mix(in oklch, var(--clr-destructive) 40%, transparent);
+  height: 34px;
+  font-size: 0.8rem;
+  margin-top: 4px;
+}
+.lk-btn-secondary:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--clr-destructive) 10%, transparent);
+}
+
 #lk-resume-audio {
   display: none;
-  background: var(--clr-destructive);
-  color: var(--clr-destructive-foreground);
+  width: auto;
+  font-size: 0.8rem;
+  height: 32px;
+  border-radius: 6px;
+  margin-top: 6px;
 }
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
