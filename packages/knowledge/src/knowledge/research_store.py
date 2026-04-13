@@ -3,9 +3,9 @@
 # Separate DB (data/research.db) from voice sessions (data/sessions.db).
 
 import sqlite3
-import threading
 import uuid
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -125,31 +125,37 @@ class DocumentRow:
 
 # ── Connection ───────────────────────────────────────────────────────────────
 
-_conn_cache: dict[Path, sqlite3.Connection] = {}
-_conn_lock = threading.Lock()
+# Tracks which DB files have already had their schema initialised so we only
+# run DDL once per process, not on every connection open.
+_initialised: set[Path] = set()
 
 
-def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    with _conn_lock:
-        if db_path in _conn_cache:
-            return _conn_cache[db_path]
-        return _create_connection(db_path)
+@contextmanager
+def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
+    """Open a fresh per-call connection, yield it inside a transaction, then close.
 
-
-def _create_connection(db_path: Path) -> sqlite3.Connection:
-    """Create and cache a new DB connection. Must be called under _conn_lock."""
+    Using a new connection per call eliminates all shared-mutable-state races
+    when multiple threads (NiceGUI run.io_bound / ThreadPoolExecutor) call store
+    functions concurrently.  WAL mode means concurrent readers never block each
+    other, and SQLite serialises writers at the file level.
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path, check_same_thread=False)
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
-    # Documents must be created before messages (FK dependency).
-    conn.executescript(
-        _CREATE_SESSIONS + _CREATE_DOCUMENTS + _CREATE_MESSAGES + _CREATE_CONTEXTS
-    )
-    conn.commit()
-    _conn_cache[db_path] = conn
-    return conn
+    if db_path not in _initialised:
+        # Documents must be created before messages (FK dependency).
+        conn.executescript(
+            _CREATE_SESSIONS + _CREATE_DOCUMENTS + _CREATE_MESSAGES + _CREATE_CONTEXTS
+        )
+        conn.commit()
+        _initialised.add(db_path)
+    try:
+        with conn:  # commits on success, rolls back on exception
+            yield conn
+    finally:
+        conn.close()
 
 
 def _now() -> str:
