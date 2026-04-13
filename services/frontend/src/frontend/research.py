@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 from core.claude_cli import run_claude, sanitise_input
 from core.notes import save_note
 from knowledge import research_store, store
-from nicegui import app, ui
+from nicegui import app, run, ui
 
 from .theme import theme
 
@@ -165,21 +165,25 @@ class ResearchPanel:
             )
             self._send_btn.on("click", self._on_send)
 
-        # Load session from DB, restore UI
+        # Load session from DB, restore UI via one-shot async timer
         self._session_id = self._get_session_id()
-        self._load_latest_article()
-        self._restore_messages()
-        self._render_last_doc()
+        ui.timer(0, self._init_async, once=True)
 
         # Poll for new articles every 60 seconds (aligned with page content refresh)
         ui.timer(60.0, self._load_latest_article)
 
         return self
 
-    def _load_latest_article(self) -> None:
+    async def _init_async(self) -> None:
+        """Async initialisation — loads article, messages, and docs from DB."""
+        await self._load_latest_article()
+        await self._restore_messages()
+        await self._render_last_doc()
+
+    async def _load_latest_article(self) -> None:
         """Load the most recent article from raw_store.db."""
         try:
-            contents = store.get_contents(since=date.today())
+            contents = await run.io_bound(store.get_contents, since=date.today())
             articles = [
                 c for c in contents if c.scrape_status != "pending" and c.content_md
             ]
@@ -189,7 +193,7 @@ class ResearchPanel:
 
         if not articles:
             try:
-                recent = store.get_contents(scrape_status="full")
+                recent = await run.io_bound(store.get_contents, scrape_status="full")
                 articles = [c for c in recent if c.content_md][-5:]
             except Exception:
                 articles = []
@@ -199,17 +203,19 @@ class ResearchPanel:
             # Freeze context once a session has started — silently
             # swapping the article mid-conversation would confuse the user.
             if self._session_id:
-                messages = research_store.get_messages(self._session_id)
+                messages = await run.io_bound(
+                    research_store.get_messages, self._session_id
+                )
                 if messages:
                     return
             self._selected_article = latest
             self._update_context_ui()
 
-    def _restore_messages(self) -> None:
+    async def _restore_messages(self) -> None:
         """Restore chat messages from research.db after page reload."""
         if not self._session_id:
             return
-        messages = research_store.get_messages(self._session_id)
+        messages = await run.io_bound(research_store.get_messages, self._session_id)
         if not messages:
             return
         self._message_container.clear()
@@ -228,11 +234,11 @@ class ResearchPanel:
                         "chat-msg-assistant"
                     )
 
-    def _render_last_doc(self) -> None:
+    async def _render_last_doc(self) -> None:
         """Render the last document written by Claude."""
         if not self._session_id:
             return
-        doc = research_store.get_latest_document(self._session_id)
+        doc = await run.io_bound(research_store.get_latest_document, self._session_id)
         if not doc:
             return
         path = Path(doc.file_path)
@@ -244,7 +250,8 @@ class ResearchPanel:
             return
         title = doc.title or path.name
         if path.exists():
-            self._render_doc_content(title, path.read_text())
+            content = await run.io_bound(path.read_text)
+            self._render_doc_content(title, content)
         else:
             # File deleted but content in DB — render from DB
             self._render_doc_content(title, doc.content)
@@ -272,7 +279,7 @@ class ResearchPanel:
                         "w-full"
                     )
 
-    def _find_new_doc(self) -> Path | None:
+    async def _find_new_doc(self) -> Path | None:
         """Check if Claude wrote a new document to the output directory.
 
         Only considers files modified after the current session was created,
@@ -282,7 +289,7 @@ class ResearchPanel:
             return None
 
         # Only consider files created during this session
-        session = research_store.get_session(self._session_id)
+        session = await run.io_bound(research_store.get_session, self._session_id)
         if not session:
             return None
         session_start = session.created_at.timestamp()
@@ -295,7 +302,9 @@ class ResearchPanel:
             return None
         latest = files[-1]
         # Check against DB — skip if already tracked
-        existing = research_store.get_latest_document(self._session_id)
+        existing = await run.io_bound(
+            research_store.get_latest_document, self._session_id
+        )
         if existing and existing.file_path == str(latest):
             return None
         return latest
@@ -320,7 +329,7 @@ class ResearchPanel:
             self._input.props(add="disable")
             self._send_btn.props(add="disable")
 
-    def _clear_context(self) -> None:
+    async def _clear_context(self) -> None:
         """Clear the article context and reset the panel."""
         self._selected_article = None
         self._set_session_id(None)
@@ -329,30 +338,31 @@ class ResearchPanel:
         self._empty_state_label.set_text("Context cleared. Select an article to start.")
         self._update_context_ui()
 
-    def _new_session(self) -> None:
+    async def _new_session(self) -> None:
         """Start a fresh research session, keeping the current article context."""
         self._set_session_id(None)
         self._message_container.clear()
         self._doc_container.clear()
         # Re-load latest article so the new session picks it up
-        self._load_latest_article()
+        await self._load_latest_article()
 
-    def _ensure_session(self) -> str:
+    async def _ensure_session(self) -> str:
         """Get or create a research session. Adds article context on creation."""
         if self._session_id:
             # Verify session still exists
-            session = research_store.get_session(self._session_id)
+            session = await run.io_bound(research_store.get_session, self._session_id)
             if session:
                 return self._session_id
 
         # Create new session
-        sid = research_store.create_session()
+        sid = await run.io_bound(research_store.create_session)
         self._set_session_id(sid)
 
         # Add article as context
         article = self._selected_article
         if article:
-            research_store.add_context(
+            await run.io_bound(
+                research_store.add_context,
                 sid,
                 context_type="article",
                 title=article.title or article.url or article.content_id,
@@ -370,7 +380,7 @@ class ResearchPanel:
         # Need either an article or a resumed Claude session to send
         has_claude_session = False
         if self._session_id:
-            session = research_store.get_session(self._session_id)
+            session = await run.io_bound(research_store.get_session, self._session_id)
             has_claude_session = bool(session and session.claude_session)
         if not self._selected_article and not has_claude_session:
             return
@@ -382,10 +392,10 @@ class ResearchPanel:
         self._input.set_value("")
 
         # Ensure we have a DB session
-        sid = self._ensure_session()
+        sid = await self._ensure_session()
 
         # Persist user message
-        research_store.add_message(sid, "user", text)
+        await run.io_bound(research_store.add_message, sid, "user", text)
         with self._message_container:
             ui.chat_message(text=text, name="You", sent=True).classes("chat-msg-user")
 
@@ -410,7 +420,7 @@ class ResearchPanel:
             article = self._selected_article
 
             # Get Claude CLI session ID for --resume
-            session = research_store.get_session(sid)
+            session = await run.io_bound(research_store.get_session, sid)
             claude_session = session.claude_session if session else None
 
             if claude_session:
@@ -437,7 +447,9 @@ class ResearchPanel:
                         "research: stale claude session %s, starting fresh",
                         claude_session,
                     )
-                    research_store.update_session(sid, claude_session=None)
+                    await run.io_bound(
+                        research_store.update_session, sid, claude_session=None
+                    )
                     if not article:
                         raise RuntimeError(
                             "No article context for fresh start"
@@ -457,7 +469,11 @@ class ResearchPanel:
             result = response.get("result", "")
             new_claude_session = response.get("session_id")
             if new_claude_session:
-                research_store.update_session(sid, claude_session=new_claude_session)
+                await run.io_bound(
+                    research_store.update_session,
+                    sid,
+                    claude_session=new_claude_session,
+                )
 
             # Remove spinner, add response in chat
             spinner_msg.delete()
@@ -465,7 +481,7 @@ class ResearchPanel:
 
             # Check if Claude wrote a document
             document_id = None
-            new_doc = self._find_new_doc()
+            new_doc = await self._find_new_doc()
             if new_doc:
                 try:
                     content = new_doc.read_text()
@@ -477,21 +493,31 @@ class ResearchPanel:
                         if line.startswith("# "):
                             title = line[2:].strip()
                             break
-                    document_id = research_store.add_document(
-                        sid, str(new_doc), content, title=title
+                    document_id = await run.io_bound(
+                        research_store.add_document,
+                        sid,
+                        str(new_doc),
+                        content,
+                        title=title,
                     )
                     self._render_doc(new_doc)
                     log.info("research: document written — %s", new_doc)
 
             # Persist Claude message
-            research_store.add_message(sid, "claude", result, document_id=document_id)
+            await run.io_bound(
+                research_store.add_message,
+                sid,
+                "claude",
+                result,
+                document_id=document_id,
+            )
             with self._message_container:
                 ui.chat_message(text=result, name="Claude").classes(
                     "chat-msg-assistant"
                 )
 
             # Save to notes silently
-            self._save_to_notes(text, result)
+            await run.io_bound(self._save_to_notes, text, result)
 
         except Exception as exc:
             if not spinner_deleted:
@@ -500,7 +526,7 @@ class ResearchPanel:
             log.error("research: Claude CLI failed — %s", exc)
             error_type = type(exc).__name__
             error_text = f"Error: {error_type} — {exc}"
-            research_store.add_message(sid, "error", error_text)
+            await run.io_bound(research_store.add_message, sid, "error", error_text)
             with self._message_container:
                 ui.chat_message(
                     text=error_text,
@@ -543,9 +569,9 @@ class ResearchPanel:
         except OSError as exc:
             log.error("research: failed to save note — %s", exc)
 
-    def load_session(self, research_session_id: str) -> None:
+    async def load_session(self, research_session_id: str) -> None:
         """Load a past research session by ID. Called from the sidebar."""
-        session = research_store.get_session(research_session_id)
+        session = await run.io_bound(research_store.get_session, research_session_id)
         if not session:
             log.warning("research: session %s not found", research_session_id)
             return
@@ -553,7 +579,7 @@ class ResearchPanel:
         self._set_session_id(research_session_id)
 
         # Restore article context from DB and look up the ContentRow
-        ctxs = research_store.get_contexts(research_session_id)
+        ctxs = await run.io_bound(research_store.get_contexts, research_session_id)
         article_ctx = next((c for c in ctxs if c.context_type == "article"), None)
         if article_ctx:
             self._context_title.set_text(article_ctx.title)
@@ -564,7 +590,9 @@ class ResearchPanel:
             # Look up the original article so _on_send works
             if article_ctx.source_id:
                 try:
-                    content = store.get_content_by_id(article_ctx.source_id)
+                    content = await run.io_bound(
+                        store.get_content_by_id, article_ctx.source_id
+                    )
                     if content:
                         self._selected_article = content
                 except Exception:
@@ -580,8 +608,8 @@ class ResearchPanel:
             self._send_btn.props(remove="disable")
 
         # Restore messages and last doc
-        self._restore_messages()
-        self._render_last_doc()
+        await self._restore_messages()
+        await self._render_last_doc()
 
     def _scroll_to_bottom(self) -> None:
         """Scroll the message container to the bottom."""

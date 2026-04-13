@@ -68,9 +68,14 @@ help = "Run the voice agent (loads .env). Modes: console (default), dev, start"
   positional = true
 
 [tool.poe.tasks.frontend]
-cmd = "python -m frontend.app"
+shell = "APP_PORT=${port} exec python -m frontend.app"
 envfile = ".env"
-help = "Run the NiceGUI frontend UI (loads .env)"
+help = "Run the NiceGUI frontend UI (loads .env). Override port: uv run poe frontend --port 9090"
+
+  [[tool.poe.tasks.frontend.args]]
+  name = "port"
+  options = ["--port"]
+  default = "8080"
 
 ## Ops ##
 

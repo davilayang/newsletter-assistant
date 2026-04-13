@@ -27,7 +27,7 @@ if __name__ in ("__main__", "__mp_main__"):
     ui.run(
         title="Newsletter Assistant",
         host=os.environ.get("APP_HOST", "127.0.0.1"),
-        port=8080,
+        port=int(os.environ.get("APP_PORT") or 8080),
         storage_secret=settings.storage_secret or "change-me-set-STORAGE_SECRET",
         favicon="📰",
         dark=None,  # follows browser preference

@@ -678,7 +678,9 @@ async def main_page() -> None:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
                                 ui.label(label).classes("text-body2 text-weight-medium")
-                                ui.label(summary).classes("text-caption text-grey gt-xs")
+                                ui.label(summary).classes(
+                                    "text-caption text-grey gt-xs"
+                                )
                             ui.button(icon="delete", on_click=delete_session).props(
                                 'flat round dense size=sm aria-label="Delete session"'
                             ).classes("pref-delete-btn").on("click.stop", lambda: None)
@@ -747,7 +749,7 @@ async def main_page() -> None:
                     async def on_click(
                         _sid: str = sid,
                     ) -> None:
-                        research_panel.load_session(_sid)
+                        await research_panel.load_session(_sid)
                         tabs.set_value(research_tab)
 
                     async def delete_research(
