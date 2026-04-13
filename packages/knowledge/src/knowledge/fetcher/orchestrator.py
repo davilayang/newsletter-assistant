@@ -15,7 +15,7 @@ import yaml
 
 from core.config import settings
 
-from knowledge import store
+from knowledge import podcast, store
 
 from . import jina, rapid_api, tavily
 
@@ -57,6 +57,8 @@ def normalize_url(url: str) -> str:
 
 def source_key_for_url(url: str) -> str:
     """Derive a source_key from a URL for storage purposes."""
+    if podcast.is_audio_url(url):
+        return "podcast"
     if is_medium_url(url):
         return "medium"
     return "web"
@@ -120,6 +122,31 @@ def fetch_and_cache(
     if cached and cached.content_md:
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
+
+    # Audio URLs bypass tier routing — download and transcribe directly
+    if src_key == "podcast":
+        audio_path = podcast.download_audio(url)
+        try:
+            content = podcast.transcribe(audio_path)
+        finally:
+            audio_path.unlink(missing_ok=True)
+
+        scrape_status = "full" if content else "snippet_only"
+        store.upsert_content_result(
+            content_id=content_id,
+            source_key=src_key,
+            content_date=content_date,
+            title=title,
+            content_md=content,
+            author=author,
+            url=url,
+            scrape_status=scrape_status,
+            fetch_tier="groq_whisper",
+            fetch_attempts=1,
+            newsletter_id=newsletter_id,
+            content_origin=content_origin,
+        )
+        return content
 
     tiers = get_fetch_tiers(url)
     content = ""
