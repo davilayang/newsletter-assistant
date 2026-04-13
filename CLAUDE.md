@@ -106,11 +106,13 @@ packages/
       medium.py           # Medium Daily Digest HTML → list of Listing objects
       the_batch.py        # "The Batch" (DeepLearning.AI) HTML → markdown
       boring_cashcow.py   # "Boring Cash Cow" ConvertKit HTML → markdown
-    fetcher/              # Tiered article fetcher
-      orchestrator.py     # fetch_and_cache() — single entry point, tier routing
-      jina.py             # Tier 1: Jina Reader (r.jina.ai)
-      rapid_api.py        # Tier 2: mediumapi.com (Medium URLs only)
-      tavily.py           # Tier 2: Tavily (non-Medium URLs)
+    fetcher/              # Unified content fetcher (articles, podcasts, YouTube)
+      orchestrator.py     # fetch_and_cache() — single entry point, source-aware tier routing
+      jina.py             # Article tier: Jina Reader (r.jina.ai)
+      rapid_api.py        # Article tier: mediumapi.com (Medium URLs only)
+      tavily.py           # Article tier: Tavily (non-Medium URLs)
+      youtube_api.py      # YouTube: captions via youtube-transcript-api (with optional SOCKS proxy)
+      podcast.py          # Podcast: httpx stream download → Groq Whisper (+ ffmpeg chunking)
       validator.py        # Content validation (is_valid_content)
     store.py              # SQLite: newsletters + contents tables
     session_store.py      # SQLite: voice session transcripts + user preferences
@@ -129,7 +131,11 @@ services/
     summarize.py          # Post-session summary generation (subprocess, writes to session_store + vector_store)
     newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
-    tools.py              # LLM function tools: list_newsletters, fetch_newsletter, fetch_listing_article, fetch_user_content, save_note, index_content, recall, set_preference
+    tools/                # LLM function tools (one file per domain)
+      articles.py         # fetch_user_content — articles, podcasts, YouTube
+      newsletters.py      # list_newsletters, fetch_newsletter, fetch_listing_article
+      knowledge.py        # save_note, index_content, recall
+      preferences.py      # set_preference
     tracing.py            # Langfuse tracing via LiveKit native OTel integration
     evaluators.py         # Code-based session evaluators (write-gate, markdown, response length)
     prompts/
@@ -180,6 +186,7 @@ scripts/                  # Deployment & utility scripts
   reembed.py              # Re-embed all content in ChromaDB
   headless_browser.py     # Headless browser scraping utility
   compare_eval.py         # Compare eval results across models (N-way, colored output)
+  setup-youtube-proxy.sh  # Install microsocks SOCKS5 proxy on Pi for YouTube transcript fetching
 
 tests/                    # Tests (stay at root)
   agent/
@@ -245,5 +252,6 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
    - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
-4. Ollama running with `qwen3.5:cloud` model pulled (primary LLM)
-5. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*
+4. `ffmpeg` installed *(required for podcast audio chunking via pydub)*
+5. Ollama running with `qwen3.5:cloud` model pulled (primary LLM)
+6. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*
