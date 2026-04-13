@@ -10,8 +10,8 @@
   message: Help me recall about ...
   action: fill  # populates chat input for editing before send
 
-- label: Read This
-  message: Read this article from URL ...
+- label: Fetch URL
+  message: Fetch this URL ...
   action: fill
 
 - label: Save Note
