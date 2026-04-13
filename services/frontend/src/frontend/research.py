@@ -98,88 +98,104 @@ class ResearchPanel:
         _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         _CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
 
-        with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
-            # Header row: title + new session button
-            with ui.row().classes("w-full justify-end q-pb-xs"):
-                ui.label("Research").classes("text-subtitle1 text-weight-medium")
+        with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-3"):
+            # ── Panel title row ───────────────────────────────────────
+            with ui.row().classes("w-full items-center q-pb-xs"):
+                ui.label("Research").classes("text-overline text-weight-bold text-grey")
                 ui.space()
-                ui.button("+ New", on_click=self._new_session).props(
-                    f"outline no-caps rounded color={theme.component('btn_fetch')}"
-                )
+                ui.button(icon="add_circle_outline", on_click=self._new_session).props(
+                    f"flat round dense size=sm color={theme.component('btn_fetch')}"
+                ).tooltip("New session")
 
-            # ── Context area ─────────────────────────────────────────────
-            self._context_container = ui.column().classes("w-full gap-1")
-            with self._context_container:
-                # Header row with [+ Add] button
-                with ui.row().classes("w-full items-center q-pb-xs"):
-                    ui.label("Context").classes(
-                        "text-overline text-weight-bold text-grey"
+            # ── Single card: context zone + chat ─────────────────────
+            with ui.card().classes("w-full content-card q-pa-none"):
+                # Context zone — inset header inside the card
+                self._context_container = ui.column().classes("w-full gap-1 q-pa-sm")
+                with self._context_container:
+                    with ui.row().classes("w-full items-center"):
+                        ui.icon("attach_file", size="xs").style(
+                            "color: var(--clr-muted-foreground, grey)"
+                        )
+                        ui.label("Context").classes(
+                            "text-overline text-weight-bold text-grey q-ml-xs"
+                        )
+                        ui.space()
+                        ui.button(
+                            "Add context",
+                            icon="add",
+                            on_click=self._open_picker,
+                        ).props("flat dense size=sm no-caps").style(
+                            "color: var(--clr-accent)"
+                        )
+
+                    # Context items (populated dynamically)
+                    self._context_items_col = (
+                        ui.column()
+                        .classes("w-full gap-1")
+                        .style("max-height: 200px; overflow-y: auto")
                     )
-                    ui.space()
-                    ui.button("+ Add", on_click=self._open_picker).props(
-                        "flat dense size=sm no-caps"
+
+                    # Empty state for context
+                    self._context_empty = ui.column().classes(
+                        "w-full items-center q-py-xs gap-1"
+                    )
+                    with self._context_empty:
+                        ui.label("Add articles to start researching").classes(
+                            "text-caption text-center"
+                        ).style("color: var(--clr-muted-foreground, grey)")
+
+                    # Token warning (hidden by default)
+                    self._token_warning = (
+                        ui.row()
+                        .classes("w-full items-center gap-1 q-pa-xs")
+                        .style(
+                            "background: var(--clr-warning-bg, #fff3cd);"
+                            " border-radius: 4px"
+                        )
+                    )
+                    self._token_warning.set_visibility(False)
+                    with self._token_warning:
+                        ui.icon("warning", size="xs").style(
+                            "color: var(--clr-warning, #856404)"
+                        )
+                        self._token_label = ui.label("").classes("text-caption")
+
+                # Separator between context and chat
+                ui.separator().classes("separator-subtle")
+
+                # Chat area
+                with ui.column().classes("w-full q-pa-sm gap-2"):
+                    # Empty state (shown when no messages yet)
+                    self._empty_state = ui.column().classes(
+                        "w-full items-center q-py-lg gap-2"
+                    )
+                    with self._empty_state:
+                        ui.icon("science", size="3rem").style(
+                            "color: var(--clr-accent); opacity: 0.5"
+                        )
+                        self._empty_state_label = (
+                            ui.label("Add context, then ask a question.")
+                            .classes("text-body2 text-center")
+                            .style("color: var(--clr-muted-foreground, grey)")
+                        )
+
+                    # Message area (chat bubbles) — scrollable
+                    self._message_container = (
+                        ui.column()
+                        .classes("w-full gap-3 q-pa-xs")
+                        .style("overflow-y: auto; max-height: 60vh")
                     )
 
-                # Context items (populated dynamically)
-                self._context_items_col = (
-                    ui.column()
-                    .classes("w-full gap-1")
-                    .style("max-height: 200px; overflow-y: auto")
-                )
-
-                # Empty state for context
-                self._context_empty = ui.column().classes(
-                    "w-full items-center q-py-sm gap-1"
-                )
-                with self._context_empty:
-                    ui.label(
-                        "No context added. Click [+ Add] or let the voice agent fetch an article."
-                    ).classes("text-caption text-grey text-center")
-
-                # Token warning (hidden by default)
-                self._token_warning = (
-                    ui.row()
-                    .classes("w-full items-center gap-1 q-pa-xs")
-                    .style(
-                        "background: var(--clr-warning-bg, #fff3cd); border-radius: 4px"
-                    )
-                )
-                self._token_warning.set_visibility(False)
-                with self._token_warning:
-                    ui.icon("warning", size="xs").style(
-                        "color: var(--clr-warning, #856404)"
-                    )
-                    self._token_label = ui.label("").classes("text-caption")
-
-            # ── Chat section ─────────────────────────────────────────────
-            with ui.card().classes("w-full content-card"):
-                # Empty state
-                self._empty_state = ui.column().classes(
-                    "w-full items-center q-py-lg gap-2"
-                )
-                with self._empty_state:
-                    ui.icon("science", size="3rem").style("color: var(--clr-accent)")
-                    self._empty_state_label = ui.label(
-                        "Add context to start researching."
-                    ).classes("text-body2 text-grey text-center")
-
-                # Message area (chat bubbles) — scrollable
-                self._message_container = (
-                    ui.column()
-                    .classes("w-full gap-3 q-pa-sm")
-                    .style("overflow-y: auto; max-height: 60vh")
-                )
-
-                # Input area
-                with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
-                    self._input = (
-                        ui.textarea(placeholder="Ask about your context...")
-                        .classes("flex-1")
-                        .props("outlined dense autogrow rows=1 max-rows=6 disable")
-                    )
-                    self._send_btn = ui.button(icon="send").props(
-                        "flat round dense disable"
-                    )
+                    # Input area
+                    with ui.row().classes("w-full items-end gap-2"):
+                        self._input = (
+                            ui.textarea(placeholder="Ask about your context...")
+                            .classes("flex-1")
+                            .props("outlined dense autogrow rows=1 max-rows=6 disable")
+                        )
+                        self._send_btn = ui.button(icon="send").props(
+                            "flat round dense disable"
+                        )
 
             # Document viewer — separate card below chat
             self._doc_container = ui.column().classes(
