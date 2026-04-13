@@ -177,6 +177,7 @@ def _build_main_content() -> (
         ui.select,
         ui.markdown,
         list[ui.button],
+        ui.dropdown_button,
     ]
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
@@ -187,24 +188,31 @@ def _build_main_content() -> (
             # with no user-interpolated data. Do NOT pass dynamic content.
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
 
-            # Newsletter shortcut chips — below Connect/Disconnect buttons.
+            # Newsletter shortcut chips — dropdown below Connect/Disconnect.
             # Enabled only when connected (same pattern as quick reply chips).
             newsletter_chip_btns: list[ui.button] = []
-            with ui.element("div").classes("newsletter-shortcut-zone q-mt-sm"):
-                with ui.row().classes("items-center gap-1 q-mb-xs"):
-                    ui.icon("rss_feed").classes("text-grey").style("font-size: 0.9rem")
-                    ui.label("Read a newsletter").classes(
-                        "text-overline text-weight-bold text-grey"
-                    )
-                with ui.row().classes("w-full gap-1 flex-wrap"):
+            newsletter_dropdown = (
+                ui.dropdown_button(
+                    "Newsletters",
+                    icon="rss_feed",
+                    auto_close=True,
+                    color="secondary",
+                )
+                .props("outline rounded dense size=xs disable no-caps")
+                .classes("newsletter-dropdown q-mt-xs")
+            )
+            with newsletter_dropdown:
+                with ui.row().classes("q-pa-xs gap-1 flex-wrap").style(
+                    "max-width: min(340px, 80vw)"
+                ):
                     for nl in _NEWSLETTER_CHIPS:
                         icon_prop = f'img:{nl["logo"]}' if nl.get("logo") else "article"
                         btn = (
                             ui.button(nl["label"])
                             .props(
-                                f"unelevated rounded dense size=sm color={theme.component('btn_fetch')} disable"
+                                f"unelevated rounded dense size=xs"
+                                f" color={theme.component('chip_fill')}"
                                 f' icon="{icon_prop}"'
-                                f' title="Connect to read a newsletter"'
                             )
                             .classes("newsletter-chip")
                         )
@@ -264,6 +272,7 @@ def _build_main_content() -> (
         notes_select,
         notes_md,
         newsletter_chip_btns,
+        newsletter_dropdown,
     )
 
 
@@ -339,6 +348,7 @@ async def main_page() -> None:
                 notes_select,
                 notes_md,
                 newsletter_chip_btns,
+                newsletter_dropdown,
             ) = _build_main_content()
 
         with ui.tab_panel(research_tab).style("padding: 0"):
@@ -859,9 +869,7 @@ async def main_page() -> None:
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
                 chip_btn.props(f'title="{qr["message"]}"')
-            for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS):
-                chip_btn.props(remove="disable")
-                chip_btn.props(f'title="{nl["title"]}"')
+            newsletter_dropdown.props(remove="disable")
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
@@ -869,9 +877,7 @@ async def main_page() -> None:
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")
                 chip_btn.props('title="Connect to enable quick replies"')
-            for chip_btn in newsletter_chip_btns:
-                chip_btn.props(add="disable")
-                chip_btn.props('title="Connect to read a newsletter"')
+            newsletter_dropdown.props(add="disable")
             # Only clear transcript on explicit user disconnect, not on page refresh.
             if e.args.get("explicit"):
                 transcript_container.clear()

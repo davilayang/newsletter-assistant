@@ -147,17 +147,17 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .newsletter-chip .on-left { margin-right: 4px; }
 .newsletter-chip img { border-radius: 2px; }
 
-.newsletter-shortcut-zone {
-  background: var(--clr-muted);
-  color: var(--clr-muted-foreground);
-  border-radius: 8px;
-  padding: 10px 12px 8px;
+/* Newsletter dropdown — compact trigger, theme-aware */
+.newsletter-dropdown {
+  max-width: 320px;
+  align-self: center;
+  border-color: var(--clr-border) !important;
+  color: var(--clr-muted-foreground) !important;
+  font-size: 0.75rem !important;
+  text-transform: none !important;
 }
-/* Section header row inside the zone — only the first row (icon + label) */
-.newsletter-shortcut-zone > .nicegui-row:first-child {
-  border-left: 2px solid var(--clr-accent);
-  padding-left: 6px;
-}
+.newsletter-dropdown .q-btn-dropdown__arrow { color: var(--clr-muted-foreground); }
+.newsletter-dropdown .q-menu { min-width: 0 !important; }
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
 
@@ -477,14 +477,8 @@ html { scroll-behavior: smooth; }
   box-shadow: inset -4px 0 12px color-mix(in oklch, var(--clr-background) 40%, transparent);
 }
 
-/* Newsletter shortcut zone — gradient adds texture */
-.newsletter-shortcut-zone {
-  background: linear-gradient(
-    135deg,
-    var(--clr-muted) 0%,
-    color-mix(in oklch, var(--clr-muted) 88%, var(--clr-accent)) 100%
-  ) !important;
-}
+/* Newsletter dropdown menu — match theme */
+.newsletter-dropdown .q-menu { background: var(--clr-card) !important; }
 
 /* Research context card — accent border glow */
 .research-context-card {
