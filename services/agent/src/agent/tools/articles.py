@@ -77,6 +77,10 @@ async def fetch_user_content(
 
     if not content:
         logger.warning("fetch_user_content: all tiers failed for %s", url)
+        if src_key == "podcast":
+            return f"Could not transcribe the podcast at {url}. The download or transcription failed."
+        if src_key == "youtube":
+            return f"Could not get the transcript for {url}. The video may have no captions available."
         return (
             f"Could not fetch the article at {url}. "
             "It may be paywalled, blocked by Cloudflare, or unavailable."

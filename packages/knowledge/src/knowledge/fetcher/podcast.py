@@ -32,9 +32,10 @@ AUDIO_CONTENT_TYPES = {
     "audio/ogg",
     "audio/wav",
 }
-AUDIO_EXTENSIONS = {".mp3", ".m4a", ".mp4", ".ogg", ".wav", ".opus"}
+AUDIO_EXTENSIONS = {".mp3", ".m4a", ".ogg", ".wav", ".opus"}
 
 _MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB — Groq free tier limit
+_MAX_DOWNLOAD_SIZE = 500 * 1024 * 1024  # 500 MB — abort download beyond this
 _CHUNK_SECONDS = 600  # 10 minutes
 
 
@@ -75,11 +76,8 @@ def fetch(url: str) -> str:
 
 def _download_audio(audio_url: str) -> Path:
     """Stream-download podcast audio to a temp file."""
-    suffix = ".mp3"
-    for ext in AUDIO_EXTENSIONS:
-        if ext in audio_url.lower():
-            suffix = ext
-            break
+    parsed_suffix = Path(urlparse(audio_url).path).suffix.lower()
+    suffix = parsed_suffix if parsed_suffix in AUDIO_EXTENSIONS else ".mp3"
 
     tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
     tmp_path = Path(tmp.name)
@@ -93,6 +91,11 @@ def _download_audio(audio_url: str) -> Path:
                 for chunk in resp.iter_bytes(chunk_size=64 * 1024):
                     f.write(chunk)
                     total += len(chunk)
+                    if total > _MAX_DOWNLOAD_SIZE:
+                        tmp_path.unlink(missing_ok=True)
+                        raise ValueError(
+                            f"Audio file exceeds {_MAX_DOWNLOAD_SIZE // (1024 * 1024)} MB limit"
+                        )
 
     logger.info("_download_audio: streamed %d bytes to %s", total, tmp_path)
     return tmp_path
