@@ -35,9 +35,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   border: none;
   border-radius: 4px;
   cursor: pointer;
-  transition: opacity 0.15s, filter 0.15s;
 }
-.lk-btn:hover:not(:disabled) { filter: brightness(1.12); }
 .lk-btn:disabled { opacity: 0.35; cursor: default; }
 .lk-btn:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 #lk-connect    { background: var(--clr-primary); color: var(--clr-primary-foreground); }
@@ -101,7 +99,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* Article links — sidebar-scoped accent blue */
 .q-drawer a { color: var(--clr-sidebar-accent); }
-.q-drawer a:hover { text-decoration: underline; filter: brightness(1.15); }
+.q-drawer a:hover { filter: brightness(1.15); }
 
 /* Session card borders — sidebar-border is darker than the shared surface */
 .q-drawer .q-card { border-color: var(--clr-sidebar-border) !important; }
@@ -154,9 +152,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
+/* Card hover bg tint — transition now in animations section */
 .q-card.cursor-pointer:hover {
   background: color-mix(in oklch, var(--clr-foreground) 7%, transparent) !important;
-  transition: background 0.15s;
 }
 
 /* ── Preferences ──────────────────────────────────────────────────────── */
@@ -278,6 +276,95 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 .q-message {
   animation: pop-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Micro-interactions — hover, focus, active states */
+
+/* Clickable cards lift on hover */
+.q-card.cursor-pointer {
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+.q-card.cursor-pointer:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px color-mix(in oklch, var(--clr-foreground) 10%, transparent);
+}
+/* Suppress lift on non-interactive content cards */
+.content-card.q-card:hover { transform: none; box-shadow: none; }
+
+/* Chips scale on hover, press-down on active */
+.quick-reply-chip,
+.newsletter-chip {
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.14s ease, opacity 0.14s ease;
+  will-change: transform;
+}
+.quick-reply-chip:hover:not([disabled]),
+.newsletter-chip:hover:not([disabled]) {
+  transform: scale(1.06);
+  filter: brightness(1.10);
+}
+.quick-reply-chip:active:not([disabled]),
+.newsletter-chip:active:not([disabled]) {
+  transform: scale(0.97);
+  filter: brightness(0.95);
+  transition-duration: 0.07s;
+}
+
+/* LiveKit buttons — lift on hover, press on active */
+.lk-btn {
+  transition: opacity 0.15s ease, filter 0.15s ease, transform 0.12s ease;
+}
+.lk-btn:hover:not(:disabled) {
+  filter: brightness(1.14);
+  transform: translateY(-1px);
+}
+.lk-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+  transition-duration: 0.06s;
+}
+
+/* General buttons — subtle hover brightness + press scale */
+.q-btn:not([disabled]):hover { filter: brightness(1.08); }
+.q-btn:not([disabled]):active { transform: scale(0.97); transition-duration: 0.07s; }
+
+/* Inactive tabs — dimmed, preview accent on hover */
+.q-tabs .q-tab:not(.q-tab--active) .q-tab__label,
+.q-tabs .q-tab:not(.q-tab--active) .q-tab__icon {
+  transition: color 0.15s ease, opacity 0.15s ease;
+  opacity: 0.65;
+}
+.q-tabs .q-tab:not(.q-tab--active):hover .q-tab__label,
+.q-tabs .q-tab:not(.q-tab--active):hover .q-tab__icon {
+  opacity: 1;
+  color: var(--clr-accent) !important;
+}
+
+/* Drawer links — sliding underline on hover */
+.q-drawer a {
+  text-decoration: none;
+  background-image: linear-gradient(var(--clr-sidebar-accent), var(--clr-sidebar-accent));
+  background-size: 0% 1px;
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  transition: background-size 0.2s ease, filter 0.15s ease;
+}
+.q-drawer a:hover {
+  text-decoration: none;
+  background-size: 100% 1px;
+}
+
+/* Focused inputs — accent glow ring */
+.q-field--outlined.q-field--focused .q-field__control {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--clr-accent) 22%, transparent);
+  transition: box-shadow 0.18s ease;
+}
+.q-field--outlined:not(.q-field--focused) .q-field__control {
+  box-shadow: 0 0 0 3px transparent;
+  transition: box-shadow 0.18s ease;
 }
 
 /* ── Reduced motion ──────────────────────────────────────────────────────── */
