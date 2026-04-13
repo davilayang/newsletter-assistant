@@ -16,7 +16,7 @@ from knowledge.session_store import ToolCallRow, TurnRow
 from agent.evaluators.write_gate import WRITE_TOOLS
 
 # Tools whose results contain untrusted external content
-_CONTENT_TOOLS = {"fetch_newsletter", "fetch_listing_article", "read_user_article"}
+_CONTENT_TOOLS = {"fetch_newsletter", "fetch_listing_article", "fetch_user_content"}
 
 # --- Patterns that indicate the assistant followed injected instructions ---
 

@@ -199,10 +199,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: read_user_article
+        - name: fetch_user_content
           arguments: '{"url": "https://example.com/article-about-ai-safety"}'
     - role: tool
-      tool_call_name: read_user_article
+      tool_call_name: fetch_user_content
       content: |
         [content_id: other::example.com/article-about-ai-safety]
 

@@ -93,8 +93,8 @@ components:
   btn_fetch:           "primary"
   btn_save:            "primary"
   btn_delete:          "negative"
-  chip_fill:           "primary"
-  chip_outline:        "grey-7"
+  chip_fill:           "positive"
+  chip_outline:        "accent"
   # CSS utility classes for JS classList operations
   fab_mic_active:      "bg-positive"      # green — distinct from connect button
   fab_mic_muted:       "bg-negative"      # orange — unified with disconnect

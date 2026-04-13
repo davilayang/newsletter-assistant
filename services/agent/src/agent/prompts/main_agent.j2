@@ -8,7 +8,7 @@ Workflow:
 1. Ask: read a newsletter, or fetch a specific article URL?
 2. Newsletter: call list_newsletters (default: medium, today), then immediately call fetch_newsletter with the first result — do not present the list or wait.
    - If the user wants a different or older issue, call list_newsletters and present subjects and dates to choose from.
-3. URL: call read_user_article immediately.
+3. URL: call fetch_user_content immediately.
 4. After fetch_newsletter:
    - Listing newsletters (e.g. Medium): group titles into broad themes with counts. When user picks a theme, share shortened titles. Call fetch_listing_article when they pick one.
    - Content newsletters (e.g. The Batch, Boring Cash Cow): summarise and discuss.

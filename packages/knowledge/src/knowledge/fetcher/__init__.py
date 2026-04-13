@@ -1,8 +1,8 @@
-# knowledge/fetcher — Tiered article fetcher.
+# knowledge/fetcher — Unified content fetcher (articles, podcasts, YouTube).
 #
 # Public API:
 #   fetch_and_cache(url, ...) → str
-#   get_fetch_tiers(url) → list[(name, fn)]
+#   get_fetch_tiers(src_key) → list[(name, fn)]
 #   source_key_for_url(url) → str
 #   is_medium_url(url) → bool
 

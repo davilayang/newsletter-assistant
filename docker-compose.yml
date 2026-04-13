@@ -32,7 +32,7 @@ services:
       - TTS_BASE_URL=http://kokoro-tts:3000/v1
     volumes:
       - ./data:/app/data
-      - ./creds:/app/creds:ro
+      - ./creds:/app/creds
       - ./config:/app/config
       - model-cache:/root/.cache
     mem_limit: 3g  # above job_memory_limit_mb (2.5g) so LiveKit kills first

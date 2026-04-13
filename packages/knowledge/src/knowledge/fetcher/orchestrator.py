@@ -1,5 +1,5 @@
 # knowledge/fetcher/orchestrator.py
-# Waterfall fetch logic for article content.
+# Waterfall fetch logic for article/media content.
 #
 # Single entry point: fetch_and_cache(url, ...) → str
 # Source-aware tier routing is built-in (Medium vs generic URLs).
@@ -9,7 +9,7 @@ import logging
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import yaml
 
@@ -17,7 +17,7 @@ from core.config import settings
 
 from knowledge import store
 
-from . import jina, rapid_api, tavily
+from . import jina, podcast, rapid_api, tavily, youtube_api
 
 logger = logging.getLogger(__name__)
 
@@ -50,13 +50,29 @@ def is_medium_url(url: str) -> bool:
 
 
 def normalize_url(url: str) -> str:
-    """Strip query parameters and fragments from a URL."""
+    """Strip query parameters and fragments from a URL.
+
+    YouTube URLs keep the ``v`` param since it identifies the video.
+    """
     parsed = urlparse(url)
+    hostname = (parsed.hostname or "").removeprefix("www.")
+
+    # YouTube: preserve the video ID query parameter.
+    # youtu.be is excluded — its video ID lives in the path, not ?v=.
+    if hostname in ("youtube.com", "m.youtube.com", "music.youtube.com"):
+        v = parse_qs(parsed.query).get("v", [""])[0]
+        query = urlencode({"v": v}) if v else ""
+        return urlunparse(parsed._replace(query=query, fragment="")).rstrip("/")
+
     return urlunparse(parsed._replace(query="", fragment="")).rstrip("/")
 
 
 def source_key_for_url(url: str) -> str:
     """Derive a source_key from a URL for storage purposes."""
+    if youtube_api.is_youtube_url(url):
+        return "youtube"
+    if podcast.is_audio_url(url):
+        return "podcast"
     if is_medium_url(url):
         return "medium"
     return "web"
@@ -65,20 +81,28 @@ def source_key_for_url(url: str) -> str:
 FetchTier = tuple[str, Callable[[str], str]]
 
 
-def get_fetch_tiers(url: str) -> list[FetchTier]:
-    """Return ordered (tier_name, fetch_fn) pairs for a URL.
+def get_fetch_tiers(src_key: str) -> list[FetchTier]:
+    """Return ordered (tier_name, fetch_fn) pairs based on source type.
 
-    Medium URLs: Jina → RapidAPI
-    Other URLs:  Jina → Tavily
+    YouTube:  youtube_captions (single tier)
+    Podcast:  groq_whisper (single tier)
+    Medium:   Jina → RapidAPI
+    Web:      Jina → Tavily
     """
-    if is_medium_url(url):
+    if src_key == "youtube":
+        return [("youtube_captions", youtube_api.fetch)]
+
+    if src_key == "podcast":
+        return [("groq_whisper", podcast.fetch)]
+
+    if src_key == "medium":
         tiers: list[FetchTier] = [("jina", jina.fetch)]
         if settings.rapidapi_key:
             tiers.append(("rapidapi", rapid_api.fetch))
         # TODO: Using jina with cookie forward
         return tiers
 
-    # Generic Flow
+    # Generic web
     tiers = [("jina", jina.fetch)]
     if settings.tavily_api_key:
         tiers.append(("tavily", tavily.fetch))
@@ -99,12 +123,10 @@ def fetch_and_cache(
     newsletter_id: int | None = None,
     source_key: str | None = None,
     content_origin: str = "newsletter",
-    on_tier_failed: Callable[[str], None] | None = None,
 ) -> str:
     """Fetch any URL using source-aware tiers, persist to store, return markdown.
 
     Determines the fetch tier order based on URL (Medium vs generic).
-    Calls on_tier_failed(tier_name) between tiers so callers can provide UX updates.
     Returns empty string if all tiers fail.
     """
     url = normalize_url(url)
@@ -112,7 +134,7 @@ def fetch_and_cache(
     content_id = store.make_content_id(src_key, url)
 
     # Check cache — by content_id first, then by URL to catch cross-source duplicates
-    # (e.g. a Medium article fetched via read_user_article would have content_id
+    # (e.g. a Medium article fetched via fetch_user_content would have content_id
     # "web::<url>" but may already exist as "medium::<url>")
     cached = store.get_content_by_id(content_id)
     if not cached or not cached.content_md:
@@ -121,7 +143,7 @@ def fetch_and_cache(
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
 
-    tiers = get_fetch_tiers(url)
+    tiers = get_fetch_tiers(src_key)
     content = ""
 
     for i, (tier_name, fetcher) in enumerate(tiers):
@@ -151,10 +173,6 @@ def fetch_and_cache(
                 tier_name,
                 url,
             )
-
-        # Notify caller before next tier (skip on last)
-        if on_tier_failed and i < len(tiers) - 1:
-            on_tier_failed(tier_name)
 
     scrape_status = "full" if content else "snippet_only"
     successful_tier = tier_name if content else None
