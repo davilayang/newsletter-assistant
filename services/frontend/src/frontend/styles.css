@@ -139,7 +139,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
-.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; border-color: var(--clr-border) !important; color: var(--clr-foreground) !important; }
+.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
 .quick-reply-chip .on-left { margin-right: 0px; }
 .quick-reply-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 

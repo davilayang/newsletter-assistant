@@ -237,15 +237,17 @@ def _build_main_content() -> (
                 )
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
-            # Quick reply chips — "fill" chips get an edit icon + teal tint
+            # Quick reply chips — chart-3 (blue) for send, chart-5 (brown) for fill
             quick_reply_row = ui.row().classes("w-full gap-1 q-mt-sm flex-wrap")
             with quick_reply_row:
                 for qr in _QUICK_REPLIES:
                     action = qr.get("action", "send")
                     if action == "fill":
-                        props_str = f"outline rounded dense size=sm color={theme.component('chip_fill')} icon=sym_o_edit disable"
+                        props_str = "unelevated rounded dense size=sm color=chart5 icon=sym_o_edit disable"
                     else:
-                        props_str = f"outline rounded dense size=sm color={theme.component('chip_outline')} disable"
+                        props_str = (
+                            "unelevated rounded dense size=sm color=accent disable"
+                        )
                     ui.button(qr["label"]).props(
                         props_str + ' title="Connect to enable quick replies"'
                     ).classes("quick-reply-chip")
