@@ -6,6 +6,7 @@ PLAN/
 
 .claude/
 .deepeval/
+.nicegui/
 creds
 *.pem
 .zed

@@ -31,7 +31,8 @@ AUDIO_EXTENSIONS = {".mp3", ".m4a", ".mp4", ".ogg", ".wav", ".opus"}
 
 _MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB — Groq free tier limit
 
-_YOUTUBE_DOMAINS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
+# After removeprefix("www."), hostnames are checked against this set.
+_YOUTUBE_DOMAINS = {"youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 _YOUTUBE_VIDEO_RE = re.compile(r"^[a-zA-Z0-9_-]{11}$")
 
 
@@ -58,7 +59,7 @@ def extract_youtube_video_id(url: str) -> str | None:
     if hostname == "youtu.be":
         video_id = parsed.path.lstrip("/").split("/")[0]
     elif hostname in _YOUTUBE_DOMAINS:
-        if parsed.path.startswith(("/embed/", "/v/")):
+        if parsed.path.startswith(("/embed/", "/v/", "/shorts/")):
             video_id = parsed.path.split("/")[2]
         else:
             video_id = parse_qs(parsed.query).get("v", [""])[0]

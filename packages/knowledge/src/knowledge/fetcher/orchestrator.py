@@ -1,5 +1,5 @@
 # knowledge/fetcher/orchestrator.py
-# Waterfall fetch logic for article content.
+# Waterfall fetch logic for article/media content.
 #
 # Single entry point: fetch_and_cache(url, ...) → str
 # Source-aware tier routing is built-in (Medium vs generic URLs).
@@ -9,7 +9,7 @@ import logging
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import yaml
 
@@ -57,10 +57,9 @@ def normalize_url(url: str) -> str:
     parsed = urlparse(url)
     hostname = (parsed.hostname or "").removeprefix("www.")
 
-    # YouTube: preserve the video ID query parameter
-    if hostname in ("youtube.com", "m.youtube.com"):
-        from urllib.parse import parse_qs, urlencode
-
+    # YouTube: preserve the video ID query parameter.
+    # youtu.be is excluded — its video ID lives in the path, not ?v=.
+    if hostname in ("youtube.com", "m.youtube.com", "music.youtube.com"):
         v = parse_qs(parsed.query).get("v", [""])[0]
         query = urlencode({"v": v}) if v else ""
         return urlunparse(parsed._replace(query=query, fragment="")).rstrip("/")
@@ -116,12 +115,10 @@ def fetch_and_cache(
     newsletter_id: int | None = None,
     source_key: str | None = None,
     content_origin: str = "newsletter",
-    on_tier_failed: Callable[[str], None] | None = None,
 ) -> str:
     """Fetch any URL using source-aware tiers, persist to store, return markdown.
 
     Determines the fetch tier order based on URL (Medium vs generic).
-    Calls on_tier_failed(tier_name) between tiers so callers can provide UX updates.
     Returns empty string if all tiers fail.
     """
     url = normalize_url(url)
@@ -213,10 +210,6 @@ def fetch_and_cache(
                 tier_name,
                 url,
             )
-
-        # Notify caller before next tier (skip on last)
-        if on_tier_failed and i < len(tiers) - 1:
-            on_tier_failed(tier_name)
 
     scrape_status = "full" if content else "snippet_only"
     successful_tier = tier_name if content else None

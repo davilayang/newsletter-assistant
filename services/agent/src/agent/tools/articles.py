@@ -111,7 +111,7 @@ async def read_user_article(
             {content_id_line}
             [Partial Article Only ({MAX_CONTENT_CHARS:,} of {len(content):,} chars).
             DO NOT summarise yet. Tell the user the article was truncated and ask:
-            should you summarise now, or fetch the full article then summaries?
+            should you summarise now, or fetch the full article then summarise?
             Wait for their answer.]\n\n"""
         )
         return prefix + wrap_untrusted(truncated)
