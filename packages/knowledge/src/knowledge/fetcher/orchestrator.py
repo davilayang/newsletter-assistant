@@ -76,7 +76,6 @@ def source_key_for_url(url: str) -> str:
     if is_medium_url(url):
         return "medium"
     return "web"
-    # TODO: Should not use 'web' anymore, too generic?
 
 
 FetchTier = tuple[str, Callable[[str], str]]
