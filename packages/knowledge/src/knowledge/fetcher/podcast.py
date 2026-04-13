@@ -64,12 +64,9 @@ def fetch(url: str) -> str:
     Streams the download to avoid holding the full response in memory.
     Raises ValueError if Groq API key missing.
     """
-    if not settings.groq_api_key:
-        raise ValueError("Groq API key not configured — cannot transcribe audio")
-
     audio_path = _download_audio(url)
     try:
-        return _transcribe(audio_path)
+        return transcribe_file(audio_path)
     finally:
         audio_path.unlink(missing_ok=True)
 
@@ -101,10 +98,17 @@ def _download_audio(audio_url: str) -> Path:
     return tmp_path
 
 
-def _transcribe(audio_path: Path) -> str:
-    """Transcribe audio via Groq Whisper. Chunks via ffmpeg if >25 MB."""
+def transcribe_file(audio_path: Path) -> str:
+    """Transcribe an audio file via Groq Whisper. Chunks via ffmpeg if >25 MB.
+
+    Public so youtube_api can reuse after extracting audio with yt-dlp.
+    Raises ValueError if Groq API key not configured.
+    """
+    if not settings.groq_api_key:
+        raise ValueError("Groq API key not configured — cannot transcribe audio")
+
     file_size = audio_path.stat().st_size
-    logger.info("_transcribe: %s (%d bytes)", audio_path.name, file_size)
+    logger.info("transcribe_file: %s (%d bytes)", audio_path.name, file_size)
 
     if file_size <= _MAX_FILE_SIZE:
         return _transcribe_single(audio_path)

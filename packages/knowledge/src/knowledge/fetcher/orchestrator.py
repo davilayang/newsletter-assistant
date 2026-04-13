@@ -17,7 +17,7 @@ from core.config import settings
 
 from knowledge import store
 
-from . import jina, podcast, rapid_api, tavily, youtube_api
+from . import jina, podcast, rapid_api, tavily, youtube
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ def normalize_url(url: str) -> str:
 
 def source_key_for_url(url: str) -> str:
     """Derive a source_key from a URL for storage purposes."""
-    if youtube_api.is_youtube_url(url):
+    if youtube.is_youtube_url(url):
         return "youtube"
     if podcast.is_audio_url(url):
         return "podcast"
@@ -84,13 +84,16 @@ FetchTier = tuple[str, Callable[[str], str]]
 def get_fetch_tiers(src_key: str) -> list[FetchTier]:
     """Return ordered (tier_name, fetch_fn) pairs based on source type.
 
-    YouTube:  youtube_captions (single tier)
+    YouTube:  captions → yt-dlp + Whisper
     Podcast:  groq_whisper (single tier)
     Medium:   Jina → RapidAPI
     Web:      Jina → Tavily
     """
     if src_key == "youtube":
-        return [("youtube_captions", youtube_api.fetch)]
+        return [
+            ("youtube_captions", youtube.fetch_captions),
+            ("yt_dlp_whisper", youtube.fetch_audio),
+        ]
 
     if src_key == "podcast":
         return [("groq_whisper", podcast.fetch)]
