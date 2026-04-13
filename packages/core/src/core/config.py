@@ -20,7 +20,10 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ollama_api_key: str = ""
 
-    # Article fetcher
+    # Content fetcher
+    youtube_proxy_url: str = (
+        ""  # optional — SOCKS proxy for YouTube (cloud IP workaround)
+    )
     jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
     rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
     tavily_api_key: str = ""  # optional — Tavily Extract for generic URLs
