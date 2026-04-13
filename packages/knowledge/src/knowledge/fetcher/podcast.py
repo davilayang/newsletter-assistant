@@ -6,8 +6,12 @@
 # speech-to-text. Neither name alone would be accurate.
 #
 # Sync functions to match the other fetcher modules.
+# Uses ffmpeg directly for chunking to avoid loading entire files into memory
+# (pydub loads raw PCM — a 75 MB MP3 becomes ~1.2 GB in RAM).
 
 import logging
+import shutil
+import subprocess
 import tempfile
 
 from pathlib import Path
@@ -31,6 +35,7 @@ AUDIO_CONTENT_TYPES = {
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".mp4", ".ogg", ".wav", ".opus"}
 
 _MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB — Groq free tier limit
+_CHUNK_SECONDS = 600  # 10 minutes
 
 
 def is_audio_url(url: str) -> bool:
@@ -54,8 +59,9 @@ def is_audio_url(url: str) -> bool:
 def fetch(url: str) -> str:
     """Download podcast audio and transcribe via Groq Whisper.
 
-    Handles chunking automatically for files >25 MB.
-    Caller should wrap in try/except — raises ValueError if Groq API key missing.
+    Handles chunking automatically for files >25 MB using ffmpeg (no pydub).
+    Streams the download to avoid holding the full response in memory.
+    Raises ValueError if Groq API key missing.
     """
     if not settings.groq_api_key:
         raise ValueError("Groq API key not configured — cannot transcribe audio")
@@ -68,11 +74,7 @@ def fetch(url: str) -> str:
 
 
 def _download_audio(audio_url: str) -> Path:
-    """Download podcast audio to a temp file."""
-    with httpx.Client(follow_redirects=True, timeout=300) as client:
-        resp = client.get(audio_url)
-        resp.raise_for_status()
-
+    """Stream-download podcast audio to a temp file."""
     suffix = ".mp3"
     for ext in AUDIO_EXTENSIONS:
         if ext in audio_url.lower():
@@ -80,13 +82,24 @@ def _download_audio(audio_url: str) -> Path:
             break
 
     tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
-    Path(tmp.name).write_bytes(resp.content)
-    logger.info("_download_audio: saved %d bytes to %s", len(resp.content), tmp.name)
-    return Path(tmp.name)
+    tmp_path = Path(tmp.name)
+    tmp.close()
+
+    total = 0
+    with httpx.Client(follow_redirects=True, timeout=300) as client:
+        with client.stream("GET", audio_url) as resp:
+            resp.raise_for_status()
+            with open(tmp_path, "wb") as f:
+                for chunk in resp.iter_bytes(chunk_size=64 * 1024):
+                    f.write(chunk)
+                    total += len(chunk)
+
+    logger.info("_download_audio: streamed %d bytes to %s", total, tmp_path)
+    return tmp_path
 
 
 def _transcribe(audio_path: Path) -> str:
-    """Transcribe audio via Groq Whisper. Chunks automatically if >25 MB."""
+    """Transcribe audio via Groq Whisper. Chunks via ffmpeg if >25 MB."""
     file_size = audio_path.stat().st_size
     logger.info("_transcribe: %s (%d bytes)", audio_path.name, file_size)
 
@@ -109,36 +122,66 @@ def _transcribe_single(audio_path: Path) -> str:
     return response.text
 
 
-def _transcribe_chunked(audio_path: Path, chunk_minutes: int = 10) -> str:
-    """Split audio into chunks, transcribe each, concatenate.
+def _split_with_ffmpeg(audio_path: Path) -> list[Path]:
+    """Split audio into chunks using ffmpeg subprocess.
+
+    Produces 10-minute MP3 segments at 64kbps mono — well under the 25 MB limit.
+    ffmpeg reads and writes in a streaming fashion, so memory stays low.
+    """
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("ffmpeg not found — required for podcast chunking")
+
+    chunk_dir = Path(tempfile.mkdtemp(prefix="podcast_chunks_"))
+    pattern = str(chunk_dir / "chunk_%03d.mp3")
+
+    cmd = [
+        "ffmpeg",
+        "-i",
+        str(audio_path),
+        "-f",
+        "segment",
+        "-segment_time",
+        str(_CHUNK_SECONDS),
+        "-ac",
+        "1",  # mono
+        "-ab",
+        "64k",  # 64 kbps
+        "-vn",  # drop any cover art
+        "-y",  # overwrite
+        pattern,
+    ]
+
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    if result.returncode != 0:
+        logger.error("ffmpeg split failed: %s", result.stderr[-500:])
+        raise RuntimeError(f"ffmpeg split failed (exit {result.returncode})")
+
+    chunk_paths = sorted(chunk_dir.glob("chunk_*.mp3"))
+    logger.info("_split_with_ffmpeg: %d chunks in %s", len(chunk_paths), chunk_dir)
+    return chunk_paths
+
+
+def _transcribe_chunked(audio_path: Path) -> str:
+    """Split audio with ffmpeg, transcribe each chunk, concatenate.
 
     Uses try/finally to ensure all temp chunk files are cleaned up on failure.
-    Requires ffmpeg (system dependency for pydub).
     """
-    from pydub import AudioSegment
-
-    logger.info("_transcribe_chunked: splitting into %d-min chunks", chunk_minutes)
-    audio = AudioSegment.from_file(str(audio_path))
-    chunk_ms = chunk_minutes * 60 * 1000
-    chunks = [audio[i : i + chunk_ms] for i in range(0, len(audio), chunk_ms)]
-    logger.info("_transcribe_chunked: %d chunks from %d ms", len(chunks), len(audio))
-
-    chunk_paths: list[Path] = []
-    for chunk in chunks:
-        tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
-        chunk.export(tmp.name, format="mp3", bitrate="64k")
-        chunk_paths.append(Path(tmp.name))
+    chunk_paths = _split_with_ffmpeg(audio_path)
+    chunk_dir = chunk_paths[0].parent if chunk_paths else None
 
     transcripts: list[str] = []
     try:
         for i, path in enumerate(chunk_paths):
             logger.info(
-                "_transcribe_chunked: transcribing chunk %d/%d", i + 1, len(chunk_paths)
+                "_transcribe_chunked: transcribing chunk %d/%d (%d bytes)",
+                i + 1,
+                len(chunk_paths),
+                path.stat().st_size,
             )
             text = _transcribe_single(path)
             transcripts.append(text)
     finally:
-        for path in chunk_paths:
-            path.unlink(missing_ok=True)
+        if chunk_dir:
+            shutil.rmtree(chunk_dir, ignore_errors=True)
 
     return "\n\n".join(transcripts)
