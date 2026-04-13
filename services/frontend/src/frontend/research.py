@@ -13,8 +13,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude, sanitise_input
+from core.notes import save_note
 from knowledge import research_store, store
 from nicegui import app, ui
+
+from .theme import theme
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +63,7 @@ class ResearchPanel:
         self._context_title: ui.label
         self._context_url: ui.label
         self._empty_state: ui.column
+        self._empty_state_label: ui.label
         self._message_container: ui.column
         self._doc_container: ui.column
 
@@ -82,18 +86,22 @@ class ResearchPanel:
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
             # New session button
             with ui.row().classes("w-full justify-end q-pb-xs"):
+                ui.label("Research").classes("text-subtitle1 text-weight-medium")
+                ui.space()
                 ui.button("+ New", on_click=self._new_session).props(
-                    "outline dense size=sm no-caps color=primary"
+                    f"outline no-caps rounded color={theme.component('btn_fetch')}"
                 )
 
             # Article context card — compact
             self._context_card = ui.card().classes(
-                "w-full q-pa-sm research-context-card"
+                "w-full q-pa-sm content-card research-context-card"
             )
             self._context_card.set_visibility(False)
             with self._context_card:
                 with ui.row().classes("w-full items-center no-wrap gap-2"):
-                    ui.icon("article", size="sm").style("color: var(--clr-accent)")
+                    ui.icon("article", size="sm").style(
+                        "color: var(--clr-accent)"
+                    ).props('aria-hidden="true"')
                     self._context_title = (
                         ui.label("No article loaded")
                         .classes("text-body2 text-weight-medium")
@@ -111,7 +119,7 @@ class ResearchPanel:
                         )
                     )
                     ui.button(icon="close", on_click=self._clear_context).props(
-                        "flat round dense size=xs"
+                        'flat round dense size=xs aria-label="Clear article context"'
                     ).style("color: var(--clr-destructive)")
 
             # Chat section — same content-card pattern as voice transcript
@@ -122,15 +130,16 @@ class ResearchPanel:
                 )
                 with self._empty_state:
                     ui.icon("science", size="3rem").style("color: var(--clr-accent)")
-                    ui.label("No articles fetched yet.").classes(
-                        "text-body2 text-grey text-center"
-                    )
+                    self._empty_state_label = ui.label(
+                        "No articles fetched yet."
+                    ).classes("text-body2 text-grey text-center")
 
-                # Message area (chat bubbles)
-                self._message_container = ui.column().classes("w-full gap-3 q-pa-sm")
-
-                # Document viewer — renders markdown files written by Claude
-                self._doc_container = ui.column().classes("w-full q-pa-none")
+                # Message area (chat bubbles) — scrollable
+                self._message_container = (
+                    ui.column()
+                    .classes("w-full gap-3 q-pa-sm")
+                    .style("overflow-y: auto; max-height: 60vh")
+                )
 
                 # Input area
                 with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
@@ -142,6 +151,11 @@ class ResearchPanel:
                     self._send_btn = ui.button(icon="send").props(
                         "flat round dense disable"
                     )
+
+            # Document viewer — separate card below chat
+            self._doc_container = ui.column().classes(
+                "w-full q-pa-none research-doc-expansion"
+            )
 
             # Wire events
             self._input.on(
@@ -157,8 +171,8 @@ class ResearchPanel:
         self._restore_messages()
         self._render_last_doc()
 
-        # Poll for new articles every 30 seconds
-        ui.timer(30.0, self._load_latest_article)
+        # Poll for new articles every 60 seconds (aligned with page content refresh)
+        ui.timer(60.0, self._load_latest_article)
 
         return self
 
@@ -182,10 +196,12 @@ class ResearchPanel:
 
         if articles:
             latest = articles[-1]
-            # Don't auto-wipe the session when the article changes —
-            # the user may still be mid-conversation. The context card
-            # updates to show the latest article regardless.
-            # TODO: show a notification when a new article is available.
+            # Freeze context once a session has started — silently
+            # swapping the article mid-conversation would confuse the user.
+            if self._session_id:
+                messages = research_store.get_messages(self._session_id)
+                if messages:
+                    return
             self._selected_article = latest
             self._update_context_ui()
 
@@ -220,16 +236,29 @@ class ResearchPanel:
         if not doc:
             return
         path = Path(doc.file_path)
+        # Validate path stays within output dir to prevent traversal
+        try:
+            path.resolve().relative_to(_OUTPUT_DIR.resolve())
+        except ValueError:
+            log.warning("research: doc path outside output dir — %s", path)
+            return
+        title = doc.title or path.name
         if path.exists():
-            self._render_doc(path)
+            self._render_doc_content(title, path.read_text())
         else:
             # File deleted but content in DB — render from DB
-            self._render_doc_content(doc.title or path.name, doc.content)
+            self._render_doc_content(title, doc.content)
 
-    def _render_doc(self, path: Path) -> None:
+    def _render_doc(self, path: Path, title: str | None = None) -> None:
         """Render a markdown document in a collapsible expansion panel."""
         content = path.read_text()
-        self._render_doc_content(path.name, content)
+        # Use human-readable title from H1 if available
+        if not title:
+            for line in content.splitlines():
+                if line.startswith("# "):
+                    title = line[2:].strip()
+                    break
+        self._render_doc_content(title or path.name, content)
 
     def _render_doc_content(self, title: str, content: str) -> None:
         """Render markdown content in a collapsible expansion panel."""
@@ -239,21 +268,36 @@ class ResearchPanel:
                 "w-full"
             ).props("dense header-class=text-caption"):
                 with ui.card().classes("w-full q-pa-md").props("flat bordered"):
-                    ui.markdown(content).classes("w-full")
+                    ui.markdown(content, extras=["fenced-code-blocks"]).classes(
+                        "w-full"
+                    )
 
     def _find_new_doc(self) -> Path | None:
-        """Check if Claude wrote a new document to the output directory."""
-        if not _OUTPUT_DIR.exists():
+        """Check if Claude wrote a new document to the output directory.
+
+        Only considers files modified after the current session was created,
+        preventing cross-session file pickup in multi-user scenarios.
+        """
+        if not _OUTPUT_DIR.exists() or not self._session_id:
             return None
-        files = sorted(_OUTPUT_DIR.glob("*.md"), key=lambda f: f.stat().st_mtime)
+
+        # Only consider files created during this session
+        session = research_store.get_session(self._session_id)
+        if not session:
+            return None
+        session_start = session.created_at.timestamp()
+
+        files = sorted(
+            (f for f in _OUTPUT_DIR.glob("*.md") if f.stat().st_mtime >= session_start),
+            key=lambda f: f.stat().st_mtime,
+        )
         if not files:
             return None
         latest = files[-1]
-        # Check against DB
-        if self._session_id:
-            existing = research_store.get_latest_document(self._session_id)
-            if existing and existing.file_path == str(latest):
-                return None
+        # Check against DB — skip if already tracked
+        existing = research_store.get_latest_document(self._session_id)
+        if existing and existing.file_path == str(latest):
+            return None
         return latest
 
     def _update_context_ui(self) -> None:
@@ -282,6 +326,7 @@ class ResearchPanel:
         self._set_session_id(None)
         self._message_container.clear()
         self._doc_container.clear()
+        self._empty_state_label.set_text("Context cleared. Select an article to start.")
         self._update_context_ui()
 
     def _new_session(self) -> None:
@@ -347,20 +392,22 @@ class ResearchPanel:
         # Show loading
         self._processing = True
         self._input.props(add="disable")
-        self._send_btn.props(add="disable")
+        self._send_btn.props(add="disable loading")
 
         with self._message_container:
             spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-assistant")
             with spinner_msg:
-                with ui.row().classes("items-center gap-2"):
+                with ui.row().classes("items-center gap-2").props(
+                    'role="status" aria-live="polite"'
+                ):
                     ui.spinner(size="sm")
                     ui.label("Researching...")
 
         self._scroll_to_bottom()
+        spinner_deleted = False
 
         try:
             article = self._selected_article
-            article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
 
             # Get Claude CLI session ID for --resume
             session = research_store.get_session(sid)
@@ -369,6 +416,9 @@ class ResearchPanel:
             if claude_session:
                 prompt = text
             else:
+                if not article:
+                    raise RuntimeError("No article context for first turn")
+                article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
                 prompt = self._build_article_prompt(text, article, article_content)
 
             try:
@@ -388,6 +438,11 @@ class ResearchPanel:
                         claude_session,
                     )
                     research_store.update_session(sid, claude_session=None)
+                    if not article:
+                        raise RuntimeError(
+                            "No article context for fresh start"
+                        ) from exc
+                    article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
                     response = await run_claude(
                         self._build_article_prompt(text, article, article_content),
                         persist_session=True,
@@ -406,6 +461,7 @@ class ResearchPanel:
 
             # Remove spinner, add response in chat
             spinner_msg.delete()
+            spinner_deleted = True
 
             # Check if Claude wrote a document
             document_id = None
@@ -438,9 +494,12 @@ class ResearchPanel:
             self._save_to_notes(text, result)
 
         except Exception as exc:
-            spinner_msg.delete()
+            if not spinner_deleted:
+                spinner_msg.delete()
+                spinner_deleted = True
             log.error("research: Claude CLI failed — %s", exc)
-            error_text = "Something went wrong. Please try again."
+            error_type = type(exc).__name__
+            error_text = f"Error: {error_type} — {exc}"
             research_store.add_message(sid, "error", error_text)
             with self._message_container:
                 ui.chat_message(
@@ -450,9 +509,11 @@ class ResearchPanel:
 
         finally:
             self._processing = False
-            if self._selected_article:
+            self._send_btn.props(remove="loading")
+            if self._selected_article or has_claude_session:
                 self._input.props(remove="disable")
                 self._send_btn.props(remove="disable")
+                self._input.run_method("focus")
             self._scroll_to_bottom()
 
     @staticmethod
@@ -471,8 +532,6 @@ class ResearchPanel:
 
     def _save_to_notes(self, question: str, result: str) -> None:
         """Save the research result to notes."""
-        from core.notes import save_note
-
         title = self._selected_article.title if self._selected_article else "Research"
         try:
             save_note(
@@ -525,9 +584,10 @@ class ResearchPanel:
         self._render_last_doc()
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll the page to the bottom so the latest message is visible."""
+        """Scroll the message container to the bottom."""
         ui.run_javascript(
-            "window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'})"
+            f"const el = getElement({self._message_container.id}).$el;"
+            "el.scrollTop = el.scrollHeight;"
         )
 
 

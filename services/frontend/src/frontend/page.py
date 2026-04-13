@@ -60,6 +60,8 @@ _CSS = _CSS_PATH.read_text()
 
 _SESSIONS_PER_PAGE = 5
 _SESSIONS_MAX = 25
+_RESEARCH_PER_PAGE = 5
+_RESEARCH_MAX = 20
 
 
 # ── Component builders ────────────────────────────────────────────────────────
@@ -219,7 +221,9 @@ def _build_main_content() -> (
                     ).classes("quick-reply-chip")
 
         # Today's notes — collapsed by default
-        with ui.expansion("Today's Notes", icon="notes").classes("w-full") as notes_exp:
+        with ui.expansion("Today's Notes", icon="notes").classes(
+            "w-full notes-expansion"
+        ) as notes_exp:
             notes_select = (
                 ui.select(options={}, value=None)
                 .props("outlined dense")
@@ -674,7 +678,7 @@ async def main_page() -> None:
                         with ui.row().classes("w-full items-center no-wrap"):
                             with ui.column().classes("flex-1 gap-0"):
                                 ui.label(label).classes("text-body2 text-weight-medium")
-                                ui.label(summary).classes("text-caption text-grey")
+                                ui.label(summary).classes("text-caption text-grey gt-xs")
                             ui.button(icon="delete", on_click=delete_session).props(
                                 'flat round dense size=sm aria-label="Delete session"'
                             ).classes("pref-delete-btn").on("click.stop", lambda: None)
@@ -703,9 +707,6 @@ async def main_page() -> None:
                     ui.label(f"{n} session{'s' if n != 1 else ''}").classes(
                         "text-caption text-grey text-center q-mt-xs"
                     )
-
-    _RESEARCH_PER_PAGE = 3
-    _RESEARCH_MAX = 20
 
     async def refresh_research_sessions(*, page: int = 1) -> None:
         from knowledge import research_store
@@ -789,11 +790,11 @@ async def main_page() -> None:
                     end = start + _RESEARCH_PER_PAGE
                     card.set_visibility(start <= i < end)
                     with card:
-                        with ui.row().classes(
-                            "w-full items-center no-wrap gap-1 q-py-xs sidebar-item-row"
+                        with ui.row().classes("w-full items-center no-wrap").style(
+                            "overflow: hidden"
                         ):
                             with ui.column().classes("flex-1 gap-0").style(
-                                "min-width: 0"
+                                "min-width: 0; overflow: hidden"
                             ):
                                 ui.label(title).classes(
                                     "text-body2 text-weight-medium"
@@ -802,7 +803,7 @@ async def main_page() -> None:
                                     " white-space: nowrap"
                                 )
                                 ui.label(subtitle).classes(
-                                    "text-caption text-grey"
+                                    "text-caption text-grey gt-xs"
                                 ).style(
                                     "overflow: hidden; text-overflow: ellipsis;"
                                     " white-space: nowrap"

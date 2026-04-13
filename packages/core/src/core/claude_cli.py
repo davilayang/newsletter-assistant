@@ -8,6 +8,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -38,7 +39,10 @@ def sanitise_input(text: str, max_length: int = MAX_INPUT_LENGTH) -> str:
     Strips control characters (keeping newlines and tabs) and enforces
     a length limit.
     """
-    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    # Strip ASCII control chars + Unicode bidirectional overrides (prompt injection vector)
+    cleaned = re.sub(
+        r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "", text
+    )
     if len(cleaned) > max_length:
         cleaned = cleaned[:max_length]
         logger.warning("claude_cli: input truncated to %d chars", max_length)
@@ -129,7 +133,7 @@ async def run_claude(
     cmd = [
         "claude",
         "-p",
-        prompt,
+        "-",  # read prompt from stdin
         "--output-format",
         "json",
         "--allowedTools",
@@ -153,11 +157,10 @@ async def run_claude(
 
     proc = await asyncio.create_subprocess_exec(
         *cmd,
+        stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-
-    import os
 
     logger.info("claude_cli: started — pid=%d cwd=%s", proc.pid, os.getcwd())
 
@@ -174,7 +177,7 @@ async def run_claude(
 
     try:
         stdout_bytes, stderr_bytes = await asyncio.wait_for(
-            proc.communicate(), timeout=timeout
+            proc.communicate(input=prompt.encode()), timeout=timeout
         )
     except asyncio.CancelledError:
         logger.warning("claude_cli: cancelled — killing pid=%d", proc.pid)
