@@ -48,7 +48,7 @@ _TOOL_NAMES = [
     "list_newsletters",
     "fetch_newsletter",
     "fetch_listing_article",
-    "read_user_article",
+    "fetch_user_content",
     "save_note",
     "index_content",
     "recall",

@@ -55,7 +55,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
     Args:
         content_id: Copy verbatim from the "[content_id: ...]" line at the start
             of the most recent fetch_newsletter, fetch_listing_article, or
-            read_user_article output.
+            fetch_user_content output.
     """
     logger.info("index_content: content_id=%s", content_id)
     context.disallow_interruptions()

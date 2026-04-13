@@ -129,7 +129,7 @@ services/
     summarize.py          # Post-session summary generation (subprocess, writes to session_store + vector_store)
     newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
-    tools.py              # LLM function tools: list_newsletters, fetch_newsletter, fetch_listing_article, read_user_article, save_note, index_content, recall, set_preference
+    tools.py              # LLM function tools: list_newsletters, fetch_newsletter, fetch_listing_article, fetch_user_content, save_note, index_content, recall, set_preference
     tracing.py            # Langfuse tracing via LiveKit native OTel integration
     evaluators.py         # Code-based session evaluators (write-gate, markdown, response length)
     prompts/

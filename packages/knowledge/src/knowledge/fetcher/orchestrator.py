@@ -127,7 +127,7 @@ def fetch_and_cache(
     content_id = store.make_content_id(src_key, url)
 
     # Check cache — by content_id first, then by URL to catch cross-source duplicates
-    # (e.g. a Medium article fetched via read_user_article would have content_id
+    # (e.g. a Medium article fetched via fetch_user_content would have content_id
     # "web::<url>" but may already exist as "medium::<url>")
     cached = store.get_content_by_id(content_id)
     if not cached or not cached.content_md:
