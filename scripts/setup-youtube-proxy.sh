@@ -6,18 +6,22 @@
 # through Tailscale.
 #
 # Usage (run from your Mac):
-#   ./scripts/setup-youtube-proxy.sh           # install + start microsocks on Pi
-#   ./scripts/setup-youtube-proxy.sh status    # check if proxy is running
-#   ./scripts/setup-youtube-proxy.sh test      # verify proxy works (curl through it)
+#   ./scripts/setup-youtube-proxy.sh [install|status|test]
 #
-# Options (env vars):
-#   PI=rpi-a              Hostname or IP of the Pi (default: rpi-a)
-#   PROXY_PORT=1080       Port for the SOCKS5 proxy (default: 1080)
+# Config is loaded from .env.deploy (PI variable).
+# Set PI_PROXY_PORT in .env.deploy to override port (default: 1080).
 
 set -euo pipefail
 
-PI="${PI:-rpi-a}"
-PROXY_PORT="${PROXY_PORT:-1080}"
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+if [ -f "${PROJECT_DIR}/.env.deploy" ]; then
+    # shellcheck disable=SC1091
+    source "${PROJECT_DIR}/.env.deploy"
+fi
+
+PI="${PI:?Set PI in .env.deploy (e.g. PI=rpi-a)}"
+PROXY_PORT="${PI_PROXY_PORT:-1080}"
 
 # --- Helpers ----------------------------------------------------------------
 
