@@ -47,10 +47,6 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   color: var(--clr-muted-foreground);
   transition: color 0.25s ease;
 }
-.lk-session-title {
-  font-size: 1rem;
-  font-weight: 500;
-}
 #lk-session-sep {
   width: 100%;
   height: 1px;
@@ -61,6 +57,12 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 #lk-interim {
   width: 100%;
   text-align: center;
+  /* Reserve no space when empty — margin only applies when content is present */
+  min-height: 0;
+  margin-top: 0;
+}
+#lk-interim:not(:empty) {
+  margin-top: 4px;
 }
 
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
@@ -278,7 +280,10 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
   .q-header { height: 44px !important; min-height: 44px !important; padding: 0 8px !important; }
 
-  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 362px) !important; }
+  /* Voice card — tighter padding on mobile; transcript card keeps standard padding */
+  .content-card:has(#lk-widget) { padding: 10px 12px !important; }
+
+  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 280px) !important; }
 
   .sidebar-item-row { padding-top: 8px !important; padding-bottom: 8px !important; }
 

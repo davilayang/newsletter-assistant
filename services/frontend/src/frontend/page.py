@@ -124,15 +124,13 @@ def _build_drawer_contents(
 ) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.column]:
     """Build the drawer contents: article list, search, sessions, and preferences. Returns refs."""
     with drawer:
-        content_header = ui.label("Today's Contents").classes(
+        content_header = ui.label("0 today · 0 total").classes(
             "text-subtitle1 text-weight-bold q-mb-sm"
         )
         content_container = ui.column().classes("w-full gap-1")
 
         ui.separator().classes("q-my-lg").classes("separator-subtle")
-        ui.label("Search Knowledge Base").classes(
-            "text-overline text-weight-bold text-grey q-mb-xs"
-        )
+        ui.label("Search").classes("text-overline text-weight-bold text-grey q-mb-xs")
         with ui.column().classes("w-full gap-2"):
             search_input = (
                 ui.input(placeholder="Search articles…")
@@ -220,7 +218,6 @@ def _build_main_content() -> (
 
         # Transcript card
         with ui.card().classes("w-full content-card"):
-            ui.label("Transcript").classes("text-subtitle1 q-mb-sm")
             transcript_container = (
                 ui.column()
                 .classes("w-full gap-2 overflow-auto q-pa-sm")
@@ -253,7 +250,7 @@ def _build_main_content() -> (
                     ).classes("quick-reply-chip")
 
         # Today's notes — collapsed by default
-        with ui.expansion("Today's Notes", icon="notes").classes("w-full") as notes_exp:
+        with ui.expansion("Notes", icon="notes").classes("w-full") as notes_exp:
             notes_select = (
                 ui.select(options={}, value=None)
                 .props("outlined dense")
@@ -527,7 +524,7 @@ async def main_page() -> None:
         content_container.clear()
         with content_container:
             if not contents:
-                content_header.set_text("Today's Contents")
+                content_header.set_text(f"0 today · {total} total")
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
                     ui.icon("inbox", size="2rem").classes("text-grey")
                     ui.label("No articles today").classes(
@@ -537,9 +534,7 @@ async def main_page() -> None:
                         "text-caption text-grey text-center"
                     )
             else:
-                content_header.set_text(
-                    f"Today's Contents ({len(contents)} today / {total} total)"
-                )
+                content_header.set_text(f"{len(contents)} today · {total} total")
                 for item in contents:
                     with ui.row().classes(
                         "w-full items-center no-wrap gap-1 q-py-xs sidebar-item-row"

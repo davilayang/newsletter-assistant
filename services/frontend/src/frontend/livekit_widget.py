@@ -15,7 +15,7 @@ _AUDIO_WIDGET_HTML = """
 <div id="lk-widget">
   <div id="lk-session-header">
     <span id="lk-session-icon" class="material-icons" aria-hidden="true">mic_off</span>
-    <span class="lk-session-title">Voice Session</span>
+    <!-- title removed — tab already says "Voice", icon+status is enough -->
     <span id="lk-status" aria-live="polite">Disconnected</span>
   </div>
   <div id="lk-session-sep"></div>
@@ -23,12 +23,12 @@ _AUDIO_WIDGET_HTML = """
     <span class="material-icons lk-btn-icon" aria-hidden="true" style="font-size:1.1em">mic</span>
     Connect
   </button>
-  <button id="lk-disconnect" class="lk-btn lk-btn-secondary" onclick="lkDisconnect()" disabled>
+  <button id="lk-disconnect" class="lk-btn lk-btn-secondary" onclick="lkDisconnect()" style="display:none">
     <span class="material-icons" aria-hidden="true" style="font-size:0.95em">call_end</span>
-    End session
+    End
   </button>
   <button id="lk-resume-audio" class="lk-btn lk-btn-primary" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
-  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted-foreground); font-style:italic; min-height:1.2em; margin-top:6px;"></div>
+  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted-foreground); font-style:italic;"></div>
 </div>
 """
 
@@ -186,8 +186,10 @@ function _flushSegments() {
 }
 
 function lkSetButtons(connected) {
-  document.getElementById('lk-connect').disabled    = connected;
-  document.getElementById('lk-disconnect').disabled = !connected;
+  document.getElementById('lk-connect').disabled         = connected;
+  const disconnectBtn = document.getElementById('lk-disconnect');
+  disconnectBtn.style.display = connected ? '' : 'none';
+  disconnectBtn.disabled      = !connected;
   const fabWrap = document.getElementById('lk-mute-fab-wrap');
   if (fabWrap) fabWrap.classList.toggle('lk-hidden', !connected);
 }
