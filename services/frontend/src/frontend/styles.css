@@ -11,7 +11,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-message { width: 100%; }
 .q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s; }
 .q-header .q-btn { color: var(--clr-sidebar-foreground) !important; }
-.q-header .q-toggle__label { color: var(--clr-sidebar-foreground) !important; }
+/* Dark mode toggle label removed — now icon-only button */
 .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
 /* Eliminate pure white from all Quasar surfaces */
 .q-menu, .q-tooltip, .q-dialog .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground) !important; }
@@ -24,36 +24,106 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-tabs .q-tab--active .q-tab__label,
 .q-tabs .q-tab--active .q-tab__icon { color: var(--clr-accent) !important; }
 
+/* ── Voice session widget ─────────────────────────────────────────────── */
+
+/* Stretch ui.html() wrapper to full card width so centering works */
+.content-card:has(#lk-widget) > * { width: 100%; }
+
+#lk-widget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#lk-session-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+#lk-session-icon {
+  font-size: 1.1rem;
+  color: var(--clr-muted-foreground);
+  transition: color 0.25s ease;
+}
+#lk-session-sep {
+  width: 100%;
+  height: 1px;
+  background: var(--clr-border);
+  opacity: 0.4;
+  margin-bottom: 12px;
+}
+#lk-interim {
+  width: 100%;
+  text-align: center;
+  /* Reserve no space when empty — margin only applies when content is present */
+  min-height: 0;
+  margin-top: 0;
+}
+#lk-interim:not(:empty) {
+  margin-top: 4px;
+}
+
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
 
 .lk-btn {
-  padding: 8px 22px;
-  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 320px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 16px;
+  height: 40px;
+  font-size: 0.875rem;
   font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  text-transform: none;
   border: none;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
-  transition: opacity 0.15s, filter 0.15s;
+  font-family: inherit;
 }
-.lk-btn:hover:not(:disabled) { filter: brightness(1.12); }
-.lk-btn:disabled { opacity: 0.35; cursor: default; }
+.lk-btn:disabled { opacity: 0.38; cursor: default; }
 .lk-btn:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
-#lk-connect    { background: var(--clr-primary); color: var(--clr-primary-foreground); }
-#lk-disconnect { background: var(--clr-destructive); color: var(--clr-destructive-foreground); }
+
+/* Primary action — Connect */
+.lk-btn-primary {
+  background: var(--clr-primary);
+  color: var(--clr-primary-foreground);
+}
+
+/* Secondary action — End session (demoted) */
+.lk-btn-secondary {
+  background: transparent;
+  color: var(--clr-destructive);
+  border: 1px solid color-mix(in oklch, var(--clr-destructive) 40%, transparent);
+  height: 34px;
+  font-size: 0.8rem;
+  margin-top: 4px;
+}
+.lk-btn-secondary:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--clr-destructive) 10%, transparent);
+}
+
 #lk-resume-audio {
   display: none;
-  background: var(--clr-destructive);
-  color: var(--clr-destructive-foreground);
+  width: auto;
+  font-size: 0.8rem;
+  height: 32px;
+  border-radius: 6px;
+  margin-top: 6px;
 }
 
 #lk-mute-fab-wrap.lk-hidden { display: none !important; }
 
-/* Muted mic FAB — subtle pulse signals active-but-silenced state */
+/* Muted mic FAB — pulse with brightness shift */
 @keyframes muted-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--clr-destructive); }
-  50%      { box-shadow: 0 0 0 8px transparent; }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--clr-destructive) 55%, transparent); filter: brightness(1.0); }
+  50%      { box-shadow: 0 0 0 10px transparent; filter: brightness(1.18); }
 }
 #lk-mute-fab.bg-negative { animation: muted-pulse 2s ease-in-out infinite; }
 
@@ -71,7 +141,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
-.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; border-color: var(--clr-border) !important; color: var(--clr-foreground) !important; }
+.quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
 .quick-reply-chip .on-left { margin-right: 0px; }
 .quick-reply-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
@@ -79,17 +149,17 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .newsletter-chip .on-left { margin-right: 4px; }
 .newsletter-chip img { border-radius: 2px; }
 
-.newsletter-shortcut-zone {
-  background: var(--clr-muted);
-  color: var(--clr-muted-foreground);
-  border-radius: 8px;
-  padding: 10px 12px 8px;
+/* Newsletter dropdown — compact trigger, theme-aware */
+.newsletter-dropdown {
+  max-width: 320px;
+  align-self: center;
+  border-color: var(--clr-border) !important;
+  color: var(--clr-muted-foreground) !important;
+  font-size: 0.75rem !important;
+  text-transform: none !important;
 }
-/* Section header row inside the zone — only the first row (icon + label) */
-.newsletter-shortcut-zone > .nicegui-row:first-child {
-  border-left: 2px solid var(--clr-accent);
-  padding-left: 6px;
-}
+.newsletter-dropdown .q-btn-dropdown__arrow { color: var(--clr-muted-foreground); }
+.newsletter-dropdown .q-menu { min-width: 0 !important; }
 
 /* ── Drawer ───────────────────────────────────────────────────────────── */
 
@@ -101,7 +171,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* Article links — sidebar-scoped accent blue */
 .q-drawer a { color: var(--clr-sidebar-accent); }
-.q-drawer a:hover { text-decoration: underline; filter: brightness(1.15); }
+.q-drawer a:hover { filter: brightness(1.15); }
 
 /* Session card borders — sidebar-border is darker than the shared surface */
 .q-drawer .q-card { border-color: var(--clr-sidebar-border) !important; }
@@ -155,9 +225,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Cards ────────────────────────────────────────────────────────────── */
 
+/* Card hover bg tint — transition now in animations section */
 .q-card.cursor-pointer:hover {
   background: color-mix(in oklch, var(--clr-foreground) 7%, transparent) !important;
-  transition: background 0.15s;
 }
 
 /* ── Preferences ──────────────────────────────────────────────────────── */
@@ -209,11 +279,12 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   .q-page .gap-4 { gap: 8px !important; }
   #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
 
-  .q-header { height: 48px !important; min-height: 48px !important; padding: 0 8px !important; }
-  .q-header .text-h6 { font-size: 1rem !important; font-weight: 500 !important; }
-  .q-header .q-toggle__label { display: none !important; }
+  .q-header { height: 44px !important; min-height: 44px !important; padding: 0 8px !important; }
 
-  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 362px) !important; }
+  /* Voice card — tighter padding on mobile; transcript card keeps standard padding */
+  .content-card:has(#lk-widget) { padding: 10px 12px !important; }
+
+  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 280px) !important; }
 
   .sidebar-item-row { padding-top: 8px !important; padding-bottom: 8px !important; }
 
@@ -221,5 +292,212 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
     min-height: 44px !important;
     padding-top: 10px !important;
     padding-bottom: 10px !important;
+  }
+}
+
+/* ── Animations & transitions ────────────────────────────────────────────── */
+
+/* Keyframes */
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-in-left {
+  from { opacity: 0; transform: translateX(-10px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* Entrance animations — cards, tabs, drawer sections, chat messages */
+
+.q-tabs {
+  animation: fade-up 0.30s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
+}
+
+.content-card.q-card {
+  animation: fade-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.content-card.q-card:nth-child(2) {
+  animation-delay: 0.06s;
+}
+
+.research-context-card {
+  animation: fade-up 0.30s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.q-expansion-item {
+  animation: fade-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.10s both;
+}
+
+.q-drawer > .q-pa-md > * {
+  animation: slide-in-left 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.q-drawer > .q-pa-md > *:nth-child(1) { animation-delay: 0.04s; }
+.q-drawer > .q-pa-md > *:nth-child(2) { animation-delay: 0.08s; }
+.q-drawer > .q-pa-md > *:nth-child(3) { animation-delay: 0.12s; }
+.q-drawer > .q-pa-md > *:nth-child(4) { animation-delay: 0.16s; }
+.q-drawer > .q-pa-md > *:nth-child(5) { animation-delay: 0.20s; }
+.q-drawer > .q-pa-md > *:nth-child(6) { animation-delay: 0.24s; }
+.q-drawer > .q-pa-md > *:nth-child(7) { animation-delay: 0.28s; }
+.q-drawer > .q-pa-md > *:nth-child(8) { animation-delay: 0.32s; }
+
+.q-message {
+  animation: pop-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Micro-interactions — hover, focus, active states */
+
+/* Clickable cards lift on hover */
+.q-card.cursor-pointer {
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+.q-card.cursor-pointer:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px color-mix(in oklch, var(--clr-foreground) 10%, transparent);
+}
+/* Suppress lift on non-interactive content cards */
+.content-card.q-card:hover { transform: none; box-shadow: none; }
+
+/* Chips scale on hover, press-down on active */
+.quick-reply-chip,
+.newsletter-chip {
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.14s ease, opacity 0.14s ease;
+  will-change: transform;
+}
+.quick-reply-chip:hover:not([disabled]),
+.newsletter-chip:hover:not([disabled]) {
+  transform: scale(1.06);
+  filter: brightness(1.10);
+}
+.quick-reply-chip:active:not([disabled]),
+.newsletter-chip:active:not([disabled]) {
+  transform: scale(0.97);
+  filter: brightness(0.95);
+  transition-duration: 0.07s;
+}
+
+/* LiveKit buttons — lift on hover, press on active */
+.lk-btn {
+  transition: opacity 0.15s ease, filter 0.15s ease, transform 0.12s ease;
+}
+.lk-btn:hover:not(:disabled) {
+  filter: brightness(1.14);
+  transform: translateY(-1px);
+}
+.lk-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+  transition-duration: 0.06s;
+}
+
+/* General buttons — subtle hover brightness + press scale */
+.q-btn:not([disabled]):hover { filter: brightness(1.08); }
+.q-btn:not([disabled]):active { transform: scale(0.97); transition-duration: 0.07s; }
+
+/* Inactive tabs — dimmed, preview accent on hover */
+.q-tabs .q-tab:not(.q-tab--active) .q-tab__label,
+.q-tabs .q-tab:not(.q-tab--active) .q-tab__icon {
+  transition: color 0.15s ease, opacity 0.15s ease;
+  opacity: 0.65;
+}
+.q-tabs .q-tab:not(.q-tab--active):hover .q-tab__label,
+.q-tabs .q-tab:not(.q-tab--active):hover .q-tab__icon {
+  opacity: 1;
+  color: var(--clr-accent) !important;
+}
+
+/* Drawer links — sliding underline on hover */
+.q-drawer a {
+  text-decoration: none;
+  background-image: linear-gradient(var(--clr-sidebar-accent), var(--clr-sidebar-accent));
+  background-size: 0% 1px;
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  transition: background-size 0.2s ease, filter 0.15s ease;
+}
+.q-drawer a:hover {
+  text-decoration: none;
+  background-size: 100% 1px;
+}
+
+/* Active state indicators */
+
+@keyframes border-breathe {
+  0%, 100% { border-color: color-mix(in oklch, var(--clr-primary) 40%, var(--clr-border)); }
+  50%       { border-color: color-mix(in oklch, var(--clr-primary) 75%, var(--clr-border)); }
+}
+
+/* Voice card breathes with primary border when connected (via :has) */
+.content-card:has(#lk-connect:disabled) {
+  border: 1px solid color-mix(in oklch, var(--clr-primary) 40%, var(--clr-border));
+  animation: border-breathe 3s ease-in-out infinite;
+}
+
+@keyframes active-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--clr-secondary) 40%, transparent); }
+  50%       { box-shadow: 0 0 0 8px transparent; }
+}
+
+/* Active mic FAB — calm green glow when unmuted */
+#lk-mute-fab.bg-positive { animation: active-glow 2.5s ease-in-out infinite; }
+
+/* Active tab indicator — accent glow */
+.q-tabs .q-tab--active .q-tab__indicator {
+  box-shadow: 0 0 6px color-mix(in oklch, var(--clr-accent) 60%, transparent);
+}
+
+/* Focused inputs — accent glow ring */
+.q-field--outlined.q-field--focused .q-field__control {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--clr-accent) 22%, transparent);
+  transition: box-shadow 0.18s ease;
+}
+.q-field--outlined:not(.q-field--focused) .q-field__control {
+  box-shadow: 0 0 0 3px transparent;
+  transition: box-shadow 0.18s ease;
+}
+
+/* Ambient effects — depth, gradients, smooth scroll */
+
+html { scroll-behavior: smooth; }
+.overflow-auto { scroll-behavior: smooth; }
+
+/* Header casts soft shadow for depth separation */
+.q-header {
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--clr-border) 60%, transparent),
+              0 2px 8px color-mix(in oklch, var(--clr-background) 80%, transparent);
+}
+
+/* Drawer inner shadow — soft separation from main content */
+.q-drawer {
+  box-shadow: inset -4px 0 12px color-mix(in oklch, var(--clr-background) 40%, transparent);
+}
+
+/* Newsletter dropdown menu — match theme */
+.newsletter-dropdown .q-menu { background: var(--clr-card) !important; }
+
+/* Research context card — accent border glow */
+.research-context-card {
+  box-shadow: -4px 0 12px color-mix(in oklch, var(--clr-accent) 20%, transparent);
+}
+
+/* ── Reduced motion ──────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

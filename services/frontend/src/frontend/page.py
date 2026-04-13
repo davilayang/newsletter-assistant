@@ -70,14 +70,46 @@ _RESEARCH_MAX = 20
 def _build_header() -> ui.left_drawer:
     """Build header bar and left drawer shell. Returns drawer."""
     dark = ui.dark_mode(None)
-    with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
+    # Cycle: Auto → Dark → Light → Auto
+    _DARK_CYCLE: list[bool | None] = [None, True, False]
+    _DARK_ICONS: dict[bool | None, str] = {
+        None: "brightness_auto",
+        True: "dark_mode",
+        False: "light_mode",
+    }
+    _DARK_LABELS: dict[bool | None, str] = {
+        None: "Auto (system)",
+        True: "Dark mode",
+        False: "Light mode",
+    }
+
+    with ui.header().classes("items-center gap-2 no-wrap").style(
+        "min-height:48px; height:48px"
+    ):
         drawer_toggle_btn = (
             ui.button(icon="menu").props("flat round dense").classes("flex-none")
         )
-        ui.label("Newsletter Assistant").classes("text-h6 flex-1").style(
-            "overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
+        ui.element("div").classes("flex-1")
+        ui.label("Glean").style(
+            "font-family:'Space Grotesk',sans-serif; font-weight:500;"
+            " font-size:1.15rem; letter-spacing:0.06em; color:var(--clr-accent)"
         )
-        ui.switch("Dark").bind_value(dark).props("dense").classes("flex-none")
+        ui.element("div").classes("flex-1")
+
+        def _cycle_dark() -> None:
+            idx = _DARK_CYCLE.index(dark.value)
+            nxt = _DARK_CYCLE[(idx + 1) % len(_DARK_CYCLE)]
+            dark.set_value(nxt)
+            theme_btn.props(f"icon={_DARK_ICONS[nxt]}")
+            theme_tip.text = _DARK_LABELS[nxt]
+
+        theme_btn = (
+            ui.button(icon="brightness_auto", on_click=_cycle_dark)
+            .props("flat round dense")
+            .classes("flex-none")
+        )
+        with theme_btn:
+            theme_tip = ui.tooltip("Auto (system)")
 
     drawer = (
         ui.left_drawer(top_corner=True, bottom_corner=True)
@@ -94,15 +126,13 @@ def _build_drawer_contents(
 ) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.column, ui.column]:
     """Build the drawer contents: article list, search, sessions, researches, and preferences. Returns refs."""
     with drawer:
-        content_header = ui.label("Today's Contents").classes(
+        content_header = ui.label("0 today · 0 total").classes(
             "text-subtitle1 text-weight-bold q-mb-sm"
         )
         content_container = ui.column().classes("w-full gap-1")
 
         ui.separator().classes("q-my-lg").classes("separator-subtle")
-        ui.label("Search Knowledge Base").classes(
-            "text-overline text-weight-bold text-grey q-mb-xs"
-        )
+        ui.label("Search").classes("text-overline text-weight-bold text-grey q-mb-xs")
         with ui.column().classes("w-full gap-2"):
             search_input = (
                 ui.input(placeholder="Search articles…")
@@ -154,35 +184,42 @@ def _build_main_content() -> (
         ui.select,
         ui.markdown,
         list[ui.button],
+        ui.dropdown_button,
     ]
 ):
     """Build main content area: voice session, transcript, chat input, notes."""
     with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-4"):
-        # Voice session card
+        # Voice session card — title and status are inside the HTML widget
         with ui.card().classes("w-full content-card"):
-            ui.label("Voice Session").classes("text-subtitle1 q-mb-sm")
             # sanitize=False is safe here: _AUDIO_WIDGET_HTML is a static constant
             # with no user-interpolated data. Do NOT pass dynamic content.
             ui.html(_AUDIO_WIDGET_HTML, sanitize=False)
 
-            # Newsletter shortcut chips — below Connect/Disconnect buttons.
+            # Newsletter shortcut chips — dropdown below Connect/Disconnect.
             # Enabled only when connected (same pattern as quick reply chips).
             newsletter_chip_btns: list[ui.button] = []
-            with ui.element("div").classes("newsletter-shortcut-zone q-mt-sm"):
-                with ui.row().classes("items-center gap-1 q-mb-xs"):
-                    ui.icon("rss_feed").classes("text-grey").style("font-size: 0.9rem")
-                    ui.label("Read a newsletter").classes(
-                        "text-overline text-weight-bold text-grey"
-                    )
-                with ui.row().classes("w-full gap-1 flex-wrap"):
+            newsletter_dropdown = (
+                ui.dropdown_button(
+                    "Newsletters",
+                    icon="rss_feed",
+                    auto_close=True,
+                    color="secondary",
+                )
+                .props("outline rounded dense size=xs disable no-caps")
+                .classes("newsletter-dropdown q-mt-xs")
+            )
+            with newsletter_dropdown:
+                with ui.row().classes("q-pa-xs gap-1 flex-wrap").style(
+                    "max-width: min(340px, 80vw)"
+                ):
                     for nl in _NEWSLETTER_CHIPS:
                         icon_prop = f'img:{nl["logo"]}' if nl.get("logo") else "article"
                         btn = (
                             ui.button(nl["label"])
                             .props(
-                                f"unelevated rounded dense size=sm color={theme.component('btn_fetch')} disable"
+                                f"unelevated rounded dense size=xs"
+                                f" color={theme.component('chip_fill')}"
                                 f' icon="{icon_prop}"'
-                                f' title="Connect to read a newsletter"'
                             )
                             .classes("newsletter-chip")
                         )
@@ -190,7 +227,6 @@ def _build_main_content() -> (
 
         # Transcript card
         with ui.card().classes("w-full content-card"):
-            ui.label("Transcript").classes("text-subtitle1 q-mb-sm")
             transcript_container = (
                 ui.column()
                 .classes("w-full gap-2 overflow-auto q-pa-sm")
@@ -207,21 +243,23 @@ def _build_main_content() -> (
                 )
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
-            # Quick reply chips — "fill" chips get an edit icon + teal tint
+            # Quick reply chips — chart-3 (blue) for send, chart-5 (brown) for fill
             quick_reply_row = ui.row().classes("w-full gap-1 q-mt-sm flex-wrap")
             with quick_reply_row:
                 for qr in _QUICK_REPLIES:
                     action = qr.get("action", "send")
                     if action == "fill":
-                        props_str = f"outline rounded dense size=sm color={theme.component('chip_fill')} icon=sym_o_edit disable"
+                        props_str = "unelevated rounded dense size=sm color=chart5 icon=sym_o_edit disable"
                     else:
-                        props_str = f"outline rounded dense size=sm color={theme.component('chip_outline')} disable"
+                        props_str = (
+                            "unelevated rounded dense size=sm color=accent disable"
+                        )
                     ui.button(qr["label"]).props(
                         props_str + ' title="Connect to enable quick replies"'
                     ).classes("quick-reply-chip")
 
         # Today's notes — collapsed by default
-        with ui.expansion("Today's Notes", icon="notes").classes(
+        with ui.expansion("Notes", icon="notes").classes(
             "w-full notes-expansion"
         ) as notes_exp:
             notes_select = (
@@ -244,6 +282,7 @@ def _build_main_content() -> (
         notes_select,
         notes_md,
         newsletter_chip_btns,
+        newsletter_dropdown,
     )
 
 
@@ -274,6 +313,12 @@ async def main_page() -> None:
     ui.colors(**theme.quasar_colors)
     ui.add_css(theme.css)
     ui.add_css(_CSS)
+    # Google Font for wordmark
+    ui.add_head_html(
+        '<link rel="preconnect" href="https://fonts.googleapis.com">'
+        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+        '<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">'
+    )
     # Override Quasar's .text-grey inside the same @layer it uses
     ui.add_head_html(
         "<style>@layer quasar_importants {"
@@ -314,6 +359,7 @@ async def main_page() -> None:
                 notes_select,
                 notes_md,
                 newsletter_chip_btns,
+                newsletter_dropdown,
             ) = _build_main_content()
 
         with ui.tab_panel(research_tab).style("padding: 0"):
@@ -490,7 +536,7 @@ async def main_page() -> None:
         content_container.clear()
         with content_container:
             if not contents:
-                content_header.set_text("Today's Contents")
+                content_header.set_text(f"0 today · {total} total")
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
                     ui.icon("inbox", size="2rem").classes("text-grey")
                     ui.label("No articles today").classes(
@@ -500,9 +546,7 @@ async def main_page() -> None:
                         "text-caption text-grey text-center"
                     )
             else:
-                content_header.set_text(
-                    f"Today's Contents ({len(contents)} today / {total} total)"
-                )
+                content_header.set_text(f"{len(contents)} today · {total} total")
                 for item in contents:
                     with ui.row().classes(
                         "w-full items-center no-wrap gap-1 q-py-xs sidebar-item-row"
@@ -960,9 +1004,7 @@ async def main_page() -> None:
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
                 chip_btn.props(f'title="{qr["message"]}"')
-            for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS):
-                chip_btn.props(remove="disable")
-                chip_btn.props(f'title="{nl["title"]}"')
+            newsletter_dropdown.props(remove="disable")
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
@@ -970,9 +1012,7 @@ async def main_page() -> None:
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")
                 chip_btn.props('title="Connect to enable quick replies"')
-            for chip_btn in newsletter_chip_btns:
-                chip_btn.props(add="disable")
-                chip_btn.props('title="Connect to read a newsletter"')
+            newsletter_dropdown.props(add="disable")
             # Only clear transcript on explicit user disconnect, not on page refresh.
             if e.args.get("explicit"):
                 transcript_container.clear()
