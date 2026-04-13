@@ -1,4 +1,4 @@
-# knowledge/fetcher — Tiered article fetcher.
+# knowledge/fetcher — Unified content fetcher (articles, podcasts, YouTube).
 #
 # Public API:
 #   fetch_and_cache(url, ...) → str

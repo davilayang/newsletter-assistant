@@ -1,16 +1,17 @@
-# knowledge/media.py
-# Audio transcription (podcast) and video transcript extraction (YouTube).
+# knowledge/fetcher/podcast.py
+# Fetch podcast transcripts: download audio via httpx, transcribe via Groq Whisper.
 #
-# All functions are sync to match the existing fetcher modules
-# (jina.py, rapid_api.py, tavily.py) — fetch_and_cache runs in a
-# thread executor and cannot await.
+# Named after the content type (not the service) because this module
+# combines two services: httpx for audio download and Groq Whisper for
+# speech-to-text. Neither name alone would be accurate.
+#
+# Sync functions to match the other fetcher modules.
 
 import logging
-import re
 import tempfile
 
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 import httpx
 
@@ -31,78 +32,6 @@ AUDIO_EXTENSIONS = {".mp3", ".m4a", ".mp4", ".ogg", ".wav", ".opus"}
 
 _MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB — Groq free tier limit
 
-# After removeprefix("www."), hostnames are checked against this set.
-_YOUTUBE_DOMAINS = {"youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
-_YOUTUBE_VIDEO_RE = re.compile(r"^[a-zA-Z0-9_-]{11}$")
-
-
-# ---------------------------------------------------------------------------
-# YouTube transcript extraction
-# ---------------------------------------------------------------------------
-
-
-def is_youtube_url(url: str) -> bool:
-    """Check if URL is a YouTube video link."""
-    try:
-        hostname = urlparse(url).hostname or ""
-    except Exception:
-        return False
-    hostname = hostname.removeprefix("www.")
-    return hostname in _YOUTUBE_DOMAINS and extract_youtube_video_id(url) is not None
-
-
-def extract_youtube_video_id(url: str) -> str | None:
-    """Extract the 11-char video ID from a YouTube URL."""
-    parsed = urlparse(url)
-    hostname = (parsed.hostname or "").removeprefix("www.")
-
-    if hostname == "youtu.be":
-        video_id = parsed.path.lstrip("/").split("/")[0]
-    elif hostname in _YOUTUBE_DOMAINS:
-        if parsed.path.startswith(("/embed/", "/v/", "/shorts/")):
-            video_id = parsed.path.split("/")[2]
-        else:
-            video_id = parse_qs(parsed.query).get("v", [""])[0]
-    else:
-        return None
-
-    return video_id if _YOUTUBE_VIDEO_RE.match(video_id) else None
-
-
-def fetch_youtube_transcript(url: str) -> str:
-    """Fetch transcript from a YouTube video. Prefers manual over auto-generated.
-
-    Returns the full transcript as plain text, or empty string on failure.
-    """
-    from youtube_transcript_api import YouTubeTranscriptApi
-
-    video_id = extract_youtube_video_id(url)
-    if not video_id:
-        logger.warning(
-            "fetch_youtube_transcript: could not extract video ID from %s", url
-        )
-        return ""
-
-    try:
-        api = YouTubeTranscriptApi()
-        transcript = api.fetch(video_id)
-        text = " ".join(snippet.text for snippet in transcript.snippets)
-        logger.info(
-            "fetch_youtube_transcript: got %d chars (lang=%s, generated=%s)",
-            len(text),
-            transcript.language_code,
-            transcript.is_generated,
-        )
-        return text
-    except Exception as exc:
-        logger.warning("fetch_youtube_transcript: failed for %s: %s", url, exc)
-        return ""
-
-
-# ---------------------------------------------------------------------------
-# Audio detection and transcription
-# ---------------------------------------------------------------------------
-
 
 def is_audio_url(url: str) -> bool:
     """Check if URL points to audio content (by extension or HEAD request).
@@ -122,8 +51,24 @@ def is_audio_url(url: str) -> bool:
         return False
 
 
-def download_audio(audio_url: str) -> Path:
-    """Download podcast audio to a temp file. Caller must clean up."""
+def fetch(url: str) -> str:
+    """Download podcast audio and transcribe via Groq Whisper.
+
+    Handles chunking automatically for files >25 MB.
+    Caller should wrap in try/except — raises ValueError if Groq API key missing.
+    """
+    if not settings.groq_api_key:
+        raise ValueError("Groq API key not configured — cannot transcribe audio")
+
+    audio_path = _download_audio(url)
+    try:
+        return _transcribe(audio_path)
+    finally:
+        audio_path.unlink(missing_ok=True)
+
+
+def _download_audio(audio_url: str) -> Path:
+    """Download podcast audio to a temp file."""
     with httpx.Client(follow_redirects=True, timeout=300) as client:
         resp = client.get(audio_url)
         resp.raise_for_status()
@@ -136,21 +81,14 @@ def download_audio(audio_url: str) -> Path:
 
     tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
     Path(tmp.name).write_bytes(resp.content)
-    logger.info("download_audio: saved %d bytes to %s", len(resp.content), tmp.name)
+    logger.info("_download_audio: saved %d bytes to %s", len(resp.content), tmp.name)
     return Path(tmp.name)
 
 
-def transcribe(audio_path: Path) -> str:
-    """Transcribe audio via Groq Whisper. Chunks automatically if >25 MB.
-
-    Raises:
-        ValueError: If groq_api_key is not configured.
-    """
-    if not settings.groq_api_key:
-        raise ValueError("Groq API key not configured — cannot transcribe audio")
-
+def _transcribe(audio_path: Path) -> str:
+    """Transcribe audio via Groq Whisper. Chunks automatically if >25 MB."""
     file_size = audio_path.stat().st_size
-    logger.info("transcribe: %s (%d bytes)", audio_path.name, file_size)
+    logger.info("_transcribe: %s (%d bytes)", audio_path.name, file_size)
 
     if file_size <= _MAX_FILE_SIZE:
         return _transcribe_single(audio_path)

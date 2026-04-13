@@ -15,9 +15,9 @@ import yaml
 
 from core.config import settings
 
-from knowledge import media, store
+from knowledge import store
 
-from . import jina, rapid_api, tavily
+from . import jina, podcast, rapid_api, tavily, youtube_api
 
 logger = logging.getLogger(__name__)
 
@@ -69,13 +69,14 @@ def normalize_url(url: str) -> str:
 
 def source_key_for_url(url: str) -> str:
     """Derive a source_key from a URL for storage purposes."""
-    if media.is_youtube_url(url):
+    if youtube_api.is_youtube_url(url):
         return "youtube"
-    if media.is_audio_url(url):
+    if podcast.is_audio_url(url):
         return "podcast"
     if is_medium_url(url):
         return "medium"
     return "web"
+    # TODO: Should not use 'web' anymore, too generic?
 
 
 FetchTier = tuple[str, Callable[[str], str]]
@@ -137,7 +138,18 @@ def fetch_and_cache(
 
     # YouTube — pull existing transcript (free, no API key needed)
     if src_key == "youtube":
-        content = media.fetch_youtube_transcript(url)
+        content = youtube_api.fetch(url)
+        fetch_tier = "youtube_captions"
+
+    # Audio URLs — download and transcribe via Groq Whisper
+    elif src_key == "podcast":
+        content = podcast.fetch(url)
+        fetch_tier = "groq_whisper"
+
+    else:
+        content = None
+
+    if content is not None:
         scrape_status = "full" if content else "snippet_only"
         store.upsert_content_result(
             content_id=content_id,
@@ -148,32 +160,7 @@ def fetch_and_cache(
             author=author,
             url=url,
             scrape_status=scrape_status,
-            fetch_tier="youtube_captions",
-            fetch_attempts=1,
-            newsletter_id=newsletter_id,
-            content_origin=content_origin,
-        )
-        return content
-
-    # Audio URLs bypass tier routing — download and transcribe directly
-    if src_key == "podcast":
-        audio_path = media.download_audio(url)
-        try:
-            content = media.transcribe(audio_path)
-        finally:
-            audio_path.unlink(missing_ok=True)
-
-        scrape_status = "full" if content else "snippet_only"
-        store.upsert_content_result(
-            content_id=content_id,
-            source_key=src_key,
-            content_date=content_date,
-            title=title,
-            content_md=content,
-            author=author,
-            url=url,
-            scrape_status=scrape_status,
-            fetch_tier="groq_whisper",
+            fetch_tier=fetch_tier,
             fetch_attempts=1,
             newsletter_id=newsletter_id,
             content_origin=content_origin,
