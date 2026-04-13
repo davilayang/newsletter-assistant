@@ -50,13 +50,28 @@ def is_medium_url(url: str) -> bool:
 
 
 def normalize_url(url: str) -> str:
-    """Strip query parameters and fragments from a URL."""
+    """Strip query parameters and fragments from a URL.
+
+    YouTube URLs keep the ``v`` param since it identifies the video.
+    """
     parsed = urlparse(url)
+    hostname = (parsed.hostname or "").removeprefix("www.")
+
+    # YouTube: preserve the video ID query parameter
+    if hostname in ("youtube.com", "m.youtube.com"):
+        from urllib.parse import parse_qs, urlencode
+
+        v = parse_qs(parsed.query).get("v", [""])[0]
+        query = urlencode({"v": v}) if v else ""
+        return urlunparse(parsed._replace(query=query, fragment="")).rstrip("/")
+
     return urlunparse(parsed._replace(query="", fragment="")).rstrip("/")
 
 
 def source_key_for_url(url: str) -> str:
     """Derive a source_key from a URL for storage purposes."""
+    if podcast.is_youtube_url(url):
+        return "youtube"
     if podcast.is_audio_url(url):
         return "podcast"
     if is_medium_url(url):
@@ -122,6 +137,26 @@ def fetch_and_cache(
     if cached and cached.content_md:
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
+
+    # YouTube — pull existing transcript (free, no API key needed)
+    if src_key == "youtube":
+        content = podcast.fetch_youtube_transcript(url)
+        scrape_status = "full" if content else "snippet_only"
+        store.upsert_content_result(
+            content_id=content_id,
+            source_key=src_key,
+            content_date=content_date,
+            title=title,
+            content_md=content,
+            author=author,
+            url=url,
+            scrape_status=scrape_status,
+            fetch_tier="youtube_captions",
+            fetch_attempts=1,
+            newsletter_id=newsletter_id,
+            content_origin=content_origin,
+        )
+        return content
 
     # Audio URLs bypass tier routing — download and transcribe directly
     if src_key == "podcast":

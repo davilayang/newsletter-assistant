@@ -1,15 +1,16 @@
 # knowledge/podcast.py
-# Podcast audio download and transcription (sync).
+# Podcast audio download / transcription and YouTube transcript extraction (sync).
 #
 # All functions are sync to match the existing fetcher modules
 # (jina.py, rapid_api.py, tavily.py) — fetch_and_cache runs in a
 # thread executor and cannot await.
 
 import logging
+import re
 import tempfile
 
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 
@@ -29,6 +30,77 @@ AUDIO_CONTENT_TYPES = {
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".mp4", ".ogg", ".wav", ".opus"}
 
 _MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB — Groq free tier limit
+
+_YOUTUBE_DOMAINS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
+_YOUTUBE_VIDEO_RE = re.compile(r"^[a-zA-Z0-9_-]{11}$")
+
+
+# ---------------------------------------------------------------------------
+# YouTube transcript extraction
+# ---------------------------------------------------------------------------
+
+
+def is_youtube_url(url: str) -> bool:
+    """Check if URL is a YouTube video link."""
+    try:
+        hostname = urlparse(url).hostname or ""
+    except Exception:
+        return False
+    hostname = hostname.removeprefix("www.")
+    return hostname in _YOUTUBE_DOMAINS and extract_youtube_video_id(url) is not None
+
+
+def extract_youtube_video_id(url: str) -> str | None:
+    """Extract the 11-char video ID from a YouTube URL."""
+    parsed = urlparse(url)
+    hostname = (parsed.hostname or "").removeprefix("www.")
+
+    if hostname == "youtu.be":
+        video_id = parsed.path.lstrip("/").split("/")[0]
+    elif hostname in _YOUTUBE_DOMAINS:
+        if parsed.path.startswith(("/embed/", "/v/")):
+            video_id = parsed.path.split("/")[2]
+        else:
+            video_id = parse_qs(parsed.query).get("v", [""])[0]
+    else:
+        return None
+
+    return video_id if _YOUTUBE_VIDEO_RE.match(video_id) else None
+
+
+def fetch_youtube_transcript(url: str) -> str:
+    """Fetch transcript from a YouTube video. Prefers manual over auto-generated.
+
+    Returns the full transcript as plain text, or empty string on failure.
+    """
+    from youtube_transcript_api import YouTubeTranscriptApi
+
+    video_id = extract_youtube_video_id(url)
+    if not video_id:
+        logger.warning(
+            "fetch_youtube_transcript: could not extract video ID from %s", url
+        )
+        return ""
+
+    try:
+        api = YouTubeTranscriptApi()
+        transcript = api.fetch(video_id)
+        text = " ".join(snippet.text for snippet in transcript.snippets)
+        logger.info(
+            "fetch_youtube_transcript: got %d chars (lang=%s, generated=%s)",
+            len(text),
+            transcript.language_code,
+            transcript.is_generated,
+        )
+        return text
+    except Exception as exc:
+        logger.warning("fetch_youtube_transcript: failed for %s: %s", url, exc)
+        return ""
+
+
+# ---------------------------------------------------------------------------
+# Audio detection and transcription
+# ---------------------------------------------------------------------------
 
 
 def is_audio_url(url: str) -> bool:

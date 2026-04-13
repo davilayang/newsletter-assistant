@@ -46,14 +46,16 @@ async def read_user_article(
             None, lambda: store.get_content_by_url(normalized)
         )
 
-    is_podcast = src_key == "podcast"
+    is_transcript = src_key in ("podcast", "youtube")
 
     if cached and cached.content_md:
         logger.info("read_user_article: cache hit for %s", content_id)
         content = cached.content_md
     else:
-        if is_podcast:
+        if src_key == "podcast":
             context.session.say("Transcribing the podcast now. This may take a moment.")
+        elif src_key == "youtube":
+            context.session.say("Fetching the YouTube transcript now.")
         else:
             context.session.say("Fetching the article now.")
 
@@ -93,11 +95,11 @@ async def read_user_article(
         len(content),
         " (truncated)" if is_truncated else "",
     )
-    if is_truncated and is_podcast:
+    if is_truncated and is_transcript:
         prefix = dedent(
             f"""\
             {content_id_line}
-            [Podcast Transcript ({MAX_CONTENT_CHARS:,} of {len(content):,} chars shown).
+            [Transcript ({MAX_CONTENT_CHARS:,} of {len(content):,} chars shown).
             Summarise the key points from this transcript for the user.
             Mention that the full transcript is available if they want to ask
             specific questions about it.]\n\n"""
