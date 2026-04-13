@@ -43,20 +43,36 @@ def extract_video_id(url: str) -> str | None:
     return video_id if _YOUTUBE_VIDEO_RE.match(video_id) else None
 
 
+def _build_api():  # -> YouTubeTranscriptApi
+    """Build API client, with optional SOCKS proxy for cloud deployments."""
+    from core.config import settings
+    from youtube_transcript_api import YouTubeTranscriptApi
+
+    if settings.youtube_proxy_url:
+        from youtube_transcript_api.proxies import GenericProxyConfig
+
+        proxy = GenericProxyConfig(https_url=settings.youtube_proxy_url)
+        logger.info("Using YouTube proxy: %s", settings.youtube_proxy_url)
+        return YouTubeTranscriptApi(proxy_config=proxy)
+
+    return YouTubeTranscriptApi()
+
+
 def fetch(url: str) -> str:
     """Fetch transcript from a YouTube video. Prefers manual over auto-generated.
 
+    Routes through YOUTUBE_PROXY_URL if configured (for cloud deployments
+    where YouTube blocks the server IP).
+
     Returns the full transcript as plain text, or empty string on failure.
     """
-    from youtube_transcript_api import YouTubeTranscriptApi
-
     video_id = extract_video_id(url)
     if not video_id:
         logger.warning("fetch: could not extract video ID from %s", url)
         return ""
 
     try:
-        api = YouTubeTranscriptApi()
+        api = _build_api()
         transcript = api.fetch(video_id)
         text = " ".join(snippet.text for snippet in transcript.snippets)
         logger.info(
