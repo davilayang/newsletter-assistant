@@ -68,14 +68,46 @@ _SESSIONS_MAX = 25
 def _build_header() -> ui.left_drawer:
     """Build header bar and left drawer shell. Returns drawer."""
     dark = ui.dark_mode(None)
-    with ui.header(elevated=True).classes("items-center gap-2 no-wrap"):
+    # Cycle: Auto → Dark → Light → Auto
+    _DARK_CYCLE: list[bool | None] = [None, True, False]
+    _DARK_ICONS: dict[bool | None, str] = {
+        None: "brightness_auto",
+        True: "dark_mode",
+        False: "light_mode",
+    }
+    _DARK_LABELS: dict[bool | None, str] = {
+        None: "Auto (system)",
+        True: "Dark mode",
+        False: "Light mode",
+    }
+
+    with ui.header().classes("items-center gap-2 no-wrap").style(
+        "min-height:48px; height:48px"
+    ):
         drawer_toggle_btn = (
             ui.button(icon="menu").props("flat round dense").classes("flex-none")
         )
-        ui.label("Newsletter Assistant").classes("text-h6 flex-1").style(
-            "overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
+        ui.element("div").classes("flex-1")
+        ui.label("Glean").style(
+            "font-family:'Space Grotesk',sans-serif; font-weight:500;"
+            " font-size:1.15rem; letter-spacing:0.06em; color:var(--clr-accent)"
         )
-        ui.switch("Dark").bind_value(dark).props("dense").classes("flex-none")
+        ui.element("div").classes("flex-1")
+
+        def _cycle_dark() -> None:
+            idx = _DARK_CYCLE.index(dark.value)
+            nxt = _DARK_CYCLE[(idx + 1) % len(_DARK_CYCLE)]
+            dark.set_value(nxt)
+            theme_btn.props(f"icon={_DARK_ICONS[nxt]}")
+            theme_tip.text = _DARK_LABELS[nxt]
+
+        theme_btn = (
+            ui.button(icon="brightness_auto", on_click=_cycle_dark)
+            .props("flat round dense")
+            .classes("flex-none")
+        )
+        with theme_btn:
+            theme_tip = ui.tooltip("Auto (system)")
 
     drawer = (
         ui.left_drawer(top_corner=True, bottom_corner=True)
@@ -263,6 +295,12 @@ async def main_page() -> None:
     ui.colors(**theme.quasar_colors)
     ui.add_css(theme.css)
     ui.add_css(_CSS)
+    # Google Font for wordmark
+    ui.add_head_html(
+        '<link rel="preconnect" href="https://fonts.googleapis.com">'
+        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+        '<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">'
+    )
     # Override Quasar's .text-grey inside the same @layer it uses
     ui.add_head_html(
         "<style>@layer quasar_importants {"

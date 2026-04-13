@@ -11,7 +11,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .q-message { width: 100%; }
 .q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s; }
 .q-header .q-btn { color: var(--clr-sidebar-foreground) !important; }
-.q-header .q-toggle__label { color: var(--clr-sidebar-foreground) !important; }
+/* Dark mode toggle label removed — now icon-only button */
 .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
 /* Eliminate pure white from all Quasar surfaces */
 .q-menu, .q-tooltip, .q-dialog .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground) !important; }
@@ -206,9 +206,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   .q-page .gap-4 { gap: 8px !important; }
   #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
 
-  .q-header { height: 48px !important; min-height: 48px !important; padding: 0 8px !important; }
-  .q-header .text-h6 { font-size: 1rem !important; font-weight: 500 !important; }
-  .q-header .q-toggle__label { display: none !important; }
+  .q-header { height: 44px !important; min-height: 44px !important; padding: 0 8px !important; }
 
   .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 362px) !important; }
 
