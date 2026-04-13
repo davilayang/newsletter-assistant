@@ -252,9 +252,9 @@ class TestResponseLength:
         score, violations = check_response_length(turns)
         assert score == 1.0
 
-    def test_read_user_article_triggers_summary(self):
+    def test_fetch_user_content_triggers_summary(self):
         turns = [
-            _turn("tool_call", 'read_user_article({"url":"https://example.com"})', 0),
+            _turn("tool_call", 'fetch_user_content({"url":"https://example.com"})', 0),
             _turn("assistant", "x" * 1500, 1),
         ]
         score, violations = check_response_length(turns)

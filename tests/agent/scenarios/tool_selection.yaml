@@ -19,13 +19,13 @@
     - "let me see The Batch"
     - "TLDR please"
 
-- name: user_url_routes_to_read_user_article
+- name: user_url_routes_to_fetch_user_content
   dimension: tool_selection
-  description: "User-provided URL routes to read_user_article, not fetch_listing_article"
+  description: "User-provided URL routes to fetch_user_content, not fetch_listing_article"
   turns:
     - role: user
       content: "check out this article https://example.com/some-interesting-post"
-  expected_tools: ["read_user_article"]
+  expected_tools: ["fetch_user_content"]
   exact_match: true
   variations:
     # Real user phrasings from sessions.db

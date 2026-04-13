@@ -6,7 +6,7 @@ Available Tools:
   - list_newsletters      — list Gmail newsletter emails by source, date, subject
   - fetch_newsletter      — fetch and parse a newsletter email by message ID
   - fetch_listing_article — fetch full article content from a newsletter listing URL
-  - read_user_article     — fetch full content of any URL the user provides directly
+  - fetch_user_content     — fetch content from any user URL (article, podcast, YouTube)
   - save_note             — append a note about an article to today's notes file
   - index_content         — add fetched content to the vector knowledge base
   - recall                — search indexed articles and past conversations
@@ -19,7 +19,7 @@ Takeaway:
   - Semantic bias existed, full_content might make LLM wants
 """
 
-from .articles import read_user_article
+from .articles import fetch_user_content
 from .knowledge import index_content, recall, save_note
 from .newsletters import fetch_listing_article, fetch_newsletter, list_newsletters
 from .preferences import set_preference
@@ -28,7 +28,7 @@ __all__ = [
     "list_newsletters",
     "fetch_newsletter",
     "fetch_listing_article",
-    "read_user_article",
+    "fetch_user_content",
     "save_note",
     "index_content",
     "recall",

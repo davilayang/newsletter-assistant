@@ -4,14 +4,14 @@
 # Keep labels short (under 16 characters) so chips fit on one row.
 
 - label: Actionable
-  message: Tell me the actionable insights from the article
+  message: Tell me the actionable insights from that content
 
 - label: Recall About
   message: Help me recall about ...
   action: fill  # populates chat input for editing before send
 
-- label: Read This
-  message: Read this article from URL ...
+- label: Read URL
+  message: Fetch this URL ...
   action: fill
 
 - label: Save Note

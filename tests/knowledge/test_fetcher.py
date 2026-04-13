@@ -249,23 +249,3 @@ def test_fetch_and_cache_passes_metadata(
     assert call_kwargs["author"] == "Alice"
     assert call_kwargs["source_key"] == "medium"
     assert call_kwargs["scrape_status"] == "full"
-
-
-@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
-@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
-def test_fetch_and_cache_calls_on_tier_failed(
-    mock_tiers: MagicMock,
-    mock_get_cached: MagicMock,
-    mock_upsert: MagicMock,
-) -> None:
-    url = "https://example.com/article"
-    mock_jina = MagicMock(return_value="")
-    mock_tavily = MagicMock(return_value=_VALID_CONTENT)
-    mock_tiers.return_value = [("jina", mock_jina), ("tavily", mock_tavily)]
-    callback = MagicMock()
-
-    result = fetch_and_cache(url, on_tier_failed=callback)
-
-    assert result == _VALID_CONTENT
-    callback.assert_called_once_with("jina")

@@ -7,6 +7,7 @@ WORKDIR /app
 # livekit-rtc requires libgobject-2.0 (glib) for its native FFI library
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
+    ffmpeg \
   && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies — this layer is cached until pyproject.toml / uv.lock change.

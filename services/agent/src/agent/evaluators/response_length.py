@@ -11,7 +11,7 @@ _MAX_SUMMARY_CHARS = 2000
 _MAX_CHAT_CHARS = 500
 
 # Tools whose output triggers a summary turn
-_FETCH_TOOLS = {"fetch_newsletter", "fetch_listing_article", "read_user_article"}
+_FETCH_TOOLS = {"fetch_newsletter", "fetch_listing_article", "fetch_user_content"}
 
 
 def _is_summary_turn(turn: TurnRow, turns: list[TurnRow]) -> bool:
