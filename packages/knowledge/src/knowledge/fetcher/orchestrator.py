@@ -81,20 +81,28 @@ def source_key_for_url(url: str) -> str:
 FetchTier = tuple[str, Callable[[str], str]]
 
 
-def get_fetch_tiers(url: str) -> list[FetchTier]:
-    """Return ordered (tier_name, fetch_fn) pairs for a URL.
+def get_fetch_tiers(src_key: str) -> list[FetchTier]:
+    """Return ordered (tier_name, fetch_fn) pairs based on source type.
 
-    Medium URLs: Jina → RapidAPI
-    Other URLs:  Jina → Tavily
+    YouTube:  youtube_captions (single tier)
+    Podcast:  groq_whisper (single tier)
+    Medium:   Jina → RapidAPI
+    Web:      Jina → Tavily
     """
-    if is_medium_url(url):
+    if src_key == "youtube":
+        return [("youtube_captions", youtube_api.fetch)]
+
+    if src_key == "podcast":
+        return [("groq_whisper", podcast.fetch)]
+
+    if src_key == "medium":
         tiers: list[FetchTier] = [("jina", jina.fetch)]
         if settings.rapidapi_key:
             tiers.append(("rapidapi", rapid_api.fetch))
         # TODO: Using jina with cookie forward
         return tiers
 
-    # Generic Flow
+    # Generic web
     tiers = [("jina", jina.fetch)]
     if settings.tavily_api_key:
         tiers.append(("tavily", tavily.fetch))
@@ -135,38 +143,7 @@ def fetch_and_cache(
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
 
-    # YouTube — pull existing transcript (free, no API key needed)
-    if src_key == "youtube":
-        content = youtube_api.fetch(url)
-        fetch_tier = "youtube_captions"
-
-    # Audio URLs — download and transcribe via Groq Whisper
-    elif src_key == "podcast":
-        content = podcast.fetch(url)
-        fetch_tier = "groq_whisper"
-
-    else:
-        content = None
-
-    if content is not None:
-        scrape_status = "full" if content else "snippet_only"
-        store.upsert_content_result(
-            content_id=content_id,
-            source_key=src_key,
-            content_date=content_date,
-            title=title,
-            content_md=content,
-            author=author,
-            url=url,
-            scrape_status=scrape_status,
-            fetch_tier=fetch_tier,
-            fetch_attempts=1,
-            newsletter_id=newsletter_id,
-            content_origin=content_origin,
-        )
-        return content
-
-    tiers = get_fetch_tiers(url)
+    tiers = get_fetch_tiers(src_key)
     content = ""
 
     for i, (tier_name, fetcher) in enumerate(tiers):
