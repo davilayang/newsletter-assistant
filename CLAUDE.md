@@ -203,12 +203,16 @@ LLM:  Ollama qwen3.5:cloud (primary, 10s timeout) → OpenAI gpt-4.1-mini (fallb
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
 
-**Article fetcher tiers** (`knowledge/fetcher/orchestrator.py`):
+**Content fetcher tiers** (`knowledge/fetcher/orchestrator.py`):
 ```
-Medium URLs:  Jina Reader → mediumapi.com (RapidAPI)
-Other URLs:   Jina Reader → Tavily
+YouTube:    youtube-transcript-api (captions)
+Podcast:    httpx download → Groq Whisper (+ ffmpeg chunking if >25MB)
+Medium:     Jina Reader → mediumapi.com (RapidAPI)
+Other URLs: Jina Reader → Tavily
 ```
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
+
+**YouTube proxy** *(cloud deployments only)*: YouTube blocks caption requests from cloud IPs. Run `scripts/setup-youtube-proxy.sh` on the Pi to set up a SOCKS proxy, then set `YOUTUBE_PROXY_URL` in the server's `.env`.
 
 **Data:** Back up all `data/*.db` files. The ingestion pipeline lives in a separate repo (`knowledge-pipeline`).
 
@@ -238,6 +242,7 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
    - `OLLAMA_API_KEY` *(optional — if Ollama instance requires auth)*
    - `JINA_API_KEY` *(optional — higher rate limits)*
    - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
+   - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
 4. Ollama running with `qwen3.5:cloud` model pulled (primary LLM)
