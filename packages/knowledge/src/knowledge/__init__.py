@@ -6,3 +6,4 @@
 #   knowledge.parsers       — per-source email parsers
 #   knowledge.vector_store  — ChromaDB vector search
 #   knowledge.session_store — voice session transcripts + preferences
+#   knowledge.research_store — research panel sessions, messages, contexts, documents

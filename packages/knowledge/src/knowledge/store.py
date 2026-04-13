@@ -7,6 +7,7 @@
 
 import sqlite3
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -97,7 +98,15 @@ class ContentRow:
 _initialised: set[Path] = set()
 
 
-def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
+@contextmanager
+def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
+    """Open a fresh per-call connection, yield it inside a transaction, then close.
+
+    Using a new connection per call eliminates all shared-mutable-state races
+    when multiple threads (NiceGUI run.io_bound / ThreadPoolExecutor) call store
+    functions concurrently.  WAL mode means concurrent readers never block each
+    other, and SQLite serialises writers at the file level.
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -107,7 +116,11 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
         conn.executescript(_DDL)
         conn.commit()
         _initialised.add(db_path)
-    return conn
+    try:
+        with conn:  # commits on success, rolls back on exception
+            yield conn
+    finally:
+        conn.close()
 
 
 # ── Row parsers ───────────────────────────────────────────────────────────────

@@ -213,8 +213,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 /* Research context card — accent left border marks active context */
 .research-context-card { border-left: 3px solid var(--clr-accent) !important; }
 
-/* Expansion panel icons — destructive orange for saved/personal content */
-.q-expansion-item .q-item__section--avatar .q-icon { color: var(--clr-destructive) !important; opacity: 0.85; }
+/* Expansion panel icons — destructive orange for notes, accent for research docs */
+.notes-expansion .q-expansion-item .q-item__section--avatar .q-icon { color: var(--clr-destructive) !important; opacity: 0.85; }
+.research-doc-expansion .q-expansion-item .q-item__section--avatar .q-icon { color: var(--clr-accent) !important; opacity: 0.85; }
 
 /* ── Transcript card ──────────────────────────────────────────────────── */
 

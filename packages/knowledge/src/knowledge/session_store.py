@@ -3,6 +3,7 @@
 
 import sqlite3
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,33 +115,44 @@ class LLMEventRow:
     timestamp: datetime
 
 
-_conn_cache: dict[Path, sqlite3.Connection] = {}
+_initialised: set[Path] = set()
 
 
-def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    if db_path in _conn_cache:
-        return _conn_cache[db_path]
+@contextmanager
+def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
+    """Open a fresh per-call connection, yield it inside a transaction, then close.
+
+    Using a new connection per call eliminates all shared-mutable-state races
+    when multiple threads (NiceGUI run.io_bound / ThreadPoolExecutor) call store
+    functions concurrently.  WAL mode means concurrent readers never block each
+    other, and SQLite serialises writers at the file level.
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path, check_same_thread=False)
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
-    conn.executescript(
-        _CREATE_SESSIONS
-        + _CREATE_TURNS
-        + _CREATE_PREFERENCES
-        + _CREATE_TOOL_CALLS
-        + _CREATE_LLM_EVENTS
-    )
-    # Additive column migrations (idempotent)
-    for stmt in _MIGRATE_SESSIONS_V2:
-        try:
-            conn.execute(stmt)
-        except sqlite3.OperationalError:
-            pass  # column already exists
-    conn.commit()
-    _conn_cache[db_path] = conn
-    return conn
+    if db_path not in _initialised:
+        conn.executescript(
+            _CREATE_SESSIONS
+            + _CREATE_TURNS
+            + _CREATE_PREFERENCES
+            + _CREATE_TOOL_CALLS
+            + _CREATE_LLM_EVENTS
+        )
+        # Additive column migrations (idempotent)
+        for stmt in _MIGRATE_SESSIONS_V2:
+            try:
+                conn.execute(stmt)
+            except sqlite3.OperationalError:
+                pass  # column already exists
+        conn.commit()
+        _initialised.add(db_path)
+    try:
+        with conn:  # commits on success, rolls back on exception
+            yield conn
+    finally:
+        conn.close()
 
 
 def create_session(

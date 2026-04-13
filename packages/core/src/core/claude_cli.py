@@ -8,6 +8,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -38,7 +39,10 @@ def sanitise_input(text: str, max_length: int = MAX_INPUT_LENGTH) -> str:
     Strips control characters (keeping newlines and tabs) and enforces
     a length limit.
     """
-    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    # Strip ASCII control chars + Unicode bidirectional overrides (prompt injection vector)
+    cleaned = re.sub(
+        r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "", text
+    )
     if len(cleaned) > max_length:
         cleaned = cleaned[:max_length]
         logger.warning("claude_cli: input truncated to %d chars", max_length)
@@ -95,6 +99,7 @@ async def run_claude(
     allowed_tools: list[str] | None = None,
     denied_tools: list[str] | None = None,
     resume_session: str | None = None,
+    persist_session: bool = False,
     system_prompt: str | None = None,
     permission_mode: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
@@ -106,6 +111,8 @@ async def run_claude(
         allowed_tools: Tools Claude can use. Defaults to BASE_TOOLS.
         denied_tools: Tools explicitly denied. Defaults to DENIED_TOOLS.
         resume_session: Session ID to resume (for multi-turn conversations).
+        persist_session: If True, keeps the session on disk for later --resume.
+            Required for multi-turn conversations. Defaults to False (one-shot).
         system_prompt: Additional system prompt to append.
         permission_mode: Permission mode (e.g. "acceptEdits", "default").
         timeout: Maximum seconds to wait. Defaults to DEFAULT_TIMEOUT.
@@ -126,7 +133,7 @@ async def run_claude(
     cmd = [
         "claude",
         "-p",
-        prompt,
+        "-",  # read prompt from stdin
         "--output-format",
         "json",
         "--allowedTools",
@@ -145,16 +152,15 @@ async def run_claude(
 
     if resume_session:
         cmd.extend(["--resume", resume_session])
-    else:
+    elif not persist_session:
         cmd.append("--no-session-persistence")
 
     proc = await asyncio.create_subprocess_exec(
         *cmd,
+        stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-
-    import os
 
     logger.info("claude_cli: started — pid=%d cwd=%s", proc.pid, os.getcwd())
 
@@ -171,7 +177,7 @@ async def run_claude(
 
     try:
         stdout_bytes, stderr_bytes = await asyncio.wait_for(
-            proc.communicate(), timeout=timeout
+            proc.communicate(input=prompt.encode()), timeout=timeout
         )
     except asyncio.CancelledError:
         logger.warning("claude_cli: cancelled — killing pid=%d", proc.pid)
