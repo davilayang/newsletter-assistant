@@ -1,14 +1,13 @@
 # src/frontend/research.py
 # Research panel — text chat with Claude Code CLI about articles.
 #
-# Context comes from raw_store.db (most recent fetched article).
+# Context comes from raw_store.db (fetched articles) and user-added items.
 # Claude has Read/Glob/Grep access to the codebase and Write access
 # to data/research_output/ for saving analysis documents.
 # Session state persists in research.db (survives cookie clear / browser switch).
 
 import logging
 
-from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -21,20 +20,16 @@ from .theme import theme
 
 log = logging.getLogger(__name__)
 
-# Maximum article content chars to include in the prompt context.
-# Set high (50K ≈ 12K tokens) since Claude CLI uses subscription auth
-# (no per-token cost) and articles lose meaning when heavily truncated.
-_MAX_ARTICLE_CONTEXT = 50_000
-
 # Directory where Claude writes research output documents.
 _OUTPUT_DIR = Path("data/research_output")
+
+# Directory where article context files are written for Claude to Read.
+_CONTEXT_DIR = Path("data/research_context")
 
 # Browser storage key — only stores pointer to active DB session.
 _STORAGE_KEY = "research_panel"
 
 # Tools granted to Claude for research — read codebase + write new files.
-# Note: path-scoped Write(dir/**) doesn't work in -p mode (known CLI bug).
-# Using acceptEdits permission mode instead — allows Write but not Edit.
 _RESEARCH_TOOLS = ["Read", "Glob", "Grep", "Write"]
 _RESEARCH_DENIED = ["Bash", "Edit"]
 _PERMISSION_MODE = "acceptEdits"
@@ -48,6 +43,22 @@ _SYSTEM_PROMPT = (
     "For short answers or follow-up questions, respond directly without writing a file."
 )
 
+# Token warning threshold — warn when total context exceeds this many chars.
+# ~200K chars ≈ 50K tokens. No hard cap — user decides.
+_TOKEN_WARN_CHARS = 200_000
+
+# Max articles to load in picker dialog
+_PICKER_ARTICLE_LIMIT = 50
+
+
+# ── Icon helpers ─────────────────────────────────────────────────────────────
+
+_CONTEXT_ICONS = {
+    "article": "article",
+    "codebase": "folder",
+    "text": "notes",
+}
+
 
 class ResearchPanel:
     """Manages the research tab UI and Claude CLI interaction."""
@@ -56,12 +67,14 @@ class ResearchPanel:
         self._processing = False
         self._selected_article: store.ContentRow | None = None
         self._session_id: str | None = None
+        self._seen_context_ids: set[int] = set()
         # UI elements — assigned in build(), never None after construction
         self._input: ui.textarea
         self._send_btn: ui.button
-        self._context_card: ui.card
-        self._context_title: ui.label
-        self._context_url: ui.label
+        self._context_container: ui.column
+        self._context_items_col: ui.column
+        self._context_empty: ui.column
+        self._token_warning: ui.row
         self._empty_state: ui.column
         self._empty_state_label: ui.label
         self._message_container: ui.column
@@ -78,13 +91,15 @@ class ResearchPanel:
             "research_session_id": research_session_id,
         }
         self._session_id = research_session_id
+        self._seen_context_ids.clear()
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
         _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        _CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
 
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm"):
-            # New session button
+            # Header row: title + new session button
             with ui.row().classes("w-full justify-end q-pb-xs"):
                 ui.label("Research").classes("text-subtitle1 text-weight-medium")
                 ui.space()
@@ -92,37 +107,51 @@ class ResearchPanel:
                     f"outline no-caps rounded color={theme.component('btn_fetch')}"
                 )
 
-            # Article context card — compact
-            self._context_card = ui.card().classes(
-                "w-full q-pa-sm content-card research-context-card"
-            )
-            self._context_card.set_visibility(False)
-            with self._context_card:
-                with ui.row().classes("w-full items-center no-wrap gap-2"):
-                    ui.icon("article", size="sm").style(
-                        "color: var(--clr-accent)"
-                    ).props('aria-hidden="true"')
-                    self._context_title = (
-                        ui.label("No article loaded")
-                        .classes("text-body2 text-weight-medium")
-                        .style(
-                            "overflow: hidden; text-overflow: ellipsis;"
-                            " white-space: nowrap; flex: 1; min-width: 0"
-                        )
+            # ── Context area ─────────────────────────────────────────────
+            self._context_container = ui.column().classes("w-full gap-1")
+            with self._context_container:
+                # Header row with [+ Add] button
+                with ui.row().classes("w-full items-center q-pb-xs"):
+                    ui.label("Context").classes(
+                        "text-overline text-weight-bold text-grey"
                     )
-                    self._context_url = (
-                        ui.label("")
-                        .classes("text-caption text-grey")
-                        .style(
-                            "overflow: hidden; text-overflow: ellipsis;"
-                            " white-space: nowrap; max-width: 120px"
-                        )
+                    ui.space()
+                    ui.button("+ Add", on_click=self._open_picker).props(
+                        "flat dense size=sm no-caps"
                     )
-                    ui.button(icon="close", on_click=self._clear_context).props(
-                        'flat round dense size=xs aria-label="Clear article context"'
-                    ).style("color: var(--clr-destructive)")
 
-            # Chat section — same content-card pattern as voice transcript
+                # Context items (populated dynamically)
+                self._context_items_col = (
+                    ui.column()
+                    .classes("w-full gap-1")
+                    .style("max-height: 200px; overflow-y: auto")
+                )
+
+                # Empty state for context
+                self._context_empty = ui.column().classes(
+                    "w-full items-center q-py-sm gap-1"
+                )
+                with self._context_empty:
+                    ui.label(
+                        "No context added. Click [+ Add] or let the voice agent fetch an article."
+                    ).classes("text-caption text-grey text-center")
+
+                # Token warning (hidden by default)
+                self._token_warning = (
+                    ui.row()
+                    .classes("w-full items-center gap-1 q-pa-xs")
+                    .style(
+                        "background: var(--clr-warning-bg, #fff3cd); border-radius: 4px"
+                    )
+                )
+                self._token_warning.set_visibility(False)
+                with self._token_warning:
+                    ui.icon("warning", size="xs").style(
+                        "color: var(--clr-warning, #856404)"
+                    )
+                    self._token_label = ui.label("").classes("text-caption")
+
+            # ── Chat section ─────────────────────────────────────────────
             with ui.card().classes("w-full content-card"):
                 # Empty state
                 self._empty_state = ui.column().classes(
@@ -131,7 +160,7 @@ class ResearchPanel:
                 with self._empty_state:
                     ui.icon("science", size="3rem").style("color: var(--clr-accent)")
                     self._empty_state_label = ui.label(
-                        "No articles fetched yet."
+                        "Add context to start researching."
                     ).classes("text-body2 text-grey text-center")
 
                 # Message area (chat bubbles) — scrollable
@@ -144,7 +173,7 @@ class ResearchPanel:
                 # Input area
                 with ui.row().classes("w-full items-end gap-2 q-pt-sm"):
                     self._input = (
-                        ui.textarea(placeholder="Ask about this article...")
+                        ui.textarea(placeholder="Ask about your context...")
                         .classes("flex-1")
                         .props("outlined dense autogrow rows=1 max-rows=6 disable")
                     )
@@ -174,42 +203,343 @@ class ResearchPanel:
 
         return self
 
+    # ── Initialisation ───────────────────────────────────────────────────────
+
     async def _init_async(self) -> None:
-        """Async initialisation — loads article, messages, and docs from DB."""
+        """Async initialisation — loads article, contexts, messages, and docs from DB."""
         await self._load_latest_article()
+        await self._restore_contexts()
         await self._restore_messages()
         await self._render_last_doc()
 
     async def _load_latest_article(self) -> None:
-        """Load the most recent article from raw_store.db."""
+        """Auto-add the most recent article as context if no session is active yet."""
+        # Don't auto-add if there's already an active session with messages
+        if self._session_id:
+            messages = await run.io_bound(research_store.get_messages, self._session_id)
+            if messages:
+                return
+
         try:
-            contents = await run.io_bound(store.get_contents, since=date.today())
-            articles = [
-                c for c in contents if c.scrape_status != "pending" and c.content_md
-            ]
+            articles = await run.io_bound(
+                store.get_contents, scrape_status="full", limit=5
+            )
+            articles = [c for c in articles if c.content_md]
         except Exception:
             log.debug("research: failed to query store", exc_info=True)
             articles = []
 
-        if not articles:
-            try:
-                recent = await run.io_bound(store.get_contents, scrape_status="full")
-                articles = [c for c in recent if c.content_md][-5:]
-            except Exception:
-                articles = []
-
         if articles:
-            latest = articles[-1]
-            # Freeze context once a session has started — silently
-            # swapping the article mid-conversation would confuse the user.
-            if self._session_id:
-                messages = await run.io_bound(
-                    research_store.get_messages, self._session_id
+            self._selected_article = articles[0]  # most recent (DESC order)
+            self._update_input_state()
+
+    # ── Context management ───────────────────────────────────────────────────
+
+    async def _restore_contexts(self) -> None:
+        """Restore context cards from DB after page reload."""
+        if not self._session_id:
+            return
+        contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+        if not contexts:
+            return
+        self._context_empty.set_visibility(False)
+        self._context_items_col.clear()
+        with self._context_items_col:
+            for ctx in contexts:
+                self._build_context_card(ctx)
+        self._update_token_warning(contexts)
+        self._update_input_state()
+
+    def _build_context_card(self, ctx: research_store.ContextRow) -> ui.row:
+        """Build a single context item card."""
+        icon_name = _CONTEXT_ICONS.get(ctx.context_type, "description")
+        with ui.row().classes("w-full items-center no-wrap gap-2 q-pa-xs").style(
+            "background: var(--clr-card); border-radius: 4px"
+        ) as row:
+            ui.icon(icon_name, size="xs").style("color: var(--clr-accent)")
+            ui.label(ctx.title).classes("text-body2 flex-1").style(
+                "overflow: hidden; text-overflow: ellipsis;"
+                " white-space: nowrap; min-width: 0"
+            )
+            if ctx.context_type == "article" and ctx.url:
+                hostname = urlparse(ctx.url).hostname or ""
+                ui.label(hostname).classes("text-caption text-grey").style(
+                    "max-width: 100px; overflow: hidden; text-overflow: ellipsis;"
+                    " white-space: nowrap"
                 )
-                if messages:
+
+            async def remove(ctx_id: int = ctx.id) -> None:
+                await run.io_bound(research_store.remove_context, ctx_id)
+                row.delete()
+                ui.notify("Context removed", type="info")
+                # Check if any contexts remain
+                await self._refresh_context_state()
+
+            ui.button(icon="close", on_click=remove).props(
+                'flat round dense size=xs aria-label="Remove context"'
+            ).style("color: var(--clr-destructive)")
+        return row
+
+    async def _refresh_context_state(self) -> None:
+        """Update empty state and token warning after context change."""
+        if not self._session_id:
+            self._context_empty.set_visibility(True)
+            return
+        contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+        self._context_empty.set_visibility(len(contexts) == 0)
+        self._update_token_warning(contexts)
+        self._update_input_state()
+
+    def _update_token_warning(self, contexts: list[research_store.ContextRow]) -> None:
+        """Show/hide token warning based on estimated context size."""
+        total_chars = 0
+        for ctx in contexts:
+            if ctx.content_full:
+                total_chars += len(ctx.content_full)
+            elif ctx.content_preview:
+                # Rough estimate — article content is much larger than preview
+                total_chars += 50_000  # assume full article
+        if total_chars > _TOKEN_WARN_CHARS:
+            est_tokens = total_chars // 4
+            self._token_label.set_text(f"~{est_tokens // 1000}K tokens context")
+            self._token_warning.set_visibility(True)
+        else:
+            self._token_warning.set_visibility(False)
+
+    def _update_input_state(self) -> None:
+        """Enable/disable input based on whether we have any context."""
+        has_context = False
+        if self._session_id:
+            # Check if context items exist in the UI
+            has_context = len(self._context_items_col.default_slot.children) > 0
+        if not has_context and self._selected_article:
+            has_context = True
+        if has_context:
+            self._empty_state.set_visibility(False)
+            self._message_container.set_visibility(True)
+            self._input.props(remove="disable")
+            self._send_btn.props(remove="disable")
+        else:
+            self._empty_state.set_visibility(True)
+            self._message_container.set_visibility(False)
+            self._input.props(add="disable")
+            self._send_btn.props(add="disable")
+
+    # ── Context picker dialog ────────────────────────────────────────────────
+
+    async def _open_picker(self) -> None:
+        """Open the context picker dialog."""
+        # Load articles from DB
+        try:
+            all_articles = await run.io_bound(
+                store.get_contents, scrape_status="full", limit=_PICKER_ARTICLE_LIMIT
+            )
+            all_articles = [a for a in all_articles if a.content_md]
+        except Exception:
+            log.debug("research: failed to load articles for picker", exc_info=True)
+            all_articles = []
+
+        # Get already-added context source_ids to pre-check
+        existing_ids: set[str] = set()
+        if self._session_id:
+            existing = await run.io_bound(research_store.get_contexts, self._session_id)
+            existing_ids = {c.source_id for c in existing if c.source_id}
+
+        selected: set[str] = set()
+        article_map: dict[str, store.ContentRow] = {
+            a.content_id: a for a in all_articles
+        }
+
+        with ui.dialog() as dlg, ui.card().classes("content-card").style(
+            "min-width: min(480px, 90vw); max-width: 640px; width: 100%"
+        ):
+            ui.label("Add Context").classes("text-subtitle1 q-mb-sm")
+
+            # Search input
+            search_input = (
+                ui.input(placeholder="Search articles...")
+                .classes("w-full q-mb-sm")
+                .props("outlined dense clearable")
+            )
+
+            # Article list in scrollable area
+            with ui.scroll_area().classes("w-full").style("max-height: 50vh"):
+                items_col = ui.column().classes("w-full gap-0")
+
+            # Selection summary + add button
+            summary_label = ui.label("").classes("text-caption text-grey q-mt-sm")
+            add_btn = (
+                ui.button("Add to Context", on_click=lambda: None)
+                .props(
+                    f"unelevated no-caps color={theme.component('btn_fetch')} disable"
+                )
+                .classes("w-full q-mt-sm")
+            )
+
+            def _update_summary() -> None:
+                n = len(selected)
+                if n:
+                    summary_label.set_text(
+                        f"{n} article{'s' if n != 1 else ''} selected"
+                    )
+                    add_btn.props(remove="disable")
+                else:
+                    summary_label.set_text("")
+                    add_btn.props(add="disable")
+
+            def _render_articles(filter_text: str = "") -> None:
+                items_col.clear()
+                ft = filter_text.lower().strip()
+                matches = 0
+                with items_col:
+                    for a in all_articles:
+                        title = a.title or a.url or a.content_id
+                        if ft and ft not in title.lower():
+                            continue
+                        matches += 1
+                        already_added = a.content_id in existing_ids
+                        cid = a.content_id
+
+                        with ui.row().classes(
+                            "w-full items-center no-wrap q-pa-xs"
+                        ).style("border-bottom: 1px solid rgba(128,128,128,0.1)"):
+                            cb = ui.checkbox(
+                                value=already_added or cid in selected,
+                            ).props("dense" + (" disable" if already_added else ""))
+
+                            if not already_added:
+
+                                def on_change(e, _cid: str = cid) -> None:
+                                    if e.value:
+                                        selected.add(_cid)
+                                    else:
+                                        selected.discard(_cid)
+                                    _update_summary()
+
+                                cb.on("update:model-value", on_change)
+
+                            with ui.column().classes("flex-1 gap-0").style(
+                                "min-width: 0"
+                            ):
+                                ui.label(title).classes("text-body2").style(
+                                    "overflow: hidden; text-overflow: ellipsis;"
+                                    " white-space: nowrap"
+                                )
+                                if a.url:
+                                    hostname = urlparse(a.url).hostname or ""
+                                    ui.label(hostname).classes("text-caption text-grey")
+
+                    if matches == 0:
+                        ui.label("No articles match your search").classes(
+                            "text-caption text-grey q-pa-md text-center w-full"
+                        )
+
+            # Wire search with debounce
+            _search_timer = None
+
+            def on_search(e) -> None:
+                nonlocal _search_timer
+                if _search_timer:
+                    _search_timer.deactivate()
+                _search_timer = ui.timer(
+                    0.3, lambda: _render_articles(search_input.value or ""), once=True
+                )
+
+            search_input.on("update:model-value", on_search)
+
+            # Wire add button
+            async def do_add() -> None:
+                if not selected:
                     return
-            self._selected_article = latest
-            self._update_context_ui()
+                sid = await self._ensure_session()
+                for cid in selected:
+                    a = article_map.get(cid)
+                    if not a:
+                        continue
+                    await run.io_bound(
+                        research_store.add_context,
+                        sid,
+                        context_type="article",
+                        title=a.title or a.url or a.content_id,
+                        source_id=a.content_id,
+                        url=a.url,
+                        content_preview=(a.content_md or "")[:200],
+                    )
+                dlg.close()
+                ui.notify(
+                    f"{len(selected)} article{'s' if len(selected) != 1 else ''} added",
+                    type="positive",
+                )
+                await self._restore_contexts()
+
+            add_btn.on("click", do_add)
+
+            # Initial render
+            _render_articles()
+
+        dlg.open()
+
+    # ── Prompt building ──────────────────────────────────────────────────────
+
+    async def _build_prompt(
+        self, user_text: str, contexts: list[research_store.ContextRow]
+    ) -> tuple[str, list[str]]:
+        """Build the prompt from all contexts. Returns (prompt_text, add_dirs).
+
+        Articles are written to files for Claude to Read (keeps prompt small).
+        Codebases become --add-dir flags. Custom text is inlined.
+        """
+        add_dirs: list[str] = []
+        read_instructions: list[str] = []
+        inline_parts: list[str] = []
+
+        for ctx in contexts:
+            if ctx.id in self._seen_context_ids:
+                continue  # Already sent to Claude in a previous turn
+
+            if ctx.context_type == "article":
+                path = await self._write_context_file(ctx)
+                if path:
+                    read_instructions.append(f"Read {path} ({ctx.title})")
+            elif ctx.context_type == "codebase":
+                add_dirs.append(ctx.source_id or "")
+            elif ctx.context_type == "text" and ctx.content_full:
+                inline_parts.append(f"## Custom context\n{ctx.content_full}")
+
+            self._seen_context_ids.add(ctx.id)
+
+        parts: list[str] = []
+        if read_instructions:
+            parts.append(
+                "First, read these context files:\n"
+                + "\n".join(f"- {r}" for r in read_instructions)
+            )
+        if inline_parts:
+            parts.extend(inline_parts)
+        parts.append(f"---\nQuestion: {user_text}")
+
+        return "\n\n".join(parts), add_dirs
+
+    async def _write_context_file(self, ctx: research_store.ContextRow) -> str | None:
+        """Write article content to a file for Claude to Read. Returns the file path."""
+        if not ctx.source_id:
+            return None
+        try:
+            article = await run.io_bound(store.get_content_by_id, ctx.source_id)
+        except Exception:
+            log.debug("research: could not load article %s", ctx.source_id)
+            return None
+        if not article or not article.content_md:
+            return None
+
+        # Write to data/research_context/{session_id}_{context_id}.md
+        filename = f"{self._session_id}_{ctx.id}.md"
+        path = _CONTEXT_DIR / filename
+        content = f"# {article.title or ctx.title}\n{article.url or ''}\n\n{article.content_md}"
+        await run.io_bound(path.write_text, content)
+        return str(path)
+
+    # ── Messages ─────────────────────────────────────────────────────────────
 
     async def _restore_messages(self) -> None:
         """Restore chat messages from research.db after page reload."""
@@ -233,6 +563,12 @@ class ResearchPanel:
                     ui.chat_message(text=msg.content, name="Claude").classes(
                         "chat-msg-assistant"
                     )
+        # Mark all existing contexts as seen (they were sent in earlier turns)
+        if self._session_id:
+            contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+            self._seen_context_ids = {c.id for c in contexts}
+
+    # ── Documents ────────────────────────────────────────────────────────────
 
     async def _render_last_doc(self) -> None:
         """Render the last document written by Claude."""
@@ -242,7 +578,6 @@ class ResearchPanel:
         if not doc:
             return
         path = Path(doc.file_path)
-        # Validate path stays within output dir to prevent traversal
         try:
             path.resolve().relative_to(_OUTPUT_DIR.resolve())
         except ValueError:
@@ -253,13 +588,11 @@ class ResearchPanel:
             content = await run.io_bound(path.read_text)
             self._render_doc_content(title, content)
         else:
-            # File deleted but content in DB — render from DB
             self._render_doc_content(title, doc.content)
 
     def _render_doc(self, path: Path, title: str | None = None) -> None:
         """Render a markdown document in a collapsible expansion panel."""
         content = path.read_text()
-        # Use human-readable title from H1 if available
         if not title:
             for line in content.splitlines():
                 if line.startswith("# "):
@@ -280,20 +613,13 @@ class ResearchPanel:
                     )
 
     async def _find_new_doc(self) -> Path | None:
-        """Check if Claude wrote a new document to the output directory.
-
-        Only considers files modified after the current session was created,
-        preventing cross-session file pickup in multi-user scenarios.
-        """
+        """Check if Claude wrote a new document to the output directory."""
         if not _OUTPUT_DIR.exists() or not self._session_id:
             return None
-
-        # Only consider files created during this session
         session = await run.io_bound(research_store.get_session, self._session_id)
         if not session:
             return None
         session_start = session.created_at.timestamp()
-
         files = sorted(
             (f for f in _OUTPUT_DIR.glob("*.md") if f.stat().st_mtime >= session_start),
             key=lambda f: f.stat().st_mtime,
@@ -301,7 +627,6 @@ class ResearchPanel:
         if not files:
             return None
         latest = files[-1]
-        # Check against DB — skip if already tracked
         existing = await run.io_bound(
             research_store.get_latest_document, self._session_id
         )
@@ -309,59 +634,32 @@ class ResearchPanel:
             return None
         return latest
 
-    def _update_context_ui(self) -> None:
-        """Update the context card based on selected article."""
-        article = self._selected_article
-        if article:
-            title = article.title or article.url or article.content_id
-            self._context_title.set_text(title)
-            hostname = urlparse(article.url or "").hostname or ""
-            self._context_url.set_text(hostname)
-            self._context_card.set_visibility(True)
-            self._empty_state.set_visibility(False)
-            self._message_container.set_visibility(True)
-            self._input.props(remove="disable")
-            self._send_btn.props(remove="disable")
-        else:
-            self._context_card.set_visibility(False)
-            self._empty_state.set_visibility(True)
-            self._message_container.set_visibility(False)
-            self._input.props(add="disable")
-            self._send_btn.props(add="disable")
-
-    async def _clear_context(self) -> None:
-        """Clear the article context and reset the panel."""
-        self._selected_article = None
-        self._set_session_id(None)
-        self._message_container.clear()
-        self._doc_container.clear()
-        self._empty_state_label.set_text("Context cleared. Select an article to start.")
-        self._update_context_ui()
+    # ── Session management ───────────────────────────────────────────────────
 
     async def _new_session(self) -> None:
-        """Start a fresh research session, keeping the current article context."""
+        """Start a fresh research session."""
         self._set_session_id(None)
         self._message_container.clear()
         self._doc_container.clear()
-        # Re-load latest article so the new session picks it up
+        self._context_items_col.clear()
+        self._context_empty.set_visibility(True)
+        self._token_warning.set_visibility(False)
         await self._load_latest_article()
 
     async def _ensure_session(self) -> str:
-        """Get or create a research session. Adds article context on creation."""
+        """Get or create a research session."""
         if self._session_id:
-            # Verify session still exists
             session = await run.io_bound(research_store.get_session, self._session_id)
             if session:
                 return self._session_id
 
-        # Create new session
         sid = await run.io_bound(research_store.create_session)
         self._set_session_id(sid)
 
-        # Add article as context
+        # Auto-add selected article if no context added via picker yet
         article = self._selected_article
         if article:
-            await run.io_bound(
+            result = await run.io_bound(
                 research_store.add_context,
                 sid,
                 context_type="article",
@@ -370,20 +668,35 @@ class ResearchPanel:
                 url=article.url,
                 content_preview=(article.content_md or "")[:200],
             )
+            if result is not None:
+                await self._restore_contexts()
 
         return sid
+
+    # ── Send ─────────────────────────────────────────────────────────────────
 
     async def _on_send(self) -> None:
         """Handle user submitting a question."""
         if self._processing:
             return
-        # Need either an article or a resumed Claude session to send
+
+        # Need context or a resumed session
         has_claude_session = False
         if self._session_id:
             session = await run.io_bound(research_store.get_session, self._session_id)
             has_claude_session = bool(session and session.claude_session)
-        if not self._selected_article and not has_claude_session:
+
+        has_context = (
+            self._selected_article
+            or has_claude_session
+            or (
+                self._session_id
+                and len(self._context_items_col.default_slot.children) > 0
+            )
+        )
+        if not has_context:
             return
+
         text = self._input.value.strip()
         if not text:
             return
@@ -391,7 +704,6 @@ class ResearchPanel:
         text = sanitise_input(text)
         self._input.set_value("")
 
-        # Ensure we have a DB session
         sid = await self._ensure_session()
 
         # Persist user message
@@ -417,19 +729,19 @@ class ResearchPanel:
         spinner_deleted = False
 
         try:
-            article = self._selected_article
-
-            # Get Claude CLI session ID for --resume
+            # Get contexts and build prompt
             session = await run.io_bound(research_store.get_session, sid)
             claude_session = session.claude_session if session else None
+            contexts = await run.io_bound(research_store.get_contexts, sid)
 
-            if claude_session:
+            if claude_session and not (
+                set(c.id for c in contexts) - self._seen_context_ids
+            ):
+                # All contexts already sent, just send the question
                 prompt = text
+                add_dirs: list[str] = []
             else:
-                if not article:
-                    raise RuntimeError("No article context for first turn")
-                article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
-                prompt = self._build_article_prompt(text, article, article_content)
+                prompt, add_dirs = await self._build_prompt(text, contexts)
 
             try:
                 response = await run_claude(
@@ -440,6 +752,7 @@ class ResearchPanel:
                     denied_tools=_RESEARCH_DENIED,
                     system_prompt=_SYSTEM_PROMPT,
                     permission_mode=_PERMISSION_MODE,
+                    add_dirs=add_dirs if add_dirs else None,
                 )
             except RuntimeError as exc:
                 if "No conversation found" in str(exc) and claude_session:
@@ -450,18 +763,16 @@ class ResearchPanel:
                     await run.io_bound(
                         research_store.update_session, sid, claude_session=None
                     )
-                    if not article:
-                        raise RuntimeError(
-                            "No article context for fresh start"
-                        ) from exc
-                    article_content = (article.content_md or "")[:_MAX_ARTICLE_CONTEXT]
+                    self._seen_context_ids.clear()
+                    prompt, add_dirs = await self._build_prompt(text, contexts)
                     response = await run_claude(
-                        self._build_article_prompt(text, article, article_content),
+                        prompt,
                         persist_session=True,
                         allowed_tools=_RESEARCH_TOOLS,
                         denied_tools=_RESEARCH_DENIED,
                         system_prompt=_SYSTEM_PROMPT,
                         permission_mode=_PERMISSION_MODE,
+                        add_dirs=add_dirs if add_dirs else None,
                     )
                 else:
                     raise
@@ -475,7 +786,7 @@ class ResearchPanel:
                     claude_session=new_claude_session,
                 )
 
-            # Remove spinner, add response in chat
+            # Remove spinner
             spinner_msg.delete()
             spinner_deleted = True
 
@@ -536,25 +847,13 @@ class ResearchPanel:
         finally:
             self._processing = False
             self._send_btn.props(remove="loading")
-            if self._selected_article or has_claude_session:
+            if has_context or has_claude_session:
                 self._input.props(remove="disable")
                 self._send_btn.props(remove="disable")
                 self._input.run_method("focus")
             self._scroll_to_bottom()
 
-    @staticmethod
-    def _build_article_prompt(
-        question: str, article: store.ContentRow, article_content: str
-    ) -> str:
-        """Build a first-turn prompt with article context."""
-        return (
-            f"Article context:\n"
-            f"Title: {article.title}\n"
-            f"URL: {article.url}\n\n"
-            f"{article_content}\n\n"
-            f"---\n"
-            f"Question: {question}"
-        )
+    # ── Helpers ──────────────────────────────────────────────────────────────
 
     def _save_to_notes(self, question: str, result: str) -> None:
         """Save the research result to notes."""
@@ -578,36 +877,30 @@ class ResearchPanel:
 
         self._set_session_id(research_session_id)
 
-        # Restore article context from DB and look up the ContentRow
+        # Restore contexts, messages, and docs
+        await self._restore_contexts()
+
+        # Try to look up the original article for _selected_article
         ctxs = await run.io_bound(research_store.get_contexts, research_session_id)
         article_ctx = next((c for c in ctxs if c.context_type == "article"), None)
-        if article_ctx:
-            self._context_title.set_text(article_ctx.title)
-            hostname = urlparse(article_ctx.url or "").hostname or ""
-            self._context_url.set_text(hostname)
-            self._context_card.set_visibility(True)
-            self._empty_state.set_visibility(False)
-            # Look up the original article so _on_send works
-            if article_ctx.source_id:
-                try:
-                    content = await run.io_bound(
-                        store.get_content_by_id, article_ctx.source_id
-                    )
-                    if content:
-                        self._selected_article = content
-                except Exception:
-                    log.debug(
-                        "research: could not look up article %s", article_ctx.source_id
-                    )
+        if article_ctx and article_ctx.source_id:
+            try:
+                content = await run.io_bound(
+                    store.get_content_by_id, article_ctx.source_id
+                )
+                if content:
+                    self._selected_article = content
+            except Exception:
+                log.debug(
+                    "research: could not look up article %s", article_ctx.source_id
+                )
 
-        # Enable input if we have a resumed Claude session (article context
-        # is already in the CLI session history) or a selected article
-        if session.claude_session or self._selected_article:
+        # Enable input if we have a resumed Claude session or contexts
+        if session.claude_session or self._selected_article or ctxs:
             self._message_container.set_visibility(True)
             self._input.props(remove="disable")
             self._send_btn.props(remove="disable")
 
-        # Restore messages and last doc
         await self._restore_messages()
         await self._render_last_doc()
 

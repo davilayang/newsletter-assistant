@@ -232,6 +232,49 @@ def test_remove_context(db: Path) -> None:
     assert len(get_contexts(sid, db_path=db)) == 0
 
 
+def test_add_context_with_content_full(db: Path) -> None:
+    sid = create_session(db_path=db)
+    cid = add_context(
+        sid,
+        "text",
+        "Custom note",
+        content_full="This is the full pasted text from the user.",
+        content_preview="This is the full...",
+        db_path=db,
+    )
+    assert cid is not None
+    ctxs = get_contexts(sid, db_path=db)
+    assert ctxs[0].content_full == "This is the full pasted text from the user."
+    assert ctxs[0].content_preview == "This is the full..."
+
+
+def test_add_context_duplicate_returns_none(db: Path) -> None:
+    sid = create_session(db_path=db)
+    cid1 = add_context(sid, "article", "Article A", source_id="medium::abc", db_path=db)
+    cid2 = add_context(
+        sid, "article", "Article A again", source_id="medium::abc", db_path=db
+    )
+    assert cid1 is not None
+    assert cid2 is None  # duplicate
+    assert len(get_contexts(sid, db_path=db)) == 1
+
+
+def test_add_context_duplicate_different_type_ok(db: Path) -> None:
+    sid = create_session(db_path=db)
+    cid1 = add_context(sid, "article", "Article", source_id="medium::abc", db_path=db)
+    cid2 = add_context(sid, "codebase", "Codebase", source_id="medium::abc", db_path=db)
+    assert cid1 is not None
+    assert cid2 is not None  # different type, allowed
+
+
+def test_add_context_text_no_source_id_allows_multiples(db: Path) -> None:
+    sid = create_session(db_path=db)
+    cid1 = add_context(sid, "text", "Note 1", content_full="AAA", db_path=db)
+    cid2 = add_context(sid, "text", "Note 2", content_full="BBB", db_path=db)
+    assert cid1 is not None
+    assert cid2 is not None  # text contexts have no source_id, so no dedup
+
+
 def test_remove_context_nonexistent(db: Path) -> None:
     remove_context(9999, db_path=db)  # should not raise
 

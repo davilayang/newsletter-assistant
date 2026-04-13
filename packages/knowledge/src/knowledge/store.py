@@ -412,10 +412,11 @@ def get_contents(
     since: date | None = None,
     scrape_status: str | None = None,
     vector_status: str | None = None,
+    limit: int | None = None,
     db_path: Path = DB_PATH,
 ) -> list[ContentRow]:
     clauses: list[str] = []
-    params: list[str] = []
+    params: list[str | int] = []
     if source_key is not None:
         clauses.append("source_key = ?")
         params.append(source_key)
@@ -430,9 +431,13 @@ def get_contents(
         params.append(vector_status)
 
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    limit_clause = ""
+    if limit is not None:
+        limit_clause = " LIMIT ?"
+        params.append(limit)
     with _connect(db_path) as conn:
         rows = conn.execute(
-            f"SELECT * FROM contents{where} ORDER BY stored_at",
+            f"SELECT * FROM contents{where} ORDER BY stored_at DESC{limit_clause}",
             params,
         ).fetchall()
     return [_row_to_content(r) for r in rows]

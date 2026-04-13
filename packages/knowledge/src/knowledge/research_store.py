@@ -55,6 +55,11 @@ CREATE TABLE IF NOT EXISTS contexts (
 CREATE INDEX IF NOT EXISTS idx_ctx_session ON contexts(research_session_id);
 """
 
+# Additive migrations (idempotent, applied after table creation).
+_MIGRATE_CONTEXTS_V2 = [
+    "ALTER TABLE contexts ADD COLUMN content_full TEXT",
+]
+
 _CREATE_DOCUMENTS = """
 -- Reports and analyses Claude wrote. Stores full markdown content
 -- so it survives file deletion. Linked to the message that triggered it.
@@ -110,6 +115,7 @@ class ContextRow:
     title: str
     url: str | None
     content_preview: str | None
+    content_full: str | None
     created_at: datetime
 
 
@@ -149,6 +155,12 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
         conn.executescript(
             _CREATE_SESSIONS + _CREATE_DOCUMENTS + _CREATE_MESSAGES + _CREATE_CONTEXTS
         )
+        # Additive column migrations (idempotent)
+        for stmt in _MIGRATE_CONTEXTS_V2:
+            try:
+                conn.execute(stmt)
+            except sqlite3.OperationalError:
+                pass  # column already exists
         conn.commit()
         _initialised.add(db_path)
     try:
@@ -353,9 +365,14 @@ def add_context(
     source_id: str | None = None,
     url: str | None = None,
     content_preview: str | None = None,
+    content_full: str | None = None,
     db_path: Path = DB_PATH,
-) -> int:
-    """Add a context item to a session. Returns the new context id."""
+) -> int | None:
+    """Add a context item to a session. Returns the new context id.
+
+    Returns None if a duplicate context (same session + type + source_id)
+    already exists.
+    """
     if context_type not in _VALID_CONTEXT_TYPES:
         raise ValueError(
             f"Invalid context_type {context_type!r}, "
@@ -363,11 +380,20 @@ def add_context(
         )
     now = _now()
     with _connect(db_path) as conn:
+        # Duplicate check for contexts with a source_id
+        if source_id is not None:
+            existing = conn.execute(
+                "SELECT id FROM contexts "
+                "WHERE research_session_id = ? AND context_type = ? AND source_id = ?",
+                (research_session_id, context_type, source_id),
+            ).fetchone()
+            if existing:
+                return None
         cur = conn.execute(
             "INSERT INTO contexts "
             "(research_session_id, context_type, source_id, title, url, "
-            "content_preview, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "content_preview, content_full, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 research_session_id,
                 context_type,
@@ -375,6 +401,7 @@ def add_context(
                 title,
                 url,
                 content_preview,
+                content_full,
                 now,
             ),
         )
@@ -406,6 +433,7 @@ def _row_to_context(row: sqlite3.Row) -> ContextRow:
         title=row["title"],
         url=row["url"],
         content_preview=row["content_preview"],
+        content_full=row["content_full"] if "content_full" in row.keys() else None,
         created_at=datetime.fromisoformat(row["created_at"]),
     )
 
