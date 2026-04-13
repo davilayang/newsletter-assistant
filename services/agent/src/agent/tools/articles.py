@@ -46,25 +46,21 @@ async def read_user_article(
             None, lambda: store.get_content_by_url(normalized)
         )
 
+    is_podcast = src_key == "podcast"
+
     if cached and cached.content_md:
         logger.info("read_user_article: cache hit for %s", content_id)
         content = cached.content_md
     else:
-        context.session.say("Fetching the article now.")
-
-        def _on_tier_failed(tier_name: str) -> None:
-            loop.call_soon_threadsafe(
-                lambda: context.session.say(
-                    "That method didn't work, trying another approach."
-                )
-            )
+        if is_podcast:
+            context.session.say("Transcribing the podcast now. This may take a moment.")
+        else:
+            context.session.say("Fetching the article now.")
 
         task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
-                lambda: fetch_and_cache(
-                    url, on_tier_failed=_on_tier_failed, content_origin="user"
-                ),
+                lambda: fetch_and_cache(url, content_origin="user"),
             )
         )
 
@@ -97,6 +93,16 @@ async def read_user_article(
         len(content),
         " (truncated)" if is_truncated else "",
     )
+    if is_truncated and is_podcast:
+        prefix = dedent(
+            f"""\
+            {content_id_line}
+            [Podcast Transcript ({MAX_CONTENT_CHARS:,} of {len(content):,} chars shown).
+            Summarise the key points from this transcript for the user.
+            Mention that the full transcript is available if they want to ask
+            specific questions about it.]\n\n"""
+        )
+        return prefix + wrap_untrusted(truncated)
     if is_truncated:
         prefix = dedent(
             f"""\
