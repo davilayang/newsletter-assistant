@@ -5,32 +5,42 @@
 # SOCKS5 proxy on the Pi (home IP) so the server can route YouTube traffic
 # through Tailscale.
 #
-# Usage:
-#   ssh pi@<ip> 'bash -s' < scripts/setup-youtube-proxy.sh   # remote install
-#   sudo bash scripts/setup-youtube-proxy.sh                  # on the Pi directly
+# Usage (run from your Mac):
+#   ./scripts/setup-youtube-proxy.sh           # install + start microsocks on Pi
+#   ./scripts/setup-youtube-proxy.sh status    # check if proxy is running
+#   ./scripts/setup-youtube-proxy.sh test      # verify proxy works (curl through it)
 #
 # Options (env vars):
-#   PROXY_PORT=1080   Port for the SOCKS5 proxy (default: 1080)
-#
-# After running:
-#   1. Get the Pi's Tailscale IP:  tailscale ip -4
-#   2. Add to server .env:  YOUTUBE_PROXY_URL=socks5://<tailscale-ip>:1080
-#   3. Verify from server:  curl --socks5 <tailscale-ip>:1080 https://ifconfig.me
+#   PI=rpi-a              Hostname or IP of the Pi (default: rpi-a)
+#   PROXY_PORT=1080       Port for the SOCKS5 proxy (default: 1080)
 
 set -euo pipefail
 
+PI="${PI:-rpi-a}"
 PROXY_PORT="${PROXY_PORT:-1080}"
 
-echo "==> Installing microsocks..."
-if command -v microsocks &>/dev/null; then
-    echo "    microsocks already installed"
-else
-    sudo apt-get update -qq
-    sudo apt-get install -y -qq microsocks
-fi
+# --- Helpers ----------------------------------------------------------------
 
-echo "==> Creating systemd service (port ${PROXY_PORT})..."
-sudo tee /etc/systemd/system/microsocks.service >/dev/null <<EOF
+info()  { printf "\033[1;34m==> %s\033[0m\n" "$*"; }
+ok()    { printf "\033[1;32m    ✓ %s\033[0m\n" "$*"; }
+error() { printf "\033[1;31mERROR: %s\033[0m\n" "$*" >&2; exit 1; }
+
+remote() { ssh -T "$PI" "$@"; }
+
+usage() {
+    sed -n '2,/^$/s/^# //p' "$0"
+    exit 1
+}
+
+# --- Commands ---------------------------------------------------------------
+
+cmd_install() {
+    info "Installing microsocks on ${PI}..."
+    remote "command -v microsocks &>/dev/null && echo '    already installed' || \
+        (sudo apt-get update -qq && sudo apt-get install -y -qq microsocks)"
+
+    info "Creating systemd service (port ${PROXY_PORT})..."
+    remote "sudo tee /etc/systemd/system/microsocks.service >/dev/null" <<EOF
 [Unit]
 Description=microsocks SOCKS5 proxy (YouTube transcript proxy)
 After=network.target tailscaled.service
@@ -44,21 +54,44 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
-echo "==> Enabling and starting microsocks..."
-sudo systemctl daemon-reload
-sudo systemctl enable microsocks
-sudo systemctl restart microsocks
+    info "Enabling and starting microsocks..."
+    remote "sudo systemctl daemon-reload && sudo systemctl enable microsocks && sudo systemctl restart microsocks"
 
-echo "==> Checking status..."
-if sudo systemctl is-active --quiet microsocks; then
-    echo "    ✓ microsocks running on port ${PROXY_PORT}"
-else
-    echo "    ✗ microsocks failed to start"
-    sudo systemctl status microsocks --no-pager
-    exit 1
-fi
+    cmd_status
+}
 
-TAILSCALE_IP=$(tailscale ip -4 2>/dev/null || echo "<not available>")
-echo ""
-echo "==> Done! Add to your server .env:"
-echo "    YOUTUBE_PROXY_URL=socks5://${TAILSCALE_IP}:${PROXY_PORT}"
+cmd_status() {
+    info "Checking microsocks on ${PI}..."
+    if remote "systemctl is-active --quiet microsocks"; then
+        ok "microsocks running on port ${PROXY_PORT}"
+    else
+        error "microsocks not running — check: ssh ${PI} 'systemctl status microsocks'"
+    fi
+
+    TAILSCALE_IP=$(remote "tailscale ip -4 2>/dev/null" || echo "<not available>")
+    echo ""
+    info "Add to your server .env:"
+    echo "    YOUTUBE_PROXY_URL=socks5://${TAILSCALE_IP}:${PROXY_PORT}"
+}
+
+cmd_test() {
+    TAILSCALE_IP=$(remote "tailscale ip -4 2>/dev/null" || error "Could not get Tailscale IP")
+
+    info "Testing proxy at ${TAILSCALE_IP}:${PROXY_PORT}..."
+    PUBLIC_IP=$(curl -s --max-time 10 --socks5 "${TAILSCALE_IP}:${PROXY_PORT}" https://ifconfig.me 2>/dev/null)
+
+    if [ -n "$PUBLIC_IP" ]; then
+        ok "Proxy works — traffic exits via ${PUBLIC_IP}"
+    else
+        error "Proxy test failed — is microsocks running? Try: $0 status"
+    fi
+}
+
+# --- Main -------------------------------------------------------------------
+
+case "${1:-install}" in
+    install) cmd_install ;;
+    status)  cmd_status  ;;
+    test)    cmd_test    ;;
+    *)       usage       ;;
+esac
