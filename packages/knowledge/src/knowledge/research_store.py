@@ -50,9 +50,6 @@ CREATE TABLE IF NOT EXISTS contexts (
     title                TEXT NOT NULL,           -- display label
     url                  TEXT,                    -- article URL (NULL for codebase/text)
     content_preview      TEXT,                    -- first ~200 chars for card display
-    content_full         TEXT,                    -- full text for 'text' type contexts;
-                                                  -- NULL for articles (content in raw_store.db via source_id)
-                                                  -- and codebases (directory path, no inline content)
     created_at           TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ctx_session ON contexts(research_session_id);
@@ -113,7 +110,6 @@ class ContextRow:
     title: str
     url: str | None
     content_preview: str | None
-    content_full: str | None
     created_at: datetime
 
 
@@ -357,7 +353,6 @@ def add_context(
     source_id: str | None = None,
     url: str | None = None,
     content_preview: str | None = None,
-    content_full: str | None = None,
     db_path: Path = DB_PATH,
 ) -> int | None:
     """Add a context item to a session. Returns the new context id.
@@ -384,8 +379,8 @@ def add_context(
         cur = conn.execute(
             "INSERT INTO contexts "
             "(research_session_id, context_type, source_id, title, url, "
-            "content_preview, content_full, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "content_preview, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
                 research_session_id,
                 context_type,
@@ -393,7 +388,6 @@ def add_context(
                 title,
                 url,
                 content_preview,
-                content_full,
                 now,
             ),
         )
@@ -425,7 +419,6 @@ def _row_to_context(row: sqlite3.Row) -> ContextRow:
         title=row["title"],
         url=row["url"],
         content_preview=row["content_preview"],
-        content_full=row["content_full"],
         created_at=datetime.fromisoformat(row["created_at"]),
     )
 

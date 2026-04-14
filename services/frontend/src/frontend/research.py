@@ -279,9 +279,7 @@ class ResearchPanel:
         """Show/hide token warning based on estimated context size."""
         total_chars = 0
         for ctx in contexts:
-            if ctx.content_full:
-                total_chars += len(ctx.content_full)
-            elif ctx.context_type == "article":
+            if ctx.context_type == "article":
                 total_chars += 50_000  # assume full article
         if total_chars > _TOKEN_WARN_CHARS:
             est_tokens = total_chars // 4
@@ -602,11 +600,10 @@ class ResearchPanel:
         """Build the prompt from all contexts. Returns (prompt_text, add_dirs).
 
         Articles are written to files for Claude to Read (keeps prompt small).
-        Codebases become --add-dir flags. Custom text is inlined.
+        Codebases become --add-dir flags.
         """
         add_dirs: list[str] = []
         read_instructions: list[str] = []
-        inline_parts: list[str] = []
 
         for ctx in contexts:
             if ctx.id in self._seen_context_ids:
@@ -618,8 +615,6 @@ class ResearchPanel:
                     read_instructions.append(f"Read {path} ({ctx.title})")
             elif ctx.context_type == "codebase":
                 add_dirs.append(ctx.source_id or "")
-            elif ctx.context_type == "text" and ctx.content_full:
-                inline_parts.append(f"## Custom context\n{ctx.content_full}")
 
             self._seen_context_ids.add(ctx.id)
 
@@ -629,8 +624,6 @@ class ResearchPanel:
                 "First, read these context files:\n"
                 + "\n".join(f"- {r}" for r in read_instructions)
             )
-        if inline_parts:
-            parts.extend(inline_parts)
         parts.append(f"---\nQuestion: {user_text}")
 
         return "\n\n".join(parts), add_dirs
