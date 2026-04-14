@@ -18,6 +18,7 @@ from core.claude_cli import run_claude_streaming, sanitise_input
 from knowledge import research_store, store
 from nicegui import app, run, ui
 
+from .prompt import build_prompt, build_system_prompt
 from .theme import theme
 
 log = logging.getLogger(__name__)
@@ -36,14 +37,6 @@ _RESEARCH_TOOLS = ["Read", "Glob", "Grep", "Write"]
 _RESEARCH_DENIED = ["Bash", "Edit"]
 _PERMISSION_MODE = "acceptEdits"
 
-# System prompt appended to instruct Claude on output format
-_SYSTEM_PROMPT = (
-    "When the user asks for analysis, planning, or implementation details, "
-    "write your response as a markdown file to data/research_output/ with a "
-    "descriptive filename (e.g. data/research_output/2026-04-11_llm-wiki-improvements.md). "
-    "Then give a brief 2-3 sentence summary of what you wrote. "
-    "For short answers or follow-up questions, respond directly without writing a file."
-)
 
 # Token warning threshold — warn when total context exceeds this many chars.
 # ~200K chars ≈ 50K tokens. No hard cap — user decides.
@@ -602,72 +595,6 @@ class ResearchPanel:
 
         dlg.open()
 
-    # ── Prompt building ──────────────────────────────────────────────────────
-
-    async def _build_prompt(
-        self, user_text: str, contexts: list[research_store.ContextRow]
-    ) -> tuple[str, list[str]]:
-        """Build the prompt from all contexts. Returns (prompt_text, add_dirs).
-
-        Articles are written to files for Claude to Read (keeps prompt small).
-        Codebases become --add-dir flags.
-        """
-        add_dirs: list[str] = []
-        read_instructions: list[str] = []
-        codebase_names: list[str] = []
-
-        for ctx in contexts:
-            if ctx.id in self._seen_context_ids:
-                continue  # Already sent to Claude in a previous turn
-
-            if ctx.context_type == "article":
-                path = await self._write_context_file(ctx)
-                if path:
-                    read_instructions.append(f"Read {path} ({ctx.title})")
-            elif ctx.context_type == "codebase" and ctx.source_id:
-                add_dirs.append(ctx.source_id)
-                codebase_names.append(ctx.title)
-
-            self._seen_context_ids.add(ctx.id)
-
-        parts: list[str] = []
-        if read_instructions:
-            parts.append(
-                "First, read these context files:\n"
-                + "\n".join(f"- {r}" for r in read_instructions)
-            )
-        if codebase_names:
-            parts.append(
-                "You have access to the following codebases "
-                "(use Glob/Read/Grep to explore them):\n"
-                + "\n".join(f"- {name}" for name in codebase_names)
-            )
-        parts.append(f"---\nQuestion: {user_text}")
-
-        return "\n\n".join(parts), add_dirs
-
-    async def _write_context_file(self, ctx: research_store.ContextRow) -> str | None:
-        """Write article content to a file for Claude to Read."""
-        if not ctx.source_id:
-            return None
-        try:
-            article = await run.io_bound(store.get_content_by_id, ctx.source_id)
-        except Exception:
-            log.debug("research: could not load article %s", ctx.source_id)
-            return None
-        if not article or not article.content_md:
-            return None
-
-        filename = f"{self._session_id}_{ctx.id}.md"
-        path = _CONTEXT_DIR / filename
-        content = (
-            f"# {article.title or ctx.title}\n"
-            f"{article.url or ''}\n\n"
-            f"{article.content_md}"
-        )
-        await run.io_bound(path.write_text, content)
-        return str(path)
-
     # ── Messages ─────────────────────────────────────────────────────────────
 
     async def _restore_messages(self) -> None:
@@ -887,7 +814,16 @@ class ResearchPanel:
                 prompt = text
                 add_dirs: list[str] = []
             else:
-                prompt, add_dirs = await self._build_prompt(text, contexts)
+                prompt, add_dirs, new_seen = await run.io_bound(
+                    build_prompt,
+                    text,
+                    contexts,
+                    self._seen_context_ids,
+                    _CONTEXT_DIR,
+                    session_id=sid,
+                    claude_session=claude_session,
+                )
+                self._seen_context_ids.update(new_seen)
 
             # Stream events from Claude.
             # NOTE: _run_stream must be awaited in the same task as _on_send
@@ -911,7 +847,7 @@ class ResearchPanel:
                     persist_session=True,
                     allowed_tools=_RESEARCH_TOOLS,
                     denied_tools=_RESEARCH_DENIED,
-                    system_prompt=_SYSTEM_PROMPT,
+                    system_prompt=build_system_prompt(),
                     permission_mode=_PERMISSION_MODE,
                     add_dirs=dirs or None,
                 ):
@@ -960,36 +896,43 @@ class ResearchPanel:
                 )
                 return
 
-            # Handle stale session — retry fresh
-            if not result and claude_session:
-                if self._current_proc and self._current_proc.returncode != 0:
-                    log.warning(
-                        "research: possible stale session %s, retrying fresh",
-                        claude_session,
-                    )
+            # Handle stale or lost session — retry fresh.
+            # Fires on non-zero exit OR clean exit with no result (session
+            # file was garbage-collected by the CLI).
+            if not result and not self._cancel_requested and claude_session:
+                log.warning(
+                    "research: possible stale session %s, retrying fresh",
+                    claude_session,
+                )
+                await run.io_bound(
+                    research_store.update_session, sid, claude_session=None
+                )
+                self._seen_context_ids.clear()
+                prompt, add_dirs, new_seen = await run.io_bound(
+                    build_prompt,
+                    text,
+                    contexts,
+                    self._seen_context_ids,
+                    _CONTEXT_DIR,
+                    session_id=sid,
+                )
+                self._seen_context_ids.update(new_seen)
+                status_label.set_text("Retrying...")
+                result, new_claude_session = await _run_stream(prompt, None, add_dirs)
+                if self._cancel_requested:
+                    spinner_deleted = True
+                    spinner_msg.delete()
+                    with self._message_container:
+                        ui.chat_message(
+                            text="Research cancelled.", name="Claude"
+                        ).classes("chat-msg-error")
                     await run.io_bound(
-                        research_store.update_session, sid, claude_session=None
+                        research_store.add_message,
+                        sid,
+                        "error",
+                        "Research cancelled.",
                     )
-                    self._seen_context_ids.clear()
-                    prompt, add_dirs = await self._build_prompt(text, contexts)
-                    status_label.set_text("Retrying...")
-                    result, new_claude_session = await _run_stream(
-                        prompt, None, add_dirs
-                    )
-                    if self._cancel_requested:
-                        spinner_deleted = True
-                        spinner_msg.delete()
-                        with self._message_container:
-                            ui.chat_message(
-                                text="Research cancelled.", name="Claude"
-                            ).classes("chat-msg-error")
-                        await run.io_bound(
-                            research_store.add_message,
-                            sid,
-                            "error",
-                            "Research cancelled.",
-                        )
-                        return
+                    return
 
             # Guard against blank result (crash, no result event)
             if not result:
