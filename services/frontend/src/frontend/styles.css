@@ -243,6 +243,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Transcript card ──────────────────────────────────────────────────── */
 
+/* Collapse transcript scroll area when empty — no wasted vertical space */
+#transcript-scroll:empty { padding: 0 !important; }
+
 /* Main content cards use --background so child elements using --card
    (assistant bubbles, newsletter zone) have contrast against their parent. */
 .content-card.q-card { background: var(--clr-background) !important; }
