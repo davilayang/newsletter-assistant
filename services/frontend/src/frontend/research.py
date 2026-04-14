@@ -156,14 +156,6 @@ class ResearchPanel:
                         )
                         self._token_label = ui.label("").classes("text-caption")
 
-                    # Info note — always visible
-                    ui.label(
-                        "Claude always has access to the current project."
-                    ).classes("text-caption").style(
-                        "color: var(--clr-muted-foreground, grey);"
-                        " font-style: italic"
-                    )
-
                 # Separator between context and chat
                 ui.separator().classes("separator-subtle")
 
@@ -997,7 +989,9 @@ class ResearchPanel:
 
         self._set_session_id(research_session_id)
 
-        # Restore contexts, messages, and docs from DB
+        # Clear previous session UI, then restore from DB
+        self._message_container.clear()
+        self._doc_container.clear()
         await self._restore_contexts()
         await self._restore_messages()
         await self._render_last_doc()
