@@ -50,20 +50,13 @@ CREATE TABLE IF NOT EXISTS contexts (
     title                TEXT NOT NULL,           -- display label
     url                  TEXT,                    -- article URL (NULL for codebase/text)
     content_preview      TEXT,                    -- first ~200 chars for card display
+    content_full         TEXT,                    -- full text for 'text' type contexts;
+                                                  -- NULL for articles (content in raw_store.db via source_id)
+                                                  -- and codebases (directory path, no inline content)
     created_at           TIMESTAMP NOT NULL
-    -- content_full TEXT (added in V2 migration) — full text for 'text' type contexts;
-    -- NULL for articles (content lives in raw_store.db, looked up via source_id)
-    -- and codebases (directory path, no inline content).
 );
 CREATE INDEX IF NOT EXISTS idx_ctx_session ON contexts(research_session_id);
 """
-
-# Additive migrations (idempotent, applied after table creation).
-_MIGRATE_CONTEXTS_V2 = [
-    # Full text storage for custom text contexts. Articles use raw_store.db
-    # via source_id; codebases are directory paths via --add-dir.
-    "ALTER TABLE contexts ADD COLUMN content_full TEXT",
-]
 
 _CREATE_DOCUMENTS = """
 -- Reports and analyses Claude wrote. Stores full markdown content
@@ -160,12 +153,6 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
         conn.executescript(
             _CREATE_SESSIONS + _CREATE_DOCUMENTS + _CREATE_MESSAGES + _CREATE_CONTEXTS
         )
-        # Additive column migrations (idempotent)
-        for stmt in _MIGRATE_CONTEXTS_V2:
-            try:
-                conn.execute(stmt)
-            except sqlite3.OperationalError:
-                pass  # column already exists
         conn.commit()
         _initialised.add(db_path)
     try:
@@ -438,7 +425,7 @@ def _row_to_context(row: sqlite3.Row) -> ContextRow:
         title=row["title"],
         url=row["url"],
         content_preview=row["content_preview"],
-        content_full=row["content_full"] if "content_full" in row.keys() else None,
+        content_full=row["content_full"],
         created_at=datetime.fromisoformat(row["created_at"]),
     )
 
