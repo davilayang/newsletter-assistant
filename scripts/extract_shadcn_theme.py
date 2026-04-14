@@ -1,24 +1,50 @@
 #!/usr/bin/env python3
-"""Extract color tokens from a shadcn.io theme preview HTML page.
+"""Extract color tokens from a shadcn.io theme preview page.
 
-Usage:
-    # From URL (use the preview URL):
-    python scripts/extract_shadcn_theme.py https://www.shadcn.io/preview/themes/doom-64
+How to use:
+  1. Browse https://www.shadcn.io/themes and pick a theme
+  2. Copy the preview URL (click "Open in new tab" or navigate to
+     https://www.shadcn.io/preview/themes/<slug>)
+  3. Run this script:
 
-    # From file:
-    python scripts/extract_shadcn_theme.py theme.html
+     python scripts/extract_shadcn_theme.py https://www.shadcn.io/preview/themes/<slug> > config/themes/<slug>.yaml
 
-    # From clipboard (macOS):
-    pbpaste | python scripts/extract_shadcn_theme.py
+  4. Review the output:
+     - oklch tokens (light/dark) are extracted automatically
+     - Quasar hex colors are auto-converted from dark-mode oklch tokens
+     - Component color mappings use sensible defaults — adjust per theme
+       (e.g. chip_outline for dark themes, fab_mic_text for light-accent themes)
 
-Outputs a YAML theme file ready for config/themes/<name>.yaml.
+  5. Activate: set THEME=<slug> in .env (or change _DEFAULT_THEME in theme.py)
+
+Alternative inputs:
+  python scripts/extract_shadcn_theme.py theme.html      # from saved HTML file
+  pbpaste | python scripts/extract_shadcn_theme.py        # from clipboard (macOS)
 """
 
 import re
 import sys
 import urllib.request
 
+from coloraide import Color
 from html.parser import HTMLParser
+
+
+def oklch_to_hex(oklch_str: str) -> str | None:
+    """Convert an oklch() CSS string to a hex color using coloraide.
+
+    Args:
+        oklch_str: A CSS oklch string, e.g. ``"oklch(0.21 0.006 285.89)"``.
+
+    Returns:
+        A hex string like ``"#1a1a2e"``, or ``None`` if the input cannot be
+        parsed.
+    """
+    m = re.match(r"oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)", oklch_str.strip())
+    if not m:
+        return None
+    L, C, H = float(m.group(1)), float(m.group(2)), float(m.group(3))
+    return Color("oklch", [L, C, H]).convert("srgb").to_string(hex=True)
 
 
 class ThemeExtractor(HTMLParser):
@@ -154,20 +180,33 @@ def to_yaml(name: str, description: str, modes: dict[str, dict[str, str]]) -> st
 
         lines.append("")
 
-    # Quasar section (placeholder — needs manual hex conversion)
+    # Quasar section — auto-convert dark-mode oklch tokens to hex
+    dark_tokens = modes.get("dark", {})
+
+    def _hex(token: str, fallback: str) -> str:
+        oklch_val = dark_tokens.get(token, "")
+        converted = oklch_to_hex(oklch_val) if oklch_val else None
+        return converted if converted else fallback
+
+    q_primary = _hex("primary", "#TODO")
+    q_secondary = _hex("secondary", "#TODO")
+    q_accent = _hex("accent", "#TODO")
+    q_negative = _hex("destructive", "#TODO")
+
     lines.extend([
         "# ── Quasar hex colors ───────────────────────────────────────────────────────",
         "# Quasar's JS color system requires hex. Fed to ui.colors().",
-        "# TODO: Convert primary/secondary/accent/destructive oklch to hex.",
+        "# primary/secondary/accent/negative are auto-converted from dark-mode oklch tokens.",
+        "# info/warning/positive are Material Design defaults — adjust per theme.",
         "",
         "quasar:",
-        '  primary:    "#TODO"',
-        '  secondary:  "#TODO"',
-        '  accent:     "#TODO"',
-        '  negative:   "#TODO"',
-        '  info:       "#TODO"',
-        '  warning:    "#TODO"',
-        '  positive:   "#TODO"',
+        f'  primary:    "{q_primary}"',
+        f'  secondary:  "{q_secondary}"',
+        f'  accent:     "{q_accent}"',
+        f'  negative:   "{q_negative}"',
+        '  info:       "#2196F3"',
+        '  warning:    "#FF9800"',
+        '  positive:   "#4CAF50"',
         "",
         "# ── Component color mappings ────────────────────────────────────────────────",
         "# Quasar utility class names for Python code. Adjust per theme.",
