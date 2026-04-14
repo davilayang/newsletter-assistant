@@ -122,9 +122,7 @@ class ResearchPanel:
                             "Add context",
                             icon="add",
                             on_click=self._open_picker,
-                        ).props("flat dense size=sm no-caps").style(
-                            "color: var(--clr-accent)"
-                        )
+                        ).props("flat dense size=sm no-caps color=secondary")
 
                     # Context items (populated dynamically)
                     self._context_items_col = (
@@ -338,28 +336,31 @@ class ResearchPanel:
             a.content_id: a for a in all_articles
         }
 
-        with ui.dialog() as dlg, ui.card().classes("content-card").style(
+        with ui.dialog() as dlg, ui.card().style(
             "min-width: min(480px, 90vw); max-width: 640px; width: 100%"
         ):
-            ui.label("Add Context").classes("text-subtitle1 q-mb-sm")
+            with ui.column().classes("w-full q-pa-md gap-0"):
+                with ui.row().classes("w-full items-center justify-between q-mb-sm"):
+                    ui.label("Add Context").classes("text-subtitle1")
+                    ui.button(icon="close", on_click=dlg.close).props(
+                        "flat round dense"
+                    )
 
-            search_input = (
-                ui.input(placeholder="Search articles...")
-                .classes("w-full q-mb-sm")
-                .props("outlined dense clearable")
-            )
-
-            with ui.scroll_area().classes("w-full").style("max-height: 50vh"):
-                items_col = ui.column().classes("w-full gap-0")
-
-            summary_label = ui.label("").classes("text-caption text-grey q-mt-sm")
-            add_btn = (
-                ui.button("Add to Context", on_click=lambda: None)
-                .props(
-                    f"unelevated no-caps color={theme.component('btn_fetch')} disable"
+                search_input = (
+                    ui.input(placeholder="Search articles...")
+                    .classes("w-full q-mb-sm")
+                    .props("outlined dense clearable")
                 )
-                .classes("w-full q-mt-sm")
-            )
+
+                with ui.scroll_area().classes("w-full").style("max-height: 50vh"):
+                    items_col = ui.column().classes("w-full gap-0")
+
+                summary_label = ui.label("").classes("text-caption text-grey q-mt-sm")
+                add_btn = (
+                    ui.button("Add to Context", on_click=lambda: None)
+                    .props("unelevated no-caps color=secondary disable")
+                    .classes("w-full q-mt-sm")
+                )
 
             def _update_summary() -> None:
                 n = len(selected)
@@ -387,7 +388,7 @@ class ResearchPanel:
 
                         with ui.row().classes(
                             "w-full items-center no-wrap q-pa-xs"
-                        ).style("border-bottom: 1px solid rgba(128,128,128,0.1)"):
+                        ).style("border-bottom: 1px solid var(--clr-border)"):
                             cb = ui.checkbox(
                                 value=already_added or cid in selected,
                             ).props("dense" + (" disable" if already_added else ""))
