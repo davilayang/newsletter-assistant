@@ -15,7 +15,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude_streaming, sanitise_input
-from core.notes import save_note
 from knowledge import research_store, store
 from nicegui import app, run, ui
 
@@ -1020,9 +1019,6 @@ class ResearchPanel:
                     "chat-msg-assistant"
                 )
 
-            # Save to notes
-            await run.io_bound(self._save_to_notes, text, result, contexts)
-
         except Exception as exc:
             if not spinner_deleted:
                 spinner_msg.delete()
@@ -1047,25 +1043,6 @@ class ResearchPanel:
             self._scroll_to_bottom()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
-
-    @staticmethod
-    def _save_to_notes(
-        question: str,
-        result: str,
-        contexts: list[research_store.ContextRow],
-    ) -> None:
-        """Save the research result to notes. Title from first context."""
-        first_ctx = next((c for c in contexts if c.context_type == "article"), None)
-        title = first_ctx.title if first_ctx else "Research"
-        try:
-            save_note(
-                result,
-                f"Research: {title} — {question[:60]}",
-                "",
-                "research",
-            )
-        except OSError as exc:
-            log.error("research: failed to save note — %s", exc)
 
     async def load_session(self, research_session_id: str) -> None:
         """Load a past research session by ID. Called from the sidebar."""
