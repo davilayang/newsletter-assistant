@@ -58,8 +58,6 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
    JS writes textContent directly via lkSetCaption(). Collapses when empty. */
 #lk-caption {
   width: 100%;
-  max-width: 320px;
-  margin: 0 auto;
   min-height: 0;
   padding: 0;
   font-size: 0.82rem;
