@@ -22,22 +22,16 @@ Alternative inputs:
   pbpaste | python scripts/extract_shadcn_theme.py        # from clipboard (macOS)
 """
 
-import math
 import re
 import sys
 import urllib.request
 
+from coloraide import Color
 from html.parser import HTMLParser
 
 
 def oklch_to_hex(oklch_str: str) -> str | None:
-    """Convert an oklch() CSS string to a hex color code.
-
-    Conversion path:
-      oklch → oklab (polar to cartesian)
-      oklab → linear sRGB (via the standard 3x3 matrix + cube-root nonlinearity)
-      linear sRGB → sRGB (gamma encoding)
-      sRGB → hex
+    """Convert an oklch() CSS string to a hex color using coloraide.
 
     Args:
         oklch_str: A CSS oklch string, e.g. ``"oklch(0.21 0.006 285.89)"``.
@@ -46,55 +40,11 @@ def oklch_to_hex(oklch_str: str) -> str | None:
         A hex string like ``"#1a1a2e"``, or ``None`` if the input cannot be
         parsed.
     """
-    m = re.match(
-        r"oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)",
-        oklch_str.strip(),
-    )
+    m = re.match(r"oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)", oklch_str.strip())
     if not m:
         return None
-
-    L = float(m.group(1))
-    C = float(m.group(2))
-    H = float(m.group(3))
-
-    # oklch → oklab (polar → cartesian)
-    h_rad = math.radians(H)
-    a = C * math.cos(h_rad)
-    b = C * math.sin(h_rad)
-
-    # oklab → linear sRGB
-    # Step 1: oklab → LMS (cube roots)
-    l_ = L + 0.3963377774 * a + 0.2158037573 * b
-    m_ = L - 0.1055613458 * a - 0.0638541728 * b
-    s_ = L - 0.0894841775 * a - 1.2914855480 * b
-
-    # Step 2: LMS (cube roots) → LMS
-    l_lin = l_ ** 3
-    m_lin = m_ ** 3
-    s_lin = s_ ** 3
-
-    # Step 3: LMS → linear sRGB (standard oklab matrix)
-    r_lin = +4.0767416621 * l_lin - 3.3077115913 * m_lin + 0.2309699292 * s_lin
-    g_lin = -1.2684380046 * l_lin + 2.6097574011 * m_lin - 0.3413193965 * s_lin
-    b_lin = -0.0041960863 * l_lin - 0.7034186147 * m_lin + 1.7076147010 * s_lin
-
-    # linear sRGB → sRGB (gamma encoding)
-    def gamma(c: float) -> float:
-        c = max(0.0, min(1.0, c))  # clamp to [0, 1] before gamma
-        if c <= 0.0031308:
-            return 12.92 * c
-        return 1.055 * (c ** (1.0 / 2.4)) - 0.055
-
-    r = gamma(r_lin)
-    g = gamma(g_lin)
-    b_val = gamma(b_lin)
-
-    # sRGB floats → 8-bit hex
-    ri = round(r * 255)
-    gi = round(g * 255)
-    bi = round(b_val * 255)
-
-    return f"#{ri:02x}{gi:02x}{bi:02x}"
+    L, C, H = float(m.group(1)), float(m.group(2)), float(m.group(3))
+    return Color("oklch", [L, C, H]).convert("srgb").to_string(hex=True)
 
 
 class ThemeExtractor(HTMLParser):
