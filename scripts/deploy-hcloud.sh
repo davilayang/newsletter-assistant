@@ -166,6 +166,20 @@ do_deploy() {
     # Sync config/ only (tracked in git but may have local overrides)
     rsync -azv -e "ssh $(ssh_opts)" config/ "${target}:~/${REMOTE_DIR}/config/"
 
+    # Populate data/codebases/ for the research panel context picker
+    info "Populating codebases..."
+    run_deploy "mkdir -p ~/${REMOTE_DIR}/data/codebases"
+    local cb="~/${REMOTE_DIR}/data/codebases"
+    for repo in \
+        https://github.com/davilayang/newsletter-assistant.git \
+        https://github.com/davilayang/knowledge-pipeline.git \
+    ; do
+        local name
+        name="$(basename "$repo" .git)"
+        run_deploy "[ -d ${cb}/${name}/.git ] && git -C ${cb}/${name} fetch origin && git -C ${cb}/${name} reset --hard origin/main || git clone --depth 1 -b main ${repo} ${cb}/${name}"
+        info "  ${name} ✓"
+    done
+
     local compose
     compose="$(compose_cmd)"
 
