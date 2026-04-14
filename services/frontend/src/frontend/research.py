@@ -177,7 +177,7 @@ class ResearchPanel:
                     self._message_container = (
                         ui.column()
                         .classes("w-full gap-3 q-pa-xs")
-                        .style("overflow-y: auto; max-height: 60vh")
+                        .style("overflow-y: auto; overflow-x: hidden; max-height: 60vh")
                     )
 
                     # Input area
