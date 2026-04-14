@@ -54,15 +54,30 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   opacity: 0.4;
   margin-bottom: 12px;
 }
-#lk-interim {
+/* Streaming caption bar — sits between voice card and transcript card.
+   JS writes textContent directly via lkSetCaption(). Collapses when empty. */
+#lk-caption {
   width: 100%;
-  text-align: center;
-  /* Reserve no space when empty — margin only applies when content is present */
+  max-width: 320px;
+  margin: 0 auto;
   min-height: 0;
-  margin-top: 0;
+  padding: 0;
+  font-size: 0.82rem;
+  color: color-mix(in oklch, var(--clr-foreground) 70%, transparent);
+  text-align: left;
+  line-height: 1.4;
+  overflow: hidden;
+  transition: padding 0.15s ease, opacity 0.15s ease;
 }
-#lk-interim:not(:empty) {
-  margin-top: 4px;
+#lk-caption:empty {
+  padding: 0;
+  opacity: 0;
+  font-size: 0;
+  line-height: 0;
+}
+#lk-caption:not(:empty) {
+  padding: 4px 8px;
+  opacity: 1;
 }
 
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
@@ -271,7 +286,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 /* .text-grey override is in page.py via @layer quasar_importants injection. */
 .q-card .text-overline { color: var(--clr-muted-foreground) !important; }
 /* Status indicators and placeholders use muted-foreground */
-#lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
+#lk-status { color: var(--clr-muted-foreground) !important; }
 .q-btn[disabled] { opacity: 0.5 !important; }
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */

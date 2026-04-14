@@ -225,6 +225,10 @@ def _build_main_content() -> (
                         )
                         newsletter_chip_btns.append(btn)
 
+        # Streaming caption bar — JS writes directly via lkSetCaption().
+        # Collapses to zero height when empty; Python never calls .set_text().
+        ui.label("").props("id=lk-caption aria-live=polite")
+
         # Transcript card
         with ui.card().classes("w-full content-card"):
             transcript_container = (
