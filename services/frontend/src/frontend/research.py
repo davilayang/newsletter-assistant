@@ -136,7 +136,7 @@ class ResearchPanel:
                         "w-full items-center q-py-xs gap-1"
                     )
                     with self._context_empty:
-                        ui.label("Add articles to start researching").classes(
+                        ui.label("Select content to start researching").classes(
                             "text-caption text-center"
                         ).style("color: var(--clr-muted-foreground, grey)")
 
