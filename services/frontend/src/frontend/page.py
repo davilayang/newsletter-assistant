@@ -563,7 +563,7 @@ async def main_page() -> None:
                 content_header.set_text(f"0 today · {total} total")
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
                     ui.icon("inbox", size="2rem").classes("text-grey")
-                    ui.label("No articles today").classes(
+                    ui.label("No contents today").classes(
                         "text-caption text-grey text-center"
                     )
                     ui.label(f"{total} total in knowledge base").classes(
