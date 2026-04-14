@@ -1087,10 +1087,11 @@ class ResearchPanel:
         await self._update_input_state()
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll the message container to the bottom."""
+        """Scroll the message container and page to the bottom."""
         ui.run_javascript(
             f"const el = getElement({self._message_container.id}).$el;"
             "el.scrollTop = el.scrollHeight;"
+            "window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});"
         )
 
 

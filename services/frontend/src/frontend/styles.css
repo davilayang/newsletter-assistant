@@ -139,26 +139,17 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .chat-msg-error .q-message-text::before { color: var(--clr-chat-error-bg) !important; }
 .chat-msg-error .q-message-text { border-left: 3px solid var(--clr-destructive) !important; }
 
-/* Streaming — left-edge progress bar, same bg as assistant (no jarring pop on completion) */
+/* Streaming — transparent bg with left accent bar to distinguish from completed messages */
 .chat-msg-streaming .q-message-text,
 .chat-msg-streaming .q-message-text-content {
-  background: var(--clr-chat-assistant-bg) !important;
+  background: transparent !important;
   color: var(--clr-chat-assistant-text) !important;
   border: none !important;
+  border-left: 3px solid var(--clr-accent) !important;
   position: relative;
-  overflow: hidden;
+  opacity: 0.85;
 }
-.chat-msg-streaming .q-message-text::before { color: var(--clr-chat-assistant-bg) !important; }
-@keyframes stream-bar { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
-.chat-msg-streaming .q-message-text::after {
-  content: '';
-  position: absolute;
-  left: 0; top: 0;
-  width: 3px; height: 60%;
-  background: var(--clr-accent);
-  border-radius: 0 2px 2px 0;
-  animation: stream-bar 1.2s ease-in-out infinite;
-}
+.chat-msg-streaming .q-message-text::before { color: transparent !important; }
 
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
