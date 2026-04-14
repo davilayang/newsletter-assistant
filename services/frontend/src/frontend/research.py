@@ -1,10 +1,12 @@
 # src/frontend/research.py
-# Research panel — text chat with Claude Code CLI about articles.
+# Research panel — text chat with Claude Code CLI.
 #
-# Context comes from raw_store.db (fetched articles) and user-added items.
-# Claude has Read/Glob/Grep access to the codebase and Write access
-# to data/research_output/ for saving analysis documents.
-# Session state persists in research.db (survives cookie clear / browser switch).
+# Users select context via a picker dialog:
+#   - Articles from raw_store.db (written to files for Claude to Read)
+#   - Codebases from data/codebases/ (passed as --add-dir flags)
+# Claude has Read/Glob/Grep access to the working directory + added dirs,
+# and Write access to data/research_output/ for analysis documents.
+# Sessions, messages, contexts, and documents persist in research.db.
 
 import logging
 
