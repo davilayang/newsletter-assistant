@@ -70,7 +70,7 @@ uv run poe frontend            # Run NiceGUI UI at http://127.0.0.1:8080 (loads 
 
 ## Datasette (DB Browser + JSON API)
 
-Datasette serves `raw_store.db` and `sessions.db` via web UI and JSON API on port 8081.
+Datasette serves `raw_store.db`, `sessions.db`, and `research.db` via web UI and JSON API on port 8081.
 
 ```bash
 # Local: start via Docker
@@ -96,6 +96,7 @@ Append `.json` to any page URL or add `?_format=json` for JSON output.
 packages/
   core/src/core/          # Shared primitives — imported by all other packages
     config.py             # pydantic-settings (Settings), loads .env
+    claude_cli.py         # Claude Code CLI helpers: run_claude(), run_claude_streaming(), sanitise_input()
     gmail/
       client.py           # OAuth 2.0 auth flow + Gmail service client
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
@@ -114,8 +115,9 @@ packages/
       youtube_api.py      # YouTube: captions via youtube-transcript-api (with optional SOCKS proxy)
       podcast.py          # Podcast: httpx stream download → Groq Whisper (+ ffmpeg chunking)
       validator.py        # Content validation (is_valid_content)
-    store.py              # SQLite: newsletters + contents tables
-    session_store.py      # SQLite: voice session transcripts + user preferences
+    store.py              # SQLite: newsletters + contents tables (data/raw_store.db)
+    session_store.py      # SQLite: voice session transcripts + user preferences (data/sessions.db)
+    research_store.py     # SQLite: research panel sessions, messages, contexts, documents (data/research.db)
     vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search (articles + conversations)
     graph.py              # Neo4j (Phase 2+)
 
@@ -144,8 +146,11 @@ services/
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
     page.py               # Single-page layout: header, drawer (articles + search), voice session, transcript, notes
+    research.py           # Research tab — Claude CLI chat with multi-context picker (articles + codebases)
     routes.py             # FastAPI GET /token — issues LiveKit JWT and dispatches agent to room
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)
+    theme.py              # Doom-64 theme: oklch colors, CSS variables, Quasar color mapping
+    styles.css            # Global CSS: theme overrides, chat bubbles, drawer, mobile responsive
 
 config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
@@ -158,8 +163,12 @@ data/                     # Runtime — gitignored
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
   sessions.db             # Voice session transcripts + user preferences
+  research.db             # Research panel sessions, messages, contexts, documents
   notes/                  # Saved voice session notes (markdown per day)
   chroma/                 # ChromaDB vector index (rebuildable from raw_store.db)
+  research_output/        # Markdown documents written by Claude during research sessions
+  research_context/       # Temp article files for Claude to Read (auto-generated)
+  codebases/              # Git repos for research panel context picker (symlinks locally, cloned on deploy)
 
 creds/                    # GCP OAuth credentials — gitignored
   credentials.json        # Download from Google Cloud Console
@@ -221,6 +230,16 @@ Other URLs: Jina Reader → Tavily
 
 **YouTube proxy** *(cloud deployments only)*: YouTube blocks caption requests from cloud IPs. Run `scripts/setup-youtube-proxy.sh` on the Pi to set up a SOCKS proxy, then set `YOUTUBE_PROXY_URL` in the server's `.env`.
 
+**Research panel** (frontend Research tab):
+```
+Claude CLI:  claude -p --output-format stream-json --verbose
+Auth:        CLAUDE_CODE_OAUTH_TOKEN (1-year token via `claude setup-token`)
+Tools:       Read, Glob, Grep, Write (Bash and Edit denied)
+Context:     Articles (written to data/research_context/ files) + Codebases (--add-dir)
+Storage:     data/research.db (sessions, messages, contexts, documents)
+Output:      data/research_output/*.md (analysis documents Claude writes)
+```
+
 **Data:** Back up all `data/*.db` files. The ingestion pipeline lives in a separate repo (`knowledge-pipeline`).
 
 ## MCP Server Configuration
@@ -250,6 +269,8 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
    - `JINA_API_KEY` *(optional — higher rate limits)*
    - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
    - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
+   - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
+   - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
 4. `ffmpeg` installed *(required for podcast audio chunking via pydub)*
