@@ -216,7 +216,7 @@ class ResearchPanel:
         """Async initialisation — loads contexts, messages, and docs from DB."""
         await self._restore_contexts()
         await self._restore_messages()
-        await self._render_last_doc()
+        await self._render_docs()
         await self._update_input_state()
 
     # ── Context management ───────────────────────────────────────────────────
@@ -694,47 +694,58 @@ class ResearchPanel:
 
     # ── Documents ────────────────────────────────────────────────────────────
 
-    async def _render_last_doc(self) -> None:
-        """Render the last document written by Claude."""
+    async def _render_docs(self) -> None:
+        """Render all documents for the current session."""
         if not self._session_id:
             return
-        doc = await run.io_bound(research_store.get_latest_document, self._session_id)
-        if not doc:
+        docs = await run.io_bound(research_store.get_documents, self._session_id)
+        if not docs:
             return
-        path = Path(doc.file_path)
-        try:
-            path.resolve().relative_to(_OUTPUT_DIR.resolve())
-        except ValueError:
-            log.warning("research: doc path outside output dir — %s", path)
-            return
-        title = doc.title or path.name
-        if path.exists():
-            content = await run.io_bound(path.read_text)
-            self._render_doc_content(title, content)
-        else:
-            self._render_doc_content(title, doc.content)
-
-    def _render_doc(self, path: Path, title: str | None = None) -> None:
-        """Render a markdown document in a collapsible expansion panel."""
-        content = path.read_text()
-        if not title:
-            for line in content.splitlines():
-                if line.startswith("# "):
-                    title = line[2:].strip()
-                    break
-        self._render_doc_content(title or path.name, content)
-
-    def _render_doc_content(self, title: str, content: str) -> None:
-        """Render markdown content in a collapsible expansion panel."""
         self._doc_container.clear()
         with self._doc_container:
-            with ui.expansion(title, icon="description", value=False).classes(
+            ui.label("Documents").classes(
+                "text-overline text-weight-bold text-grey q-mt-sm"
+            )
+            for doc in docs:
+                path = Path(doc.file_path)
+                try:
+                    path.resolve().relative_to(_OUTPUT_DIR.resolve())
+                except ValueError:
+                    log.warning("research: doc path outside output dir — %s", path)
+                    continue
+                title = doc.title or path.name
+                timestamp = doc.created_at.strftime("%b %d %H:%M")
+                header = f"{timestamp} — {title}"
+                if path.exists():
+                    content = await run.io_bound(path.read_text)
+                else:
+                    content = doc.content
+                self._render_doc_panel(header, content)
+
+    def _render_doc_panel(self, header: str, content: str) -> None:
+        """Render a single document as a collapsible expansion panel."""
+        with self._doc_container:
+            with ui.expansion(header, icon="description", value=False).classes(
                 "w-full"
             ).props("dense header-class=text-caption"):
                 with ui.card().classes("w-full q-pa-md").props("flat bordered"):
                     ui.markdown(content, extras=["fenced-code-blocks"]).classes(
                         "w-full"
                     )
+
+    def _append_doc_panel(self, title: str, content: str) -> None:
+        """Append a new document panel without re-rendering all docs."""
+        from datetime import datetime, timezone
+
+        timestamp = datetime.now(tz=timezone.utc).strftime("%b %d %H:%M")
+        header = f"{timestamp} — {title}"
+        # Show "Documents" label if this is the first doc
+        if not self._doc_container.default_slot.children:
+            with self._doc_container:
+                ui.label("Documents").classes(
+                    "text-overline text-weight-bold text-grey q-mt-sm"
+                )
+        self._render_doc_panel(header, content)
 
     async def _find_new_doc(self) -> Path | None:
         """Check if Claude wrote a new document to the output directory."""
@@ -918,7 +929,7 @@ class ResearchPanel:
                         content,
                         title=title,
                     )
-                    self._render_doc_content(title or new_doc.name, content)
+                    self._append_doc_panel(title or new_doc.name, content)
                     log.info("research: document written — %s", new_doc)
 
             # Persist Claude message
@@ -994,7 +1005,7 @@ class ResearchPanel:
         self._doc_container.clear()
         await self._restore_contexts()
         await self._restore_messages()
-        await self._render_last_doc()
+        await self._render_docs()
         await self._update_input_state()
 
     def _scroll_to_bottom(self) -> None:
