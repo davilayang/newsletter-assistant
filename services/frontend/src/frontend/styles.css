@@ -246,8 +246,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* Collapse transcript scroll area when empty — no wasted vertical space */
 #transcript-scroll:empty { padding: 0 !important; }
-/* Extra right padding so content doesn't touch the scrollbar */
-#transcript-scroll { padding-right: 12px !important; }
+/* Extra right padding so content doesn't touch the scrollbar — both voice and research chat */
+#transcript-scroll,
+.research-chat-scroll { padding-right: 12px !important; }
 
 /* Main content cards use --background so child elements using --card
    (assistant bubbles, newsletter zone) have contrast against their parent. */
