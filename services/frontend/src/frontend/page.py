@@ -5,14 +5,15 @@ import json
 import logging
 import math
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, store, vector_store
-from nicegui import events, run, ui
+from nicegui import app, events, run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 from .theme import theme
@@ -22,6 +23,25 @@ log = logging.getLogger(__name__)
 _CONFIG_DIR = Path(__file__).parents[4] / "config"
 _QUICK_REPLIES_PATH = _CONFIG_DIR / "quick_replies.yaml"
 _NEWSLETTERS_PATH = _CONFIG_DIR / "newsletters.yaml"
+
+
+def _format_ts(dt: datetime, fmt: str, tz: str | None = None) -> str:
+    """Format a datetime with optional timezone conversion.
+
+    If *tz* is a valid IANA timezone name, *dt* is converted from UTC first.
+    Falls back to formatting as-is if the timezone is unknown.
+    """
+    if tz:
+        try:
+            dt = dt.astimezone(ZoneInfo(tz))
+        except (ZoneInfoNotFoundError, ValueError):
+            pass
+    return dt.strftime(fmt)
+
+
+def _get_browser_tz() -> str | None:
+    """Return browser timezone from tab storage, or None."""
+    return app.storage.tab.get("tz")
 
 
 def _load_quick_replies() -> list[dict[str, str]]:
@@ -44,7 +64,7 @@ def _load_newsletter_chips() -> list[dict[str, str]]:
             {
                 "key": key,
                 "label": chip_label,
-                "message": f"Fetch today's {chip_label} newsletter [newsletter={key}]",
+                "message": f"Fetch latest {chip_label} newsletter [newsletter={key}]",
                 "title": entry["label"],
                 "logo": logo,
             }
@@ -224,6 +244,10 @@ def _build_main_content() -> (
                             .classes("newsletter-chip")
                         )
                         newsletter_chip_btns.append(btn)
+
+        # Streaming caption bar — JS writes directly via lkSetCaption().
+        # Collapses to zero height when empty; Python never calls .set_text().
+        ui.label("").props("id=lk-caption aria-live=polite")
 
         # Transcript card
         with ui.card().classes("w-full content-card"):
@@ -539,7 +563,7 @@ async def main_page() -> None:
                 content_header.set_text(f"0 today · {total} total")
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
                     ui.icon("inbox", size="2rem").classes("text-grey")
-                    ui.label("No articles today").classes(
+                    ui.label("No contents today").classes(
                         "text-caption text-grey text-center"
                     )
                     ui.label(f"{total} total in knowledge base").classes(
@@ -637,7 +661,7 @@ async def main_page() -> None:
             else:
                 cards: list[ui.card] = []
                 for i, s in enumerate(sessions):
-                    label = s.started_at.strftime("%b %d %H:%M")
+                    label = _format_ts(s.started_at, "%b %d %H:%M", _get_browser_tz())
                     summary = (s.summary or "No summary")[:80]
 
                     async def show_transcript(
@@ -653,7 +677,7 @@ async def main_page() -> None:
                                 sid.rsplit("-", 1)[-1][:6] if "-" in sid else sid[:6]
                             )
                             ui.label(
-                                f"{started.strftime('%b %d, %Y %H:%M')} — {short_id}"
+                                f"{_format_ts(started, '%b %d, %Y %H:%M', _get_browser_tz())} — {short_id}"
                             ).classes("text-subtitle1 q-mb-sm")
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
@@ -669,7 +693,9 @@ async def main_page() -> None:
                                     _add_chat_message(
                                         t.role,
                                         t.content,
-                                        t.timestamp.strftime("%H:%M"),
+                                        _format_ts(
+                                            t.timestamp, "%H:%M", _get_browser_tz()
+                                        ),
                                         container=dlg_col,
                                     )
                             ui.button("Close", on_click=dlg.close).props(
@@ -786,7 +812,9 @@ async def main_page() -> None:
                         fq[:50] + "…" if fq and len(fq) > 50 else fq or "Empty session"
                     )
                     # Subtitle: date + article title
-                    subtitle = p.updated_at.strftime("%b %d %H:%M")
+                    subtitle = _format_ts(
+                        p.updated_at, "%b %d %H:%M", _get_browser_tz()
+                    )
                     if p.article_title:
                         subtitle += f" — {p.article_title[:30]}"
 
@@ -931,9 +959,13 @@ async def main_page() -> None:
                             ui.label(pref.instruction).classes("text-caption").style(
                                 "overflow-wrap: break-word; word-break: break-word"
                             )
-                            ui.label(pref.created_at.strftime("%b %d, %Y")).classes(
-                                "text-caption text-grey"
-                            ).style("font-size: 0.65rem")
+                            ui.label(
+                                _format_ts(
+                                    pref.created_at, "%b %d, %Y", _get_browser_tz()
+                                )
+                            ).classes("text-caption text-grey").style(
+                                "font-size: 0.65rem"
+                            )
                         ui.button(icon="delete", on_click=delete_pref).props(
                             'flat round dense size=sm aria-label="Delete preference"'
                         ).classes("pref-delete-btn").on("click.stop", lambda: None)
@@ -992,7 +1024,11 @@ async def main_page() -> None:
         text = e.args.get("text", "").strip()
         if not text:
             return
-        _add_chat_message(role, text, datetime.now().strftime("%H:%M"))
+        _add_chat_message(
+            role,
+            text,
+            _format_ts(datetime.now(tz=timezone.utc), "%H:%M", _get_browser_tz()),
+        )
         _scroll_transcript()
 
     def on_lk_status(e) -> None:  # type: ignore[no-untyped-def]
@@ -1031,12 +1067,32 @@ async def main_page() -> None:
             return
         log.info("Restoring %d transcript turns for room %s", len(turns), room_name)
         for t in turns:
-            _add_chat_message(t.role, t.content, t.timestamp.strftime("%H:%M"))
+            _add_chat_message(
+                t.role, t.content, _format_ts(t.timestamp, "%H:%M", _get_browser_tz())
+            )
         _scroll_transcript()
+
+    async def on_tz_ready(e) -> None:  # type: ignore[no-untyped-def]
+        """Store browser timezone and re-render timestamp-bearing lists."""
+        tz = e.args.get("tz", "")
+        if not tz:
+            return
+        app.storage.tab["tz"] = tz
+        await refresh_sessions()
+        await refresh_research_sessions()
+        await refresh_preferences()
 
     ui.on("transcript", on_transcript)
     ui.on("lk_status", on_lk_status)
     ui.on("lk_restore", on_lk_restore)
+    ui.on("tz_ready", on_tz_ready)
+
+    # Detect browser timezone and emit to Python — fires once per page load.
+    # Stored in app.storage.tab (server-side, per-tab). On first render timestamps
+    # show UTC; once tz_ready fires (~50ms), lists re-render with local time.
+    ui.run_javascript(
+        "emitEvent('tz_ready', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone })"
+    )
 
     # Initial load
     await refresh_contents()

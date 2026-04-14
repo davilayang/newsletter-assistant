@@ -54,15 +54,28 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   opacity: 0.4;
   margin-bottom: 12px;
 }
-#lk-interim {
+/* Streaming caption bar — sits between voice card and transcript card.
+   JS writes textContent directly via lkSetCaption(). Collapses when empty. */
+#lk-caption {
   width: 100%;
-  text-align: center;
-  /* Reserve no space when empty — margin only applies when content is present */
   min-height: 0;
-  margin-top: 0;
+  padding: 0;
+  font-size: 0.82rem;
+  color: color-mix(in oklch, var(--clr-foreground) 70%, transparent);
+  text-align: left;
+  line-height: 1.4;
+  overflow: hidden;
+  transition: padding 0.15s ease, opacity 0.15s ease;
 }
-#lk-interim:not(:empty) {
-  margin-top: 4px;
+#lk-caption:empty {
+  padding: 0;
+  opacity: 0;
+  font-size: 0;
+  line-height: 0;
+}
+#lk-caption:not(:empty) {
+  padding: 4px 8px;
+  opacity: 1;
 }
 
 /* ── LiveKit buttons ──────────────────────────────────────────────────── */
@@ -228,6 +241,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Transcript card ──────────────────────────────────────────────────── */
 
+/* Collapse transcript scroll area when empty — no wasted vertical space */
+#transcript-scroll:empty { padding: 0 !important; }
+
 /* Main content cards use --background so child elements using --card
    (assistant bubbles, newsletter zone) have contrast against their parent. */
 .content-card.q-card { background: var(--clr-background) !important; }
@@ -271,7 +287,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 /* .text-grey override is in page.py via @layer quasar_importants injection. */
 .q-card .text-overline { color: var(--clr-muted-foreground) !important; }
 /* Status indicators and placeholders use muted-foreground */
-#lk-status, #lk-interim { color: var(--clr-muted-foreground) !important; }
+#lk-status { color: var(--clr-muted-foreground) !important; }
 .q-btn[disabled] { opacity: 0.5 !important; }
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */
@@ -284,16 +300,18 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 @media (max-width: 768px) {
   .q-drawer { width: 75vw !important; min-width: 0 !important; padding: 8px !important; }
-  .q-page .q-pa-md { padding: 8px !important; }
-  .q-page .gap-4 { gap: 8px !important; }
+  .q-page .q-pa-md { padding: 4px !important; }
+  .q-page .q-px-md { padding-left: 4px !important; padding-right: 4px !important; }
+  .q-page .gap-4 { gap: 6px !important; }
   #lk-mute-fab { min-width: 72px !important; min-height: 72px !important; font-size: 2rem !important; }
 
   .q-header { height: 44px !important; min-height: 44px !important; padding: 0 8px !important; }
 
-  /* Voice card — tighter padding on mobile; transcript card keeps standard padding */
+  /* Cards — tighter padding on mobile */
+  .content-card { padding: 12px !important; }
   .content-card:has(#lk-widget) { padding: 10px 12px !important; }
 
-  .q-page .overflow-auto[id="transcript-scroll"] { max-height: calc(100vh - 280px) !important; }
+  .q-page .overflow-auto[id="transcript-scroll"] { max-height: max(200px, calc(100vh - 280px)) !important; }
 
   .sidebar-item-row { padding-top: 8px !important; padding-bottom: 8px !important; }
 
@@ -302,6 +320,10 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
     padding-top: 10px !important;
     padding-bottom: 10px !important;
   }
+
+  /* Thinner accent borders on mobile — 3px feels heavy at 375px */
+  .research-context-card { border-left-width: 2px !important; }
+  .chat-msg-error .q-message-text { border-left-width: 2px !important; }
 }
 
 /* ── Animations & transitions ────────────────────────────────────────────── */

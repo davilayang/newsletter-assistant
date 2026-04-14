@@ -306,7 +306,7 @@ class ResearchPanel:
                 contexts = await run.io_bound(
                     research_store.get_contexts, self._session_id
                 )
-            has_context = len(contexts) > 0
+            has_context = len(contexts or []) > 0
             if not has_context:
                 session = await run.io_bound(
                     research_store.get_session, self._session_id

@@ -28,7 +28,6 @@ _AUDIO_WIDGET_HTML = """
     End
   </button>
   <button id="lk-resume-audio" class="lk-btn lk-btn-primary" onclick="lkResumeAudio()" aria-label="Audio blocked by browser — click to enable">Audio blocked — click to enable</button>
-  <div id="lk-interim" role="status" aria-live="assertive" style="font-size:0.85rem; color:var(--clr-muted-foreground); font-style:italic;"></div>
 </div>
 """
 
@@ -140,6 +139,14 @@ function lkSetStatus(msg) {
   document.getElementById('lk-status').textContent = msg;
 }
 
+// Write streaming text to the caption bar between voice card and transcript.
+// Null-safe: #lk-caption may not exist during auto-reconnect before NiceGUI renders it.
+// Always use textContent (not innerHTML or ' ') so CSS :empty/:not(:empty) selectors work.
+function lkSetCaption(text) {
+  const el = document.getElementById('lk-caption');
+  if (el) el.textContent = text;
+}
+
 function lkSetSessionIcon(iconName, colorVar) {
   const el = document.getElementById('lk-session-icon');
   if (!el) return;
@@ -242,9 +249,9 @@ async function lkConnect(rejoinRoom) {
         }
 
         if (!seg.final) {
-          document.getElementById('lk-interim').textContent = seg.text;
+          lkSetCaption(seg.text);
         } else {
-          document.getElementById('lk-interim').textContent = '';
+          lkSetCaption('');
           _flushSegments();
         }
       }
