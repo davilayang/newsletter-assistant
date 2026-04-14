@@ -147,6 +147,7 @@ services/
     app.py                # Entrypoint — ui.run()
     page.py               # Single-page layout: header, drawer (articles + search), voice session, transcript, notes
     research.py           # Research tab — Claude CLI chat with multi-context picker (articles + codebases)
+    prompt.py             # Prompt templates for Claude CLI: system prompt + user prompt builder
     routes.py             # FastAPI GET /token — issues LiveKit JWT and dispatches agent to room
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)
     theme.py              # Doom-64 theme: oklch colors, CSS variables, Quasar color mapping
