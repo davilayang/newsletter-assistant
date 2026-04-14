@@ -330,7 +330,9 @@ async def run_claude_streaming(
                 logger.error("claude_cli: stream timed out — pid=%d", proc.pid)
                 proc.kill()
                 await proc.wait()
-                raise
+                raise asyncio.TimeoutError(
+                    f"No output for {timeout}s — pid={proc.pid}"
+                ) from None
             if not line:
                 break  # EOF
             line_str = line.decode().strip()
