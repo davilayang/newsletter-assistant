@@ -1087,15 +1087,18 @@ class ResearchPanel:
         await self._update_input_state()
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll to show the latest message.
+        """Scroll the message container to show the latest message.
 
-        FIXME: auto-scroll is unreliable — tried window.scrollTo (no-op
-        because Quasar QLayout owns page scroll), container.scrollTop
-        (races with Vue DOM flush), requestAnimationFrame (still misses),
-        and .q-page-container targeting. None work consistently.
-        Needs investigation into the correct Quasar scroll API.
+        Uses document.getElementById (not NiceGUI's getElement which returns
+        a Vue component without $el). requestAnimationFrame defers the scroll
+        until after Vue has flushed the new DOM nodes.
         """
-        pass
+        ui.run_javascript(
+            "requestAnimationFrame(() => {"
+            f"  const el = document.getElementById('{self._message_container.id}');"
+            "  if (el) el.scrollTop = el.scrollHeight;"
+            "});"
+        )
 
 
 def build_research_panel() -> ResearchPanel:
