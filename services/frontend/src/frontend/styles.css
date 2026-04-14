@@ -142,6 +142,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Chat bubbles (theme-aware via --clr-* vars) ─────────────────────── */
 
+/* Force long URLs and unbroken strings to wrap inside chat bubbles */
+.q-message-text-content { overflow-wrap: break-word; word-break: break-word; }
+
 .chat-msg-user .q-message-text, .chat-msg-user .q-message-text-content { background: var(--clr-chat-user-bg) !important; color: var(--clr-chat-user-text) !important; }
 .chat-msg-assistant .q-message-text, .chat-msg-assistant .q-message-text-content { background: var(--clr-chat-assistant-bg) !important; color: var(--clr-chat-assistant-text) !important; }
 .chat-msg-error .q-message-text, .chat-msg-error .q-message-text-content { background: var(--clr-chat-error-bg) !important; color: var(--clr-chat-error-text) !important; }
@@ -243,6 +246,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* Collapse transcript scroll area when empty — no wasted vertical space */
 #transcript-scroll:empty { padding: 0 !important; }
+/* Extra right padding so content doesn't touch the scrollbar */
+#transcript-scroll { padding-right: 12px !important; }
 
 /* Main content cards use --background so child elements using --card
    (assistant bubbles, newsletter zone) have contrast against their parent. */
