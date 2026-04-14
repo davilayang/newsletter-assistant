@@ -30,6 +30,9 @@ class Settings(BaseSettings):
 
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
+    codebases_dir: str = (
+        "data/codebases"  # directory containing repos for research panel
+    )
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""

@@ -314,8 +314,13 @@ class ResearchPanel:
 
     # ── Context picker dialog ────────────────────────────────────────────────
 
-    async def _open_picker(self) -> None:
-        """Open the context picker dialog."""
+    async def _open_picker(
+        self,
+    ) -> None:  # noqa: C901 — dialog builder is inherently complex
+        """Open the context picker dialog with Articles and Codebases tabs."""
+        from core.config import settings
+
+        # Load articles
         try:
             all_articles = await run.io_bound(
                 store.get_contents, scrape_status="full", limit=_PICKER_ARTICLE_LIMIT
@@ -325,13 +330,34 @@ class ResearchPanel:
             log.debug("research: failed to load articles for picker", exc_info=True)
             all_articles = []
 
-        # Get already-added context source_ids to pre-check
+        # Load codebases
+        codebases_dir = Path(settings.codebases_dir)
+        codebases: list[tuple[str, str]] = []  # (name, resolved_path)
+        if codebases_dir.exists():
+            for entry in sorted(codebases_dir.iterdir()):
+                real = entry.resolve()
+                if not real.is_dir():
+                    continue
+                try:
+                    real.relative_to(codebases_dir.resolve())
+                except ValueError:
+                    continue  # symlink outside codebases_dir
+                codebases.append((entry.name, str(real)))
+
+        # Check if session has messages (codebases locked after first message)
+        has_messages = False
+        if self._session_id:
+            msgs = await run.io_bound(research_store.get_messages, self._session_id)
+            has_messages = len(msgs) > 0
+
+        # Get already-added context source_ids
         existing_ids: set[str] = set()
         if self._session_id:
             existing = await run.io_bound(research_store.get_contexts, self._session_id)
             existing_ids = {c.source_id for c in existing if c.source_id}
 
-        selected: set[str] = set()
+        selected_articles: set[str] = set()
+        selected_codebases: set[str] = set()
         article_map: dict[str, store.ContentRow] = {
             a.content_id: a for a in all_articles
         }
@@ -346,15 +372,103 @@ class ResearchPanel:
                         "flat round dense"
                     )
 
-                search_input = (
-                    ui.input(placeholder="Search articles...")
-                    .classes("w-full q-mb-sm")
-                    .props("outlined dense clearable")
-                )
+                # Tabs
+                with ui.tabs().props("dense no-caps").classes(
+                    "w-full q-mb-sm"
+                ) as picker_tabs:
+                    articles_tab = ui.tab("Articles", icon="article")
+                    codebases_tab = ui.tab("Codebases", icon="folder")
 
-                with ui.scroll_area().classes("w-full").style("max-height: 50vh"):
-                    items_col = ui.column().classes("w-full gap-0")
+                with ui.tab_panels(picker_tabs, value=articles_tab).classes(
+                    "w-full"
+                ).style("padding: 0"):
+                    # ── Articles tab
+                    with ui.tab_panel(articles_tab).style("padding: 0"):
+                        search_input = (
+                            ui.input(placeholder="Search articles...")
+                            .classes("w-full q-mb-sm")
+                            .props("outlined dense clearable")
+                        )
+                        with ui.scroll_area().classes("w-full").style(
+                            "max-height: 40vh"
+                        ):
+                            articles_col = ui.column().classes("w-full gap-0")
 
+                    # ── Codebases tab
+                    with ui.tab_panel(codebases_tab).style("padding: 0"):
+                        if has_messages:
+                            with ui.column().classes(
+                                "w-full items-center q-py-md gap-2"
+                            ):
+                                ui.icon("lock", size="2rem").style(
+                                    "color: var(--clr-muted-foreground, grey)"
+                                )
+                                ui.label(
+                                    "Codebases can only be added before "
+                                    "the first message."
+                                ).classes("text-caption text-center").style(
+                                    "color: var(--clr-muted-foreground, grey)"
+                                )
+                                ui.label(
+                                    "Start a new session to add codebases."
+                                ).classes("text-caption text-center").style(
+                                    "color: var(--clr-muted-foreground, grey)"
+                                )
+                        elif not codebases:
+                            with ui.column().classes(
+                                "w-full items-center q-py-md gap-2"
+                            ):
+                                ui.icon("folder_off", size="2rem").style(
+                                    "color: var(--clr-muted-foreground, grey)"
+                                )
+                                ui.label(
+                                    f"No repos in {settings.codebases_dir}/"
+                                ).classes("text-caption text-center").style(
+                                    "color: var(--clr-muted-foreground, grey)"
+                                )
+                        else:
+                            with ui.scroll_area().classes("w-full").style(
+                                "max-height: 40vh"
+                            ):
+                                for name, cpath in codebases:
+                                    already = cpath in existing_ids
+                                    with ui.row().classes(
+                                        "w-full items-center no-wrap q-pa-xs"
+                                    ).style(
+                                        "border-bottom: 1px solid var(--clr-border)"
+                                    ):
+                                        cb = ui.checkbox(
+                                            value=already
+                                            or cpath in selected_codebases,
+                                        ).props(
+                                            "dense" + (" disable" if already else "")
+                                        )
+                                        if not already:
+
+                                            def on_cb(e, _p: str = cpath) -> None:
+                                                if e.value:
+                                                    selected_codebases.add(_p)
+                                                else:
+                                                    selected_codebases.discard(_p)
+                                                _update_summary()
+
+                                            cb.on("update:model-value", on_cb)
+
+                                        with ui.column().classes("flex-1 gap-0").style(
+                                            "min-width: 0"
+                                        ):
+                                            ui.label(name).classes("text-body2").style(
+                                                "overflow: hidden; text-overflow: ellipsis;"
+                                                " white-space: nowrap"
+                                            )
+                                            ui.label(cpath).classes(
+                                                "text-caption text-grey"
+                                            ).style(
+                                                "overflow: hidden; text-overflow: ellipsis;"
+                                                " white-space: nowrap"
+                                            )
+
+                # Summary + add button (shared across tabs)
                 summary_label = ui.label("").classes("text-caption text-grey q-mt-sm")
                 add_btn = (
                     ui.button("Add to Context", on_click=lambda: None)
@@ -363,21 +477,25 @@ class ResearchPanel:
                 )
 
             def _update_summary() -> None:
-                n = len(selected)
-                if n:
-                    summary_label.set_text(
-                        f"{n} article{'s' if n != 1 else ''} selected"
-                    )
+                na = len(selected_articles)
+                nc = len(selected_codebases)
+                parts = []
+                if na:
+                    parts.append(f"{na} article{'s' if na != 1 else ''}")
+                if nc:
+                    parts.append(f"{nc} codebase{'s' if nc != 1 else ''}")
+                if parts:
+                    summary_label.set_text(" \u00b7 ".join(parts) + " selected")
                     add_btn.props(remove="disable")
                 else:
                     summary_label.set_text("")
                     add_btn.props(add="disable")
 
             def _render_articles(filter_text: str = "") -> None:
-                items_col.clear()
+                articles_col.clear()
                 ft = filter_text.lower().strip()
                 matches = 0
-                with items_col:
+                with articles_col:
                     for a in all_articles:
                         title = a.title or a.url or a.content_id
                         if ft and ft not in title.lower():
@@ -390,16 +508,16 @@ class ResearchPanel:
                             "w-full items-center no-wrap q-pa-xs"
                         ).style("border-bottom: 1px solid var(--clr-border)"):
                             cb = ui.checkbox(
-                                value=already_added or cid in selected,
+                                value=already_added or cid in selected_articles,
                             ).props("dense" + (" disable" if already_added else ""))
 
                             if not already_added:
 
                                 def on_change(e, _cid: str = cid) -> None:
                                     if e.value:
-                                        selected.add(_cid)
+                                        selected_articles.add(_cid)
                                     else:
-                                        selected.discard(_cid)
+                                        selected_articles.discard(_cid)
                                     _update_summary()
 
                                 cb.on("update:model-value", on_change)
@@ -436,10 +554,10 @@ class ResearchPanel:
 
             # Wire add button
             async def do_add() -> None:
-                if not selected:
+                if not selected_articles and not selected_codebases:
                     return
                 sid = await self._ensure_session()
-                for cid in selected:
+                for cid in selected_articles:
                     a = article_map.get(cid)
                     if not a:
                         continue
@@ -452,9 +570,19 @@ class ResearchPanel:
                         url=a.url,
                         content_preview=(a.content_md or "")[:200],
                     )
+                for cpath in selected_codebases:
+                    name = Path(cpath).name
+                    await run.io_bound(
+                        research_store.add_context,
+                        sid,
+                        context_type="codebase",
+                        title=name,
+                        source_id=cpath,
+                    )
                 dlg.close()
+                total = len(selected_articles) + len(selected_codebases)
                 ui.notify(
-                    f"{len(selected)} article{'s' if len(selected) != 1 else ''} added",
+                    f"{total} item{'s' if total != 1 else ''} added",
                     type="positive",
                 )
                 await self._restore_contexts()
