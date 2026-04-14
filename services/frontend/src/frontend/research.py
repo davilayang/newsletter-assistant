@@ -660,9 +660,10 @@ class ResearchPanel:
                 "w-full"
             ).props("dense header-class=text-caption"):
                 with ui.card().classes("w-full q-pa-md").props("flat bordered"):
-                    ui.markdown(content, extras=["fenced-code-blocks"]).classes(
-                        "w-full"
-                    )
+                    ui.markdown(
+                        content,
+                        extras=["fenced-code-blocks", "tables", "strike", "task_list"],
+                    ).classes("w-full")
 
     def _append_doc_panel(self, title: str, content: str) -> None:
         """Append a new document panel without re-rendering all docs."""
