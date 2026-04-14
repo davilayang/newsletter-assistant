@@ -92,7 +92,7 @@ def _build_header() -> ui.left_drawer:
         ui.element("div").classes("flex-1")
         ui.label("Glean").style(
             "font-family:'Space Grotesk',sans-serif; font-weight:500;"
-            " font-size:1.15rem; letter-spacing:0.06em; color:var(--clr-accent)"
+            " font-size:1.15rem; letter-spacing:0.06em; color:var(--clr-secondary)"
         )
         ui.element("div").classes("flex-1")
 

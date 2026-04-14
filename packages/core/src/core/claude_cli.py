@@ -102,6 +102,7 @@ async def run_claude(
     persist_session: bool = False,
     system_prompt: str | None = None,
     permission_mode: str | None = None,
+    add_dirs: list[str] | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> dict:
     """Run ``claude -p`` with JSON output and return the parsed response.
@@ -115,6 +116,7 @@ async def run_claude(
             Required for multi-turn conversations. Defaults to False (one-shot).
         system_prompt: Additional system prompt to append.
         permission_mode: Permission mode (e.g. "acceptEdits", "default").
+        add_dirs: Additional directories Claude can access (maps to --add-dir).
         timeout: Maximum seconds to wait. Defaults to DEFAULT_TIMEOUT.
 
     Returns:
@@ -149,6 +151,10 @@ async def run_claude(
 
     if permission_mode:
         cmd.extend(["--permission-mode", permission_mode])
+
+    if add_dirs:
+        for d in add_dirs:
+            cmd.extend(["--add-dir", d])
 
     if resume_session:
         cmd.extend(["--resume", resume_session])

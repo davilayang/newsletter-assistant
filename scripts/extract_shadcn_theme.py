@@ -26,8 +26,9 @@ import re
 import sys
 import urllib.request
 
-from coloraide import Color
 from html.parser import HTMLParser
+
+from coloraide import Color
 
 
 def oklch_to_hex(oklch_str: str) -> str | None:

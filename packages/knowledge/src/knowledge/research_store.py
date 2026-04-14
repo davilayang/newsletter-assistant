@@ -354,8 +354,12 @@ def add_context(
     url: str | None = None,
     content_preview: str | None = None,
     db_path: Path = DB_PATH,
-) -> int:
-    """Add a context item to a session. Returns the new context id."""
+) -> int | None:
+    """Add a context item to a session. Returns the new context id.
+
+    Returns None if a duplicate context (same session + type + source_id)
+    already exists.
+    """
     if context_type not in _VALID_CONTEXT_TYPES:
         raise ValueError(
             f"Invalid context_type {context_type!r}, "
@@ -363,6 +367,15 @@ def add_context(
         )
     now = _now()
     with _connect(db_path) as conn:
+        # Duplicate check for contexts with a source_id
+        if source_id is not None:
+            existing = conn.execute(
+                "SELECT id FROM contexts "
+                "WHERE research_session_id = ? AND context_type = ? AND source_id = ?",
+                (research_session_id, context_type, source_id),
+            ).fetchone()
+            if existing:
+                return None
         cur = conn.execute(
             "INSERT INTO contexts "
             "(research_session_id, context_type, source_id, title, url, "
