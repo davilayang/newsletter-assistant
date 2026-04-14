@@ -234,7 +234,7 @@ class ResearchPanel:
             for ctx in contexts:
                 self._build_context_card(ctx)
         self._update_token_warning(contexts)
-        await self._update_input_state()
+        await self._update_input_state(contexts=contexts)
 
     def _build_context_card(self, ctx: research_store.ContextRow) -> ui.row:
         """Build a single context item card."""
@@ -273,7 +273,7 @@ class ResearchPanel:
         contexts = await run.io_bound(research_store.get_contexts, self._session_id)
         self._context_empty.set_visibility(len(contexts) == 0)
         self._update_token_warning(contexts)
-        await self._update_input_state()
+        await self._update_input_state(contexts=contexts)
 
     def _update_token_warning(self, contexts: list[research_store.ContextRow]) -> None:
         """Show/hide token warning based on estimated context size."""
@@ -288,11 +288,20 @@ class ResearchPanel:
         else:
             self._token_warning.set_visibility(False)
 
-    async def _update_input_state(self) -> None:
-        """Enable/disable input based on DB context state."""
+    async def _update_input_state(
+        self,
+        contexts: list[research_store.ContextRow] | None = None,
+    ) -> None:
+        """Enable/disable input based on context state.
+
+        Pass contexts to avoid a redundant DB fetch when the caller already has them.
+        """
         has_context = False
         if self._session_id:
-            contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+            if contexts is None:
+                contexts = await run.io_bound(
+                    research_store.get_contexts, self._session_id
+                )
             has_context = len(contexts) > 0
             if not has_context:
                 session = await run.io_bound(
@@ -333,13 +342,10 @@ class ResearchPanel:
         codebases: list[tuple[str, str]] = []  # (name, resolved_path)
         if codebases_dir.exists():
             for entry in sorted(codebases_dir.iterdir()):
+                # Follow symlinks — user explicitly placed these entries
                 real = entry.resolve()
                 if not real.is_dir():
                     continue
-                try:
-                    real.relative_to(codebases_dir.resolve())
-                except ValueError:
-                    continue  # symlink outside codebases_dir
                 codebases.append((entry.name, str(real)))
 
         # Check if session has messages (codebases locked after first message)
@@ -383,7 +389,7 @@ class ResearchPanel:
                     # ── Articles tab
                     with ui.tab_panel(articles_tab).style("padding: 0"):
                         search_input = (
-                            ui.input(placeholder="Search articles...")
+                            ui.input(placeholder="Search by title...")
                             .classes("w-full q-mb-sm")
                             .props("outlined dense clearable")
                         )
@@ -613,8 +619,8 @@ class ResearchPanel:
                 path = await self._write_context_file(ctx)
                 if path:
                     read_instructions.append(f"Read {path} ({ctx.title})")
-            elif ctx.context_type == "codebase":
-                add_dirs.append(ctx.source_id or "")
+            elif ctx.context_type == "codebase" and ctx.source_id:
+                add_dirs.append(ctx.source_id)
 
             self._seen_context_ids.add(ctx.id)
 
@@ -904,7 +910,7 @@ class ResearchPanel:
                         content,
                         title=title,
                     )
-                    self._render_doc(new_doc)
+                    self._render_doc_content(title or new_doc.name, content)
                     log.info("research: document written — %s", new_doc)
 
             # Persist Claude message
