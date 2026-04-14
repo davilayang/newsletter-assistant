@@ -40,8 +40,8 @@ def _format_ts(dt: datetime, fmt: str, tz: str | None = None) -> str:
 
 
 def _get_browser_tz() -> str | None:
-    """Return browser timezone from cookie-backed storage, or None."""
-    return app.storage.browser.get("tz")
+    """Return browser timezone from tab storage, or None."""
+    return app.storage.tab.get("tz")
 
 
 def _load_quick_replies() -> list[dict[str, str]]:
@@ -1077,7 +1077,7 @@ async def main_page() -> None:
         tz = e.args.get("tz", "")
         if not tz:
             return
-        app.storage.browser["tz"] = tz
+        app.storage.tab["tz"] = tz
         await refresh_sessions()
         await refresh_research_sessions()
         await refresh_preferences()
@@ -1088,8 +1088,8 @@ async def main_page() -> None:
     ui.on("tz_ready", on_tz_ready)
 
     # Detect browser timezone and emit to Python — fires once per page load.
-    # On subsequent loads, app.storage.browser already has 'tz' from the cookie,
-    # so timestamps render correctly on first paint without waiting for this event.
+    # Stored in app.storage.tab (server-side, per-tab). On first render timestamps
+    # show UTC; once tz_ready fires (~50ms), lists re-render with local time.
     ui.run_javascript(
         "emitEvent('tz_ready', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone })"
     )
