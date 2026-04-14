@@ -860,7 +860,7 @@ class ResearchPanel:
         self._send_btn.props(add="disable loading")
 
         with self._message_container:
-            spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-assistant")
+            spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-streaming")
             with spinner_msg:
                 with ui.row().classes("items-center gap-2").props(
                     'role="status" aria-live="polite"'

@@ -139,6 +139,16 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .chat-msg-error .q-message-text::before { color: var(--clr-chat-error-bg) !important; }
 .chat-msg-error .q-message-text { border-left: 3px solid var(--clr-destructive) !important; }
 
+/* Streaming — pulsing border to signal in-progress */
+.chat-msg-streaming .q-message-text, .chat-msg-streaming .q-message-text-content {
+  background: transparent !important;
+  color: var(--clr-chat-assistant-text) !important;
+  border: 1px dashed var(--clr-accent) !important;
+}
+.chat-msg-streaming .q-message-text::before { color: transparent !important; }
+@keyframes pulse-border { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+.chat-msg-streaming .q-message-text { animation: pulse-border 2s ease-in-out infinite; }
+
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
 .quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }
