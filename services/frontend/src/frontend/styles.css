@@ -139,6 +139,15 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .chat-msg-error .q-message-text::before { color: var(--clr-chat-error-bg) !important; }
 .chat-msg-error .q-message-text { border-left: 3px solid var(--clr-destructive) !important; }
 
+/* Streaming — muted surface to distinguish from completed messages */
+.chat-msg-streaming .q-message-text,
+.chat-msg-streaming .q-message-text-content {
+  background: var(--clr-muted) !important;
+  color: var(--clr-chat-assistant-text) !important;
+  border: none !important;
+}
+.chat-msg-streaming .q-message-text::before { color: var(--clr-muted) !important; }
+
 /* ── Chips ────────────────────────────────────────────────────────────── */
 
 .quick-reply-chip { text-transform: none !important; font-size: 0.8rem !important; }

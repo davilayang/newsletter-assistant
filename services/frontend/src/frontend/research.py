@@ -8,13 +8,13 @@
 # and Write access to data/research_output/ for analysis documents.
 # Sessions, messages, contexts, and documents persist in research.db.
 
+import asyncio
 import logging
 
 from pathlib import Path
 from urllib.parse import urlparse
 
-from core.claude_cli import run_claude, sanitise_input
-from core.notes import save_note
+from core.claude_cli import run_claude_streaming, sanitise_input
 from knowledge import research_store, store
 from nicegui import app, run, ui
 
@@ -69,6 +69,8 @@ class ResearchPanel:
         self._processing = False
         self._session_id: str | None = None
         self._seen_context_ids: set[int] = set()
+        self._current_proc: asyncio.subprocess.Process | None = None
+        self._cancel_requested = False
         # UI elements — assigned in build(), never None after construction
         self._input: ui.textarea
         self._send_btn: ui.button
@@ -799,8 +801,32 @@ class ResearchPanel:
 
     # ── Send ─────────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _tool_label(tool_name: str, tool_input: dict) -> str:
+        """Convert a tool_use event into a friendly progress label."""
+        labels = {
+            "Read": lambda i: f"Reading {Path(i.get('file_path', '')).name}...",
+            "Glob": lambda i: f"Searching for {i.get('pattern', 'files')}...",
+            "Grep": lambda i: f"Searching for \"{i.get('pattern', '')}\"...",
+            "Write": lambda i: f"Writing {Path(i.get('file_path', '')).name}...",
+        }
+        fn = labels.get(tool_name)
+        if fn:
+            try:
+                return fn(tool_input)
+            except Exception:
+                pass
+        return f"Using {tool_name}..."
+
+    async def _cancel_research(self) -> None:
+        """Cancel the current research request."""
+        self._cancel_requested = True
+        if self._current_proc and self._current_proc.returncode is None:
+            log.info("research: cancelling pid=%d", self._current_proc.pid)
+            self._current_proc.kill()
+
     async def _on_send(self) -> None:
-        """Handle user submitting a question."""
+        """Handle user submitting a question. Uses streaming for live progress."""
         if self._processing:
             return
 
@@ -829,19 +855,22 @@ class ResearchPanel:
         with self._message_container:
             ui.chat_message(text=text, name="You", sent=True).classes("chat-msg-user")
 
-        # Show loading
+        # Show loading with cancel button
         self._processing = True
         self._input.props(add="disable")
         self._send_btn.props(add="disable loading")
 
         with self._message_container:
-            spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-assistant")
+            spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-streaming")
             with spinner_msg:
-                with ui.row().classes("items-center gap-2").props(
+                with ui.row().classes("items-center gap-3").props(
                     'role="status" aria-live="polite"'
                 ):
                     ui.spinner(size="sm")
-                    ui.label("Researching...")
+                    status_label = ui.label("Starting...")
+                    ui.button(icon="close", on_click=self._cancel_research).props(
+                        'flat round dense size=xs aria-label="Cancel research"'
+                    ).style("color: var(--clr-destructive)").tooltip("Cancel")
 
         self._scroll_to_bottom()
         spinner_deleted = False
@@ -855,50 +884,117 @@ class ResearchPanel:
             if claude_session and not (
                 set(c.id for c in contexts) - self._seen_context_ids
             ):
-                # All contexts already sent, just send the question
                 prompt = text
                 add_dirs: list[str] = []
             else:
                 prompt, add_dirs = await self._build_prompt(text, contexts)
 
-            try:
-                response = await run_claude(
-                    prompt,
-                    resume_session=claude_session,
+            # Stream events from Claude.
+            # NOTE: _run_stream must be awaited in the same task as _on_send
+            # because it mutates status_label which requires the active
+            # NiceGUI client context.
+            self._cancel_requested = False
+            result = ""
+            new_claude_session = None
+
+            async def _run_stream(
+                p: str,
+                resume: str | None,
+                dirs: list[str],
+            ) -> tuple[str, str | None]:
+                """Run streaming, return (result, session_id). Checks cancel flag."""
+                _result = ""
+                _session_id = None
+                async for event in run_claude_streaming(
+                    p,
+                    resume_session=resume,
                     persist_session=True,
                     allowed_tools=_RESEARCH_TOOLS,
                     denied_tools=_RESEARCH_DENIED,
                     system_prompt=_SYSTEM_PROMPT,
                     permission_mode=_PERMISSION_MODE,
-                    add_dirs=add_dirs or None,
+                    add_dirs=dirs or None,
+                ):
+                    ev_type = event.get("type", "")
+
+                    # Store proc reference for cancel
+                    if "_proc" in event:
+                        self._current_proc = event["_proc"]
+
+                    # Check cancel flag after each event
+                    if self._cancel_requested:
+                        break
+
+                    if ev_type == "assistant":
+                        msg = event.get("message", {})
+                        for block in msg.get("content", []):
+                            if block.get("type") == "tool_use":
+                                label = self._tool_label(
+                                    block.get("name", ""),
+                                    block.get("input", {}),
+                                )
+                                status_label.set_text(label)
+                            elif block.get("type") == "text":
+                                status_label.set_text("Generating response...")
+
+                    elif ev_type == "result":
+                        _result = event.get("result", "")
+                        _session_id = event.get("session_id")
+
+                return _result, _session_id
+
+            result, new_claude_session = await _run_stream(
+                prompt, claude_session, add_dirs
+            )
+
+            # Check cancel
+            if self._cancel_requested:
+                spinner_deleted = True
+                spinner_msg.delete()
+                with self._message_container:
+                    ui.chat_message(text="Research cancelled.", name="Claude").classes(
+                        "chat-msg-error"
+                    )
+                await run.io_bound(
+                    research_store.add_message, sid, "error", "Research cancelled."
                 )
-            except RuntimeError as exc:
-                if "No conversation found" in str(exc) and claude_session:
+                return
+
+            # Handle stale session — retry fresh
+            if not result and claude_session:
+                if self._current_proc and self._current_proc.returncode != 0:
                     log.warning(
-                        "research: stale claude session %s, starting fresh",
+                        "research: possible stale session %s, retrying fresh",
                         claude_session,
                     )
                     await run.io_bound(
-                        research_store.update_session,
-                        sid,
-                        claude_session=None,
+                        research_store.update_session, sid, claude_session=None
                     )
                     self._seen_context_ids.clear()
                     prompt, add_dirs = await self._build_prompt(text, contexts)
-                    response = await run_claude(
-                        prompt,
-                        persist_session=True,
-                        allowed_tools=_RESEARCH_TOOLS,
-                        denied_tools=_RESEARCH_DENIED,
-                        system_prompt=_SYSTEM_PROMPT,
-                        permission_mode=_PERMISSION_MODE,
-                        add_dirs=add_dirs or None,
+                    status_label.set_text("Retrying...")
+                    result, new_claude_session = await _run_stream(
+                        prompt, None, add_dirs
                     )
-                else:
-                    raise
+                    if self._cancel_requested:
+                        spinner_deleted = True
+                        spinner_msg.delete()
+                        with self._message_container:
+                            ui.chat_message(
+                                text="Research cancelled.", name="Claude"
+                            ).classes("chat-msg-error")
+                        await run.io_bound(
+                            research_store.add_message,
+                            sid,
+                            "error",
+                            "Research cancelled.",
+                        )
+                        return
 
-            result = response.get("result", "")
-            new_claude_session = response.get("session_id")
+            # Guard against blank result (crash, no result event)
+            if not result:
+                raise RuntimeError("Claude returned no result")
+
             if new_claude_session:
                 await run.io_bound(
                     research_store.update_session,
@@ -906,9 +1002,9 @@ class ResearchPanel:
                     claude_session=new_claude_session,
                 )
 
-            # Remove spinner
-            spinner_msg.delete()
+            # Remove spinner (set flag first to avoid masking exceptions)
             spinner_deleted = True
+            spinner_msg.delete()
 
             # Check if Claude wrote a document
             document_id = None
@@ -947,13 +1043,10 @@ class ResearchPanel:
                     "chat-msg-assistant"
                 )
 
-            # Save to notes
-            await run.io_bound(self._save_to_notes, text, result, contexts)
-
         except Exception as exc:
             if not spinner_deleted:
-                spinner_msg.delete()
                 spinner_deleted = True
+                spinner_msg.delete()
             log.error("research: Claude CLI failed — %s", exc)
             error_type = type(exc).__name__
             error_text = f"Error: {error_type} — {exc}"
@@ -965,6 +1058,8 @@ class ResearchPanel:
 
         finally:
             self._processing = False
+            self._current_proc = None
+            self._cancel_requested = False
             self._send_btn.props(remove="loading")
             if has_db_context or has_claude_session:
                 self._input.props(remove="disable")
@@ -973,25 +1068,6 @@ class ResearchPanel:
             self._scroll_to_bottom()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
-
-    @staticmethod
-    def _save_to_notes(
-        question: str,
-        result: str,
-        contexts: list[research_store.ContextRow],
-    ) -> None:
-        """Save the research result to notes. Title from first context."""
-        first_ctx = next((c for c in contexts if c.context_type == "article"), None)
-        title = first_ctx.title if first_ctx else "Research"
-        try:
-            save_note(
-                result,
-                f"Research: {title} — {question[:60]}",
-                "",
-                "research",
-            )
-        except OSError as exc:
-            log.error("research: failed to save note — %s", exc)
 
     async def load_session(self, research_session_id: str) -> None:
         """Load a past research session by ID. Called from the sidebar."""
@@ -1011,10 +1087,17 @@ class ResearchPanel:
         await self._update_input_state()
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll the message container to the bottom."""
+        """Scroll the message container to show the latest message.
+
+        Uses document.getElementById (not NiceGUI's getElement which returns
+        a Vue component without $el). requestAnimationFrame defers the scroll
+        until after Vue has flushed the new DOM nodes.
+        """
         ui.run_javascript(
-            f"const el = getElement({self._message_container.id}).$el;"
-            "el.scrollTop = el.scrollHeight;"
+            "requestAnimationFrame(() => {"
+            f"  const el = document.getElementById('{self._message_container.id}');"
+            "  if (el) el.scrollTop = el.scrollHeight;"
+            "});"
         )
 
 

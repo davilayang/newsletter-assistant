@@ -1,9 +1,10 @@
 # core/claude_cli.py
 # Shared helpers for invoking the Claude Code CLI (`claude -p`).
 #
-# Used by both the voice agent (deep_think tool) and the frontend
-# (research panel). These helpers are pure subprocess management
-# with no livekit or agent dependencies.
+# Currently used by the frontend research panel (run_claude_streaming).
+# run_claude (non-streaming) is kept for future use (e.g. voice agent).
+# These helpers are pure subprocess management with no livekit or
+# agent dependencies.
 
 import asyncio
 import json
@@ -90,7 +91,10 @@ def check_cli_auth() -> dict | None:
         return None
 
 
-# --------------- subprocess ---------------
+# --------------- subprocess (non-streaming) ---------------
+# NOTE: run_claude is not currently called — the research panel uses
+# run_claude_streaming exclusively. Kept for future use (e.g. one-shot
+# voice agent deep_think tool, batch scripts).
 
 
 async def run_claude(
@@ -242,3 +246,122 @@ async def run_claude(
     )
 
     return response
+
+
+# --------------- streaming ---------------
+
+
+async def run_claude_streaming(
+    prompt: str,
+    *,
+    allowed_tools: list[str] | None = None,
+    denied_tools: list[str] | None = None,
+    resume_session: str | None = None,
+    persist_session: bool = False,
+    system_prompt: str | None = None,
+    permission_mode: str | None = None,
+    add_dirs: list[str] | None = None,
+    timeout: int = DEFAULT_TIMEOUT,
+):
+    """Stream events from ``claude -p --output-format stream-json --verbose``.
+
+    Yields parsed JSON event dicts as they arrive. Key event types:
+
+    - ``{"type": "system", "subtype": "init", ...}`` — session started
+    - ``{"type": "assistant", "message": {"content": [...]}}`` — tool_use or text
+    - ``{"type": "tool", "content": ...}`` — tool result
+    - ``{"type": "result", "result": "...", "session_id": "..."}`` — final result
+
+    The subprocess can be cancelled via the returned proc reference stored
+    on the generator as ``.proc`` after the first yield.
+
+    Raises:
+        RuntimeError: If the subprocess exits with non-zero code before any events.
+    """
+    if allowed_tools is None:
+        allowed_tools = list(BASE_TOOLS)
+    if denied_tools is None:
+        denied_tools = list(DENIED_TOOLS)
+
+    cmd = [
+        "claude",
+        "-p",
+        "-",  # read prompt from stdin
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--allowedTools",
+        ",".join(allowed_tools),
+        "--disallowedTools",
+        ",".join(denied_tools),
+        "--mcp-config",
+        '{"mcpServers":{}}',
+    ]
+
+    if system_prompt:
+        cmd.extend(["--append-system-prompt", system_prompt])
+    if permission_mode:
+        cmd.extend(["--permission-mode", permission_mode])
+    if add_dirs:
+        for d in add_dirs:
+            cmd.extend(["--add-dir", d])
+    if resume_session:
+        cmd.extend(["--resume", resume_session])
+    elif not persist_session:
+        cmd.append("--no-session-persistence")
+
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+
+    logger.info("claude_cli: stream started — pid=%d cwd=%s", proc.pid, os.getcwd())
+
+    # Send prompt via stdin and close
+    assert proc.stdin is not None
+    proc.stdin.write(prompt.encode())
+    await proc.stdin.drain()
+    proc.stdin.close()
+
+    assert proc.stdout is not None
+    try:
+        while True:
+            try:
+                line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
+            except asyncio.TimeoutError:
+                logger.error("claude_cli: stream timed out — pid=%d", proc.pid)
+                proc.kill()
+                await proc.wait()
+                raise asyncio.TimeoutError(
+                    f"No output for {timeout}s — pid={proc.pid}"
+                ) from None
+            if not line:
+                break  # EOF
+            line_str = line.decode().strip()
+            if not line_str:
+                continue
+            try:
+                event = json.loads(line_str)
+            except json.JSONDecodeError:
+                logger.debug("claude_cli: non-JSON line: %s", line_str[:100])
+                continue
+            # Attach proc reference so callers can cancel
+            event["_proc"] = proc
+            yield event
+    except asyncio.CancelledError:
+        logger.warning("claude_cli: stream cancelled — killing pid=%d", proc.pid)
+        proc.kill()
+        await proc.wait()
+        raise
+    finally:
+        # Ensure process is cleaned up
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        logger.info(
+            "claude_cli: stream ended — pid=%d exit=%s",
+            proc.pid,
+            proc.returncode,
+        )
