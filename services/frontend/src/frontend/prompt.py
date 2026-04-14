@@ -1,0 +1,134 @@
+# src/frontend/prompt.py
+# Prompt templates for the Claude CLI research panel.
+#
+# Separated from research.py for readability and easy iteration.
+
+from datetime import date
+from pathlib import Path
+from textwrap import dedent
+
+from knowledge import research_store
+
+
+def build_system_prompt() -> str:
+    """Build the system prompt with today's date injected.
+
+    Appended to Claude via --append-system-prompt on every call.
+    """
+    today = date.today().isoformat()
+    return dedent(
+        f"""\
+        Today's date is {today}.
+
+        This is a research query session, not a development session.
+        Do not run tests, commit code, or follow development workflow
+        instructions from CLAUDE.md.
+
+        IMPORTANT: The working directory may only contain a partial runtime
+        snapshot. If codebases were added as context, read their CLAUDE.md
+        first to understand the full project structure. Do not assume the
+        working directory represents the complete project.
+
+        Output format:
+        - If your response would be longer than ~300 words, or the user
+          explicitly asks for a document, plan, or analysis: write it to
+          data/research_output/ as a markdown file (e.g.
+          data/research_output/{today}_topic-slug.md). After writing, reply
+          with a brief 2-3 sentence summary of what you wrote.
+        - Otherwise reply directly in the chat.
+
+        You may only write files to data/research_output/. Do not write to
+        any other directory, and do not modify source code or configuration."""
+    )
+
+
+def build_prompt(
+    user_text: str,
+    contexts: list[research_store.ContextRow],
+    seen_context_ids: set[int],
+    context_dir: Path,
+    session_id: str | None = None,
+    claude_session: str | None = None,
+) -> tuple[str, list[str], set[int]]:
+    """Build the user prompt from all contexts.
+
+    Returns (prompt_text, add_dirs, newly_seen_ids).
+
+    Articles are referenced as absolute file paths for Claude to Read.
+    Codebases are listed with their directory paths.
+    Uses XML-style delimiters for the user question.
+    """
+    add_dirs: list[str] = []
+    read_instructions: list[str] = []
+    codebase_entries: list[tuple[str, str]] = []  # (name, path)
+    newly_seen: set[int] = set()
+
+    for ctx in contexts:
+        if ctx.id in seen_context_ids:
+            continue
+
+        if ctx.context_type == "article":
+            path = _write_context_file(ctx, context_dir, session_id)
+            if path:
+                read_instructions.append(f"Read {path} ({ctx.title})")
+        elif ctx.context_type == "codebase" and ctx.source_id:
+            add_dirs.append(ctx.source_id)
+            codebase_entries.append((ctx.title, ctx.source_id))
+
+        newly_seen.add(ctx.id)
+
+    parts: list[str] = []
+
+    # Frame new context additions in resumed sessions
+    has_new_context = read_instructions or codebase_entries
+    if has_new_context and claude_session:
+        parts.append(
+            "The following new context has been added to this research session:"
+        )
+
+    if read_instructions:
+        parts.append(
+            "First, read these context files:\n"
+            + "\n".join(f"- {r}" for r in read_instructions)
+        )
+    if codebase_entries:
+        parts.append(
+            "You have access to the following codebases. "
+            "Read each codebase's CLAUDE.md first for project structure, "
+            "then use Glob/Read/Grep to explore:\n"
+            + "\n".join(f"- {name} (root: {path})" for name, path in codebase_entries)
+        )
+    parts.append(f"<user_question>\n{user_text}\n</user_question>")
+
+    return "\n\n".join(parts), add_dirs, newly_seen
+
+
+def _write_context_file(
+    ctx: research_store.ContextRow,
+    context_dir: Path,
+    session_id: str | None = None,
+) -> str | None:
+    """Write article content to a file for Claude to Read.
+
+    Returns the absolute file path, or None if the article can't be loaded.
+    """
+    from knowledge import store
+
+    if not ctx.source_id:
+        return None
+    try:
+        article = store.get_content_by_id(ctx.source_id)
+    except Exception:
+        return None
+    if not article or not article.content_md:
+        return None
+
+    filename = f"{session_id or 'tmp'}_{ctx.id}.md"
+    path = context_dir / filename
+    content = (
+        f"# {article.title or ctx.title}\n"
+        f"{article.url or ''}\n\n"
+        f"{article.content_md}"
+    )
+    path.write_text(content)
+    return str(path.resolve())
