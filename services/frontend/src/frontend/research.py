@@ -156,6 +156,14 @@ class ResearchPanel:
                         )
                         self._token_label = ui.label("").classes("text-caption")
 
+                    # Info note — always visible
+                    ui.label(
+                        "Claude always has access to the current project."
+                    ).classes("text-caption").style(
+                        "color: var(--clr-muted-foreground, grey);"
+                        " font-style: italic"
+                    )
+
                 # Separator between context and chat
                 ui.separator().classes("separator-subtle")
 
@@ -610,6 +618,7 @@ class ResearchPanel:
         """
         add_dirs: list[str] = []
         read_instructions: list[str] = []
+        codebase_names: list[str] = []
 
         for ctx in contexts:
             if ctx.id in self._seen_context_ids:
@@ -621,6 +630,7 @@ class ResearchPanel:
                     read_instructions.append(f"Read {path} ({ctx.title})")
             elif ctx.context_type == "codebase" and ctx.source_id:
                 add_dirs.append(ctx.source_id)
+                codebase_names.append(ctx.title)
 
             self._seen_context_ids.add(ctx.id)
 
@@ -629,6 +639,12 @@ class ResearchPanel:
             parts.append(
                 "First, read these context files:\n"
                 + "\n".join(f"- {r}" for r in read_instructions)
+            )
+        if codebase_names:
+            parts.append(
+                "You have access to the following codebases "
+                "(use Glob/Read/Grep to explore them):\n"
+                + "\n".join(f"- {name}" for name in codebase_names)
             )
         parts.append(f"---\nQuestion: {user_text}")
 
