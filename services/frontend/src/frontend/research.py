@@ -173,8 +173,10 @@ class ResearchPanel:
                     # Message area (chat bubbles) — scrollable
                     self._message_container = (
                         ui.column()
-                        .classes("w-full gap-3 q-pa-xs")
-                        .style("overflow-y: auto; overflow-x: hidden; max-height: 60vh")
+                        .classes("w-full gap-3 q-pa-xs research-chat-scroll")
+                        .style(
+                            "overflow-y: auto; overflow-x: hidden; max-height: 60dvh"
+                        )
                     )
 
                     # Input area
