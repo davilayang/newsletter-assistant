@@ -870,7 +870,7 @@ class ResearchPanel:
                     status_label = ui.label("Starting...")
                     ui.button(icon="close", on_click=self._cancel_research).props(
                         'flat round dense size=xs aria-label="Cancel research"'
-                    ).classes("pref-delete-btn").tooltip("Cancel")
+                    ).style("color: var(--clr-destructive)").tooltip("Cancel")
 
         self._scroll_to_bottom()
         spinner_deleted = False
@@ -1087,11 +1087,16 @@ class ResearchPanel:
         await self._update_input_state()
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll the message container and page to the bottom."""
+        """Scroll the message container and page to show the latest message."""
+        # Scroll the internal message container
         ui.run_javascript(
             f"const el = getElement({self._message_container.id}).$el;"
-            "el.scrollTop = el.scrollHeight;"
-            "window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});"
+            "if (el) el.scrollTop = el.scrollHeight;"
+        )
+        # Also scroll the page itself (documents section pushes content down)
+        ui.run_javascript(
+            "setTimeout(() => window.scrollTo({top: document.body.scrollHeight,"
+            " behavior: 'smooth'}), 50);"
         )
 
 
