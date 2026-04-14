@@ -36,8 +36,14 @@ _RESEARCH_TOOLS = ["Read", "Glob", "Grep", "Write"]
 _RESEARCH_DENIED = ["Bash", "Edit"]
 _PERMISSION_MODE = "acceptEdits"
 
-# System prompt appended to instruct Claude on output format
+# System prompt appended to instruct Claude on context and output format.
+# The working directory (/app in Docker) is only the frontend package —
+# full project source lives in data/codebases/ via --add-dir.
 _SYSTEM_PROMPT = (
+    "IMPORTANT: The working directory may only contain a partial runtime snapshot. "
+    "If codebases were added as context, read their CLAUDE.md first to understand "
+    "the full project structure before answering questions about the codebase. "
+    "Do not assume the working directory represents the complete project.\n\n"
     "When the user asks for analysis, planning, or implementation details, "
     "write your response as a markdown file to data/research_output/ with a "
     "descriptive filename (e.g. data/research_output/2026-04-11_llm-wiki-improvements.md). "
@@ -638,8 +644,9 @@ class ResearchPanel:
             )
         if codebase_names:
             parts.append(
-                "You have access to the following codebases "
-                "(use Glob/Read/Grep to explore them):\n"
+                "You have access to the following codebases. "
+                "Read each codebase's CLAUDE.md first for project structure, "
+                "then use Glob/Read/Grep to explore:\n"
                 + "\n".join(f"- {name}" for name in codebase_names)
             )
         parts.append(f"---\nQuestion: {user_text}")
