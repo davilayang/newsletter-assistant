@@ -40,8 +40,15 @@ def _format_ts(dt: datetime, fmt: str, tz: str | None = None) -> str:
 
 
 def _get_browser_tz() -> str | None:
-    """Return browser timezone from tab storage, or None."""
-    return app.storage.tab.get("tz")
+    """Return browser timezone from tab storage, or None.
+
+    Returns None before the client connection is established (initial render)
+    and before the tz_ready JS event fires. Timestamps fall back to UTC.
+    """
+    try:
+        return app.storage.tab.get("tz")
+    except RuntimeError:
+        return None
 
 
 def _load_quick_replies() -> list[dict[str, str]]:
