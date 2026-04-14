@@ -1087,17 +1087,15 @@ class ResearchPanel:
         await self._update_input_state()
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll the message container and page to show the latest message."""
-        # Scroll the internal message container
-        ui.run_javascript(
-            f"const el = getElement({self._message_container.id}).$el;"
-            "if (el) el.scrollTop = el.scrollHeight;"
-        )
-        # Also scroll the page itself (documents section pushes content down)
-        ui.run_javascript(
-            "setTimeout(() => window.scrollTo({top: document.body.scrollHeight,"
-            " behavior: 'smooth'}), 50);"
-        )
+        """Scroll to show the latest message.
+
+        FIXME: auto-scroll is unreliable — tried window.scrollTo (no-op
+        because Quasar QLayout owns page scroll), container.scrollTop
+        (races with Vue DOM flush), requestAnimationFrame (still misses),
+        and .q-page-container targeting. None work consistently.
+        Needs investigation into the correct Quasar scroll API.
+        """
+        pass
 
 
 def build_research_panel() -> ResearchPanel:
