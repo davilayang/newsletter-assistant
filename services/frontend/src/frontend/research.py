@@ -444,7 +444,7 @@ class ResearchPanel:
                                         if not already:
 
                                             def on_cb(e, _p: str = cpath) -> None:
-                                                if e.value:
+                                                if e.args:
                                                     selected_codebases.add(_p)
                                                 else:
                                                     selected_codebases.discard(_p)
@@ -512,7 +512,7 @@ class ResearchPanel:
                             if not already_added:
 
                                 def on_change(e, _cid: str = cid) -> None:
-                                    if e.value:
+                                    if e.args:
                                         selected_articles.add(_cid)
                                     else:
                                         selected_articles.discard(_cid)
