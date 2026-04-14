@@ -1,9 +1,10 @@
 # core/claude_cli.py
 # Shared helpers for invoking the Claude Code CLI (`claude -p`).
 #
-# Used by both the voice agent (deep_think tool) and the frontend
-# (research panel). These helpers are pure subprocess management
-# with no livekit or agent dependencies.
+# Currently used by the frontend research panel (run_claude_streaming).
+# run_claude (non-streaming) is kept for future use (e.g. voice agent).
+# These helpers are pure subprocess management with no livekit or
+# agent dependencies.
 
 import asyncio
 import json
@@ -90,7 +91,10 @@ def check_cli_auth() -> dict | None:
         return None
 
 
-# --------------- subprocess ---------------
+# --------------- subprocess (non-streaming) ---------------
+# NOTE: run_claude is not currently called — the research panel uses
+# run_claude_streaming exclusively. Kept for future use (e.g. one-shot
+# voice agent deep_think tool, batch scripts).
 
 
 async def run_claude(
