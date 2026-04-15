@@ -20,6 +20,7 @@ from nicegui import app, run, ui
 
 from .prompt import build_prompt, build_system_prompt
 from .theme import theme
+from .ui_helpers import ENTER_TO_SEND_JS, MARKDOWN_EXTRAS
 
 log = logging.getLogger(__name__)
 
@@ -199,7 +200,7 @@ class ResearchPanel:
             self._input.on(
                 "keydown.enter",
                 self._on_send,
-                js_handler="(e) => { if (e.shiftKey) return; e.preventDefault(); emit(); }",
+                js_handler=ENTER_TO_SEND_JS,
             )
             self._send_btn.on("click", self._on_send)
 
@@ -242,16 +243,14 @@ class ResearchPanel:
             "background: var(--clr-card); border-radius: 4px"
         ) as row:
             ui.icon(icon_name, size="xs").style("color: var(--clr-accent)")
-            ui.label(ctx.title).classes("text-body2 flex-1").style(
-                "overflow: hidden; text-overflow: ellipsis;"
-                " white-space: nowrap; min-width: 0"
+            ui.label(ctx.title).classes("text-body2 flex-1 text-ellipsis").style(
+                "min-width: 0"
             )
             if ctx.context_type == "article" and ctx.url:
                 hostname = urlparse(ctx.url).hostname or ""
-                ui.label(hostname).classes("text-caption text-grey").style(
-                    "max-width: 100px; overflow: hidden; text-overflow: ellipsis;"
-                    " white-space: nowrap"
-                )
+                ui.label(hostname).classes(
+                    "text-caption text-grey text-ellipsis"
+                ).style("max-width: 100px")
 
             async def remove(ctx_id: int = ctx.id) -> None:
                 await run.io_bound(research_store.remove_context, ctx_id)
@@ -460,15 +459,11 @@ class ResearchPanel:
                                         with ui.column().classes("flex-1 gap-0").style(
                                             "min-width: 0"
                                         ):
-                                            ui.label(name).classes("text-body2").style(
-                                                "overflow: hidden; text-overflow: ellipsis;"
-                                                " white-space: nowrap"
+                                            ui.label(name).classes(
+                                                "text-body2 text-ellipsis"
                                             )
                                             ui.label(cpath).classes(
-                                                "text-caption text-grey"
-                                            ).style(
-                                                "overflow: hidden; text-overflow: ellipsis;"
-                                                " white-space: nowrap"
+                                                "text-caption text-grey text-ellipsis"
                                             )
 
                 # Summary + add button (shared across tabs)
@@ -528,10 +523,7 @@ class ResearchPanel:
                             with ui.column().classes("flex-1 gap-0").style(
                                 "min-width: 0"
                             ):
-                                ui.label(title).classes("text-body2").style(
-                                    "overflow: hidden; text-overflow: ellipsis;"
-                                    " white-space: nowrap"
-                                )
+                                ui.label(title).classes("text-body2 text-ellipsis")
                                 if a.url:
                                     hostname = urlparse(a.url).hostname or ""
                                     ui.label(hostname).classes("text-caption text-grey")
@@ -664,7 +656,7 @@ class ResearchPanel:
                 with ui.card().classes("w-full q-pa-md").props("flat bordered"):
                     ui.markdown(
                         content,
-                        extras=["fenced-code-blocks", "tables", "strike", "task_list"],
+                        extras=MARKDOWN_EXTRAS,
                     ).classes("w-full")
 
     def _append_doc_panel(self, title: str, content: str) -> None:

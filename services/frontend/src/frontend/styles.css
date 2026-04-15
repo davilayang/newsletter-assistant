@@ -2,6 +2,10 @@
    Global CSS overrides for the NiceGUI frontend.
    Loaded via ui.add_css() in page.py — AFTER theme.css which defines --clr-* vars. */
 
+/* ── Utility classes ──────────────────────────────────────────────────── */
+
+.text-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ── Base ─────────────────────────────────────────────────────────────── */
 
 body { font-size: 16px; background: var(--clr-background) !important; color: var(--clr-foreground); }

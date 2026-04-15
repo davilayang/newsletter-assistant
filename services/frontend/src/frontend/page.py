@@ -17,6 +17,13 @@ from nicegui import app, events, run, ui
 
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 from .theme import theme
+from .ui_helpers import (
+    ENTER_TO_SEND_JS,
+    MARKDOWN_EXTRAS,
+    confirm_delete_dialog,
+    drawer_section,
+    scroll_to_bottom,
+)
 
 log = logging.getLogger(__name__)
 
@@ -158,8 +165,7 @@ def _build_drawer_contents(
         )
         content_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-lg").classes("separator-subtle")
-        ui.label("Search").classes("text-overline text-weight-bold text-grey q-mb-xs")
+        drawer_section("Search")
         with ui.column().classes("w-full gap-2"):
             search_input = (
                 ui.input(placeholder="Search articles…")
@@ -172,22 +178,13 @@ def _build_drawer_contents(
                 .classes("w-full")
             )
 
-        ui.separator().classes("q-my-lg").classes("separator-subtle")
-        ui.label("Past Sessions").classes(
-            "text-overline text-weight-bold text-grey q-mb-xs"
-        )
+        drawer_section("Past Sessions")
         sessions_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-lg").classes("separator-subtle")
-        ui.label("Research History").classes(
-            "text-overline text-weight-bold text-grey q-mb-xs"
-        )
+        drawer_section("Research History")
         research_sessions_container = ui.column().classes("w-full gap-1")
 
-        ui.separator().classes("q-my-lg").classes("separator-subtle")
-        ui.label("Preferences").classes(
-            "text-overline text-weight-bold text-grey q-mb-xs"
-        )
+        drawer_section("Preferences")
         preferences_container = ui.column().classes("w-full gap-1")
 
     return (
@@ -299,7 +296,7 @@ def _build_main_content() -> (
                 .classes("w-full q-mb-sm")
             )
             notes_md = (
-                ui.markdown("")
+                ui.markdown("", extras=MARKDOWN_EXTRAS)
                 .classes("w-full")
                 .style("overflow-wrap:break-word; word-break:break-word; min-width:0")
             )
@@ -455,7 +452,7 @@ async def main_page() -> None:
     chat_input.on(
         "keydown.enter",
         send_chat,
-        js_handler="(e) => { if (e.shiftKey) return; e.preventDefault(); emit(); }",
+        js_handler=ENTER_TO_SEND_JS,
     )
     chat_send_btn.on("click", send_chat)
 
@@ -530,31 +527,20 @@ async def main_page() -> None:
 
     # ── Content delete confirmation dialog ────────────────────────────────
     _delete_cid: dict[str, str] = {}
-    with ui.dialog() as content_delete_dlg, ui.card().classes("content-card").style(
-        "max-width: min(420px, 90vw); width: 100%"
-    ):
-        ui.label("Delete this content?").classes("text-subtitle1")
-        delete_label = (
-            ui.label()
-            .classes("text-caption text-grey")
-            .style("overflow-wrap:break-word; word-break:break-word")
-        )
 
-        async def _do_content_delete() -> None:
-            content_delete_dlg.close()
-            cid = _delete_cid.get("id")
-            if cid is None:
-                return
-            await run.io_bound(vector_store.delete_content, cid)
-            await run.io_bound(store.delete_content, cid)
-            ui.notify("Deleted", type="warning")
-            await refresh_contents()
+    async def _do_content_delete() -> None:
+        cid = _delete_cid.get("id")
+        if cid is None:
+            return
+        await run.io_bound(vector_store.delete_content, cid)
+        await run.io_bound(store.delete_content, cid)
+        ui.notify("Deleted", type="warning")
+        await refresh_contents()
 
-        with ui.row().classes("q-mt-sm justify-end gap-2"):
-            ui.button("Cancel", on_click=content_delete_dlg.close).props("flat")
-            ui.button("Delete", on_click=_do_content_delete).props(
-                f"unelevated color={theme.component('btn_delete')}"
-            )
+    content_delete_dlg, _, delete_label = confirm_delete_dialog(
+        _do_content_delete, title="Delete this content?"
+    )
+    delete_label.style("overflow-wrap:break-word; word-break:break-word")
 
     async def refresh_contents() -> None:
         today = date.today()
@@ -713,34 +699,17 @@ async def main_page() -> None:
                     async def delete_session(
                         sid: str = s.session_id,
                     ) -> None:
-                        with ui.dialog() as confirm, ui.card().classes(
-                            "content-card"
-                        ).style("max-width: min(420px, 90vw); width: 100%"):
-                            ui.label("Delete this session?").classes("text-subtitle1")
-                            ui.label("This cannot be undone.").classes(
-                                "text-caption text-grey"
-                            )
-                            with ui.row().classes("q-mt-sm justify-end gap-2"):
-                                ui.button("Cancel", on_click=confirm.close).props(
-                                    "flat"
-                                )
+                        async def do_delete(_page: int = page) -> None:
+                            log.info("Deleting session %s", sid)
+                            await run.io_bound(session_store.delete_session, sid)
+                            await run.io_bound(vector_store.delete_session, sid)
+                            log.info("Deleted session %s", sid)
+                            await refresh_sessions(page=_page)
 
-                                async def do_delete(
-                                    _page: int = page,
-                                ) -> None:
-                                    confirm.close()
-                                    log.info("Deleting session %s", sid)
-                                    await run.io_bound(
-                                        session_store.delete_session, sid
-                                    )
-                                    await run.io_bound(vector_store.delete_session, sid)
-                                    log.info("Deleted session %s", sid)
-                                    await refresh_sessions(page=_page)
-
-                                ui.button("Delete", on_click=do_delete).props(
-                                    f"unelevated color={theme.component('btn_delete')}"
-                                )
-                        confirm.open()
+                        dlg, _, _ = confirm_delete_dialog(
+                            do_delete, title="Delete this session?"
+                        )
+                        dlg.open()
 
                     card = (
                         ui.card()
@@ -835,31 +804,14 @@ async def main_page() -> None:
                         _sid: str = sid,
                         _page: int = page,
                     ) -> None:
-                        with ui.dialog() as confirm, ui.card().classes(
-                            "content-card"
-                        ).style("max-width: min(420px, 90vw); width: 100%"):
-                            ui.label("Delete this research session?").classes(
-                                "text-subtitle1"
-                            )
-                            ui.label("This cannot be undone.").classes(
-                                "text-caption text-grey"
-                            )
-                            with ui.row().classes("q-mt-sm justify-end gap-2"):
-                                ui.button("Cancel", on_click=confirm.close).props(
-                                    "flat"
-                                )
+                        async def do_delete() -> None:
+                            await run.io_bound(research_store.delete_session, _sid)
+                            await refresh_research_sessions(page=_page)
 
-                                async def do_delete() -> None:
-                                    confirm.close()
-                                    await run.io_bound(
-                                        research_store.delete_session, _sid
-                                    )
-                                    await refresh_research_sessions(page=_page)
-
-                                ui.button("Delete", on_click=do_delete).props(
-                                    f"unelevated color={theme.component('btn_delete')}"
-                                )
-                        confirm.open()
+                        dlg, _, _ = confirm_delete_dialog(
+                            do_delete, title="Delete this research session?"
+                        )
+                        dlg.open()
 
                     card = (
                         ui.card()
@@ -878,16 +830,10 @@ async def main_page() -> None:
                                 "min-width: 0; overflow: hidden"
                             ):
                                 ui.label(title).classes(
-                                    "text-body2 text-weight-medium"
-                                ).style(
-                                    "overflow: hidden; text-overflow: ellipsis;"
-                                    " white-space: nowrap"
+                                    "text-body2 text-weight-medium text-ellipsis"
                                 )
                                 ui.label(subtitle).classes(
-                                    "text-caption text-grey gt-xs"
-                                ).style(
-                                    "overflow: hidden; text-overflow: ellipsis;"
-                                    " white-space: nowrap"
+                                    "text-caption text-grey gt-xs text-ellipsis"
                                 )
                             ui.button(icon="delete", on_click=delete_research).props(
                                 'flat round dense size=sm aria-label="Delete session"'
@@ -981,10 +927,7 @@ async def main_page() -> None:
     # ── Helpers ─────────────────────────────────────────────────────────────
 
     def _scroll_transcript() -> None:
-        ui.run_javascript(
-            "const el = document.getElementById('transcript-scroll');"
-            "if (el) el.scrollTop = el.scrollHeight;"
-        )
+        scroll_to_bottom("transcript-scroll")
 
     def _add_chat_message(
         role: str, text: str, stamp: str, *, container: ui.column | None = None
