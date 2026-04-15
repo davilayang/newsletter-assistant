@@ -1,0 +1,249 @@
+# src/frontend/data.py
+# Async data layer — thin facade over store modules.
+#
+# All database I/O goes through this module so that frontend code
+# (page.py, research.py) never imports store modules directly.
+# Benefits: cascading deletes in one place, single import point,
+# and a future hook for caching or batching.
+
+from __future__ import annotations
+
+import logging
+
+from datetime import date
+
+from knowledge import research_store, session_store, store, vector_store
+from nicegui import run
+
+log = logging.getLogger(__name__)
+
+# ── Content (raw_store.db) ───────────────────────────────────────────────────
+
+
+async def get_contents(
+    *,
+    since: date | None = None,
+    scrape_status: str | None = None,
+    limit: int | None = None,
+) -> list[store.ContentRow]:
+    """Fetch contents, optionally filtered by date and other criteria."""
+    return await run.io_bound(
+        store.get_contents, since=since, scrape_status=scrape_status, limit=limit
+    )
+
+
+async def get_content_by_id(content_id: str) -> store.ContentRow | None:
+    """Fetch a single content record by ID."""
+    return await run.io_bound(store.get_content_by_id, content_id)
+
+
+async def count_contents() -> int:
+    """Total content count across all dates."""
+    return await run.io_bound(store.count_contents)
+
+
+async def update_content_metadata(
+    content_id: str,
+    *,
+    title: str | None = None,
+    author: str | None = None,
+    content_date: date | None = None,
+) -> None:
+    """Update metadata fields on a content record."""
+    await run.io_bound(
+        store.update_content_metadata,
+        content_id,
+        title=title,
+        author=author,
+        content_date=content_date,
+    )
+
+
+async def delete_content(content_id: str) -> None:
+    """Delete content from both raw store and vector store.
+
+    Deletes source-of-truth (raw store) first — a missing vector entry
+    is rebuildable, but an orphaned raw record is not.
+    """
+    await run.io_bound(store.delete_content, content_id)
+    try:
+        await run.io_bound(vector_store.delete_content, content_id)
+    except Exception:
+        log.warning("Failed to delete vector entry for content %s", content_id)
+
+
+# ── Knowledge search (ChromaDB) ─────────────────────────────────────────────
+
+
+async def search_knowledge(query: str, *, n_results: int = 5) -> list:
+    """Semantic search across articles."""
+    return await run.io_bound(vector_store.search, query, n_results=n_results)
+
+
+# ── Voice sessions (sessions.db) ────────────────────────────────────────────
+
+
+async def get_recent_sessions(limit: int) -> list[session_store.SessionRow]:
+    """Fetch recent voice sessions with metadata."""
+    return await run.io_bound(session_store.get_recent_sessions, limit)
+
+
+async def get_session_turns(session_id: str) -> list[session_store.TurnRow]:
+    """Fetch transcript turns for a session."""
+    return await run.io_bound(session_store.get_session_turns, session_id)
+
+
+async def delete_session(session_id: str) -> None:
+    """Delete session from both session store and vector store.
+
+    Deletes source-of-truth (session store) first.
+    """
+    await run.io_bound(session_store.delete_session, session_id)
+    try:
+        await run.io_bound(vector_store.delete_session, session_id)
+    except Exception:
+        log.warning("Failed to delete vector entry for session %s", session_id)
+
+
+# ── Preferences (sessions.db) ───────────────────────────────────────────────
+
+
+async def list_preferences() -> list[session_store.PreferenceRow]:
+    """List all user preferences."""
+    return await run.io_bound(session_store.list_preferences)
+
+
+async def remove_preference(pref_id: int) -> None:
+    """Delete a preference by ID."""
+    await run.io_bound(session_store.remove_preference, pref_id)
+
+
+# ── Research sessions (research.db) ─────────────────────────────────────────
+
+
+async def get_research_previews(
+    limit: int,
+) -> list[research_store.SessionPreview]:
+    """Fetch recent research sessions with first-question previews."""
+    return await run.io_bound(research_store.get_recent_sessions_with_preview, limit)
+
+
+async def get_research_session(
+    session_id: str,
+) -> research_store.SessionRow | None:
+    """Fetch a single research session."""
+    return await run.io_bound(research_store.get_session, session_id)
+
+
+async def create_research_session() -> str:
+    """Create a new research session, return its ID."""
+    return await run.io_bound(research_store.create_session)
+
+
+async def update_research_session(
+    session_id: str,
+    *,
+    claude_session: str | None = None,
+) -> None:
+    """Update research session fields."""
+    await run.io_bound(
+        research_store.update_session, session_id, claude_session=claude_session
+    )
+
+
+async def delete_research_session(session_id: str) -> None:
+    """Delete a research session."""
+    await run.io_bound(research_store.delete_session, session_id)
+
+
+# ── Research contexts ────────────────────────────────────────────────────────
+
+
+async def get_research_contexts(
+    session_id: str,
+) -> list[research_store.ContextRow]:
+    """Fetch contexts for a research session."""
+    return await run.io_bound(research_store.get_contexts, session_id)
+
+
+async def add_research_context(
+    session_id: str,
+    *,
+    context_type: str,
+    title: str,
+    source_id: str | None = None,
+    url: str | None = None,
+    content_preview: str | None = None,
+) -> int:
+    """Add a context to a research session."""
+    return await run.io_bound(
+        research_store.add_context,
+        session_id,
+        context_type=context_type,
+        title=title,
+        source_id=source_id,
+        url=url,
+        content_preview=content_preview,
+    )
+
+
+async def remove_research_context(context_id: int) -> None:
+    """Remove a context from a research session."""
+    await run.io_bound(research_store.remove_context, context_id)
+
+
+# ── Research messages ────────────────────────────────────────────────────────
+
+
+async def get_research_messages(
+    session_id: str,
+) -> list[research_store.MessageRow]:
+    """Fetch chat messages for a research session."""
+    return await run.io_bound(research_store.get_messages, session_id)
+
+
+async def add_research_message(
+    session_id: str,
+    role: str,
+    content: str,
+    *,
+    document_id: int | None = None,
+) -> int:
+    """Persist a chat message to a research session. Returns the message ID."""
+    return await run.io_bound(
+        research_store.add_message,
+        session_id,
+        role,
+        content,
+        document_id=document_id,
+    )
+
+
+# ── Research documents ───────────────────────────────────────────────────────
+
+
+async def get_research_documents(
+    session_id: str,
+) -> list[research_store.DocumentRow]:
+    """Fetch output documents for a research session."""
+    return await run.io_bound(research_store.get_documents, session_id)
+
+
+async def get_latest_research_document(
+    session_id: str,
+) -> research_store.DocumentRow | None:
+    """Fetch the most recent document for a research session."""
+    return await run.io_bound(research_store.get_latest_document, session_id)
+
+
+async def add_research_document(
+    session_id: str,
+    file_path: str,
+    content: str,
+    *,
+    title: str | None = None,
+) -> int:
+    """Save a new research output document. Returns the document ID."""
+    return await run.io_bound(
+        research_store.add_document, session_id, file_path, content, title=title
+    )
