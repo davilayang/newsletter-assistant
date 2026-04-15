@@ -12,9 +12,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from core.notes import NOTES_DIR
-from knowledge import session_store, store, vector_store
 from nicegui import app, events, run, ui
 
+from . import data
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 from .theme import theme
 from .ui_helpers import (
@@ -413,7 +413,7 @@ async def main_page() -> None:
         log.info("Search: %r", query)
         search_btn.props("loading")
         try:
-            results = await run.io_bound(vector_store.search, query, n_results=5)
+            results = await data.search_knowledge(query, n_results=5)
             log.info("Search returned %d results", len(results))
             search_dlg_container.clear()
             with search_dlg_container:
@@ -510,8 +510,7 @@ async def main_page() -> None:
             content_date = (
                 date.fromisoformat(edit_date.value) if edit_date.value else None
             )
-            await run.io_bound(
-                store.update_content_metadata,
+            await data.update_content_metadata(
                 cid,
                 title=edit_title.value,
                 author=edit_author.value,
@@ -533,8 +532,7 @@ async def main_page() -> None:
         cid = _delete_cid.get("id")
         if cid is None:
             return
-        await run.io_bound(vector_store.delete_content, cid)
-        await run.io_bound(store.delete_content, cid)
+        await data.delete_content(cid)
         ui.notify("Deleted", type="warning")
         await refresh_contents()
 
@@ -545,11 +543,11 @@ async def main_page() -> None:
 
     async def refresh_contents() -> None:
         today = date.today()
-        all_today = await run.io_bound(store.get_contents, since=today)
+        all_today = await data.get_contents(since=today)
         contents = list(
             reversed([c for c in all_today if c.scrape_status != "pending"])
         )
-        total = await run.io_bound(store.count_contents)
+        total = await data.count_contents()
         log.debug("Refreshed contents: %d today, %d total", len(contents), total)
         content_container.clear()
         with content_container:
@@ -639,7 +637,7 @@ async def main_page() -> None:
     notes_select.on_value_change(lambda e: load_notes(e.value))
 
     async def refresh_sessions(*, page: int = 1) -> None:
-        sessions = await run.io_bound(session_store.get_recent_sessions, _SESSIONS_MAX)
+        sessions = await data.get_recent_sessions(_SESSIONS_MAX)
         log.debug("Refreshed sessions: %d found", len(sessions))
         if sessions:
             max_page = math.ceil(len(sessions) / _SESSIONS_PER_PAGE)
@@ -663,7 +661,7 @@ async def main_page() -> None:
                         started: datetime = s.started_at,
                         summary: str | None = s.summary,
                     ) -> None:
-                        turns = await run.io_bound(session_store.get_session_turns, sid)
+                        turns = await data.get_session_turns(sid)
                         with ui.dialog() as dlg, ui.card().classes(
                             "w-full content-card"
                         ).style("max-width:560px"):
@@ -702,8 +700,7 @@ async def main_page() -> None:
                     ) -> None:
                         async def do_delete(_page: int = page) -> None:
                             log.info("Deleting session %s", sid)
-                            await run.io_bound(session_store.delete_session, sid)
-                            await run.io_bound(vector_store.delete_session, sid)
+                            await data.delete_session(sid)
                             log.info("Deleted session %s", sid)
                             await refresh_sessions(page=_page)
 
@@ -758,12 +755,8 @@ async def main_page() -> None:
                     )
 
     async def refresh_research_sessions(*, page: int = 1) -> None:
-        from knowledge import research_store
-
         try:
-            previews = await run.io_bound(
-                research_store.get_recent_sessions_with_preview, _RESEARCH_MAX
-            )
+            previews = await data.get_research_previews(_RESEARCH_MAX)
         except Exception:
             log.debug("research sidebar: failed to load sessions", exc_info=True)
             previews = []
@@ -806,7 +799,7 @@ async def main_page() -> None:
                         _page: int = page,
                     ) -> None:
                         async def do_delete() -> None:
-                            await run.io_bound(research_store.delete_session, _sid)
+                            await data.delete_research_session(_sid)
                             await refresh_research_sessions(page=_page)
 
                         dlg, _, _ = confirm_delete_dialog(
@@ -866,7 +859,7 @@ async def main_page() -> None:
     async def _do_pref_delete() -> None:
         pref_id = _pref_to_delete.get("id")
         if pref_id is not None:
-            await run.io_bound(session_store.remove_preference, pref_id)
+            await data.remove_preference(pref_id)
             await refresh_preferences()
 
     pref_confirm_dlg, pref_confirm_label, pref_confirm_text = confirm_delete_dialog(
@@ -875,7 +868,7 @@ async def main_page() -> None:
     pref_confirm_text.style("overflow-wrap: break-word; word-break: break-word")
 
     async def refresh_preferences() -> None:
-        prefs = await run.io_bound(session_store.list_preferences)
+        prefs = await data.list_preferences()
         preferences_container.clear()
         with preferences_container:
             if not prefs:
@@ -970,7 +963,7 @@ async def main_page() -> None:
         # during the await (e.g. agent greeting on rejoin).
         transcript_container.clear()
         # The agent uses the room name as session_id.
-        turns = await run.io_bound(session_store.get_session_turns, room_name)
+        turns = await data.get_session_turns(room_name)
         if not turns:
             return
         log.info("Restoring %d transcript turns for room %s", len(turns), room_name)

@@ -302,9 +302,10 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 
 /* ── Chat markdown ────────────────────────────────────────────────────── */
 
-.q-message .nicegui-markdown h1 { font-size: 1.4rem; font-weight: 700; margin: 1.2rem 0 0.4rem; }
-.q-message .nicegui-markdown h2 { font-size: 1.2rem; font-weight: 600; margin: 1.0rem 0 0.3rem; }
-.q-message .nicegui-markdown h3 { font-size: 1.05rem; font-weight: 600; margin: 0.8rem 0 0.25rem; }
+/* Consistent heading sizes for all rendered markdown — chat bubbles, notes, research docs */
+.nicegui-markdown h1 { font-size: 1.4rem; font-weight: 700; margin: 1.2rem 0 0.4rem; }
+.nicegui-markdown h2 { font-size: 1.2rem; font-weight: 600; margin: 1.0rem 0 0.3rem; }
+.nicegui-markdown h3 { font-size: 1.05rem; font-weight: 600; margin: 0.8rem 0 0.25rem; }
 
 /* ── Mobile ───────────────────────────────────────────────────────────── */
 

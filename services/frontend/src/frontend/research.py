@@ -15,9 +15,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude_streaming, sanitise_input
-from knowledge import research_store, store
+from knowledge import (
+    research_store,
+    store,
+)  # type annotations only (ContextRow, ContentRow)
 from nicegui import app, run, ui
 
+from . import data
 from .prompt import build_prompt, build_system_prompt
 from .theme import theme
 from .ui_helpers import (
@@ -100,14 +104,6 @@ class ResearchPanel:
         _CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
 
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-3"):
-            # ── Panel title row ───────────────────────────────────────
-            with ui.row().classes("w-full items-center q-pb-xs"):
-                ui.label("Research").classes("text-overline text-weight-bold text-grey")
-                ui.space()
-                ui.button(icon="add_circle_outline", on_click=self._new_session).props(
-                    f"flat round dense size=sm color={theme.component('btn_fetch')}"
-                ).tooltip("New session")
-
             # ── Single card: context zone + chat ─────────────────────
             with ui.card().classes("w-full content-card q-pa-none"):
                 # Context zone — inset header inside the card
@@ -124,6 +120,14 @@ class ResearchPanel:
                             icon="add",
                             on_click=self._open_picker,
                         ).props("flat dense size=sm no-caps color=secondary")
+                        ui.button(
+                            icon="add_circle_outline",
+                            on_click=self._new_session,
+                        ).props(
+                            f"flat round dense size=sm color={theme.component('btn_fetch')}"
+                        ).tooltip(
+                            "New session"
+                        )
 
                     # Context items (populated dynamically)
                     self._context_items_col = (
@@ -228,7 +232,7 @@ class ResearchPanel:
         """Restore context cards from DB after page reload."""
         if not self._session_id:
             return
-        contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+        contexts = await data.get_research_contexts(self._session_id)
         if not contexts:
             return
         self._context_empty.set_visibility(False)
@@ -256,7 +260,7 @@ class ResearchPanel:
                 ).style("max-width: 100px")
 
             async def remove(ctx_id: int = ctx.id) -> None:
-                await run.io_bound(research_store.remove_context, ctx_id)
+                await data.remove_research_context(ctx_id)
                 row.delete()
                 ui.notify("Context removed", type="info")
                 await self._refresh_context_state()
@@ -271,7 +275,7 @@ class ResearchPanel:
         if not self._session_id:
             self._context_empty.set_visibility(True)
             return
-        contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+        contexts = await data.get_research_contexts(self._session_id)
         self._context_empty.set_visibility(len(contexts) == 0)
         self._update_token_warning(contexts)
         await self._update_input_state(contexts=contexts)
@@ -300,14 +304,10 @@ class ResearchPanel:
         has_context = False
         if self._session_id:
             if contexts is None:
-                contexts = await run.io_bound(
-                    research_store.get_contexts, self._session_id
-                )
+                contexts = await data.get_research_contexts(self._session_id)
             has_context = len(contexts or []) > 0
             if not has_context:
-                session = await run.io_bound(
-                    research_store.get_session, self._session_id
-                )
+                session = await data.get_research_session(self._session_id)
                 has_context = bool(session and session.claude_session)
         if has_context:
             self._empty_state.set_visibility(False)
@@ -330,8 +330,8 @@ class ResearchPanel:
 
         # Load articles
         try:
-            all_articles = await run.io_bound(
-                store.get_contents, scrape_status="full", limit=_PICKER_ARTICLE_LIMIT
+            all_articles = await data.get_contents(
+                scrape_status="full", limit=_PICKER_ARTICLE_LIMIT
             )
             all_articles = [a for a in all_articles if a.content_md]
         except Exception:
@@ -352,13 +352,13 @@ class ResearchPanel:
         # Check if session has messages (codebases locked after first message)
         has_messages = False
         if self._session_id:
-            msgs = await run.io_bound(research_store.get_messages, self._session_id)
+            msgs = await data.get_research_messages(self._session_id)
             has_messages = len(msgs) > 0
 
         # Get already-added context source_ids
         existing_ids: set[str] = set()
         if self._session_id:
-            existing = await run.io_bound(research_store.get_contexts, self._session_id)
+            existing = await data.get_research_contexts(self._session_id)
             existing_ids = {c.source_id for c in existing if c.source_id}
 
         selected_articles: set[str] = set()
@@ -549,8 +549,7 @@ class ResearchPanel:
                     a = article_map.get(cid)
                     if not a:
                         continue
-                    await run.io_bound(
-                        research_store.add_context,
+                    await data.add_research_context(
                         sid,
                         context_type="article",
                         title=a.title or a.url or a.content_id,
@@ -560,8 +559,7 @@ class ResearchPanel:
                     )
                 for cpath in selected_codebases:
                     name = Path(cpath).name
-                    await run.io_bound(
-                        research_store.add_context,
+                    await data.add_research_context(
                         sid,
                         context_type="codebase",
                         title=name,
@@ -588,17 +586,16 @@ class ResearchPanel:
         """Restore chat messages from research.db after page reload."""
         if not self._session_id:
             return
-        messages = await run.io_bound(research_store.get_messages, self._session_id)
+        messages = await data.get_research_messages(self._session_id)
         if not messages:
             return
         self._message_container.clear()
         for msg in messages:
-            role = msg.role if msg.role != "error" else "error"
             add_chat_message(
-                role, msg.content, container=self._message_container, name="Claude"
+                msg.role, msg.content, container=self._message_container, name="Claude"
             )
         # Mark all existing contexts as seen (they were sent in earlier turns)
-        contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+        contexts = await data.get_research_contexts(self._session_id)
         self._seen_context_ids = {c.id for c in contexts}
 
     # ── Documents ────────────────────────────────────────────────────────────
@@ -607,7 +604,7 @@ class ResearchPanel:
         """Render all documents for the current session."""
         if not self._session_id:
             return
-        docs = await run.io_bound(research_store.get_documents, self._session_id)
+        docs = await data.get_research_documents(self._session_id)
         if not docs:
             return
         self._doc_container.clear()
@@ -661,7 +658,7 @@ class ResearchPanel:
         """Check if Claude wrote a new document to the output directory."""
         if not _OUTPUT_DIR.exists() or not self._session_id:
             return None
-        session = await run.io_bound(research_store.get_session, self._session_id)
+        session = await data.get_research_session(self._session_id)
         if not session:
             return None
         session_start = session.created_at.timestamp()
@@ -672,9 +669,7 @@ class ResearchPanel:
         if not files:
             return None
         latest = files[-1]
-        existing = await run.io_bound(
-            research_store.get_latest_document, self._session_id
-        )
+        existing = await data.get_latest_research_document(self._session_id)
         if existing and existing.file_path == str(latest):
             return None
         return latest
@@ -697,11 +692,11 @@ class ResearchPanel:
     async def _ensure_session(self) -> str:
         """Get or create a research session."""
         if self._session_id:
-            session = await run.io_bound(research_store.get_session, self._session_id)
+            session = await data.get_research_session(self._session_id)
             if session:
                 return self._session_id
 
-        sid = await run.io_bound(research_store.create_session)
+        sid = await data.create_research_session()
         self._set_session_id(sid)
         return sid
 
@@ -744,9 +739,9 @@ class ResearchPanel:
         has_claude_session = False
         has_db_context = False
         if self._session_id:
-            session = await run.io_bound(research_store.get_session, self._session_id)
+            session = await data.get_research_session(self._session_id)
             has_claude_session = bool(session and session.claude_session)
-            contexts = await run.io_bound(research_store.get_contexts, self._session_id)
+            contexts = await data.get_research_contexts(self._session_id)
             has_db_context = len(contexts) > 0
         if not has_claude_session and not has_db_context:
             return
@@ -757,11 +752,8 @@ class ResearchPanel:
         sid = await self._ensure_session()
 
         # Persist user message
-        await run.io_bound(research_store.add_message, sid, "user", text)
-        with self._message_container:
-            add_chat_message(
-                "user", text, container=self._message_container, name="Claude"
-            )
+        await data.add_research_message(sid, "user", text)
+        add_chat_message("user", text, container=self._message_container)
 
         # Show loading with cancel button
         self._processing = True
@@ -785,9 +777,9 @@ class ResearchPanel:
 
         try:
             # Get contexts and build prompt
-            session = await run.io_bound(research_store.get_session, sid)
+            session = await data.get_research_session(sid)
             claude_session = session.claude_session if session else None
-            contexts = await run.io_bound(research_store.get_contexts, sid)
+            contexts = await data.get_research_contexts(sid)
 
             if claude_session and not (
                 set(c.id for c in contexts) - self._seen_context_ids
@@ -874,9 +866,7 @@ class ResearchPanel:
                     container=self._message_container,
                     name="Claude",
                 )
-                await run.io_bound(
-                    research_store.add_message, sid, "error", "Research cancelled."
-                )
+                await data.add_research_message(sid, "error", "Research cancelled.")
                 return
 
             # Handle stale or lost session — retry fresh.
@@ -887,9 +877,7 @@ class ResearchPanel:
                     "research: possible stale session %s, retrying fresh",
                     claude_session,
                 )
-                await run.io_bound(
-                    research_store.update_session, sid, claude_session=None
-                )
+                await data.update_research_session(sid, claude_session=None)
                 self._seen_context_ids.clear()
                 prompt, add_dirs, new_seen = await run.io_bound(
                     build_prompt,
@@ -911,12 +899,7 @@ class ResearchPanel:
                         container=self._message_container,
                         name="Claude",
                     )
-                    await run.io_bound(
-                        research_store.add_message,
-                        sid,
-                        "error",
-                        "Research cancelled.",
-                    )
+                    await data.add_research_message(sid, "error", "Research cancelled.")
                     return
 
             # Guard against blank result (crash, no result event)
@@ -924,10 +907,8 @@ class ResearchPanel:
                 raise RuntimeError("Claude returned no result")
 
             if new_claude_session:
-                await run.io_bound(
-                    research_store.update_session,
-                    sid,
-                    claude_session=new_claude_session,
+                await data.update_research_session(
+                    sid, claude_session=new_claude_session
                 )
 
             # Remove spinner (set flag first to avoid masking exceptions)
@@ -948,23 +929,15 @@ class ResearchPanel:
                         if line.startswith("# "):
                             title = line[2:].strip()
                             break
-                    document_id = await run.io_bound(
-                        research_store.add_document,
-                        sid,
-                        str(new_doc),
-                        content,
-                        title=title,
+                    document_id = await data.add_research_document(
+                        sid, str(new_doc), content, title=title
                     )
                     self._append_doc_panel(title or new_doc.name, content)
                     log.info("research: document written — %s", new_doc)
 
             # Persist Claude message
-            await run.io_bound(
-                research_store.add_message,
-                sid,
-                "claude",
-                result,
-                document_id=document_id,
+            await data.add_research_message(
+                sid, "claude", result, document_id=document_id
             )
             add_chat_message(
                 "claude",
@@ -980,7 +953,7 @@ class ResearchPanel:
             log.error("research: Claude CLI failed — %s", exc)
             error_type = type(exc).__name__
             error_text = f"Error: {error_type} — {exc}"
-            await run.io_bound(research_store.add_message, sid, "error", error_text)
+            await data.add_research_message(sid, "error", error_text)
             add_chat_message(
                 "error",
                 error_text,
@@ -1003,7 +976,7 @@ class ResearchPanel:
 
     async def load_session(self, research_session_id: str) -> None:
         """Load a past research session by ID. Called from the sidebar."""
-        session = await run.io_bound(research_store.get_session, research_session_id)
+        session = await data.get_research_session(research_session_id)
         if not session:
             log.warning("research: session %s not found", research_session_id)
             return
