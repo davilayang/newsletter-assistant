@@ -196,7 +196,7 @@ class ResearchPanel:
                             .props("outlined dense autogrow rows=1 max-rows=6 disable")
                         )
                         self._web_btn = (
-                            ui.button(icon="language")
+                            ui.button(icon="travel_explore")
                             .props("flat round dense disable color=grey-6")
                             .tooltip("Enable web search")
                             .on("click", self._toggle_web_research)
