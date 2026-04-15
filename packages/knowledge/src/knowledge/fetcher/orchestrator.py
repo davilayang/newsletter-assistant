@@ -18,6 +18,7 @@ from core.config import settings
 from knowledge import store
 
 from . import jina, podcast, rapid_api, tavily, youtube_api
+from .data_models import FetchResult
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ def source_key_for_url(url: str) -> str:
     return "web"
 
 
-FetchTier = tuple[str, Callable[[str], str]]
+FetchTier = tuple[str, Callable[[str], FetchResult]]
 
 
 def get_fetch_tiers(src_key: str) -> list[FetchTier]:
@@ -149,7 +150,7 @@ def fetch_and_cache(
     for i, (tier_name, fetcher) in enumerate(tiers):
         logger.info("fetch_and_cache: trying tier %s for %s", tier_name, url)
         try:
-            content = fetcher(url)
+            result = fetcher(url)
         except Exception as exc:
             logger.warning(
                 "fetch_and_cache: tier %s failed for %s: %s",
@@ -157,7 +158,13 @@ def fetch_and_cache(
                 url,
                 exc,
             )
-            content = ""
+            result = FetchResult()
+
+        content = result.content
+        if not title and result.title:
+            title = result.title
+        if not author and result.author:
+            author = result.author
 
         if content:
             logger.info(

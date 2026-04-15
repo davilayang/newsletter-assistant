@@ -6,7 +6,11 @@
 import logging
 import re
 
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
+
+import httpx
+
+from knowledge.fetcher.data_models import FetchResult
 
 logger = logging.getLogger(__name__)
 
@@ -58,18 +62,36 @@ def _build_api():  # -> YouTubeTranscriptApi
     return YouTubeTranscriptApi()
 
 
-def fetch(url: str) -> str:
-    """Fetch transcript from a YouTube video. Prefers manual over auto-generated.
+def _fetch_oembed(url: str) -> dict:
+    """Fetch oEmbed metadata for a YouTube video (no API key needed).
 
-    Routes through YOUTUBE_PROXY_URL if configured (for cloud deployments
-    where YouTube blocks the server IP).
+    Returns the parsed JSON dict, or empty dict on failure.
+    """
+    try:
+        resp = httpx.get(
+            f"https://www.youtube.com/oembed?url={quote(url, safe='')}&format=json",
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            logger.warning("_fetch_oembed: returned %d for %s", resp.status_code, url)
+            return {}
+        return resp.json()
+    except Exception as exc:
+        logger.warning("_fetch_oembed: failed for %s: %s", url, exc)
+        return {}
 
-    Returns the full transcript as plain text, or empty string on failure.
+
+def fetch(url: str) -> FetchResult:
+    """Fetch transcript + metadata from a YouTube video.
+
+    Returns a FetchResult with transcript text, title, and author (channel name).
+    The transcript is fetched via youtube-transcript-api (routed through
+    YOUTUBE_PROXY_URL if configured). Metadata comes from YouTube oEmbed.
     """
     video_id = extract_video_id(url)
     if not video_id:
         logger.warning("fetch: could not extract video ID from %s", url)
-        return ""
+        return FetchResult()
 
     try:
         api = _build_api()
@@ -81,7 +103,15 @@ def fetch(url: str) -> str:
             transcript.language_code,
             transcript.is_generated,
         )
-        return text
     except Exception as exc:
         logger.warning("fetch: failed for %s: %s", url, exc)
-        return ""
+        return FetchResult()
+
+    # Fetch metadata via oEmbed (best-effort, won't fail the fetch)
+    oembed = _fetch_oembed(url)
+
+    return FetchResult(
+        content=text,
+        title=oembed.get("title", ""),
+        author=oembed.get("author_name", ""),
+    )

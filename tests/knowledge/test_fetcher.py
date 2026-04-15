@@ -6,10 +6,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from knowledge.fetcher.data_models import FetchResult
 from knowledge.fetcher.jina import fetch as _fetch_via_jina
 from knowledge.fetcher.orchestrator import fetch_and_cache
 from knowledge.fetcher.rapid_api import _medium_article_id
 from knowledge.fetcher.rapid_api import fetch as _fetch_via_mediumapi
+from knowledge.fetcher.youtube_api import _fetch_oembed
 
 # ---------------------------------------------------------------------------
 # _medium_article_id
@@ -54,31 +56,31 @@ _PAYWALL_CONTENT = "This story is only available to Medium members" + "x" * 600
 def test_jina_returns_valid_content(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=200, text=_VALID_CONTENT)
     result = _fetch_via_jina("https://medium.com/article-abc12345678")
-    assert result == _VALID_CONTENT
+    assert result.content == _VALID_CONTENT
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_returns_empty_on_short_content(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=200, text=_SHORT_CONTENT)
-    assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
+    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_returns_empty_on_paywall(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=200, text=_PAYWALL_CONTENT)
-    assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
+    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_skips_on_429(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=429, text="Rate limited")
-    assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
+    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
 def test_jina_skips_on_5xx(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=503, text="Service unavailable")
-    assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
+    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
@@ -86,7 +88,7 @@ def test_jina_skips_on_timeout(mock_get: MagicMock) -> None:
     import httpx
 
     mock_get.side_effect = httpx.TimeoutException("timeout")
-    assert _fetch_via_jina("https://medium.com/article-abc12345678") == ""
+    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +115,7 @@ def test_mediumapi_returns_valid_content(
         json=MagicMock(return_value={"id": "abc12345678", "markdown": _VALID_CONTENT}),
     )
     result = _fetch_via_mediumapi("https://medium.com/article-abc12345678")
-    assert result == _VALID_CONTENT
+    assert result.content == _VALID_CONTENT
 
 
 @patch("knowledge.fetcher.rapid_api.httpx.get")
@@ -127,13 +129,16 @@ def test_mediumapi_skipped_when_quota_zero(
         headers={"x-ratelimit-requests-remaining": "0"},
         json=MagicMock(return_value={"id": "abc12345678", "markdown": _VALID_CONTENT}),
     )
-    assert _fetch_via_mediumapi("https://medium.com/article-abc12345678") == ""
+    assert _fetch_via_mediumapi("https://medium.com/article-abc12345678").content == ""
 
 
 @patch("knowledge.fetcher.rapid_api.settings")
 def test_mediumapi_skipped_when_no_article_id(mock_settings: MagicMock) -> None:
     mock_settings.rapidapi_key = "test-key"
-    assert _fetch_via_mediumapi("https://medium.com/towards-data-science/no-id") == ""
+    assert (
+        _fetch_via_mediumapi("https://medium.com/towards-data-science/no-id").content
+        == ""
+    )
 
 
 @patch("knowledge.fetcher.rapid_api.httpx.get")
@@ -146,7 +151,7 @@ def test_mediumapi_skipped_on_404(
         status_code=404,
         headers={"x-ratelimit-requests-remaining": "50"},
     )
-    assert _fetch_via_mediumapi("https://medium.com/article-abc12345678") == ""
+    assert _fetch_via_mediumapi("https://medium.com/article-abc12345678").content == ""
 
 
 # ---------------------------------------------------------------------------
@@ -163,7 +168,7 @@ def test_fetch_and_cache_jina_success_no_escalation(
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_jina = MagicMock(return_value=_VALID_CONTENT)
+    mock_jina = MagicMock(return_value=FetchResult(content=_VALID_CONTENT))
     mock_rapidapi = MagicMock()
     mock_tiers.return_value = [("jina", mock_jina), ("rapidapi", mock_rapidapi)]
 
@@ -185,8 +190,8 @@ def test_fetch_and_cache_escalates_to_tier2(
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_jina = MagicMock(return_value="")
-    mock_rapidapi = MagicMock(return_value=_VALID_CONTENT)
+    mock_jina = MagicMock(return_value=FetchResult())
+    mock_rapidapi = MagicMock(return_value=FetchResult(content=_VALID_CONTENT))
     mock_tiers.return_value = [("jina", mock_jina), ("rapidapi", mock_rapidapi)]
 
     result = fetch_and_cache(url)
@@ -205,8 +210,8 @@ def test_fetch_and_cache_all_tiers_fail(
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_jina = MagicMock(return_value="")
-    mock_rapidapi = MagicMock(return_value="")
+    mock_jina = MagicMock(return_value=FetchResult())
+    mock_rapidapi = MagicMock(return_value=FetchResult())
     mock_tiers.return_value = [("jina", mock_jina), ("rapidapi", mock_rapidapi)]
 
     result = fetch_and_cache(url)
@@ -240,7 +245,9 @@ def test_fetch_and_cache_passes_metadata(
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_tiers.return_value = [("jina", MagicMock(return_value=_VALID_CONTENT))]
+    mock_tiers.return_value = [
+        ("jina", MagicMock(return_value=FetchResult(content=_VALID_CONTENT)))
+    ]
 
     fetch_and_cache(url, title="My Article", author="Alice", source_key="medium")
 
@@ -249,3 +256,94 @@ def test_fetch_and_cache_passes_metadata(
     assert call_kwargs["author"] == "Alice"
     assert call_kwargs["source_key"] == "medium"
     assert call_kwargs["scrape_status"] == "full"
+
+
+# ---------------------------------------------------------------------------
+# YouTube oEmbed — _fetch_oembed
+# ---------------------------------------------------------------------------
+
+_OEMBED_RESPONSE = {
+    "title": "Rick Astley - Never Gonna Give You Up",
+    "author_name": "Rick Astley",
+    "author_url": "https://www.youtube.com/@RickAstleyYT",
+}
+
+
+@patch("knowledge.fetcher.youtube_api.httpx.get")
+def test_fetch_oembed_success(mock_get: MagicMock) -> None:
+    mock_get.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value=_OEMBED_RESPONSE)
+    )
+    data = _fetch_oembed("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    assert data["title"] == "Rick Astley - Never Gonna Give You Up"
+    assert data["author_name"] == "Rick Astley"
+
+
+@patch("knowledge.fetcher.youtube_api.httpx.get")
+def test_fetch_oembed_returns_empty_on_404(mock_get: MagicMock) -> None:
+    mock_get.return_value = MagicMock(status_code=404)
+    assert _fetch_oembed("https://www.youtube.com/watch?v=invalid") == {}
+
+
+@patch("knowledge.fetcher.youtube_api.httpx.get")
+def test_fetch_oembed_returns_empty_on_exception(mock_get: MagicMock) -> None:
+    mock_get.side_effect = Exception("network error")
+    assert _fetch_oembed("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == {}
+
+
+# ---------------------------------------------------------------------------
+# fetch_and_cache — FetchResult metadata integration
+# ---------------------------------------------------------------------------
+
+
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
+def test_fetch_and_cache_unpacks_fetch_result_metadata(
+    mock_tiers: MagicMock,
+    mock_get_cached: MagicMock,
+    mock_upsert: MagicMock,
+) -> None:
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    fetch_result = FetchResult(
+        content="transcript text",
+        title="Never Gonna Give You Up",
+        author="Rick Astley",
+    )
+    mock_tiers.return_value = [
+        ("youtube_captions", MagicMock(return_value=fetch_result))
+    ]
+
+    fetch_and_cache(url, source_key="youtube")
+
+    call_kwargs = mock_upsert.call_args.kwargs
+    assert call_kwargs["title"] == "Never Gonna Give You Up"
+    assert call_kwargs["author"] == "Rick Astley"
+
+
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
+def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
+    mock_tiers: MagicMock,
+    mock_get_cached: MagicMock,
+    mock_upsert: MagicMock,
+) -> None:
+    """When caller already provides title/author, FetchResult metadata is ignored."""
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    fetch_result = FetchResult(
+        content="transcript text",
+        title="oEmbed Title",
+        author="oEmbed Author",
+    )
+    mock_tiers.return_value = [
+        ("youtube_captions", MagicMock(return_value=fetch_result))
+    ]
+
+    fetch_and_cache(
+        url, title="Custom Title", author="Custom Author", source_key="youtube"
+    )
+
+    call_kwargs = mock_upsert.call_args.kwargs
+    assert call_kwargs["title"] == "Custom Title"
+    assert call_kwargs["author"] == "Custom Author"

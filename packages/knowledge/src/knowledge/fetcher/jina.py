@@ -7,6 +7,7 @@ import httpx
 
 from core.config import settings
 
+from .data_models import FetchResult
 from .validator import is_valid_content
 
 logger = logging.getLogger(__name__)
@@ -14,8 +15,8 @@ logger = logging.getLogger(__name__)
 _JINA_BASE = "https://r.jina.ai/"
 
 
-def fetch(url: str) -> str:
-    """Fetch article via Jina Reader. Returns markdown or empty string on failure."""
+def fetch(url: str) -> FetchResult:
+    """Fetch article via Jina Reader. Returns FetchResult with markdown content."""
     headers: dict[str, str] = {
         "X-Return-Format": "markdown",
         "X-Timeout": "20",
@@ -32,20 +33,20 @@ def fetch(url: str) -> str:
         )
         if resp.status_code == 429:
             logger.warning("Jina rate-limited (429) for %s — skipping tier", url)
-            return ""
+            return FetchResult()
         if resp.status_code >= 400:
             logger.warning("Jina HTTP %d for %s — skipping tier", resp.status_code, url)
-            return ""
+            return FetchResult()
         content = resp.text
         if is_valid_content(content):
-            return content
+            return FetchResult(content=content)
         logger.debug(
             "Jina content invalid for %s (%d chars)", url, len(content.strip())
         )
-        return ""
+        return FetchResult()
     except httpx.TimeoutException:
         logger.warning("Jina timeout for %s — skipping Tier 1", url)
-        return ""
+        return FetchResult()
     except Exception as exc:
         logger.warning("Jina error for %s: %s", url, exc)
-        return ""
+        return FetchResult()
