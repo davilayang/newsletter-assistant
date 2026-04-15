@@ -20,7 +20,12 @@ from nicegui import app, run, ui
 
 from .prompt import build_prompt, build_system_prompt
 from .theme import theme
-from .ui_helpers import ENTER_TO_SEND_JS, MARKDOWN_EXTRAS
+from .ui_helpers import (
+    ENTER_TO_SEND_JS,
+    MARKDOWN_EXTRAS,
+    add_chat_message,
+    scroll_to_bottom,
+)
 
 log = logging.getLogger(__name__)
 
@@ -109,9 +114,7 @@ class ResearchPanel:
                 self._context_container = ui.column().classes("w-full gap-1 q-pa-sm")
                 with self._context_container:
                     with ui.row().classes("w-full items-center"):
-                        ui.icon("attach_file", size="xs").style(
-                            "color: var(--clr-muted-foreground, grey)"
-                        )
+                        ui.icon("attach_file", size="xs").classes("text-grey")
                         ui.label("Context").classes(
                             "text-overline text-weight-bold text-grey q-ml-xs"
                         )
@@ -135,8 +138,8 @@ class ResearchPanel:
                     )
                     with self._context_empty:
                         ui.label("Select content to start researching").classes(
-                            "text-caption text-center"
-                        ).style("color: var(--clr-muted-foreground, grey)")
+                            "text-caption text-center text-grey"
+                        )
 
                     # Token warning (hidden by default)
                     self._token_warning = (
@@ -168,13 +171,13 @@ class ResearchPanel:
                             "color: var(--clr-accent); opacity: 0.5"
                         )
                         ui.label("Add context, then ask a question.").classes(
-                            "text-body2 text-center"
-                        ).style("color: var(--clr-muted-foreground, grey)")
+                            "text-body2 text-center text-grey"
+                        )
 
                     # Message area (chat bubbles) — scrollable
                     self._message_container = (
                         ui.column()
-                        .classes("w-full gap-3 q-pa-xs research-chat-scroll")
+                        .classes("w-full gap-2 q-pa-sm research-chat-scroll")
                         .style(
                             "overflow-y: auto; overflow-x: hidden; max-height: 60dvh"
                         )
@@ -402,32 +405,22 @@ class ResearchPanel:
                             with ui.column().classes(
                                 "w-full items-center q-py-md gap-2"
                             ):
-                                ui.icon("lock", size="2rem").style(
-                                    "color: var(--clr-muted-foreground, grey)"
-                                )
+                                ui.icon("lock", size="2rem").classes("text-grey")
                                 ui.label(
                                     "Codebases can only be added before "
                                     "the first message."
-                                ).classes("text-caption text-center").style(
-                                    "color: var(--clr-muted-foreground, grey)"
-                                )
+                                ).classes("text-caption text-center text-grey")
                                 ui.label(
                                     "Start a new session to add codebases."
-                                ).classes("text-caption text-center").style(
-                                    "color: var(--clr-muted-foreground, grey)"
-                                )
+                                ).classes("text-caption text-center text-grey")
                         elif not codebases:
                             with ui.column().classes(
                                 "w-full items-center q-py-md gap-2"
                             ):
-                                ui.icon("folder_off", size="2rem").style(
-                                    "color: var(--clr-muted-foreground, grey)"
-                                )
+                                ui.icon("folder_off", size="2rem").classes("text-grey")
                                 ui.label(
                                     f"No repos in {settings.codebases_dir}/"
-                                ).classes("text-caption text-center").style(
-                                    "color: var(--clr-muted-foreground, grey)"
-                                )
+                                ).classes("text-caption text-center text-grey")
                         else:
                             with ui.scroll_area().classes("w-full").style(
                                 "max-height: 40vh"
@@ -599,20 +592,11 @@ class ResearchPanel:
         if not messages:
             return
         self._message_container.clear()
-        with self._message_container:
-            for msg in messages:
-                if msg.role == "user":
-                    ui.chat_message(text=msg.content, name="You", sent=True).classes(
-                        "chat-msg-user"
-                    )
-                elif msg.role == "error":
-                    ui.chat_message(text=msg.content, name="Claude").classes(
-                        "chat-msg-error"
-                    )
-                else:
-                    ui.chat_message(text=msg.content, name="Claude").classes(
-                        "chat-msg-assistant"
-                    )
+        for msg in messages:
+            role = msg.role if msg.role != "error" else "error"
+            add_chat_message(
+                role, msg.content, container=self._message_container, name="Claude"
+            )
         # Mark all existing contexts as seen (they were sent in earlier turns)
         contexts = await run.io_bound(research_store.get_contexts, self._session_id)
         self._seen_context_ids = {c.id for c in contexts}
@@ -775,7 +759,9 @@ class ResearchPanel:
         # Persist user message
         await run.io_bound(research_store.add_message, sid, "user", text)
         with self._message_container:
-            ui.chat_message(text=text, name="You", sent=True).classes("chat-msg-user")
+            add_chat_message(
+                "user", text, container=self._message_container, name="Claude"
+            )
 
         # Show loading with cancel button
         self._processing = True
@@ -882,10 +868,12 @@ class ResearchPanel:
             if self._cancel_requested:
                 spinner_deleted = True
                 spinner_msg.delete()
-                with self._message_container:
-                    ui.chat_message(text="Research cancelled.", name="Claude").classes(
-                        "chat-msg-error"
-                    )
+                add_chat_message(
+                    "error",
+                    "Research cancelled.",
+                    container=self._message_container,
+                    name="Claude",
+                )
                 await run.io_bound(
                     research_store.add_message, sid, "error", "Research cancelled."
                 )
@@ -917,10 +905,12 @@ class ResearchPanel:
                 if self._cancel_requested:
                     spinner_deleted = True
                     spinner_msg.delete()
-                    with self._message_container:
-                        ui.chat_message(
-                            text="Research cancelled.", name="Claude"
-                        ).classes("chat-msg-error")
+                    add_chat_message(
+                        "error",
+                        "Research cancelled.",
+                        container=self._message_container,
+                        name="Claude",
+                    )
                     await run.io_bound(
                         research_store.add_message,
                         sid,
@@ -976,10 +966,12 @@ class ResearchPanel:
                 result,
                 document_id=document_id,
             )
-            with self._message_container:
-                ui.chat_message(text=result, name="Claude").classes(
-                    "chat-msg-assistant"
-                )
+            add_chat_message(
+                "claude",
+                result,
+                container=self._message_container,
+                name="Claude",
+            )
 
         except Exception as exc:
             if not spinner_deleted:
@@ -989,10 +981,12 @@ class ResearchPanel:
             error_type = type(exc).__name__
             error_text = f"Error: {error_type} — {exc}"
             await run.io_bound(research_store.add_message, sid, "error", error_text)
-            with self._message_container:
-                ui.chat_message(text=error_text, name="Claude").classes(
-                    "chat-msg-error"
-                )
+            add_chat_message(
+                "error",
+                error_text,
+                container=self._message_container,
+                name="Claude",
+            )
 
         finally:
             self._processing = False
@@ -1025,18 +1019,8 @@ class ResearchPanel:
         await self._update_input_state()
 
     def _scroll_to_bottom(self) -> None:
-        """Scroll the message container to show the latest message.
-
-        Uses document.getElementById (not NiceGUI's getElement which returns
-        a Vue component without $el). requestAnimationFrame defers the scroll
-        until after Vue has flushed the new DOM nodes.
-        """
-        ui.run_javascript(
-            "requestAnimationFrame(() => {"
-            f"  const el = document.getElementById('{self._message_container.id}');"
-            "  if (el) el.scrollTop = el.scrollHeight;"
-            "});"
-        )
+        """Scroll the message container to show the latest message."""
+        scroll_to_bottom(str(self._message_container.id))
 
 
 def build_research_panel() -> ResearchPanel:

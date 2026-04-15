@@ -20,6 +20,7 @@ from .theme import theme
 from .ui_helpers import (
     ENTER_TO_SEND_JS,
     MARKDOWN_EXTRAS,
+    add_chat_message,
     confirm_delete_dialog,
     drawer_section,
     scroll_to_bottom,
@@ -860,29 +861,18 @@ async def main_page() -> None:
                 )
 
     # Reusable confirmation dialog for preference deletion
-    with ui.dialog() as pref_confirm_dlg, ui.card().classes("content-card").style(
-        "max-width: min(420px, 90vw); width: 100%"
-    ):
-        pref_confirm_label = ui.label().classes("text-subtitle1")
-        pref_confirm_text = (
-            ui.label()
-            .classes("text-body2 text-grey")
-            .style("overflow-wrap: break-word; word-break: break-word")
-        )
-        _pref_to_delete: dict[str, int] = {}
+    _pref_to_delete: dict[str, int] = {}
 
-        async def _do_pref_delete() -> None:
-            pref_confirm_dlg.close()
-            pref_id = _pref_to_delete.get("id")
-            if pref_id is not None:
-                await run.io_bound(session_store.remove_preference, pref_id)
-                await refresh_preferences()
+    async def _do_pref_delete() -> None:
+        pref_id = _pref_to_delete.get("id")
+        if pref_id is not None:
+            await run.io_bound(session_store.remove_preference, pref_id)
+            await refresh_preferences()
 
-        with ui.row().classes("q-mt-sm justify-end gap-2"):
-            ui.button("Cancel", on_click=pref_confirm_dlg.close).props("flat")
-            ui.button("Delete", on_click=_do_pref_delete).props(
-                f"unelevated color={theme.component('btn_delete')}"
-            )
+    pref_confirm_dlg, pref_confirm_label, pref_confirm_text = confirm_delete_dialog(
+        _do_pref_delete, title="Delete this preference?"
+    )
+    pref_confirm_text.style("overflow-wrap: break-word; word-break: break-word")
 
     async def refresh_preferences() -> None:
         prefs = await run.io_bound(session_store.list_preferences)
@@ -932,39 +922,7 @@ async def main_page() -> None:
     def _add_chat_message(
         role: str, text: str, stamp: str, *, container: ui.column | None = None
     ) -> None:
-        target = container or transcript_container
-        is_user = role == "user"
-        is_tool = role == "tool_call"
-        with target:
-            if is_tool:
-                with ui.element("div").classes(
-                    "q-px-xs q-py-none text-caption text-grey"
-                ).style(
-                    "border-left:2px solid var(--clr-accent);"
-                    " padding-left:6px; display:flex; align-items:start;"
-                    " gap:4px; width:100%; margin-top:-4px;"
-                    " line-height:1.2"
-                ).props(
-                    'aria-label="Tool call"'
-                ):
-                    ui.icon("build", size="13px").style(
-                        "color: var(--clr-accent)"
-                    ).props('aria-hidden="true"').style("margin-top:1px; flex-shrink:0")
-                    ui.label(text).style(
-                        "font-family:monospace; font-size:0.7rem;"
-                        " word-break:break-all; overflow-wrap:anywhere;"
-                        " min-width:0; flex:1;"
-                        " display:-webkit-box; -webkit-line-clamp:4;"
-                        " -webkit-box-orient:vertical; overflow:hidden"
-                    )
-            else:
-                cls = "chat-msg-user" if is_user else "chat-msg-assistant"
-                ui.chat_message(
-                    text=text,
-                    name="Assistant" if not is_user else "You",
-                    stamp=stamp,
-                    sent=is_user,
-                ).classes(cls)
+        add_chat_message(role, text, stamp, container=container or transcript_container)
 
     # ── WebSocket push handlers ────────────────────────────────────────────
 
