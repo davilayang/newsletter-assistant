@@ -74,6 +74,7 @@ class ResearchPanel:
         self._seen_context_ids: set[int] = set()
         self._current_proc: asyncio.subprocess.Process | None = None
         self._cancel_requested = False
+        self._web_research = False
         # UI elements — assigned in build(), never None after construction
         self._input: ui.textarea
         self._send_btn: ui.button
@@ -193,6 +194,12 @@ class ResearchPanel:
                             ui.textarea(placeholder="Ask about your context...")
                             .classes("flex-1")
                             .props("outlined dense autogrow rows=1 max-rows=6 disable")
+                        )
+                        self._web_btn = (
+                            ui.button(icon="travel_explore")
+                            .props("flat round dense disable color=grey-6")
+                            .tooltip("Enable web search")
+                            .on("click", self._toggle_web_research)
                         )
                         self._send_btn = ui.button(icon="send").props(
                             "flat round dense disable"
@@ -314,11 +321,13 @@ class ResearchPanel:
             self._message_container.set_visibility(True)
             self._input.props(remove="disable")
             self._send_btn.props(remove="disable")
+            self._web_btn.props(remove="disable")
         else:
             self._empty_state.set_visibility(True)
             self._message_container.set_visibility(False)
             self._input.props(add="disable")
             self._send_btn.props(add="disable")
+            self._web_btn.props(add="disable")
 
     # ── Context picker dialog ────────────────────────────────────────────────
 
@@ -710,6 +719,8 @@ class ResearchPanel:
             "Glob": lambda i: f"Searching for {i.get('pattern', 'files')}...",
             "Grep": lambda i: f"Searching for \"{i.get('pattern', '')}\"...",
             "Write": lambda i: f"Writing {Path(i.get('file_path', '')).name}...",
+            "WebSearch": lambda i: f"Searching web: {i.get('query', '')}...",
+            "WebFetch": lambda i: f"Fetching {i.get('url', 'page')}...",
         }
         fn = labels.get(tool_name)
         if fn:
@@ -718,6 +729,14 @@ class ResearchPanel:
             except Exception:
                 pass
         return f"Using {tool_name}..."
+
+    def _toggle_web_research(self) -> None:
+        """Toggle web search on/off."""
+        self._web_research = not self._web_research
+        color = "secondary" if self._web_research else "grey-6"
+        tip = "Disable web search" if self._web_research else "Enable web search"
+        self._web_btn.props(f"color={color}")
+        self._web_btn.tooltip(tip)
 
     async def _cancel_research(self) -> None:
         """Cancel the current research request."""
@@ -814,11 +833,14 @@ class ResearchPanel:
                 """Run streaming, return (result, session_id). Checks cancel flag."""
                 _result = ""
                 _session_id = None
+                tools = list(_RESEARCH_TOOLS)
+                if self._web_research:
+                    tools.extend(["WebSearch", "WebFetch"])
                 async for event in run_claude_streaming(
                     p,
                     resume_session=resume,
                     persist_session=True,
-                    allowed_tools=_RESEARCH_TOOLS,
+                    allowed_tools=tools,
                     denied_tools=_RESEARCH_DENIED,
                     system_prompt=build_system_prompt(),
                     permission_mode=_PERMISSION_MODE,
