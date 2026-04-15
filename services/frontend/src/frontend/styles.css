@@ -254,6 +254,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 #transcript-scroll,
 .research-chat-scroll { padding-right: 12px !important; }
 
+
 /* Main content cards use --background so child elements using --card
    (assistant bubbles, newsletter zone) have contrast against their parent. */
 .content-card.q-card { background: var(--clr-background) !important; }
@@ -307,12 +308,21 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .nicegui-markdown h2 { font-size: 1.2rem; font-weight: 600; margin: 1.0rem 0 0.3rem; }
 .nicegui-markdown h3 { font-size: 1.05rem; font-weight: 600; margin: 0.8rem 0 0.25rem; }
 
-/* Tables — inherit parent font size, add borders and padding */
-.nicegui-markdown table { font-size: inherit; border-collapse: collapse; width: 100%; margin: 0.5rem 0; }
+/* Tables — inherit font size, horizontal scroll on overflow, compact cells */
+.nicegui-markdown { overflow-x: auto; }
+.nicegui-markdown table {
+  font-size: 0.85rem;
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  margin: 0.5rem 0;
+}
 .nicegui-markdown th, .nicegui-markdown td {
   border: 1px solid var(--clr-border);
   padding: 4px 8px;
   text-align: left;
+  white-space: normal;
+  max-width: 300px;
 }
 .nicegui-markdown th { font-weight: 600; background: color-mix(in oklch, var(--clr-muted) 40%, transparent); }
 
