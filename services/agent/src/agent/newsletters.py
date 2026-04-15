@@ -228,7 +228,8 @@ async def _fetch_content_email(
     if source_key == "the_batch":
         web_url = extract_web_view_url(html)
         if web_url:
-            content_md = await loop.run_in_executor(None, jina_fetch, web_url)
+            result = await loop.run_in_executor(None, jina_fetch, web_url)
+            content_md = result.content
 
     # Fall back to email HTML parsing
     if not content_md:

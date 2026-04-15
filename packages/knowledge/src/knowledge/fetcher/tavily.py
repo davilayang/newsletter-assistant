@@ -5,16 +5,17 @@ import logging
 
 from core.config import settings
 
+from .data_models import FetchResult
 from .validator import is_valid_content
 
 logger = logging.getLogger(__name__)
 
 
-def fetch(url: str) -> str:
-    """Fetch article via Tavily Extract. Returns markdown or empty string on failure."""
+def fetch(url: str) -> FetchResult:
+    """Fetch article via Tavily Extract. Returns FetchResult with markdown content."""
     if not settings.tavily_api_key:
         logger.debug("TAVILY_API_KEY not configured — skipping tier")
-        return ""
+        return FetchResult()
 
     try:
         from tavily import TavilyClient
@@ -24,16 +25,16 @@ def fetch(url: str) -> str:
         results = response.get("results", [])
         if not results:
             logger.debug("Tavily returned no results for %s", url)
-            return ""
+            return FetchResult()
 
         content: str = results[0].get("raw_content", "")
         if is_valid_content(content):
-            return content
+            return FetchResult(content=content)
 
         logger.debug(
             "Tavily content invalid for %s (%d chars)", url, len(content.strip())
         )
-        return ""
+        return FetchResult()
     except Exception as exc:
         logger.warning("Tavily error for %s: %s", url, exc)
-        return ""
+        return FetchResult()

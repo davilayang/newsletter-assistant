@@ -8,6 +8,7 @@ import httpx
 
 from core.config import settings
 
+from .data_models import FetchResult
 from .validator import is_valid_content
 
 logger = logging.getLogger(__name__)
@@ -22,15 +23,15 @@ def _medium_article_id(url: str) -> str | None:
     return m.group(1) if m else None
 
 
-def fetch(url: str) -> str:
-    """Fetch article via mediumapi.com (RapidAPI). Returns markdown or empty string."""
+def fetch(url: str) -> FetchResult:
+    """Fetch article via mediumapi.com (RapidAPI). Returns FetchResult with markdown."""
     if not settings.rapidapi_key:
         raise ValueError("RAPIDAPI_KEY is not configured")
 
     article_id = _medium_article_id(url)
     if article_id is None:
         logger.debug("Cannot extract article ID from %s — skipping Tier 2", url)
-        return ""
+        return FetchResult()
 
     endpoint = _MEDIUMAPI_URL.format(article_id=article_id)
     headers = {
@@ -48,32 +49,32 @@ def fetch(url: str) -> str:
             )
         if remaining == 0:
             logger.warning("RapidAPI quota exhausted — skipping Tier 2 for %s", url)
-            return ""
+            return FetchResult()
 
         if resp.status_code == 429:
             logger.warning("mediumapi rate-limited (429) for %s — skipping tier", url)
-            return ""
+            return FetchResult()
         if resp.status_code >= 400:
             logger.warning(
                 "mediumapi HTTP %d for %s — skipping tier", resp.status_code, url
             )
-            return ""
+            return FetchResult()
 
         data = resp.json()
         content: str = data.get("markdown") or ""
         if not content:
             logger.debug("mediumapi returned empty markdown for %s", url)
-            return ""
+            return FetchResult()
 
         if is_valid_content(content):
-            return content
+            return FetchResult(content=content)
         logger.debug(
             "mediumapi content invalid for %s (%d chars)", url, len(content.strip())
         )
-        return ""
+        return FetchResult()
     except httpx.TimeoutException:
         logger.warning("mediumapi timeout for %s — skipping tier", url)
-        return ""
+        return FetchResult()
     except Exception as exc:
         logger.warning("mediumapi error for %s: %s", url, exc)
-        return ""
+        return FetchResult()

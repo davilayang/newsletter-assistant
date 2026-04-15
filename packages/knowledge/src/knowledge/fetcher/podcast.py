@@ -22,6 +22,8 @@ import httpx
 from core.config import settings
 from groq import Groq
 
+from .data_models import FetchResult
+
 logger = logging.getLogger(__name__)
 
 AUDIO_CONTENT_TYPES = {
@@ -57,7 +59,7 @@ def is_audio_url(url: str) -> bool:
         return False
 
 
-def fetch(url: str) -> str:
+def fetch(url: str) -> FetchResult:
     """Download podcast audio and transcribe via Groq Whisper.
 
     Handles chunking automatically for files >25 MB using ffmpeg (no pydub).
@@ -69,7 +71,8 @@ def fetch(url: str) -> str:
 
     audio_path = _download_audio(url)
     try:
-        return _transcribe(audio_path)
+        text = _transcribe(audio_path)
+        return FetchResult(content=text)
     finally:
         audio_path.unlink(missing_ok=True)
 
