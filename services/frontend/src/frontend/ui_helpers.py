@@ -54,11 +54,76 @@ def confirm_delete_dialog(
     return dlg, title_lbl, subtitle_lbl
 
 
+def add_chat_message(
+    role: str,
+    text: str,
+    stamp: str | None = None,
+    *,
+    container: ui.column | None = None,
+    name: str = "Assistant",
+) -> None:
+    """Render a chat message bubble into *container* (or the current context).
+
+    Supports three roles:
+    - ``"user"`` — right-aligned bubble with sender "You"
+    - ``"tool_call"`` — compact accent-bordered tool call display
+    - anything else — left-aligned assistant bubble with configurable *name*
+    """
+    is_user = role == "user"
+    is_tool = role == "tool_call"
+
+    ctx = (
+        container
+        if container is not None
+        else ui.element("span").style("display:contents")
+    )
+    with ctx:
+        if is_tool:
+            with ui.element("div").classes(
+                "q-px-xs q-py-none text-caption text-grey"
+            ).style(
+                "border-left:2px solid var(--clr-accent);"
+                " padding-left:6px; display:flex; align-items:start;"
+                " gap:4px; width:100%; margin-top:-4px;"
+                " line-height:1.2"
+            ).props(
+                'aria-label="Tool call"'
+            ):
+                ui.icon("build", size="13px").style("color: var(--clr-accent)").props(
+                    'aria-hidden="true"'
+                ).style("margin-top:1px; flex-shrink:0")
+                ui.label(text).style(
+                    "font-family:monospace; font-size:0.7rem;"
+                    " word-break:break-all; overflow-wrap:anywhere;"
+                    " min-width:0; flex:1;"
+                    " display:-webkit-box; -webkit-line-clamp:4;"
+                    " -webkit-box-orient:vertical; overflow:hidden"
+                )
+        else:
+            if is_user:
+                cls = "chat-msg-user"
+            elif role == "error":
+                cls = "chat-msg-error"
+            else:
+                cls = "chat-msg-assistant"
+            kwargs: dict = {
+                "text": text,
+                "name": "You" if is_user else name,
+                "sent": is_user,
+            }
+            if stamp is not None:
+                kwargs["stamp"] = stamp
+            ui.chat_message(**kwargs).classes(cls)
+
+
 def scroll_to_bottom(element_id: str) -> None:
     """Scroll an element to the bottom, deferred to after Vue DOM flush."""
+    import json
+
+    safe_id = json.dumps(element_id)
     ui.run_javascript(
         "requestAnimationFrame(() => {"
-        f"  const el = document.getElementById('{element_id}');"
+        f"  const el = document.getElementById({safe_id});"
         "  if (el) el.scrollTop = el.scrollHeight;"
         "});"
     )
