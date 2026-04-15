@@ -307,6 +307,15 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .nicegui-markdown h2 { font-size: 1.2rem; font-weight: 600; margin: 1.0rem 0 0.3rem; }
 .nicegui-markdown h3 { font-size: 1.05rem; font-weight: 600; margin: 0.8rem 0 0.25rem; }
 
+/* Tables — inherit parent font size, add borders and padding */
+.nicegui-markdown table { font-size: inherit; border-collapse: collapse; width: 100%; margin: 0.5rem 0; }
+.nicegui-markdown th, .nicegui-markdown td {
+  border: 1px solid var(--clr-border);
+  padding: 4px 8px;
+  text-align: left;
+}
+.nicegui-markdown th { font-weight: 600; background: color-mix(in oklch, var(--clr-muted) 40%, transparent); }
+
 /* ── Mobile ───────────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
