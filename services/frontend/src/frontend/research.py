@@ -130,17 +130,6 @@ class ResearchPanel:
                             "New session"
                         )
 
-                    # Web research toggle
-                    with ui.row().classes("w-full items-center gap-2"):
-                        ui.switch(
-                            "Web research",
-                            value=False,
-                            on_change=lambda e: setattr(self, "_web_research", e.value),
-                        ).props("dense size=sm").classes("text-caption")
-                        ui.label("Allow Claude to search the web").classes(
-                            "text-caption text-grey"
-                        )
-
                     # Context items (populated dynamically)
                     self._context_items_col = (
                         ui.column()
@@ -205,6 +194,12 @@ class ResearchPanel:
                             ui.textarea(placeholder="Ask about your context...")
                             .classes("flex-1")
                             .props("outlined dense autogrow rows=1 max-rows=6 disable")
+                        )
+                        self._web_btn = (
+                            ui.button(icon="language")
+                            .props("flat round dense disable color=grey-6")
+                            .tooltip("Enable web search")
+                            .on("click", self._toggle_web_research)
                         )
                         self._send_btn = ui.button(icon="send").props(
                             "flat round dense disable"
@@ -326,11 +321,13 @@ class ResearchPanel:
             self._message_container.set_visibility(True)
             self._input.props(remove="disable")
             self._send_btn.props(remove="disable")
+            self._web_btn.props(remove="disable")
         else:
             self._empty_state.set_visibility(True)
             self._message_container.set_visibility(False)
             self._input.props(add="disable")
             self._send_btn.props(add="disable")
+            self._web_btn.props(add="disable")
 
     # ── Context picker dialog ────────────────────────────────────────────────
 
@@ -732,6 +729,14 @@ class ResearchPanel:
             except Exception:
                 pass
         return f"Using {tool_name}..."
+
+    def _toggle_web_research(self) -> None:
+        """Toggle web search on/off."""
+        self._web_research = not self._web_research
+        color = "secondary" if self._web_research else "grey-6"
+        tip = "Disable web search" if self._web_research else "Enable web search"
+        self._web_btn.props(f"color={color}")
+        self._web_btn.tooltip(tip)
 
     async def _cancel_research(self) -> None:
         """Cancel the current research request."""
