@@ -74,6 +74,7 @@ class ResearchPanel:
         self._seen_context_ids: set[int] = set()
         self._current_proc: asyncio.subprocess.Process | None = None
         self._cancel_requested = False
+        self._web_research = False
         # UI elements — assigned in build(), never None after construction
         self._input: ui.textarea
         self._send_btn: ui.button
@@ -127,6 +128,17 @@ class ResearchPanel:
                             f"flat round dense size=sm color={theme.component('btn_fetch')}"
                         ).tooltip(
                             "New session"
+                        )
+
+                    # Web research toggle
+                    with ui.row().classes("w-full items-center gap-2"):
+                        ui.switch(
+                            "Web research",
+                            value=False,
+                            on_change=lambda e: setattr(self, "_web_research", e.value),
+                        ).props("dense size=sm").classes("text-caption")
+                        ui.label("Allow Claude to search the web").classes(
+                            "text-caption text-grey"
                         )
 
                     # Context items (populated dynamically)
@@ -710,6 +722,8 @@ class ResearchPanel:
             "Glob": lambda i: f"Searching for {i.get('pattern', 'files')}...",
             "Grep": lambda i: f"Searching for \"{i.get('pattern', '')}\"...",
             "Write": lambda i: f"Writing {Path(i.get('file_path', '')).name}...",
+            "WebSearch": lambda i: f"Searching web: {i.get('query', '')}...",
+            "WebFetch": lambda i: f"Fetching {i.get('url', 'page')}...",
         }
         fn = labels.get(tool_name)
         if fn:
@@ -814,11 +828,14 @@ class ResearchPanel:
                 """Run streaming, return (result, session_id). Checks cancel flag."""
                 _result = ""
                 _session_id = None
+                tools = list(_RESEARCH_TOOLS)
+                if self._web_research:
+                    tools.extend(["WebSearch", "WebFetch"])
                 async for event in run_claude_streaming(
                     p,
                     resume_session=resume,
                     persist_session=True,
-                    allowed_tools=_RESEARCH_TOOLS,
+                    allowed_tools=tools,
                     denied_tools=_RESEARCH_DENIED,
                     system_prompt=build_system_prompt(),
                     permission_mode=_PERMISSION_MODE,
