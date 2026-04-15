@@ -499,8 +499,9 @@ async def main_page() -> None:
         edit_title = ui.input("Title").classes("w-full").props("outlined dense")
         edit_author = ui.input("Author").classes("w-full").props("outlined dense")
         edit_date = (
-            ui.input("Content Date").classes("w-full").props("outlined dense type=date")
+            ui.date_input("Content Date").classes("w-full").props("outlined dense")
         )
+        edit_date.picker.props("minimal")
 
         async def _do_content_save() -> None:
             content_edit_dlg.close()
