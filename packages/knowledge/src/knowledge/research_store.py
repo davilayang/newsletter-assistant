@@ -290,7 +290,7 @@ def _row_to_session(row: sqlite3.Row) -> SessionRow:
 # ── Messages ─────────────────────────────────────────────────────────────────
 
 
-_VALID_ROLES = {"user", "claude", "error"}
+_VALID_ROLES = {"user", "claude", "assistant", "error"}
 
 
 def add_message(
