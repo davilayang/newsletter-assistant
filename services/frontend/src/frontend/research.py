@@ -10,8 +10,11 @@
 # Provider (gemini/claude) is toggled via UI and persisted in browser storage.
 
 import asyncio
+import json
 import logging
+import time
 
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -56,6 +59,36 @@ _TOKEN_WARN_CHARS = 200_000
 
 # Max articles to load in picker dialog
 _PICKER_ARTICLE_LIMIT = 50
+
+
+# ── Stream resilience ───────────────────────────────────────────────────────
+# Survives page refresh within the same server process.
+# JSONL files in _STREAM_DIR are crash-recovery backup only.
+
+_STREAM_DIR = Path("data/research_streams")
+
+# Max age (seconds) for orphan stream files without a _done sentinel.
+_ORPHAN_TIMEOUT = 600  # 10 minutes
+
+
+@dataclass
+class StreamState:
+    """In-memory state for a running or recently completed research stream."""
+
+    proc: asyncio.subprocess.Process
+    provider: str
+    session_id: str
+    events: list[dict] = field(default_factory=list)
+    result: str | None = None
+    usage: dict | None = None
+    cli_session: str | None = None
+    error: str | None = None
+    jsonl_path: Path | None = None
+
+
+# Single-worker assumption: NiceGUI runs one event loop.
+# Maps research_session_id → StreamState.
+_active: dict[str, StreamState] = {}
 
 
 # ── Icon helpers ─────────────────────────────────────────────────────────────
@@ -150,6 +183,7 @@ class ResearchPanel:
         """Build the research panel UI."""
         _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         _CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
+        _STREAM_DIR.mkdir(parents=True, exist_ok=True)
 
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-3"):
             # ── Single card: context zone + chat ─────────────────────
@@ -298,6 +332,200 @@ class ResearchPanel:
         await self._restore_messages()
         await self._render_docs()
         await self._update_input_state()
+
+        # Check for active/completed stream from a previous page load
+        if self._session_id:
+            await self._reconnect_stream(self._session_id)
+
+    async def _reconnect_stream(self, sid: str) -> None:
+        """Reconnect to an in-flight or completed background stream."""
+        state = _active.get(sid)
+        if not state:
+            return
+
+        provider_name = state.provider.capitalize()
+
+        # Case 1: Stream completed while page was disconnected
+        if state.result is not None:
+            await self._persist_stream_result(sid, state, provider_name)
+            _active.pop(sid, None)
+            return
+
+        # Case 2: Stream errored while page was disconnected
+        if state.error:
+            await data.add_research_message(sid, "error", state.error)
+            add_chat_message(
+                "error",
+                state.error,
+                container=self._message_container,
+                name=provider_name,
+            )
+            _active.pop(sid, None)
+            return
+
+        # Case 3: Stream still running — show spinner and poll
+        self._processing = True
+        self._current_proc = state.proc
+        self._input.props(add="disable")
+        self._send_btn.props(add="disable loading")
+        self._lock_provider_toggle()
+
+        # Find latest status from buffered events
+        last_status = "Resuming..."
+        for event in reversed(state.events):
+            ev_type = event.get("type", "")
+            if state.provider == "claude" and ev_type == "assistant":
+                msg = event.get("message", {})
+                for block in msg.get("content", []):
+                    if block.get("type") == "tool_use":
+                        last_status = self._tool_label(
+                            block.get("name", ""), block.get("input", {})
+                        )
+                        break
+                    elif block.get("type") == "text":
+                        last_status = "Generating response..."
+                        break
+                if last_status != "Resuming...":
+                    break
+            elif state.provider == "gemini" and ev_type == "message":
+                role = event.get("role", "")
+                if role == "assistant":
+                    last_status = "Generating response..."
+                    break
+                elif role == "tool":
+                    last_status = self._tool_label(
+                        event.get("toolName", ""), event.get("input", {})
+                    )
+                    break
+
+        with self._message_container:
+            spinner_msg = ui.chat_message(name=provider_name).classes(
+                "chat-msg-streaming"
+            )
+            with spinner_msg:
+                with ui.row().classes("items-center gap-3").props(
+                    'role="status" aria-live="polite"'
+                ):
+                    ui.spinner(size="sm")
+                    status_label = ui.label(last_status)
+                    ui.button(icon="close", on_click=self._cancel_research).props(
+                        'flat round dense size=xs aria-label="Cancel research"'
+                    ).style("color: var(--clr-destructive)").tooltip("Cancel")
+
+        self._scroll_to_bottom()
+
+        # Poll state for updates
+        seen_count = len(state.events)
+        while state.result is None and state.error is None:
+            while seen_count < len(state.events):
+                event = state.events[seen_count]
+                seen_count += 1
+                ev_type = event.get("type", "")
+                if state.provider == "claude" and ev_type == "assistant":
+                    msg = event.get("message", {})
+                    for block in msg.get("content", []):
+                        if block.get("type") == "tool_use":
+                            status_label.set_text(
+                                self._tool_label(
+                                    block.get("name", ""), block.get("input", {})
+                                )
+                            )
+                        elif block.get("type") == "text":
+                            status_label.set_text("Generating response...")
+                elif state.provider == "gemini" and ev_type == "message":
+                    role = event.get("role", "")
+                    if role == "assistant":
+                        status_label.set_text("Generating response...")
+                    elif role == "tool":
+                        status_label.set_text(
+                            self._tool_label(
+                                event.get("toolName", ""), event.get("input", {})
+                            )
+                        )
+
+            if self._cancel_requested:
+                if state.proc and state.proc.returncode is None:
+                    state.proc.kill()
+                break
+
+            await asyncio.sleep(0.1)
+
+        spinner_msg.delete()
+
+        if self._cancel_requested:
+            await data.add_research_message(sid, "error", "Research cancelled.")
+            add_chat_message(
+                "error",
+                "Research cancelled.",
+                container=self._message_container,
+                name=provider_name,
+            )
+        elif state.error:
+            await data.add_research_message(sid, "error", state.error)
+            add_chat_message(
+                "error",
+                state.error,
+                container=self._message_container,
+                name=provider_name,
+            )
+        elif state.result:
+            await self._persist_stream_result(sid, state, provider_name)
+
+        _active.pop(sid, None)
+        self._processing = False
+        self._current_proc = None
+        self._cancel_requested = False
+        self._send_btn.props(remove="loading")
+        await self._update_input_state()
+        self._scroll_to_bottom()
+
+    async def _persist_stream_result(
+        self, sid: str, state: StreamState, provider_name: str
+    ) -> None:
+        """Persist a completed stream result to DB and render in UI."""
+        result = state.result or ""
+
+        if state.cli_session:
+            await data.update_research_session(sid, claude_session=state.cli_session)
+
+        # Check for documents
+        document_id = None
+        new_doc = await self._find_new_doc()
+        if new_doc:
+            try:
+                content = new_doc.read_text()
+            except FileNotFoundError:
+                pass
+            else:
+                title = None
+                for line in content.splitlines():
+                    if line.startswith("# "):
+                        title = line[2:].strip()
+                        break
+                document_id = await data.add_research_document(
+                    sid, str(new_doc), content, title=title
+                )
+                self._append_doc_panel(title or new_doc.name, content)
+
+        msg_id = await data.add_research_message(
+            sid, "assistant", result, document_id=document_id
+        )
+        bubble = add_chat_message(
+            "claude",
+            result,
+            container=self._message_container,
+            name=provider_name,
+        )
+        if state.usage:
+            self._render_usage_label(state.usage, bubble)
+            self._save_usage(msg_id, state.usage)
+
+        # Clean up JSONL file
+        if state.jsonl_path and state.jsonl_path.exists():
+            try:
+                state.jsonl_path.unlink()
+            except OSError:
+                pass
 
     # ── Context management ───────────────────────────────────────────────────
 
@@ -849,6 +1077,131 @@ class ResearchPanel:
             log.info("research: cancelling pid=%d", self._current_proc.pid)
             self._current_proc.kill()
 
+    # ── Background stream task ──────────────────────────────────────────────
+
+    @staticmethod
+    async def _run_background_stream(
+        state: StreamState,
+        prompt: str,
+        resume_session: str | None,
+        add_dirs: list[str],
+        web_research: bool,
+    ) -> None:
+        """Run CLI stream in background, populating StreamState.
+
+        Decoupled from UI — writes events to state.events and JSONL file.
+        Can complete even if no page is connected.
+        """
+        jsonl_path = _STREAM_DIR / f"{state.session_id}.jsonl"
+        state.jsonl_path = jsonl_path
+        assistant_text = ""
+
+        try:
+            jsonl_file = jsonl_path.open("a")
+
+            if state.provider == "gemini":
+                stream = run_gemini_streaming(
+                    prompt,
+                    resume_session=resume_session,
+                    system_prompt=build_gemini_system_prompt(),
+                    include_dirs=add_dirs or None,
+                )
+            else:
+                tools = list(_RESEARCH_TOOLS)
+                if web_research:
+                    tools.extend(["WebSearch", "WebFetch"])
+                stream = run_claude_streaming(
+                    prompt,
+                    resume_session=resume_session,
+                    persist_session=True,
+                    allowed_tools=tools,
+                    denied_tools=_RESEARCH_DENIED,
+                    system_prompt=build_system_prompt(),
+                    permission_mode=_PERMISSION_MODE,
+                    add_dirs=add_dirs or None,
+                )
+
+            async for event in stream:
+                # Store proc reference
+                if "_proc" in event:
+                    state.proc = event["_proc"]
+
+                # Strip non-serializable _proc before storing
+                stored = {k: v for k, v in event.items() if k != "_proc"}
+                stored["_ts"] = time.time()
+                state.events.append(stored)
+
+                # Write to JSONL backup
+                try:
+                    jsonl_file.write(json.dumps(stored) + "\n")
+                    jsonl_file.flush()
+                except OSError:
+                    pass
+
+                ev_type = event.get("type", "")
+
+                # Extract result and usage per provider
+                if state.provider == "gemini":
+                    if ev_type == "init":
+                        state.cli_session = event.get("session_id")
+                    elif ev_type == "message":
+                        role = event.get("role", "")
+                        if role == "assistant":
+                            content = event.get("content", "")
+                            if content:
+                                if event.get("delta"):
+                                    assistant_text += content
+                                else:
+                                    assistant_text = content
+                    elif ev_type == "result":
+                        state.result = assistant_text or ""
+                        stats = event.get("stats", {})
+                        state.usage = {
+                            "input_tokens": stats.get("input_tokens", 0),
+                            "output_tokens": stats.get("output_tokens", 0),
+                            "duration_ms": stats.get("duration_ms", 0),
+                        }
+                else:  # claude
+                    if ev_type == "result":
+                        state.result = event.get("result", "")
+                        state.cli_session = event.get("session_id")
+                        usage = event.get("usage", {})
+                        in_tok = (
+                            usage.get("input_tokens", 0)
+                            + usage.get("cache_read_input_tokens", 0)
+                            + usage.get("cache_creation_input_tokens", 0)
+                        )
+                        out_tok = usage.get("output_tokens", 0)
+                        state.usage = {
+                            "input_tokens": in_tok,
+                            "output_tokens": out_tok,
+                            "duration_ms": event.get("duration_ms", 0),
+                            "cost_usd": event.get("total_cost_usd"),
+                        }
+
+            # Fallback for gemini
+            if not state.result and assistant_text:
+                state.result = assistant_text
+
+            # Write _done sentinel
+            done = {"type": "_done", "result": state.result, "_ts": time.time()}
+            if state.cli_session:
+                done["cli_session"] = state.cli_session
+            jsonl_file.write(json.dumps(done) + "\n")
+            jsonl_file.flush()
+
+        except asyncio.CancelledError:
+            state.error = "Research cancelled."
+            raise
+        except Exception as exc:
+            state.error = f"Error: {type(exc).__name__} — {exc}"
+            log.error("research: background stream failed — %s", exc)
+        finally:
+            try:
+                jsonl_file.close()
+            except Exception:
+                pass
+
     async def _on_send(self) -> None:
         """Handle user submitting a question. Uses streaming for live progress."""
         if self._processing:
@@ -925,140 +1278,72 @@ class ResearchPanel:
                 )
                 self._seen_context_ids.update(new_seen)
 
-            # Stream events from Claude.
-            # NOTE: _run_stream must be awaited in the same task as _on_send
-            # because it mutates status_label which requires the active
-            # NiceGUI client context.
+            # Launch background stream task — decoupled from UI so it
+            # survives page refresh. UI polls state for updates.
             self._cancel_requested = False
-            result = ""
-            new_claude_session = None
 
-            # Usage stats populated by stream functions
-            _usage: dict = {}
+            # Create a placeholder proc (will be replaced by the real one)
+            state = StreamState(
+                proc=None,  # type: ignore[arg-type]
+                provider=self._provider,
+                session_id=sid,
+            )
+            _active[sid] = state
 
-            async def _run_stream(
-                p: str,
-                resume: str | None,
-                dirs: list[str],
-            ) -> tuple[str, str | None]:
-                """Run streaming, return (result, session_id). Checks cancel flag."""
-                if self._provider == "gemini":
-                    return await _run_gemini_stream(p, resume, dirs)
-                return await _run_claude_stream(p, resume, dirs)
+            bg_task = asyncio.create_task(
+                self._run_background_stream(
+                    state, prompt, claude_session, add_dirs, self._web_research
+                )
+            )
 
-            async def _run_claude_stream(
-                p: str,
-                resume: str | None,
-                dirs: list[str],
-            ) -> tuple[str, str | None]:
-                _result = ""
-                _session_id = None
-                tools = list(_RESEARCH_TOOLS)
-                if self._web_research:
-                    tools.extend(["WebSearch", "WebFetch"])
-                async for event in run_claude_streaming(
-                    p,
-                    resume_session=resume,
-                    persist_session=True,
-                    allowed_tools=tools,
-                    denied_tools=_RESEARCH_DENIED,
-                    system_prompt=build_system_prompt(),
-                    permission_mode=_PERMISSION_MODE,
-                    add_dirs=dirs or None,
-                ):
+            # Poll state for UI updates until stream completes
+            seen_count = 0
+            while not bg_task.done():
+                # Update proc reference for cancel
+                if state.proc is not None:
+                    self._current_proc = state.proc
+
+                # Process new events for UI status
+                while seen_count < len(state.events):
+                    event = state.events[seen_count]
+                    seen_count += 1
                     ev_type = event.get("type", "")
-                    if "_proc" in event:
-                        self._current_proc = event["_proc"]
-                    if self._cancel_requested:
-                        break
-
-                    if ev_type == "assistant":
+                    if self._provider == "claude" and ev_type == "assistant":
                         msg = event.get("message", {})
                         for block in msg.get("content", []):
                             if block.get("type") == "tool_use":
-                                label = self._tool_label(
-                                    block.get("name", ""),
-                                    block.get("input", {}),
+                                status_label.set_text(
+                                    self._tool_label(
+                                        block.get("name", ""),
+                                        block.get("input", {}),
+                                    )
                                 )
-                                status_label.set_text(label)
                             elif block.get("type") == "text":
                                 status_label.set_text("Generating response...")
-                    elif ev_type == "result":
-                        _result = event.get("result", "")
-                        _session_id = event.get("session_id")
-                        usage = event.get("usage", {})
-                        in_tok = (
-                            usage.get("input_tokens", 0)
-                            + usage.get("cache_read_input_tokens", 0)
-                            + usage.get("cache_creation_input_tokens", 0)
-                        )
-                        out_tok = usage.get("output_tokens", 0)
-                        _usage.update(
-                            input_tokens=in_tok,
-                            output_tokens=out_tok,
-                            duration_ms=event.get("duration_ms", 0),
-                            cost_usd=event.get("total_cost_usd"),
-                        )
-
-                return _result, _session_id
-
-            async def _run_gemini_stream(
-                p: str,
-                resume: str | None,
-                dirs: list[str],
-            ) -> tuple[str, str | None]:
-                _result = ""
-                _session_id = None
-                _assistant_text = ""
-                async for event in run_gemini_streaming(
-                    p,
-                    resume_session=resume,
-                    system_prompt=build_gemini_system_prompt(),
-                    include_dirs=dirs or None,
-                ):
-                    ev_type = event.get("type", "")
-                    if "_proc" in event:
-                        self._current_proc = event["_proc"]
-                    if self._cancel_requested:
-                        break
-
-                    if ev_type == "init":
-                        _session_id = event.get("session_id")
-                    elif ev_type == "message":
+                    elif self._provider == "gemini" and ev_type == "message":
                         role = event.get("role", "")
                         if role == "assistant":
-                            content = event.get("content", "")
-                            if content:
-                                # Deltas are incremental chunks — concatenate
-                                if event.get("delta"):
-                                    _assistant_text += content
-                                else:
-                                    _assistant_text = content
-                                status_label.set_text("Generating response...")
+                            status_label.set_text("Generating response...")
                         elif role == "tool":
-                            tool_name = event.get("toolName", "")
-                            tool_input = event.get("input", {})
-                            label = self._tool_label(tool_name, tool_input)
-                            status_label.set_text(label)
-                    elif ev_type == "result":
-                        _result = _assistant_text
-                        stats = event.get("stats", {})
-                        _usage.update(
-                            input_tokens=stats.get("input_tokens", 0),
-                            output_tokens=stats.get("output_tokens", 0),
-                            duration_ms=stats.get("duration_ms", 0),
-                        )
+                            status_label.set_text(
+                                self._tool_label(
+                                    event.get("toolName", ""),
+                                    event.get("input", {}),
+                                )
+                            )
 
-                # Fallback: if no result event, use accumulated text
-                if not _result and _assistant_text:
-                    _result = _assistant_text
-                return _result, _session_id
+                # Check cancel
+                if self._cancel_requested:
+                    bg_task.cancel()
+                    try:
+                        await bg_task
+                    except asyncio.CancelledError:
+                        pass
+                    break
 
-            result, new_claude_session = await _run_stream(
-                prompt, claude_session, add_dirs
-            )
+                await asyncio.sleep(0.1)
 
-            # Check cancel
+            # Handle cancel
             if self._cancel_requested:
                 spinner_deleted = True
                 spinner_msg.delete()
@@ -1069,17 +1354,17 @@ class ResearchPanel:
                     name=provider_name,
                 )
                 await data.add_research_message(sid, "error", "Research cancelled.")
+                _active.pop(sid, None)
                 return
 
-            # Handle stale or lost session — retry fresh (Claude only).
-            # Fires on non-zero exit OR clean exit with no result (session
-            # file was garbage-collected by the CLI).
-            if (
-                not result
-                and not self._cancel_requested
-                and claude_session
-                and self._provider == "claude"
-            ):
+            # Handle error
+            if state.error:
+                raise RuntimeError(state.error)
+
+            result = state.result or ""
+
+            # Handle stale session — retry fresh
+            if not result and claude_session:
                 log.warning(
                     "research: possible stale session %s, retrying fresh",
                     claude_session,
@@ -1096,26 +1381,30 @@ class ResearchPanel:
                 )
                 self._seen_context_ids.update(new_seen)
                 status_label.set_text("Retrying...")
-                result, new_claude_session = await _run_stream(prompt, None, add_dirs)
-                if self._cancel_requested:
-                    spinner_deleted = True
-                    spinner_msg.delete()
-                    add_chat_message(
-                        "error",
-                        "Research cancelled.",
-                        container=self._message_container,
-                        name=provider_name,
-                    )
-                    await data.add_research_message(sid, "error", "Research cancelled.")
-                    return
 
-            # Guard against blank result (crash, no result event)
+                state2 = StreamState(
+                    proc=None,  # type: ignore[arg-type]
+                    provider=self._provider,
+                    session_id=sid,
+                )
+                _active[sid] = state2
+                bg_task2 = asyncio.create_task(
+                    self._run_background_stream(
+                        state2, prompt, None, add_dirs, self._web_research
+                    )
+                )
+                await bg_task2
+                if state2.error:
+                    raise RuntimeError(state2.error)
+                result = state2.result or ""
+                state = state2
+
             if not result:
                 raise RuntimeError(f"{provider_name} returned no result")
 
-            if new_claude_session:
+            if state.cli_session:
                 await data.update_research_session(
-                    sid, claude_session=new_claude_session
+                    sid, claude_session=state.cli_session
                 )
 
             # Remove spinner (set flag first to avoid masking exceptions)
@@ -1154,9 +1443,17 @@ class ResearchPanel:
             )
 
             # Show usage stats below the response and persist to browser storage
-            if _usage:
-                self._render_usage_label(_usage, bubble)
-                self._save_usage(msg_id, _usage)
+            if state.usage:
+                self._render_usage_label(state.usage, bubble)
+                self._save_usage(msg_id, state.usage)
+
+            # Clean up stream state and file
+            _active.pop(sid, None)
+            if state.jsonl_path and state.jsonl_path.exists():
+                try:
+                    state.jsonl_path.unlink()
+                except OSError:
+                    pass
 
         except Exception as exc:
             if not spinner_deleted:
@@ -1174,6 +1471,7 @@ class ResearchPanel:
             )
 
         finally:
+            _active.pop(sid, None)
             self._processing = False
             self._current_proc = None
             self._cancel_requested = False
