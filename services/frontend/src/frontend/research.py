@@ -982,7 +982,11 @@ class ResearchPanel:
                         if role == "assistant":
                             content = event.get("content", "")
                             if content:
-                                _assistant_text = content
+                                # Deltas are incremental chunks — concatenate
+                                if event.get("delta"):
+                                    _assistant_text += content
+                                else:
+                                    _assistant_text = content
                                 status_label.set_text("Generating response...")
                         elif role == "tool":
                             tool_name = event.get("toolName", "")
