@@ -59,7 +59,16 @@ def build_gemini_system_prompt() -> str:
         """
 
         IMPORTANT: Do not use the Bash tool or Edit tool. Only use
-        Read, Glob, Grep, and Write tools."""
+        Read, Glob, Grep, and Write tools.
+
+        Behavior rules:
+        - Only do what the user explicitly asks. Never volunteer summaries,
+          analysis, or file reads unless the user's question requires them.
+        - Context files listed in the prompt are reference material. Read them
+          only when the user's question requires their content. If the question
+          does not need them (e.g. greetings, clarifying questions, simple
+          factual answers), do not read them.
+        - Answer the question asked — nothing more, nothing less."""
     )
 
 
@@ -109,14 +118,15 @@ def build_prompt(
 
     if read_instructions:
         parts.append(
-            "First, read these context files:\n"
+            "The following context files are available. Read them only if "
+            "the user's question requires their content:\n"
             + "\n".join(f"- {r}" for r in read_instructions)
         )
     if codebase_entries:
         parts.append(
-            "You have access to the following codebases. "
-            "Read each codebase's CLAUDE.md first for project structure, "
-            "then use Glob/Read/Grep to explore:\n"
+            "The following codebases are available as context. "
+            "Explore them (CLAUDE.md, Glob, Read, Grep) only if the user's "
+            "question requires it:\n"
             + "\n".join(f"- {name} (root: {path})" for name, path in codebase_entries)
         )
     parts.append(f"<user_question>\n{user_text}\n</user_question>")
