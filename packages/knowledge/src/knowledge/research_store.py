@@ -31,7 +31,7 @@ _CREATE_MESSAGES = """
 CREATE TABLE IF NOT EXISTS messages (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     research_session_id  TEXT NOT NULL REFERENCES sessions(research_session_id) ON DELETE CASCADE,
-    role                 TEXT NOT NULL CHECK (role IN ('user', 'claude', 'assistant', 'error')),
+    role                 TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'error')),
     content              TEXT NOT NULL,
     document_id          INTEGER REFERENCES documents(id),  -- links to doc Claude wrote this turn
     created_at           TIMESTAMP NOT NULL
@@ -290,7 +290,7 @@ def _row_to_session(row: sqlite3.Row) -> SessionRow:
 # ── Messages ─────────────────────────────────────────────────────────────────
 
 
-_VALID_ROLES = {"user", "claude", "assistant", "error"}
+_VALID_ROLES = {"user", "assistant", "error"}
 
 
 def add_message(
