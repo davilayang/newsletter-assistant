@@ -387,15 +387,14 @@ class ResearchPanel:
                         break
                 if last_status != "Resuming...":
                     break
-            elif state.provider == "gemini" and ev_type == "message":
-                role = event.get("role", "")
-                if role == "assistant":
-                    last_status = "Generating response..."
-                    break
-                elif role == "tool":
+            elif state.provider == "gemini":
+                if ev_type == "tool_use":
                     last_status = self._tool_label(
-                        event.get("toolName", ""), event.get("input", {})
+                        event.get("tool_name", ""), event.get("parameters", {})
                     )
+                    break
+                elif ev_type == "message" and event.get("role") == "assistant":
+                    last_status = "Generating response..."
                     break
 
         with self._message_container:
@@ -432,16 +431,16 @@ class ResearchPanel:
                             )
                         elif block.get("type") == "text":
                             status_label.set_text("Generating response...")
-                elif state.provider == "gemini" and ev_type == "message":
-                    role = event.get("role", "")
-                    if role == "assistant":
-                        status_label.set_text("Generating response...")
-                    elif role == "tool":
+                elif state.provider == "gemini":
+                    if ev_type == "tool_use":
                         status_label.set_text(
                             self._tool_label(
-                                event.get("toolName", ""), event.get("input", {})
+                                event.get("tool_name", ""),
+                                event.get("parameters", {}),
                             )
                         )
+                    elif ev_type == "message" and event.get("role") == "assistant":
+                        status_label.set_text("Generating response...")
 
             if self._cancel_requested:
                 if state.proc and state.proc.returncode is None:
@@ -1324,17 +1323,19 @@ class ResearchPanel:
                                     )
                                 elif block.get("type") == "text":
                                     status_label.set_text("Generating response...")
-                        elif self._provider == "gemini" and ev_type == "message":
-                            role = event.get("role", "")
-                            if role == "assistant":
-                                status_label.set_text("Generating response...")
-                            elif role == "tool":
+                        elif self._provider == "gemini":
+                            if ev_type == "tool_use":
                                 status_label.set_text(
                                     self._tool_label(
-                                        event.get("toolName", ""),
-                                        event.get("input", {}),
+                                        event.get("tool_name", ""),
+                                        event.get("parameters", {}),
                                     )
                                 )
+                            elif (
+                                ev_type == "message"
+                                and event.get("role") == "assistant"
+                            ):
+                                status_label.set_text("Generating response...")
                 except Exception:
                     # Client disconnected — UI elements deleted.
                     # Exit poll loop; background task continues for reconnect.
