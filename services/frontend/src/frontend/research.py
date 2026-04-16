@@ -766,6 +766,9 @@ class ResearchPanel:
         self._input.props(add="disable")
         self._send_btn.props(add="disable")
         self._web_btn.props(add="disable")
+        # Reset provider to default and unlock toggle
+        self._set_provider("gemini")
+        self._provider_toggle.set_value("gemini")
         self._unlock_provider_toggle()
 
     async def _ensure_session(self) -> str:
