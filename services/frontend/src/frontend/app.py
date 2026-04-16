@@ -33,5 +33,10 @@ if __name__ in ("__main__", "__mp_main__"):
         dark=None,
         reload=_local,
         uvicorn_reload_dirs="./services/frontend",
+        # Mobile networks drop briefly during handoffs (cell tower, Wi-Fi→LTE).
+        # Default 3s is too short — the browser triggers a full page reload,
+        # losing UI state and interrupting the voice session. 30s gives mobile
+        # connections time to recover without a visible disruption.
+        reconnect_timeout=30.0,
         **ssl_kwargs,
     )
