@@ -1296,41 +1296,53 @@ class ResearchPanel:
                 )
             )
 
-            # Poll state for UI updates until stream completes
+            # Poll state for UI updates until stream completes.
+            # If the client disconnects (page refresh), exit cleanly —
+            # the background task continues and _active keeps state for reconnect.
             seen_count = 0
+            client_alive = True
             while not bg_task.done():
                 # Update proc reference for cancel
                 if state.proc is not None:
                     self._current_proc = state.proc
 
                 # Process new events for UI status
-                while seen_count < len(state.events):
-                    event = state.events[seen_count]
-                    seen_count += 1
-                    ev_type = event.get("type", "")
-                    if self._provider == "claude" and ev_type == "assistant":
-                        msg = event.get("message", {})
-                        for block in msg.get("content", []):
-                            if block.get("type") == "tool_use":
+                try:
+                    while seen_count < len(state.events):
+                        event = state.events[seen_count]
+                        seen_count += 1
+                        ev_type = event.get("type", "")
+                        if self._provider == "claude" and ev_type == "assistant":
+                            msg = event.get("message", {})
+                            for block in msg.get("content", []):
+                                if block.get("type") == "tool_use":
+                                    status_label.set_text(
+                                        self._tool_label(
+                                            block.get("name", ""),
+                                            block.get("input", {}),
+                                        )
+                                    )
+                                elif block.get("type") == "text":
+                                    status_label.set_text("Generating response...")
+                        elif self._provider == "gemini" and ev_type == "message":
+                            role = event.get("role", "")
+                            if role == "assistant":
+                                status_label.set_text("Generating response...")
+                            elif role == "tool":
                                 status_label.set_text(
                                     self._tool_label(
-                                        block.get("name", ""),
-                                        block.get("input", {}),
+                                        event.get("toolName", ""),
+                                        event.get("input", {}),
                                     )
                                 )
-                            elif block.get("type") == "text":
-                                status_label.set_text("Generating response...")
-                    elif self._provider == "gemini" and ev_type == "message":
-                        role = event.get("role", "")
-                        if role == "assistant":
-                            status_label.set_text("Generating response...")
-                        elif role == "tool":
-                            status_label.set_text(
-                                self._tool_label(
-                                    event.get("toolName", ""),
-                                    event.get("input", {}),
-                                )
-                            )
+                except Exception:
+                    # Client disconnected — UI elements deleted.
+                    # Exit poll loop; background task continues for reconnect.
+                    log.info(
+                        "research: client disconnected, stream continues in background"
+                    )
+                    client_alive = False
+                    return
 
                 # Check cancel
                 if self._cancel_requested:
@@ -1456,31 +1468,39 @@ class ResearchPanel:
                     pass
 
         except Exception as exc:
-            if not spinner_deleted:
-                spinner_deleted = True
-                spinner_msg.delete()
             log.error("research: %s CLI failed — %s", provider_name, exc)
-            error_type = type(exc).__name__
-            error_text = f"Error: {error_type} — {exc}"
-            await data.add_research_message(sid, "error", error_text)
-            add_chat_message(
-                "error",
-                error_text,
-                container=self._message_container,
-                name=provider_name,
-            )
+            try:
+                if not spinner_deleted:
+                    spinner_deleted = True
+                    spinner_msg.delete()
+                error_type = type(exc).__name__
+                error_text = f"Error: {error_type} — {exc}"
+                await data.add_research_message(sid, "error", error_text)
+                add_chat_message(
+                    "error",
+                    error_text,
+                    container=self._message_container,
+                    name=provider_name,
+                )
+            except Exception:
+                pass  # Client disconnected — can't render error
 
         finally:
-            _active.pop(sid, None)
+            # Don't remove from _active if client disconnected — reconnect needs it
+            if client_alive:
+                _active.pop(sid, None)
             self._processing = False
             self._current_proc = None
             self._cancel_requested = False
-            self._send_btn.props(remove="loading")
-            if has_db_context or has_claude_session:
-                self._input.props(remove="disable")
-                self._send_btn.props(remove="disable")
-                self._input.run_method("focus")
-            self._scroll_to_bottom()
+            try:
+                self._send_btn.props(remove="loading")
+                if has_db_context or has_claude_session:
+                    self._input.props(remove="disable")
+                    self._send_btn.props(remove="disable")
+                    self._input.run_method("focus")
+                self._scroll_to_bottom()
+            except Exception:
+                pass  # Client disconnected
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 
