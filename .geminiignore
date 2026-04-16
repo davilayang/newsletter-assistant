@@ -1,0 +1,44 @@
+# Exclude heavy/irrelevant paths from Gemini CLI indexing.
+# Speeds up --include-directories for research panel sessions.
+
+# Runtime data (large DBs, vector stores)
+data/chroma/
+data/*.db
+data/notes/
+data/research_output/
+data/research_context/
+logs/
+
+# Credentials
+creds/
+*.pem
+.env
+.env.*
+
+# Build artifacts
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# IDE/tool state
+.claude/
+.deepeval/
+.nicegui/
+.zed/
+.playwright-mcp/
+
+# Docker/K8s
+docker/
+k8s/
+
+# Screenshots and temp files
+*.png
+*.jpg
+*.jpeg
