@@ -175,6 +175,9 @@ class ResearchPanel:
                             .props("dense no-caps size=sm toggle-color=secondary")
                             .classes("research-provider-toggle")
                         )
+                        with self._provider_toggle:
+                            self._toggle_tooltip = ui.tooltip("")
+                            self._toggle_tooltip.set_visibility(False)
                         ui.button(
                             "Add context",
                             icon="add",
@@ -280,7 +283,9 @@ class ResearchPanel:
         # Load session + provider from browser storage, restore UI
         self._session_id = self._get_session_id()
         self._provider = self._get_provider()
-        self._provider_toggle.set_value(self._provider)
+        # Update toggle without triggering on_change by setting value directly
+        self._provider_toggle.value = self._provider
+        self._provider_toggle.update()
         ui.timer(0, self._init_async, once=True)
 
         return self
@@ -766,9 +771,6 @@ class ResearchPanel:
         self._input.props(add="disable")
         self._send_btn.props(add="disable")
         self._web_btn.props(add="disable")
-        # Reset provider to default and unlock toggle
-        self._set_provider("gemini")
-        self._provider_toggle.set_value("gemini")
         self._unlock_provider_toggle()
 
     async def _ensure_session(self) -> str:
@@ -825,12 +827,13 @@ class ResearchPanel:
     def _lock_provider_toggle(self) -> None:
         """Disable the provider toggle after the first message is sent."""
         self._provider_toggle.props(add="disable")
-        self._provider_toggle.tooltip("Start a new session to switch provider")
+        self._toggle_tooltip.set_text("Start a new session to switch provider")
+        self._toggle_tooltip.set_visibility(True)
 
     def _unlock_provider_toggle(self) -> None:
         """Re-enable the provider toggle (new session)."""
         self._provider_toggle.props(remove="disable")
-        self._provider_toggle.tooltip("")
+        self._toggle_tooltip.set_visibility(False)
 
     async def _cancel_research(self) -> None:
         """Cancel the current research request."""
