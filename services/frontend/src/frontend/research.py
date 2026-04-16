@@ -879,6 +879,9 @@ class ResearchPanel:
             result = ""
             new_claude_session = None
 
+            # Usage stats populated by stream functions
+            _usage: dict = {}
+
             async def _run_stream(
                 p: str,
                 resume: str | None,
@@ -929,6 +932,19 @@ class ResearchPanel:
                     elif ev_type == "result":
                         _result = event.get("result", "")
                         _session_id = event.get("session_id")
+                        usage = event.get("usage", {})
+                        in_tok = (
+                            usage.get("input_tokens", 0)
+                            + usage.get("cache_read_input_tokens", 0)
+                            + usage.get("cache_creation_input_tokens", 0)
+                        )
+                        out_tok = usage.get("output_tokens", 0)
+                        _usage.update(
+                            input_tokens=in_tok,
+                            output_tokens=out_tok,
+                            duration_ms=event.get("duration_ms", 0),
+                            cost_usd=event.get("total_cost_usd"),
+                        )
 
                 return _result, _session_id
 
@@ -967,6 +983,12 @@ class ResearchPanel:
                     elif ev_type == "result":
                         _result = event.get("response", "") or _assistant_text
                         _session_id = event.get("session_id")
+                        stats = event.get("stats", {})
+                        _usage.update(
+                            input_tokens=stats.get("input_tokens", 0),
+                            output_tokens=stats.get("output_tokens", 0),
+                            duration_ms=stats.get("duration_ms", 0),
+                        )
 
                 # Fallback: if no result event, use accumulated text
                 if not _result and _assistant_text:
@@ -1072,6 +1094,10 @@ class ResearchPanel:
                 name=provider_name,
             )
 
+            # Show usage stats below the response
+            if _usage:
+                self._render_usage_label(_usage)
+
         except Exception as exc:
             if not spinner_deleted:
                 spinner_deleted = True
@@ -1099,6 +1125,26 @@ class ResearchPanel:
             self._scroll_to_bottom()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
+
+    def _render_usage_label(self, usage: dict) -> None:
+        """Render a compact usage stats line below the last message."""
+        parts: list[str] = []
+        in_tok = usage.get("input_tokens", 0)
+        out_tok = usage.get("output_tokens", 0)
+        if in_tok or out_tok:
+            parts.append(f"{in_tok + out_tok:,} tok ({in_tok:,} in · {out_tok:,} out)")
+        duration = usage.get("duration_ms", 0)
+        if duration:
+            secs = duration / 1000
+            parts.append(f"{secs:.1f}s")
+        cost = usage.get("cost_usd")
+        if cost:
+            parts.append(f"${cost:.4f}")
+        if parts:
+            with self._message_container:
+                ui.label(" · ".join(parts)).classes("text-caption text-grey").style(
+                    "padding-left: 48px; margin-top: -4px"
+                )
 
     async def load_session(self, research_session_id: str) -> None:
         """Load a past research session by ID. Called from the sidebar."""
