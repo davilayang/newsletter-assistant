@@ -975,9 +975,11 @@ class ResearchPanel:
                     if self._cancel_requested:
                         break
 
-                    if ev_type == "message":
+                    if ev_type == "init":
+                        _session_id = event.get("session_id")
+                    elif ev_type == "message":
                         role = event.get("role", "")
-                        if role == "model":
+                        if role == "assistant":
                             content = event.get("content", "")
                             if content:
                                 _assistant_text = content
@@ -988,8 +990,7 @@ class ResearchPanel:
                             label = self._tool_label(tool_name, tool_input)
                             status_label.set_text(label)
                     elif ev_type == "result":
-                        _result = event.get("response", "") or _assistant_text
-                        _session_id = event.get("session_id")
+                        _result = _assistant_text
                         stats = event.get("stats", {})
                         _usage.update(
                             input_tokens=stats.get("input_tokens", 0),
