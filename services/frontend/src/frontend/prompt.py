@@ -54,7 +54,9 @@ def build_gemini_system_prompt() -> str:
     GEMINI_SYSTEM_MD env var to that path.
     """
     base = _base_system_prompt()
-    # Gemini has no --disallowedTools, so instruct via prompt
+    # TODO: Replace prompt-based tool restrictions with Gemini policy engine
+    # (.gemini/policies/*.toml) — see TODO #49 and
+    # https://geminicli.com/docs/reference/policy-engine/
     return base + dedent(
         """
 
