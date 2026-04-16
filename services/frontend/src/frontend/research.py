@@ -1,12 +1,13 @@
 # src/frontend/research.py
-# Research panel — text chat with Claude Code CLI.
+# Research panel — text chat with Claude CLI or Gemini CLI.
 #
 # Users select context via a picker dialog:
-#   - Articles from raw_store.db (written to files for Claude to Read)
-#   - Codebases from data/codebases/ (passed as --add-dir flags)
-# Claude has Read/Glob/Grep access to the working directory + added dirs,
+#   - Articles from raw_store.db (written to files for the CLI to Read)
+#   - Codebases from data/codebases/ (passed as --add-dir / --include-directories)
+# The CLI has Read/Glob/Grep access to the working directory + added dirs,
 # and Write access to data/research_output/ for analysis documents.
 # Sessions, messages, contexts, and documents persist in research.db.
+# Provider (gemini/claude) is toggled via UI and persisted in browser storage.
 
 import asyncio
 import logging
@@ -15,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude_streaming, sanitise_input
+from core.gemini_cli import run_gemini_streaming
 from knowledge import (
     research_store,
     store,
@@ -22,7 +24,7 @@ from knowledge import (
 from nicegui import app, run, ui
 
 from . import data
-from .prompt import build_prompt, build_system_prompt
+from .prompt import build_gemini_system_prompt, build_prompt, build_system_prompt
 from .theme import theme
 from .ui_helpers import (
     ENTER_TO_SEND_JS,
@@ -71,6 +73,7 @@ class ResearchPanel:
     def __init__(self) -> None:
         self._processing = False
         self._session_id: str | None = None
+        self._provider: str = "gemini"  # "claude" or "gemini"
         self._seen_context_ids: set[int] = set()
         self._current_proc: asyncio.subprocess.Process | None = None
         self._cancel_requested = False
@@ -78,6 +81,7 @@ class ResearchPanel:
         # UI elements — assigned in build(), never None after construction
         self._input: ui.textarea
         self._send_btn: ui.button
+        self._provider_toggle: ui.toggle
         self._context_container: ui.column
         self._context_items_col: ui.column
         self._context_empty: ui.column
@@ -91,13 +95,56 @@ class ResearchPanel:
         state = app.storage.user.get(_STORAGE_KEY, {})
         return state.get("research_session_id")
 
+    def _get_provider(self) -> str:
+        """Get the saved provider from browser storage."""
+        state = app.storage.user.get(_STORAGE_KEY, {})
+        return state.get("provider", "gemini")
+
     def _set_session_id(self, research_session_id: str | None) -> None:
-        """Store the active research session ID in browser storage."""
+        """Store the active research session ID in browser storage (merge)."""
+        existing = app.storage.user.get(_STORAGE_KEY, {})
         app.storage.user[_STORAGE_KEY] = {
+            **existing,
             "research_session_id": research_session_id,
         }
         self._session_id = research_session_id
         self._seen_context_ids.clear()
+
+    def _set_provider(self, provider: str) -> None:
+        """Switch provider and force a new session."""
+        self._provider = provider
+        existing = app.storage.user.get(_STORAGE_KEY, {})
+        app.storage.user[_STORAGE_KEY] = {**existing, "provider": provider}
+
+    _USAGE_KEY = "research_usage"
+    _MAX_USAGE_SESSIONS = 20
+
+    def _save_usage(self, message_id: int, usage: dict) -> None:
+        """Persist usage stats for a message in browser storage.
+
+        Scoped under session ID to avoid unbounded growth. Old sessions
+        are pruned when the count exceeds _MAX_USAGE_SESSIONS.
+        """
+        if not self._session_id:
+            return
+        store = app.storage.user.get(self._USAGE_KEY, {})
+        session_usage = store.get(self._session_id, {})
+        session_usage[str(message_id)] = usage
+        store[self._session_id] = session_usage
+        # Prune oldest sessions if over limit
+        if len(store) > self._MAX_USAGE_SESSIONS:
+            keys = list(store.keys())
+            for k in keys[: len(keys) - self._MAX_USAGE_SESSIONS]:
+                del store[k]
+        app.storage.user[self._USAGE_KEY] = store
+
+    def _get_usage(self, message_id: int) -> dict | None:
+        """Get stored usage stats for a message from browser storage."""
+        if not self._session_id:
+            return None
+        store = app.storage.user.get(self._USAGE_KEY, {})
+        session_usage = store.get(self._session_id, {})
+        return session_usage.get(str(message_id))
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
@@ -116,6 +163,21 @@ class ResearchPanel:
                             "text-overline text-weight-bold text-grey q-ml-xs"
                         )
                         ui.space()
+                        self._provider_toggle = (
+                            ui.toggle(
+                                {
+                                    "gemini": "Gemini",
+                                    "claude": "Claude",
+                                },
+                                value=self._provider,
+                                on_change=self._handle_provider_toggle,
+                            )
+                            .props("dense no-caps size=sm toggle-color=secondary")
+                            .classes("research-provider-toggle")
+                        )
+                        with self._provider_toggle:
+                            self._toggle_tooltip = ui.tooltip("")
+                            self._toggle_tooltip.set_visibility(False)
                         ui.button(
                             "Add context",
                             icon="add",
@@ -218,8 +280,12 @@ class ResearchPanel:
             )
             self._send_btn.on("click", self._on_send)
 
-        # Load session from DB, restore UI via one-shot async timer
+        # Load session + provider from browser storage, restore UI
         self._session_id = self._get_session_id()
+        self._provider = self._get_provider()
+        # Update toggle without triggering on_change by setting value directly
+        self._provider_toggle.value = self._provider
+        self._provider_toggle.update()
         ui.timer(0, self._init_async, once=True)
 
         return self
@@ -599,13 +665,20 @@ class ResearchPanel:
         if not messages:
             return
         self._message_container.clear()
+        name = self._provider.capitalize()
         for msg in messages:
-            add_chat_message(
-                msg.role, msg.content, container=self._message_container, name="Claude"
+            bubble = add_chat_message(
+                msg.role, msg.content, container=self._message_container, name=name
             )
+            # Restore usage label from browser storage
+            usage = self._get_usage(msg.id)
+            if usage and msg.role in ("claude", "assistant"):
+                self._render_usage_label(usage, bubble)
         # Mark all existing contexts as seen (they were sent in earlier turns)
         contexts = await data.get_research_contexts(self._session_id)
         self._seen_context_ids = {c.id for c in contexts}
+        # Lock provider toggle — can't switch mid-conversation
+        self._lock_provider_toggle()
 
     # ── Documents ────────────────────────────────────────────────────────────
 
@@ -685,7 +758,7 @@ class ResearchPanel:
 
     # ── Session management ───────────────────────────────────────────────────
 
-    async def _new_session(self) -> None:
+    async def _new_session(self, *, reset_provider: bool = True) -> None:
         """Start a fresh research session."""
         self._set_session_id(None)
         self._message_container.clear()
@@ -697,6 +770,13 @@ class ResearchPanel:
         self._message_container.set_visibility(False)
         self._input.props(add="disable")
         self._send_btn.props(add="disable")
+        self._web_btn.props(add="disable")
+        if reset_provider:
+            # Reset provider to default without triggering on_change
+            self._set_provider("gemini")
+            self._provider_toggle.value = "gemini"
+            self._provider_toggle.update()
+        self._unlock_provider_toggle()
 
     async def _ensure_session(self) -> str:
         """Get or create a research session."""
@@ -738,6 +818,28 @@ class ResearchPanel:
         self._web_btn.props(f"color={color}")
         self._web_btn.tooltip(tip)
 
+    async def _handle_provider_toggle(self, e) -> None:
+        """NiceGUI on_change handler for the provider toggle."""
+        await self._on_provider_change(e.value)
+
+    async def _on_provider_change(self, provider: str) -> None:
+        """Handle provider toggle change — force new session."""
+        if provider == self._provider:
+            return
+        self._set_provider(provider)
+        await self._new_session(reset_provider=False)
+
+    def _lock_provider_toggle(self) -> None:
+        """Disable the provider toggle after the first message is sent."""
+        self._provider_toggle.props(add="disable")
+        self._toggle_tooltip.set_text("Start a new session to switch provider")
+        self._toggle_tooltip.set_visibility(True)
+
+    def _unlock_provider_toggle(self) -> None:
+        """Re-enable the provider toggle (new session)."""
+        self._provider_toggle.props(remove="disable")
+        self._toggle_tooltip.set_visibility(False)
+
     async def _cancel_research(self) -> None:
         """Cancel the current research request."""
         self._cancel_requested = True
@@ -770,17 +872,21 @@ class ResearchPanel:
 
         sid = await self._ensure_session()
 
-        # Persist user message
+        # Persist user message and lock provider
         await data.add_research_message(sid, "user", text)
         add_chat_message("user", text, container=self._message_container)
+        self._lock_provider_toggle()
 
         # Show loading with cancel button
         self._processing = True
         self._input.props(add="disable")
         self._send_btn.props(add="disable loading")
 
+        provider_name = self._provider.capitalize()
         with self._message_container:
-            spinner_msg = ui.chat_message(name="Claude").classes("chat-msg-streaming")
+            spinner_msg = ui.chat_message(name=provider_name).classes(
+                "chat-msg-streaming"
+            )
             with spinner_msg:
                 with ui.row().classes("items-center gap-3").props(
                     'role="status" aria-live="polite"'
@@ -825,12 +931,24 @@ class ResearchPanel:
             result = ""
             new_claude_session = None
 
+            # Usage stats populated by stream functions
+            _usage: dict = {}
+
             async def _run_stream(
                 p: str,
                 resume: str | None,
                 dirs: list[str],
             ) -> tuple[str, str | None]:
                 """Run streaming, return (result, session_id). Checks cancel flag."""
+                if self._provider == "gemini":
+                    return await _run_gemini_stream(p, resume, dirs)
+                return await _run_claude_stream(p, resume, dirs)
+
+            async def _run_claude_stream(
+                p: str,
+                resume: str | None,
+                dirs: list[str],
+            ) -> tuple[str, str | None]:
                 _result = ""
                 _session_id = None
                 tools = list(_RESEARCH_TOOLS)
@@ -847,12 +965,8 @@ class ResearchPanel:
                     add_dirs=dirs or None,
                 ):
                     ev_type = event.get("type", "")
-
-                    # Store proc reference for cancel
                     if "_proc" in event:
                         self._current_proc = event["_proc"]
-
-                    # Check cancel flag after each event
                     if self._cancel_requested:
                         break
 
@@ -867,11 +981,75 @@ class ResearchPanel:
                                 status_label.set_text(label)
                             elif block.get("type") == "text":
                                 status_label.set_text("Generating response...")
-
                     elif ev_type == "result":
                         _result = event.get("result", "")
                         _session_id = event.get("session_id")
+                        usage = event.get("usage", {})
+                        in_tok = (
+                            usage.get("input_tokens", 0)
+                            + usage.get("cache_read_input_tokens", 0)
+                            + usage.get("cache_creation_input_tokens", 0)
+                        )
+                        out_tok = usage.get("output_tokens", 0)
+                        _usage.update(
+                            input_tokens=in_tok,
+                            output_tokens=out_tok,
+                            duration_ms=event.get("duration_ms", 0),
+                            cost_usd=event.get("total_cost_usd"),
+                        )
 
+                return _result, _session_id
+
+            async def _run_gemini_stream(
+                p: str,
+                resume: str | None,
+                dirs: list[str],
+            ) -> tuple[str, str | None]:
+                _result = ""
+                _session_id = None
+                _assistant_text = ""
+                async for event in run_gemini_streaming(
+                    p,
+                    resume_session=resume,
+                    system_prompt=build_gemini_system_prompt(),
+                    include_dirs=dirs or None,
+                ):
+                    ev_type = event.get("type", "")
+                    if "_proc" in event:
+                        self._current_proc = event["_proc"]
+                    if self._cancel_requested:
+                        break
+
+                    if ev_type == "init":
+                        _session_id = event.get("session_id")
+                    elif ev_type == "message":
+                        role = event.get("role", "")
+                        if role == "assistant":
+                            content = event.get("content", "")
+                            if content:
+                                # Deltas are incremental chunks — concatenate
+                                if event.get("delta"):
+                                    _assistant_text += content
+                                else:
+                                    _assistant_text = content
+                                status_label.set_text("Generating response...")
+                        elif role == "tool":
+                            tool_name = event.get("toolName", "")
+                            tool_input = event.get("input", {})
+                            label = self._tool_label(tool_name, tool_input)
+                            status_label.set_text(label)
+                    elif ev_type == "result":
+                        _result = _assistant_text
+                        stats = event.get("stats", {})
+                        _usage.update(
+                            input_tokens=stats.get("input_tokens", 0),
+                            output_tokens=stats.get("output_tokens", 0),
+                            duration_ms=stats.get("duration_ms", 0),
+                        )
+
+                # Fallback: if no result event, use accumulated text
+                if not _result and _assistant_text:
+                    _result = _assistant_text
                 return _result, _session_id
 
             result, new_claude_session = await _run_stream(
@@ -886,15 +1064,20 @@ class ResearchPanel:
                     "error",
                     "Research cancelled.",
                     container=self._message_container,
-                    name="Claude",
+                    name=provider_name,
                 )
                 await data.add_research_message(sid, "error", "Research cancelled.")
                 return
 
-            # Handle stale or lost session — retry fresh.
+            # Handle stale or lost session — retry fresh (Claude only).
             # Fires on non-zero exit OR clean exit with no result (session
             # file was garbage-collected by the CLI).
-            if not result and not self._cancel_requested and claude_session:
+            if (
+                not result
+                and not self._cancel_requested
+                and claude_session
+                and self._provider == "claude"
+            ):
                 log.warning(
                     "research: possible stale session %s, retrying fresh",
                     claude_session,
@@ -919,14 +1102,14 @@ class ResearchPanel:
                         "error",
                         "Research cancelled.",
                         container=self._message_container,
-                        name="Claude",
+                        name=provider_name,
                     )
                     await data.add_research_message(sid, "error", "Research cancelled.")
                     return
 
             # Guard against blank result (crash, no result event)
             if not result:
-                raise RuntimeError("Claude returned no result")
+                raise RuntimeError(f"{provider_name} returned no result")
 
             if new_claude_session:
                 await data.update_research_session(
@@ -957,22 +1140,27 @@ class ResearchPanel:
                     self._append_doc_panel(title or new_doc.name, content)
                     log.info("research: document written — %s", new_doc)
 
-            # Persist Claude message
-            await data.add_research_message(
-                sid, "claude", result, document_id=document_id
+            # Persist assistant message
+            msg_id = await data.add_research_message(
+                sid, "assistant", result, document_id=document_id
             )
-            add_chat_message(
+            bubble = add_chat_message(
                 "claude",
                 result,
                 container=self._message_container,
-                name="Claude",
+                name=provider_name,
             )
+
+            # Show usage stats below the response and persist to browser storage
+            if _usage:
+                self._render_usage_label(_usage, bubble)
+                self._save_usage(msg_id, _usage)
 
         except Exception as exc:
             if not spinner_deleted:
                 spinner_deleted = True
                 spinner_msg.delete()
-            log.error("research: Claude CLI failed — %s", exc)
+            log.error("research: %s CLI failed — %s", provider_name, exc)
             error_type = type(exc).__name__
             error_text = f"Error: {error_type} — {exc}"
             await data.add_research_message(sid, "error", error_text)
@@ -980,7 +1168,7 @@ class ResearchPanel:
                 "error",
                 error_text,
                 container=self._message_container,
-                name="Claude",
+                name=provider_name,
             )
 
         finally:
@@ -995,6 +1183,29 @@ class ResearchPanel:
             self._scroll_to_bottom()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
+
+    def _render_usage_label(self, usage: dict, bubble_wrapper: ui.element) -> None:
+        """Render a compact usage stats line directly inside *bubble_wrapper*.
+
+        Placing the label inside the same wrapper div as the chat bubble means
+        it inherits the bubble's left alignment automatically — no pixel offsets
+        needed.
+        """
+        parts: list[str] = []
+        in_tok = usage.get("input_tokens", 0)
+        out_tok = usage.get("output_tokens", 0)
+        if in_tok or out_tok:
+            parts.append(f"{in_tok + out_tok:,} tok ({in_tok:,} in / {out_tok:,} out)")
+        duration = usage.get("duration_ms", 0)
+        if duration:
+            secs = duration / 1000
+            parts.append(f"{secs:.1f}s")
+        cost = usage.get("cost_usd")
+        if cost:
+            parts.append(f"${cost:.4f}")
+        if parts:
+            with bubble_wrapper:
+                ui.label(" · ".join(parts)).classes("usage-stats")
 
     async def load_session(self, research_session_id: str) -> None:
         """Load a past research session by ID. Called from the sidebar."""

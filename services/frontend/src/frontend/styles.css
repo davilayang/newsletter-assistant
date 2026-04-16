@@ -239,6 +239,22 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   opacity: 0.45;
 }
 
+/* Research usage stats — subtle label under assistant bubbles */
+.usage-stats {
+  font-size: 0.75rem;
+  color: var(--clr-muted-foreground);
+  padding-left: 16px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Research provider toggle — compact pill buttons */
+.research-provider-toggle .q-btn { letter-spacing: 0; font-size: 0.75rem; }
+.research-provider-toggle .q-btn--active { font-weight: 600; }
+
 /* Research context card — accent left border marks active context */
 .research-context-card { border-left: 3px solid var(--clr-accent) !important; }
 

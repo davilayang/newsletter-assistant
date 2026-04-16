@@ -10,11 +10,8 @@ from textwrap import dedent
 from knowledge import research_store
 
 
-def build_system_prompt() -> str:
-    """Build the system prompt with today's date injected.
-
-    Appended to Claude via --append-system-prompt on every call.
-    """
+def _base_system_prompt() -> str:
+    """Core system prompt shared by both Claude and Gemini providers."""
     today = date.today().isoformat()
     return dedent(
         f"""\
@@ -39,6 +36,41 @@ def build_system_prompt() -> str:
 
         You may only write files to data/research_output/. Do not write to
         any other directory, and do not modify source code or configuration."""
+    )
+
+
+def build_system_prompt() -> str:
+    """Build the system prompt for Claude CLI.
+
+    Appended to Claude via --append-system-prompt on every call.
+    """
+    return _base_system_prompt()
+
+
+def build_gemini_system_prompt() -> str:
+    """Build the system prompt for Gemini CLI.
+
+    Returned as text — caller writes it to a temp file and sets
+    GEMINI_SYSTEM_MD env var to that path.
+    """
+    base = _base_system_prompt()
+    # TODO: Replace prompt-based tool restrictions with Gemini policy engine
+    # (.gemini/policies/*.toml) — see TODO #49 and
+    # https://geminicli.com/docs/reference/policy-engine/
+    return base + dedent(
+        """
+
+        IMPORTANT: Do not use the Bash tool or Edit tool. Only use
+        Read, Glob, Grep, and Write tools.
+
+        Behavior rules:
+        - Only do what the user explicitly asks. Never volunteer summaries,
+          analysis, or file reads unless the user's question requires them.
+        - Context files listed in the prompt are reference material. Read them
+          only when the user's question requires their content. If the question
+          does not need them (e.g. greetings, clarifying questions, simple
+          factual answers), do not read them.
+        - Answer the question asked — nothing more, nothing less."""
     )
 
 
@@ -88,14 +120,15 @@ def build_prompt(
 
     if read_instructions:
         parts.append(
-            "First, read these context files:\n"
+            "The following context files are available. Read them only if "
+            "the user's question requires their content:\n"
             + "\n".join(f"- {r}" for r in read_instructions)
         )
     if codebase_entries:
         parts.append(
-            "You have access to the following codebases. "
-            "Read each codebase's CLAUDE.md first for project structure, "
-            "then use Glob/Read/Grep to explore:\n"
+            "The following codebases are available as context. "
+            "Explore them (CLAUDE.md, Glob, Read, Grep) only if the user's "
+            "question requires it:\n"
             + "\n".join(f"- {name} (root: {path})" for name, path in codebase_entries)
         )
     parts.append(f"<user_question>\n{user_text}\n</user_question>")
