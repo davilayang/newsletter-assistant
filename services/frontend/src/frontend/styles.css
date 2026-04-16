@@ -370,6 +370,17 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   /* Thinner accent borders on mobile — 3px feels heavy at 375px */
   .research-context-card { border-left-width: 2px !important; }
   .chat-msg-error .q-message-text { border-left-width: 2px !important; }
+
+  /* Provider toggle — collapse to initials on mobile to prevent header wrap */
+  .research-provider-toggle .q-btn {
+    min-width: 0 !important;
+    padding: 0 6px !important;
+  }
+  .research-provider-toggle .q-btn .block {
+    font-size: 0;
+  }
+  .research-provider-toggle .q-btn:nth-child(1) .block::after { content: "G"; font-size: 0.7rem; font-weight: 700; }
+  .research-provider-toggle .q-btn:nth-child(2) .block::after { content: "C"; font-size: 0.7rem; font-weight: 700; }
 }
 
 /* ── Animations & transitions ────────────────────────────────────────────── */
