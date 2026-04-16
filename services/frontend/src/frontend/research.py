@@ -140,7 +140,7 @@ class ResearchPanel:
                                     "claude": "Claude",
                                 },
                                 value=self._provider,
-                                on_change=lambda e: self._on_provider_change(e.value),
+                                on_change=self._handle_provider_toggle,
                             )
                             .props("dense no-caps size=sm toggle-color=secondary")
                             .classes("research-provider-toggle")
@@ -731,6 +731,7 @@ class ResearchPanel:
         self._message_container.set_visibility(False)
         self._input.props(add="disable")
         self._send_btn.props(add="disable")
+        self._web_btn.props(add="disable")
         self._unlock_provider_toggle()
 
     async def _ensure_session(self) -> str:
@@ -773,6 +774,10 @@ class ResearchPanel:
         self._web_btn.props(f"color={color}")
         self._web_btn.tooltip(tip)
 
+    async def _handle_provider_toggle(self, e) -> None:
+        """NiceGUI on_change handler for the provider toggle."""
+        await self._on_provider_change(e.value)
+
     async def _on_provider_change(self, provider: str) -> None:
         """Handle provider toggle change — force new session."""
         if provider == self._provider:
@@ -783,10 +788,12 @@ class ResearchPanel:
     def _lock_provider_toggle(self) -> None:
         """Disable the provider toggle after the first message is sent."""
         self._provider_toggle.props(add="disable")
+        self._provider_toggle.tooltip("Start a new session to switch provider")
 
     def _unlock_provider_toggle(self) -> None:
         """Re-enable the provider toggle (new session)."""
         self._provider_toggle.props(remove="disable")
+        self._provider_toggle.tooltip("")
 
     async def _cancel_research(self) -> None:
         """Cancel the current research request."""
@@ -1142,8 +1149,9 @@ class ResearchPanel:
             parts.append(f"${cost:.4f}")
         if parts:
             with self._message_container:
+                # 48px matches Quasar chat message avatar column width
                 ui.label(" · ".join(parts)).classes("text-caption text-grey").style(
-                    "padding-left: 48px; margin-top: -4px"
+                    "padding-left: 48px; margin-top: 2px"
                 )
 
     async def load_session(self, research_session_id: str) -> None:

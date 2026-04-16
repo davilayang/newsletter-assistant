@@ -240,7 +240,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 }
 
 /* Research provider toggle — compact pill buttons */
-.research-provider-toggle .q-btn { letter-spacing: 0; font-size: 0.7rem; }
+.research-provider-toggle .q-btn { letter-spacing: 0; font-size: 0.75rem; }
+.research-provider-toggle .q-btn--active { font-weight: 600; }
 
 /* Research context card — accent left border marks active context */
 .research-context-card { border-left: 3px solid var(--clr-accent) !important; }
