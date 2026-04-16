@@ -10,7 +10,9 @@
 # Provider (gemini/claude) is toggled via UI and persisted in browser storage.
 
 import asyncio
+import json
 import logging
+import time
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,7 +63,12 @@ _PICKER_ARTICLE_LIMIT = 50
 
 # ── Stream resilience ───────────────────────────────────────────────────────
 # Survives page refresh within the same server process.
-# Does NOT survive server restart — user re-sends the question.
+# JSONL files in _STREAM_DIR are crash-recovery backup only.
+
+_STREAM_DIR = Path("data/research_streams")
+
+# Max age (seconds) for orphan stream files without a _done sentinel.
+_ORPHAN_TIMEOUT = 600  # 10 minutes
 
 
 @dataclass
@@ -76,6 +83,7 @@ class StreamState:
     usage: dict | None = None
     cli_session: str | None = None
     error: str | None = None
+    jsonl_path: Path | None = None
 
 
 # Single-worker assumption: NiceGUI runs one event loop.
@@ -175,6 +183,8 @@ class ResearchPanel:
         """Build the research panel UI."""
         _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         _CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
+        _STREAM_DIR.mkdir(parents=True, exist_ok=True)
+
         with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-3"):
             # ── Single card: context zone + chat ─────────────────────
             with ui.card().classes("w-full content-card q-pa-none"):
@@ -509,6 +519,13 @@ class ResearchPanel:
         if state.usage:
             self._render_usage_label(state.usage, bubble)
             self._save_usage(msg_id, state.usage)
+
+        # Clean up JSONL file
+        if state.jsonl_path and state.jsonl_path.exists():
+            try:
+                state.jsonl_path.unlink()
+            except OSError:
+                pass
 
     # ── Context management ───────────────────────────────────────────────────
 
@@ -1072,12 +1089,16 @@ class ResearchPanel:
     ) -> None:
         """Run CLI stream in background, populating StreamState.
 
-        Decoupled from UI — writes events to state.events.
+        Decoupled from UI — writes events to state.events and JSONL file.
         Can complete even if no page is connected.
         """
+        jsonl_path = _STREAM_DIR / f"{state.session_id}.jsonl"
+        state.jsonl_path = jsonl_path
         assistant_text = ""
 
         try:
+            jsonl_file = jsonl_path.open("a")
+
             if state.provider == "gemini":
                 stream = run_gemini_streaming(
                     prompt,
@@ -1101,12 +1122,21 @@ class ResearchPanel:
                 )
 
             async for event in stream:
+                # Store proc reference
                 if "_proc" in event:
                     state.proc = event["_proc"]
 
                 # Strip non-serializable _proc before storing
                 stored = {k: v for k, v in event.items() if k != "_proc"}
+                stored["_ts"] = time.time()
                 state.events.append(stored)
+
+                # Write to JSONL backup
+                try:
+                    jsonl_file.write(json.dumps(stored) + "\n")
+                    jsonl_file.flush()
+                except OSError:
+                    pass
 
                 ev_type = event.get("type", "")
 
@@ -1153,12 +1183,24 @@ class ResearchPanel:
             if not state.result and assistant_text:
                 state.result = assistant_text
 
+            # Write _done sentinel
+            done = {"type": "_done", "result": state.result, "_ts": time.time()}
+            if state.cli_session:
+                done["cli_session"] = state.cli_session
+            jsonl_file.write(json.dumps(done) + "\n")
+            jsonl_file.flush()
+
         except asyncio.CancelledError:
             state.error = "Research cancelled."
             raise
         except Exception as exc:
             state.error = f"Error: {type(exc).__name__} — {exc}"
             log.error("research: background stream failed — %s", exc)
+        finally:
+            try:
+                jsonl_file.close()
+            except Exception:
+                pass
 
     async def _on_send(self) -> None:
         """Handle user submitting a question. Uses streaming for live progress."""
@@ -1417,8 +1459,13 @@ class ResearchPanel:
                 self._render_usage_label(state.usage, bubble)
                 self._save_usage(msg_id, state.usage)
 
-            # Clean up stream state
+            # Clean up stream state and file
             _active.pop(sid, None)
+            if state.jsonl_path and state.jsonl_path.exists():
+                try:
+                    state.jsonl_path.unlink()
+                except OSError:
+                    pass
 
         except Exception as exc:
             log.error("research: %s CLI failed — %s", provider_name, exc)
