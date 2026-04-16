@@ -32,7 +32,8 @@ COPY config/ ./config/
 RUN uv sync --frozen --no-dev --package newsletter-frontend
 
 # Run as non-root user (UID 1000 matches 'deploy' on host)
-RUN useradd -r -u 1000 -m appuser
+RUN useradd -r -u 1000 -m appuser \
+ && mkdir -p /app/.nicegui && chown appuser /app/.nicegui
 USER appuser
 
 EXPOSE 8080
