@@ -46,8 +46,6 @@ def migrate_001_drop_claude_role(conn: sqlite3.Connection) -> bool:
     conn.executescript("""
         BEGIN;
 
-        UPDATE messages SET role = 'assistant' WHERE role = 'claude';
-
         CREATE TABLE messages_new (
             id                   INTEGER PRIMARY KEY AUTOINCREMENT,
             research_session_id  TEXT NOT NULL REFERENCES sessions(research_session_id) ON DELETE CASCADE,
@@ -57,7 +55,13 @@ def migrate_001_drop_claude_role(conn: sqlite3.Connection) -> bool:
             created_at           TIMESTAMP NOT NULL
         );
 
-        INSERT INTO messages_new SELECT * FROM messages;
+        -- Copy with role conversion: 'claude' → 'assistant'
+        INSERT INTO messages_new
+            SELECT id, research_session_id,
+                   CASE WHEN role = 'claude' THEN 'assistant' ELSE role END,
+                   content, document_id, created_at
+            FROM messages;
+
         DROP TABLE messages;
         ALTER TABLE messages_new RENAME TO messages;
         CREATE INDEX IF NOT EXISTS idx_msg_session ON messages(research_session_id);
