@@ -116,17 +116,35 @@ class ResearchPanel:
         existing = app.storage.user.get(_STORAGE_KEY, {})
         app.storage.user[_STORAGE_KEY] = {**existing, "provider": provider}
 
+    _USAGE_KEY = "research_usage"
+    _MAX_USAGE_SESSIONS = 20
+
     def _save_usage(self, message_id: int, usage: dict) -> None:
-        """Persist usage stats for a message in browser storage."""
-        existing = app.storage.user.get(_STORAGE_KEY, {})
-        usage_map = existing.get("usage", {})
-        usage_map[str(message_id)] = usage
-        app.storage.user[_STORAGE_KEY] = {**existing, "usage": usage_map}
+        """Persist usage stats for a message in browser storage.
+
+        Scoped under session ID to avoid unbounded growth. Old sessions
+        are pruned when the count exceeds _MAX_USAGE_SESSIONS.
+        """
+        if not self._session_id:
+            return
+        store = app.storage.user.get(self._USAGE_KEY, {})
+        session_usage = store.get(self._session_id, {})
+        session_usage[str(message_id)] = usage
+        store[self._session_id] = session_usage
+        # Prune oldest sessions if over limit
+        if len(store) > self._MAX_USAGE_SESSIONS:
+            keys = list(store.keys())
+            for k in keys[: len(keys) - self._MAX_USAGE_SESSIONS]:
+                del store[k]
+        app.storage.user[self._USAGE_KEY] = store
 
     def _get_usage(self, message_id: int) -> dict | None:
         """Get stored usage stats for a message from browser storage."""
-        state = app.storage.user.get(_STORAGE_KEY, {})
-        return state.get("usage", {}).get(str(message_id))
+        if not self._session_id:
+            return None
+        store = app.storage.user.get(self._USAGE_KEY, {})
+        session_usage = store.get(self._session_id, {})
+        return session_usage.get(str(message_id))
 
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
@@ -1166,7 +1184,7 @@ class ResearchPanel:
         in_tok = usage.get("input_tokens", 0)
         out_tok = usage.get("output_tokens", 0)
         if in_tok or out_tok:
-            parts.append(f"{in_tok + out_tok:,} tok ({in_tok:,} in · {out_tok:,} out)")
+            parts.append(f"{in_tok + out_tok:,} tok ({in_tok:,} in / {out_tok:,} out)")
         duration = usage.get("duration_ms", 0)
         if duration:
             secs = duration / 1000
@@ -1176,9 +1194,7 @@ class ResearchPanel:
             parts.append(f"${cost:.4f}")
         if parts:
             with bubble_wrapper:
-                ui.label(" · ".join(parts)).classes("text-caption text-grey").style(
-                    "margin-top: 2px; padding-left: 16px"
-                )
+                ui.label(" · ".join(parts)).classes("usage-stats")
 
     async def load_session(self, research_session_id: str) -> None:
         """Load a past research session by ID. Called from the sidebar."""
