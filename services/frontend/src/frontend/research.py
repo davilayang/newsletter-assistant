@@ -116,6 +116,18 @@ class ResearchPanel:
         existing = app.storage.user.get(_STORAGE_KEY, {})
         app.storage.user[_STORAGE_KEY] = {**existing, "provider": provider}
 
+    def _save_usage(self, message_id: int, usage: dict) -> None:
+        """Persist usage stats for a message in browser storage."""
+        existing = app.storage.user.get(_STORAGE_KEY, {})
+        usage_map = existing.get("usage", {})
+        usage_map[str(message_id)] = usage
+        app.storage.user[_STORAGE_KEY] = {**existing, "usage": usage_map}
+
+    def _get_usage(self, message_id: int) -> dict | None:
+        """Get stored usage stats for a message from browser storage."""
+        state = app.storage.user.get(_STORAGE_KEY, {})
+        return state.get("usage", {}).get(str(message_id))
+
     def build(self) -> "ResearchPanel":
         """Build the research panel UI."""
         _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -632,9 +644,13 @@ class ResearchPanel:
         self._message_container.clear()
         name = self._provider.capitalize()
         for msg in messages:
-            add_chat_message(
+            bubble = add_chat_message(
                 msg.role, msg.content, container=self._message_container, name=name
             )
+            # Restore usage label from browser storage
+            usage = self._get_usage(msg.id)
+            if usage and msg.role in ("claude", "assistant"):
+                self._render_usage_label(usage, bubble)
         # Mark all existing contexts as seen (they were sent in earlier turns)
         contexts = await data.get_research_contexts(self._session_id)
         self._seen_context_ids = {c.id for c in contexts}
@@ -1096,7 +1112,7 @@ class ResearchPanel:
                     log.info("research: document written — %s", new_doc)
 
             # Persist assistant message
-            await data.add_research_message(
+            msg_id = await data.add_research_message(
                 sid, "assistant", result, document_id=document_id
             )
             bubble = add_chat_message(
@@ -1106,9 +1122,10 @@ class ResearchPanel:
                 name=provider_name,
             )
 
-            # Show usage stats below the response
+            # Show usage stats below the response and persist to browser storage
             if _usage:
                 self._render_usage_label(_usage, bubble)
+                self._save_usage(msg_id, _usage)
 
         except Exception as exc:
             if not spinner_deleted:
