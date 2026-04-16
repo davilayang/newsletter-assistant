@@ -123,6 +123,11 @@ async def run_gemini_streaming(
         if proc.returncode is None:
             proc.kill()
             await proc.wait()
+        # Log stderr on non-zero exit
+        if proc.returncode and proc.returncode != 0 and proc.stderr:
+            stderr = await proc.stderr.read()
+            if stderr:
+                logger.error("gemini_cli: stderr — %s", stderr.decode()[:500].strip())
         # Clean up temp system prompt file
         if tmp_file:
             try:
