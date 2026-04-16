@@ -758,7 +758,7 @@ class ResearchPanel:
 
     # ── Session management ───────────────────────────────────────────────────
 
-    async def _new_session(self) -> None:
+    async def _new_session(self, *, reset_provider: bool = True) -> None:
         """Start a fresh research session."""
         self._set_session_id(None)
         self._message_container.clear()
@@ -771,6 +771,11 @@ class ResearchPanel:
         self._input.props(add="disable")
         self._send_btn.props(add="disable")
         self._web_btn.props(add="disable")
+        if reset_provider:
+            # Reset provider to default without triggering on_change
+            self._set_provider("gemini")
+            self._provider_toggle.value = "gemini"
+            self._provider_toggle.update()
         self._unlock_provider_toggle()
 
     async def _ensure_session(self) -> str:
@@ -822,7 +827,7 @@ class ResearchPanel:
         if provider == self._provider:
             return
         self._set_provider(provider)
-        await self._new_session()
+        await self._new_session(reset_provider=False)
 
     def _lock_provider_toggle(self) -> None:
         """Disable the provider toggle after the first message is sent."""
