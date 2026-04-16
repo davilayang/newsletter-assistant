@@ -31,6 +31,10 @@ COPY config/ ./config/
 # Install workspace packages (editable) after source is copied
 RUN uv sync --frozen --no-dev --package newsletter-frontend
 
+# Run as non-root user (UID 1000 matches 'deploy' on host)
+RUN useradd -r -u 1000 -m appuser
+USER appuser
+
 EXPOSE 8080
 
 ENTRYPOINT [".venv/bin/python", "-m"]
