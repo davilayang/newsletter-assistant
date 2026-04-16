@@ -8,7 +8,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     nodejs \
     npm \
-  && npm install -g @anthropic-ai/claude-code \
+  && npm install -g @anthropic-ai/claude-code @google/gemini-cli \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
 # Install dependencies — this layer is cached until pyproject.toml / uv.lock change.
