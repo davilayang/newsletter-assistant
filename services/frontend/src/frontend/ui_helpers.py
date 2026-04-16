@@ -61,13 +61,16 @@ def add_chat_message(
     *,
     container: ui.column | None = None,
     name: str = "Assistant",
-) -> None:
+) -> ui.element:
     """Render a chat message bubble into *container* (or the current context).
 
     Supports three roles:
     - ``"user"`` — right-aligned bubble with sender "You"
     - ``"tool_call"`` — compact accent-bordered tool call display
     - anything else — left-aligned assistant bubble with configurable *name*
+
+    Returns the outermost wrapper element so callers can append siblings (e.g.
+    a usage-stats label) that stay visually attached to the bubble.
     """
     is_user = role == "user"
     is_tool = role == "tool_call"
@@ -79,16 +82,18 @@ def add_chat_message(
     )
     with ctx:
         if is_tool:
-            with ui.element("div").classes(
-                "q-px-xs q-py-none text-caption text-grey"
-            ).style(
-                "border-left:2px solid var(--clr-accent);"
-                " padding-left:6px; display:flex; align-items:start;"
-                " gap:4px; width:100%; margin-top:-4px;"
-                " line-height:1.2"
-            ).props(
-                'aria-label="Tool call"'
-            ):
+            wrapper = (
+                ui.element("div")
+                .classes("q-px-xs q-py-none text-caption text-grey")
+                .style(
+                    "border-left:2px solid var(--clr-accent);"
+                    " padding-left:6px; display:flex; align-items:start;"
+                    " gap:4px; width:100%; margin-top:-4px;"
+                    " line-height:1.2"
+                )
+                .props('aria-label="Tool call"')
+            )
+            with wrapper:
                 ui.icon("build", size="13px").style("color: var(--clr-accent)").props(
                     'aria-hidden="true"'
                 ).style("margin-top:1px; flex-shrink:0")
@@ -113,7 +118,12 @@ def add_chat_message(
             }
             if stamp is not None:
                 kwargs["stamp"] = stamp
-            ui.chat_message(**kwargs).classes(cls)
+            # Wrap in a block div so a usage label can be appended as a
+            # direct child that inherits the bubble's left alignment.
+            wrapper = ui.element("div").style("width:100%")
+            with wrapper:
+                ui.chat_message(**kwargs).classes(cls)
+    return wrapper
 
 
 def scroll_to_bottom(element_id: str) -> None:

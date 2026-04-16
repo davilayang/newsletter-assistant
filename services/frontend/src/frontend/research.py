@@ -1095,7 +1095,7 @@ class ResearchPanel:
             await data.add_research_message(
                 sid, "assistant", result, document_id=document_id
             )
-            add_chat_message(
+            bubble = add_chat_message(
                 "claude",
                 result,
                 container=self._message_container,
@@ -1104,7 +1104,7 @@ class ResearchPanel:
 
             # Show usage stats below the response
             if _usage:
-                self._render_usage_label(_usage)
+                self._render_usage_label(_usage, bubble)
 
         except Exception as exc:
             if not spinner_deleted:
@@ -1134,8 +1134,13 @@ class ResearchPanel:
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 
-    def _render_usage_label(self, usage: dict) -> None:
-        """Render a compact usage stats line below the last message."""
+    def _render_usage_label(self, usage: dict, bubble_wrapper: ui.element) -> None:
+        """Render a compact usage stats line directly inside *bubble_wrapper*.
+
+        Placing the label inside the same wrapper div as the chat bubble means
+        it inherits the bubble's left alignment automatically — no pixel offsets
+        needed.
+        """
         parts: list[str] = []
         in_tok = usage.get("input_tokens", 0)
         out_tok = usage.get("output_tokens", 0)
@@ -1149,10 +1154,9 @@ class ResearchPanel:
         if cost:
             parts.append(f"${cost:.4f}")
         if parts:
-            with self._message_container:
-                # 48px matches Quasar chat message avatar column width
+            with bubble_wrapper:
                 ui.label(" · ".join(parts)).classes("text-caption text-grey").style(
-                    "padding-left: 48px; margin-top: 2px"
+                    "margin-top: 2px; padding-left: 16px"
                 )
 
     async def load_session(self, research_session_id: str) -> None:
