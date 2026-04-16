@@ -135,9 +135,9 @@ async def get_research_session(
     return await run.io_bound(research_store.get_session, session_id)
 
 
-async def create_research_session() -> str:
+async def create_research_session(provider: str = "gemini") -> str:
     """Create a new research session, return its ID."""
-    return await run.io_bound(research_store.create_session)
+    return await run.io_bound(research_store.create_session, provider)
 
 
 async def update_research_session(

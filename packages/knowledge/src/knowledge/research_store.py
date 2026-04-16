@@ -16,10 +16,10 @@ DB_PATH = Path("data/research.db")
 
 _CREATE_SESSIONS = """
 -- One row per research conversation.
--- Tracks the Claude CLI session ID for multi-turn --resume.
 CREATE TABLE IF NOT EXISTS sessions (
     research_session_id  TEXT PRIMARY KEY,      -- UUID, generated on first message
-    claude_session       TEXT,                   -- Claude CLI --resume session_id
+    claude_session       TEXT,                   -- CLI --resume session_id (any provider)
+    provider             TEXT NOT NULL DEFAULT 'gemini',  -- 'gemini' or 'claude'
     created_at           TIMESTAMP NOT NULL,
     updated_at           TIMESTAMP NOT NULL      -- bumped on every message or update
 );
@@ -76,6 +76,7 @@ CREATE INDEX IF NOT EXISTS idx_doc_session ON documents(research_session_id);
 class SessionRow:
     research_session_id: str
     claude_session: str | None
+    provider: str
     created_at: datetime
     updated_at: datetime
 
@@ -165,15 +166,15 @@ def _now() -> str:
 # ── Sessions ─────────────────────────────────────────────────────────────────
 
 
-def create_session(db_path: Path = DB_PATH) -> str:
+def create_session(provider: str = "gemini", db_path: Path = DB_PATH) -> str:
     """Create a new research session. Returns the research_session_id."""
     research_session_id = uuid.uuid4().hex
     now = _now()
     with _connect(db_path) as conn:
         conn.execute(
-            "INSERT INTO sessions (research_session_id, created_at, updated_at) "
-            "VALUES (?, ?, ?)",
-            (research_session_id, now, now),
+            "INSERT INTO sessions (research_session_id, provider, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?)",
+            (research_session_id, provider, now, now),
         )
     return research_session_id
 
@@ -282,6 +283,7 @@ def _row_to_session(row: sqlite3.Row) -> SessionRow:
     return SessionRow(
         research_session_id=row["research_session_id"],
         claude_session=row["claude_session"],
+        provider=row["provider"],
         created_at=datetime.fromisoformat(row["created_at"]),
         updated_at=datetime.fromisoformat(row["updated_at"]),
     )

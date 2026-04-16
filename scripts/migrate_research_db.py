@@ -67,10 +67,25 @@ def migrate_001_drop_claude_role(conn: sqlite3.Connection) -> bool:
     return True
 
 
-# Add future migrations here as migrate_002_xxx, migrate_003_xxx, etc.
+def migrate_002_add_provider_column(conn: sqlite3.Connection) -> bool:
+    """Add provider column to sessions table."""
+    schema = _get_schema(conn, "sessions")
+    if not schema or "provider" in schema:
+        return False
+
+    print("  002: Adding provider column to sessions...")
+    conn.execute(
+        "ALTER TABLE sessions ADD COLUMN provider TEXT NOT NULL DEFAULT 'gemini'"
+    )
+    conn.commit()
+    return True
+
+
+# Add future migrations here as migrate_003_xxx, etc.
 
 MIGRATIONS = [
     migrate_001_drop_claude_role,
+    migrate_002_add_provider_column,
 ]
 
 

@@ -665,7 +665,9 @@ class ResearchPanel:
         if not messages:
             return
         self._message_container.clear()
-        name = self._provider.capitalize()
+        # Use provider from DB session (not current toggle) for correct attribution
+        session = await data.get_research_session(self._session_id)
+        name = (session.provider if session else self._provider).capitalize()
         for msg in messages:
             bubble = add_chat_message(
                 msg.role, msg.content, container=self._message_container, name=name
@@ -785,7 +787,7 @@ class ResearchPanel:
             if session:
                 return self._session_id
 
-        sid = await data.create_research_session()
+        sid = await data.create_research_session(provider=self._provider)
         self._set_session_id(sid)
         return sid
 
