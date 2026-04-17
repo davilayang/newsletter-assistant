@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Glean",
   "short_name": "Glean",
-  "description": "Glean insights from newsletters and build your knowledge base",
+  "description": "Glean insights from articles, podcasts, and videos into your knowledge base",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
