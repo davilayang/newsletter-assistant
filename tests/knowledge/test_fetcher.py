@@ -297,11 +297,13 @@ def test_fetch_oembed_returns_empty_on_exception(mock_get: MagicMock) -> None:
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 @patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_unpacks_fetch_result_metadata(
     mock_tiers: MagicMock,
-    mock_get_cached: MagicMock,
+    mock_get_by_id: MagicMock,
+    mock_get_by_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -322,11 +324,13 @@ def test_fetch_and_cache_unpacks_fetch_result_metadata(
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 @patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
     mock_tiers: MagicMock,
-    mock_get_cached: MagicMock,
+    mock_get_by_id: MagicMock,
+    mock_get_by_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
     """When caller already provides title/author, FetchResult metadata is ignored."""

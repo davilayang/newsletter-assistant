@@ -117,20 +117,20 @@ def test_delete_session_nonexistent(db: Path) -> None:
 def test_add_and_get_messages(db: Path) -> None:
     sid = create_session(db_path=db)
     add_message(sid, "user", "What is RAG?", db_path=db)
-    add_message(sid, "claude", "RAG stands for...", db_path=db)
+    add_message(sid, "assistant", "RAG stands for...", db_path=db)
 
     msgs = get_messages(sid, db_path=db)
     assert len(msgs) == 2
     assert msgs[0].role == "user"
     assert msgs[0].content == "What is RAG?"
-    assert msgs[1].role == "claude"
+    assert msgs[1].role == "assistant"
     assert msgs[1].content == "RAG stands for..."
 
 
 def test_add_message_returns_id(db: Path) -> None:
     sid = create_session(db_path=db)
     mid1 = add_message(sid, "user", "Hello", db_path=db)
-    mid2 = add_message(sid, "claude", "Hi", db_path=db)
+    mid2 = add_message(sid, "assistant", "Hi", db_path=db)
     assert mid1 < mid2
 
 
@@ -148,7 +148,7 @@ def test_add_message_bumps_session_updated_at(db: Path) -> None:
 def test_add_message_with_document_id(db: Path) -> None:
     sid = create_session(db_path=db)
     doc_id = add_document(sid, "/tmp/report.md", "# Report", db_path=db)
-    add_message(sid, "claude", "I wrote a report.", document_id=doc_id, db_path=db)
+    add_message(sid, "assistant", "I wrote a report.", document_id=doc_id, db_path=db)
 
     msgs = get_messages(sid, db_path=db)
     assert msgs[0].document_id == doc_id
@@ -360,7 +360,7 @@ def test_get_recent_sessions_with_preview(db: Path) -> None:
         db_path=db,
     )
     add_message(sid, "user", "How does token tracking work?", db_path=db)
-    add_message(sid, "claude", "Token tracking works by...", db_path=db)
+    add_message(sid, "assistant", "Token tracking works by...", db_path=db)
 
     previews = get_recent_sessions_with_preview(db_path=db)
     assert len(previews) == 1
