@@ -42,6 +42,7 @@ def all_tools() -> list:
     mock_service = MagicMock()
     with patch("core.gmail.client.get_gmail_service", return_value=mock_service):
         from agent.tools import (
+            ask_about_content,
             fetch_listing_article,
             fetch_newsletter,
             fetch_user_content,
@@ -56,6 +57,7 @@ def all_tools() -> list:
         fetch_newsletter,
         fetch_listing_article,
         fetch_user_content,
+        ask_about_content,
         save_note,
         index_content,
         recall,

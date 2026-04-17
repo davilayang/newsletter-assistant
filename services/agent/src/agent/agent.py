@@ -37,6 +37,7 @@ from core.gmail.client import get_gmail_service
 
 from .newsletters import NEWSLETTER_NAMES
 from .tools import (
+    ask_about_content,
     fetch_listing_article,
     fetch_newsletter,
     fetch_user_content,
@@ -64,6 +65,7 @@ _ALL_TOOLS = [
     fetch_newsletter,
     fetch_listing_article,
     fetch_user_content,
+    ask_about_content,
     save_note,
     index_content,
     recall,

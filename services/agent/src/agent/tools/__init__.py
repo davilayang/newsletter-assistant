@@ -17,7 +17,7 @@ Takeaway:
   - Semantic bias existed, full_content might make LLM wants
 """
 
-from .articles import fetch_user_content
+from .articles import ask_about_content, fetch_user_content
 from .knowledge import index_content, recall, save_note
 from .newsletters import fetch_listing_article, fetch_newsletter, list_newsletters
 
@@ -26,6 +26,7 @@ __all__ = [
     "fetch_newsletter",
     "fetch_listing_article",
     "fetch_user_content",
+    "ask_about_content",
     "save_note",
     "index_content",
     "recall",

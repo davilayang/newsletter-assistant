@@ -133,19 +133,21 @@ services/
   agent/src/agent/        # LiveKit voice agent
     agent.py              # AgentServer: Groq STT → Ollama LLM (fallback: OpenAI) → Kokoro TTS (fallback: OpenAI)
     model_factory.py      # LLM/TTS fallback chain builders from config/models.yaml
-    memory.py             # build_chat_context: injects timestamp, preferences, recent session summaries
+    memory.py             # build_chat_context: injects timestamp, recent session summaries
     summarize.py          # Post-session summary generation (subprocess, writes to session_store + vector_store)
+    sub_agent.py          # Standalone LLM calls for content extraction outside main ChatContext
     newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
     tools/                # LLM function tools (one file per domain)
-      articles.py         # fetch_user_content — articles, podcasts, YouTube
+      articles.py         # fetch_user_content, ask_about_content — articles, podcasts, YouTube
       newsletters.py      # list_newsletters, fetch_newsletter, fetch_listing_article
       knowledge.py        # save_note, index_content, recall
-      preferences.py      # set_preference
     tracing.py            # Langfuse tracing via LiveKit native OTel integration
     evaluators.py         # Code-based session evaluators (write-gate, markdown, response length)
     prompts/
       main_agent.j2       # Jinja2 system prompt template
+      extraction.txt      # Sub-agent extraction prompt for article content
+      session_summary.txt # Post-session summary generation prompt
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
@@ -232,6 +234,8 @@ Medium:     Jina Reader → mediumapi.com (RapidAPI)
 Other URLs: Jina Reader → Tavily
 ```
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
+
+**Sub-agent extraction** (`agent/sub_agent.py`): Article fetch tools (`fetch_listing_article`, `fetch_user_content`) pass raw content through a cheap sub-agent LLM that extracts key arguments, quotes, data, and conclusions (~2-3K chars). Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
 
 **YouTube proxy** *(cloud deployments only)*: YouTube blocks caption requests from cloud IPs. Run `scripts/setup-youtube-proxy.sh` on the Pi to set up a SOCKS proxy, then set `YOUTUBE_PROXY_URL` in the server's `.env`.
 

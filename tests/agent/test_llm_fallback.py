@@ -20,6 +20,14 @@ _MOCK_MODEL_CONFIG = {
         "provider": "openai",
     },
     "attempt_timeout": 10.0,
+    "sub_agent_primary": {
+        "model": "gpt-4.1-mini",
+        "provider": "openai",
+    },
+    "sub_agent_fallback": {
+        "model": "gpt-4.1-nano",
+        "provider": "openai",
+    },
 }
 
 
@@ -56,18 +64,19 @@ class TestLLMFactory:
             adapter = build_agent_llm()
         assert len(adapter._llm_instances) == 3
 
-    def test_build_summary_llm_returns_fallback_adapter(self):
+    def test_build_sub_agent_llm_returns_fallback_adapter(self):
         p1, p2 = _patches()
         with p1, p2:
-            from agent.model_factory import build_summary_llm
+            from agent.model_factory import build_sub_agent_llm
 
-            adapter = build_summary_llm()
+            adapter = build_sub_agent_llm()
         assert isinstance(adapter, FallbackAdapter)
 
-    def test_build_summary_llm_has_three_llms(self):
+    def test_build_sub_agent_llm_has_configured_chain(self):
+        """Sub-agent chain reads from models.yaml config."""
         p1, p2 = _patches()
         with p1, p2:
-            from agent.model_factory import build_summary_llm
+            from agent.model_factory import build_sub_agent_llm
 
-            adapter = build_summary_llm()
-        assert len(adapter._llm_instances) == 3
+            adapter = build_sub_agent_llm()
+        assert len(adapter._llm_instances) == 2

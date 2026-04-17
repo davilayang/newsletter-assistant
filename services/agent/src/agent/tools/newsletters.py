@@ -10,11 +10,12 @@ from knowledge import store
 from livekit.agents import RunContext, function_tool
 
 from agent import newsletters
+from agent.sub_agent import extract_content
 
 from ._common import (
-    MAX_CONTENT_CHARS,
     NewsletterSource,
     build_date_query,
+    validate_url,
     wrap_untrusted,
 )
 
@@ -129,20 +130,16 @@ async def fetch_listing_article(
     context: RunContext,
     url: str,
     source_key: NewsletterSource = "medium",
-    bypass_truncation: bool = False,
 ) -> str | None:
     """Fetch the text of an article URL from a fetch_newsletter listing.
 
-    Returns a truncated excerpt by default.
+    Returns a structured extraction of key points.
+    For detailed follow-up questions, use ask_about_content with the content_id.
 
     Args:
         url: Article URL from the fetch_newsletter listing output.
-        bypass_truncation: Default False. True ONLY on explicit user request
-            ("full article", "don't cut off").
     """
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
-    from ._common import validate_url
-
     validate_url(url)
     loop = asyncio.get_running_loop()
 
@@ -188,31 +185,4 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
-    # TODO: Move to structured output (dict/dataclass) when LiveKit supports
-    # non-string tool returns, so metadata fields like content_id and truncation
-    # info don't need to be embedded in the content string.
-    content_id_line = f"[content_id: {content_id}]"
-
-    if bypass_truncation:
-        logger.info("fetch_listing_article: returning full %d chars", len(content))
-        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
-
-    is_truncated = len(content) > MAX_CONTENT_CHARS
-    truncated = content[:MAX_CONTENT_CHARS]
-    logger.info(
-        "fetch_listing_article: returning %d/%d chars%s",
-        len(truncated),
-        len(content),
-        " (truncated)" if is_truncated else "",
-    )
-    if is_truncated:
-        prefix = dedent(
-            f"""\
-            {content_id_line}
-            [Partial Article Only ({MAX_CONTENT_CHARS:,} of {len(content):,} chars).
-            DO NOT summarise yet. Tell the user the article was truncated and ask:
-            should you summarise now, or fetch the full article then summaries?
-            Wait for their answer.]\n\n"""
-        )
-        return prefix + wrap_untrusted(truncated)
-    return f"{content_id_line}\n\n{wrap_untrusted(truncated)}"
+    return await extract_content(content, content_id, caller="fetch_listing_article")

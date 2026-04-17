@@ -4,31 +4,28 @@
 import asyncio
 import logging
 
-from textwrap import dedent
-
 from knowledge import store
 from knowledge.fetcher import fetch_and_cache
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from ._common import MAX_CONTENT_CHARS, validate_url, wrap_untrusted
+from agent.sub_agent import extract_content, sub_agent_call
+
+from ._common import validate_url
 
 logger = logging.getLogger(__name__)
 
 
 @function_tool()
-async def fetch_user_content(
-    context: RunContext, url: str, bypass_truncation: bool = False
-) -> str | None:
+async def fetch_user_content(context: RunContext, url: str) -> str | None:
     """Fetch content from any URL the user provides — article, podcast, or YouTube video.
 
-    Returns a truncated excerpt by default. Podcasts are transcribed via
-    Groq Whisper; YouTube transcripts are pulled from captions.
+    Returns a structured extraction of key points. Podcasts are transcribed
+    via Groq Whisper; YouTube transcripts are pulled from captions.
+    For detailed follow-up questions, use ask_about_content with the content_id.
 
     Args:
         url: Valid URL from user (article page, .mp3 audio, or YouTube link).
-        bypass_truncation: Default False. True ONLY on explicit user request
-            ("full article", "don't cut off").
     """
     logger.info("fetch_user_content: url=%s", url)
     validate_url(url)
@@ -46,8 +43,6 @@ async def fetch_user_content(
         cached = await loop.run_in_executor(
             None, lambda: store.get_content_by_url(normalized)
         )
-
-    is_transcript = src_key in ("podcast", "youtube")
 
     if cached and cached.content_md:
         logger.info("fetch_user_content: cache hit for %s", content_id)
@@ -86,38 +81,54 @@ async def fetch_user_content(
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
-    content_id_line = f"[content_id: {content_id}]"
+    return await extract_content(content, content_id, caller="fetch_user_content")
 
-    if bypass_truncation:
-        logger.info("fetch_user_content: returning full %d chars", len(content))
-        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
 
-    is_truncated = len(content) > MAX_CONTENT_CHARS
-    truncated = content[:MAX_CONTENT_CHARS]
-    logger.info(
-        "fetch_user_content: returning %d/%d chars%s",
-        len(truncated),
-        len(content),
-        " (truncated)" if is_truncated else "",
+@function_tool()
+async def ask_about_content(context: RunContext, content_id: str, question: str) -> str:
+    """Ask a specific question about a previously fetched article.
+
+    Use this when the user wants details beyond what the initial extraction
+    provided — exact quotes, specific sections, or deep-dive questions.
+    The full article is loaded from the database and answered by a
+    specialist sub-agent.
+
+    IMPORTANT: Each call loads the full article and runs a separate LLM call.
+    If the user has multiple follow-up questions, batch them into one call
+    by combining them in the question argument. Do NOT call this tool
+    repeatedly for the same content_id — answer from the previous result
+    or combine questions.
+
+    Args:
+        content_id: Copy verbatim from the "[content_id: ...]" line at the
+            start of the most recent fetch output.
+        question: The user's specific question about the article. Combine
+            multiple questions into one if the user asks several things.
+    """
+    logger.info("ask_about_content: content_id=%s question=%r", content_id, question)
+    loop = asyncio.get_running_loop()
+    cached = await loop.run_in_executor(
+        None, lambda: store.get_content_by_id(content_id)
     )
-    if is_truncated and is_transcript:
-        prefix = dedent(
-            f"""\
-            {content_id_line}
-            [Transcript ({MAX_CONTENT_CHARS:,} of {len(content):,} chars shown).
-            Summarise the key points from this transcript for the user.
-            Mention that the full transcript is available if they want to ask
-            specific questions about it.]\n\n"""
+    if not cached or not cached.content_md:
+        logger.warning("ask_about_content: content not found — %s", content_id)
+        return (
+            f"Content not found for {content_id}. "
+            "The article may not have been fetched yet."
         )
-        return prefix + wrap_untrusted(truncated)
-    if is_truncated:
-        prefix = dedent(
-            f"""\
-            {content_id_line}
-            [Partial Article Only ({MAX_CONTENT_CHARS:,} of {len(content):,} chars).
-            DO NOT summarise yet. Tell the user the article was truncated and ask:
-            should you summarise now, or fetch the full article then summarise?
-            Wait for their answer.]\n\n"""
+
+    instruction = (
+        "Answer the following question about this article. "
+        "Be specific and cite relevant parts from the text.\n\n"
+        f"Question: {question}"
+    )
+    try:
+        answer = await sub_agent_call(
+            content=cached.content_md,
+            instruction=instruction,
         )
-        return prefix + wrap_untrusted(truncated)
-    return f"{content_id_line}\n\n{wrap_untrusted(truncated)}"
+    except Exception:
+        logger.warning("ask_about_content: sub-agent failed", exc_info=True)
+        return "Sorry, I couldn't process that question right now. Please try again."
+    logger.info("ask_about_content: answered in %d chars", len(answer))
+    return answer
