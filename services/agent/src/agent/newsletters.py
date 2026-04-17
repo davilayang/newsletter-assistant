@@ -223,6 +223,7 @@ async def _fetch_content_email(
     loop = asyncio.get_event_loop()
 
     content_md = ""
+    web_url: str | None = None  # TODO: extract web view URL for other content emails
 
     # For The Batch: try fetching from web view URL via Jina first
     if source_key == "the_batch":
@@ -268,6 +269,7 @@ async def _fetch_content_email(
                 title=subject,
                 content_md=content_md,
                 scrape_status="full",
+                url=web_url,
             ),
         )
 
