@@ -342,6 +342,10 @@ async def main_page() -> None:
     ui.colors(**theme.quasar_colors)
     ui.add_css(theme.css)
     ui.add_css(_CSS)
+    # PWA manifest + theme
+    ui.add_head_html('<link rel="manifest" href="/manifest.json">')
+    ui.add_head_html('<meta name="theme-color" content="#1d1d1d">')
+
     # Google Font for wordmark
     ui.add_head_html(
         '<link rel="preconnect" href="https://fonts.googleapis.com">'

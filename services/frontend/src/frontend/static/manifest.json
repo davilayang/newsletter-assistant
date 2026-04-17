@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Glean Knowledge Assistant",
+  "short_name": "Glean",
+  "description": "Glean insights from articles, podcasts, and videos into your knowledge base",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#1d1d1d",
+  "background_color": "#1d1d1d",
+  "icons": [
+    { "src": "/static/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

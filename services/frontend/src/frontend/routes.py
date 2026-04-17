@@ -4,12 +4,31 @@
 import logging
 import uuid
 
+from pathlib import Path
+
 from core.config import settings
 from fastapi import Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from nicegui import app
 
 log = logging.getLogger(__name__)
+
+# ── Static files (PWA) ───────────────────────────────────────────────────────
+
+_STATIC_DIR = Path(__file__).parent / "static"
+
+app.add_static_files("/static", str(_STATIC_DIR))
+
+
+@app.get("/manifest.json")
+async def serve_manifest() -> FileResponse:
+    return FileResponse(
+        _STATIC_DIR / "manifest.json",
+        media_type="application/manifest+json",
+    )
+
+
+# ── LiveKit ───────────────────────────────────────────────────────────────────
 
 _ROOM_PREFIX = "newsletter-"
 _AGENT_NAME = "newsletter"
