@@ -29,7 +29,7 @@ if __name__ in ("__main__", "__mp_main__"):
         host=os.environ.get("APP_HOST", "127.0.0.1"),
         port=int(os.environ.get("APP_PORT") or 8080),
         storage_secret=settings.storage_secret or "change-me-set-STORAGE_SECRET",
-        favicon="🔍",
+        favicon="/static/icons/icon-192x192.png",
         dark=None,
         reload=_local,
         uvicorn_reload_dirs="./services/frontend",
