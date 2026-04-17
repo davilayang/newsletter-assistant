@@ -49,7 +49,6 @@ def all_tools() -> list:
             list_newsletters,
             recall,
             save_note,
-            set_preference,
         )
 
     return [
@@ -60,7 +59,6 @@ def all_tools() -> list:
         save_note,
         index_content,
         recall,
-        set_preference,
     ]
 
 

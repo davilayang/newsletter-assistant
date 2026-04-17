@@ -14,9 +14,9 @@ logger = logging.getLogger(__name__)
 def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
     """Build a pre-populated ChatContext with memory from prior sessions.
 
-    Adds separate messages for today's date, user preferences, and recent
-    session summaries so the LLM sees structured context rather than a
-    single concatenated string.
+    Adds separate messages for recent session summaries and today's date.
+    Summaries come first (stable across turns, cache-friendly prefix),
+    timestamp last (changes every turn).
 
     Args:
         system_as_user: If True, inject system-role messages as "user" instead.
@@ -25,27 +25,7 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
     """
     chat_ctx = ChatContext()
 
-    # 1. Current date and time
-    now = datetime.now(tz=timezone.utc)
-    timestamp = now.strftime("%A, %B %d, %Y at %I:%M %p UTC")
-    chat_ctx.add_message(
-        role="assistant",
-        content=f"Current date and time: {timestamp}.",
-    )
-    logger.info("Injected timestamp: %s", timestamp)
-
-    # 2. User preferences (v2 natural-language instructions)
-    prefs = session_store.list_preferences()
-    if prefs:
-        pref_lines = [f"- {p.instruction}" for p in prefs]
-        chat_ctx.add_message(
-            role="user" if system_as_user else "system",
-            content="User preferences (apply these throughout the session):\n"
-            + "\n".join(pref_lines),
-        )
-        logger.info("Injected %d user preference(s)", len(prefs))
-
-    # 3. Recent session summaries (up to 3)
+    # 1. Recent session summaries (up to 3) — stable prefix for cache hits
     recent = session_store.get_recent_sessions(limit=3)
     summaries = [s for s in recent if s.summary]
     if summaries:
@@ -59,7 +39,16 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
         )
         logger.info("Injected %d recent session summary(ies)", len(summaries))
 
-    if not prefs and not summaries:
+    # 2. Current date and time — last in prefix (changes every turn)
+    now = datetime.now(tz=timezone.utc)
+    timestamp = now.strftime("%A, %B %d, %Y at %I:%M %p UTC")
+    chat_ctx.add_message(
+        role="assistant",
+        content=f"Current date and time: {timestamp}.",
+    )
+    logger.info("Injected timestamp: %s", timestamp)
+
+    if not summaries:
         logger.info("No memory context found (first session)")
 
     return chat_ctx
