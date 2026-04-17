@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "Glean",
+  "name": "Glean Knowledge Assistant",
   "short_name": "Glean",
   "description": "Glean insights from articles, podcasts, and videos into your knowledge base",
   "start_url": "/",
