@@ -8,7 +8,7 @@ import logging
 import sys
 
 from datetime import date
-from textwrap import dedent
+from pathlib import Path
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, vector_store
@@ -34,37 +34,11 @@ async def summarize(session_id: str) -> None:
     logger.info("Generating summary for session %s (%d turns)", session_id, len(turns))
     transcript = "\n".join(f"{t.role}: {t.content}" for t in turns)
 
-    chat_ctx = llm.ChatContext()
-    chat_ctx.add_message(
-        role="system",
-        content=dedent(
-            """\
-            Summarize a voice session for a newsletter reading assistant.
+    _prompts_dir = Path(__file__).parent / "prompts"
+    _summary_prompt = (_prompts_dir / "session_summary.txt").read_text()
 
-            Rules:
-            - Focus on what the USER engaged with: articles chosen, questions
-              asked, opinions expressed, topics discussed. Skip assistant
-              greetings, article listings, and theme groupings — routine.
-            - First sentence: lead with the content source(s) and 2-4 key
-              topics. This sentence appears truncated at 80 characters in the
-              UI; make it information-dense. Do NOT begin with "The user",
-              "The conversation", "During", or "This session".
-              Good: "Medium + The Batch — RAG chunking strategies, LFM 2.5 benchmarks."
-              Good: "User-provided Docker alternatives article — migration tradeoffs."
-              Bad:  "The user explored the Medium Daily Digest, focusing on..."
-            - Do not use temporal self-references ("today", "this session",
-              "just now"). The summary is read in future sessions with a date
-              prefix attached.
-            - Length: 5-8 sentences, 80-150 words. Trivial sessions (fewer than
-              3 substantive exchanges): one sentence only, no word-count target.
-            - Refer to articles and topics by short labels (2-5 words).
-              Paraphrase long titles; use verbatim only if already short.
-            - Omit routine actions (saving notes, indexing). Mention a save or
-              index only if the user explained why or stated a follow-up plan.
-            - Plain text only. No bullets, markdown, or special characters.
-            """
-        ),
-    )
+    chat_ctx = llm.ChatContext()
+    chat_ctx.add_message(role="system", content=_summary_prompt)
     chat_ctx.add_message(role="user", content=transcript)
 
     llm_instance = build_summary_llm()

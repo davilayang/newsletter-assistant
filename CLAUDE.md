@@ -146,6 +146,8 @@ services/
     evaluators.py         # Code-based session evaluators (write-gate, markdown, response length)
     prompts/
       main_agent.j2       # Jinja2 system prompt template
+      extraction.txt      # Sub-agent extraction prompt for article content
+      session_summary.txt # Post-session summary generation prompt
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()

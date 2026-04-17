@@ -6,29 +6,17 @@
 
 import logging
 
+from pathlib import Path
+
 from livekit.agents import llm
 
 from .model_factory import build_summary_llm
 
 logger = logging.getLogger(__name__)
 
-# Extraction prompt for article content — produces a structured summary
-# that preserves key information for discussion without raw content bloat.
-EXTRACTION_PROMPT = """\
-Extract the key information from this article/content for a voice conversation.
+_PROMPTS_DIR = Path(__file__).parent / "prompts"
 
-Produce a structured extraction with these sections:
-- Key Arguments and Claims: The main points the author makes (3-5 bullet points)
-- Important Quotes: Notable verbatim quotes worth discussing (2-3 max)
-- Data and Examples: Specific numbers, statistics, case studies, or examples mentioned
-- Author's Conclusion: What the author concludes or recommends
-
-Rules:
-- Be thorough but concise — aim for 2000-3000 characters total.
-- Preserve factual accuracy — do not infer or add information not in the source.
-- Use plain text, no markdown formatting (this will be spoken aloud).
-- If the content is a transcript (podcast/YouTube), focus on the speaker's key insights.
-- If the content is too short for all sections, skip empty ones."""
+EXTRACTION_PROMPT = (_PROMPTS_DIR / "extraction.txt").read_text()
 
 
 async def sub_agent_call(content: str, instruction: str) -> str:
