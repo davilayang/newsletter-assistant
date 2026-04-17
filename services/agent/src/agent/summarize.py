@@ -41,6 +41,8 @@ async def summarize(session_id: str) -> None:
     chat_ctx.add_message(role="system", content=_summary_prompt)
     chat_ctx.add_message(role="user", content=transcript)
 
+    # Higher temperature for natural variation in summaries.
+    # 500 tokens sufficient for 80-150 word summaries.
     llm_instance = build_sub_agent_llm(temperature=0.7, max_completion_tokens=500)
     response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
     summary = response.text.strip() or None

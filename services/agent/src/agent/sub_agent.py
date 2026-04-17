@@ -51,6 +51,8 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     chat_ctx.add_message(role="system", content=instruction)
     chat_ctx.add_message(role="user", content=content)
 
+    # Low temperature for factual accuracy (quotes, data points).
+    # 1500 tokens = 2x headroom for 2000-3000 char extractions (~750 tokens).
     llm_instance = build_sub_agent_llm(temperature=0.3, max_completion_tokens=1500)
     response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
     result = (response.text or "").strip()
