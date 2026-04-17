@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.3.0] — 2026-04-18
+
+### Added
+- PWA manifest + icons for Android installability — Chrome "Install app" prompt, standalone mode, dark splash screen (#165)
+
+---
+
 ## [0.2.0] — 2026-04-17
 
 ### Added

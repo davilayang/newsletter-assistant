@@ -158,6 +158,9 @@ services/
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)
     theme.py              # Doom-64 theme: oklch colors, CSS variables, Quasar color mapping
     styles.css            # Global CSS: theme overrides, chat bubbles, drawer, mobile responsive
+    static/
+      manifest.json       # PWA web app manifest (enables "Install app" on Android Chrome)
+      icons/              # PWA icons (192x192, 512x512)
 
 config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
