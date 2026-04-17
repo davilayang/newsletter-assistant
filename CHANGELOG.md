@@ -24,13 +24,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [0.1.0] — 2026-04-17
 
-Initial documented release. The project is a fully functional personal knowledge assistant with voice-first interaction, multi-source content ingestion (newsletters, podcasts, YouTube videos, web articles), semantic search, and an AI-powered research panel.
+Initial documented release. The project is a fully functional personal knowledge assistant with voice-first interaction, multi-source newsletter ingestion, semantic search, and an AI-powered research panel.
 
 ### Voice Agent (LiveKit)
 
 - **STT/LLM/TTS pipeline**: Groq Whisper → Ollama qwen3.5:cloud (fallback: OpenAI gpt-4.1-mini) → Kokoro TTS (fallback: OpenAI gpt-4o-mini-tts)
 - **Fallback chains** with configurable timeouts (`config/models.yaml`)
-- **8 function tools**: `list_newsletters`, `fetch_newsletter`, `fetch_listing_article`, `fetch_user_content`, `save_note`, `index_content`, `recall`, `set_preference` *(deprecated)*
+- **8 function tools**: `list_newsletters`, `fetch_newsletter`, `fetch_listing_article`, `fetch_user_content`, `save_note`, `index_content`, `recall`, `set_preference`
 - **Guided workflow**: ask → list newsletters → fetch → group by theme → discuss → save notes
 - **Session memory**: injects timestamp, user preferences, and recent session summaries into ChatContext
 - **Post-session summarization**: detached subprocess generates summary via LLM, writes to sessions.db and vector store
@@ -43,7 +43,7 @@ Initial documented release. The project is a fully functional personal knowledge
 
 - **Voice session tab**: LiveKit audio widget (WebSocket push), transcript panel, notes panel
 - **Article sidebar drawer**: full-text search, article cards with content preview, session history
-- **Research tab**: Claude CLI and Gemini CLI *(experimental)* chat interface with streaming, context picker, document output
+- **Research tab**: Claude CLI and Gemini CLI chat interface with streaming, context picker, document output
 - **Quick-reply chips**: configurable labels and actions (`config/quick_replies.yaml`)
 - **Doom-64 theme**: oklch color tokens, dark/light toggle, Quasar color mapping (`config/themes/doom-64.yaml`)
 - **Mobile responsive**: collapsible provider toggle, dvh scroll areas, reconnect resilience
@@ -52,7 +52,7 @@ Initial documented release. The project is a fully functional personal knowledge
 ### Research Panel
 
 - **Claude CLI integration**: `claude -p --output-format stream-json --verbose` via long-lived OAuth token
-- **Gemini CLI integration** *(experimental)*: alternate provider toggle with system prompt adaptation
+- **Gemini CLI integration**: alternate provider toggle with system prompt adaptation
 - **Context picker**: add articles (from raw_store) or codebases (`--add-dir`) as research context
 - **Session persistence**: messages, contexts, documents stored in `research.db`; CLI session resumption via `--resume`
 - **Document output**: markdown files written to `data/research_output/`; stored in DB for durability
@@ -111,7 +111,7 @@ Initial documented release. The project is a fully functional personal knowledge
 - **Gmail client**: OAuth 2.0 flow with auto-refresh, interactive/non-interactive auth modes
 - **Gmail operations**: list_messages, get_message_content, get_message_html_body, create_draft, send_draft
 - **Claude CLI helpers**: `run_claude()`, `run_claude_streaming()` with input sanitisation and pre-flight checks
-- **Gemini CLI helpers** *(experimental)*: `run_gemini_streaming()` with event-based streaming
+- **Gemini CLI helpers**: `run_gemini_streaming()` with event-based streaming
 - **Notes**: append-only markdown writer
 
 ### Project Infrastructure
