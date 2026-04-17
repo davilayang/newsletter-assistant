@@ -22,14 +22,13 @@ attempt_timeout: 10.0      # seconds before falling to next backend
 
 # ---------------------------------------------------------------------------
 # Sub-agent LLM chain (article extraction, ask_about_article).
-# Optional — defaults to gpt-4.1-mini → gpt-4.1-nano if not configured.
 # ---------------------------------------------------------------------------
-# sub_agent_primary:
-#   model: gpt-4.1-mini
-#   provider: openai
-# sub_agent_fallback:
-#   model: gpt-4.1-nano
-#   provider: openai
+sub_agent_primary:
+  model: gpt-4.1-mini
+  provider: openai
+sub_agent_fallback:
+  model: gpt-4.1-nano
+  provider: openai
 
 # ---------------------------------------------------------------------------
 # TTS — text-to-speech (Kokoros, Rust)
