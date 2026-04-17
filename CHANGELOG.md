@@ -7,19 +7,28 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] — 2026-04-17
+
 ### Added
 - Sub-agent rich extraction for article fetches — `fetch_listing_article` and `fetch_user_content` now return a ~2-3K structured extraction (key arguments, quotes, data, conclusions) instead of 12K-39K raw content (#164)
 - `ask_about_content` tool — deep-dive follow-ups load full content from SQLite, answer via sub-agent; only the answer enters the main ChatContext (#164)
 - `sub_agent.py` — reusable standalone LLM call helper with `EXTRACTION_PROMPT` for processing content outside the main ChatContext (#164)
 - `<extraction>` boundary tags on sub-agent output for defense-in-depth prompt injection protection (#164)
+- Configurable sub-agent LLM chain via `models.yaml` (`sub_agent_primary` / `sub_agent_fallback`) (#164)
+- Sub-agent LLM events logged to `llm_events` table with `sub_agent/` prefix (#164)
 
 ### Removed
 - `set_preference` tool — user preferences feature was unused and added unnecessary tokens to every LLM call (#161)
 - Preferences injection from `build_chat_context` in `memory.py` (#161)
 - "User preferences" instruction block from system prompt template (#161)
+- `bypass_truncation` parameter from fetch tools — extraction always uses full content (#164)
 
 ### Changed
 - Reorder `build_chat_context`: session summaries now come before timestamp for better provider-level prefix cache hits (#161)
+- All prompts consolidated into `prompts/` directory (`extraction.txt`, `session_summary.txt`, `main_agent.j2`) (#164)
+- `summarize.py` now uses `sub_agent_call` instead of reimplementing ChatContext + LLM pattern (#164)
 
 ---
 
