@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Glean",
+  "short_name": "Glean",
+  "description": "Personal knowledge assistant",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#1d1d1d",
+  "background_color": "#1d1d1d",
+  "icons": [
+    { "src": "/static/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
