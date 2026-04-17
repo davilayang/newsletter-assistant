@@ -3,14 +3,17 @@
 #
 # Used by rich extraction (Phase B) and future context compression.
 # Pattern borrowed from summarize.py — creates a fresh ChatContext per call.
+# LLM events are logged to sessions.db alongside the main agent's metrics.
 
 import logging
 import time
 
 from pathlib import Path
 
+from knowledge import session_store
 from livekit.agents import llm
 
+from . import tracing
 from .model_factory import build_sub_agent_llm
 
 logger = logging.getLogger(__name__)
@@ -26,6 +29,9 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     Creates a fresh ChatContext with the instruction as system message and
     content as user message, then calls build_sub_agent_llm() to process it.
     The result never enters the main agent's context.
+
+    LLM usage is logged to the llm_events table (sessions.db) with a
+    "sub_agent/" prefix on the model label.
 
     Args:
         content: The text to process (article, transcript, etc.).
@@ -50,10 +56,32 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     result = (response.text or "").strip()
 
     duration_ms = (time.perf_counter() - start) * 1000
+
+    # Log to sessions.db if we have a session context
+    session_id = tracing._session_id
+    usage = response.usage
+    input_tokens = usage.prompt_tokens if usage else None
+    output_tokens = usage.completion_tokens if usage else None
+    model_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
+
+    if session_id:
+        session_store.append_llm_event(
+            session_id=session_id,
+            model_label=model_label,
+            is_fallback=False,
+            ttft_ms=None,
+            total_ms=duration_ms,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
+
     logger.info(
-        "sub_agent_call: done — %d chars in, %d chars out, %.0fms",
+        "sub_agent_call: done — %d chars in, %d chars out, "
+        "input_tokens=%s, output_tokens=%s, %.0fms",
         len(content),
         len(result),
+        input_tokens,
+        output_tokens,
         duration_ms,
     )
     return result
