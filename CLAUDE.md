@@ -8,6 +8,10 @@ A personal knowledge assistant built in two phases:
 - **Phase 1** — LiveKit voice agent that reads Gmail Medium newsletter emails each morning, summarises articles, answers questions, and takes notes
 - **Phase 2** — Knowledge graph (separate repo: `knowledge-pipeline`) — Neo4j-based semantic search
 
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md) for release history and feature inventory. Each PR should add its entry under `[Unreleased]`.
+
 ## Git Workflow
 
 Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.

@@ -3,6 +3,7 @@
 All notable changes to this project will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/).
+Each PR should add its entry under `[Unreleased]`. When releasing, move entries to a dated version section.
 
 ## [Unreleased]
 
@@ -19,38 +20,102 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - Reorder `build_chat_context`: session summaries now come before timestamp for better provider-level prefix cache hits (#161)
 
-## [2025-04-16]
+---
 
-### Added
-- Stream resilience: survive page refresh during research panel sessions (#159)
+## [0.1.0] — 2026-04-17
 
-### Fixed
-- Gemini tool progress: use correct `tool_use`/`tool_result` event types (#160)
+Initial documented release. The project is a fully functional personal knowledge assistant with voice-first interaction, multi-source newsletter ingestion, semantic search, and an AI-powered research panel.
 
-## [2025-04-15]
+### Voice Agent (LiveKit)
 
-### Changed
-- Collapse provider toggle to initials on mobile (#158)
+- **STT/LLM/TTS pipeline**: Groq Whisper → Ollama qwen3.5:cloud (fallback: OpenAI gpt-4.1-mini) → Kokoro TTS (fallback: OpenAI gpt-4o-mini-tts)
+- **Fallback chains** with configurable timeouts (`config/models.yaml`)
+- **8 function tools**: `list_newsletters`, `fetch_newsletter`, `fetch_listing_article`, `fetch_user_content`, `save_note`, `index_content`, `recall`, `set_preference`
+- **Guided workflow**: ask → list newsletters → fetch → group by theme → discuss → save notes
+- **Session memory**: injects timestamp, user preferences, and recent session summaries into ChatContext
+- **Post-session summarization**: detached subprocess generates summary via LLM, writes to sessions.db and vector store
+- **Session persistence**: survives page refresh via `close_on_disconnect=False` and turn replay on rejoin
+- **Idle timeout**: 5-minute disconnect timer with auto-shutdown and summary generation
+- **Speech normalization**: regex rules strip markdown, expand acronyms, normalize currency (`config/speech_replacements.yaml`)
+- **Prompt injection protection**: `<untrusted_content>` tags isolate article data; write-gate enforcement on tools
 
-### Fixed
-- Add Gemini CLI to frontend Docker image (#157)
-- Fix permission denied for `/app/.nicegui` in frontend container (#156)
-- Increase NiceGUI reconnect timeout to 30s for mobile resilience (#155)
-- Fix migration: convert role during INSERT, not UPDATE on old table (#154)
+### Frontend (NiceGUI Web UI)
 
-## [2025-04-14]
+- **Voice session tab**: LiveKit audio widget (WebSocket push), transcript panel, notes panel
+- **Article sidebar drawer**: full-text search, article cards with content preview, session history
+- **Research tab**: Claude CLI and Gemini CLI chat interface with streaming, context picker, document output
+- **Quick-reply chips**: configurable labels and actions (`config/quick_replies.yaml`)
+- **Doom-64 theme**: oklch color tokens, dark/light toggle, Quasar color mapping (`config/themes/doom-64.yaml`)
+- **Mobile responsive**: collapsible provider toggle, dvh scroll areas, reconnect resilience
+- **Token endpoint**: FastAPI `GET /token` issues LiveKit JWT and dispatches agent to room
 
-### Added
-- Gemini CLI toggle for research panel (#152)
-- Provider column to research sessions table (#153)
-- Web research toggle (WebSearch, WebFetch) (#150)
+### Research Panel
 
-### Changed
-- Compact markdown tables: smaller font, capped cell width, horizontal scroll (#151)
-- Style markdown tables: inherit font size, add borders and header bg (#147)
-- Use NiceGUI date picker and update quick reply chips (#148)
-- Extract shared UI helpers to reduce duplication (Phase 1) (#144)
-- Apply scrollbar padding and dvh to research chat scroll area (#143)
+- **Claude CLI integration**: `claude -p --output-format stream-json --verbose` via long-lived OAuth token
+- **Gemini CLI integration**: alternate provider toggle with system prompt adaptation
+- **Context picker**: add articles (from raw_store) or codebases (`--add-dir`) as research context
+- **Session persistence**: messages, contexts, documents stored in `research.db`; CLI session resumption via `--resume`
+- **Document output**: markdown files written to `data/research_output/`; stored in DB for durability
+- **Tool access control**: Read, Glob, Grep allowed; Bash, Write, Edit denied; optional WebSearch/WebFetch
+- **Token usage display**: inline per-message usage label with input/output tokens, duration, and cost (Claude)
 
-### Fixed
-- Fetch YouTube metadata via oEmbed; unify fetcher return type to FetchResult (#149)
+### Content Fetching
+
+- **Tier-based orchestrator**: `fetch_and_cache(url)` single entry point with automatic SQLite persistence
+- **YouTube**: captions via youtube-transcript-api with optional SOCKS proxy for cloud deployments
+- **Podcasts**: httpx streaming download → Groq Whisper transcription (ffmpeg chunking for >25MB)
+- **Medium articles**: Jina Reader → mediumapi.com (RapidAPI) fallback
+- **General URLs**: Jina Reader → Tavily Extract fallback
+- **URL normalization**: strips query params (preserves YouTube `v` param)
+- **Content validation**: minimum viable text check before storing
+- **Cache-first**: checks SQLite before fetching to avoid duplicate work
+
+### Newsletter Parsers
+
+- **Medium Daily Digest** (listing_based): HTML email → article listings (title, author, URL, synopsis)
+- **The Batch** (DeepLearning.AI, content_email): HTML → markdown, tries web URL first via Jina
+- **Boring Cash Cow** (ConvertKit, content_email): HTML → markdown
+- **TLDR / TLDR Data** (listing_based): HTML email → article listings
+- **Registry**: `config/newsletters.yaml` with Gmail queries, types, speech aliases, favicon domains
+
+### Storage
+
+- **raw_store.db**: newsletters + contents tables (article metadata, fetch status, vector indexing status)
+- **sessions.db**: sessions, turns, preferences, tool_calls, llm_events (token counts, TTFT, fallback detection)
+- **research.db**: research sessions, messages, contexts, documents (with provider column)
+- **ChromaDB**: all-mpnet-base-v2 embeddings, 800-token chunks with 100-token overlap; collections for articles, conversations, notes
+- **File-based**: daily markdown notes (`data/notes/`), research documents (`data/research_output/`), research context files (`data/research_context/`)
+
+### Observability
+
+- **Langfuse tracing**: LiveKit native OTel auto-instruments LLM, STT, TTS, tool calls; session ID tagging
+- **Session evaluators**: write-gate compliance, markdown leakage, response length, TTFT latency, duplicate tool calls, title verbatim detection
+- **Evaluation scenarios**: tool selection, STT robustness, write-gate safety, workflow adherence, error recovery, prompt injection
+- **Test infrastructure**: DeepEval metrics, LLM-direct test harness, model comparison script (`scripts/compare_eval.py`)
+- **Datasette**: SQLite browser + JSON API on port 8081 (raw_store, sessions, research databases)
+
+### Deployment
+
+- **Docker Compose**: frontend, agent, kokoro-tts, datasette, dozzle services with shared volumes
+- **Kubernetes (K3s)**: namespace, PVC, agent deployment, frontend deployment + ingress + TLS (cert-manager)
+- **Scripts**: `bootstrap-hcloud.sh` (Hetzner provisioning), `bootstrap-k3s.sh` (cluster setup), `deploy-hcloud.sh`, `deploy-pi.sh`
+- **YouTube proxy**: `setup-youtube-proxy.sh` (microsocks SOCKS5 on Raspberry Pi)
+
+### MCP Servers
+
+- **Gmail MCP server**: FastMCP with `get_unread_emails`, `create_draft_reply`, `send_draft_message` tools
+
+### Core Primitives (packages/core)
+
+- **Config**: pydantic-settings loading from `.env` (LiveKit, Groq, OpenAI, RapidAPI, Jina, Tavily, YouTube proxy, Claude OAuth, Neo4j)
+- **Gmail client**: OAuth 2.0 flow with auto-refresh, interactive/non-interactive auth modes
+- **Gmail operations**: list_messages, get_message_content, get_message_html_body, create_draft, send_draft
+- **Claude CLI helpers**: `run_claude()`, `run_claude_streaming()` with input sanitisation and pre-flight checks
+- **Gemini CLI helpers**: `run_gemini_streaming()` with event-based streaming
+- **Notes**: append-only markdown writer
+
+### Project Infrastructure
+
+- **Python 3.13+** with uv workspaces (5 members: core, knowledge, mcp, agent, frontend)
+- **Quality**: black (formatting), ruff (linting), mypy (type checking), pytest (testing) via `poe` task runner
+- **System dependencies**: ffmpeg (podcast chunking), GCP OAuth credentials
