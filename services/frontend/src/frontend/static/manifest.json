@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Glean",
   "short_name": "Glean",
-  "description": "Personal knowledge assistant",
+  "description": "Glean insights from newsletters and build your knowledge base",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
