@@ -77,19 +77,32 @@ def build_agent_llm() -> LLMFallbackAdapter:
     )
 
 
-def build_summary_llm() -> LLMFallbackAdapter:
-    """Build a FallbackAdapter for session summary generation."""
-    _summary_kwargs: dict[str, Any] = dict(temperature=0.7, max_completion_tokens=500)
+def build_sub_agent_llm(
+    temperature: float = 0.3,
+    max_completion_tokens: int = 1500,
+) -> LLMFallbackAdapter:
+    """Build a FallbackAdapter for sub-agent tasks (extraction, summary, etc.).
+
+    Uses the same primary → gpt-4.1-mini → gpt-4.1-nano fallback chain
+    as the main agent, with configurable temperature and token limit.
+
+    Args:
+        temperature: LLM sampling temperature. Lower = more factual.
+        max_completion_tokens: Max output tokens for the response.
+    """
+    kwargs: dict[str, Any] = dict(
+        temperature=temperature, max_completion_tokens=max_completion_tokens
+    )
     return LLMFallbackAdapter(
         llm=[
-            _build_llm(model_config["primary"], extra_kwargs=_summary_kwargs),
+            _build_llm(model_config["primary"], extra_kwargs=kwargs),
             _build_llm(
                 {"model": "gpt-4.1-mini", "provider": "openai"},
-                extra_kwargs=_summary_kwargs,
+                extra_kwargs=kwargs,
             ),
             _build_llm(
                 {"model": "gpt-4.1-nano", "provider": "openai"},
-                extra_kwargs=_summary_kwargs,
+                extra_kwargs=kwargs,
             ),
         ],
         attempt_timeout=15.0,

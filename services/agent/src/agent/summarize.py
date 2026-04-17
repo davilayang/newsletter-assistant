@@ -14,7 +14,7 @@ from core.notes import NOTES_DIR
 from knowledge import session_store, vector_store
 from livekit.agents import llm
 
-from .model_factory import build_summary_llm
+from .model_factory import build_sub_agent_llm
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ async def summarize(session_id: str) -> None:
     chat_ctx.add_message(role="system", content=_summary_prompt)
     chat_ctx.add_message(role="user", content=transcript)
 
-    llm_instance = build_summary_llm()
+    llm_instance = build_sub_agent_llm(temperature=0.7, max_completion_tokens=500)
     response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
     summary = response.text.strip() or None
 

@@ -31,7 +31,7 @@ class TestSubAgentCall:
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
-        with patch("agent.sub_agent.build_summary_llm", return_value=mock_llm):
+        with patch("agent.sub_agent.build_sub_agent_llm", return_value=mock_llm):
             from agent.sub_agent import sub_agent_call
 
             result = await sub_agent_call(
@@ -52,7 +52,7 @@ class TestSubAgentCall:
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
-        with patch("agent.sub_agent.build_summary_llm", return_value=mock_llm):
+        with patch("agent.sub_agent.build_sub_agent_llm", return_value=mock_llm):
             from agent.sub_agent import sub_agent_call
 
             await sub_agent_call(

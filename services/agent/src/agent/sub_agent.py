@@ -10,7 +10,7 @@ from pathlib import Path
 
 from livekit.agents import llm
 
-from .model_factory import build_summary_llm
+from .model_factory import build_sub_agent_llm
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     """Make a standalone LLM call to process content outside the main ChatContext.
 
     Creates a fresh ChatContext with the instruction as system message and
-    content as user message, then calls build_summary_llm() to process it.
+    content as user message, then calls build_sub_agent_llm() to process it.
     The result never enters the main agent's context.
 
     Args:
@@ -37,6 +37,6 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     chat_ctx.add_message(role="system", content=instruction)
     chat_ctx.add_message(role="user", content=content)
 
-    llm_instance = build_summary_llm()
+    llm_instance = build_sub_agent_llm(temperature=0.3, max_completion_tokens=1500)
     response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
     return response.text.strip()
