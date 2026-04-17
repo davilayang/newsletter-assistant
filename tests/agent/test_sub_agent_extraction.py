@@ -1,0 +1,271 @@
+# tests/agent/test_sub_agent_extraction.py
+"""Tests for Phase B: sub-agent rich extraction.
+
+Covers:
+- B1: sub_agent_call() helper
+- B2: Fetch tools return extraction instead of raw content
+- B3: ask_about_article tool
+"""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+# ---------------------------------------------------------------------------
+# B1: sub_agent_call() helper
+# ---------------------------------------------------------------------------
+
+
+class TestSubAgentCall:
+    """Verify the sub_agent_call standalone LLM helper."""
+
+    @pytest.mark.asyncio
+    async def test_returns_stripped_response_text(self):
+        """sub_agent_call should return stripped response text."""
+        mock_response = MagicMock()
+        mock_response.text = "  Extracted key points.  "
+
+        mock_stream = AsyncMock()
+        mock_stream.collect = AsyncMock(return_value=mock_response)
+
+        mock_llm = MagicMock()
+        mock_llm.chat = MagicMock(return_value=mock_stream)
+
+        with patch("agent.sub_agent.build_summary_llm", return_value=mock_llm):
+            from agent.sub_agent import sub_agent_call
+
+            result = await sub_agent_call(
+                content="Some article content",
+                instruction="Extract key points.",
+            )
+
+        assert result == "Extracted key points."
+        mock_llm.chat.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_passes_instruction_as_system_message(self):
+        """sub_agent_call should set instruction as system and content as user."""
+        mock_response = MagicMock()
+        mock_response.text = "result"
+        mock_stream = AsyncMock()
+        mock_stream.collect = AsyncMock(return_value=mock_response)
+        mock_llm = MagicMock()
+        mock_llm.chat = MagicMock(return_value=mock_stream)
+
+        with patch("agent.sub_agent.build_summary_llm", return_value=mock_llm):
+            from agent.sub_agent import sub_agent_call
+
+            await sub_agent_call(
+                content="article text here",
+                instruction="You are an extractor.",
+            )
+
+        call_kwargs = mock_llm.chat.call_args
+        chat_ctx = call_kwargs.kwargs.get("chat_ctx") or call_kwargs[1].get("chat_ctx")
+        items = chat_ctx.items
+        assert len(items) == 2
+        assert items[0].role == "system"
+        assert "You are an extractor" in (items[0].text_content or "")
+        assert items[1].role == "user"
+        assert "article text here" in (items[1].text_content or "")
+
+
+# ---------------------------------------------------------------------------
+# B2: Fetch tools return extraction instead of raw content
+# ---------------------------------------------------------------------------
+
+
+class TestFetchToolExtraction:
+    """Verify fetch tools call sub-agent for extraction."""
+
+    @pytest.mark.asyncio
+    async def test_fetch_listing_article_returns_extraction_not_raw(self):
+        """fetch_listing_article should return sub-agent extraction, not raw content."""
+        raw_content = "x" * 20_000  # large article
+        extraction = "Key points: 1. AI is evolving. 2. RAG is important."
+
+        mock_cached = MagicMock()
+        mock_cached.content_md = raw_content
+        mock_cached.title = "Test Article"
+        mock_cached.author = "Author"
+        mock_cached.content_date = None
+        mock_cached.newsletter_id = None
+
+        mock_context = MagicMock()
+        mock_context.session = MagicMock()
+        mock_context.speech_handle = MagicMock()
+        mock_context.speech_handle.interrupted = False
+        mock_context.speech_handle.wait_if_not_interrupted = AsyncMock()
+
+        with (
+            patch(
+                "agent.tools.newsletters.store.get_content_by_id",
+                return_value=mock_cached,
+            ),
+            patch(
+                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+            ),
+            patch(
+                "agent.tools.newsletters.sub_agent_call",
+                new_callable=AsyncMock,
+                return_value=extraction,
+            ) as mock_sub,
+        ):
+            from agent.tools.newsletters import fetch_listing_article
+
+            result = await fetch_listing_article._func(
+                mock_context, url="https://example.com/article", source_key="medium"
+            )
+
+        mock_sub.assert_called_once()
+        assert extraction in result
+        assert "[content_id:" in result
+        # Raw content should NOT be in the result
+        assert raw_content not in result
+
+    @pytest.mark.asyncio
+    async def test_fetch_falls_back_to_raw_on_extraction_failure(self):
+        """If sub-agent fails, fetch should fall back to truncated raw content."""
+        raw_content = "x" * 20_000
+        mock_cached = MagicMock()
+        mock_cached.content_md = raw_content
+        mock_cached.title = "Test"
+        mock_cached.author = ""
+        mock_cached.content_date = None
+        mock_cached.newsletter_id = None
+
+        mock_context = MagicMock()
+        mock_context.session = MagicMock()
+        mock_context.speech_handle = MagicMock()
+        mock_context.speech_handle.interrupted = False
+        mock_context.speech_handle.wait_if_not_interrupted = AsyncMock()
+
+        with (
+            patch(
+                "agent.tools.newsletters.store.get_content_by_id",
+                return_value=mock_cached,
+            ),
+            patch(
+                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+            ),
+            patch(
+                "agent.tools.newsletters.sub_agent_call",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("LLM timeout"),
+            ),
+        ):
+            from agent.tools.newsletters import fetch_listing_article
+
+            result = await fetch_listing_article._func(
+                mock_context, url="https://example.com/article", source_key="medium"
+            )
+
+        # Should fall back to truncated raw content
+        assert result is not None
+        assert "untrusted_content" in result
+
+    @pytest.mark.asyncio
+    async def test_bypass_truncation_still_extracts(self):
+        """With bypass_truncation=True, should still extract (full content to sub-agent)."""
+        raw_content = "x" * 20_000
+        extraction = "Full extraction of all points."
+
+        mock_cached = MagicMock()
+        mock_cached.content_md = raw_content
+        mock_cached.title = "Test"
+        mock_cached.author = ""
+        mock_cached.content_date = None
+        mock_cached.newsletter_id = None
+
+        mock_context = MagicMock()
+        mock_context.session = MagicMock()
+        mock_context.speech_handle = MagicMock()
+        mock_context.speech_handle.interrupted = False
+        mock_context.speech_handle.wait_if_not_interrupted = AsyncMock()
+
+        with (
+            patch(
+                "agent.tools.newsletters.store.get_content_by_id",
+                return_value=mock_cached,
+            ),
+            patch(
+                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+            ),
+            patch(
+                "agent.tools.newsletters.sub_agent_call",
+                new_callable=AsyncMock,
+                return_value=extraction,
+            ) as mock_sub,
+        ):
+            from agent.tools.newsletters import fetch_listing_article
+
+            await fetch_listing_article._func(
+                mock_context,
+                url="https://example.com/article",
+                source_key="medium",
+                bypass_truncation=True,
+            )
+
+        mock_sub.assert_called_once()
+        # Full content should have been passed to sub-agent
+        call_args = mock_sub.call_args
+        content_arg = call_args.kwargs.get("content") or call_args[0][0]
+        assert len(content_arg) == len(raw_content)
+
+
+# ---------------------------------------------------------------------------
+# B3: ask_about_article tool
+# ---------------------------------------------------------------------------
+
+
+class TestAskAboutArticle:
+    """Verify the ask_about_article deep-dive tool."""
+
+    @pytest.mark.asyncio
+    async def test_loads_content_and_answers_via_sub_agent(self):
+        """ask_about_article should load full content from DB and answer via sub-agent."""
+        mock_cached = MagicMock()
+        mock_cached.content_md = "Full article about RAG chunking strategies..."
+
+        mock_context = MagicMock()
+
+        with (
+            patch(
+                "agent.tools.articles.store.get_content_by_id", return_value=mock_cached
+            ),
+            patch(
+                "agent.tools.articles.sub_agent_call",
+                new_callable=AsyncMock,
+                return_value="RAG chunking uses 800-token windows with 100-token overlap.",
+            ) as mock_sub,
+        ):
+            from agent.tools.articles import ask_about_article
+
+            result = await ask_about_article._func(
+                mock_context,
+                content_id="medium::https://example.com/rag",
+                question="What chunking strategy is used?",
+            )
+
+        mock_sub.assert_called_once()
+        assert "800-token" in result
+        # Verify question was passed to sub-agent
+        call_args = mock_sub.call_args
+        instruction = call_args.kwargs.get("instruction") or call_args[0][1]
+        assert "What chunking strategy" in instruction
+
+    @pytest.mark.asyncio
+    async def test_returns_error_when_content_not_found(self):
+        """ask_about_article should return helpful error if content_id not in DB."""
+        mock_context = MagicMock()
+
+        with patch("agent.tools.articles.store.get_content_by_id", return_value=None):
+            from agent.tools.articles import ask_about_article
+
+            result = await ask_about_article._func(
+                mock_context,
+                content_id="nonexistent_id",
+                question="What is this about?",
+            )
+
+        assert "not found" in result.lower() or "not in" in result.lower()
