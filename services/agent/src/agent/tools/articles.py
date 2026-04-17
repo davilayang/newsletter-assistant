@@ -9,7 +9,7 @@ from knowledge.fetcher import fetch_and_cache
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent.sub_agent import extract_or_fallback, sub_agent_call
+from agent.sub_agent import extract_content, sub_agent_call
 
 from ._common import validate_url
 
@@ -22,7 +22,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 
     Returns a structured extraction of key points. Podcasts are transcribed
     via Groq Whisper; YouTube transcripts are pulled from captions.
-    For detailed follow-up questions, use ask_about_article with the content_id.
+    For detailed follow-up questions, use ask_about_content with the content_id.
 
     Args:
         url: Valid URL from user (article page, .mp3 audio, or YouTube link).
@@ -81,11 +81,11 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
-    return await extract_or_fallback(content, content_id, caller="fetch_user_content")
+    return await extract_content(content, content_id, caller="fetch_user_content")
 
 
 @function_tool()
-async def ask_about_article(context: RunContext, content_id: str, question: str) -> str:
+async def ask_about_content(context: RunContext, content_id: str, question: str) -> str:
     """Ask a specific question about a previously fetched article.
 
     Use this when the user wants details beyond what the initial extraction
@@ -105,13 +105,13 @@ async def ask_about_article(context: RunContext, content_id: str, question: str)
         question: The user's specific question about the article. Combine
             multiple questions into one if the user asks several things.
     """
-    logger.info("ask_about_article: content_id=%s question=%r", content_id, question)
+    logger.info("ask_about_content: content_id=%s question=%r", content_id, question)
     loop = asyncio.get_running_loop()
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )
     if not cached or not cached.content_md:
-        logger.warning("ask_about_article: content not found — %s", content_id)
+        logger.warning("ask_about_content: content not found — %s", content_id)
         return (
             f"Content not found for {content_id}. "
             "The article may not have been fetched yet."
@@ -128,7 +128,7 @@ async def ask_about_article(context: RunContext, content_id: str, question: str)
             instruction=instruction,
         )
     except Exception:
-        logger.warning("ask_about_article: sub-agent failed", exc_info=True)
+        logger.warning("ask_about_content: sub-agent failed", exc_info=True)
         return "Sorry, I couldn't process that question right now. Please try again."
-    logger.info("ask_about_article: answered in %d chars", len(answer))
+    logger.info("ask_about_content: answered in %d chars", len(answer))
     return answer

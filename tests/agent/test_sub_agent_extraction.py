@@ -4,7 +4,7 @@
 Covers:
 - B1: sub_agent_call() helper
 - B2: Fetch tools return extraction instead of raw content
-- B3: ask_about_article tool
+- B3: ask_about_content tool
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -214,16 +214,16 @@ class TestFetchToolExtraction:
 
 
 # ---------------------------------------------------------------------------
-# B3: ask_about_article tool
+# B3: ask_about_content tool
 # ---------------------------------------------------------------------------
 
 
 class TestAskAboutArticle:
-    """Verify the ask_about_article deep-dive tool."""
+    """Verify the ask_about_content deep-dive tool."""
 
     @pytest.mark.asyncio
     async def test_loads_content_and_answers_via_sub_agent(self):
-        """ask_about_article should load full content from DB and answer via sub-agent."""
+        """ask_about_content should load full content from DB and answer via sub-agent."""
         mock_cached = MagicMock()
         mock_cached.content_md = "Full article about RAG chunking strategies..."
 
@@ -239,9 +239,9 @@ class TestAskAboutArticle:
                 return_value="RAG chunking uses 800-token windows with 100-token overlap.",
             ) as mock_sub,
         ):
-            from agent.tools.articles import ask_about_article
+            from agent.tools.articles import ask_about_content
 
-            result = await ask_about_article._func(
+            result = await ask_about_content._func(
                 mock_context,
                 content_id="medium::https://example.com/rag",
                 question="What chunking strategy is used?",
@@ -256,13 +256,13 @@ class TestAskAboutArticle:
 
     @pytest.mark.asyncio
     async def test_returns_error_when_content_not_found(self):
-        """ask_about_article should return helpful error if content_id not in DB."""
+        """ask_about_content should return helpful error if content_id not in DB."""
         mock_context = MagicMock()
 
         with patch("agent.tools.articles.store.get_content_by_id", return_value=None):
-            from agent.tools.articles import ask_about_article
+            from agent.tools.articles import ask_about_content
 
-            result = await ask_about_article._func(
+            result = await ask_about_content._func(
                 mock_context,
                 content_id="nonexistent_id",
                 question="What is this about?",
@@ -272,7 +272,7 @@ class TestAskAboutArticle:
 
     @pytest.mark.asyncio
     async def test_returns_error_when_content_md_empty(self):
-        """ask_about_article should return error if content_md is empty string."""
+        """ask_about_content should return error if content_md is empty string."""
         mock_cached = MagicMock()
         mock_cached.content_md = ""
         mock_context = MagicMock()
@@ -280,9 +280,9 @@ class TestAskAboutArticle:
         with patch(
             "agent.tools.articles.store.get_content_by_id", return_value=mock_cached
         ):
-            from agent.tools.articles import ask_about_article
+            from agent.tools.articles import ask_about_content
 
-            result = await ask_about_article._func(
+            result = await ask_about_content._func(
                 mock_context,
                 content_id="some_id",
                 question="What is this about?",
@@ -292,7 +292,7 @@ class TestAskAboutArticle:
 
     @pytest.mark.asyncio
     async def test_returns_fallback_on_sub_agent_failure(self):
-        """ask_about_article should return friendly error if sub-agent fails."""
+        """ask_about_content should return friendly error if sub-agent fails."""
         mock_cached = MagicMock()
         mock_cached.content_md = "Some article content."
         mock_context = MagicMock()
@@ -307,9 +307,9 @@ class TestAskAboutArticle:
                 side_effect=RuntimeError("LLM timeout"),
             ),
         ):
-            from agent.tools.articles import ask_about_article
+            from agent.tools.articles import ask_about_content
 
-            result = await ask_about_article._func(
+            result = await ask_about_content._func(
                 mock_context,
                 content_id="some_id",
                 question="What is this about?",

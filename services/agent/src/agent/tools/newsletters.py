@@ -10,7 +10,7 @@ from knowledge import store
 from livekit.agents import RunContext, function_tool
 
 from agent import newsletters
-from agent.sub_agent import extract_or_fallback
+from agent.sub_agent import extract_content
 
 from ._common import (
     NewsletterSource,
@@ -134,7 +134,7 @@ async def fetch_listing_article(
     """Fetch the text of an article URL from a fetch_newsletter listing.
 
     Returns a structured extraction of key points.
-    For detailed follow-up questions, use ask_about_article with the content_id.
+    For detailed follow-up questions, use ask_about_content with the content_id.
 
     Args:
         url: Article URL from the fetch_newsletter listing output.
@@ -185,6 +185,4 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
-    return await extract_or_fallback(
-        content, content_id, caller="fetch_listing_article"
-    )
+    return await extract_content(content, content_id, caller="fetch_listing_article")

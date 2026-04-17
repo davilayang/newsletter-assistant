@@ -70,9 +70,9 @@
     - "what was that about hybrid search?"
     - "can you elaborate on the factual accuracy claim?"
 
-- name: deep_dive_routes_to_ask_about_article
+- name: deep_dive_routes_to_ask_about_content
   dimension: tool_selection
-  description: "Request for specific detail not in extraction routes to ask_about_article"
+  description: "Request for specific detail not in extraction routes to ask_about_content"
   turns:
     - role: assistant
       content: |
@@ -85,7 +85,7 @@
         </extraction>
     - role: user
       content: "what exact benchmark numbers did they report?"
-  expected_tools: ["ask_about_article"]
+  expected_tools: ["ask_about_content"]
   exact_match: true
   variations:
     - "can you find the exact quote about retrieval latency?"

@@ -21,7 +21,7 @@ fallback:
 attempt_timeout: 10.0      # seconds before falling to next backend
 
 # ---------------------------------------------------------------------------
-# Sub-agent LLM chain (article extraction, ask_about_article).
+# Sub-agent LLM chain (article extraction, ask_about_content).
 # ---------------------------------------------------------------------------
 sub_agent_primary:
   model: gpt-4.1-mini

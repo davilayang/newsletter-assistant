@@ -9,7 +9,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Added
 - Sub-agent rich extraction for article fetches — `fetch_listing_article` and `fetch_user_content` now return a ~2-3K structured extraction (key arguments, quotes, data, conclusions) instead of 12K-39K raw content (#164)
-- `ask_about_article` tool — deep-dive follow-ups load full content from SQLite, answer via sub-agent; only the answer enters the main ChatContext (#164)
+- `ask_about_content` tool — deep-dive follow-ups load full content from SQLite, answer via sub-agent; only the answer enters the main ChatContext (#164)
 - `sub_agent.py` — reusable standalone LLM call helper with `EXTRACTION_PROMPT` for processing content outside the main ChatContext (#164)
 - `<extraction>` boundary tags on sub-agent output for defense-in-depth prompt injection protection (#164)
 

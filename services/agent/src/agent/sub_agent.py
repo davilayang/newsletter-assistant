@@ -1,7 +1,7 @@
 # src/agent/sub_agent.py
 # Standalone LLM calls for content processing outside the main ChatContext.
 #
-# Owns: sub_agent_call (raw LLM call), extract_or_fallback (extraction workflow).
+# Owns: sub_agent_call (raw LLM call), extract_content (extraction workflow).
 # LLM events are logged to sessions.db alongside the main agent's metrics.
 
 import logging
@@ -108,7 +108,7 @@ async def sub_agent_call(
     return result
 
 
-async def extract_or_fallback(content: str, content_id: str, caller: str) -> str:
+async def extract_content(content: str, content_id: str, caller: str) -> str:
     """Run extraction sub-agent on content, falling back to raw on error.
 
     Short content (< MIN_EXTRACTION_CHARS) skips extraction entirely.
