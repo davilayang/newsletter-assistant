@@ -5,6 +5,7 @@
 # Pattern borrowed from summarize.py — creates a fresh ChatContext per call.
 
 import logging
+import time
 
 from pathlib import Path
 
@@ -33,10 +34,26 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     Returns:
         The LLM response text, stripped of whitespace.
     """
+    logger.info(
+        "sub_agent_call: starting — %d chars content, %d chars instruction",
+        len(content),
+        len(instruction),
+    )
+    start = time.perf_counter()
+
     chat_ctx = llm.ChatContext()
     chat_ctx.add_message(role="system", content=instruction)
     chat_ctx.add_message(role="user", content=content)
 
     llm_instance = build_sub_agent_llm(temperature=0.3, max_completion_tokens=1500)
     response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
-    return (response.text or "").strip()
+    result = (response.text or "").strip()
+
+    duration_ms = (time.perf_counter() - start) * 1000
+    logger.info(
+        "sub_agent_call: done — %d chars in, %d chars out, %.0fms",
+        len(content),
+        len(result),
+        duration_ms,
+    )
+    return result
