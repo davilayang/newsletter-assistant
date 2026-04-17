@@ -29,8 +29,32 @@ from . import tracing
 from .memory import build_chat_context, end_session_and_summarize
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
+from .sub_agent import sub_agent_call
 
 logger = logging.getLogger(__name__)
+
+# Context compression thresholds (A3)
+COMPRESSION_THRESHOLD_CHARS = 16_000  # ~4000 tokens at len/4 heuristic
+KEEP_RECENT_MESSAGES = 8  # keep last N messages verbatim during compression
+
+_COMPRESSION_PROMPT = """\
+Compress the following conversation transcript into a concise summary.
+
+Rules:
+- Preserve all [content_id: ...] references exactly as they appear.
+- Preserve key facts, user decisions, article titles, and topics discussed.
+- Preserve any user requests or follow-up intentions.
+- Use plain text, no markdown formatting.
+- Be concise but do not lose important information."""
+
+
+def _context_chars(items: list) -> int:  # type: ignore[type-arg]
+    """Sum character length of text content in ChatContext items."""
+    total = 0
+    for item in items:
+        if hasattr(item, "text_content"):
+            total += len(item.text_content or "")
+    return total
 
 
 from core.gmail.client import get_gmail_service
@@ -127,6 +151,67 @@ class NewsletterAssistant(Agent):
                 yield normalize_for_speech(chunk)
 
         return Agent.default.tts_node(self, _normalised(), model_settings)
+
+    async def on_user_turn_completed(
+        self, turn_ctx: ChatContext, new_message: agents.llm.ChatMessage
+    ) -> None:
+        """Compress older context when it exceeds the token threshold.
+
+        Called when the user finishes speaking, before the LLM responds.
+        If the context is large, older messages are summarised via a cheap
+        sub-agent LLM call and replaced with a single summary message.
+        Recent messages are kept verbatim to preserve conversational flow.
+        """
+        items = turn_ctx.items
+        total_chars = _context_chars(items)
+        if total_chars <= COMPRESSION_THRESHOLD_CHARS:
+            return
+
+        n_keep = min(KEEP_RECENT_MESSAGES, len(items))
+        older = items[:-n_keep] if n_keep > 0 else items
+        recent = items[-n_keep:] if n_keep > 0 else []
+
+        # Format older messages into a transcript for compression
+        transcript_lines: list[str] = []
+        for item in older:
+            if isinstance(item, agents.llm.ChatMessage):
+                role = item.role if isinstance(item.role, str) else str(item.role)
+                text = item.text_content or ""
+                transcript_lines.append(f"{role}: {text}")
+        transcript = "\n".join(transcript_lines)
+
+        before_chars = total_chars
+        try:
+            summary = await sub_agent_call(
+                content=transcript,
+                instruction=_COMPRESSION_PROMPT,
+            )
+
+            # Build compressed context: summary + recent messages
+            new_ctx = turn_ctx.copy()
+            summary_msg = agents.llm.ChatMessage(role="system", content=[summary])
+            new_ctx._items = [summary_msg, *recent]  # type: ignore[assignment]
+
+            after_chars = _context_chars(new_ctx._items)  # type: ignore[arg-type]
+            logger.info(
+                "Context compression: before=%d chars (~%d tok), after=%d chars (~%d tok), "
+                "saved=%d chars (~%d tok), ratio=%.1fx, messages=%d->%d",
+                before_chars,
+                before_chars // 4,
+                after_chars,
+                after_chars // 4,
+                before_chars - after_chars,
+                (before_chars - after_chars) // 4,
+                before_chars / max(after_chars, 1),
+                len(older) + len(recent),
+                1 + len(recent),
+            )
+
+            await self.update_chat_ctx(new_ctx)
+        except Exception:
+            logger.warning(
+                "Context compression failed, using uncompressed", exc_info=True
+            )
 
 
 # Suppress noisy "no request_id provided for TTS" warning from livekit.agents.
