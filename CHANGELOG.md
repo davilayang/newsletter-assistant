@@ -24,7 +24,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [0.1.0] — 2026-04-17
 
-Initial documented release. The project is a fully functional personal knowledge assistant with voice-first interaction, multi-source newsletter ingestion, semantic search, and an AI-powered research panel.
+Initial documented release. The project is a fully functional personal knowledge assistant with voice-first interaction, multi-source content ingestion (newsletters, podcasts, YouTube videos, web articles), semantic search, and an AI-powered research panel.
 
 ### Voice Agent (LiveKit)
 
@@ -97,13 +97,13 @@ Initial documented release. The project is a fully functional personal knowledge
 ### Deployment
 
 - **Docker Compose**: frontend, agent, kokoro-tts, datasette, dozzle services with shared volumes
-- **Kubernetes (K3s)**: namespace, PVC, agent deployment, frontend deployment + ingress + TLS (cert-manager)
+- **Kubernetes (K3s)** *(experimental)*: namespace, PVC, agent deployment, frontend deployment + ingress + TLS (cert-manager)
 - **Scripts**: `bootstrap-hcloud.sh` (Hetzner provisioning), `bootstrap-k3s.sh` (cluster setup), `deploy-hcloud.sh`, `deploy-pi.sh`
 - **YouTube proxy**: `setup-youtube-proxy.sh` (microsocks SOCKS5 on Raspberry Pi)
 
 ### MCP Servers
 
-- **Gmail MCP server**: FastMCP with `get_unread_emails`, `create_draft_reply`, `send_draft_message` tools
+- **Gmail MCP server** *(deprecated)*: FastMCP with `get_unread_emails`, `create_draft_reply`, `send_draft_message` tools
 
 ### Core Primitives (packages/core)
 
