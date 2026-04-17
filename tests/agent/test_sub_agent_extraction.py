@@ -166,8 +166,8 @@ class TestFetchToolExtraction:
         assert "untrusted_content" in result
 
     @pytest.mark.asyncio
-    async def test_bypass_truncation_still_extracts(self):
-        """With bypass_truncation=True, should still extract (full content to sub-agent)."""
+    async def test_full_content_passed_to_sub_agent(self):
+        """Full article content (not truncated) should be passed to sub-agent."""
         raw_content = "x" * 20_000
         extraction = "Full extraction of all points."
 
@@ -204,11 +204,10 @@ class TestFetchToolExtraction:
                 mock_context,
                 url="https://example.com/article",
                 source_key="medium",
-                bypass_truncation=True,
             )
 
         mock_sub.assert_called_once()
-        # Full content should have been passed to sub-agent
+        # Full content should have been passed to sub-agent (no truncation)
         call_args = mock_sub.call_args
         content_arg = call_args.kwargs.get("content") or call_args[0][0]
         assert len(content_arg) == len(raw_content)

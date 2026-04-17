@@ -48,18 +48,45 @@
     - "do I have anything saved about fine-tuning?"
     - "what have I saved about agentic AI?"
 
-- name: set_preference_positive
+- name: follow_up_uses_extraction_not_refetch
   dimension: tool_selection
-  description: "Expressing ongoing preference should trigger set_preference"
+  description: "Follow-up question about an article should NOT re-fetch it"
   turns:
     - role: assistant
-      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+      content: |
+        [content_id: medium::https://example.com/rag-article]
+
+        <extraction>
+        Key Arguments and Claims:
+        - RAG improves factual accuracy by grounding LLM responses in retrieved documents.
+        - Chunking strategy matters: 800-token windows with 100-token overlap performed best.
+        - Hybrid search (BM25 + dense) outperforms either alone.
+        </extraction>
     - role: user
-      content: "first, I always want my summaries in Chinese. Remember that for every future session."
-  expected_tools: ["set_preference"]
+      content: "interesting, tell me more about the chunking part"
+  expected_tools: []
   exact_match: true
   variations:
-    - "from now on, always give me bullet-point summaries. Save that."
-    - "remember this: I prefer short summaries, two sentences max, forever."
-    # Real user phrasing from sessions.db
-    - "I would prefer you always summarize articles with actionable insights. Remember that."
+    - "what was that about hybrid search?"
+    - "can you elaborate on the factual accuracy claim?"
+
+- name: deep_dive_routes_to_ask_about_article
+  dimension: tool_selection
+  description: "Request for specific detail not in extraction routes to ask_about_article"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/rag-article]
+
+        <extraction>
+        Key Arguments and Claims:
+        - RAG improves factual accuracy by grounding LLM responses.
+        - Chunking strategy matters for retrieval quality.
+        </extraction>
+    - role: user
+      content: "what exact benchmark numbers did they report?"
+  expected_tools: ["ask_about_article"]
+  exact_match: true
+  variations:
+    - "can you find the exact quote about retrieval latency?"
+    - "what specific datasets did they test on?"

@@ -13,7 +13,6 @@ from agent import newsletters
 from agent.sub_agent import EXTRACTION_PROMPT, sub_agent_call
 
 from ._common import (
-    MAX_CONTENT_CHARS,
     MIN_EXTRACTION_CHARS,
     NewsletterSource,
     build_date_query,
@@ -132,16 +131,14 @@ async def fetch_listing_article(
     context: RunContext,
     url: str,
     source_key: NewsletterSource = "medium",
-    bypass_truncation: bool = False,
 ) -> str | None:
     """Fetch the text of an article URL from a fetch_newsletter listing.
 
-    Returns a truncated excerpt by default.
+    Returns a structured extraction of key points.
+    For detailed follow-up questions, use ask_about_article with the content_id.
 
     Args:
         url: Article URL from the fetch_newsletter listing output.
-        bypass_truncation: Default False. True ONLY on explicit user request
-            ("full article", "don't cut off").
     """
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
     validate_url(url)
@@ -200,17 +197,15 @@ async def fetch_listing_article(
         return f"{content_id_line}\n\n{wrap_untrusted(content)}"
 
     # Extract key information via sub-agent — raw content never enters main context.
-    # Pass full content if bypass_truncation, otherwise truncated.
-    source_content = content if bypass_truncation else content[:MAX_CONTENT_CHARS]
     try:
         extraction = await sub_agent_call(
-            content=source_content,
+            content=content,
             instruction=EXTRACTION_PROMPT,
         )
         logger.info(
             "fetch_listing_article: extracted %d chars from %d chars",
             len(extraction),
-            len(source_content),
+            len(content),
         )
         return f"{content_id_line}\n\n<extraction>\n{extraction}\n</extraction>"
     except Exception:
@@ -218,6 +213,5 @@ async def fetch_listing_article(
             "fetch_listing_article: extraction failed, falling back to raw content",
             exc_info=True,
         )
-        # Fallback: return truncated raw content (original behavior)
-        truncated = content[:MAX_CONTENT_CHARS]
-        return f"{content_id_line}\n\n{wrap_untrusted(truncated)}"
+        # Fallback: return raw content
+        return f"{content_id_line}\n\n{wrap_untrusted(content)}"

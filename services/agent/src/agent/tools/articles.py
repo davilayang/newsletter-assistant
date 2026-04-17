@@ -11,29 +11,21 @@ from livekit.agents import RunContext, function_tool
 
 from agent.sub_agent import EXTRACTION_PROMPT, sub_agent_call
 
-from ._common import (
-    MAX_CONTENT_CHARS,
-    MIN_EXTRACTION_CHARS,
-    validate_url,
-    wrap_untrusted,
-)
+from ._common import MIN_EXTRACTION_CHARS, validate_url, wrap_untrusted
 
 logger = logging.getLogger(__name__)
 
 
 @function_tool()
-async def fetch_user_content(
-    context: RunContext, url: str, bypass_truncation: bool = False
-) -> str | None:
+async def fetch_user_content(context: RunContext, url: str) -> str | None:
     """Fetch content from any URL the user provides — article, podcast, or YouTube video.
 
-    Returns a truncated excerpt by default. Podcasts are transcribed via
-    Groq Whisper; YouTube transcripts are pulled from captions.
+    Returns a structured extraction of key points. Podcasts are transcribed
+    via Groq Whisper; YouTube transcripts are pulled from captions.
+    For detailed follow-up questions, use ask_about_article with the content_id.
 
     Args:
         url: Valid URL from user (article page, .mp3 audio, or YouTube link).
-        bypass_truncation: Default False. True ONLY on explicit user request
-            ("full article", "don't cut off").
     """
     logger.info("fetch_user_content: url=%s", url)
     validate_url(url)
@@ -100,16 +92,15 @@ async def fetch_user_content(
         return f"{content_id_line}\n\n{wrap_untrusted(content)}"
 
     # Extract key information via sub-agent — raw content never enters main context.
-    source_content = content if bypass_truncation else content[:MAX_CONTENT_CHARS]
     try:
         extraction = await sub_agent_call(
-            content=source_content,
+            content=content,
             instruction=EXTRACTION_PROMPT,
         )
         logger.info(
             "fetch_user_content: extracted %d chars from %d chars",
             len(extraction),
-            len(source_content),
+            len(content),
         )
         return f"{content_id_line}\n\n<extraction>\n{extraction}\n</extraction>"
     except Exception:
@@ -117,8 +108,7 @@ async def fetch_user_content(
             "fetch_user_content: extraction failed, falling back to raw content",
             exc_info=True,
         )
-        truncated = content[:MAX_CONTENT_CHARS]
-        return f"{content_id_line}\n\n{wrap_untrusted(truncated)}"
+        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
 
 
 @function_tool()
@@ -130,10 +120,17 @@ async def ask_about_article(context: RunContext, content_id: str, question: str)
     The full article is loaded from the database and answered by a
     specialist sub-agent.
 
+    IMPORTANT: Each call loads the full article and runs a separate LLM call.
+    If the user has multiple follow-up questions, batch them into one call
+    by combining them in the question argument. Do NOT call this tool
+    repeatedly for the same content_id — answer from the previous result
+    or combine questions.
+
     Args:
         content_id: Copy verbatim from the "[content_id: ...]" line at the
             start of the most recent fetch output.
-        question: The user's specific question about the article.
+        question: The user's specific question about the article. Combine
+            multiple questions into one if the user asks several things.
     """
     logger.info("ask_about_article: content_id=%s question=%r", content_id, question)
     loop = asyncio.get_running_loop()

@@ -64,10 +64,11 @@ class TestLLMFactory:
             adapter = build_sub_agent_llm()
         assert isinstance(adapter, FallbackAdapter)
 
-    def test_build_sub_agent_llm_has_three_llms(self):
+    def test_build_sub_agent_llm_has_default_chain(self):
+        """Default sub-agent chain is 2 models (gpt-4.1-mini → gpt-4.1-nano)."""
         p1, p2 = _patches()
         with p1, p2:
             from agent.model_factory import build_sub_agent_llm
 
             adapter = build_sub_agent_llm()
-        assert len(adapter._llm_instances) == 3
+        assert len(adapter._llm_instances) == 2
