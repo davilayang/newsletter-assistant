@@ -44,7 +44,6 @@ from .tools import (
     list_newsletters,
     recall,
     save_note,
-    set_preference,
 )
 
 # Validate Gmail auth at import time so the agent fails fast before any session starts.
@@ -68,7 +67,6 @@ _ALL_TOOLS = [
     save_note,
     index_content,
     recall,
-    set_preference,
 ]
 
 
