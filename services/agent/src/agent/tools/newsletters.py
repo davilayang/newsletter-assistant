@@ -204,7 +204,7 @@ async def fetch_listing_article(
             len(extraction),
             len(source_content),
         )
-        return f"{content_id_line}\n\n{extraction}"
+        return f"{content_id_line}\n\n<extraction>\n{extraction}\n</extraction>"
     except Exception:
         logger.warning(
             "fetch_listing_article: extraction failed, falling back to raw content",

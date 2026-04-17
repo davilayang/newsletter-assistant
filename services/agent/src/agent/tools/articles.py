@@ -98,7 +98,7 @@ async def fetch_user_content(
             len(extraction),
             len(source_content),
         )
-        return f"{content_id_line}\n\n{extraction}"
+        return f"{content_id_line}\n\n<extraction>\n{extraction}\n</extraction>"
     except Exception:
         logger.warning(
             "fetch_user_content: extraction failed, falling back to raw content",

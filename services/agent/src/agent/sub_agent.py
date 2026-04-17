@@ -18,10 +18,10 @@ EXTRACTION_PROMPT = """\
 Extract the key information from this article/content for a voice conversation.
 
 Produce a structured extraction with these sections:
-- **Key Arguments & Claims**: The main points the author makes (3-5 bullet points)
-- **Important Quotes**: Notable verbatim quotes worth discussing (2-3 max)
-- **Data & Examples**: Specific numbers, statistics, case studies, or examples mentioned
-- **Author's Conclusion**: What the author concludes or recommends
+- Key Arguments and Claims: The main points the author makes (3-5 bullet points)
+- Important Quotes: Notable verbatim quotes worth discussing (2-3 max)
+- Data and Examples: Specific numbers, statistics, case studies, or examples mentioned
+- Author's Conclusion: What the author concludes or recommends
 
 Rules:
 - Be thorough but concise — aim for 2000-3000 characters total.

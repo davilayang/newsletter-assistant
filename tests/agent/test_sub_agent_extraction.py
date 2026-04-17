@@ -120,6 +120,7 @@ class TestFetchToolExtraction:
         mock_sub.assert_called_once()
         assert extraction in result
         assert "[content_id:" in result
+        assert "<extraction>" in result
         # Raw content should NOT be in the result
         assert raw_content not in result
 

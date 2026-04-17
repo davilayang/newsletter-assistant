@@ -8,9 +8,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ## [Unreleased]
 
 ### Added
-- Context compression for voice agent sessions — older conversation turns are automatically compressed via sub-agent LLM call when context exceeds ~4K tokens (#162)
-- `sub_agent.py` — reusable standalone LLM call helper for processing content outside the main ChatContext (#162)
-- `on_user_turn_completed` hook on `NewsletterAssistant` with structured logging (before/after chars, tokens saved, compression ratio) (#162)
+- Sub-agent rich extraction for article fetches — `fetch_listing_article` and `fetch_user_content` now return a ~2-3K structured extraction (key arguments, quotes, data, conclusions) instead of 12K-39K raw content (#164)
+- `ask_about_article` tool — deep-dive follow-ups load full content from SQLite, answer via sub-agent; only the answer enters the main ChatContext (#164)
+- `sub_agent.py` — reusable standalone LLM call helper with `EXTRACTION_PROMPT` for processing content outside the main ChatContext (#164)
+- `<extraction>` boundary tags on sub-agent output for defense-in-depth prompt injection protection (#164)
 
 ### Removed
 - `set_preference` tool — user preferences feature was unused and added unnecessary tokens to every LLM call (#161)
