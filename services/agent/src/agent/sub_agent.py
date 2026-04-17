@@ -1,8 +1,7 @@
 # src/agent/sub_agent.py
 # Standalone LLM calls for content processing outside the main ChatContext.
 #
-# Used by rich extraction (Phase B) and future context compression.
-# Pattern borrowed from summarize.py — creates a fresh ChatContext per call.
+# Owns: sub_agent_call (raw LLM call), extract_or_fallback (extraction workflow).
 # LLM events are logged to sessions.db alongside the main agent's metrics.
 
 import logging
@@ -16,6 +15,15 @@ from livekit.agents import llm
 from . import tracing
 from .model_factory import build_sub_agent_llm
 
+# Re-declare here to avoid importing from tools._common (which triggers
+# the full tools import chain including Gmail auth at import time).
+MIN_EXTRACTION_CHARS = 4_000
+
+
+def _wrap_untrusted(content: str) -> str:
+    return f"<untrusted_content>\n{content}\n</untrusted_content>"
+
+
 logger = logging.getLogger(__name__)
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts"
@@ -23,7 +31,14 @@ _PROMPTS_DIR = Path(__file__).parent / "prompts"
 EXTRACTION_PROMPT = (_PROMPTS_DIR / "extraction.txt").read_text()
 
 
-async def sub_agent_call(content: str, instruction: str) -> str:
+async def sub_agent_call(
+    content: str,
+    instruction: str,
+    *,
+    temperature: float = 0.3,
+    max_completion_tokens: int = 1500,
+    session_id: str | None = None,
+) -> str:
     """Make a standalone LLM call to process content outside the main ChatContext.
 
     Creates a fresh ChatContext with the instruction as system message and
@@ -36,6 +51,10 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     Args:
         content: The text to process (article, transcript, etc.).
         instruction: System prompt for the sub-agent LLM.
+        temperature: LLM sampling temperature. Lower = more factual.
+        max_completion_tokens: Max output tokens for the response.
+        session_id: Session to log LLM event against. Falls back to
+            the active tracing session if not provided.
 
     Returns:
         The LLM response text, stripped of whitespace.
@@ -51,24 +70,24 @@ async def sub_agent_call(content: str, instruction: str) -> str:
     chat_ctx.add_message(role="system", content=instruction)
     chat_ctx.add_message(role="user", content=content)
 
-    # Low temperature for factual accuracy (quotes, data points).
-    # 1500 tokens = 2x headroom for 2000-3000 char extractions (~750 tokens).
-    llm_instance = build_sub_agent_llm(temperature=0.3, max_completion_tokens=1500)
+    llm_instance = build_sub_agent_llm(
+        temperature=temperature, max_completion_tokens=max_completion_tokens
+    )
     response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
     result = (response.text or "").strip()
 
     duration_ms = (time.perf_counter() - start) * 1000
 
-    # Log to sessions.db if we have a session context
-    session_id = tracing._session_id
+    # Log to sessions.db — prefer explicit session_id, fall back to tracing context
+    resolved_session_id = session_id or tracing._session_id
     usage = response.usage
     input_tokens = usage.prompt_tokens if usage else None
     output_tokens = usage.completion_tokens if usage else None
     model_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
 
-    if session_id:
+    if resolved_session_id:
         session_store.append_llm_event(
-            session_id=session_id,
+            session_id=resolved_session_id,
             model_label=model_label,
             is_fallback=False,
             ttft_ms=None,
@@ -87,3 +106,43 @@ async def sub_agent_call(content: str, instruction: str) -> str:
         duration_ms,
     )
     return result
+
+
+async def extract_or_fallback(content: str, content_id: str, caller: str) -> str:
+    """Run extraction sub-agent on content, falling back to raw on error.
+
+    Short content (< MIN_EXTRACTION_CHARS) skips extraction entirely.
+    Results are wrapped in <extraction> tags or <untrusted_content> tags
+    (fallback), with [content_id: ...] prepended.
+
+    Args:
+        content: Raw fetched article/transcript text.
+        content_id: Opaque ID from store.make_content_id.
+        caller: Logger label (e.g. "fetch_listing_article").
+    """
+    prefix = f"[content_id: {content_id}]"
+
+    if len(content) < MIN_EXTRACTION_CHARS:
+        logger.info(
+            "%s: short content (%d chars), skipping extraction", caller, len(content)
+        )
+        return f"{prefix}\n\n{_wrap_untrusted(content)}"
+
+    try:
+        extraction = await sub_agent_call(
+            content=content, instruction=EXTRACTION_PROMPT
+        )
+        logger.info(
+            "%s: extracted %d chars from %d chars",
+            caller,
+            len(extraction),
+            len(content),
+        )
+        return f"{prefix}\n\n<extraction>\n{extraction}\n</extraction>"
+    except Exception:
+        logger.warning(
+            "%s: extraction failed, falling back to raw content",
+            caller,
+            exc_info=True,
+        )
+        return f"{prefix}\n\n{_wrap_untrusted(content)}"

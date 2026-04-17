@@ -10,10 +10,9 @@ from knowledge import store
 from livekit.agents import RunContext, function_tool
 
 from agent import newsletters
-from agent.sub_agent import EXTRACTION_PROMPT, sub_agent_call
+from agent.sub_agent import extract_or_fallback
 
 from ._common import (
-    MIN_EXTRACTION_CHARS,
     NewsletterSource,
     build_date_query,
     validate_url,
@@ -186,32 +185,6 @@ async def fetch_listing_article(
             "It may be paywalled, blocked, or unavailable."
         )
 
-    content_id_line = f"[content_id: {content_id}]"
-
-    # Short content: return directly, extraction cost exceeds savings.
-    if len(content) < MIN_EXTRACTION_CHARS:
-        logger.info(
-            "fetch_listing_article: short content (%d chars), skipping extraction",
-            len(content),
-        )
-        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
-
-    # Extract key information via sub-agent — raw content never enters main context.
-    try:
-        extraction = await sub_agent_call(
-            content=content,
-            instruction=EXTRACTION_PROMPT,
-        )
-        logger.info(
-            "fetch_listing_article: extracted %d chars from %d chars",
-            len(extraction),
-            len(content),
-        )
-        return f"{content_id_line}\n\n<extraction>\n{extraction}\n</extraction>"
-    except Exception:
-        logger.warning(
-            "fetch_listing_article: extraction failed, falling back to raw content",
-            exc_info=True,
-        )
-        # Fallback: return raw content
-        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
+    return await extract_or_fallback(
+        content, content_id, caller="fetch_listing_article"
+    )

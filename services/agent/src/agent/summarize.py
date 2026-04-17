@@ -12,12 +12,14 @@ from pathlib import Path
 
 from core.notes import NOTES_DIR
 from knowledge import session_store, vector_store
-from livekit.agents import llm
 
-from .model_factory import build_sub_agent_llm
+from .sub_agent import sub_agent_call
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
+
+_PROMPTS_DIR = Path(__file__).parent / "prompts"
+_SUMMARY_PROMPT = (_PROMPTS_DIR / "session_summary.txt").read_text()
 
 
 async def summarize(session_id: str) -> None:
@@ -34,20 +36,16 @@ async def summarize(session_id: str) -> None:
     logger.info("Generating summary for session %s (%d turns)", session_id, len(turns))
     transcript = "\n".join(f"{t.role}: {t.content}" for t in turns)
 
-    _prompts_dir = Path(__file__).parent / "prompts"
-    _summary_prompt = (_prompts_dir / "session_summary.txt").read_text()
-
-    chat_ctx = llm.ChatContext()
-    chat_ctx.add_message(role="system", content=_summary_prompt)
-    chat_ctx.add_message(role="user", content=transcript)
-
     # Higher temperature for natural variation in summaries.
     # 500 tokens sufficient for 80-150 word summaries.
-    llm_instance = build_sub_agent_llm(temperature=0.7, max_completion_tokens=500)
-    response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
-    summary = response.text.strip() or None
-
-    session_store.end_session(session_id, summary)
+    summary = await sub_agent_call(
+        content=transcript,
+        instruction=_SUMMARY_PROMPT,
+        temperature=0.7,
+        max_completion_tokens=500,
+        session_id=session_id,
+    )
+    session_store.end_session(session_id, summary or None)
 
     vector_store.upsert_session(
         session_id=session_id,

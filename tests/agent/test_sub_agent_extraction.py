@@ -106,7 +106,7 @@ class TestFetchToolExtraction:
                 "agent.tools.newsletters.store.make_content_id", return_value="test_id"
             ),
             patch(
-                "agent.tools.newsletters.sub_agent_call",
+                "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
                 return_value=extraction,
             ) as mock_sub,
@@ -150,7 +150,7 @@ class TestFetchToolExtraction:
                 "agent.tools.newsletters.store.make_content_id", return_value="test_id"
             ),
             patch(
-                "agent.tools.newsletters.sub_agent_call",
+                "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("LLM timeout"),
             ),
@@ -193,7 +193,7 @@ class TestFetchToolExtraction:
                 "agent.tools.newsletters.store.make_content_id", return_value="test_id"
             ),
             patch(
-                "agent.tools.newsletters.sub_agent_call",
+                "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
                 return_value=extraction,
             ) as mock_sub,
@@ -347,9 +347,7 @@ class TestShortContentSkip:
             patch(
                 "agent.tools.newsletters.store.make_content_id", return_value="test_id"
             ),
-            patch(
-                "agent.tools.newsletters.sub_agent_call", new_callable=AsyncMock
-            ) as mock_sub,
+            patch("agent.sub_agent.sub_agent_call", new_callable=AsyncMock) as mock_sub,
         ):
             from agent.tools.newsletters import fetch_listing_article
 

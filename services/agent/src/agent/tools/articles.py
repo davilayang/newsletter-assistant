@@ -9,9 +9,9 @@ from knowledge.fetcher import fetch_and_cache
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent.sub_agent import EXTRACTION_PROMPT, sub_agent_call
+from agent.sub_agent import extract_or_fallback, sub_agent_call
 
-from ._common import MIN_EXTRACTION_CHARS, validate_url, wrap_untrusted
+from ._common import validate_url
 
 logger = logging.getLogger(__name__)
 
@@ -81,34 +81,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
-    content_id_line = f"[content_id: {content_id}]"
-
-    # Short content: return directly, extraction cost exceeds savings.
-    if len(content) < MIN_EXTRACTION_CHARS:
-        logger.info(
-            "fetch_user_content: short content (%d chars), skipping extraction",
-            len(content),
-        )
-        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
-
-    # Extract key information via sub-agent — raw content never enters main context.
-    try:
-        extraction = await sub_agent_call(
-            content=content,
-            instruction=EXTRACTION_PROMPT,
-        )
-        logger.info(
-            "fetch_user_content: extracted %d chars from %d chars",
-            len(extraction),
-            len(content),
-        )
-        return f"{content_id_line}\n\n<extraction>\n{extraction}\n</extraction>"
-    except Exception:
-        logger.warning(
-            "fetch_user_content: extraction failed, falling back to raw content",
-            exc_info=True,
-        )
-        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
+    return await extract_or_fallback(content, content_id, caller="fetch_user_content")
 
 
 @function_tool()
