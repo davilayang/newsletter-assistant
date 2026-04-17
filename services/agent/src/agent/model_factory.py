@@ -79,12 +79,6 @@ def build_agent_llm() -> LLMFallbackAdapter:
 
 _SUB_AGENT_CHAIN_KEYS = ("sub_agent_primary", "sub_agent_fallback")
 
-# Default sub-agent fallback chain when not configured in models.yaml
-_SUB_AGENT_DEFAULTS = [
-    {"model": "gpt-4.1-mini", "provider": "openai"},
-    {"model": "gpt-4.1-nano", "provider": "openai"},
-]
-
 
 def build_sub_agent_llm(
     temperature: float = 0.3,
@@ -93,7 +87,7 @@ def build_sub_agent_llm(
     """Build a FallbackAdapter for sub-agent tasks (extraction, summary, etc.).
 
     Reads from ``sub_agent_primary`` / ``sub_agent_fallback`` keys in
-    models.yaml if present; otherwise uses gpt-4.1-mini → gpt-4.1-nano.
+    models.yaml.
 
     Args:
         temperature: LLM sampling temperature. Lower = more factual.
@@ -103,9 +97,12 @@ def build_sub_agent_llm(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
 
-    # Use configured chain if present, otherwise defaults
-    configured = [model_config[k] for k in _SUB_AGENT_CHAIN_KEYS if k in model_config]
-    chain = configured or _SUB_AGENT_DEFAULTS
+    chain = [model_config[k] for k in _SUB_AGENT_CHAIN_KEYS if k in model_config]
+    if not chain:
+        raise RuntimeError(
+            "No sub-agent LLM configured. Add sub_agent_primary and/or "
+            "sub_agent_fallback to config/models.yaml."
+        )
 
     return LLMFallbackAdapter(
         llm=[_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain],
