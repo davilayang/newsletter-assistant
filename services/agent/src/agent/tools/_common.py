@@ -17,6 +17,11 @@ logger = logging.getLogger(__name__)
 # to keep context usage predictable.
 MAX_CONTENT_CHARS = 12_000
 
+# Below this length, skip sub-agent extraction and return content directly.
+# Extraction adds a sub-agent LLM call (~4-5K tokens input); for short content
+# the cost exceeds the savings from context compression.
+MIN_EXTRACTION_CHARS = 4_000
+
 # Allowed URL schemes for user-provided URLs
 _ALLOWED_SCHEMES = {"http", "https"}
 

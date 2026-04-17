@@ -14,8 +14,10 @@ from agent.sub_agent import EXTRACTION_PROMPT, sub_agent_call
 
 from ._common import (
     MAX_CONTENT_CHARS,
+    MIN_EXTRACTION_CHARS,
     NewsletterSource,
     build_date_query,
+    validate_url,
     wrap_untrusted,
 )
 
@@ -142,8 +144,6 @@ async def fetch_listing_article(
             ("full article", "don't cut off").
     """
     logger.info("fetch_listing_article: url=%s source_key=%s", url, source_key)
-    from ._common import validate_url
-
     validate_url(url)
     loop = asyncio.get_running_loop()
 
@@ -190,6 +190,14 @@ async def fetch_listing_article(
         )
 
     content_id_line = f"[content_id: {content_id}]"
+
+    # Short content: return directly, extraction cost exceeds savings.
+    if len(content) < MIN_EXTRACTION_CHARS:
+        logger.info(
+            "fetch_listing_article: short content (%d chars), skipping extraction",
+            len(content),
+        )
+        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
 
     # Extract key information via sub-agent — raw content never enters main context.
     # Pass full content if bypass_truncation, otherwise truncated.

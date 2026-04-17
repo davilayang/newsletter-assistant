@@ -270,3 +270,93 @@ class TestAskAboutArticle:
             )
 
         assert "not found" in result.lower() or "not in" in result.lower()
+
+    @pytest.mark.asyncio
+    async def test_returns_error_when_content_md_empty(self):
+        """ask_about_article should return error if content_md is empty string."""
+        mock_cached = MagicMock()
+        mock_cached.content_md = ""
+        mock_context = MagicMock()
+
+        with patch(
+            "agent.tools.articles.store.get_content_by_id", return_value=mock_cached
+        ):
+            from agent.tools.articles import ask_about_article
+
+            result = await ask_about_article._func(
+                mock_context,
+                content_id="some_id",
+                question="What is this about?",
+            )
+
+        assert "not found" in result.lower() or "not in" in result.lower()
+
+    @pytest.mark.asyncio
+    async def test_returns_fallback_on_sub_agent_failure(self):
+        """ask_about_article should return friendly error if sub-agent fails."""
+        mock_cached = MagicMock()
+        mock_cached.content_md = "Some article content."
+        mock_context = MagicMock()
+
+        with (
+            patch(
+                "agent.tools.articles.store.get_content_by_id", return_value=mock_cached
+            ),
+            patch(
+                "agent.tools.articles.sub_agent_call",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("LLM timeout"),
+            ),
+        ):
+            from agent.tools.articles import ask_about_article
+
+            result = await ask_about_article._func(
+                mock_context,
+                content_id="some_id",
+                question="What is this about?",
+            )
+
+        assert "sorry" in result.lower() or "try again" in result.lower()
+
+
+class TestShortContentSkip:
+    """Verify short content bypasses extraction."""
+
+    @pytest.mark.asyncio
+    async def test_short_content_skips_extraction(self):
+        """Content below MIN_EXTRACTION_CHARS should return raw, not extracted."""
+        short_content = "A short article." * 50  # ~850 chars, well under 4K
+
+        mock_cached = MagicMock()
+        mock_cached.content_md = short_content
+        mock_cached.title = "Short"
+        mock_cached.author = ""
+        mock_cached.content_date = None
+        mock_cached.newsletter_id = None
+
+        mock_context = MagicMock()
+        mock_context.session = MagicMock()
+        mock_context.speech_handle = MagicMock()
+        mock_context.speech_handle.interrupted = False
+        mock_context.speech_handle.wait_if_not_interrupted = AsyncMock()
+
+        with (
+            patch(
+                "agent.tools.newsletters.store.get_content_by_id",
+                return_value=mock_cached,
+            ),
+            patch(
+                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+            ),
+            patch(
+                "agent.tools.newsletters.sub_agent_call", new_callable=AsyncMock
+            ) as mock_sub,
+        ):
+            from agent.tools.newsletters import fetch_listing_article
+
+            result = await fetch_listing_article._func(
+                mock_context, url="https://example.com/short", source_key="medium"
+            )
+
+        mock_sub.assert_not_called()
+        assert "untrusted_content" in result

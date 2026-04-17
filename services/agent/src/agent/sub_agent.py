@@ -39,4 +39,4 @@ async def sub_agent_call(content: str, instruction: str) -> str:
 
     llm_instance = build_sub_agent_llm(temperature=0.3, max_completion_tokens=1500)
     response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
-    return response.text.strip()
+    return (response.text or "").strip()

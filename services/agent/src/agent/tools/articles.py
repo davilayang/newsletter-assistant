@@ -11,7 +11,12 @@ from livekit.agents import RunContext, function_tool
 
 from agent.sub_agent import EXTRACTION_PROMPT, sub_agent_call
 
-from ._common import MAX_CONTENT_CHARS, validate_url, wrap_untrusted
+from ._common import (
+    MAX_CONTENT_CHARS,
+    MIN_EXTRACTION_CHARS,
+    validate_url,
+    wrap_untrusted,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +91,14 @@ async def fetch_user_content(
 
     content_id_line = f"[content_id: {content_id}]"
 
+    # Short content: return directly, extraction cost exceeds savings.
+    if len(content) < MIN_EXTRACTION_CHARS:
+        logger.info(
+            "fetch_user_content: short content (%d chars), skipping extraction",
+            len(content),
+        )
+        return f"{content_id_line}\n\n{wrap_untrusted(content)}"
+
     # Extract key information via sub-agent — raw content never enters main context.
     source_content = content if bypass_truncation else content[:MAX_CONTENT_CHARS]
     try:
@@ -139,9 +152,13 @@ async def ask_about_article(context: RunContext, content_id: str, question: str)
         "Be specific and cite relevant parts from the text.\n\n"
         f"Question: {question}"
     )
-    answer = await sub_agent_call(
-        content=cached.content_md,
-        instruction=instruction,
-    )
+    try:
+        answer = await sub_agent_call(
+            content=cached.content_md,
+            instruction=instruction,
+        )
+    except Exception:
+        logger.warning("ask_about_article: sub-agent failed", exc_info=True)
+        return "Sorry, I couldn't process that question right now. Please try again."
     logger.info("ask_about_article: answered in %d chars", len(answer))
     return answer
