@@ -13,8 +13,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
    Blends toward foreground (adapts to any theme tint, not just white/black). */
 .q-page { background: color-mix(in oklch, var(--clr-background) 93%, var(--clr-foreground)) !important; }
 .q-message { width: 100%; }
-.q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s;
-  padding-top: env(safe-area-inset-top); }
+.q-header { background: var(--clr-sidebar) !important; color: var(--clr-sidebar-foreground) !important; transition: background 0.3s; }
 .q-header .q-btn { color: var(--clr-sidebar-foreground) !important; }
 /* Dark mode toggle label removed — now icon-only button */
 .q-card { background: var(--clr-card) !important; color: var(--clr-card-foreground); }
