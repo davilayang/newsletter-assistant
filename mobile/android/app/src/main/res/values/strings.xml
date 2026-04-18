@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Glean</string>
+    <string name="title_activity_main">Glean</string>
+    <string name="package_name">com.newsletter.assistant</string>
+    <string name="custom_url_scheme">com.newsletter.assistant</string>
+</resources>

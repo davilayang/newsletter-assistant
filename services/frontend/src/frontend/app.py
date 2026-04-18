@@ -7,7 +7,8 @@ import os
 from typing import Any
 
 from core.config import settings
-from nicegui import ui
+from fastapi.middleware.cors import CORSMiddleware
+from nicegui import app, ui
 
 _local = not os.environ.get("APP_HOST")
 logging.basicConfig(
@@ -16,7 +17,17 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 
-from frontend import page, routes  # noqa: F401 — imported to register decorators
+from frontend import page, routes  # noqa: F401, E402 — imported to register decorators
+
+# CORS — allow Capacitor WebView (and local dev) to call /token
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "capacitor://localhost",  # Capacitor Android WebView
+    ],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
 
 if __name__ in ("__main__", "__mp_main__"):
     ssl_kwargs: dict[str, Any] = {}

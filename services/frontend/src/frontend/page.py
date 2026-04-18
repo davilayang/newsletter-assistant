@@ -345,6 +345,10 @@ async def main_page() -> None:
     # PWA manifest + theme
     ui.add_head_html('<link rel="manifest" href="/manifest.json">')
     ui.add_head_html('<meta name="theme-color" content="#1d1d1d">')
+    # Safe area for Android status bar / notch (Capacitor WebView)
+    ui.add_head_html(
+        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+    )
 
     # Google Font for wordmark
     ui.add_head_html(

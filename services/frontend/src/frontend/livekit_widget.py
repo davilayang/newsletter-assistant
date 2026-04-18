@@ -43,6 +43,19 @@ let _wakeLock = null;
 let _agentWaitTimer = null;
 let _keepaliveCtx = null;  // AudioContext for background audio keepalive
 
+// Capacitor native bridge — available when running inside the Android wrapper.
+// Falls back to no-ops in regular browsers.
+const _nativeAudio = {
+  start: () => {
+    console.log('_nativeAudio.start: NativeAudio available =', !!window.NativeAudio);
+    try { window.NativeAudio?.startSession(); } catch (e) { console.warn('NativeAudio.start error:', e); }
+  },
+  stop: () => {
+    console.log('_nativeAudio.stop: NativeAudio available =', !!window.NativeAudio);
+    try { window.NativeAudio?.stopSession(); } catch (e) { console.warn('NativeAudio.stop error:', e); }
+  },
+};
+
 // Segment-based transcript ordering: Map preserves insertion order = creation
 // order = chronological. We only emit segments to Python in this order, which
 // ensures correct display even when user interrupts the assistant.
@@ -270,6 +283,9 @@ async function lkConnect(rejoinRoom) {
     _room.on(RoomEvent.Disconnected, (reason) => {
       _releaseWakeLock();
       _disableBackgroundAudio();
+      // Do NOT call _nativeAudio.stop() here — keep the foreground service
+      // running during temporary disconnects so auto-reconnect can work
+      // without hitting ForegroundServiceStartNotAllowedException.
       // Only update UI if this is the current room (not a stale room being torn down).
       if (_room === thisRoom) {
         lkSetStatus('Disconnected');
@@ -350,6 +366,7 @@ async function lkConnect(rejoinRoom) {
 
     await _acquireWakeLock();
     _enableBackgroundAudio();
+    _nativeAudio.start();  // Start Android foreground service (no-op in browser)
     lkSetButtons(true);
     emitEvent('lk_status', { connected: true, room });
   } catch (err) {
@@ -394,6 +411,7 @@ async function lkResumeAudio() {
 async function lkDisconnect() {
   _releaseWakeLock();
   _disableBackgroundAudio();
+  _nativeAudio.stop();  // Stop Android foreground service (no-op in browser)
   _clearSession();   // Explicit disconnect \u2014 clear persisted session.
   // Cancel any pending agent-wait timer to prevent stale callbacks.
   if (_agentWaitTimer) {

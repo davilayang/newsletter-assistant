@@ -1,0 +1,200 @@
+# Capacitor Android Wrapper
+
+Wraps the remote NiceGUI frontend in a native Android app with a foreground service for reliable background audio.
+
+## Why not PWA?
+
+PWA (merged in PR #165) works for basic installability but fails on Android because:
+
+- Chrome's MediaSession notification doesn't appear for the silent audio keepalive
+- Android kills Chrome's process when the screen is off
+- Requires Chrome (user prefers DuckDuckGo which doesn't support PWA)
+
+Capacitor solves this with a native foreground service — no browser dependency.
+
+## Architecture
+
+```
+┌─────────────────────────────────┐
+│  Android App (Capacitor WebView)│
+│                                 │
+│  ┌───────────────────────────┐  │
+│  │  Remote NiceGUI Frontend  │  │
+│  │  (loaded via server.url)  │  │
+│  └─────────┬─────────────────┘  │
+│            │ window._gleanMessageBridge.postMessage()
+│            ▼                    │
+│  ┌───────────────────────────┐  │
+│  │  WebMessageListener       │  │
+│  │  (receives start/stop)    │  │
+│  └─────────┬─────────────────┘  │
+│            │                    │
+│            ▼                    │
+│  ┌───────────────────────────┐  │
+│  │  AudioForegroundService   │  │
+│  │  - notification           │  │
+│  │  - wake lock              │  │
+│  │  - keeps WebRTC alive     │  │
+│  └───────────────────────────┘  │
+└─────────────────────────────────┘
+```
+
+## JS Bridge
+
+`addJavascriptInterface` doesn't work with Capacitor's remote URLs because the V8 context is created before the interface can be registered.
+
+Instead, we use `WebViewCompat.addWebMessageListener` (the same API Capacitor uses internally for `window.androidBridge`). This injects `window._gleanMessageBridge` into the live JS context. A JS shim (`window.NativeAudio`) is injected via `evaluateJavascript` on every page load, which calls `_gleanMessageBridge.postMessage('start'|'stop')`.
+
+The existing JS in `livekit_widget.py` calls `window.NativeAudio?.startSession()` / `.stopSession()` — no changes needed on the web side.
+
+## Key Files
+
+| File | Purpose |
+|---|---|
+| `capacitor.config.ts` | App config — server URL, app name |
+| `android/.../MainActivity.java` | Bridge setup, permissions, retry page |
+| `android/.../AudioForegroundService.java` | Foreground service with notification + wake lock |
+| `android/.../AndroidManifest.xml` | Permissions, service declaration |
+| `android/app/build.gradle` | Dependencies (includes `androidx.webkit`) |
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `INTERNET` | WebView loads remote URL |
+| `RECORD_AUDIO` | Microphone for LiveKit WebRTC |
+| `WAKE_LOCK` | Keep CPU awake during voice session |
+| `FOREGROUND_SERVICE` | Run foreground service |
+| `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Audio playback type (API 29+) |
+| `FOREGROUND_SERVICE_MICROPHONE` | Microphone capture type (API 30+) |
+| `POST_NOTIFICATIONS` | Show foreground service notification (API 33+) |
+| `MODIFY_AUDIO_SETTINGS` | Audio routing (Capacitor's permission handler) |
+
+## Configuration
+
+Edit `capacitor.config.ts` to set the server URL:
+
+```typescript
+server: {
+  url: "https://your-server.tailnet-name.ts.net",
+}
+```
+
+The URL is baked into the APK at build time. Rebuild after changing.
+
+## Setup
+
+### Prerequisites
+
+- macOS with Homebrew
+- Node.js (for Capacitor CLI)
+
+### 1. Install Android tools
+
+```bash
+brew install --cask android-commandlinetools
+
+# Android Gradle requires JDK 21 (not newer — JDK 25 is NOT supported by AGP)
+brew install --cask temurin@21
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+```
+
+### 2. Set environment variables
+
+```bash
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+```
+
+Add these to your `~/.zshrc` to persist across terminal sessions.
+
+### 3. Install SDK components
+
+```bash
+sdkmanager --licenses
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+```
+
+### 4. Install Capacitor dependencies
+
+```bash
+cd mobile
+npm install
+npx cap sync
+```
+
+## Build & Deploy
+
+### Real device (recommended)
+
+Enable USB debugging on the phone:
+
+1. Settings → About phone → tap "Build number" 7 times
+2. Settings → System → Developer options → enable "USB debugging"
+3. Plug phone into Mac via USB-C, accept the "Allow USB debugging?" prompt
+
+```bash
+adb devices              # verify device is connected
+cd mobile
+npx cap run android      # select your device from the list
+```
+
+### Emulator
+
+Use the emulator for basic UI testing. Audio and background behavior are unreliable.
+
+```bash
+# Additional setup
+sdkmanager "emulator"
+sdkmanager "system-images;android-35;google_apis;arm64-v8a"   # Apple Silicon
+avdmanager create avd -n test_device -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"
+
+# Terminal 1: launch emulator
+emulator -avd test_device -allow-host-audio -no-snapshot
+
+# Terminal 2: build and deploy
+cd mobile
+npx cap run android
+```
+
+## Test Checklist
+
+| # | Test | Expected |
+|---|---|---|
+| 1 | App opens | NiceGUI frontend loads, no URL bar |
+| 2 | Permission prompts | Notification + microphone prompts appear — grant both |
+| 3 | Tap Connect | Voice session starts, "Glean" notification appears |
+| 4 | Speak | Mic works, transcription shows, agent responds |
+| 5 | Press Home | Audio continues, notification stays |
+| 6 | Lock screen | Audio continues |
+| 7 | Tap notification | Opens app, returns to session |
+| 8 | Tap Disconnect | Notification disappears |
+| 9 | Swipe app from recents | Notification disappears cleanly |
+| 10 | Deny mic → Connect | No crash (mic unavailable) |
+| 11 | Kill and reopen | Session restores via auto-reconnect |
+| 12 | Network drop | Reconnects within 30s |
+| 13 | Connection fail on open | Retry page with button shown |
+
+## Cleanup
+
+### Device
+
+- Uninstall: Settings → Apps → Glean → Uninstall
+- Disable developer options: Settings → System → Developer options → toggle off
+
+### Emulator
+
+```bash
+avdmanager delete avd -n test_device
+sdkmanager --uninstall "system-images;android-35;google_apis;arm64-v8a"
+sdkmanager --uninstall "emulator" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+rm -rf ~/.android/avd
+```
+
+### Full removal
+
+```bash
+brew uninstall --cask android-commandlinetools
+brew uninstall --cask temurin@21
+rm -rf ~/Library/Android/sdk
+```
