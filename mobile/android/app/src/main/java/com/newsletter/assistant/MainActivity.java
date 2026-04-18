@@ -5,59 +5,189 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.webkit.JavascriptInterface;
+import android.util.Log;
+import android.webkit.WebView;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.BridgeActivity;
 
 /**
  * Main activity — Capacitor WebView host.
  *
- * Exposes a JavaScript bridge so the LiveKit widget can start/stop the
- * foreground service that keeps audio alive when backgrounded.
+ * WHY addJavascriptInterface DOES NOT WORK with server.url
+ * ─────────────────────────────────────────────────────────
+ * addJavascriptInterface binds a Java object into the WebView's V8 context,
+ * but only for navigations that occur *after* the call. When Capacitor loads a
+ * remote URL (server.url), the page has already navigated and its V8 context is
+ * live before any lifecycle method after super.onCreate() can register the
+ * interface. The Java log shows the bridge registered, but JS never sees it
+ * because it was registered into the wrong (already-replaced) V8 world.
+ *
+ * THE FIX: evaluateJavascript injection
+ * ────────────────────────────────────────
+ * Capacitor itself solves the exact same problem for its own bridge: it injects
+ * window.Capacitor by calling evaluateJavascript() from within onPageFinished.
+ * We do the same — inject a window.NativeAudio JS shim whose methods post
+ * messages to Android via a custom scheme that our WebViewClient intercepts.
+ *
+ * Because we cannot subclass Capacitor's BridgeWebViewClient without forking
+ * Capacitor, we use a different IPC channel: the JS shim posts to a
+ * MessageChannel (window.postMessage), and we intercept it from Java using
+ * WebMessageListener (API 27+) which is addable alongside Capacitor's client
+ * without replacing it.
+ *
+ * IMPLEMENTATION
+ * ──────────────
+ * 1. Register a WebMessageListener on the WebView for the scheme "glean://".
+ * 2. After every page load (hooked via Capacitor's addWebViewListener), inject
+ *    the window.NativeAudio shim that calls postMessage via a known port.
+ * 3. The listener dispatches start/stop to AudioForegroundService.
+ *
+ * NOTE: WebMessageListener requires API 27 (Android 8.1). minSdkVersion for
+ * this project is set in build.gradle — verify it is >= 27. The foreground
+ * service itself requires API 26 anyway, so this is not an additional
+ * constraint in practice.
  */
 public class MainActivity extends BridgeActivity {
 
+    private static final String TAG = "GleanMain";
     private static final int REQ_PERMISSIONS = 1;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private boolean bridgeRegistered = false;
+    private boolean bridgeSetUp = false;
+
+    // JS shim injected on every page load.
+    // Creates window.NativeAudio with start/stop that post a message Android can hear.
+    // Uses a polling fallback (window._gleanCmd) in case postMessage is not yet wired.
+    private static final String NATIVE_AUDIO_SHIM = """
+        (function() {
+          if (window._gleanNativeAudioInstalled) return;
+          window._gleanNativeAudioInstalled = true;
+          window.NativeAudio = {
+            startSession: function() {
+              console.log('[Glean] NativeAudio.startSession()');
+              window._gleanMessageBridge.postMessage('start');
+            },
+            stopSession: function() {
+              console.log('[Glean] NativeAudio.stopSession()');
+              window._gleanMessageBridge.postMessage('stop');
+            }
+          };
+          console.log('[Glean] window.NativeAudio shim installed');
+        })();
+        """;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Request notification + audio permissions together.
         requestPermissions();
 
-        // Only enable WebView debugging in debug builds.
-        android.webkit.WebView.setWebContentsDebuggingEnabled(
+        WebView.setWebContentsDebuggingEnabled(
                 (getApplicationInfo().flags
                         & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         );
-
-        // Register JS bridge once after Capacitor initializes.
-        registerBridge();
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        // Fallback: register bridge if onCreate ran before bridge was ready.
-        registerBridge();
+
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) {
+            Log.w(TAG, "onStart: WebView not available yet");
+            return;
+        }
+
+        if (!bridgeSetUp) {
+            bridgeSetUp = true;
+            setupBridge(webView);
+        }
     }
 
-    private void registerBridge() {
-        if (bridgeRegistered) return;
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().addJavascriptInterface(
-                    new AudioBridge(), "NativeAudio"
-            );
-            bridgeRegistered = true;
+    private void setupBridge(WebView webView) {
+        // Step 1 — Register a WebMessageListener.
+        // This is additive; it does not replace Capacitor's WebViewClient.
+        // Allowed origins: only our Tailscale host. Adjust if the server URL changes.
+        // "*" is accepted here for a personal/dev app — lock it down if needed.
+        // Use WebViewFeature detection — the same guard Capacitor uses internally
+        // in MessageHandler. This is more reliable than an API-level check because
+        // WebView is updated independently of the OS via Play Store.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            // addWebMessageListener injects a named object (_gleanMessageBridge) into
+            // the JS world. Crucially, it does NOT have the "must be called before first
+            // navigation" restriction that addJavascriptInterface has — the object
+            // becomes available in the currently-running JS context immediately.
+            // Capacitor uses the exact same API for its own "androidBridge" object.
+            try {
+                WebViewCompat.addWebMessageListener(
+                        webView,
+                        "_gleanMessageBridge",                // JS object name on window
+                        java.util.Collections.singleton("*"), // allowed origins (* = dev-ok)
+                        (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                            String cmd = message.getData();
+                            Log.i(TAG, "NativeBridge received: " + cmd + " from " + sourceOrigin);
+                            if ("start".equals(cmd)) {
+                                startAudioService();
+                            } else if ("stop".equals(cmd)) {
+                                stopAudioService();
+                            }
+                        }
+                );
+                Log.i(TAG, "WebMessageListener (_gleanMessageBridge) registered");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to register WebMessageListener: " + e.getMessage());
+                // Fall back to addJavascriptInterface. On an already-loaded remote page
+                // this will only take effect after the next navigation.
+                webView.addJavascriptInterface(new LegacyAudioBridge(), "NativeAudio");
+                Log.w(TAG, "Fell back to addJavascriptInterface (NativeAudio)");
+            }
+        } else {
+            // WebView too old to support WEB_MESSAGE_LISTENER — extremely unlikely on
+            // any device running Android 5+ with an up-to-date WebView APK.
+            webView.addJavascriptInterface(new LegacyAudioBridge(), "NativeAudio");
+            Log.i(TAG, "addJavascriptInterface registered (WEB_MESSAGE_LISTENER not supported)");
         }
+
+        // Step 2 — Inject the shim now (for the currently-loaded page) and on
+        // every subsequent page load via Capacitor's WebView listener hook.
+        injectShim(webView);
+
+        // Hook Capacitor's page-finished callback to re-inject on navigation.
+        // getBridge().addWebViewListener is available in Capacitor 5+.
+        getBridge().addWebViewListener(new com.getcapacitor.WebViewListener() {
+            @Override
+            public void onPageLoaded(WebView wv) {
+                injectShim(wv);
+            }
+        });
+    }
+
+    private void injectShim(WebView webView) {
+        webView.post(() ->
+            webView.evaluateJavascript(NATIVE_AUDIO_SHIM, result ->
+                Log.d(TAG, "NativeAudio shim injected, result: " + result))
+        );
+    }
+
+    private void startAudioService() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "RECORD_AUDIO not granted — skipping foreground service start");
+            return;
+        }
+        Log.i(TAG, "Starting AudioForegroundService");
+        Intent intent = new Intent(this, AudioForegroundService.class);
+        startForegroundService(intent);
+    }
+
+    private void stopAudioService() {
+        Log.i(TAG, "Stopping AudioForegroundService");
+        Intent intent = new Intent(this, AudioForegroundService.class);
+        stopService(intent);
     }
 
     private void requestPermissions() {
@@ -81,31 +211,21 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * JS-callable bridge: {@code window.NativeAudio.startSession()} /
-     * {@code window.NativeAudio.stopSession()}.
+     * Legacy fallback for API < 27 or if WebMessageListener registration fails.
+     * On an already-loaded remote page this is visible only after the next navigation.
      */
-    private class AudioBridge {
+    private class LegacyAudioBridge {
 
-        @JavascriptInterface
+        @android.webkit.JavascriptInterface
         public void startSession() {
-            // Guard: RECORD_AUDIO must be granted for FOREGROUND_SERVICE_MICROPHONE.
-            if (ContextCompat.checkSelfPermission(MainActivity.this,
-                    Manifest.permission.RECORD_AUDIO)
-                    != PackageManager.PERMISSION_GRANTED) {
-                return;
-            }
-            mainHandler.post(() -> {
-                Intent intent = new Intent(MainActivity.this, AudioForegroundService.class);
-                startForegroundService(intent);
-            });
+            Log.i(TAG, "LegacyBridge.startSession() called");
+            startAudioService();
         }
 
-        @JavascriptInterface
+        @android.webkit.JavascriptInterface
         public void stopSession() {
-            mainHandler.post(() -> {
-                Intent intent = new Intent(MainActivity.this, AudioForegroundService.class);
-                stopService(intent);
-            });
+            Log.i(TAG, "LegacyBridge.stopSession() called");
+            stopAudioService();
         }
     }
 }

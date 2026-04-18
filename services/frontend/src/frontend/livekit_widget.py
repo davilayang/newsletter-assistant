@@ -46,8 +46,14 @@ let _keepaliveCtx = null;  // AudioContext for background audio keepalive
 // Capacitor native bridge — available when running inside the Android wrapper.
 // Falls back to no-ops in regular browsers.
 const _nativeAudio = {
-  start: () => { try { window.NativeAudio?.startSession(); } catch {} },
-  stop:  () => { try { window.NativeAudio?.stopSession(); } catch {} },
+  start: () => {
+    console.log('_nativeAudio.start: NativeAudio available =', !!window.NativeAudio);
+    try { window.NativeAudio?.startSession(); } catch (e) { console.warn('NativeAudio.start error:', e); }
+  },
+  stop: () => {
+    console.log('_nativeAudio.stop: NativeAudio available =', !!window.NativeAudio);
+    try { window.NativeAudio?.stopSession(); } catch (e) { console.warn('NativeAudio.stop error:', e); }
+  },
 };
 
 // Segment-based transcript ordering: Map preserves insertion order = creation
