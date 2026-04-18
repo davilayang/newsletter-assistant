@@ -13,6 +13,15 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Opaque status bar colored to match the app dark theme (#1d1d1d).
+             windowTranslucentStatus=false ensures the system draws the bar itself
+             and reserves the space — the window content starts below it.
+             windowDrawsSystemBarBackgrounds=true is required to honor statusBarColor. -->
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">#1d1d1d</item>
+        <!-- Dark status bar icons (black) for visibility on light backgrounds -->
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
 
