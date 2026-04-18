@@ -345,9 +345,14 @@ async def main_page() -> None:
     # PWA manifest + theme
     ui.add_head_html('<link rel="manifest" href="/manifest.json">')
     ui.add_head_html('<meta name="theme-color" content="#1d1d1d">')
-    # Safe area for Android status bar / notch (Capacitor WebView)
+    # Safe area for Android status bar / notch (Capacitor WebView).
+    # NiceGUI already injects a viewport meta tag, so we modify it via JS
+    # rather than adding a duplicate (browsers ignore the second one).
     ui.add_head_html(
-        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+        "<script>"
+        "document.querySelector('meta[name=viewport]')"
+        ".setAttribute('content','width=device-width,initial-scale=1,viewport-fit=cover');"
+        "</script>"
     )
 
     # Google Font for wordmark
