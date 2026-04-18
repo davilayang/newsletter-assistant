@@ -8,8 +8,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.JavascriptInterface;
-import android.webkit.PermissionRequest;
-import android.webkit.WebChromeClient;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -45,33 +43,11 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
 
-        // Bridge is fully initialized by onStart — safe to access WebView.
         if (getBridge() != null && getBridge().getWebView() != null) {
             // Expose native bridge to the WebView JS context.
             getBridge().getWebView().addJavascriptInterface(
                     new AudioBridge(), "NativeAudio"
             );
-
-            // Wrap Capacitor's WebChromeClient to grant audio permission
-            // without replacing the entire client (preserves Capacitor plugins).
-            final WebChromeClient original = getBridge().getWebView().getWebChromeClient();
-            getBridge().getWebView().setWebChromeClient(new WebChromeClient() {
-                @Override
-                public void onPermissionRequest(PermissionRequest request) {
-                    for (String resource : request.getResources()) {
-                        if (resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
-                            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                            return;
-                        }
-                    }
-                    // Delegate everything else to Capacitor's original client.
-                    if (original != null) {
-                        original.onPermissionRequest(request);
-                    } else {
-                        request.deny();
-                    }
-                }
-            });
         }
     }
 
