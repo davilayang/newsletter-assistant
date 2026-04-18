@@ -3,6 +3,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import chromadb
@@ -31,16 +32,27 @@ class SearchResult:
     source: str = "content"
 
 
+@lru_cache(maxsize=1)
+def _get_ef() -> SentenceTransformerEmbeddingFunction:
+    return SentenceTransformerEmbeddingFunction(
+        model_name=EMBEDDING_MODEL, device="cpu"
+    )
+
+
+@lru_cache(maxsize=4)
+def _get_client(chroma_path: str) -> chromadb.ClientAPI:
+    Path(chroma_path).mkdir(parents=True, exist_ok=True)
+    return chromadb.PersistentClient(path=chroma_path)
+
+
 def _get_collection(
     collection_name: str = COLLECTION_NAME,
     chroma_path: Path = CHROMA_PATH,
 ) -> chromadb.Collection:
-    chroma_path.mkdir(parents=True, exist_ok=True)
-    client = chromadb.PersistentClient(path=str(chroma_path))
-    ef = SentenceTransformerEmbeddingFunction(model_name=EMBEDDING_MODEL, device="cpu")
+    client = _get_client(str(chroma_path))
     return client.get_or_create_collection(
         name=collection_name,
-        embedding_function=ef,  # type: ignore[arg-type]  # all-mpnet-base-v2 (768-dim, runs locally on CPU)
+        embedding_function=_get_ef(),  # type: ignore[arg-type]  # all-mpnet-base-v2 (768-dim, runs locally on CPU)
         metadata={"hnsw:space": "cosine"},
     )
 
