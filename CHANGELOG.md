@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.5.0] — 2026-04-18
+
+### Added
+- Floating reload button for Capacitor app — shows on open, hides when NiceGUI renders, reappears on errors (#178)
+- Android status bar edge-to-edge handling via Capacitor adjustMarginsForEdgeToEdge (#172)
+
+### Fixed
+- Remove viewport JS that could crash Socket.IO loading and cause intermittent blank pages (#177)
+- Fix polling chain accumulation on page reloads, wake lock double-acquire, reload button guard (#179)
+- Remove unused CSS safe-area padding (#177)
+
+---
+
 ## [0.4.0] — 2026-04-18
 
 ### Added
