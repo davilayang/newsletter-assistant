@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.5.2] — 2026-04-18
+
+### Added
+- Gemini CLI OAuth credential persistence for Docker — mount `creds/gemini/` as `~/.gemini` in frontend container for subscription-based auth (#183)
+- Deploy `creds` command now copies local `~/.gemini/` OAuth files before syncing to server (#183)
+
+---
+
 ## [0.5.1] — 2026-04-18
 
 ### Fixed
