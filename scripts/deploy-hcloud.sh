@@ -231,6 +231,9 @@ do_creds() {
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
+    # Fix ownership if Docker auto-created creds/gemini/ as root
+    run_deploy "sudo chown -R ${DEPLOY_USER}:${DEPLOY_USER} ~/${REMOTE_DIR}/creds/ 2>/dev/null" || true
+
     rsync -azv -e "ssh $(ssh_opts)" creds/ "${target}:~/${REMOTE_DIR}/creds/"
 
     info "Credentials synced."
