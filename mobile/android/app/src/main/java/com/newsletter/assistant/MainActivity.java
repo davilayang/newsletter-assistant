@@ -67,6 +67,7 @@ public class MainActivity extends BridgeActivity {
     private boolean bridgeSetUp = false;
     private com.getcapacitor.WebViewListener webViewListener;
     private Button reloadButton;
+    private Runnable pendingChecker;
 
     // JS shim injected on every page load.
     // Creates window.NativeAudio with start/stop that post a message Android can hear.
@@ -163,7 +164,10 @@ public class MainActivity extends BridgeActivity {
 
     private void setupBridge(WebView webView) {
         // Step 0 — Floating reload button (shown on error, hidden on success).
-        addReloadButton(webView);
+        // Guard against double-call if onStart fires twice.
+        if (reloadButton == null) {
+            addReloadButton(webView);
+        }
 
         // Step 1 — Register a WebMessageListener.
         // This is additive; it does not replace Capacitor's WebViewClient.
@@ -219,9 +223,13 @@ public class MainActivity extends BridgeActivity {
             public void onPageLoaded(WebView wv) {
                 injectShim(wv);
                 // Hide reload button only after NiceGUI has actually rendered
-                // (not just HTTP 200 — WebSocket must connect and populate #q-app).
-                // Poll every 2s for up to 30s.
+                // (not just HTTP 200 — WebSocket must connect and populate #app).
+                // Poll every 2s for up to 30s. Cancel any previous chain first.
                 if (reloadButton != null) {
+                    if (pendingChecker != null) {
+                        wv.removeCallbacks(pendingChecker);
+                        reloadButton.removeCallbacks(pendingChecker);
+                    }
                     final int[] checks = {0};
                     final Runnable[] checker = new Runnable[1];
                     checker[0] = () -> {
@@ -237,11 +245,13 @@ public class MainActivity extends BridgeActivity {
                                 if (result != null && result.contains("ready")) {
                                     Log.i(TAG, "NiceGUI rendered — hiding reload button");
                                     reloadButton.post(() -> reloadButton.setVisibility(View.GONE));
+                                    pendingChecker = null;
                                 } else {
                                     reloadButton.postDelayed(checker[0], 2000);
                                 }
                             });
                     };
+                    pendingChecker = checker[0];
                     wv.postDelayed(checker[0], 2000);
                 }
             }

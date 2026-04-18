@@ -107,6 +107,7 @@ public class AudioForegroundService extends Service {
     }
 
     private void acquireWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) return; // already held
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm == null) return;
         wakeLock = pm.newWakeLock(
