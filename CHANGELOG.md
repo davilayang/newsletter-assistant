@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.4.0] — 2026-04-18
+
 ### Added
 - Capacitor Android wrapper with foreground service for background audio (#111)
   - Native foreground service keeps WebRTC alive when screen is off
