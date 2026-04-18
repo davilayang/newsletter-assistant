@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
 
     private static final int REQ_PERMISSIONS = 1;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean bridgeRegistered = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,17 +38,25 @@ public class MainActivity extends BridgeActivity {
                 (getApplicationInfo().flags
                         & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         );
+
+        // Register JS bridge once after Capacitor initializes.
+        registerBridge();
     }
 
     @Override
     public void onStart() {
         super.onStart();
+        // Fallback: register bridge if onCreate ran before bridge was ready.
+        registerBridge();
+    }
 
+    private void registerBridge() {
+        if (bridgeRegistered) return;
         if (getBridge() != null && getBridge().getWebView() != null) {
-            // Expose native bridge to the WebView JS context.
             getBridge().getWebView().addJavascriptInterface(
                     new AudioBridge(), "NativeAudio"
             );
+            bridgeRegistered = true;
         }
     }
 
