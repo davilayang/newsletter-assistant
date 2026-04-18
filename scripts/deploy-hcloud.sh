@@ -216,6 +216,17 @@ do_creds() {
 
     [ -d creds ] || error "Missing creds/ directory"
 
+    # Refresh Gemini OAuth creds from local machine
+    if [ -f "${HOME}/.gemini/oauth_creds.json" ]; then
+        info "Copying Gemini OAuth creds from ~/.gemini/ ..."
+        mkdir -p creds/gemini
+        cp "${HOME}/.gemini/oauth_creds.json"    creds/gemini/
+        cp "${HOME}/.gemini/google_accounts.json" creds/gemini/ 2>/dev/null || true
+        cp "${HOME}/.gemini/settings.json"        creds/gemini/ 2>/dev/null || true
+    else
+        warn "No ~/.gemini/oauth_creds.json found — run 'gemini' locally to authenticate first"
+    fi
+
     info "Syncing credentials to ${target}..."
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
