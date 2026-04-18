@@ -348,10 +348,21 @@ async def main_page() -> None:
     # Safe area for Android status bar / notch (Capacitor WebView).
     # NiceGUI already injects a viewport meta tag, so we modify it via JS
     # rather than adding a duplicate (browsers ignore the second one).
+    # Guard against null: if NiceGUI hasn't injected the tag yet when this
+    # script runs, a bare .setAttribute() throws TypeError and halts all
+    # subsequent <script> parsing in <head> — including Socket.IO — leaving
+    # the page blank. Use DOMContentLoaded as a fallback to be safe.
     ui.add_head_html(
         "<script>"
-        "document.querySelector('meta[name=viewport]')"
-        ".setAttribute('content','width=device-width,initial-scale=1,viewport-fit=cover');"
+        "(function(){"
+        "var vp=document.querySelector('meta[name=viewport]');"
+        "var c='width=device-width,initial-scale=1,viewport-fit=cover';"
+        "if(vp){vp.setAttribute('content',c);}"
+        "else{document.addEventListener('DOMContentLoaded',function(){"
+        "var v=document.querySelector('meta[name=viewport]');"
+        "if(v)v.setAttribute('content',c);"
+        "});}"
+        "})();"
         "</script>"
     )
 

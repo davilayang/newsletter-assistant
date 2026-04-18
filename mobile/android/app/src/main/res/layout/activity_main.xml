@@ -4,9 +4,18 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
     tools:context=".MainActivity">
 
+    <!--
+        NOTE: BridgeActivity.onCreate() calls setContentView(R.layout.capacitor_bridge_layout_main)
+        and ignores this file entirely. Capacitor inflates its own CoordinatorLayout + WebView.
+        The SwipeRefreshLayout is inserted programmatically in MainActivity.setupSwipeRefresh()
+        by reparenting the Capacitor WebView after super.onCreate().
+    -->
     <WebView
+        android:id="@+id/webview"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
+
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
