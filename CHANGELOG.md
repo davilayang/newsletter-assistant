@@ -7,10 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.5.1] — 2026-04-18
+
 ### Fixed
 - Cache ChromaDB client and embedding function to eliminate ~1-2s delay on session deletion and other vector store operations
-
----
 
 ## [0.5.0] — 2026-04-18
 
