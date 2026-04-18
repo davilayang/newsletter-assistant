@@ -2,6 +2,24 @@
 
 Wraps the remote NiceGUI frontend in a native Android app with a foreground service for reliable background audio.
 
+## Quick Deploy
+
+```bash
+# Environment (add to ~/.zshrc to persist)
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+
+# Deploy to connected device
+cd mobile
+npx cap sync && npx cap run android
+```
+
+Requires: JDK 21, Android SDK, device connected via USB with USB debugging enabled.
+See [Setup](#setup) below for first-time installation.
+
+---
+
 ## Why not PWA?
 
 PWA (merged in PR #165) works for basic installability but fails on Android because:
