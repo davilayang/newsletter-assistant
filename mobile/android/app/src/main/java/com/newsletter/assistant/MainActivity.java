@@ -58,6 +58,7 @@ public class MainActivity extends BridgeActivity {
     private static final String TAG = "GleanMain";
     private static final int REQ_PERMISSIONS = 1;
     private boolean bridgeSetUp = false;
+    private com.getcapacitor.WebViewListener webViewListener;
 
     // JS shim injected on every page load.
     // Creates window.NativeAudio with start/stop that post a message Android can hear.
@@ -158,12 +159,38 @@ public class MainActivity extends BridgeActivity {
 
         // Hook Capacitor's page-finished callback to re-inject on navigation.
         // getBridge().addWebViewListener is available in Capacitor 5+.
-        getBridge().addWebViewListener(new com.getcapacitor.WebViewListener() {
+        webViewListener = new com.getcapacitor.WebViewListener() {
             @Override
             public void onPageLoaded(WebView wv) {
                 injectShim(wv);
             }
-        });
+
+            @Override
+            public void onReceivedError(WebView wv) {
+                Log.w(TAG, "WebView load error — injecting retry page");
+                String serverUrl = getBridge().getConfig().getServerUrl();
+                String retryHtml = "<html><body style='background:#1d1d1d;color:#ccc;"
+                    + "font-family:system-ui;display:flex;align-items:center;"
+                    + "justify-content:center;height:100vh;margin:0;text-align:center'>"
+                    + "<div><h2>Connection failed</h2>"
+                    + "<p style='opacity:0.7'>Could not reach the server.<br>"
+                    + "Check your network and try again.</p>"
+                    + "<button onclick=\"location.href='" + serverUrl + "'\" "
+                    + "style='margin-top:20px;padding:12px 32px;font-size:16px;"
+                    + "background:#333;color:#fff;border:1px solid #555;"
+                    + "border-radius:8px;cursor:pointer'>Retry</button></div></body></html>";
+                wv.post(() -> wv.loadData(retryHtml, "text/html", "UTF-8"));
+            }
+        };
+        getBridge().addWebViewListener(webViewListener);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (getBridge() != null && webViewListener != null) {
+            getBridge().removeWebViewListener(webViewListener);
+        }
+        super.onDestroy();
     }
 
     private void injectShim(WebView webView) {
@@ -180,8 +207,13 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         Log.i(TAG, "Starting AudioForegroundService");
-        Intent intent = new Intent(this, AudioForegroundService.class);
-        startForegroundService(intent);
+        try {
+            Intent intent = new Intent(this, AudioForegroundService.class);
+            startForegroundService(intent);
+        } catch (Exception e) {
+            // ForegroundServiceStartNotAllowedException on API 31+ if app is in background.
+            Log.e(TAG, "Cannot start foreground service: " + e.getMessage());
+        }
     }
 
     private void stopAudioService() {
