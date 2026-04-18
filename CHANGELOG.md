@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.5.3] — 2026-04-18
+
+### Fixed
+- Fix favicon `ValueError` in Docker — use absolute file path instead of URL route for NiceGUI favicon (#185)
+
+---
+
 ## [0.5.2] — 2026-04-18
 
 ### Added
