@@ -277,7 +277,9 @@ async function lkConnect(rejoinRoom) {
     _room.on(RoomEvent.Disconnected, (reason) => {
       _releaseWakeLock();
       _disableBackgroundAudio();
-      _nativeAudio.stop();
+      // Do NOT call _nativeAudio.stop() here — keep the foreground service
+      // running during temporary disconnects so auto-reconnect can work
+      // without hitting ForegroundServiceStartNotAllowedException.
       // Only update UI if this is the current room (not a stale room being torn down).
       if (_room === thisRoom) {
         lkSetStatus('Disconnected');

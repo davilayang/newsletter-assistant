@@ -23,9 +23,7 @@ from frontend import page, routes  # noqa: F401, E402 — imported to register d
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "capacitor://localhost",  # Capacitor Android/iOS
-        "http://localhost",  # Capacitor local dev
-        "http://localhost:8080",  # NiceGUI local dev
+        "capacitor://localhost",  # Capacitor Android WebView
     ],
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
