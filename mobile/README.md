@@ -82,15 +82,119 @@ server: {
 
 The URL is baked into the APK at build time. Rebuild after changing.
 
-## Build & Deploy
+## Setup
 
-See [TESTING.md](TESTING.md) for full setup, build, and test instructions.
+### Prerequisites
 
-Quick reference:
+- macOS with Homebrew
+- Node.js (for Capacitor CLI)
+
+### 1. Install Android tools
+
+```bash
+brew install --cask android-commandlinetools
+
+# Android Gradle requires JDK 21 (not newer — JDK 25 is NOT supported by AGP)
+brew install --cask temurin@21
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+```
+
+### 2. Set environment variables
+
+```bash
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+```
+
+Add these to your `~/.zshrc` to persist across terminal sessions.
+
+### 3. Install SDK components
+
+```bash
+sdkmanager --licenses
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+```
+
+### 4. Install Capacitor dependencies
 
 ```bash
 cd mobile
 npm install
 npx cap sync
-npx cap run android    # deploys to connected device
+```
+
+## Build & Deploy
+
+### Real device (recommended)
+
+Enable USB debugging on the phone:
+
+1. Settings → About phone → tap "Build number" 7 times
+2. Settings → System → Developer options → enable "USB debugging"
+3. Plug phone into Mac via USB-C, accept the "Allow USB debugging?" prompt
+
+```bash
+adb devices              # verify device is connected
+cd mobile
+npx cap run android      # select your device from the list
+```
+
+### Emulator
+
+Use the emulator for basic UI testing. Audio and background behavior are unreliable.
+
+```bash
+# Additional setup
+sdkmanager "emulator"
+sdkmanager "system-images;android-35;google_apis;arm64-v8a"   # Apple Silicon
+avdmanager create avd -n test_device -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"
+
+# Terminal 1: launch emulator
+emulator -avd test_device -allow-host-audio -no-snapshot
+
+# Terminal 2: build and deploy
+cd mobile
+npx cap run android
+```
+
+## Test Checklist
+
+| # | Test | Expected |
+|---|---|---|
+| 1 | App opens | NiceGUI frontend loads, no URL bar |
+| 2 | Permission prompts | Notification + microphone prompts appear — grant both |
+| 3 | Tap Connect | Voice session starts, "Glean" notification appears |
+| 4 | Speak | Mic works, transcription shows, agent responds |
+| 5 | Press Home | Audio continues, notification stays |
+| 6 | Lock screen | Audio continues |
+| 7 | Tap notification | Opens app, returns to session |
+| 8 | Tap Disconnect | Notification disappears |
+| 9 | Swipe app from recents | Notification disappears cleanly |
+| 10 | Deny mic → Connect | No crash (mic unavailable) |
+| 11 | Kill and reopen | Session restores via auto-reconnect |
+| 12 | Network drop | Reconnects within 30s |
+| 13 | Connection fail on open | Retry page with button shown |
+
+## Cleanup
+
+### Device
+
+- Uninstall: Settings → Apps → Glean → Uninstall
+- Disable developer options: Settings → System → Developer options → toggle off
+
+### Emulator
+
+```bash
+avdmanager delete avd -n test_device
+sdkmanager --uninstall "system-images;android-35;google_apis;arm64-v8a"
+sdkmanager --uninstall "emulator" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+rm -rf ~/.android/avd
+```
+
+### Full removal
+
+```bash
+brew uninstall --cask android-commandlinetools
+brew uninstall --cask temurin@21
+rm -rf ~/Library/Android/sdk
 ```
