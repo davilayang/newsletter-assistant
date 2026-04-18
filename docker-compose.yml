@@ -11,6 +11,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds:ro
+      - ./creds/gemini:/home/appuser/.gemini:ro
       - ./config:/app/config
       - model-cache:/root/.cache
     logging:
