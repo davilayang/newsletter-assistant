@@ -7,6 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+- Capacitor Android wrapper with foreground service for background audio (#111)
+  - Native foreground service keeps WebRTC alive when screen is off
+  - WebMessageListener JS bridge (works with remote server.url)
+  - Connection failure retry page
+  - Status bar edge-to-edge handling (#172)
+- PWA viewport-fit and safe-area CSS for Android (#171)
+- CORS middleware for Capacitor WebView origin
+
 ---
 
 ## [0.3.0] — 2026-04-18

@@ -162,6 +162,13 @@ services/
       manifest.json       # PWA web app manifest (enables "Install app" on Android Chrome)
       icons/              # PWA icons (192x192, 512x512)
 
+mobile/                   # Capacitor Android wrapper (see mobile/README.md)
+  capacitor.config.ts       # App config — server URL, app name, edge-to-edge
+  android/                  # Android project (Gradle, Java, resources)
+    app/src/main/java/com/newsletter/assistant/
+      MainActivity.java     # Bridge setup (WebMessageListener), permissions, retry page
+      AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
+
 config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
   newsletters.yaml        # Newsletter registry: name → Gmail query + type (listing_based | content_email)
