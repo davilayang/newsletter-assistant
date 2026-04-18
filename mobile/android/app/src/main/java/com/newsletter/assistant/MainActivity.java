@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -22,64 +24,74 @@ import com.getcapacitor.BridgeActivity;
  */
 public class MainActivity extends BridgeActivity {
 
-    private static final int REQ_NOTIFICATIONS = 1;
-    private static final int REQ_AUDIO = 2;
+    private static final int REQ_PERMISSIONS = 1;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Request notification permission first (Android 13+), then audio.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
-        } else {
-            requestAudioPermission();
-        }
-
-        // Expose native bridge to the WebView JS context.
-        getBridge().getWebView().addJavascriptInterface(
-                new AudioBridge(), "NativeAudio"
-        );
-
-        // Grant WebView audio capture permission requests from our deployment.
-        getBridge().getWebView().setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onPermissionRequest(PermissionRequest request) {
-                for (String resource : request.getResources()) {
-                    if (resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
-                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                        return;
-                    }
-                }
-                request.deny();
-            }
-        });
+        // Request notification + audio permissions together.
+        requestPermissions();
 
         // Only enable WebView debugging in debug builds.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            android.webkit.WebView.setWebContentsDebuggingEnabled(
-                    (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-            );
-        }
+        android.webkit.WebView.setWebContentsDebuggingEnabled(
+                (getApplicationInfo().flags
+                        & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        );
     }
 
     @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_NOTIFICATIONS) {
-            // After notification permission, request audio.
-            requestAudioPermission();
+    protected void onStart() {
+        super.onStart();
+
+        // Bridge is fully initialized by onStart — safe to access WebView.
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            // Expose native bridge to the WebView JS context.
+            getBridge().getWebView().addJavascriptInterface(
+                    new AudioBridge(), "NativeAudio"
+            );
+
+            // Wrap Capacitor's WebChromeClient to grant audio permission
+            // without replacing the entire client (preserves Capacitor plugins).
+            final WebChromeClient original = getBridge().getWebView().getWebChromeClient();
+            getBridge().getWebView().setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onPermissionRequest(PermissionRequest request) {
+                    for (String resource : request.getResources()) {
+                        if (resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                            return;
+                        }
+                    }
+                    // Delegate everything else to Capacitor's original client.
+                    if (original != null) {
+                        original.onPermissionRequest(request);
+                    } else {
+                        request.deny();
+                    }
+                }
+            });
         }
     }
 
-    private void requestAudioPermission() {
+    private void requestPermissions() {
+        java.util.List<String> needed = new java.util.ArrayList<>();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
+        }
+
+        if (!needed.isEmpty()) {
             ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                    needed.toArray(new String[0]), REQ_PERMISSIONS);
         }
     }
 
@@ -91,14 +103,24 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void startSession() {
-            Intent intent = new Intent(MainActivity.this, AudioForegroundService.class);
-            startForegroundService(intent);
+            // Guard: RECORD_AUDIO must be granted for FOREGROUND_SERVICE_MICROPHONE.
+            if (ContextCompat.checkSelfPermission(MainActivity.this,
+                    Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            mainHandler.post(() -> {
+                Intent intent = new Intent(MainActivity.this, AudioForegroundService.class);
+                startForegroundService(intent);
+            });
         }
 
         @JavascriptInterface
         public void stopSession() {
-            Intent intent = new Intent(MainActivity.this, AudioForegroundService.class);
-            stopService(intent);
+            mainHandler.post(() -> {
+                Intent intent = new Intent(MainActivity.this, AudioForegroundService.class);
+                stopService(intent);
+            });
         }
     }
 }

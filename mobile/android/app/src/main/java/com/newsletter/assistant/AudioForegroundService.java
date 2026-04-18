@@ -3,6 +3,7 @@ package com.newsletter.assistant;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -24,6 +25,7 @@ public class AudioForegroundService extends Service {
 
     private static final String CHANNEL_ID = "voice_session";
     private static final int NOTIFICATION_ID = 1;
+    private static final long WAKE_LOCK_TIMEOUT_MS = 4 * 60 * 60 * 1000L; // 4 hours
 
     private PowerManager.WakeLock wakeLock;
 
@@ -35,14 +37,22 @@ public class AudioForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // PendingIntent to open the app when the notification is tapped.
+        Intent openApp = new Intent(this, MainActivity.class);
+        openApp.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                this, 0, openApp, PendingIntent.FLAG_IMMUTABLE);
+
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle("Glean")
                 .setContentText("Voice session active")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentIntent(pendingIntent)
                 .setOngoing(true)
                 .build();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        // Pass foreground service type on API 29+ (required for mic access).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                     | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -73,13 +83,15 @@ public class AudioForegroundService extends Service {
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
                     "Voice Session",
                     NotificationManager.IMPORTANCE_LOW
             );
             channel.setDescription("Shows while a voice session is active");
-            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+            nm.createNotificationChannel(channel);
         }
     }
 
@@ -89,7 +101,7 @@ public class AudioForegroundService extends Service {
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "Glean::VoiceSession"
         );
-        wakeLock.acquire();
+        wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
     }
 
     private void releaseWakeLock() {
