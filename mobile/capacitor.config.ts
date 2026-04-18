@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   // The WebView loads the remote NiceGUI frontend.
   // Update this URL to match your deployment.
   server: {
-    url: "https://ubuntu-16gb-nbg1-4-1.tailb6592a.ts.net",
+    url: "https://ubuntu-16gb-hel1-1.tailb6592a.ts.net",
     cleartext: false,
   },
   android: {
