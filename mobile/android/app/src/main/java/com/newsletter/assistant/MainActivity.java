@@ -3,16 +3,20 @@ package com.newsletter.assistant;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.webkit.WebView;
+import android.widget.Button;
+import android.widget.FrameLayout;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -62,6 +66,7 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_PERMISSIONS = 1;
     private boolean bridgeSetUp = false;
     private com.getcapacitor.WebViewListener webViewListener;
+    private Button reloadButton;
 
     // JS shim injected on every page load.
     // Creates window.NativeAudio with start/stop that post a message Android can hear.
@@ -115,7 +120,51 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Adds a floating "Reload" button via addContentView so it overlays on top of
+     * Capacitor's layout without touching or reparenting it. The button is hidden
+     * by default and shown only when a page load error occurs.
+     *
+     * Tapping calls webView.reload() — identical to the user hitting refresh in
+     * Chrome. No loadData(), no bridge interference, no retry loops.
+     */
+    private void addReloadButton(WebView webView) {
+        int sizeDp = 56;
+        int marginDp = 24;
+        float density = getResources().getDisplayMetrics().density;
+        int sizePx = (int) (sizeDp * density);
+        int marginPx = (int) (marginDp * density);
+
+        reloadButton = new Button(this);
+        reloadButton.setText("\u21BB"); // Unicode reload arrow ↻
+        reloadButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        reloadButton.setTextColor(Color.WHITE);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xCC333333); // semi-transparent dark circle
+        reloadButton.setBackground(bg);
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(sizePx, sizePx);
+        params.gravity = Gravity.BOTTOM | Gravity.END;
+        params.setMargins(0, 0, marginPx, marginPx);
+
+        reloadButton.setVisibility(View.VISIBLE);
+        reloadButton.setOnClickListener(v -> {
+            Log.i(TAG, "Reload button tapped — reloading WebView");
+            webView.reload();
+        });
+
+        // addContentView places the view above all existing views in the window
+        // hierarchy, including Capacitor's BridgeActivity layout. No reparenting.
+        addContentView(reloadButton, params);
+        Log.i(TAG, "Reload button added to window");
+    }
+
     private void setupBridge(WebView webView) {
+        // Step 0 — Floating reload button (shown on error, hidden on success).
+        addReloadButton(webView);
+
         // Step 1 — Register a WebMessageListener.
         // This is additive; it does not replace Capacitor's WebViewClient.
         // Allowed origins: only our Tailscale host. Adjust if the server URL changes.
@@ -169,23 +218,43 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageLoaded(WebView wv) {
                 injectShim(wv);
+                // Hide reload button only after NiceGUI has actually rendered
+                // (not just HTTP 200 — WebSocket must connect and populate #q-app).
+                // Poll every 2s for up to 30s.
+                if (reloadButton != null) {
+                    final int[] checks = {0};
+                    final Runnable[] checker = new Runnable[1];
+                    checker[0] = () -> {
+                        if (checks[0] >= 15) return; // stop after 30s
+                        checks[0]++;
+                        wv.evaluateJavascript(
+                            "(function(){"
+                            + "var a=document.getElementById('app');"
+                            + "return (a && a.children.length > 0) ? 'ready' : 'blank';"
+                            + "})()",
+                            result -> {
+                                Log.d(TAG, "NiceGUI check #" + checks[0] + ": " + result);
+                                if (result != null && result.contains("ready")) {
+                                    Log.i(TAG, "NiceGUI rendered — hiding reload button");
+                                    reloadButton.post(() -> reloadButton.setVisibility(View.GONE));
+                                } else {
+                                    reloadButton.postDelayed(checker[0], 2000);
+                                }
+                            });
+                    };
+                    wv.postDelayed(checker[0], 2000);
+                }
             }
 
             @Override
             public void onReceivedError(WebView wv) {
-                Log.w(TAG, "WebView load error — injecting retry page");
-                String serverUrl = getBridge().getConfig().getServerUrl();
-                String retryHtml = "<html><body style='background:#1d1d1d;color:#ccc;"
-                    + "font-family:system-ui;display:flex;align-items:center;"
-                    + "justify-content:center;height:100vh;margin:0;text-align:center'>"
-                    + "<div><h2>Connection failed</h2>"
-                    + "<p style='opacity:0.7'>Could not reach the server.<br>"
-                    + "Check your network and try again.</p>"
-                    + "<button onclick=\"location.href='" + serverUrl + "'\" "
-                    + "style='margin-top:20px;padding:12px 32px;font-size:16px;"
-                    + "background:#333;color:#fff;border:1px solid #555;"
-                    + "border-radius:8px;cursor:pointer'>Retry</button></div></body></html>";
-                wv.post(() -> wv.loadData(retryHtml, "text/html", "UTF-8"));
+                // Page failed to load (e.g. Tailscale VPN not yet connected).
+                // Show the floating reload button so the user can retry manually.
+                // Do NOT call loadData() here — it breaks Capacitor's bridge.
+                Log.w(TAG, "WebView load error — showing reload button");
+                if (reloadButton != null) {
+                    reloadButton.post(() -> reloadButton.setVisibility(View.VISIBLE));
+                }
             }
         };
         getBridge().addWebViewListener(webViewListener);
