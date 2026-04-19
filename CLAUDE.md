@@ -152,7 +152,9 @@ services/
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
     page.py               # Single-page layout: header, drawer (articles + search), voice session, transcript, notes
-    research.py           # Research tab — Claude CLI chat with multi-context picker (articles + codebases)
+    research.py           # Research tab — Claude/Gemini CLI chat with multi-context picker (articles + codebases)
+    data.py               # Async data layer — facade over store modules (all DB I/O goes through here)
+    ui_helpers.py          # Shared UI primitives: delete dialogs, chat messages, scroll, constants
     prompt.py             # Prompt templates for Claude CLI: system prompt + user prompt builder
     routes.py             # FastAPI GET /token — issues LiveKit JWT and dispatches agent to room
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)

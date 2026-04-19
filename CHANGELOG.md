@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.4] — 2026-04-19
+
+### Added
+- GitConnect newsletter source in newsletters.yaml
+
+### Fixed
+- Mute FAB overlapping quick reply chips on mobile — replaced floating FAB with inline mic toggle button in the chat input row (#193)
+
+### Removed
+- Floating mute FAB (`_build_mute_fab`, `#lk-mute-fab-wrap`, `page_sticky`) — replaced by inline `#lk-mic-btn`
+
+---
+
 ## [0.6.3] — 2026-04-19
 
 ### Fixed
