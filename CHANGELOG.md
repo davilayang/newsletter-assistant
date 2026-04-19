@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.5] — 2026-04-19
+
+### Fixed
+- Keyboard overlapping input field on Android — opt out of edge-to-edge enforcement, use adjustResize (#194)
+- Status bar icons now white for visibility on dark background (#194)
+
+---
+
 ## [0.6.4] — 2026-04-19
 
 ### Added
