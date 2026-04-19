@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.6] — 2026-04-19
+
+### Fixed
+- Mic button not responding after connect — enable/disable via Python `.props()` instead of JS-only (#196)
+
+### Changed
+- Replace floating mute FAB with inline mic toggle in chat input row — eliminates chip overlap on mobile
+- Theme-consistent button colors: grey when disabled (`muted-foreground`), green (`secondary`) send on voice connect, blue (`accent`) send on research
+- Remove unused `fab_mic_text` theme token and dead FAB references
+
+---
+
 ## [0.6.5] — 2026-04-19
 
 ### Fixed
