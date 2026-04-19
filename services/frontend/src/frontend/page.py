@@ -204,6 +204,7 @@ def _build_main_content() -> (
         ui.column,
         ui.input,
         ui.button,
+        ui.button,
         ui.row,
         ui.expansion,
         ui.select,
@@ -270,11 +271,13 @@ def _build_main_content() -> (
                     .classes("flex-1")
                     .props("outlined dense disable autogrow rows=1")
                 )
-                ui.button(
-                    icon="mic_off",
-                    on_click=lambda: ui.run_javascript("lkToggleMute()"),
-                ).props("flat round dense disable id=lk-mic-btn").tooltip(
-                    "Press M to toggle mic"
+                mic_btn = (
+                    ui.button(
+                        icon="mic_off",
+                        on_click=lambda: ui.run_javascript("lkToggleMute()"),
+                    )
+                    .props("flat round dense disable id=lk-mic-btn")
+                    .tooltip("Press M to toggle mic")
                 )
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
@@ -312,6 +315,7 @@ def _build_main_content() -> (
         transcript_container,
         chat_input,
         chat_send_btn,
+        mic_btn,
         quick_reply_row,
         notes_exp,
         notes_select,
@@ -380,6 +384,7 @@ async def main_page() -> None:
                 transcript_container,
                 chat_input,
                 chat_send_btn,
+                mic_btn,
                 quick_reply_row,
                 notes_exp,
                 notes_select,
@@ -934,6 +939,7 @@ async def main_page() -> None:
             chat_input.props(remove="disable")
             chat_input.props('placeholder="Type a message…"')
             chat_send_btn.props(remove="disable")
+            mic_btn.props(remove="disable")
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
                 chip_btn.props(f'title="{qr["message"]}"')
@@ -942,6 +948,7 @@ async def main_page() -> None:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
             chat_send_btn.props(add="disable")
+            mic_btn.props(add="disable")
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")
                 chip_btn.props('title="Connect to enable quick replies"')
