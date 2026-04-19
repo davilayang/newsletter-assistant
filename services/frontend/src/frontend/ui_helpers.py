@@ -2,7 +2,9 @@
 # Shared UI primitives for the NiceGUI frontend.
 
 from collections.abc import Awaitable, Callable
+from datetime import date
 
+from dateutil import parser as dateutil_parser
 from nicegui import ui
 
 from .theme import theme
@@ -14,6 +16,16 @@ ENTER_TO_SEND_JS = "(e) => { if (e.shiftKey) return; e.preventDefault(); emit();
 
 # Standard markdown2 extras for rendering Claude/assistant output.
 MARKDOWN_EXTRAS = ["fenced-code-blocks", "tables", "strike", "task_list"]
+
+
+def parse_flexible_date(value: str | None) -> date | None:
+    """Parse a date string in any common format, returning a date or None.
+
+    Raises ``ValueError`` if *value* is non-empty but unparseable.
+    """
+    if not value or not value.strip():
+        return None
+    return dateutil_parser.parse(value).date()
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────

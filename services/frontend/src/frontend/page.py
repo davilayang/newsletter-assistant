@@ -23,6 +23,7 @@ from .ui_helpers import (
     add_chat_message,
     confirm_delete_dialog,
     drawer_section,
+    parse_flexible_date,
     scroll_to_bottom,
 )
 
@@ -508,13 +509,18 @@ async def main_page() -> None:
         edit_date.picker.props("minimal")
 
         async def _do_content_save() -> None:
-            content_edit_dlg.close()
             cid = _edit_cid.get("id")
             if cid is None:
                 return
-            content_date = (
-                date.fromisoformat(edit_date.value) if edit_date.value else None
-            )
+            try:
+                content_date = parse_flexible_date(edit_date.value)
+            except (ValueError, OverflowError):
+                ui.notify(
+                    f"Unrecognised date: '{edit_date.value}'",
+                    type="negative",
+                )
+                return
+            content_edit_dlg.close()
             await data.update_content_metadata(
                 cid,
                 title=edit_title.value,

@@ -9,6 +9,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.8] — 2026-04-19
+
+### Fixed
+- Content edit dialog silently failing on non-ISO date formats — now accepts `Nov 28, 2025`, `28/11/2025`, `2025.11.28`, etc. via `dateutil`
+- Show error notification instead of silent failure when date is truly unparseable
+
+### Added
+- `parse_flexible_date` helper in `ui_helpers` with 15 unit tests
+
+---
+
 ## [0.6.7] — 2026-04-19
 
 ### Added

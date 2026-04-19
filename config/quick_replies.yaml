@@ -4,7 +4,7 @@
 # Keep labels short (under 16 characters) so chips fit on one row.
 
 - label: Actionable
-  message: Tell me the actionable insights from that content
+  message: Tell me key takeaways and/or actionable insights from that content
 
 - label: Full Summary
   message: Fetch full content and then Summarize it
