@@ -83,7 +83,8 @@ help = "Run the NiceGUI frontend UI (loads .env). Override port: uv run poe fron
 [tool.poe.tasks.tunnel]
 shell = """
   if [ "${target}" = "datasette" ]; then
-    echo "Datasette: http://localhost:8081"
+    echo "Datasette:  http://localhost:8081"
+    echo "Dashboards: http://localhost:8081/-/dashboards"
     ssh -L 8081:127.0.0.1:8081 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 
   elif [ "${target}" = "dozzle" ]; then
@@ -95,9 +96,10 @@ shell = """
     ssh -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 
   elif [ "${target}" = "all" ]; then
-    echo "Datasette: http://localhost:8081"
-    echo "Dozzle:    http://localhost:9999"
-    echo "Dagster:   http://localhost:3000"
+    echo "Datasette:  http://localhost:8081"
+    echo "Dashboards: http://localhost:8081/-/dashboards"
+    echo "Dozzle:     http://localhost:9999"
+    echo "Dagster:    http://localhost:3000"
     ssh -L 8081:127.0.0.1:8081 -L 9999:127.0.0.1:9999 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 
   else
