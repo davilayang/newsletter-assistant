@@ -29,6 +29,38 @@ def check_gemini_available() -> bool:
     return True
 
 
+# --------------- policy engine ---------------
+
+# Gemini built-in tool names — always denied in research context.
+DENIED_TOOLS_ALWAYS = ["run_shell_command", "replace"]
+# Web tools — denied unless web research is explicitly enabled.
+WEB_TOOLS = ["google_web_search", "web_fetch"]
+
+
+def build_policy_file(*, web_research: bool = False) -> str:
+    """Generate a Gemini policy TOML temp file and return its absolute path.
+
+    Always denies shell and edit tools. Denies web tools unless
+    *web_research* is True. The caller should clean up the file after use.
+    """
+    denied = list(DENIED_TOOLS_ALWAYS)
+    if not web_research:
+        denied.extend(WEB_TOOLS)
+
+    rules = []
+    for tool in denied:
+        rules.append(
+            f'[[rule]]\ntoolName = "{tool}"\ndecision = "deny"\npriority = 100'
+        )
+
+    tmp = tempfile.NamedTemporaryFile(
+        mode="w", suffix=".toml", prefix="gemini_policy_", delete=False
+    )
+    tmp.write("\n\n".join(rules) + "\n")
+    tmp.close()
+    return tmp.name
+
+
 # --------------- streaming ---------------
 
 
@@ -38,6 +70,7 @@ async def run_gemini_streaming(
     resume_session: str | None = None,
     system_prompt: str | None = None,
     include_dirs: list[str] | None = None,
+    policy_file: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ):
     """Stream events from ``gemini -p --output-format stream-json``.
@@ -60,6 +93,9 @@ async def run_gemini_streaming(
         "--approval-mode",
         "yolo",
     ]
+
+    if policy_file:
+        cmd.extend(["--policy", policy_file])
 
     if include_dirs:
         for d in include_dirs:
@@ -128,12 +164,13 @@ async def run_gemini_streaming(
             stderr = await proc.stderr.read()
             if stderr:
                 logger.error("gemini_cli: stderr — %s", stderr.decode()[:500].strip())
-        # Clean up temp system prompt file
-        if tmp_file:
-            try:
-                os.unlink(tmp_file.name)
-            except OSError:
-                pass
+        # Clean up temp files (system prompt, policy)
+        for path in [tmp_file and tmp_file.name, policy_file]:
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
         logger.info(
             "gemini_cli: stream ended — pid=%d exit=%s",
             proc.pid,

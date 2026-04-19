@@ -54,14 +54,8 @@ def build_gemini_system_prompt() -> str:
     GEMINI_SYSTEM_MD env var to that path.
     """
     base = _base_system_prompt()
-    # TODO: Replace prompt-based tool restrictions with Gemini policy engine
-    # (.gemini/policies/*.toml) — see TODO #49 and
-    # https://geminicli.com/docs/reference/policy-engine/
     return base + dedent(
         """
-
-        IMPORTANT: Do not use the Bash tool or Edit tool. Only use
-        Read, Glob, Grep, and Write tools.
 
         Behavior rules:
         - Only do what the user explicitly asks. Never volunteer summaries,

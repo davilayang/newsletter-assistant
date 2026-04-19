@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude_streaming, sanitise_input
-from core.gemini_cli import run_gemini_streaming
+from core.gemini_cli import build_policy_file, run_gemini_streaming
 from knowledge import (
     research_store,
     store,
@@ -1099,16 +1099,29 @@ class ResearchPanel:
             jsonl_file = jsonl_path.open("a")
 
             if state.provider == "gemini":
+                policy = build_policy_file(web_research=web_research)
+                log.info(
+                    "research: provider=gemini web=%s policy=%s",
+                    web_research,
+                    policy,
+                )
                 stream = run_gemini_streaming(
                     prompt,
                     resume_session=resume_session,
                     system_prompt=build_gemini_system_prompt(),
                     include_dirs=add_dirs or None,
+                    policy_file=policy,
                 )
             else:
                 tools = list(_RESEARCH_TOOLS)
                 if web_research:
                     tools.extend(["WebSearch", "WebFetch"])
+                log.info(
+                    "research: provider=claude web=%s allowed=%s denied=%s",
+                    web_research,
+                    tools,
+                    _RESEARCH_DENIED,
+                )
                 stream = run_claude_streaming(
                     prompt,
                     resume_session=resume_session,
