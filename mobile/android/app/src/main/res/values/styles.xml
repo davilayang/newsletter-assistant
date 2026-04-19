@@ -20,8 +20,10 @@
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">#1d1d1d</item>
-        <!-- Dark status bar icons (black) for visibility on light backgrounds -->
-        <item name="android:windowLightStatusBar">true</item>
+        <!-- Light status bar icons (white) for visibility on dark background -->
+        <item name="android:windowLightStatusBar">false</item>
+        <!-- Opt out of Android 15's forced edge-to-edge so adjustResize works -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 
 
