@@ -1129,6 +1129,14 @@ class ResearchPanel:
             jsonl_file = jsonl_path.open("a")
 
             if state.provider == "gemini":
+                denied = list(_GEMINI_DENIED_ALWAYS)
+                if not web_research:
+                    denied.extend(_GEMINI_WEB_TOOLS)
+                log.info(
+                    "research: provider=gemini web=%s denied=%s",
+                    web_research,
+                    denied,
+                )
                 policy = _build_gemini_policy(web_research=web_research)
                 stream = run_gemini_streaming(
                     prompt,
@@ -1141,6 +1149,12 @@ class ResearchPanel:
                 tools = list(_RESEARCH_TOOLS)
                 if web_research:
                     tools.extend(["WebSearch", "WebFetch"])
+                log.info(
+                    "research: provider=claude web=%s allowed=%s denied=%s",
+                    web_research,
+                    tools,
+                    _RESEARCH_DENIED,
+                )
                 stream = run_claude_streaming(
                     prompt,
                     resume_session=resume_session,
