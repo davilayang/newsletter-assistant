@@ -25,7 +25,6 @@ _REQUIRED_COMPONENTS = {
     "chip_outline",
     "fab_mic_active",
     "fab_mic_muted",
-    "fab_mic_text",
 }
 
 

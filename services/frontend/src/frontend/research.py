@@ -297,8 +297,10 @@ class ResearchPanel:
                             .tooltip("Enable web search")
                             .on("click", self._toggle_web_research)
                         )
-                        self._send_btn = ui.button(icon="send").props(
-                            "flat round dense disable"
+                        self._send_btn = (
+                            ui.button(icon="send")
+                            .props("flat round dense disable color=accent")
+                            .classes("chat-send-btn")
                         )
 
             # Document viewer — separate card below chat

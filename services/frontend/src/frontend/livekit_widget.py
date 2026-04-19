@@ -6,7 +6,7 @@
 #   _AUDIO_WIDGET_HTML  → ui.html(..., sanitize=False)
 #   _AUDIO_WIDGET_JS    → ui.add_body_html(...)
 #
-# JS class names for mic FAB are templated from the active theme.
+# JS class names for the inline mic button are templated from the active theme.
 
 from .theme import theme
 
@@ -393,22 +393,16 @@ async function lkConnect(rejoinRoom) {
 
 async function lkToggleMute() {
   if (!_micTrack) return;
-  const fab = document.getElementById('lk-mute-fab');
-  const fabIcon = fab ? fab.querySelector('.q-icon') : null;
   const micBtn = document.getElementById('lk-mic-btn');
   const micIcon = micBtn ? micBtn.querySelector('.q-icon') : null;
   if (_micTrack.isMuted) {
     await _micTrack.unmute();
-    if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_ACTIVE%%'); }
-    if (fabIcon) fabIcon.textContent = 'mic';
     if (micBtn) { micBtn.classList.remove('%%FAB_MUTED%%'); micBtn.classList.add('%%FAB_ACTIVE%%'); }
     if (micIcon) micIcon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
     lkSetSessionIcon('mic', '--clr-secondary');
   } else {
     await _micTrack.mute();
-    if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_MUTED%%'); }
-    if (fabIcon) fabIcon.textContent = 'mic_off';
     if (micBtn) { micBtn.classList.remove('%%FAB_ACTIVE%%'); micBtn.classList.add('%%FAB_MUTED%%'); }
     if (micIcon) micIcon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
