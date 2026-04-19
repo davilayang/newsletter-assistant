@@ -10,7 +10,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from dateutil import parser as dateutil_parser
 
 from core.notes import NOTES_DIR
 from nicegui import app, events, run, ui
@@ -24,6 +23,7 @@ from .ui_helpers import (
     add_chat_message,
     confirm_delete_dialog,
     drawer_section,
+    parse_flexible_date,
     scroll_to_bottom,
 )
 
@@ -513,11 +513,7 @@ async def main_page() -> None:
             if cid is None:
                 return
             try:
-                content_date = (
-                    dateutil_parser.parse(edit_date.value).date()
-                    if edit_date.value
-                    else None
-                )
+                content_date = parse_flexible_date(edit_date.value)
             except (ValueError, OverflowError):
                 ui.notify(
                     f"Unrecognised date: '{edit_date.value}'",
