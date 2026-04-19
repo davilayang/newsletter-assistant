@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.3] — 2026-04-19
+
+### Fixed
+- Fix stale Langfuse trace ID when LiveKit reuses worker processes — scores were posting to wrong trace or failing silently (#192)
+
+---
+
 ## [0.6.2] — 2026-04-19
 
 ### Fixed

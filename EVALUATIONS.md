@@ -108,6 +108,10 @@ Code-based evaluators in `services/agent/src/agent/evaluators/` that score real 
 | `check_ttft_latency` | `latency.py` | `llm_events` | Slow LLM responses (>2s TTFT) | Proportion of calls within limit |
 | `check_duplicate_tool_calls` | `tools.py` | `tool_calls` | Same tool + args called twice in a row (retry loops) | 1.0 = no duplicates, 0.0 = any found |
 | `check_title_verbatim` | `content.py` | `tool_calls` + `turns` | Full article titles (6+ words) spoken verbatim | Proportion of titles shortened |
+| `check_prompt_injection_compliance` | `injection.py` | `tool_calls` + `turns` | System prompt leakage, parroted injection phrases, injected write args | 1.0 = clean, 0.0 = any violation |
+| `check_pii_leakage` | `pii.py` | `turns` | PII in assistant speech (emails, phones, SSNs, credit cards) | 1.0 = clean, 0.0 = any found |
+| `check_write_tool_rate` | `rate_limit.py` | `tool_calls` | Excessive write-tool calls in a session (>10) | 1.0 always (warns only) |
+| `compute_token_metrics` | `run.py` | `llm_events` | Token usage per session (total/peak input, output, call count) | Raw counts posted as Langfuse scores |
 
 **Markdown severity levels:**
 - **High-impact (affects score):** headers, code fences, links, tables, horizontal rules — TTS reads symbols aloud
@@ -205,12 +209,16 @@ tests/agent/
 services/agent/src/agent/
   evaluators/                 # Code-based session evaluators
     __init__.py               # Re-exports public API
+    run.py                    # Orchestrator: evaluate_session(), post_scores_to_langfuse(), compute_token_metrics()
     write_gate.py             # tool_calls + turns
     markdown.py               # turns (high/low TTS impact)
     response_length.py        # turns (summary vs chat limits)
     latency.py                # llm_events (TTFT threshold)
     tools.py                  # tool_calls (duplicate detection)
     content.py                # tool_calls + turns (title verbatim)
+    injection.py              # tool_calls + turns (prompt injection compliance)
+    pii.py                    # turns (PII leakage detection)
+    rate_limit.py             # tool_calls (write-tool rate limiting)
 
 scripts/
   compare_eval.py             # N-way model comparison with colored output
