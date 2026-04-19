@@ -176,6 +176,7 @@ config/                   # Runtime config files (not gitignored)
   newsletters.yaml        # Newsletter registry: name → Gmail query + type (listing_based | content_email)
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
+  datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
 
 data/                     # Runtime — gitignored
   raw_store.db            # Medium articles SQLite store (back this up)
