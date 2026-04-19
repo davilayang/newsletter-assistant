@@ -11,8 +11,6 @@ const config: CapacitorConfig = {
   },
   android: {
     backgroundColor: "#1d1d1d",
-    // Let Capacitor handle edge-to-edge margins (pushes WebView below status bar).
-    adjustMarginsForEdgeToEdge: "force",
   },
   plugins: {
     LocalNotifications: {
