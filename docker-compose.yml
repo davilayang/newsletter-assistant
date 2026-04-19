@@ -74,6 +74,8 @@ services:
       - "0.0.0.0"
       - "--port"
       - "8081"
+      - "--metadata"
+      - "/config/datasette-metadata.yaml"
       - "--setting"
       - "default_page_size"
       - "50"
@@ -81,6 +83,7 @@ services:
       - "${APP_HOST:-127.0.0.1}:8081:8081"
     volumes:
       - ./data:/data
+      - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
     restart: unless-stopped
     profiles:
       - tools

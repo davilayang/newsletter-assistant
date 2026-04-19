@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.7] — 2026-04-19
+
+### Added
+- Datasette dashboards plugin with overview dashboard — 10 charts covering content ingestion, voice sessions, LLM usage, and research activity
+- Dashboard metadata config at `config/datasette-metadata.yaml`
+- Dashboards URL shown in tunnel script output
+
+---
+
 ## [0.6.6] — 2026-04-19
 
 ### Fixed

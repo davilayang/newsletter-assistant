@@ -1,0 +1,181 @@
+plugins:
+  datasette-dashboards:
+    newsletter-overview:
+      title: Newsletter Assistant
+      description: Content ingestion, voice sessions, and research activity
+      layout:
+        - [articles-by-source, scrape-status]
+        - [articles-per-week, newsletters-per-week]
+        - [sessions-per-week, session-duration]
+        - [tool-usage, llm-models]
+        - [research-sessions, total-counts]
+      charts:
+        total-counts:
+          title: Totals
+          db: raw_store
+          query: >
+            SELECT
+              (SELECT count(*) FROM contents) as total_articles,
+              (SELECT count(*) FROM newsletters) as total_newsletters,
+              (SELECT count(DISTINCT source_key) FROM contents) as sources
+          library: metric
+          display:
+            field: total_articles
+            prefix:
+            suffix: " articles"
+
+        articles-by-source:
+          title: Articles by source
+          db: raw_store
+          query: >
+            SELECT source_key as source, count(*) as count
+            FROM contents
+            GROUP BY source_key
+            ORDER BY count DESC
+          library: vega-lite
+          display:
+            mark: { type: arc, tooltip: true }
+            encoding:
+              theta: { field: count, type: quantitative }
+              color: { field: source, type: nominal }
+
+        scrape-status:
+          title: Scrape status breakdown
+          db: raw_store
+          query: >
+            SELECT scrape_status as status, count(*) as count
+            FROM contents
+            GROUP BY scrape_status
+            ORDER BY count DESC
+          library: vega-lite
+          display:
+            mark: { type: arc, tooltip: true }
+            encoding:
+              theta: { field: count, type: quantitative }
+              color: { field: status, type: nominal }
+
+        articles-per-week:
+          title: Articles ingested per week
+          db: raw_store
+          query: >
+            SELECT strftime('%Y-W%W', content_date) as week,
+                   count(*) as count
+            FROM contents
+            WHERE content_date IS NOT NULL
+            GROUP BY week
+            ORDER BY week DESC
+            LIMIT 20
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: week, type: ordinal, sort: null }
+              y: { field: count, type: quantitative }
+
+        newsletters-per-week:
+          title: Newsletters received per week
+          db: raw_store
+          query: >
+            SELECT strftime('%Y-W%W', newsletter_date) as week,
+                   source_key as source,
+                   count(*) as count
+            FROM newsletters
+            WHERE newsletter_date IS NOT NULL
+            GROUP BY week, source
+            ORDER BY week DESC
+            LIMIT 60
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: week, type: ordinal, sort: null }
+              y: { field: count, type: quantitative }
+              color: { field: source, type: nominal }
+
+        sessions-per-week:
+          title: Voice sessions per week
+          db: sessions
+          query: >
+            SELECT strftime('%Y-W%W', started_at) as week,
+                   count(*) as count
+            FROM sessions
+            GROUP BY week
+            ORDER BY week DESC
+            LIMIT 20
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: week, type: ordinal, sort: null }
+              y: { field: count, type: quantitative }
+
+        session-duration:
+          title: Session duration (minutes)
+          db: sessions
+          query: >
+            SELECT date(started_at) as day,
+                   round((julianday(ended_at) - julianday(started_at)) * 1440, 1) as duration_min
+            FROM sessions
+            WHERE ended_at IS NOT NULL
+            ORDER BY started_at DESC
+            LIMIT 50
+          library: vega-lite
+          display:
+            mark: { type: point, tooltip: true }
+            encoding:
+              x: { field: day, type: temporal }
+              y: { field: duration_min, type: quantitative }
+
+        tool-usage:
+          title: Tool usage (last 30 days)
+          db: sessions
+          query: >
+            SELECT tool_name, count(*) as count
+            FROM tool_calls
+            WHERE timestamp >= date('now', '-30 days')
+            GROUP BY tool_name
+            ORDER BY count DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: count, type: quantitative }
+              y: { field: tool_name, type: nominal, sort: "-x" }
+
+        llm-models:
+          title: LLM model usage
+          db: sessions
+          query: >
+            SELECT model_label,
+                   count(*) as calls,
+                   round(avg(ttft_ms)) as avg_ttft_ms,
+                   sum(is_fallback) as fallback_count
+            FROM llm_events
+            WHERE timestamp >= date('now', '-30 days')
+            GROUP BY model_label
+            ORDER BY calls DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: calls, type: quantitative }
+              y: { field: model_label, type: nominal, sort: "-x" }
+
+        research-sessions:
+          title: Research sessions per week
+          db: research
+          query: >
+            SELECT strftime('%Y-W%W', created_at) as week,
+                   provider,
+                   count(*) as count
+            FROM sessions
+            GROUP BY week, provider
+            ORDER BY week DESC
+            LIMIT 40
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: week, type: ordinal, sort: null }
+              y: { field: count, type: quantitative }
+              color: { field: provider, type: nominal }
