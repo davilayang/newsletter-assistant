@@ -279,7 +279,11 @@ def _build_main_content() -> (
                     .props("flat round dense disable id=lk-mic-btn")
                     .tooltip("Press M to toggle mic")
                 )
-                chat_send_btn = ui.button(icon="send").props("flat round dense disable")
+                chat_send_btn = (
+                    ui.button(icon="send")
+                    .props("flat round dense disable")
+                    .classes("chat-send-btn")
+                )
 
             # Quick reply chips — chart-3 (blue) for send, chart-5 (brown) for fill
             quick_reply_row = ui.row().classes("w-full gap-1 q-mt-sm flex-wrap")
@@ -938,7 +942,7 @@ async def main_page() -> None:
         if e.args.get("connected"):
             chat_input.props(remove="disable")
             chat_input.props('placeholder="Type a message…"')
-            chat_send_btn.props(remove="disable")
+            chat_send_btn.props(remove="disable").props("color=secondary")
             mic_btn.props(remove="disable")
             for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
                 chip_btn.props(remove="disable")
@@ -947,7 +951,7 @@ async def main_page() -> None:
         else:
             chat_input.props(add="disable")
             chat_input.props('placeholder="Connect to start chatting"')
-            chat_send_btn.props(add="disable")
+            chat_send_btn.props(add="disable").props(remove="color")
             mic_btn.props(add="disable")
             for chip_btn in quick_reply_row:
                 chip_btn.props(add="disable")

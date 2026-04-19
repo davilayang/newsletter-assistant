@@ -111,4 +111,3 @@ components:
   # CSS utility classes for JS classList operations
   fab_mic_active:      "bg-positive"      # green — distinct from connect button
   fab_mic_muted:       "bg-negative"      # orange — unified with disconnect
-  fab_mic_text:        "text-white"       # icon color on FAB background
