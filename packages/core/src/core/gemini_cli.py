@@ -12,6 +12,8 @@ import os
 import shutil
 import tempfile
 
+from pathlib import Path
+
 logger = logging.getLogger(__name__)
 
 # Timeout for the Gemini CLI subprocess (seconds).
@@ -27,6 +29,42 @@ def check_gemini_available() -> bool:
         logger.warning("gemini CLI not found in PATH")
         return False
     return True
+
+
+# --------------- policy engine ---------------
+
+# Gemini built-in tool names — always denied in research context.
+DENIED_TOOLS_ALWAYS = ["run_shell_command", "replace"]
+# Web tools — denied unless web research is explicitly enabled.
+WEB_TOOLS = ["google_web_search", "web_fetch"]
+
+
+def build_policy_file(
+    policy_dir: str | Path,
+    *,
+    web_research: bool = False,
+) -> str:
+    """Generate a Gemini policy TOML file and return its absolute path.
+
+    Always denies shell and edit tools. Denies web tools unless
+    *web_research* is True.
+    """
+    policy_dir = Path(policy_dir)
+    policy_dir.mkdir(parents=True, exist_ok=True)
+
+    denied = list(DENIED_TOOLS_ALWAYS)
+    if not web_research:
+        denied.extend(WEB_TOOLS)
+
+    rules = []
+    for tool in denied:
+        rules.append(
+            f'[[rule]]\ntoolName = "{tool}"\ndecision = "deny"\npriority = 100'
+        )
+
+    path = policy_dir / "research.toml"
+    path.write_text("\n\n".join(rules) + "\n")
+    return str(path.resolve())
 
 
 # --------------- streaming ---------------
