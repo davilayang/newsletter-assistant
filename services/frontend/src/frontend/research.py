@@ -52,9 +52,6 @@ _RESEARCH_TOOLS = ["Read", "Glob", "Grep", "Write"]
 _RESEARCH_DENIED = ["Bash", "Edit"]
 _PERMISSION_MODE = "acceptEdits"
 
-# Directory for temporary Gemini policy files.
-_POLICY_DIR = Path("data/gemini_policies")
-
 
 # Token warning threshold — warn when total context exceeds this many chars.
 # ~200K chars ≈ 50K tokens. No hard cap — user decides.
@@ -1102,7 +1099,7 @@ class ResearchPanel:
             jsonl_file = jsonl_path.open("a")
 
             if state.provider == "gemini":
-                policy = build_policy_file(_POLICY_DIR, web_research=web_research)
+                policy = build_policy_file(web_research=web_research)
                 log.info(
                     "research: provider=gemini web=%s policy=%s",
                     web_research,

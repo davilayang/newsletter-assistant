@@ -12,8 +12,6 @@ import os
 import shutil
 import tempfile
 
-from pathlib import Path
-
 logger = logging.getLogger(__name__)
 
 # Timeout for the Gemini CLI subprocess (seconds).
@@ -39,19 +37,12 @@ DENIED_TOOLS_ALWAYS = ["run_shell_command", "replace"]
 WEB_TOOLS = ["google_web_search", "web_fetch"]
 
 
-def build_policy_file(
-    policy_dir: str | Path,
-    *,
-    web_research: bool = False,
-) -> str:
-    """Generate a Gemini policy TOML file and return its absolute path.
+def build_policy_file(*, web_research: bool = False) -> str:
+    """Generate a Gemini policy TOML temp file and return its absolute path.
 
     Always denies shell and edit tools. Denies web tools unless
-    *web_research* is True.
+    *web_research* is True. The caller should clean up the file after use.
     """
-    policy_dir = Path(policy_dir)
-    policy_dir.mkdir(parents=True, exist_ok=True)
-
     denied = list(DENIED_TOOLS_ALWAYS)
     if not web_research:
         denied.extend(WEB_TOOLS)
@@ -62,9 +53,12 @@ def build_policy_file(
             f'[[rule]]\ntoolName = "{tool}"\ndecision = "deny"\npriority = 100'
         )
 
-    path = policy_dir / "research.toml"
-    path.write_text("\n\n".join(rules) + "\n")
-    return str(path.resolve())
+    tmp = tempfile.NamedTemporaryFile(
+        mode="w", suffix=".toml", prefix="gemini_policy_", delete=False
+    )
+    tmp.write("\n\n".join(rules) + "\n")
+    tmp.close()
+    return tmp.name
 
 
 # --------------- streaming ---------------
@@ -170,12 +164,13 @@ async def run_gemini_streaming(
             stderr = await proc.stderr.read()
             if stderr:
                 logger.error("gemini_cli: stderr — %s", stderr.decode()[:500].strip())
-        # Clean up temp system prompt file
-        if tmp_file:
-            try:
-                os.unlink(tmp_file.name)
-            except OSError:
-                pass
+        # Clean up temp files (system prompt, policy)
+        for path in [tmp_file and tmp_file.name, policy_file]:
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
         logger.info(
             "gemini_cli: stream ended — pid=%d exit=%s",
             proc.pid,
