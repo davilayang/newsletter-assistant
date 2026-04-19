@@ -10,6 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
+from dateutil import parser as dateutil_parser
 
 from core.notes import NOTES_DIR
 from nicegui import app, events, run, ui
@@ -508,13 +509,22 @@ async def main_page() -> None:
         edit_date.picker.props("minimal")
 
         async def _do_content_save() -> None:
-            content_edit_dlg.close()
             cid = _edit_cid.get("id")
             if cid is None:
                 return
-            content_date = (
-                date.fromisoformat(edit_date.value) if edit_date.value else None
-            )
+            try:
+                content_date = (
+                    dateutil_parser.parse(edit_date.value).date()
+                    if edit_date.value
+                    else None
+                )
+            except (ValueError, OverflowError):
+                ui.notify(
+                    f"Unrecognised date: '{edit_date.value}'",
+                    type="negative",
+                )
+                return
+            content_edit_dlg.close()
             await data.update_content_metadata(
                 cid,
                 title=edit_title.value,
