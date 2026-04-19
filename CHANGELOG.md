@@ -9,6 +9,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.0] — 2026-04-19
+
+### Added
+- Gemini CLI tool controls via policy engine — enforced `--policy` TOML files replace prompt-based tool restrictions that the model could ignore
+- Web research toggle now works for both Claude and Gemini providers (denies `google_web_search` and `web_fetch` when off)
+- Tool usage logging for both research providers (allowed/denied tools per session)
+
+### Changed
+- `build_policy_file()` moved to `core/gemini_cli.py` as a shared helper
+- Gemini policy files use temp files instead of persistent `data/` directory
+
+### Removed
+- Prompt-based tool restrictions from `build_gemini_system_prompt()` (replaced by policy engine)
+
+---
+
 ## [0.5.3] — 2026-04-18
 
 ### Fixed
