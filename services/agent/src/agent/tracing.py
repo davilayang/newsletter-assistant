@@ -25,10 +25,14 @@ def set_session_id(session_id: str) -> None:
     Call this after the session_id is known (in the entrypoint, after room join).
     All subsequent OTel spans will include session.id as an attribute,
     which Langfuse uses to group traces into sessions.
+
+    Also resets _trace_id so the next span captures this session's trace,
+    not a stale one from a previous session in the same worker process.
     """
-    global _session_id
+    global _session_id, _trace_id
     _session_id = session_id
-    logger.debug("Tracing session_id set to %s", session_id)
+    _trace_id = None
+    logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
 def get_trace_id() -> str | None:
