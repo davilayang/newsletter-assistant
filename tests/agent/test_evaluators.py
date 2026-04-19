@@ -14,6 +14,7 @@ from agent.evaluators import (
     check_write_gate_compliance,
     check_write_tool_rate,
 )
+from agent.evaluators.run import compute_token_metrics
 from knowledge.session_store import LLMEventRow, ToolCallRow, TurnRow
 
 
@@ -704,3 +705,72 @@ class TestWriteToolRate:
     def test_empty(self):
         score, violations = check_write_tool_rate([])
         assert score == 1.0
+
+
+# --- token_metrics ---
+
+
+class TestTokenMetrics:
+    def test_basic_aggregation(self):
+        events = [
+            _llm_event(minutes=0),  # 100 in, 50 out
+            _llm_event(minutes=1),  # 100 in, 50 out
+        ]
+        metrics = compute_token_metrics(events)
+        assert metrics["total_input_tokens"] == 200.0
+        assert metrics["total_output_tokens"] == 100.0
+        assert metrics["total_tokens"] == 300.0
+        assert metrics["peak_input_tokens"] == 100.0
+        assert metrics["llm_call_count"] == 2.0
+
+    def test_peak_picks_largest(self):
+        e1 = LLMEventRow(
+            id=0,
+            session_id="test",
+            model_label="ollama",
+            is_fallback=False,
+            ttft_ms=500,
+            total_ms=1000,
+            input_tokens=200,
+            output_tokens=30,
+            timestamp=datetime(2026, 4, 1, 12, 0, 0, tzinfo=timezone.utc),
+        )
+        e2 = LLMEventRow(
+            id=1,
+            session_id="test",
+            model_label="ollama",
+            is_fallback=False,
+            ttft_ms=500,
+            total_ms=1000,
+            input_tokens=5000,
+            output_tokens=80,
+            timestamp=datetime(2026, 4, 1, 12, 1, 0, tzinfo=timezone.utc),
+        )
+        metrics = compute_token_metrics([e1, e2])
+        assert metrics["peak_input_tokens"] == 5000.0
+        assert metrics["total_input_tokens"] == 5200.0
+
+    def test_none_tokens_skipped(self):
+        e = LLMEventRow(
+            id=0,
+            session_id="test",
+            model_label="ollama",
+            is_fallback=False,
+            ttft_ms=None,
+            total_ms=None,
+            input_tokens=None,
+            output_tokens=None,
+            timestamp=datetime(2026, 4, 1, 12, 0, 0, tzinfo=timezone.utc),
+        )
+        metrics = compute_token_metrics([e])
+        assert metrics["total_input_tokens"] == 0.0
+        assert metrics["total_output_tokens"] == 0.0
+        assert metrics["total_tokens"] == 0.0
+        assert metrics["peak_input_tokens"] == 0.0
+        assert metrics["llm_call_count"] == 1.0
+
+    def test_empty_events(self):
+        metrics = compute_token_metrics([])
+        assert metrics["total_tokens"] == 0.0
+        assert metrics["peak_input_tokens"] == 0.0
+        assert metrics["llm_call_count"] == 0.0

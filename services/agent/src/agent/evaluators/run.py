@@ -10,6 +10,7 @@ import os
 import urllib.request
 
 from knowledge import session_store
+from knowledge.session_store import LLMEventRow
 
 from agent.evaluators import (
     check_duplicate_tool_calls,
@@ -24,6 +25,26 @@ from agent.evaluators import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def compute_token_metrics(llm_events: list[LLMEventRow]) -> dict[str, float]:
+    """Compute token usage metrics from LLM events.
+
+    Returns dict of metric_name → value suitable for Langfuse score upload.
+    """
+    input_counts = [e.input_tokens for e in llm_events if e.input_tokens is not None]
+    output_counts = [e.output_tokens for e in llm_events if e.output_tokens is not None]
+
+    total_input = sum(input_counts)
+    total_output = sum(output_counts)
+
+    return {
+        "total_input_tokens": float(total_input),
+        "total_output_tokens": float(total_output),
+        "total_tokens": float(total_input + total_output),
+        "peak_input_tokens": float(max(input_counts)) if input_counts else 0.0,
+        "llm_call_count": float(len(llm_events)),
+    }
 
 
 def evaluate_session(session_id: str) -> dict[str, float]:
@@ -79,6 +100,10 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     scores["write_tool_rate"] = rate_score
     for v in rate_violations:
         logger.warning("Write rate violation in %s: %s", session_id, v)
+
+    # Token usage metrics (posted as scores for Langfuse dashboard visibility)
+    token_metrics = compute_token_metrics(llm_events)
+    scores.update(token_metrics)
 
     logger.info(
         "Session %s evaluation: %s",
