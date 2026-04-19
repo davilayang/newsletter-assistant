@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.2] — 2026-04-19
+
+### Fixed
+- TTS mispronouncing decimal numbers (e.g. 96.5) — added speech replacement rules for decimals and percentages
+
+---
+
 ## [0.6.1] — 2026-04-19
 
 ### Added

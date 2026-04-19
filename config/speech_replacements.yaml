@@ -83,6 +83,14 @@
 - pattern: '\$(\d+(?:\.\d+)?)M\b'
   replacement: '\1 million dollars'
 
+# Percentages (96.5% → 96 point 5 percent)
+- pattern: '(\d+)\.(\d+)%'
+  replacement: '\1 point \2 percent'
+
+# Decimal numbers (96.5 → 96 point 5)
+- pattern: '(\d+)\.(\d+)'
+  replacement: '\1 point \2'
+
 # Multipliers
 - pattern: '\b(\d+)x\b'
   replacement: '\1 times'
