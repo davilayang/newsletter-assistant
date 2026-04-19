@@ -263,12 +263,18 @@ def _build_main_content() -> (
                 .props("id=transcript-scroll")
             )
 
-            # Text chat input
+            # Text chat input + inline mic toggle
             with ui.row().classes("w-full items-end gap-2 q-mt-sm"):
                 chat_input = (
                     ui.textarea(placeholder="Connect to start chatting")
                     .classes("flex-1")
                     .props("outlined dense disable autogrow rows=1")
+                )
+                ui.button(
+                    icon="mic_off",
+                    on_click=lambda: ui.run_javascript("lkToggleMute()"),
+                ).props("flat round dense disable id=lk-mic-btn").tooltip(
+                    "Press M to toggle mic"
                 )
                 chat_send_btn = ui.button(icon="send").props("flat round dense disable")
 
@@ -313,19 +319,6 @@ def _build_main_content() -> (
         newsletter_chip_btns,
         newsletter_dropdown,
     )
-
-
-def _build_mute_fab() -> None:
-    """Build the mute floating action button."""
-    with ui.page_sticky(position="bottom-left", x_offset=18, y_offset=18).props(
-        "id=lk-mute-fab-wrap"
-    ).classes("lk-hidden"):
-        with ui.button(
-            icon="mic_off", on_click=lambda: ui.run_javascript("lkToggleMute()")
-        ).props("fab round id=lk-mute-fab").classes(
-            f"{theme.component('fab_mic_muted')} {theme.component('fab_mic_text')}"
-        ):
-            ui.tooltip("Press M to toggle mic mute/unmute")
 
 
 # ── Page ───────────────────────────────────────────────────────────────────────
@@ -399,8 +392,6 @@ async def main_page() -> None:
             from .research import build_research_panel
 
             research_panel = build_research_panel()
-
-    _build_mute_fab()
 
     # ── Search handler ─────────────────────────────────────────────────────────
 
