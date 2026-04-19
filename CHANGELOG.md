@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.1] — 2026-04-19
+
+### Added
+- Token usage metrics posted to Langfuse as session scores — `total_input_tokens`, `total_output_tokens`, `total_tokens`, `peak_input_tokens`, `llm_call_count` — enables dashboard sorting and trending (#189)
+
+---
+
 ## [0.6.0] — 2026-04-19
 
 ### Added
