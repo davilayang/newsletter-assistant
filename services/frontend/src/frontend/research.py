@@ -52,6 +52,13 @@ _RESEARCH_TOOLS = ["Read", "Glob", "Grep", "Write"]
 _RESEARCH_DENIED = ["Bash", "Edit"]
 _PERMISSION_MODE = "acceptEdits"
 
+# Gemini policy: always deny shell and edit; web tools toggled dynamically.
+_GEMINI_DENIED_ALWAYS = ["run_shell_command", "replace"]
+_GEMINI_WEB_TOOLS = ["google_web_search", "web_fetch"]
+
+# Directory for temporary Gemini policy files.
+_POLICY_DIR = Path("data/gemini_policies")
+
 
 # Token warning threshold — warn when total context exceeds this many chars.
 # ~200K chars ≈ 50K tokens. No hard cap — user decides.
@@ -69,6 +76,29 @@ _STREAM_DIR = Path("data/research_streams")
 
 # Max age (seconds) for orphan stream files without a _done sentinel.
 _ORPHAN_TIMEOUT = 600  # 10 minutes
+
+
+def _build_gemini_policy(*, web_research: bool) -> str:
+    """Generate a Gemini policy TOML file and return its path.
+
+    Always denies shell and edit tools. Denies web tools unless
+    *web_research* is True.
+    """
+    _POLICY_DIR.mkdir(parents=True, exist_ok=True)
+
+    denied = list(_GEMINI_DENIED_ALWAYS)
+    if not web_research:
+        denied.extend(_GEMINI_WEB_TOOLS)
+
+    rules = []
+    for tool in denied:
+        rules.append(
+            f'[[rule]]\ntoolName = "{tool}"\ndecision = "deny"\npriority = 100'
+        )
+
+    path = _POLICY_DIR / "research.toml"
+    path.write_text("\n\n".join(rules) + "\n")
+    return str(path.resolve())
 
 
 @dataclass
@@ -1099,11 +1129,13 @@ class ResearchPanel:
             jsonl_file = jsonl_path.open("a")
 
             if state.provider == "gemini":
+                policy = _build_gemini_policy(web_research=web_research)
                 stream = run_gemini_streaming(
                     prompt,
                     resume_session=resume_session,
                     system_prompt=build_gemini_system_prompt(),
                     include_dirs=add_dirs or None,
+                    policy_file=policy,
                 )
             else:
                 tools = list(_RESEARCH_TOOLS)

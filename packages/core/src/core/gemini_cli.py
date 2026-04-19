@@ -38,6 +38,7 @@ async def run_gemini_streaming(
     resume_session: str | None = None,
     system_prompt: str | None = None,
     include_dirs: list[str] | None = None,
+    policy_file: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ):
     """Stream events from ``gemini -p --output-format stream-json``.
@@ -60,6 +61,9 @@ async def run_gemini_streaming(
         "--approval-mode",
         "yolo",
     ]
+
+    if policy_file:
+        cmd.extend(["--policy", policy_file])
 
     if include_dirs:
         for d in include_dirs:
