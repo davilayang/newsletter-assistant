@@ -15,17 +15,13 @@ import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
-import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
-
-import java.util.List;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -287,48 +283,28 @@ public class MainActivity extends BridgeActivity {
      * We use adjustNothing in the manifest and handle the inset ourselves.
      */
     private void setupKeyboardInsetForwarding(WebView webView) {
-        View rootView = webView.getRootView();
-        if (rootView == null) {
-            Log.w(TAG, "setupKeyboardInsetForwarding: rootView is null");
-            return;
-        }
-
-        ViewCompat.setWindowInsetsAnimationCallback(
-            rootView,
-            new WindowInsetsAnimationCompat.Callback(
-                    WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP) {
-
-                @NonNull
-                @Override
-                public WindowInsetsAnimationCompat.BoundsCompat onStart(
-                        @NonNull WindowInsetsAnimationCompat animation,
-                        @NonNull WindowInsetsAnimationCompat.BoundsCompat bounds) {
-                    return bounds;
-                }
-
-                @Override
-                @NonNull
-                public WindowInsetsCompat onProgress(
-                        @NonNull WindowInsetsCompat insets,
-                        @NonNull List<WindowInsetsAnimationCompat> runningAnimations) {
-                    int imeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-                    int navBarHeight = insets.getInsets(
-                            WindowInsetsCompat.Type.navigationBars()).bottom;
-                    int keyboardHeight = Math.max(0, imeHeight - navBarHeight);
-                    webView.post(() -> webView.evaluateJavascript(
-                        "(function(){"
-                        + "window._keyboardInsetHeight=" + keyboardHeight + ";"
-                        + "document.documentElement.style.setProperty("
-                        + "'--keyboard-inset-height'," + keyboardHeight + "+'px');"
-                        + "})()", null));
-                    return insets;
-                }
-
-                @Override
-                public void onEnd(@NonNull WindowInsetsAnimationCompat animation) {
-                }
-            }
-        );
+        // Use OnApplyWindowInsetsListener instead of animation callback.
+        // The animation callback with Capacitor's edge-to-edge reports the
+        // keyboard as closing even when it stays open (insets get consumed).
+        // This listener fires once per inset change with the final values.
+        ViewCompat.setOnApplyWindowInsetsListener(webView, (v, insets) -> {
+            int imeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            int navBarHeight = insets.getInsets(
+                    WindowInsetsCompat.Type.navigationBars()).bottom;
+            int keyboardHeight = Math.max(0, imeHeight - navBarHeight);
+            Log.d(TAG, "Keyboard inset applied: ime=" + imeHeight
+                    + " nav=" + navBarHeight + " kb=" + keyboardHeight);
+            webView.post(() -> webView.evaluateJavascript(
+                "(function(){"
+                + "window._keyboardInsetHeight=" + keyboardHeight + ";"
+                + "document.documentElement.style.setProperty("
+                + "'--keyboard-inset-height'," + keyboardHeight + "+'px');"
+                + "if(" + keyboardHeight + ">0 && document.activeElement)"
+                + "  document.activeElement.scrollIntoView({block:'center',behavior:'smooth'});"
+                + "})()", null));
+            // Don't consume — let Capacitor's edge-to-edge handler process too.
+            return insets;
+        });
         Log.i(TAG, "Keyboard inset forwarding registered");
     }
 
