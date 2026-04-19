@@ -210,8 +210,17 @@ function lkSetButtons(connected) {
   const disconnectBtn = document.getElementById('lk-disconnect');
   disconnectBtn.style.display = connected ? '' : 'none';
   disconnectBtn.disabled      = !connected;
-  const fabWrap = document.getElementById('lk-mute-fab-wrap');
-  if (fabWrap) fabWrap.classList.toggle('lk-hidden', !connected);
+  // Inline mic button — enable/disable with connection state.
+  // Starts with no color class (grey when disabled). Add muted color on connect.
+  const micBtn = document.getElementById('lk-mic-btn');
+  if (micBtn) {
+    micBtn.disabled = !connected;
+    if (connected) {
+      micBtn.classList.add('%%FAB_MUTED%%');
+    } else {
+      micBtn.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%');
+    }
+  }
 }
 
 async function lkConnect(rejoinRoom) {
@@ -385,17 +394,23 @@ async function lkConnect(rejoinRoom) {
 async function lkToggleMute() {
   if (!_micTrack) return;
   const fab = document.getElementById('lk-mute-fab');
-  const icon = fab ? fab.querySelector('.q-icon') : null;
+  const fabIcon = fab ? fab.querySelector('.q-icon') : null;
+  const micBtn = document.getElementById('lk-mic-btn');
+  const micIcon = micBtn ? micBtn.querySelector('.q-icon') : null;
   if (_micTrack.isMuted) {
     await _micTrack.unmute();
     if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_ACTIVE%%'); }
-    if (icon) icon.textContent = 'mic';
+    if (fabIcon) fabIcon.textContent = 'mic';
+    if (micBtn) { micBtn.classList.remove('%%FAB_MUTED%%'); micBtn.classList.add('%%FAB_ACTIVE%%'); }
+    if (micIcon) micIcon.textContent = 'mic';
     lkSetStatus('Connected \u2014 mic active');
     lkSetSessionIcon('mic', '--clr-secondary');
   } else {
     await _micTrack.mute();
     if (fab) { fab.classList.remove('%%FAB_ACTIVE%%', '%%FAB_MUTED%%'); fab.classList.add('%%FAB_MUTED%%'); }
-    if (icon) icon.textContent = 'mic_off';
+    if (fabIcon) fabIcon.textContent = 'mic_off';
+    if (micBtn) { micBtn.classList.remove('%%FAB_ACTIVE%%'); micBtn.classList.add('%%FAB_MUTED%%'); }
+    if (micIcon) micIcon.textContent = 'mic_off';
     lkSetStatus('Connected \u2014 mic muted');
     lkSetSessionIcon('mic_off', '--clr-destructive');
   }
