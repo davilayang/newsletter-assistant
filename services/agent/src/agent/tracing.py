@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 # Module-level state — set during agent session lifecycle.
 _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
+_trace_provider = None  # TracerProvider | None, set in init(), used by force_flush()
 
 
 def set_session_id(session_id: str) -> None:
@@ -40,14 +41,27 @@ def get_trace_id() -> str | None:
     return _trace_id
 
 
+def force_flush(timeout_ms: int = 5000) -> None:
+    """Flush pending spans to Langfuse.
+
+    Call before posting scores — BatchSpanProcessor is async, so the trace
+    may not exist in Langfuse yet when scores are POSTed via REST API.
+    """
+    if _trace_provider:
+        _trace_provider.force_flush(timeout_ms)
+
+
 def init() -> None:
     """Configure OpenTelemetry to export LiveKit spans to Langfuse.
 
-    Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, and LANGFUSE_BASE_URL
-    from environment. No-op if keys are not set.
+    Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL,
+    and LANGFUSE_TRACING_ENVIRONMENT from environment.
+    No-op if keys are not set.
 
     Must be called before the agent session starts (e.g. in prewarm or entrypoint).
     """
+    global _trace_provider
+
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
     host = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
@@ -66,30 +80,40 @@ def init() -> None:
 
         langfuse_auth = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
 
+        # 0d: Set environment as OTel resource attribute for Langfuse filtering
+        env = os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "development")
+        existing = os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "")
+        prefix = f"{existing}," if existing else ""
+        os.environ["OTEL_RESOURCE_ATTRIBUTES"] = f"{prefix}langfuse.environment={env}"
+
         os.environ[
             "OTEL_EXPORTER_OTLP_ENDPOINT"
         ] = f"{host.rstrip('/')}/api/public/otel"
+        # 0b: Include ingestion version header for Langfuse v4 data model
         os.environ[
             "OTEL_EXPORTER_OTLP_HEADERS"
-        ] = f"Authorization=Basic {langfuse_auth}"
+        ] = f"Authorization=Basic {langfuse_auth},x-langfuse-ingestion-version=4"
 
-        trace_provider = TracerProvider()
-        trace_provider.add_span_processor(_SessionIdSpanProcessor())  # type: ignore[arg-type]
-        trace_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
-        set_tracer_provider(trace_provider)
+        _trace_provider = TracerProvider()
+        _trace_provider.add_span_processor(_SessionIdSpanProcessor())  # type: ignore[arg-type]
+        _trace_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+        set_tracer_provider(_trace_provider)
 
-        logger.info("Langfuse tracing enabled via OTel — host=%s", host)
+        logger.info("Langfuse tracing enabled via OTel — host=%s, env=%s", host, env)
     except Exception:
         logger.warning("Failed to initialize Langfuse tracing", exc_info=True)
 
 
 class _SessionIdSpanProcessor:
-    """Injects session.id into every OTel span and captures the root trace ID."""
+    """Injects session.id and user.id into every OTel span and captures the root trace ID."""
 
     def on_start(self, span, parent_context=None):
         global _trace_id
-        if _session_id and span.is_recording():
-            span.set_attribute("session.id", _session_id)
+        if span.is_recording():
+            # 0c: Always set userId (hardcoded for now — Phase 2 adds device name)
+            span.set_attribute("langfuse.user.id", "cyyang")
+            if _session_id:
+                span.set_attribute("session.id", _session_id)
         # Capture the trace ID from the first span we see
         if _trace_id is None and span.context:
             _trace_id = format(span.context.trace_id, "032x")

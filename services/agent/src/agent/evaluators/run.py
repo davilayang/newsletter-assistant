@@ -2,6 +2,9 @@
 """Run all session evaluators and optionally post scores to Langfuse.
 
 Called at session end from memory.end_session_and_summarize().
+
+Score names here must match config/langfuse_scores.yaml (Langfuse Score Configs).
+Update both files when adding/renaming scores.
 """
 
 import json
@@ -101,6 +104,13 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     for v in rate_violations:
         logger.warning("Write rate violation in %s: %s", session_id, v)
 
+    # Fallback rate: fraction of LLM calls served by primary model (not fallback)
+    if llm_events:
+        fallback_count = sum(1 for e in llm_events if e.is_fallback)
+        scores["fallback_rate"] = 1.0 - (fallback_count / len(llm_events))
+    else:
+        scores["fallback_rate"] = 1.0
+
     # Token usage metrics (posted as scores for Langfuse dashboard visibility)
     token_metrics = compute_token_metrics(llm_events)
     scores.update(token_metrics)
@@ -150,6 +160,8 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
 
     posted = 0
     for name, value in scores.items():
+        # Note: traceId and sessionId are mutually exclusive in Langfuse API.
+        # Scores link to sessions via trace → trace.sessionId automatically.
         payload = json.dumps(
             {
                 "traceId": trace_id,

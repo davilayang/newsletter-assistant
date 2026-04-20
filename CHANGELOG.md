@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.7.0] — 2026-04-20
+
+### Added
+- Langfuse tracing Phase 0: environment separation, userId, ingestion v4 header, force_flush before scores
+- `fallback_rate` evaluator — tracks fraction of LLM calls served by primary model
+- `config/langfuse_scores.yaml` — score config definitions for Langfuse dashboard
+- `scripts/setup-langfuse.sh` — creates Score Configs in Langfuse via REST API (idempotent)
+- Langfuse env vars in `.env.example`
+
+### Fixed
+- Score posting race condition — `force_flush()` ensures trace exists before scores are POSTed
+
 ## [0.6.9] — 2026-04-20
 
 ### Added
