@@ -67,9 +67,9 @@ def _should_export_span(span) -> bool:
     """
     scope = getattr(span, "instrumentation_scope", None)
     scope_name = getattr(scope, "name", "") if scope else ""
-    return scope_name.startswith(("livekit-agents", "openai", "groq")) or "gen_ai" in (
-        span.name or ""
-    )
+    return scope_name.startswith(
+        ("livekit-agents", "openai", "groq", "cartesia")
+    ) or "gen_ai" in (span.name or "")
 
 
 def _init_sdk(public_key: str, secret_key: str, host: str) -> None:
@@ -180,14 +180,17 @@ class _SessionIdSpanProcessor:
 
     def on_start(self, span, parent_context=None):
         global _trace_id
-        if span.is_recording():
-            span.set_attribute("langfuse.user.id", "cyyang")
-            if _session_id:
-                span.set_attribute("session.id", _session_id)
-        # Capture the trace ID from the first span we see
-        if _trace_id is None and span.context:
-            _trace_id = format(span.context.trace_id, "032x")
-            logger.debug("Captured OTel trace_id: %s", _trace_id)
+        try:
+            if span.is_recording():
+                span.set_attribute("langfuse.user.id", "cyyang")
+                if _session_id:
+                    span.set_attribute("session.id", _session_id)
+            # Capture the trace ID from the first span we see
+            if _trace_id is None and span.context:
+                _trace_id = format(span.context.trace_id, "032x")
+                logger.debug("Captured OTel trace_id: %s", _trace_id)
+        except Exception:
+            logger.debug("SpanProcessor.on_start failed", exc_info=True)
 
     def on_end(self, span):
         pass
