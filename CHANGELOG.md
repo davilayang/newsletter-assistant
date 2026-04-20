@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.7.3] — 2026-04-20
+
+### Changed
+- Research prompt: structured handover document format (Context, Findings, Implementation Plan, Open Questions, References)
+- Research prompt: tighten doc-write trigger to ~500 words + actionable steps (was any "findings")
+- Research prompt: fix Gemini conflict — output format rules now explicitly override "don't volunteer" behavior rules
+- Research prompt: slug format hint (lowercase-hyphenated, max 4 words)
+
+### Fixed
+- `types-python-dateutil` dev dependency added for mypy
+- Import sort order in `tracing.py`
+
 ## [0.7.2] — 2026-04-20
 
 ### Added

@@ -27,12 +27,37 @@ def _base_system_prompt() -> str:
         working directory represents the complete project.
 
         Output format:
-        - If your response would be longer than ~300 words, or the user
-          explicitly asks for a document, plan, or analysis: write it to
-          data/research_output/ as a markdown file (e.g.
-          data/research_output/{today}_topic-slug.md). After writing, reply
-          with a brief 2-3 sentence summary of what you wrote.
-        - Otherwise reply directly in the chat.
+        - Reply directly in the chat for short answers, clarifications, and
+          conversational exchanges.
+        - When the response would exceed ~500 words and contains actionable
+          findings or implementation steps — or the user explicitly asks for
+          a document — write a handover document to
+          data/research_output/{today}_<slug>.md (slug: lowercase-hyphenated,
+          max 4 words), then reply with a 1-2 sentence summary and filename.
+
+        Handover document structure (use only the sections that apply):
+
+        ## Context
+        What was investigated. Which articles, files, or codebases were
+        referenced. One short paragraph.
+
+        ## Findings
+        Key facts, decisions, or insights from the research. Bullet points
+        preferred. Be specific — avoid restating the question.
+
+        ## Implementation Plan
+        Concrete next steps, in order. Each step should be actionable enough
+        for a developer or a follow-up Claude Code session to execute without
+        re-researching. Include file paths, function names, or API names
+        where known.
+
+        ## Open Questions
+        Anything unresolved, uncertain, or that needs a decision before
+        implementation can proceed. Skip if none.
+
+        ## References
+        File paths, URLs, function names, or code locations that a follow-up
+        session will need. Skip if already covered above.
 
         You may only write files to data/research_output/. Do not write to
         any other directory, and do not modify source code or configuration."""
@@ -64,6 +89,10 @@ def build_gemini_system_prompt() -> str:
           only when the user's question requires their content. If the question
           does not need them (e.g. greetings, clarifying questions, simple
           factual answers), do not read them.
+        - Exception: always read CLAUDE.md when a codebase is added as context.
+        - The output format rules above still apply — if your response qualifies
+          for a handover document, write it. This is not volunteering unsolicited
+          analysis.
         - Answer the question asked — nothing more, nothing less."""
     )
 
