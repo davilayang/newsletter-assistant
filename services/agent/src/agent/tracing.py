@@ -8,23 +8,16 @@
 # No manual span creation needed — LiveKit handles it all.
 # See: https://docs.livekit.io/deploy/observability/data/
 
-from __future__ import annotations
-
 import base64
 import logging
 import os
-
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from opentelemetry.sdk.trace import TracerProvider
 
 logger = logging.getLogger(__name__)
 
 # Module-level state — set during agent session lifecycle.
 _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
-_trace_provider: TracerProvider | None = None  # set in init(), used by force_flush()
+_trace_provider = None  # TracerProvider | None, set in init(), used by force_flush()
 
 
 def set_session_id(session_id: str) -> None:
