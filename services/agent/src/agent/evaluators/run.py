@@ -3,7 +3,7 @@
 
 Called at session end from memory.end_session_and_summarize().
 
-Score names here must match config/scores.yaml (Langfuse Score Configs).
+Score names here must match config/langfuse_scores.yaml (Langfuse Score Configs).
 Update both files when adding/renaming scores.
 """
 

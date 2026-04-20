@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/setup-langfuse.sh
-# Create score configs in Langfuse from config/scores.yaml.
+# Create score configs in Langfuse from config/langfuse_scores.yaml.
 #
 # Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL from .env.
 # Idempotent — skips configs that already exist (matched by name).
@@ -13,7 +13,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-SCORES_YAML="$PROJECT_DIR/config/scores.yaml"
+SCORES_YAML="$PROJECT_DIR/config/langfuse_scores.yaml"
 ENV_FILE="$PROJECT_DIR/.env"
 DRY_RUN=false
 
