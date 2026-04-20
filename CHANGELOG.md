@@ -9,6 +9,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.7.2] — 2026-04-20
+
+### Added
+- `langfuse.release` tag on traces — correlates trace quality with app version (e.g. `"0.7.2"`)
+- Trace name override: `"voice_session"` instead of LiveKit default `"job_entrypoint"`
+
 ## [0.7.1] — 2026-04-20
 
 ### Changed
