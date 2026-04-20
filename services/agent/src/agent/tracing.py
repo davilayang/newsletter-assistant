@@ -9,8 +9,14 @@
 
 import logging
 import os
+from importlib.metadata import PackageNotFoundError, version
 
 logger = logging.getLogger(__name__)
+
+try:
+    _app_version = version("newsletter-agent")
+except PackageNotFoundError:
+    _app_version = "unknown"
 
 # Module-level state — set during agent session lifecycle.
 _session_id: str | None = None
@@ -146,11 +152,13 @@ class _SessionIdSpanProcessor:
         try:
             if span.is_recording():
                 span.set_attribute("langfuse.user.id", "cyyang")
+                span.set_attribute("langfuse.release", _app_version)
                 if _session_id:
                     span.set_attribute("session.id", _session_id)
-            # Capture the trace ID from the first span we see
+            # Capture the trace ID and set trace name on the first (root) span
             if _trace_id is None and span.context:
                 _trace_id = format(span.context.trace_id, "032x")
+                span.set_attribute("langfuse.trace.name", "voice_session")
                 logger.debug("Captured OTel trace_id: %s", _trace_id)
         except Exception:
             logger.debug("SpanProcessor.on_start failed", exc_info=True)
