@@ -9,6 +9,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.6.9] — 2026-04-20
+
+### Added
+- OpenWolf context management integration (CLAUDE.md reference)
+
 ## [0.6.8] — 2026-04-19
 
 ### Fixed
