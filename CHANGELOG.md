@@ -9,6 +9,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.7.1] — 2026-04-20
+
+### Changed
+- Upgrade Langfuse tracing from raw OTel exporter to SDK v4 — handles auth, span filtering, ingestion version automatically
+- Score posting uses Langfuse SDK `create_score()` instead of raw REST API with `urllib.request`
+- Span filter excludes internal LiveKit noise (VAD, audio frames, turn detection)
+
+### Added
+- `langfuse~=4.0` dependency in agent package
+- Span filter scope mapping comment for future plugin additions (anthropic, google, deepgram)
+
 ## [0.7.0] — 2026-04-20
 
 ### Added
