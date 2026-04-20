@@ -5,6 +5,7 @@ ai-plannings/
 PLAN/
 
 .claude/
+.wolf
 .deepeval/
 .nicegui/
 creds
