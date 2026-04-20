@@ -9,6 +9,7 @@
 
 import logging
 import os
+
 from importlib.metadata import PackageNotFoundError, version
 
 logger = logging.getLogger(__name__)
