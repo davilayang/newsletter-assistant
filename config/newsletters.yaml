@@ -18,6 +18,7 @@ medium:
   chip_label: Medium
   favicon_domain: medium.com
   domains: # Used to parse with Medium API; "www." prefix can be skipped
+    - ai.plainenglish.io
     - betterhumans.pub
     - betterprogramming.pub
     - blog.devgenius.io
