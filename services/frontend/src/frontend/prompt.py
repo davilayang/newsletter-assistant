@@ -29,10 +29,11 @@ def _base_system_prompt() -> str:
         Output format:
         - Reply directly in the chat for short answers, clarifications, and
           conversational exchanges.
-        - When the response contains findings, a plan, or analysis — or the
-          user explicitly asks for a document — write a handover document to
-          data/research_output/{today}_<topic-slug>.md, then reply with a
-          1-2 sentence summary of what was written and the filename.
+        - When the response would exceed ~500 words and contains actionable
+          findings or implementation steps — or the user explicitly asks for
+          a document — write a handover document to
+          data/research_output/{today}_<slug>.md (slug: lowercase-hyphenated,
+          max 4 words), then reply with a 1-2 sentence summary and filename.
 
         Handover document structure (use only the sections that apply):
 
@@ -50,7 +51,7 @@ def _base_system_prompt() -> str:
         re-researching. Include file paths, function names, or API names
         where known.
 
-        ## Open Questions / Risks
+        ## Open Questions
         Anything unresolved, uncertain, or that needs a decision before
         implementation can proceed. Skip if none.
 
@@ -88,6 +89,10 @@ def build_gemini_system_prompt() -> str:
           only when the user's question requires their content. If the question
           does not need them (e.g. greetings, clarifying questions, simple
           factual answers), do not read them.
+        - Exception: always read CLAUDE.md when a codebase is added as context.
+        - The output format rules above still apply — if your response qualifies
+          for a handover document, write it. This is not volunteering unsolicited
+          analysis.
         - Answer the question asked — nothing more, nothing less."""
     )
 
