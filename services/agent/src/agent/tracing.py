@@ -78,7 +78,7 @@ def _should_export_span(span) -> bool:
     scope = getattr(span, "instrumentation_scope", None)
     scope_name = getattr(scope, "name", "") if scope else ""
     return scope_name.startswith(
-        ("livekit-agents", "openai", "groq", "cartesia", "anthropic", "google")
+        ("anthropic", "cartesia", "google", "groq", "livekit-agents", "openai")
     ) or "gen_ai" in (span.name or "")
 
 
