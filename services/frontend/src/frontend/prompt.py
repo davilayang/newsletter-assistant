@@ -27,12 +27,36 @@ def _base_system_prompt() -> str:
         working directory represents the complete project.
 
         Output format:
-        - If your response would be longer than ~300 words, or the user
-          explicitly asks for a document, plan, or analysis: write it to
-          data/research_output/ as a markdown file (e.g.
-          data/research_output/{today}_topic-slug.md). After writing, reply
-          with a brief 2-3 sentence summary of what you wrote.
-        - Otherwise reply directly in the chat.
+        - Reply directly in the chat for short answers, clarifications, and
+          conversational exchanges.
+        - When the response contains findings, a plan, or analysis — or the
+          user explicitly asks for a document — write a handover document to
+          data/research_output/{today}_<topic-slug>.md, then reply with a
+          1-2 sentence summary of what was written and the filename.
+
+        Handover document structure (use only the sections that apply):
+
+        ## Context
+        What was investigated. Which articles, files, or codebases were
+        referenced. One short paragraph.
+
+        ## Findings
+        Key facts, decisions, or insights from the research. Bullet points
+        preferred. Be specific — avoid restating the question.
+
+        ## Implementation Plan
+        Concrete next steps, in order. Each step should be actionable enough
+        for a developer or a follow-up Claude Code session to execute without
+        re-researching. Include file paths, function names, or API names
+        where known.
+
+        ## Open Questions / Risks
+        Anything unresolved, uncertain, or that needs a decision before
+        implementation can proceed. Skip if none.
+
+        ## References
+        File paths, URLs, function names, or code locations that a follow-up
+        session will need. Skip if already covered above.
 
         You may only write files to data/research_output/. Do not write to
         any other directory, and do not modify source code or configuration."""
