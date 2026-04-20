@@ -8,7 +8,6 @@ Update both files when adding/renaming scores.
 """
 
 import logging
-import os
 
 from knowledge import session_store
 from knowledge.session_store import LLMEventRow
@@ -123,10 +122,10 @@ def evaluate_session(session_id: str) -> dict[str, float]:
 
 
 def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
-    """Post evaluation scores to Langfuse.
+    """Post evaluation scores to Langfuse via SDK.
 
-    Uses Langfuse SDK client if available (initialized in tracing.init()),
-    otherwise falls back to raw REST API. No-op if Langfuse is not configured.
+    Uses the Langfuse client initialized in tracing.init().
+    No-op if Langfuse is not configured.
 
     Scores link to sessions automatically via trace.sessionId — do NOT pass
     sessionId alongside traceId (they are mutually exclusive in the API).
@@ -142,16 +141,10 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
         return
 
     langfuse = tracing.get_langfuse_client()
-    if langfuse:
-        _post_scores_sdk(langfuse, trace_id, session_id, scores)
-    else:
-        _post_scores_rest(trace_id, session_id, scores)
+    if not langfuse:
+        logger.debug("Langfuse client not initialized — skipping score upload")
+        return
 
-
-def _post_scores_sdk(
-    langfuse, trace_id: str, session_id: str, scores: dict[str, float]
-) -> None:
-    """Post scores via Langfuse SDK (preferred path)."""
     posted = 0
     for name, value in scores.items():
         try:
@@ -164,71 +157,11 @@ def _post_scores_sdk(
             )
             posted += 1
         except Exception:
-            logger.warning("Failed to post score %s via SDK", name, exc_info=True)
+            logger.warning("Failed to post score %s", name, exc_info=True)
 
     langfuse.flush()
     logger.info(
-        "Posted %d/%d scores to Langfuse trace %s for session %s (SDK)",
-        posted,
-        len(scores),
-        trace_id,
-        session_id,
-    )
-
-
-def _post_scores_rest(trace_id: str, session_id: str, scores: dict[str, float]) -> None:
-    """Post scores via raw REST API (legacy fallback)."""
-    import base64
-    import json
-    import urllib.request
-
-    public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
-    secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
-    host = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
-
-    if not public_key or not secret_key:
-        logger.debug("Langfuse keys not set — skipping score upload")
-        return
-
-    auth = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
-    scores_url = f"{host.rstrip('/')}/api/public/scores"
-
-    posted = 0
-    for name, value in scores.items():
-        payload = json.dumps(
-            {
-                "traceId": trace_id,
-                "name": name,
-                "value": value,
-                "dataType": "NUMERIC",
-                "comment": f"Auto-evaluated at session end ({session_id})",
-            }
-        ).encode()
-
-        req = urllib.request.Request(
-            scores_url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Basic {auth}",
-            },
-            method="POST",
-        )
-
-        try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status in (200, 201):
-                    posted += 1
-                else:
-                    body = resp.read().decode()
-                    logger.warning(
-                        "Score %s status %d: %s", name, resp.status, body[:200]
-                    )
-        except Exception:
-            logger.warning("Failed to post score %s", name, exc_info=True)
-
-    logger.info(
-        "Posted %d/%d scores to Langfuse trace %s for session %s (REST)",
+        "Posted %d/%d scores to Langfuse trace %s for session %s",
         posted,
         len(scores),
         trace_id,
