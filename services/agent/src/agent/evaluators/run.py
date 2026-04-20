@@ -160,10 +160,11 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
 
     posted = 0
     for name, value in scores.items():
+        # Note: traceId and sessionId are mutually exclusive in Langfuse API.
+        # Scores link to sessions via trace → trace.sessionId automatically.
         payload = json.dumps(
             {
                 "traceId": trace_id,
-                "sessionId": session_id,
                 "name": name,
                 "value": value,
                 "dataType": "NUMERIC",
