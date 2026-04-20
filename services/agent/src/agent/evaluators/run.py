@@ -7,10 +7,8 @@ Score names here must match config/langfuse_scores.yaml (Langfuse Score Configs)
 Update both files when adding/renaming scores.
 """
 
-import json
 import logging
 import os
-import urllib.request
 
 from knowledge import session_store
 from knowledge.session_store import LLMEventRow
@@ -125,24 +123,14 @@ def evaluate_session(session_id: str) -> dict[str, float]:
 
 
 def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
-    """Post evaluation scores to Langfuse via REST API.
+    """Post evaluation scores to Langfuse.
 
-    Gets the OTel trace ID from tracing module (captured during the session)
-    and attaches scores to it. No API query needed — avoids race conditions
-    with async span export.
+    Uses Langfuse SDK client if available (initialized in tracing.init()),
+    otherwise falls back to raw REST API. No-op if Langfuse is not configured.
 
-    Uses LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL
-    from environment. No-op if keys are not set.
+    Scores link to sessions automatically via trace.sessionId — do NOT pass
+    sessionId alongside traceId (they are mutually exclusive in the API).
     """
-    public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
-    secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
-    host = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
-
-    if not public_key or not secret_key:
-        logger.debug("Langfuse keys not set — skipping score upload")
-        return
-
-    # Get trace ID from OTel span context (captured by _SessionIdSpanProcessor)
     from agent import tracing
 
     trace_id = tracing.get_trace_id()
@@ -153,15 +141,60 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
         )
         return
 
+    langfuse = tracing.get_langfuse_client()
+    if langfuse:
+        _post_scores_sdk(langfuse, trace_id, session_id, scores)
+    else:
+        _post_scores_rest(trace_id, session_id, scores)
+
+
+def _post_scores_sdk(
+    langfuse, trace_id: str, session_id: str, scores: dict[str, float]
+) -> None:
+    """Post scores via Langfuse SDK (preferred path)."""
+    posted = 0
+    for name, value in scores.items():
+        try:
+            langfuse.create_score(
+                trace_id=trace_id,
+                name=name,
+                value=value,
+                data_type="NUMERIC",
+                comment=f"Auto-evaluated at session end ({session_id})",
+            )
+            posted += 1
+        except Exception:
+            logger.warning("Failed to post score %s via SDK", name, exc_info=True)
+
+    langfuse.flush()
+    logger.info(
+        "Posted %d/%d scores to Langfuse trace %s for session %s (SDK)",
+        posted,
+        len(scores),
+        trace_id,
+        session_id,
+    )
+
+
+def _post_scores_rest(trace_id: str, session_id: str, scores: dict[str, float]) -> None:
+    """Post scores via raw REST API (legacy fallback)."""
     import base64
+    import json
+    import urllib.request
+
+    public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+    secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
+    host = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
+
+    if not public_key or not secret_key:
+        logger.debug("Langfuse keys not set — skipping score upload")
+        return
 
     auth = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
     scores_url = f"{host.rstrip('/')}/api/public/scores"
 
     posted = 0
     for name, value in scores.items():
-        # Note: traceId and sessionId are mutually exclusive in Langfuse API.
-        # Scores link to sessions via trace → trace.sessionId automatically.
         payload = json.dumps(
             {
                 "traceId": trace_id,
@@ -195,7 +228,7 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
             logger.warning("Failed to post score %s", name, exc_info=True)
 
     logger.info(
-        "Posted %d/%d scores to Langfuse trace %s for session %s",
+        "Posted %d/%d scores to Langfuse trace %s for session %s (REST)",
         posted,
         len(scores),
         trace_id,
