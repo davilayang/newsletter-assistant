@@ -12,13 +12,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ## [0.6.9] — 2026-04-20
 
 ### Added
-- OpenWolf context management integration (`.wolf/` directory, CLAUDE.md reference)
-- Langfuse docs skill (`.claude/skills/langfuse-docs/`)
-- Langfuse MCP config fix — pointed to correct production project
-- Langfuse tracing upgrade plan (`ai-plannings/2026-04-20_langfuse-tracing-upgrade.md`)
-
-### Fixed
-- Gemini advisor agent — use Bash heredoc for temp files instead of Write tool
+- OpenWolf context management integration (CLAUDE.md reference)
 
 ## [0.6.8] — 2026-04-19
 
