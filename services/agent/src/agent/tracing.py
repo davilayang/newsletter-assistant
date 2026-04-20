@@ -61,13 +61,24 @@ def _should_export_span(span) -> bool:
     """Filter out internal LiveKit plumbing (VAD, audio frames).
 
     Only export spans from LLM/STT/TTS instrumentation scopes and
-    the livekit-agents framework itself. Add new plugin prefixes here
-    if you add new LiveKit plugins.
+    the livekit-agents framework itself.
+
+    Scope name mapping (add new prefixes when adding plugins):
+      openai    → Ollama (OpenAI-compat), OpenAI LLM/TTS, Kokoro TTS
+      groq      → Groq Whisper STT
+      cartesia  → Cartesia TTS
+      anthropic → Anthropic Claude (if added)
+      google    → Google Gemini (if added)
+      deepgram  → Deepgram STT (if added)
+
+    Deliberately excluded (noise):
+      silero         → VAD frames
+      turn_detector  → turn detection
     """
     scope = getattr(span, "instrumentation_scope", None)
     scope_name = getattr(scope, "name", "") if scope else ""
     return scope_name.startswith(
-        ("livekit-agents", "openai", "groq", "cartesia")
+        ("livekit-agents", "openai", "groq", "cartesia", "anthropic", "google")
     ) or "gen_ai" in (span.name or "")
 
 
