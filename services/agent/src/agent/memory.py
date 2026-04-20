@@ -72,6 +72,14 @@ def end_session_and_summarize(session_id: str) -> None:
     session_store.end_session(session_id)
     logger.info("Session %s ended", session_id)
 
+    # Flush pending OTel spans so the trace exists in Langfuse before scores are posted
+    try:
+        from agent import tracing
+
+        tracing.force_flush()
+    except Exception:
+        logger.debug("Span flush failed", exc_info=True)
+
     # Run session evaluators and post scores to Langfuse
     try:
         from agent.evaluators.run import evaluate_session, post_scores_to_langfuse

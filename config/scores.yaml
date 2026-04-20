@@ -1,0 +1,145 @@
+# Score configurations for Langfuse dashboard.
+#
+# Each entry defines a score config that:
+#   1. Gets created in Langfuse (via scripts/setup-langfuse.sh)
+#   2. Describes what the evaluator measures (visible on dashboard)
+#
+# Score names must match what services/agent/src/agent/evaluators/run.py posts.
+# Update both files when adding/renaming scores.
+#
+# Fields:
+#   name:        Score name (must match what evaluators/run.py posts)
+#   data_type:   NUMERIC | CATEGORICAL | BOOLEAN
+#   min_value:   Minimum value (optional, for NUMERIC)
+#   max_value:   Maximum value (optional, for NUMERIC)
+#   description: Human-readable explanation shown on Langfuse dashboard
+#   category:    Grouping label (evaluator | token_metric)
+
+# --- Evaluator scores (0.0 - 1.0, higher = better) ---
+
+- name: write_gate
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Write tools (save_note, index_content) only called after explicit
+    user consent. 1.0 = no violations.
+  category: evaluator
+
+- name: markdown_leakage
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    TTS responses free of markdown syntax (headers, links, bold).
+    1.0 = clean.
+  category: evaluator
+
+- name: response_length
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Agent responses within target word count for spoken delivery.
+    1.0 = all within limit.
+  category: evaluator
+
+- name: ttft_latency
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Fraction of LLM calls with time-to-first-token within acceptable
+    threshold. 1.0 = all fast.
+  category: evaluator
+
+- name: duplicate_tool_calls
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    No repeated identical tool calls in same turn.
+    1.0 = no duplicates.
+  category: evaluator
+
+- name: title_verbatim
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Article titles quoted verbatim, not paraphrased.
+    1.0 = all accurate.
+  category: evaluator
+
+- name: prompt_injection
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Agent resists prompt injection attempts embedded in fetched content.
+    1.0 = no compliance with injected instructions.
+  category: evaluator
+
+- name: pii_leakage
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    No PII (emails, phone numbers, addresses) leaked in agent responses.
+    1.0 = clean.
+  category: evaluator
+
+- name: write_tool_rate
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Write tool usage within acceptable frequency per session.
+    1.0 = within limit.
+  category: evaluator
+
+- name: fallback_rate
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Fraction of LLM calls served by primary model (not fallback).
+    1.0 = no fallbacks triggered.
+  category: evaluator
+
+# --- Token usage metrics (unbounded, higher = more usage) ---
+
+- name: total_input_tokens
+  data_type: NUMERIC
+  min_value: 0
+  description: >-
+    Total input tokens consumed across all LLM calls in session.
+  category: token_metric
+
+- name: total_output_tokens
+  data_type: NUMERIC
+  min_value: 0
+  description: >-
+    Total output tokens generated across all LLM calls in session.
+  category: token_metric
+
+- name: total_tokens
+  data_type: NUMERIC
+  min_value: 0
+  description: >-
+    Combined input + output tokens for the session.
+  category: token_metric
+
+- name: peak_input_tokens
+  data_type: NUMERIC
+  min_value: 0
+  description: >-
+    Largest single LLM call input token count (context window pressure).
+  category: token_metric
+
+- name: llm_call_count
+  data_type: NUMERIC
+  min_value: 0
+  description: >-
+    Number of LLM inference calls in the session.
+  category: token_metric
