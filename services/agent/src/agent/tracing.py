@@ -2,11 +2,13 @@
 # Langfuse tracing via LiveKit's native OpenTelemetry integration.
 #
 # LiveKit automatically instruments all LLM calls, tool calls, STT, TTS,
-# and session events as OTel spans. Langfuse SDK v4 registers as a span
-# exporter on the shared TracerProvider.
+# and session events as OTel spans. We just configure an OTLP exporter
+# that sends them to Langfuse Cloud.
 #
-# See: https://langfuse.com/integrations/frameworks/livekit
+# No manual span creation needed — LiveKit handles it all.
+# See: https://docs.livekit.io/deploy/observability/data/
 
+import base64
 import logging
 import os
 
@@ -16,7 +18,6 @@ logger = logging.getLogger(__name__)
 _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
 _trace_provider = None  # TracerProvider | None, set in init(), used by force_flush()
-_langfuse_client = None  # Langfuse | None, set in init(), reused for score posting
 
 
 def set_session_id(session_id: str) -> None:
@@ -40,50 +41,18 @@ def get_trace_id() -> str | None:
     return _trace_id
 
 
-def get_langfuse_client():
-    """Return the Langfuse SDK client, or None if not initialized."""
-    return _langfuse_client
-
-
 def force_flush(timeout_ms: int = 5000) -> None:
-    """Flush pending spans and SDK events to Langfuse.
+    """Flush pending spans to Langfuse.
 
     Call before posting scores — BatchSpanProcessor is async, so the trace
-    may not exist in Langfuse yet when scores are created.
+    may not exist in Langfuse yet when scores are POSTed via REST API.
     """
     if _trace_provider:
         _trace_provider.force_flush(timeout_ms)
-    if _langfuse_client:
-        _langfuse_client.flush()
-
-
-def _should_export_span(span) -> bool:
-    """Filter out internal LiveKit plumbing (VAD, audio frames).
-
-    Only export spans from LLM/STT/TTS instrumentation scopes and
-    the livekit-agents framework itself.
-
-    Scope name mapping (add new prefixes when adding plugins):
-      openai    → Ollama (OpenAI-compat), OpenAI LLM/TTS, Kokoro TTS
-      groq      → Groq Whisper STT
-      cartesia  → Cartesia TTS
-      anthropic → Anthropic Claude (if added)
-      google    → Google Gemini (if added)
-      deepgram  → Deepgram STT (if added)
-
-    Deliberately excluded (noise):
-      silero         → VAD frames
-      turn_detector  → turn detection
-    """
-    scope = getattr(span, "instrumentation_scope", None)
-    scope_name = getattr(scope, "name", "") if scope else ""
-    return scope_name.startswith(
-        ("anthropic", "cartesia", "google", "groq", "livekit-agents", "openai")
-    ) or "gen_ai" in (span.name or "")
 
 
 def init() -> None:
-    """Configure OpenTelemetry to export LiveKit spans to Langfuse via SDK v4.
+    """Configure OpenTelemetry to export LiveKit spans to Langfuse.
 
     Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL,
     and LANGFUSE_TRACING_ENVIRONMENT from environment.
@@ -91,7 +60,7 @@ def init() -> None:
 
     Must be called before the agent session starts (e.g. in prewarm or entrypoint).
     """
-    global _trace_provider, _langfuse_client
+    global _trace_provider
 
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
@@ -102,58 +71,53 @@ def init() -> None:
         return
 
     try:
-        from langfuse import Langfuse
         from livekit.agents.telemetry import set_tracer_provider
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+            OTLPSpanExporter,
+        )
         from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
+        langfuse_auth = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
+
+        # 0d: Set environment as OTel resource attribute for Langfuse filtering
         env = os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "development")
-
-        # Set environment as OTel resource attribute — the SDK's environment param
-        # only applies to SDK-created observations, not OTel-ingested LiveKit spans
         existing = os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "")
         prefix = f"{existing}," if existing else ""
         os.environ["OTEL_RESOURCE_ATTRIBUTES"] = f"{prefix}langfuse.environment={env}"
 
+        os.environ[
+            "OTEL_EXPORTER_OTLP_ENDPOINT"
+        ] = f"{host.rstrip('/')}/api/public/otel"
+        # 0b: Include ingestion version header for Langfuse v4 data model
+        os.environ[
+            "OTEL_EXPORTER_OTLP_HEADERS"
+        ] = f"Authorization=Basic {langfuse_auth},x-langfuse-ingestion-version=4"
+
         _trace_provider = TracerProvider()
         _trace_provider.add_span_processor(_SessionIdSpanProcessor())  # type: ignore[arg-type]
-
-        _langfuse_client = Langfuse(
-            public_key=public_key,
-            secret_key=secret_key,
-            base_url=host,
-            environment=env,
-            tracer_provider=_trace_provider,
-            should_export_span=_should_export_span,
-        )
-
+        _trace_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
         set_tracer_provider(_trace_provider)
-        logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
+
+        logger.info("Langfuse tracing enabled via OTel — host=%s, env=%s", host, env)
     except Exception:
         logger.warning("Failed to initialize Langfuse tracing", exc_info=True)
 
 
 class _SessionIdSpanProcessor:
-    """Injects session.id and user.id into every OTel span and captures the root trace ID.
-
-    The Langfuse SDK handles export, but we still need this for:
-    - Capturing the OTel trace_id (used for score posting)
-    - Injecting userId (hardcoded for now — Phase 2 adds device name)
-    - Injecting session.id on every span (dynamic per session)
-    """
+    """Injects session.id and user.id into every OTel span and captures the root trace ID."""
 
     def on_start(self, span, parent_context=None):
         global _trace_id
-        try:
-            if span.is_recording():
-                span.set_attribute("langfuse.user.id", "cyyang")
-                if _session_id:
-                    span.set_attribute("session.id", _session_id)
-            # Capture the trace ID from the first span we see
-            if _trace_id is None and span.context:
-                _trace_id = format(span.context.trace_id, "032x")
-                logger.debug("Captured OTel trace_id: %s", _trace_id)
-        except Exception:
-            logger.debug("SpanProcessor.on_start failed", exc_info=True)
+        if span.is_recording():
+            # 0c: Always set userId (hardcoded for now — Phase 2 adds device name)
+            span.set_attribute("langfuse.user.id", "cyyang")
+            if _session_id:
+                span.set_attribute("session.id", _session_id)
+        # Capture the trace ID from the first span we see
+        if _trace_id is None and span.context:
+            _trace_id = format(span.context.trace_id, "032x")
+            logger.debug("Captured OTel trace_id: %s", _trace_id)
 
     def on_end(self, span):
         pass
