@@ -9,6 +9,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.7.4] — 2026-04-21
+
+### Fixed
+- Content validator falsely rejecting Cloudflare blog posts — bare `"cloudflare"` block marker matched legitimate article content; replaced with specific challenge-page markers
+
 ## [0.7.3] — 2026-04-20
 
 ### Changed
