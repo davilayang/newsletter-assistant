@@ -19,17 +19,23 @@ async def save_note(
     article_url: str,
     source: str = "medium",
 ) -> str:
-    """Append a note about an article to today's markdown notes file.
+    """Save a note about an article to today's markdown notes file.
     ONLY call when the user explicitly asks to save a note. NEVER call
     automatically after fetching or summarising.
 
     Args:
-        note_text: A detailed summary of the article (at least 150 words).
-            This is saved as a .md file, so markdown is welcome. Prefer ###
-            headings and bullet points when the note has 3+ distinct sections
-            or takeaways.
-        article_title: Title of the article.
-        article_url: URL of the article.
+        note_text: Detailed markdown note (at least 150 words). Use ###
+            headings and bullet points when there are 3+ sections or
+            takeaways. If this note covers multiple articles, embed each
+            additional URL as a markdown link inline, e.g.
+            [Article Title](https://...), so all sources are captured.
+        article_title: Title of the article. For multi-article notes use a
+            short descriptive label, e.g. "RAG and retrieval roundup".
+        article_url: Full URL of the primary article. The fetch tools print
+            it in the header block directly below the "[content_id: ...]"
+            line — copy it verbatim. For multi-article notes, use the most
+            recently fetched URL here and embed the others in note_text.
+            NEVER pass an empty string.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
     """
     # TODO: possible to save more tokens in docstring by simplifying the inputs
