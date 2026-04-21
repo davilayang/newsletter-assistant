@@ -115,6 +115,7 @@ def build_agent_tts() -> TTSFallbackAdapter:
     tts_cfg = model_config["tts"]
     tts_fb = model_config["tts_fallback"]
     tts_url: str = os.environ.get("TTS_BASE_URL") or tts_cfg.get("base_url", "")
+    # TODO: env var "TTS_BASE_URL" is deprecated, should check and then clean up
 
     primary = openai.TTS(
         model=tts_cfg["model"],

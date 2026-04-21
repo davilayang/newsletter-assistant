@@ -9,6 +9,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.7.6] — 2026-04-21
+
+### Changed
+- Sub-agent primary LLM switched from OpenAI `gpt-4.1-mini` to Ollama `gemma4:31b-cloud`
+- Sub-agent fallback upgraded from `gpt-4.1-nano` to `gpt-4.1-mini`
+
 ## [0.7.5] — 2026-04-21
 
 ### Changed
