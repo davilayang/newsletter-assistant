@@ -8,8 +8,8 @@ _BLOCK_MARKERS = (
     "security verification",
     "performing security verification",
     "enable javascript and cookies",
-    "ray id:",
-    "cloudflare",
+    "checking if the site connection is secure",
+    "cloudflare ray id",
     "page not found",
     # Medium paywall markers
     "this story is only available to medium members",
