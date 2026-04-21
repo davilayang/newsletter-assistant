@@ -64,29 +64,40 @@ def force_flush(timeout_ms: int = 5000) -> None:
         _langfuse_client.flush()
 
 
+_EXPORT_SPAN_NAMES = frozenset(
+    {
+        "agent_session",
+        "agent_turn",
+        "function_tool",
+        "llm_node",
+        "llm_request",
+        "stt_node",
+        "stt_request",
+        "tts_node",
+    }
+)
+
+
 def _should_export_span(span) -> bool:
-    """Filter out internal LiveKit plumbing (VAD, audio frames).
+    """Export only high-value spans to conserve Langfuse quota.
 
-    Only export spans from LLM/STT/TTS instrumentation scopes and
-    the livekit-agents framework itself.
+    Exported (the spans with actionable data):
+      agent_session   → top-level session span
+      agent_turn      → each spoken response (text, duration, interrupted)
+      function_tool   → tool calls (save_note, fetch, etc.)
+      llm_node        → LLM turn wrapper
+      llm_request     → LLM generation (tokens, model, TTFT, latency)
+      stt_node/req    → speech-to-text
+      tts_node        → TTS wrapper (keeps one span per synthesis, not per chunk)
 
-    Scope name mapping (add new prefixes when adding plugins):
-      openai    → Ollama (OpenAI-compat), OpenAI LLM/TTS, Kokoro TTS
-      groq      → Groq Whisper STT
-      cartesia  → Cartesia TTS
-      anthropic → Anthropic Claude (if added)
-      google    → Google Gemini (if added)
-      deepgram  → Deepgram STT (if added)
-
-    Deliberately excluded (noise):
-      silero         → VAD frames
-      turn_detector  → turn detection
+    Dropped (debug plumbing that burns quota):
+      tts_request, tts_request_run, tts_stream_adapter, tts_fallback_adapter
+      llm_request_run, llm_fallback_adapter
+      agent_speaking, drain_agent_activity, start_agent_activity, on_exit
+      silero (VAD), turn_detector
     """
-    scope = getattr(span, "instrumentation_scope", None)
-    scope_name = getattr(scope, "name", "") if scope else ""
-    return scope_name.startswith(
-        ("anthropic", "cartesia", "google", "groq", "livekit-agents", "openai")
-    ) or "gen_ai" in (span.name or "")
+    name = span.name or ""
+    return name in _EXPORT_SPAN_NAMES or "gen_ai" in name
 
 
 def init() -> None:

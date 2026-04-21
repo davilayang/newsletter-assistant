@@ -1,5 +1,5 @@
 # src/core/notes.py
-# Append-only local markdown note storage
+# Local markdown note storage — newest notes at top
 
 import logging
 
@@ -16,8 +16,9 @@ NOTES_DIR = _PROJECT_ROOT / "data" / "notes"
 def save_note(
     content: str, article_title: str, article_url: str, source: str = "Medium"
 ) -> Path:
-    """Append a note to today's markdown file under data/notes/.
+    """Prepend a note to today's markdown file under data/notes/.
 
+    New notes appear at the top so the most recent is always first.
     Returns the path of the file written to.
     """
     try:
@@ -28,13 +29,15 @@ def save_note(
 
     filepath = NOTES_DIR / f"{date.today()}_notes.md"
 
+    new_entry = (
+        f"## {article_title}\n"
+        f"> **Source:** {source} | {article_url}\n\n"
+        f"{content}\n\n---\n\n"
+    )
+
     try:
-        with filepath.open("a") as f:
-            f.write(
-                f"## {article_title}\n"
-                f"> **Source:** {source} | {article_url}\n\n"
-                f"{content}\n\n---\n\n"
-            )
+        existing = filepath.read_text() if filepath.exists() else ""
+        filepath.write_text(new_entry + existing)
     except OSError:
         log.exception("Failed to write note to %s", filepath)
         raise
