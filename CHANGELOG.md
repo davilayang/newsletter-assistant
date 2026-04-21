@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.7.5] — 2026-04-21
+
+### Changed
+- Notes now prepend to top of daily markdown file (newest first)
+- `save_note` prompt: LLM must always include article URL; multi-article notes embed secondary URLs as markdown links in note body
+- Langfuse span filter: switched to name-based allowlist, exporting only high-value spans (~30-40 per session instead of 400+) to conserve free quota
+
+### Added
+- Unit tests for note prepend ordering and content preservation
+
 ## [0.7.4] — 2026-04-21
 
 ### Fixed
