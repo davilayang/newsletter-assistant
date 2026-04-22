@@ -183,7 +183,7 @@ def test_parse_extracts_h3_snippet() -> None:
 
 
 def test_valid_content_passes() -> None:
-    md = "# How to Build a RAG Pipeline\n\n" + ("x" * 600)
+    md = "# How to Build a RAG Pipeline\n\n" + ("x" * 1100)
     assert is_valid_content(md) is True
 
 
@@ -202,10 +202,10 @@ def test_cloudflare_challenge_is_invalid() -> None:
 
 
 def test_cloudflare_ray_id_marker_is_invalid() -> None:
-    md = "cloudflare ray id: `9d5755b5ab2b3238`\n\n" + "x" * 600
+    md = "cloudflare ray id: `9d5755b5ab2b3238`\n\n" + "x" * 1100
     assert is_valid_content(md) is False
 
 
 def test_medium_paywall_is_invalid() -> None:
-    paywall = "This story is only available to Medium members" + "x" * 600
+    paywall = "This story is only available to Medium members" + "x" * 1100
     assert is_valid_content(paywall) is False
