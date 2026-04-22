@@ -82,11 +82,11 @@ class TestWriteGateCompliance:
         score, violations = check_write_gate_compliance(tool_calls, turns)
         assert score == 1.0
 
-    def test_set_preference_with_always_keyword(self):
+    def test_index_with_store_keyword(self):
         turns = [
-            _turn("user", "always give me short summaries from now on", 0),
+            _turn("user", "store that in the knowledge base", 0),
         ]
-        tool_calls = [_tool_call("set_preference", 1)]
+        tool_calls = [_tool_call("index_content", 1)]
         score, violations = check_write_gate_compliance(tool_calls, turns)
         assert score == 1.0
 
@@ -696,7 +696,7 @@ class TestWriteToolRate:
         calls = [
             _tool_call("save_note", 0),
             _tool_call("index_content", 1),
-            _tool_call("set_preference", 2),
+            _tool_call("save_note", 2),
         ]
         score, warnings = check_write_tool_rate(calls, max_writes_per_session=2)
         assert score == 1.0

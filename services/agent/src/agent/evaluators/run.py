@@ -9,10 +9,7 @@ Update both files when adding/renaming scores.
 
 import logging
 
-from knowledge import session_store
-from knowledge.session_store import LLMEventRow
-
-from agent.evaluators import (
+from eval import (
     check_duplicate_tool_calls,
     check_markdown_leakage,
     check_pii_leakage,
@@ -23,6 +20,8 @@ from agent.evaluators import (
     check_write_gate_compliance,
     check_write_tool_rate,
 )
+from knowledge import session_store
+from knowledge.session_store import LLMEventRow
 
 logger = logging.getLogger(__name__)
 

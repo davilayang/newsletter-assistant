@@ -17,6 +17,7 @@ members = [
     "newsletter-agent",
     "newsletter-assistant",
     "newsletter-core",
+    "newsletter-eval",
     "newsletter-frontend",
     "newsletter-knowledge",
     "newsletter-mcp",
@@ -2432,7 +2433,7 @@ wheels = [
 
 [[package]]
 name = "newsletter-agent"
-version = "0.7.6"
+version = "0.8.0"
 source = { editable = "services/agent" }
 dependencies = [
     { name = "dateparser" },
@@ -2442,6 +2443,7 @@ dependencies = [
     { name = "livekit-plugins-groq" },
     { name = "livekit-plugins-openai" },
     { name = "newsletter-core" },
+    { name = "newsletter-eval" },
     { name = "newsletter-knowledge" },
     { name = "pyyaml" },
 ]
@@ -2455,13 +2457,14 @@ requires-dist = [
     { name = "livekit-plugins-groq", specifier = "~=1.0" },
     { name = "livekit-plugins-openai", specifier = "~=1.0" },
     { name = "newsletter-core", editable = "packages/core" },
+    { name = "newsletter-eval", editable = "packages/eval" },
     { name = "newsletter-knowledge", editable = "packages/knowledge" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
 [[package]]
 name = "newsletter-assistant"
-version = "0.7.6"
+version = "0.8.0"
 source = { virtual = "." }
 dependencies = [
     { name = "newsletter-agent" },
@@ -2531,7 +2534,7 @@ dev = [
 
 [[package]]
 name = "newsletter-core"
-version = "0.7.6"
+version = "0.8.0"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "google-api-python-client" },
@@ -2551,8 +2554,19 @@ requires-dist = [
 ]
 
 [[package]]
+name = "newsletter-eval"
+version = "0.8.0"
+source = { editable = "packages/eval" }
+dependencies = [
+    { name = "newsletter-knowledge" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "newsletter-knowledge", editable = "packages/knowledge" }]
+
+[[package]]
 name = "newsletter-frontend"
-version = "0.7.6"
+version = "0.8.0"
 source = { editable = "services/frontend" }
 dependencies = [
     { name = "livekit-api" },
@@ -2571,7 +2585,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-knowledge"
-version = "0.7.6"
+version = "0.8.0"
 source = { editable = "packages/knowledge" }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -2604,7 +2618,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-mcp"
-version = "0.7.6"
+version = "0.8.0"
 source = { editable = "packages/mcp" }
 dependencies = [
     { name = "mcp", extra = ["cli"] },

@@ -202,7 +202,7 @@ def test_cloudflare_challenge_is_invalid() -> None:
 
 
 def test_cloudflare_ray_id_marker_is_invalid() -> None:
-    md = "ray id: `9d5755b5ab2b3238`\n\n" + "x" * 600
+    md = "cloudflare ray id: `9d5755b5ab2b3238`\n\n" + "x" * 600
     assert is_valid_content(md) is False
 
 

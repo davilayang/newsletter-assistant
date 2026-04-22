@@ -37,6 +37,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
+| `newsletter-eval` | `packages/eval` | Session evaluators (write-gate, markdown, latency, etc.) |
 | `newsletter-mcp` | `packages/mcp` | MCP servers (Gmail) |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -130,6 +131,18 @@ packages/
     research_store.py     # SQLite: research panel sessions, messages, contexts, documents (data/research.db)
     vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search (articles + conversations)
     graph.py              # Neo4j (Phase 2+)
+
+  eval/src/eval/          # Session evaluators — pure functions, depends only on knowledge
+    write_gate.py         # Write-tool calls preceded by explicit user request
+    markdown.py           # Markdown syntax leakage in TTS speech (severity-aware)
+    response_length.py    # Context-aware response length (summary vs chat limits)
+    latency.py            # TTFT latency threshold checks
+    tools.py              # Duplicate consecutive tool call detection
+    content.py            # Title verbatim in speech detection
+    injection.py          # Prompt injection compliance (write-tool + content analysis)
+    pii.py                # PII leakage in assistant speech (email, phone, SSN, CC)
+    rate_limit.py         # Write-tool rate limiting per session
+    run.py                # → lives in services/agent/evaluators/ (orchestrator + Langfuse)
 
   mcp/src/mcp/            # MCP servers — one sub-package per server
     gmail/
@@ -241,7 +254,7 @@ tests/                    # Tests (stay at root)
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
 STT:  Groq Whisper (whisper-large-v3-turbo)
-LLM:  Ollama qwen3.5:cloud (primary, 10s timeout) → OpenAI gpt-4.1-mini (fallback)
+LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama qwen3.5:cloud (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
 
@@ -302,5 +315,5 @@ To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
 4. `ffmpeg` installed *(required for podcast audio chunking via pydub)*
-5. Ollama running with `qwen3.5:cloud` model pulled (primary LLM)
+5. Ollama running with `qwen3.5:cloud` model pulled (fallback LLM)
 6. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*
