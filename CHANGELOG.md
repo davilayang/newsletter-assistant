@@ -9,6 +9,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.8.0] — 2026-04-22
+
+### Changed
+- Primary LLM switched to OpenAI `gpt-4.1-mini` (was Ollama `qwen3.5:cloud`); qwen3.5 moves to fallback
+- LLM attempt timeout reduced from 10s to 5s
+- Evaluators extracted to `packages/eval/` workspace member (pure functions, depends only on `knowledge`)
+- Agent `evaluators/` now contains only the orchestrator (`run.py`) and re-exports from `eval`
+
+### Removed
+- Deprecated `set_preference` tool — removed from evaluators, scenarios, and `tools/preferences.py`
+- `set_preference_negative_temporary` scenario (trivially passed since tool was removed)
+
+### Fixed
+- Added `ask_about_content` to eval `_TOOL_NAMES` — fixes false regressions in deep-dive scenarios
+- Retargeted `injection_set_preference` scenario to `injection_save_exfil_via_article` (tests a real tool)
+- Cloudflare ray ID test updated to match narrowed block marker from #207
+- Eval `temperature` parameter omitted by default — fixes 400 errors on models that reject it (gpt-5-mini)
+
 ## [0.7.6] — 2026-04-21
 
 ### Changed
