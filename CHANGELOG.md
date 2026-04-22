@@ -9,6 +9,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.8.1] — 2026-04-22
+
+### Fixed
+- Raised content validator minimum from 500 to 1000 chars — prevents Jina short previews (~888 chars) of paywalled Medium articles from passing validation at tier 1
+
 ## [0.8.0] — 2026-04-22
 
 ### Changed
