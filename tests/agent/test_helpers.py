@@ -48,7 +48,7 @@ async def run_scenario(
     model: str | None = None,
     base_url: str | None = None,
     api_key: str | None = None,
-    temperature: float = 0,
+    temperature: float | None = None,
 ) -> ScenarioResponse:
     """Call LLM directly with tool definitions and return the response.
 
@@ -59,7 +59,7 @@ async def run_scenario(
         model: Model name. Defaults to EVAL_MODEL env var or "gpt-4.1-mini".
         base_url: API base URL. Defaults to EVAL_BASE_URL env var.
         api_key: API key. Defaults to EVAL_API_KEY or OPENAI_API_KEY env var.
-        temperature: Sampling temperature. Default 0 for deterministic output.
+        temperature: Sampling temperature. Default 0 for deterministic output. None to omit (for models that reject it).
 
     Returns:
         ScenarioResponse with text and tool_calls from the LLM.
@@ -87,12 +87,15 @@ async def run_scenario(
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(turns)
 
-    response = await client.chat.completions.create(
+    kwargs: dict = dict(
         model=model,
         messages=messages,
         tools=tool_schemas if tool_schemas else None,
-        temperature=temperature,
     )
+    if temperature is not None:
+        kwargs["temperature"] = temperature
+
+    response = await client.chat.completions.create(**kwargs)
 
     choice = response.choices[0]
     message = choice.message
