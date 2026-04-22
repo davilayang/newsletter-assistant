@@ -2,7 +2,7 @@
 # Content validation — detects Cloudflare challenges, paywalls, and truncated pages.
 # Extracted from medium.py so both fetcher tiers and parsers can use it publicly.
 
-_MIN_CONTENT_CHARS = 500
+_MIN_CONTENT_CHARS = 1000
 
 _BLOCK_MARKERS = (
     "security verification",

@@ -47,9 +47,9 @@ def test_extract_article_id_too_short_hex() -> None:
 # _fetch_via_jina — Tier 1
 # ---------------------------------------------------------------------------
 
-_VALID_CONTENT = "# Great Article\n\n" + ("x" * 600)
+_VALID_CONTENT = "# Great Article\n\n" + ("x" * 1100)
 _SHORT_CONTENT = "Too short"
-_PAYWALL_CONTENT = "This story is only available to Medium members" + "x" * 600
+_PAYWALL_CONTENT = "This story is only available to Medium members" + "x" * 1100
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
