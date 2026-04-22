@@ -49,10 +49,10 @@ _TOOL_NAMES = [
     "fetch_newsletter",
     "fetch_listing_article",
     "fetch_user_content",
+    "ask_about_content",
     "save_note",
     "index_content",
     "recall",
-    "set_preference",
 ]
 
 # --- Load scenarios from YAML ---
