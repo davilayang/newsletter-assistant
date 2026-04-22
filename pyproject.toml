@@ -18,6 +18,7 @@ newsletter-core = { workspace = true }
 newsletter-knowledge = { workspace = true }
 newsletter-mcp = { workspace = true }
 newsletter-agent = { workspace = true }
+newsletter-eval = { workspace = true }
 newsletter-frontend = { workspace = true }
 torch = [{ index = "pytorch-cpu" }]
 

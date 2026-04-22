@@ -1,0 +1,17 @@
+[project]
+name = "newsletter-eval"
+version = "0.7.6"
+requires-python = ">=3.13"
+dependencies = [
+    "newsletter-knowledge",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/eval"]
+
+[tool.uv.sources]
+newsletter-knowledge = { workspace = true }

@@ -17,6 +17,7 @@ members = [
     "newsletter-agent",
     "newsletter-assistant",
     "newsletter-core",
+    "newsletter-eval",
     "newsletter-frontend",
     "newsletter-knowledge",
     "newsletter-mcp",
@@ -2442,6 +2443,7 @@ dependencies = [
     { name = "livekit-plugins-groq" },
     { name = "livekit-plugins-openai" },
     { name = "newsletter-core" },
+    { name = "newsletter-eval" },
     { name = "newsletter-knowledge" },
     { name = "pyyaml" },
 ]
@@ -2455,6 +2457,7 @@ requires-dist = [
     { name = "livekit-plugins-groq", specifier = "~=1.0" },
     { name = "livekit-plugins-openai", specifier = "~=1.0" },
     { name = "newsletter-core", editable = "packages/core" },
+    { name = "newsletter-eval", editable = "packages/eval" },
     { name = "newsletter-knowledge", editable = "packages/knowledge" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
@@ -2549,6 +2552,17 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.12.5,<3.0.0" },
     { name = "pydantic-settings", specifier = ">=2.13.1,<3.0.0" },
 ]
+
+[[package]]
+name = "newsletter-eval"
+version = "0.7.6"
+source = { editable = "packages/eval" }
+dependencies = [
+    { name = "newsletter-knowledge" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "newsletter-knowledge", editable = "packages/knowledge" }]
 
 [[package]]
 name = "newsletter-frontend"
