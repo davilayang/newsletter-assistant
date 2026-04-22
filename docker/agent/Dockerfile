@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml uv.lock ./
 COPY packages/core/pyproject.toml packages/core/pyproject.toml
 COPY packages/knowledge/pyproject.toml packages/knowledge/pyproject.toml
+COPY packages/eval/pyproject.toml packages/eval/pyproject.toml
 COPY services/agent/pyproject.toml services/agent/pyproject.toml
 RUN uv sync --frozen --no-dev --no-install-workspace --package newsletter-agent
 
@@ -22,6 +23,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 COPY packages/core/src/ packages/core/src/
 COPY packages/knowledge/src/ packages/knowledge/src/
+COPY packages/eval/src/ packages/eval/src/
 COPY services/agent/src/ services/agent/src/
 COPY config/ ./config/
 
