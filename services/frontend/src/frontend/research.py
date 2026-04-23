@@ -340,7 +340,14 @@ class ResearchPanel:
             await self._reconnect_stream(self._session_id)
 
     async def _reconnect_stream(self, sid: str) -> None:
-        """Reconnect to an in-flight or completed background stream."""
+        """Reconnect to an in-flight or completed background stream.
+
+        Resilient to client disconnection (e.g. mobile app backgrounded):
+        - DB writes always complete — NiceGUI does not cancel in-flight coroutines
+        - UI updates guarded by element.is_deleted (NiceGUI public API)
+        - State cleanup runs unconditionally in a finally block
+        - set_text() on deleted elements is a safe no-op (NiceGUI internal check)
+        """
         state = _active.get(sid)
         if not state:
             return
@@ -356,12 +363,16 @@ class ResearchPanel:
         # Case 2: Stream errored while page was disconnected
         if state.error:
             await data.add_research_message(sid, "error", state.error)
-            add_chat_message(
-                "error",
-                state.error,
-                container=self._message_container,
-                name=provider_name,
-            )
+            if not self._message_container.is_deleted:
+                try:
+                    add_chat_message(
+                        "error",
+                        state.error,
+                        container=self._message_container,
+                        name=provider_name,
+                    )
+                except RuntimeError:
+                    pass
             _active.pop(sid, None)
             return
 
@@ -399,127 +410,160 @@ class ResearchPanel:
                     last_status = "Generating response..."
                     break
 
-        with self._message_container:
-            spinner_msg = ui.chat_message(name=provider_name).classes(
-                "chat-msg-streaming"
-            )
-            with spinner_msg:
-                with ui.row().classes("items-center gap-3").props(
-                    'role="status" aria-live="polite"'
-                ):
-                    ui.spinner(size="sm")
-                    status_label = ui.label(last_status)
-                    ui.button(icon="close", on_click=self._cancel_research).props(
-                        'flat round dense size=xs aria-label="Cancel research"'
-                    ).style("color: var(--clr-destructive)").tooltip("Cancel")
-
-        self._scroll_to_bottom()
+        # Build spinner UI — guard against already-deleted container
+        spinner_msg = None
+        status_label = None
+        if not self._message_container.is_deleted:
+            try:
+                with self._message_container:
+                    spinner_msg = ui.chat_message(name=provider_name).classes(
+                        "chat-msg-streaming"
+                    )
+                    with spinner_msg:
+                        with ui.row().classes("items-center gap-3").props(
+                            'role="status" aria-live="polite"'
+                        ):
+                            ui.spinner(size="sm")
+                            status_label = ui.label(last_status)
+                            ui.button(
+                                icon="close", on_click=self._cancel_research
+                            ).props(
+                                'flat round dense size=xs aria-label="Cancel research"'
+                            ).style(
+                                "color: var(--clr-destructive)"
+                            ).tooltip(
+                                "Cancel"
+                            )
+                self._scroll_to_bottom()
+            except RuntimeError:
+                spinner_msg = None
+                status_label = None
 
         # Poll state for updates
-        seen_count = len(state.events)
-        while state.result is None and state.error is None:
-            while seen_count < len(state.events):
-                event = state.events[seen_count]
-                seen_count += 1
-                ev_type = event.get("type", "")
-                if state.provider == "claude" and ev_type == "assistant":
-                    msg = event.get("message", {})
-                    for block in msg.get("content", []):
-                        if block.get("type") == "tool_use":
+        try:
+            seen_count = len(state.events)
+            while state.result is None and state.error is None:
+                while seen_count < len(state.events):
+                    event = state.events[seen_count]
+                    seen_count += 1
+                    ev_type = event.get("type", "")
+                    # set_text is safe on deleted elements (NiceGUI no-ops)
+                    if state.provider == "claude" and ev_type == "assistant":
+                        msg = event.get("message", {})
+                        for block in msg.get("content", []):
+                            if block.get("type") == "tool_use" and status_label:
+                                status_label.set_text(
+                                    self._tool_label(
+                                        block.get("name", ""),
+                                        block.get("input", {}),
+                                    )
+                                )
+                            elif block.get("type") == "text" and status_label:
+                                status_label.set_text("Generating response...")
+                    elif state.provider == "gemini":
+                        if ev_type == "tool_use" and status_label:
                             status_label.set_text(
                                 self._tool_label(
-                                    block.get("name", ""), block.get("input", {})
+                                    event.get("tool_name", ""),
+                                    event.get("parameters", {}),
                                 )
                             )
-                        elif block.get("type") == "text":
+                        elif (
+                            ev_type == "message"
+                            and event.get("role") == "assistant"
+                            and status_label
+                        ):
                             status_label.set_text("Generating response...")
-                elif state.provider == "gemini":
-                    if ev_type == "tool_use":
-                        status_label.set_text(
-                            self._tool_label(
-                                event.get("tool_name", ""),
-                                event.get("parameters", {}),
-                            )
-                        )
-                    elif ev_type == "message" and event.get("role") == "assistant":
-                        status_label.set_text("Generating response...")
+
+                if self._cancel_requested:
+                    if state.proc and state.proc.returncode is None:
+                        state.proc.kill()
+                    break
+
+                await asyncio.sleep(0.1)
+
+            # ── Post-loop: persist results (DB always, UI if alive) ──────
+            if spinner_msg and not spinner_msg.is_deleted:
+                try:
+                    spinner_msg.delete()
+                except RuntimeError:
+                    pass
 
             if self._cancel_requested:
-                if state.proc and state.proc.returncode is None:
-                    state.proc.kill()
-                break
-
-            await asyncio.sleep(0.1)
-
-        spinner_msg.delete()
-
-        if self._cancel_requested:
-            await data.add_research_message(sid, "error", "Research cancelled.")
-            add_chat_message(
-                "error",
-                "Research cancelled.",
-                container=self._message_container,
-                name=provider_name,
-            )
-        elif state.error:
-            await data.add_research_message(sid, "error", state.error)
-            add_chat_message(
-                "error",
-                state.error,
-                container=self._message_container,
-                name=provider_name,
-            )
-        elif state.result:
-            await self._persist_stream_result(sid, state, provider_name)
-
-        _active.pop(sid, None)
-        self._processing = False
-        self._current_proc = None
-        self._cancel_requested = False
-        self._send_btn.props(remove="loading")
-        await self._update_input_state()
-        self._scroll_to_bottom()
+                await data.add_research_message(sid, "error", "Research cancelled.")
+                if not self._message_container.is_deleted:
+                    try:
+                        add_chat_message(
+                            "error",
+                            "Research cancelled.",
+                            container=self._message_container,
+                            name=provider_name,
+                        )
+                    except RuntimeError:
+                        pass
+            elif state.error:
+                await data.add_research_message(sid, "error", state.error)
+                if not self._message_container.is_deleted:
+                    try:
+                        add_chat_message(
+                            "error",
+                            state.error,
+                            container=self._message_container,
+                            name=provider_name,
+                        )
+                    except RuntimeError:
+                        pass
+            elif state.result:
+                await self._persist_stream_result(sid, state, provider_name)
+        finally:
+            # Unconditional cleanup — always runs even on disconnect
+            _active.pop(sid, None)
+            self._processing = False
+            self._current_proc = None
+            self._cancel_requested = False
+            if not self._send_btn.is_deleted:
+                try:
+                    self._send_btn.props(remove="loading")
+                    await self._update_input_state()
+                    self._scroll_to_bottom()
+                except RuntimeError:
+                    pass
 
     async def _persist_stream_result(
         self, sid: str, state: StreamState, provider_name: str
     ) -> None:
-        """Persist a completed stream result to DB and render in UI."""
+        """Persist a completed stream result to DB and render in UI.
+
+        DB writes always succeed even if the client disconnected.
+        UI rendering is guarded by is_deleted checks.
+        """
         result = state.result or ""
 
+        # ── DB writes (always run, no UI dependency) ─────────────────────
         if state.cli_session:
             await data.update_research_session(sid, claude_session=state.cli_session)
 
-        # Check for documents
         document_id = None
+        doc_title = None
+        doc_content = None
         new_doc = await self._find_new_doc()
         if new_doc:
             try:
-                content = new_doc.read_text()
+                doc_content = new_doc.read_text()
             except FileNotFoundError:
                 pass
             else:
-                title = None
-                for line in content.splitlines():
+                for line in doc_content.splitlines():
                     if line.startswith("# "):
-                        title = line[2:].strip()
+                        doc_title = line[2:].strip()
                         break
                 document_id = await data.add_research_document(
-                    sid, str(new_doc), content, title=title
+                    sid, str(new_doc), doc_content, title=doc_title
                 )
-                self._append_doc_panel(title or new_doc.name, content)
 
         msg_id = await data.add_research_message(
             sid, "assistant", result, document_id=document_id
         )
-        bubble = add_chat_message(
-            "claude",
-            result,
-            container=self._message_container,
-            name=provider_name,
-        )
-        if state.usage:
-            self._render_usage_label(state.usage, bubble)
-            self._save_usage(msg_id, state.usage)
 
         # Clean up JSONL file
         if state.jsonl_path and state.jsonl_path.exists():
@@ -527,6 +571,24 @@ class ResearchPanel:
                 state.jsonl_path.unlink()
             except OSError:
                 pass
+
+        # ── UI rendering (skip if client disconnected) ───────────────────
+        if self._message_container.is_deleted:
+            return
+        try:
+            if doc_content is not None and new_doc is not None:
+                self._append_doc_panel(doc_title or new_doc.name, doc_content)
+            bubble = add_chat_message(
+                "claude",
+                result,
+                container=self._message_container,
+                name=provider_name,
+            )
+            if state.usage:
+                self._save_usage(msg_id, state.usage)
+                self._render_usage_label(state.usage, bubble)
+        except RuntimeError:
+            pass  # Client torn down between is_deleted check and UI call
 
     # ── Context management ───────────────────────────────────────────────────
 
@@ -1220,6 +1282,9 @@ class ResearchPanel:
         """Handle user submitting a question. Uses streaming for live progress."""
         if self._processing:
             return
+        # Prevent duplicate submission if a background stream is still running
+        if self._session_id and self._session_id in _active:
+            return
 
         text = self._input.value.strip()
         if not text:
@@ -1430,49 +1495,35 @@ class ResearchPanel:
             if not result:
                 raise RuntimeError(f"{provider_name} returned no result")
 
+            # ── DB writes first (always complete, no UI dependency) ───────
             if state.cli_session:
                 await data.update_research_session(
                     sid, claude_session=state.cli_session
                 )
 
-            # Remove spinner (set flag first to avoid masking exceptions)
-            spinner_deleted = True
-            spinner_msg.delete()
-
-            # Check if Claude wrote a document
             document_id = None
+            doc_title = None
+            doc_content = None
             new_doc = await self._find_new_doc()
             if new_doc:
                 try:
-                    content = new_doc.read_text()
+                    doc_content = new_doc.read_text()
                 except FileNotFoundError:
                     log.warning("research: doc disappeared — %s", new_doc)
                 else:
-                    title = None
-                    for line in content.splitlines():
+                    for line in doc_content.splitlines():
                         if line.startswith("# "):
-                            title = line[2:].strip()
+                            doc_title = line[2:].strip()
                             break
                     document_id = await data.add_research_document(
-                        sid, str(new_doc), content, title=title
+                        sid, str(new_doc), doc_content, title=doc_title
                     )
-                    self._append_doc_panel(title or new_doc.name, content)
                     log.info("research: document written — %s", new_doc)
 
-            # Persist assistant message
             msg_id = await data.add_research_message(
                 sid, "assistant", result, document_id=document_id
             )
-            bubble = add_chat_message(
-                "claude",
-                result,
-                container=self._message_container,
-                name=provider_name,
-            )
-
-            # Show usage stats below the response and persist to browser storage
             if state.usage:
-                self._render_usage_label(state.usage, bubble)
                 self._save_usage(msg_id, state.usage)
 
             # Clean up stream state and file
@@ -1483,23 +1534,47 @@ class ResearchPanel:
                 except OSError:
                     pass
 
-        except Exception as exc:
-            log.error("research: %s CLI failed — %s", provider_name, exc)
-            try:
-                if not spinner_deleted:
+            # ── UI rendering (skip if client disconnected) ────────────────
+            if not self._message_container.is_deleted:
+                try:
                     spinner_deleted = True
                     spinner_msg.delete()
-                error_type = type(exc).__name__
-                error_text = f"Error: {error_type} — {exc}"
+                    if doc_content is not None and new_doc is not None:
+                        self._append_doc_panel(doc_title or new_doc.name, doc_content)
+                    bubble = add_chat_message(
+                        "claude",
+                        result,
+                        container=self._message_container,
+                        name=provider_name,
+                    )
+                    if state.usage:
+                        self._render_usage_label(state.usage, bubble)
+                except RuntimeError:
+                    pass  # Client torn down
+
+        except Exception as exc:
+            log.error("research: %s CLI failed — %s", provider_name, exc)
+            # Persist error to DB (always succeeds)
+            error_type = type(exc).__name__
+            error_text = f"Error: {error_type} — {exc}"
+            try:
                 await data.add_research_message(sid, "error", error_text)
-                add_chat_message(
-                    "error",
-                    error_text,
-                    container=self._message_container,
-                    name=provider_name,
-                )
             except Exception:
-                pass  # Client disconnected — can't render error
+                log.warning("research: failed to persist error message")
+            # Render error in UI (skip if client disconnected)
+            if not self._message_container.is_deleted:
+                try:
+                    if not spinner_deleted:
+                        spinner_deleted = True
+                        spinner_msg.delete()
+                    add_chat_message(
+                        "error",
+                        error_text,
+                        container=self._message_container,
+                        name=provider_name,
+                    )
+                except RuntimeError:
+                    pass
 
         finally:
             # Don't remove from _active if client disconnected — reconnect needs it
@@ -1508,15 +1583,16 @@ class ResearchPanel:
             self._processing = False
             self._current_proc = None
             self._cancel_requested = False
-            try:
-                self._send_btn.props(remove="loading")
-                if has_db_context or has_claude_session:
-                    self._input.props(remove="disable")
-                    self._send_btn.props(remove="disable")
-                    self._input.run_method("focus")
-                self._scroll_to_bottom()
-            except Exception:
-                pass  # Client disconnected
+            if not self._send_btn.is_deleted:
+                try:
+                    self._send_btn.props(remove="loading")
+                    if has_db_context or has_claude_session:
+                        self._input.props(remove="disable")
+                        self._send_btn.props(remove="disable")
+                        self._input.run_method("focus")
+                    self._scroll_to_bottom()
+                except RuntimeError:
+                    pass  # Client disconnected
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 
