@@ -9,6 +9,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.8.2] — 2026-04-23
+
+### Fixed
+- Guard UI operations against client disconnect — prevents `RuntimeError` crashes when mobile app backgrounds or page is closed during research streams (#215)
+- Research results now always persist to DB even if client disconnects mid-stream — no more lost responses
+- Prevent duplicate research subprocess spawning when reopening a session with an active background stream
+- `_save_usage` moved to UI section to avoid `app.storage.user` crash when client is deleted
+
+### Changed
+- Refresh timer callbacks wrapped in `@_ui_safe` decorator — catches NiceGUI-specific `RuntimeError` only, re-raises others
+- `_persist_stream_result` split into DB-first (always runs) and UI-second (guarded by `is_deleted`)
+- `_on_send` post-stream code restructured: DB writes before UI rendering
+
+---
+
 ## [0.8.1] — 2026-04-22
 
 ### Fixed
