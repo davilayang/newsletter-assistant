@@ -1,6 +1,7 @@
 # src/frontend/page.py
 # NiceGUI page layout, refresh callbacks, and timers.
 
+import functools
 import json
 import logging
 import math
@@ -28,6 +29,31 @@ from .ui_helpers import (
 )
 
 log = logging.getLogger(__name__)
+
+
+def _ui_safe(fn):  # type: ignore[no-untyped-def]
+    """Decorator: silently skip if NiceGUI UI elements were torn down (client disconnected).
+
+    NiceGUI's ui.timer checks parent containers before firing (issue #1500),
+    but edge cases during the reconnect_timeout window can still reach callbacks
+    whose slot parents were deleted — raising RuntimeError. This decorator
+    catches NiceGUI-specific RuntimeErrors (containing "deleted" or "slot")
+    and re-raises all others to avoid masking unrelated errors.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):  # type: ignore[no-untyped-def]
+        try:
+            return await fn(*args, **kwargs)
+        except RuntimeError as exc:
+            msg = str(exc).lower()
+            if "deleted" in msg or "slot" in msg:
+                log.debug("UI torn down during %s — skipping", fn.__name__)
+            else:
+                raise
+
+    return wrapper
+
 
 _CONFIG_DIR = Path(__file__).parents[4] / "config"
 _QUICK_REPLIES_PATH = _CONFIG_DIR / "quick_replies.yaml"
@@ -552,6 +578,7 @@ async def main_page() -> None:
     )
     delete_label.style("overflow-wrap:break-word; word-break:break-word")
 
+    @_ui_safe
     async def refresh_contents() -> None:
         today = date.today()
         all_today = await data.get_contents(since=today)
@@ -625,6 +652,7 @@ async def main_page() -> None:
             content = "*No notes for this date.*"
         notes_md.set_content(content)
 
+    @_ui_safe
     async def refresh_notes() -> None:
         today_str = str(date.today())
         if not NOTES_DIR.exists():
@@ -647,6 +675,7 @@ async def main_page() -> None:
 
     notes_select.on_value_change(lambda e: load_notes(e.value))
 
+    @_ui_safe
     async def refresh_sessions(*, page: int = 1) -> None:
         sessions = await data.get_recent_sessions(_SESSIONS_MAX)
         log.debug("Refreshed sessions: %d found", len(sessions))
@@ -765,6 +794,7 @@ async def main_page() -> None:
                         "text-caption text-grey text-center q-mt-xs"
                     )
 
+    @_ui_safe
     async def refresh_research_sessions(*, page: int = 1) -> None:
         try:
             previews = await data.get_research_previews(_RESEARCH_MAX)
@@ -878,6 +908,7 @@ async def main_page() -> None:
     )
     pref_confirm_text.style("overflow-wrap: break-word; word-break: break-word")
 
+    @_ui_safe
     async def refresh_preferences() -> None:
         prefs = await data.list_preferences()
         preferences_container.clear()
@@ -1015,7 +1046,10 @@ async def main_page() -> None:
     await refresh_research_sessions()
     await refresh_preferences()
 
-    # Timers — scoped to this client connection by NiceGUI (auto-cleaned on disconnect).
+    # Timers — scoped to this client connection by NiceGUI.
+    # NiceGUI checks the parent container before firing callbacks (issue #1500),
+    # so timers auto-stop when elements are deleted on disconnect. The @_ui_safe
+    # decorator is defense-in-depth for edge cases during the reconnect window.
     ui.timer(10.0, refresh_notes)
     ui.timer(30.0, refresh_sessions)
     ui.timer(60.0, refresh_research_sessions)
