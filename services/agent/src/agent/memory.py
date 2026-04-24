@@ -54,6 +54,51 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
     return chat_ctx
 
 
+def _update_trace_conversation(trace_id: str | None, session_id: str) -> None:
+    """Populate Langfuse trace input with the full conversation.
+
+    Without this, the Langfuse session view only shows the agent's initial
+    greeting because the OTel trace has null input/output. This upserts the
+    trace with conversation messages from sessions.db so the session view
+    renders the complete chat thread.
+    """
+    if not trace_id:
+        return
+
+    from agent.tracing import get_langfuse_client
+
+    client = get_langfuse_client()
+    if not client:
+        return
+
+    turns = session_store.get_session_turns(session_id)
+    if not turns:
+        return
+
+    messages = [{"role": t.role, "content": t.content} for t in turns]
+
+    try:
+        from langfuse.api.ingestion.types.ingestion_event import (
+            IngestionEvent_TraceCreate,
+        )
+        from langfuse.api.ingestion.types.trace_body import TraceBody
+
+        client.api.ingestion.batch(
+            batch=[
+                IngestionEvent_TraceCreate(
+                    id=f"trace-io-{trace_id}",
+                    timestamp=turns[0].timestamp.isoformat(),
+                    body=TraceBody(id=trace_id, input=messages),
+                )
+            ]
+        )
+        logger.info(
+            "Updated trace %s with %d conversation messages", trace_id, len(messages)
+        )
+    except Exception:
+        logger.warning("Failed to update trace I/O for %s", trace_id, exc_info=True)
+
+
 def end_session_and_summarize(session_id: str) -> None:
     """Mark session as ended and spawn a detached subprocess to generate the summary.
 
@@ -79,6 +124,14 @@ def end_session_and_summarize(session_id: str) -> None:
         tracing.force_flush()
     except Exception:
         logger.debug("Span flush failed", exc_info=True)
+
+    # Populate trace I/O so the Langfuse session view shows the full conversation
+    try:
+        from agent import tracing
+
+        _update_trace_conversation(tracing.get_trace_id(), session_id)
+    except Exception:
+        logger.debug("Trace I/O update failed", exc_info=True)
 
     # Run session evaluators and post scores to Langfuse
     try:
