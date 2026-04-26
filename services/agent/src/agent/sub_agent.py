@@ -148,6 +148,7 @@ async def sub_agent_call(
     tracing.add_sub_agent_observation(
         name=f"sub_agent:{caller_name}",
         instruction=instruction,
+        content=content,
         output=result,
         model=model_label,
         input_tokens=input_tokens,

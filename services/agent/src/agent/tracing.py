@@ -176,6 +176,7 @@ def add_sub_agent_observation(
     *,
     name: str,
     instruction: str,
+    content: str,
     output: str,
     model: str,
     input_tokens: int | None = None,
@@ -187,8 +188,8 @@ def add_sub_agent_observation(
     Called from sub_agent.py after any sub-agent LLM call completes.
     Shows as a nested span under the turn that triggered it.
 
-    Args:
-        name: Observation name (e.g. "sub_agent_extraction", "sub_agent_qa").
+    Input is structured as the LLM message array (system + user) so
+    Langfuse shows exactly what was sent to the model.
     """
     metadata: dict = {"model": model, "duration_ms": round(duration_ms)}
     if input_tokens is not None:
@@ -198,7 +199,10 @@ def add_sub_agent_observation(
 
     _add_observation_to_last_turn(
         name=name,
-        input_val=instruction,
+        input_val=[
+            {"role": "system", "content": instruction},
+            {"role": "user", "content": content},
+        ],
         output_val=output,
         metadata=metadata,
     )
