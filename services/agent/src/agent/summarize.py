@@ -38,14 +38,15 @@ async def summarize(session_id: str) -> None:
 
     # Higher temperature for natural variation in summaries.
     # 500 tokens sufficient for 80-150 word summaries.
-    summary = await sub_agent_call(
+    result = await sub_agent_call(
         content=transcript,
         instruction=_SUMMARY_PROMPT,
+        caller_name="summarize",
         temperature=0.7,
         max_completion_tokens=500,
         session_id=session_id,
     )
-    session_store.end_session(session_id, summary or None)
+    session_store.end_session(session_id, result.text or None)
 
     vector_store.upsert_session(
         session_id=session_id,

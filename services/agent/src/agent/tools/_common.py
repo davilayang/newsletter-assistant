@@ -153,17 +153,21 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
         return f"{prefix}\n\n{wrap_untrusted(content)}"
 
     try:
-        result = await sub_agent_call(content=content, instruction=EXTRACTION_PROMPT)
+        result = await sub_agent_call(
+            content=content,
+            instruction=EXTRACTION_PROMPT,
+            caller_name="extract_content",
+        )
         logger.info(
             "%s: extracted %d chars from %d chars",
             caller,
             len(result.text),
             len(content),
         )
-        return (
-            f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
-            f"\n{result.metrics_suffix()}"
-        )
+        # Don't append metrics_suffix() — it leaks debug text into the LLM
+        # context and wastes tokens. Sub-agent metrics are already captured
+        # in the Langfuse observation via add_sub_agent_observation().
+        return f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
     except Exception:
         logger.warning(
             "%s: extraction failed, falling back to raw content",

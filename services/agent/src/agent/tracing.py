@@ -6,6 +6,9 @@
 # exporter on the shared TracerProvider.
 #
 # See: https://langfuse.com/integrations/frameworks/livekit
+#
+# TODO: Add unit tests for the tracing state machine (emit_turn_trace,
+# buffer_llm_metrics, flush_pending) with a mock Langfuse client.
 
 import logging
 import os
@@ -19,6 +22,11 @@ try:
 except PackageNotFoundError:
     _app_version = "unknown"
 
+# TODO: Make dynamic based on device/room metadata (Phase 2).
+_USER_ID = "cyyang"
+
+# TODO: Replace module-level globals with a session-scoped dataclass
+# to make concurrent sessions safe (if LiveKit ever runs multiple per worker).
 # Module-level state — set during agent session lifecycle.
 _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
@@ -162,14 +170,17 @@ def emit_turn_trace(
         if transcript_confidence is not None:
             metadata["transcript_confidence"] = round(transcript_confidence, 3)
 
-        success = _emit_turn(
+        _emit_turn(
             input_val=_pending_user_message,
             output_val=content,
             metadata=metadata or None,
         )
-        if success:
-            _pending_user_message = None
-            _pending_llm_metrics = None
+        # Always clear LLM metrics — they are single-use per turn.
+        # User message is also cleared unconditionally since it's already
+        # persisted to session_store; retrying on a different turn is worse
+        # than losing it from one Langfuse trace.
+        _pending_user_message = None
+        _pending_llm_metrics = None
 
 
 def add_sub_agent_observation(
@@ -247,6 +258,28 @@ def _format_metrics(metrics: dict) -> dict:
     return formatted
 
 
+def _run_ingestion(batch: list) -> None:
+    """Send ingestion events to Langfuse in a thread to avoid blocking the event loop.
+
+    LiveKit event handlers are synchronous and run on the asyncio thread.
+    A blocking HTTP call would stall STT/TTS/VAD processing.
+    """
+    import asyncio
+
+    assert _langfuse_client is not None
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        # No running loop (e.g. called from summarize subprocess) — run inline.
+        _langfuse_client.api.ingestion.batch(batch=batch)
+        return
+
+    loop.run_in_executor(
+        None, lambda: _langfuse_client.api.ingestion.batch(batch=batch)
+    )
+
+
 def _emit_turn(
     *,
     input_val: str | None,
@@ -258,6 +291,8 @@ def _emit_turn(
     Stores the trace ID in _last_turn_trace_id so subsequent tool calls
     and sub-agent results can be added as observations.
     """
+    # TODO: Replace run_in_executor with a background queue that batches
+    # multiple events into a single api.ingestion.batch() call for efficiency.
     global _last_turn_trace_id
     try:
         import uuid
@@ -269,33 +304,33 @@ def _emit_turn(
         )
         from langfuse.api.ingestion.types.trace_body import TraceBody
 
-        assert _langfuse_client is not None
+        if not _langfuse_client:
+            return False
         trace_id = uuid.uuid4().hex
         now = datetime.now(tz=timezone.utc).isoformat()
-        _langfuse_client.api.ingestion.batch(
-            batch=[
-                IngestionEvent_TraceCreate(
-                    id=uuid.uuid4().hex,
-                    timestamp=now,
-                    body=TraceBody(
-                        id=trace_id,
-                        name=f"session_turn_{_turn_counter:03d}",
-                        session_id=_session_id,
-                        user_id="cyyang",
-                        release=_app_version,
-                        environment=_environment,
-                        input=input_val,
-                        output=output_val,
-                        metadata=metadata,
-                        tags=["session_turn"],
-                    ),
-                )
-            ]
-        )
+        batch = [
+            IngestionEvent_TraceCreate(
+                id=uuid.uuid4().hex,
+                timestamp=now,
+                body=TraceBody(
+                    id=trace_id,
+                    name=f"session_turn_{_turn_counter:03d}",
+                    session_id=_session_id,
+                    user_id=_USER_ID,
+                    release=_app_version,
+                    environment=_environment,
+                    input=input_val,
+                    output=output_val,
+                    metadata=metadata,
+                    tags=["session_turn"],
+                ),
+            )
+        ]
+        _run_ingestion(batch)
         _last_turn_trace_id = trace_id
         return True
     except Exception:
-        logger.debug("Failed to emit session_turn_%03d", _turn_counter, exc_info=True)
+        logger.warning("Failed to emit session_turn_%03d", _turn_counter, exc_info=True)
         return False
 
 
@@ -320,8 +355,8 @@ def _add_observation_to_last_turn(
         )
 
         now = datetime.now(tz=timezone.utc).isoformat()
-        _langfuse_client.api.ingestion.batch(
-            batch=[
+        _run_ingestion(
+            [
                 IngestionEvent_SpanCreate(
                     id=uuid.uuid4().hex,
                     timestamp=now,
@@ -338,7 +373,7 @@ def _add_observation_to_last_turn(
             ]
         )
     except Exception:
-        logger.debug("Failed to add observation %s to turn", name, exc_info=True)
+        logger.warning("Failed to add observation %s to turn", name, exc_info=True)
 
 
 _EXPORT_SPAN_NAMES = frozenset(
@@ -424,6 +459,13 @@ def init() -> None:
         )
 
         set_tracer_provider(_trace_provider)
+
+        # Also set as the global OTel TracerProvider so manual tracers
+        # (e.g. sub_agent.py's get_tracer()) use the same provider.
+        from opentelemetry import trace as otel_trace
+
+        otel_trace.set_tracer_provider(_trace_provider)
+
         logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
     except Exception:
         logger.warning("Failed to initialize Langfuse tracing", exc_info=True)
@@ -442,7 +484,7 @@ class _SessionIdSpanProcessor:
         global _trace_id
         try:
             if span.is_recording():
-                span.set_attribute("langfuse.user.id", "cyyang")
+                span.set_attribute("langfuse.user.id", _USER_ID)
                 span.set_attribute("langfuse.release", _app_version)
                 if _session_id:
                     span.set_attribute("session.id", _session_id)
