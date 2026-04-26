@@ -8,6 +8,10 @@
 # See: https://langfuse.com/integrations/frameworks/livekit
 #
 # Tests: tests/agent/test_tracing.py
+#
+# TODO: Split into tracing/ package: otel.py (OTel setup, span processor,
+# span filter), conversation.py (per-turn traces, buffering, observations),
+# _shared.py (shared state: session_id, langfuse_client, environment).
 
 import logging
 import os
