@@ -152,7 +152,13 @@ def emit_turn_trace(
         return
 
     if role == "tool_call" and tool_name:
-        # Add as observation to the most recent turn trace
+        # If there's a pending user message, emit it as a turn first
+        # so the tool call attaches to the correct turn.
+        if _pending_user_message:
+            _turn_counter += 1
+            _emit_turn(input_val=_pending_user_message, output_val=None)
+            _pending_user_message = None
+            _pending_llm_metrics = None
         _add_observation_to_last_turn(
             name=f"tool:{tool_name}",
             input_val=tool_args,
