@@ -138,8 +138,13 @@ async def sub_agent_call(
             output_tokens=output_tokens,
         )
 
-    # Add as observation on the current turn trace in Langfuse
+    # Add as observation on the current turn trace in Langfuse.
+    # Derive name from the calling function (e.g. "sub_agent:extract_content").
+    import inspect
+
+    caller_name = inspect.stack()[1].function
     tracing.add_sub_agent_observation(
+        name=f"sub_agent:{caller_name}",
         instruction=instruction,
         output=result,
         model=model_label,

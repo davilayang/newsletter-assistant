@@ -174,6 +174,7 @@ def emit_turn_trace(
 
 def add_sub_agent_observation(
     *,
+    name: str,
     instruction: str,
     output: str,
     model: str,
@@ -181,10 +182,13 @@ def add_sub_agent_observation(
     output_tokens: int | None = None,
     duration_ms: float = 0,
 ) -> None:
-    """Add a sub-agent extraction as an observation on the last turn trace.
+    """Add a sub-agent LLM call as an observation on the last turn trace.
 
-    Called from sub_agent.py after the extraction LLM call completes.
-    Shows as a nested generation under the turn that triggered it.
+    Called from sub_agent.py after any sub-agent LLM call completes.
+    Shows as a nested span under the turn that triggered it.
+
+    Args:
+        name: Observation name (e.g. "sub_agent_extraction", "sub_agent_qa").
     """
     metadata: dict = {"model": model, "duration_ms": round(duration_ms)}
     if input_tokens is not None:
@@ -193,7 +197,7 @@ def add_sub_agent_observation(
         metadata["output_tokens"] = output_tokens
 
     _add_observation_to_last_turn(
-        name="sub_agent_extraction",
+        name=name,
         input_val=instruction[:200],
         output_val=output[:500],
         metadata=metadata,
