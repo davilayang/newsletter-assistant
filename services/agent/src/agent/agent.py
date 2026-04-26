@@ -216,7 +216,9 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
-            tracing.emit_turn_trace(role=role, content=text)
+            # Pass LiveKit per-turn metrics (e2e_latency, llm_node_ttft, etc.)
+            turn_metrics = dict(item.metrics) if hasattr(item, "metrics") else None
+            tracing.emit_turn_trace(role=role, content=text, metrics=turn_metrics)
 
     # --- Capture tool calls ---
     @agent_session.on("function_tools_executed")

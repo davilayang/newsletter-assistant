@@ -121,6 +121,7 @@ def emit_turn_trace(
     *,
     role: str,
     content: str,
+    metrics: dict | None = None,
     tool_name: str | None = None,
     tool_args: str | None = None,
     tool_result: str | None = None,
@@ -131,6 +132,12 @@ def emit_turn_trace(
     conversation visibility. This adds generation observations to a
     separate conversation trace so the session view shows a scrollable
     list of turns in the left panel.
+
+    Args:
+        role: "user", "assistant", or "tool_call"
+        content: The message text
+        metrics: LiveKit ChatMessage.metrics dict (e2e_latency, llm_node_ttft, etc.)
+        tool_name/tool_args/tool_result: For tool_call role only
 
     Pairing logic:
     - user message: buffered until the next assistant reply
@@ -156,6 +163,7 @@ def emit_turn_trace(
                 else None
             ),
             output_val={"role": "assistant", "content": content},
+            metadata=_format_metrics(metrics) if metrics else None,
         )
         _pending_user_message = None
     elif role == "tool_call" and tool_name:
@@ -166,7 +174,32 @@ def emit_turn_trace(
         )
 
 
-def _add_observation(*, name: str, input_val: object, output_val: object) -> None:
+def _format_metrics(metrics: dict) -> dict:
+    """Format LiveKit ChatMessage.metrics for Langfuse metadata.
+
+    Rounds float values to milliseconds for readability.
+    """
+    formatted = {}
+    for key in (
+        "e2e_latency",
+        "llm_node_ttft",
+        "tts_node_ttfb",
+        "transcription_delay",
+        "end_of_turn_delay",
+    ):
+        val = metrics.get(key)
+        if val is not None:
+            formatted[f"{key}_ms"] = round(val * 1000)
+    return formatted
+
+
+def _add_observation(
+    *,
+    name: str,
+    input_val: object,
+    output_val: object,
+    metadata: dict | None = None,
+) -> None:
     """Add a generation observation to the conversation trace."""
     try:
         import uuid
@@ -193,6 +226,7 @@ def _add_observation(*, name: str, input_val: object, output_val: object) -> Non
                         name=name,
                         input=input_val,
                         output=output_val,
+                        metadata=metadata,
                         environment=_environment,
                     ),
                 )
