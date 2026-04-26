@@ -14,9 +14,11 @@ Evaluators by data source:
   - injection:        tool_calls + turns — prompt injection compliance
   - pii:              turns — PII leakage in assistant speech
   - rate_limit:       tool_calls — write-tool rate limiting
+  - content_value:    tool_calls — per-article engagement chain (analytics metric)
 """
 
 from eval.content import check_title_verbatim
+from eval.content_value import check_content_value_chain
 from eval.injection import check_prompt_injection_compliance
 from eval.latency import check_ttft_latency
 from eval.markdown import MarkdownResult, check_markdown_leakage
@@ -37,4 +39,5 @@ __all__ = [
     "check_pii_leakage",
     "check_write_tool_rate",
     "MarkdownResult",
+    "check_content_value_chain",
 ]

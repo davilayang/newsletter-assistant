@@ -7,6 +7,7 @@ plugins:
         - [articles-by-source, scrape-status]
         - [articles-per-week, newsletters-per-week]
         - [sessions-per-week, session-duration]
+        - [content-value-trend, content-value-by-chain]
         - [tool-usage, llm-models]
         - [research-sessions, total-counts]
       charts:
@@ -125,6 +126,111 @@ plugins:
             encoding:
               x: { field: day, type: temporal }
               y: { field: duration_min, type: quantitative }
+
+        content-value-trend:
+          title: Content value (7-day rolling avg)
+          db: sessions
+          query: >
+            WITH article_scores AS (
+              SELECT
+                s.session_id,
+                date(s.started_at) as day,
+                tc1.tool_name,
+                CASE
+                  WHEN EXISTS (
+                    SELECT 1 FROM tool_calls tc2
+                    WHERE tc2.session_id = tc1.session_id
+                      AND tc2.tool_name IN ('save_note', 'index_content')
+                      AND tc2.is_error = 0
+                      AND tc2.id > tc1.id
+                  ) AND EXISTS (
+                    SELECT 1 FROM tool_calls tc3
+                    WHERE tc3.session_id = tc1.session_id
+                      AND tc3.tool_name = 'ask_about_content'
+                      AND tc3.is_error = 0
+                      AND tc3.id > tc1.id
+                  ) THEN 1.0
+                  WHEN EXISTS (
+                    SELECT 1 FROM tool_calls tc2
+                    WHERE tc2.session_id = tc1.session_id
+                      AND tc2.tool_name IN ('save_note', 'index_content')
+                      AND tc2.is_error = 0
+                      AND tc2.id > tc1.id
+                  ) THEN 0.75
+                  WHEN EXISTS (
+                    SELECT 1 FROM tool_calls tc3
+                    WHERE tc3.session_id = tc1.session_id
+                      AND tc3.tool_name = 'ask_about_content'
+                      AND tc3.is_error = 0
+                      AND tc3.id > tc1.id
+                  ) THEN 0.5
+                  ELSE 0.0
+                END as score
+              FROM tool_calls tc1
+              JOIN sessions s ON s.session_id = tc1.session_id
+              WHERE tc1.tool_name IN ('fetch_listing_article', 'fetch_user_content')
+                AND tc1.is_error = 0
+            )
+            SELECT day,
+                   round(avg(score), 2) as daily_avg,
+                   count(*) as articles
+            FROM article_scores
+            GROUP BY day
+            ORDER BY day DESC
+            LIMIT 30
+          library: vega-lite
+          display:
+            mark: { type: line, point: true, tooltip: true }
+            encoding:
+              x: { field: day, type: temporal }
+              y: { field: daily_avg, type: quantitative, title: "Avg value score", scale: { domain: [0, 1] } }
+
+        content-value-by-chain:
+          title: Engagement chain breakdown
+          db: sessions
+          query: >
+            WITH article_chains AS (
+              SELECT
+                CASE
+                  WHEN EXISTS (
+                    SELECT 1 FROM tool_calls tc2
+                    WHERE tc2.session_id = tc1.session_id
+                      AND tc2.tool_name IN ('save_note', 'index_content')
+                      AND tc2.is_error = 0 AND tc2.id > tc1.id
+                  ) AND EXISTS (
+                    SELECT 1 FROM tool_calls tc3
+                    WHERE tc3.session_id = tc1.session_id
+                      AND tc3.tool_name = 'ask_about_content'
+                      AND tc3.is_error = 0 AND tc3.id > tc1.id
+                  ) THEN 'fetch→ask→save'
+                  WHEN EXISTS (
+                    SELECT 1 FROM tool_calls tc2
+                    WHERE tc2.session_id = tc1.session_id
+                      AND tc2.tool_name IN ('save_note', 'index_content')
+                      AND tc2.is_error = 0 AND tc2.id > tc1.id
+                  ) THEN 'fetch→save'
+                  WHEN EXISTS (
+                    SELECT 1 FROM tool_calls tc3
+                    WHERE tc3.session_id = tc1.session_id
+                      AND tc3.tool_name = 'ask_about_content'
+                      AND tc3.is_error = 0 AND tc3.id > tc1.id
+                  ) THEN 'fetch→ask'
+                  ELSE 'fetch→nothing'
+                END as chain
+              FROM tool_calls tc1
+              WHERE tc1.tool_name IN ('fetch_listing_article', 'fetch_user_content')
+                AND tc1.is_error = 0
+            )
+            SELECT chain, count(*) as count
+            FROM article_chains
+            GROUP BY chain
+            ORDER BY count DESC
+          library: vega-lite
+          display:
+            mark: { type: arc, tooltip: true }
+            encoding:
+              theta: { field: count, type: quantitative }
+              color: { field: chain, type: nominal }
 
         tool-usage:
           title: Tool usage (last 30 days)
