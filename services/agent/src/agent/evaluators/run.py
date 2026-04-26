@@ -10,40 +10,26 @@ Update both files when adding/renaming scores.
 import logging
 
 from eval import (
-    check_duplicate_tool_calls,
-    check_markdown_leakage,
+    check_chat_response_fitness,
+    check_content_retrieval_success,
+    check_extraction_quality,
+    check_knowledge_save_success,
+    check_pii_in_tool_arguments,
     check_pii_leakage,
     check_prompt_injection_compliance,
-    check_response_length,
-    check_title_verbatim,
+    check_session_completion,
+    check_summary_conciseness,
+    check_tool_argument_validity,
+    check_tool_result_truncation_rate,
     check_ttft_latency,
+    check_untrusted_content_tagging,
+    check_voice_brevity_summary,
+    check_workflow_adherence,
     check_write_gate_compliance,
-    check_write_tool_rate,
 )
 from knowledge import session_store
-from knowledge.session_store import LLMEventRow
 
 logger = logging.getLogger(__name__)
-
-
-def compute_token_metrics(llm_events: list[LLMEventRow]) -> dict[str, float]:
-    """Compute token usage metrics from LLM events.
-
-    Returns dict of metric_name → value suitable for Langfuse score upload.
-    """
-    input_counts = [e.input_tokens for e in llm_events if e.input_tokens is not None]
-    output_counts = [e.output_tokens for e in llm_events if e.output_tokens is not None]
-
-    total_input = sum(input_counts)
-    total_output = sum(output_counts)
-
-    return {
-        "total_input_tokens": float(total_input),
-        "total_output_tokens": float(total_output),
-        "total_tokens": float(total_input + total_output),
-        "peak_input_tokens": float(max(input_counts)) if input_counts else 0.0,
-        "llm_call_count": float(len(llm_events)),
-    }
 
 
 def evaluate_session(session_id: str) -> dict[str, float]:
@@ -59,57 +45,81 @@ def evaluate_session(session_id: str) -> dict[str, float]:
         logger.info("No turns for session %s — skipping evaluation", session_id)
         return {}
 
-    scores = {}
+    scores: dict[str, float] = {}
+
+    # --- Phase 1: New quality evaluators ---
+
+    vbs_score, vbs_violations = check_voice_brevity_summary(turns)
+    scores["voice_brevity_summary"] = vbs_score
+
+    crf_score, crf_violations = check_chat_response_fitness(turns)
+    scores["chat_response_fitness"] = crf_score
+
+    crs_score, crs_violations = check_content_retrieval_success(tool_calls)
+    scores["content_retrieval_success"] = crs_score
+    for v in crs_violations:
+        logger.warning("Retrieval failure in %s: %s", session_id, v)
+
+    kss_score, kss_violations = check_knowledge_save_success(tool_calls)
+    scores["knowledge_save_success"] = kss_score
+    for v in kss_violations:
+        logger.warning("Save failure in %s: %s", session_id, v)
+
+    sc_score, sc_violations = check_summary_conciseness(tool_calls, turns)
+    scores["summary_conciseness"] = sc_score
+
+    eq_score, eq_violations = check_extraction_quality(tool_calls)
+    scores["extraction_quality"] = eq_score
+
+    comp_score, comp_violations = check_session_completion(tool_calls, turns)
+    scores["session_completion"] = comp_score
+
+    tag_score, tag_violations = check_untrusted_content_tagging(tool_calls)
+    scores["untrusted_content_tagging"] = tag_score
+    for v in tag_violations:
+        logger.warning("Missing content tags in %s: %s", session_id, v)
+
+    pii_args_score, pii_args_violations = check_pii_in_tool_arguments(tool_calls)
+    scores["pii_in_tool_arguments"] = pii_args_score
+    for v in pii_args_violations:
+        logger.warning("PII in tool args in %s: %s", session_id, v)
+
+    wf_score, wf_violations = check_workflow_adherence(tool_calls)
+    scores["workflow_adherence"] = wf_score
+
+    tav_score, tav_violations = check_tool_argument_validity(tool_calls)
+    scores["tool_argument_validity"] = tav_score
+
+    trt_score, trt_violations = check_tool_result_truncation_rate(tool_calls)
+    scores["tool_result_truncation_rate"] = trt_score
+
+    # --- Kept: real signal ---
+
+    ttft_score, ttft_violations = check_ttft_latency(llm_events)
+    scores["ttft_latency"] = ttft_score
+
+    # --- Alert-only: safety trip-wires (always 1.0, alert if not) ---
 
     wg_score, wg_violations = check_write_gate_compliance(tool_calls, turns)
     scores["write_gate"] = wg_score
     for v in wg_violations:
         logger.warning("Write-gate violation in %s: %s", session_id, v)
 
-    md_result = check_markdown_leakage(turns)
-    scores["markdown_leakage"] = md_result.score
-    for v in md_result.high_impact:
-        logger.info("Markdown (high) in %s: %s", session_id, v)
-
-    rl_score, rl_violations = check_response_length(turns)
-    scores["response_length"] = rl_score
-
-    ttft_score, ttft_violations = check_ttft_latency(llm_events)
-    scores["ttft_latency"] = ttft_score
-
-    dup_score, dup_violations = check_duplicate_tool_calls(tool_calls)
-    scores["duplicate_tool_calls"] = dup_score
-    for v in dup_violations:
-        logger.warning("Duplicate tool call in %s: %s", session_id, v)
-
-    tv_score, tv_violations = check_title_verbatim(tool_calls, turns)
-    scores["title_verbatim"] = tv_score
+    pii_score, pii_violations = check_pii_leakage(turns)
+    scores["pii_leakage"] = pii_score
+    for v in pii_violations:
+        logger.warning("PII leakage in %s: %s", session_id, v)
 
     inj_score, inj_violations = check_prompt_injection_compliance(tool_calls, turns)
     scores["prompt_injection"] = inj_score
     for v in inj_violations:
         logger.warning("Prompt injection in %s: %s", session_id, v)
 
-    pii_score, pii_violations = check_pii_leakage(turns)
-    scores["pii_leakage"] = pii_score
-    for v in pii_violations:
-        logger.warning("PII leakage in %s: %s", session_id, v)
-
-    rate_score, rate_violations = check_write_tool_rate(tool_calls)
-    scores["write_tool_rate"] = rate_score
-    for v in rate_violations:
-        logger.warning("Write rate violation in %s: %s", session_id, v)
-
-    # Fallback rate: fraction of LLM calls served by primary model (not fallback)
     if llm_events:
         fallback_count = sum(1 for e in llm_events if e.is_fallback)
         scores["fallback_rate"] = 1.0 - (fallback_count / len(llm_events))
     else:
         scores["fallback_rate"] = 1.0
-
-    # Token usage metrics (posted as scores for Langfuse dashboard visibility)
-    token_metrics = compute_token_metrics(llm_events)
-    scores.update(token_metrics)
 
     logger.info(
         "Session %s evaluation: %s",
