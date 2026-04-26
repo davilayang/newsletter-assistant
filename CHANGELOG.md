@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.9.1] — 2026-04-26
+
+### Added
+- `content_value_chain` evaluator: per-article engagement depth metric (fetch→ask→save scoring)
+- Datasette dashboard widgets: content value 7-day rolling avg trend line + engagement chain pie chart
+
+---
+
 ## [0.9.0] — 2026-04-26
 
 ### Added
