@@ -4,6 +4,7 @@
 import logging
 
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -12,6 +13,10 @@ import dateparser  # type: ignore[import-untyped]
 from livekit.agents import ToolError
 
 logger = logging.getLogger(__name__)
+
+_PROMPTS_DIR = Path(__file__).parents[1] / "prompts"
+
+EXTRACTION_PROMPT = (_PROMPTS_DIR / "extraction.txt").read_text()
 
 # Truncate fetched content to this length before passing to the LLM,
 # to keep context usage predictable.
@@ -123,3 +128,46 @@ def build_date_query(date_str: str) -> tuple[str, str | None]:
         "Ask the user for a specific date, then call this tool "
         "again with YYYY-MM-DD format.",
     )
+
+
+async def extract_content(content: str, content_id: str, caller: str) -> str:
+    """Run extraction sub-agent on content, falling back to raw on error.
+
+    Short content (< MIN_EXTRACTION_CHARS) skips extraction entirely.
+    Results are wrapped in <extraction> tags or <untrusted_content> tags
+    (fallback), with [content_id: ...] prepended.
+
+    Args:
+        content: Raw fetched article/transcript text.
+        content_id: Opaque ID from store.make_content_id.
+        caller: Logger label (e.g. "fetch_listing_article").
+    """
+    from agent.sub_agent import sub_agent_call
+
+    prefix = f"[content_id: {content_id}]"
+
+    if len(content) < MIN_EXTRACTION_CHARS:
+        logger.info(
+            "%s: short content (%d chars), skipping extraction", caller, len(content)
+        )
+        return f"{prefix}\n\n{wrap_untrusted(content)}"
+
+    try:
+        result = await sub_agent_call(content=content, instruction=EXTRACTION_PROMPT)
+        logger.info(
+            "%s: extracted %d chars from %d chars",
+            caller,
+            len(result.text),
+            len(content),
+        )
+        return (
+            f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
+            f"\n{result.metrics_suffix()}"
+        )
+    except Exception:
+        logger.warning(
+            "%s: extraction failed, falling back to raw content",
+            caller,
+            exc_info=True,
+        )
+        return f"{prefix}\n\n{wrap_untrusted(content)}"

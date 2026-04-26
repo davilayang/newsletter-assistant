@@ -1,14 +1,13 @@
 # src/agent/sub_agent.py
 # Standalone LLM calls for content processing outside the main ChatContext.
 #
-# Owns: sub_agent_call (raw LLM call), extract_content (extraction workflow).
+# Owns: sub_agent_call (raw LLM call).
 # LLM events are logged to sessions.db alongside the main agent's metrics.
 
 import logging
 import time
 
 from dataclasses import dataclass
-from pathlib import Path
 
 from knowledge import session_store
 from livekit.agents import llm
@@ -16,10 +15,6 @@ from opentelemetry import trace as otel_trace
 
 from . import tracing
 from .model_factory import build_sub_agent_llm
-
-# Re-declare here to avoid importing from tools._common (which triggers
-# the full tools import chain including Gmail auth at import time).
-MIN_EXTRACTION_CHARS = 4_000
 
 _tracer = otel_trace.get_tracer("newsletter-agent")
 
@@ -45,15 +40,7 @@ class SubAgentResult:
         return f"[sub_agent: {', '.join(parts)}]"
 
 
-def _wrap_untrusted(content: str) -> str:
-    return f"<untrusted_content>\n{content}\n</untrusted_content>"
-
-
 logger = logging.getLogger(__name__)
-
-_PROMPTS_DIR = Path(__file__).parent / "prompts"
-
-EXTRACTION_PROMPT = (_PROMPTS_DIR / "extraction.txt").read_text()
 
 
 async def sub_agent_call(
@@ -172,44 +159,3 @@ async def sub_agent_call(
         output_tokens=output_tokens,
         duration_ms=duration_ms,
     )
-
-
-async def extract_content(content: str, content_id: str, caller: str) -> str:
-    """Run extraction sub-agent on content, falling back to raw on error.
-
-    Short content (< MIN_EXTRACTION_CHARS) skips extraction entirely.
-    Results are wrapped in <extraction> tags or <untrusted_content> tags
-    (fallback), with [content_id: ...] prepended.
-
-    Args:
-        content: Raw fetched article/transcript text.
-        content_id: Opaque ID from store.make_content_id.
-        caller: Logger label (e.g. "fetch_listing_article").
-    """
-    prefix = f"[content_id: {content_id}]"
-
-    if len(content) < MIN_EXTRACTION_CHARS:
-        logger.info(
-            "%s: short content (%d chars), skipping extraction", caller, len(content)
-        )
-        return f"{prefix}\n\n{_wrap_untrusted(content)}"
-
-    try:
-        result = await sub_agent_call(content=content, instruction=EXTRACTION_PROMPT)
-        logger.info(
-            "%s: extracted %d chars from %d chars",
-            caller,
-            len(result.text),
-            len(content),
-        )
-        return (
-            f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
-            f"\n{result.metrics_suffix()}"
-        )
-    except Exception:
-        logger.warning(
-            "%s: extraction failed, falling back to raw content",
-            caller,
-            exc_info=True,
-        )
-        return f"{prefix}\n\n{_wrap_untrusted(content)}"

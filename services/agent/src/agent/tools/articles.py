@@ -9,7 +9,8 @@ from knowledge.fetcher import fetch_and_cache
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent.sub_agent import extract_content, sub_agent_call
+from agent.sub_agent import sub_agent_call
+from agent.tools._common import extract_content
 
 from ._common import validate_url
 

@@ -10,11 +10,11 @@ from knowledge import store
 from livekit.agents import RunContext, function_tool
 
 from agent import newsletters
-from agent.sub_agent import extract_content
 
 from ._common import (
     NewsletterSource,
     build_date_query,
+    extract_content,
     validate_url,
     wrap_untrusted,
 )
