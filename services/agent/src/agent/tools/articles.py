@@ -123,12 +123,12 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         f"Question: {question}"
     )
     try:
-        answer = await sub_agent_call(
+        result = await sub_agent_call(
             content=cached.content_md,
             instruction=instruction,
         )
     except Exception:
         logger.warning("ask_about_content: sub-agent failed", exc_info=True)
         return "Sorry, I couldn't process that question right now. Please try again."
-    logger.info("ask_about_content: answered in %d chars", len(answer))
-    return answer
+    logger.info("ask_about_content: answered in %d chars", len(result.text))
+    return f"{result.text}\n{result.metrics_suffix()}"

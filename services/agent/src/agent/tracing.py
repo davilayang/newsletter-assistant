@@ -280,6 +280,7 @@ _EXPORT_SPAN_NAMES = frozenset(
         "stt_node",
         "stt_request",
         "tts_node",
+        "sub_agent_extraction",
     }
 )
 
