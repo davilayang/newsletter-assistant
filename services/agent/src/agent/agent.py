@@ -157,13 +157,14 @@ async def session(ctx: JobContext):
     # Use room name as session_id so the frontend can restore transcripts by room.
     session_id = ctx.room.name or ctx.job.metadata or str(uuid.uuid4())
 
-    # Tag OTel spans with session_id so Langfuse groups traces by session
-    tracing.set_session_id(session_id)
-
     # If this session already exists (agent rejoining after user refresh),
     # skip creating a duplicate — just continue appending turns.
     existing_turns = session_store.get_session_turns(session_id)
     is_rejoin = len(existing_turns) > 0
+
+    # Tag OTel spans with session_id so Langfuse groups traces by session.
+    # On rejoin, continue turn numbering from where the previous connection left off.
+    tracing.set_session_id(session_id, initial_turn_count=len(existing_turns))
     if not is_rejoin:
         session_store.create_session(
             session_id,
@@ -362,6 +363,7 @@ async def session(ctx: JobContext):
     # Fallback: if shutdown happens without idle timeout (e.g. room close),
     # still end the session and spawn summary generation.
     async def on_shutdown() -> None:
+        tracing.flush_pending()
         end_session_and_summarize(session_id)
 
     ctx.add_shutdown_callback(on_shutdown)

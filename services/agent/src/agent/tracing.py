@@ -24,30 +24,34 @@ _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
 _trace_provider = None  # TracerProvider | None, set in init(), used by force_flush()
 _langfuse_client = None  # Langfuse | None, set in init(), reused for score posting
-_turn_counter: int = 0  # Monotonic counter for conversation observations
 _environment: str = "development"  # Langfuse environment, set in init()
-_pending_user_message: str | None = None  # Buffered user message awaiting reply
-_conversation_trace_id: str | None = None  # SDK trace for conversation view
+
+# Per-session conversation state — reset in set_session_id().
+_turn_counter: int = 0
+_pending_user_message: str | None = None
+_pending_tool_calls: list[dict] = []
+_MAX_PENDING_TOOL_CALLS = 20
 
 
-def set_session_id(session_id: str) -> None:
+def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     """Set the session ID for OTel span tagging.
 
     Call this after the session_id is known (in the entrypoint, after room join).
     All subsequent OTel spans will include session.id as an attribute,
     which Langfuse uses to group traces into sessions.
 
-    Also resets _trace_id so the next span captures this session's trace,
-    not a stale one from a previous session in the same worker process.
+    Args:
+        session_id: The session identifier (typically the room name).
+        initial_turn_count: Starting turn number (use len(existing_turns)
+            on rejoin so turn names don't restart from 001).
     """
-    global _session_id, _trace_id, _turn_counter, _pending_user_message
-    global _conversation_trace_id
+    global _session_id, _trace_id, _turn_counter
+    global _pending_user_message, _pending_tool_calls
     _session_id = session_id
     _trace_id = None
-    _turn_counter = 0
+    _turn_counter = initial_turn_count
     _pending_user_message = None
-    _conversation_trace_id = None
-    _create_conversation_trace()
+    _pending_tool_calls = []
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -73,50 +77,6 @@ def force_flush(timeout_ms: int = 5000) -> None:
         _langfuse_client.flush()
 
 
-def _create_conversation_trace() -> None:
-    """Create the conversation trace that holds all turn observations.
-
-    Called once per session from set_session_id(). All subsequent
-    emit_turn_trace() calls add observations to this trace.
-    """
-    global _conversation_trace_id
-    if not _langfuse_client or not _session_id:
-        return
-
-    try:
-        import uuid
-
-        from datetime import datetime, timezone
-
-        from langfuse.api.ingestion.types.ingestion_event import (
-            IngestionEvent_TraceCreate,
-        )
-        from langfuse.api.ingestion.types.trace_body import TraceBody
-
-        _conversation_trace_id = uuid.uuid4().hex
-        now = datetime.now(tz=timezone.utc).isoformat()
-        _langfuse_client.api.ingestion.batch(
-            batch=[
-                IngestionEvent_TraceCreate(
-                    id=f"conv-{_session_id}",
-                    timestamp=now,
-                    body=TraceBody(
-                        id=_conversation_trace_id,
-                        name="conversation",
-                        session_id=_session_id,
-                        user_id="cyyang",
-                        release=_app_version,
-                        environment=_environment,
-                        tags=["conversation"],
-                    ),
-                )
-            ]
-        )
-        logger.debug("Created conversation trace %s", _conversation_trace_id)
-    except Exception:
-        logger.debug("Failed to create conversation trace", exc_info=True)
-
-
 def emit_turn_trace(
     *,
     role: str,
@@ -126,52 +86,81 @@ def emit_turn_trace(
     tool_args: str | None = None,
     tool_result: str | None = None,
 ) -> None:
-    """Add a conversation turn as an observation on the conversation trace.
+    """Emit a Langfuse trace for each conversational turn.
 
-    LiveKit's OTel integration creates one trace per session with no
-    conversation visibility. This adds generation observations to a
-    separate conversation trace so the session view shows a scrollable
-    list of turns in the left panel.
+    A turn starts when the user speaks and completes when the assistant
+    responds. Tool calls that happen in between are folded into the
+    assistant turn's metadata.
+
+    Each turn becomes its own trace in the Langfuse session view,
+    showing input (user) and output (assistant) as a readable card.
 
     Args:
         role: "user", "assistant", or "tool_call"
         content: The message text
         metrics: LiveKit ChatMessage.metrics dict (e2e_latency, llm_node_ttft, etc.)
         tool_name/tool_args/tool_result: For tool_call role only
-
-    Pairing logic:
-    - user message: buffered until the next assistant reply
-    - assistant message: emitted with input=user, output=assistant
-    - tool call: emitted immediately (input=args, output=result)
     """
-    global _turn_counter, _pending_user_message
-    if not _langfuse_client or not _conversation_trace_id:
+    global _turn_counter, _pending_user_message, _pending_tool_calls
+    if not _langfuse_client or not _session_id:
         return
 
     if role == "user":
-        _pending_user_message = content
+        # Append, don't overwrite — user may speak twice before assistant responds
+        if _pending_user_message:
+            _pending_user_message += f"\n{content}"
+        else:
+            _pending_user_message = content
+        return
+
+    if role == "tool_call" and tool_name:
+        # Buffer tool calls — folded into the next assistant turn's metadata
+        if len(_pending_tool_calls) < _MAX_PENDING_TOOL_CALLS:
+            _pending_tool_calls.append(
+                {"name": tool_name, "args": tool_args, "result": tool_result}
+            )
+        return
+
+    if role == "assistant":
+        _turn_counter += 1
+        metadata = _format_metrics(metrics) if metrics else {}
+        if _pending_tool_calls:
+            metadata["tool_calls"] = _pending_tool_calls
+
+        success = _emit_turn(
+            input_val=_pending_user_message,
+            output_val=content,
+            metadata=metadata or None,
+        )
+        if success:
+            _pending_user_message = None
+            _pending_tool_calls = []
+
+
+def flush_pending() -> None:
+    """Emit any buffered user message or tool calls at session end.
+
+    Call from the shutdown callback to avoid losing the last user
+    message if the assistant never responded (e.g. disconnect).
+    """
+    global _turn_counter, _pending_user_message, _pending_tool_calls
+    if not _langfuse_client or not _session_id:
+        return
+    if not _pending_user_message and not _pending_tool_calls:
         return
 
     _turn_counter += 1
+    metadata: dict = {}
+    if _pending_tool_calls:
+        metadata["tool_calls"] = _pending_tool_calls
 
-    if role == "assistant":
-        _add_observation(
-            name="voice_turn",
-            input_val=(
-                {"role": "user", "content": _pending_user_message}
-                if _pending_user_message
-                else None
-            ),
-            output_val={"role": "assistant", "content": content},
-            metadata=_format_metrics(metrics) if metrics else None,
-        )
-        _pending_user_message = None
-    elif role == "tool_call" and tool_name:
-        _add_observation(
-            name=f"tool:{tool_name}",
-            input_val=tool_args,
-            output_val=tool_result,
-        )
+    _emit_turn(
+        input_val=_pending_user_message,
+        output_val=None,
+        metadata=metadata or None,
+    )
+    _pending_user_message = None
+    _pending_tool_calls = []
 
 
 def _format_metrics(metrics: dict) -> dict:
@@ -193,47 +182,53 @@ def _format_metrics(metrics: dict) -> dict:
     return formatted
 
 
-def _add_observation(
+def _emit_turn(
     *,
-    name: str,
-    input_val: object,
-    output_val: object,
+    input_val: str | None,
+    output_val: str | None,
     metadata: dict | None = None,
-) -> None:
-    """Add a generation observation to the conversation trace."""
+) -> bool:
+    """Create a Langfuse trace for a single turn via the ingestion API.
+
+    Returns True on success, False on failure (so the caller can
+    decide whether to clear buffers).
+    """
     try:
         import uuid
 
         from datetime import datetime, timezone
 
-        from langfuse.api.ingestion.types.create_generation_body import (
-            CreateGenerationBody,
-        )
         from langfuse.api.ingestion.types.ingestion_event import (
-            IngestionEvent_GenerationCreate,
+            IngestionEvent_TraceCreate,
         )
+        from langfuse.api.ingestion.types.trace_body import TraceBody
 
         assert _langfuse_client is not None
         now = datetime.now(tz=timezone.utc).isoformat()
         _langfuse_client.api.ingestion.batch(
             batch=[
-                IngestionEvent_GenerationCreate(
-                    id=f"obs-{_session_id}-{_turn_counter}",
+                IngestionEvent_TraceCreate(
+                    id=uuid.uuid4().hex,
                     timestamp=now,
-                    body=CreateGenerationBody(
+                    body=TraceBody(
                         id=uuid.uuid4().hex,
-                        trace_id=_conversation_trace_id,
-                        name=name,
+                        name=f"session_turn_{_turn_counter:03d}",
+                        session_id=_session_id,
+                        user_id="cyyang",
+                        release=_app_version,
+                        environment=_environment,
                         input=input_val,
                         output=output_val,
                         metadata=metadata,
-                        environment=_environment,
+                        tags=["session_turn"],
                     ),
                 )
             ]
         )
+        return True
     except Exception:
-        logger.debug("Failed to add observation #%d", _turn_counter, exc_info=True)
+        logger.debug("Failed to emit session_turn_%03d", _turn_counter, exc_info=True)
+        return False
 
 
 _EXPORT_SPAN_NAMES = frozenset(
