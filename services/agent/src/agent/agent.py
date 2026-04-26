@@ -157,13 +157,14 @@ async def session(ctx: JobContext):
     # Use room name as session_id so the frontend can restore transcripts by room.
     session_id = ctx.room.name or ctx.job.metadata or str(uuid.uuid4())
 
-    # Tag OTel spans with session_id so Langfuse groups traces by session
-    tracing.set_session_id(session_id)
-
     # If this session already exists (agent rejoining after user refresh),
     # skip creating a duplicate — just continue appending turns.
     existing_turns = session_store.get_session_turns(session_id)
     is_rejoin = len(existing_turns) > 0
+
+    # Tag OTel spans with session_id so Langfuse groups traces by session.
+    # On rejoin, continue turn numbering from where the previous connection left off.
+    tracing.set_session_id(session_id, initial_turn_count=len(existing_turns))
     if not is_rejoin:
         session_store.create_session(
             session_id,
@@ -216,16 +217,26 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
+            # Pass LiveKit per-turn data from ChatMessage
+            turn_metrics = dict(item.metrics) if hasattr(item, "metrics") else None
+            tracing.emit_turn_trace(
+                role=role,
+                content=text,
+                metrics=turn_metrics,
+                interrupted=getattr(item, "interrupted", False),
+                transcript_confidence=getattr(item, "transcript_confidence", None),
+            )
 
     # --- Capture tool calls ---
     @agent_session.on("function_tools_executed")
     def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
         for call, output in event.zipped():
+            result_text = output.output[:500] if output else None
             session_store.append_tool_call(
                 session_id=session_id,
                 tool_name=call.name,
                 arguments=call.arguments,
-                result=(output.output[:500] if output else None),
+                result=result_text,
                 is_error=(output.is_error if output else False),
             )
             # Also log to turns for transcript continuity
@@ -233,6 +244,13 @@ async def session(ctx: JobContext):
                 session_id,
                 "tool_call",
                 f"{call.name}({call.arguments[:200] if call.arguments else ''})",
+            )
+            tracing.emit_turn_trace(
+                role="tool_call",
+                content="",
+                tool_name=call.name,
+                tool_args=call.arguments,
+                tool_result=result_text,
             )
 
     # --- Capture LLM metrics ---
@@ -243,14 +261,22 @@ async def session(ctx: JobContext):
         metrics = event.metrics
         if not isinstance(metrics, LLMMetrics):
             return
+        is_fallback = metrics.label != _PRIMARY_MODEL_LABEL
         session_store.append_llm_event(
             session_id=session_id,
             model_label=metrics.label,
-            is_fallback=(metrics.label != _PRIMARY_MODEL_LABEL),
+            is_fallback=is_fallback,
             ttft_ms=metrics.ttft * 1000,
             total_ms=metrics.duration * 1000,
             input_tokens=metrics.prompt_tokens,
             output_tokens=metrics.completion_tokens,
+        )
+        tracing.buffer_llm_metrics(
+            model=metrics.label,
+            input_tokens=metrics.prompt_tokens,
+            output_tokens=metrics.completion_tokens,
+            ttft_ms=metrics.ttft * 1000,
+            is_fallback=is_fallback,
         )
 
     # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---
@@ -351,6 +377,7 @@ async def session(ctx: JobContext):
     # Fallback: if shutdown happens without idle timeout (e.g. room close),
     # still end the session and spawn summary generation.
     async def on_shutdown() -> None:
+        tracing.flush_pending()
         end_session_and_summarize(session_id)
 
     ctx.add_shutdown_callback(on_shutdown)

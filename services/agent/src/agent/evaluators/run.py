@@ -125,9 +125,6 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
 
     Uses the Langfuse client initialized in tracing.init().
     No-op if Langfuse is not configured.
-
-    Scores link to sessions automatically via trace.sessionId — do NOT pass
-    sessionId alongside traceId (they are mutually exclusive in the API).
     """
     from agent import tracing
 
@@ -148,11 +145,13 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
     for name, value in scores.items():
         try:
             langfuse.create_score(
+                # Intentionally idempotent — reruns overwrite previous scores.
+                score_id=f"{trace_id}-{name}",
                 trace_id=trace_id,
+                session_id=session_id,
                 name=name,
                 value=value,
                 data_type="NUMERIC",
-                comment=f"Auto-evaluated at session end ({session_id})",
             )
             posted += 1
         except Exception:

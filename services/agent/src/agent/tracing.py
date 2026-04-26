@@ -6,6 +6,12 @@
 # exporter on the shared TracerProvider.
 #
 # See: https://langfuse.com/integrations/frameworks/livekit
+#
+# Tests: tests/agent/test_tracing.py
+#
+# TODO: Split into tracing/ package: otel.py (OTel setup, span processor,
+# span filter), conversation.py (per-turn traces, buffering, observations),
+# _shared.py (shared state: session_id, langfuse_client, environment).
 
 import logging
 import os
@@ -19,26 +25,50 @@ try:
 except PackageNotFoundError:
     _app_version = "unknown"
 
+# TODO: Make dynamic based on device/room metadata (Phase 2).
+_USER_ID = "cyyang"
+
+# TODO: Replace module-level globals with a session-scoped dataclass
+# to make concurrent sessions safe (if LiveKit ever runs multiple per worker).
 # Module-level state — set during agent session lifecycle.
 _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
 _trace_provider = None  # TracerProvider | None, set in init(), used by force_flush()
 _langfuse_client = None  # Langfuse | None, set in init(), reused for score posting
+_environment: str = "development"  # Langfuse environment, set in init()
+
+# Per-session conversation state — reset in set_session_id().
+_turn_counter: int = 0
+_pending_user_message: str | None = None
+_pending_transcript_confidence: float | None = None  # Buffered from user ChatMessage
+_pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
+_last_turn_trace_id: str | None = (
+    None  # Trace ID of last emitted turn (for adding observations)
+)
 
 
-def set_session_id(session_id: str) -> None:
+def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     """Set the session ID for OTel span tagging.
 
     Call this after the session_id is known (in the entrypoint, after room join).
     All subsequent OTel spans will include session.id as an attribute,
     which Langfuse uses to group traces into sessions.
 
-    Also resets _trace_id so the next span captures this session's trace,
-    not a stale one from a previous session in the same worker process.
+    Args:
+        session_id: The session identifier (typically the room name).
+        initial_turn_count: Starting turn number (use len(existing_turns)
+            on rejoin so turn names don't restart from 001).
     """
-    global _session_id, _trace_id
+    global _session_id, _trace_id, _turn_counter
+    global _pending_user_message, _pending_transcript_confidence
+    global _pending_llm_metrics, _last_turn_trace_id
     _session_id = session_id
     _trace_id = None
+    _turn_counter = initial_turn_count
+    _pending_user_message = None
+    _pending_transcript_confidence = None
+    _pending_llm_metrics = None
+    _last_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -64,6 +94,310 @@ def force_flush(timeout_ms: int = 5000) -> None:
         _langfuse_client.flush()
 
 
+def buffer_llm_metrics(
+    *,
+    model: str,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    ttft_ms: float | None,
+    is_fallback: bool,
+) -> None:
+    """Buffer LLM metrics from the metrics_collected event.
+
+    metrics_collected fires separately from conversation_item_added,
+    so we buffer the latest LLM metrics and attach them to the next
+    assistant turn.
+    """
+    global _pending_llm_metrics
+    _pending_llm_metrics = {
+        "model": model,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "is_fallback": is_fallback,
+    }
+    if ttft_ms is not None:
+        _pending_llm_metrics["ttft_ms"] = round(ttft_ms)
+
+
+def emit_turn_trace(
+    *,
+    role: str,
+    content: str,
+    metrics: dict | None = None,
+    interrupted: bool = False,
+    transcript_confidence: float | None = None,
+    tool_name: str | None = None,
+    tool_args: str | None = None,
+    tool_result: str | None = None,
+) -> None:
+    """Emit or update Langfuse traces for conversational turns.
+
+    A turn starts when the user speaks and completes when the assistant
+    responds. Each assistant response creates a new trace. Tool calls
+    and sub-agent results are added as observations to the most recent
+    turn trace via update-later (no buffering needed).
+
+    Args:
+        role: "user", "assistant", or "tool_call"
+        content: The message text
+        metrics: LiveKit ChatMessage.metrics dict (e2e_latency, llm_node_ttft, etc.)
+        interrupted: Whether the assistant was interrupted mid-speech
+        transcript_confidence: STT confidence score (0-1) for user messages
+        tool_name/tool_args/tool_result: For tool_call role only
+    """
+    global _turn_counter, _pending_user_message, _pending_llm_metrics
+    global _pending_transcript_confidence
+    if not _langfuse_client or not _session_id:
+        return
+
+    if role == "user":
+        # Append, don't overwrite — user may speak twice before assistant responds
+        if _pending_user_message:
+            _pending_user_message += f"\n{content}"
+        else:
+            _pending_user_message = content
+        # Buffer STT confidence — attached to the next assistant turn
+        if transcript_confidence is not None:
+            _pending_transcript_confidence = transcript_confidence
+        return
+
+    if role == "tool_call" and tool_name:
+        # If there's a pending user message, emit it as a turn first
+        # so the tool call attaches to the correct turn.
+        if _pending_user_message:
+            _turn_counter += 1
+            _emit_turn(input_val=_pending_user_message, output_val=None)
+            _pending_user_message = None
+            _pending_transcript_confidence = None
+            _pending_llm_metrics = None
+        _add_observation_to_last_turn(
+            name=f"tool:{tool_name}",
+            input_val=tool_args,
+            output_val=tool_result,
+        )
+        return
+
+    if role == "assistant":
+        _turn_counter += 1
+        metadata = _format_metrics(metrics) if metrics else {}
+        if _pending_llm_metrics:
+            metadata.update(_pending_llm_metrics)
+        if interrupted:
+            metadata["interrupted"] = True
+        if _pending_transcript_confidence is not None:
+            metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
+
+        _emit_turn(
+            input_val=_pending_user_message,
+            output_val=content,
+            metadata=metadata or None,
+        )
+        # Always clear LLM metrics — they are single-use per turn.
+        # User message is also cleared unconditionally since it's already
+        # persisted to session_store; retrying on a different turn is worse
+        # than losing it from one Langfuse trace.
+        _pending_user_message = None
+        _pending_transcript_confidence = None
+        _pending_llm_metrics = None
+
+
+def add_sub_agent_observation(
+    *,
+    name: str,
+    instruction: str,
+    content: str,
+    output: str,
+    model: str,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    duration_ms: float = 0,
+) -> None:
+    """Add a sub-agent LLM call as an observation on the last turn trace.
+
+    Called from sub_agent.py after any sub-agent LLM call completes.
+    Shows as a nested span under the turn that triggered it.
+
+    Input is structured as the LLM message array (system + user) so
+    Langfuse shows exactly what was sent to the model.
+    """
+    metadata: dict = {"model": model, "duration_ms": round(duration_ms)}
+    if input_tokens is not None:
+        metadata["input_tokens"] = input_tokens
+    if output_tokens is not None:
+        metadata["output_tokens"] = output_tokens
+
+    _add_observation_to_last_turn(
+        name=name,
+        input_val=[
+            {"role": "system", "content": instruction},
+            {"role": "user", "content": content},
+        ],
+        output_val=output,
+        metadata=metadata,
+    )
+
+
+def flush_pending() -> None:
+    """Emit any buffered user message at session end.
+
+    Call from the shutdown callback to avoid losing the last user
+    message if the assistant never responded (e.g. disconnect).
+    """
+    global _turn_counter, _pending_user_message
+    if not _langfuse_client or not _session_id:
+        return
+    if not _pending_user_message:
+        return
+
+    _turn_counter += 1
+    _emit_turn(
+        input_val=_pending_user_message,
+        output_val=None,
+    )
+    _pending_user_message = None
+
+
+def _format_metrics(metrics: dict) -> dict:
+    """Format LiveKit ChatMessage.metrics for Langfuse metadata.
+
+    Rounds float values to milliseconds for readability.
+    """
+    formatted = {}
+    for key in (
+        "e2e_latency",
+        "llm_node_ttft",
+        "tts_node_ttfb",
+        "transcription_delay",
+        "end_of_turn_delay",
+    ):
+        val = metrics.get(key)
+        if val is not None:
+            formatted[f"{key}_ms"] = round(val * 1000)
+    return formatted
+
+
+def _run_ingestion(batch: list) -> None:
+    """Send ingestion events to Langfuse in a thread to avoid blocking the event loop.
+
+    LiveKit event handlers are synchronous and run on the asyncio thread.
+    A blocking HTTP call would stall STT/TTS/VAD processing.
+    """
+    import asyncio
+
+    assert _langfuse_client is not None
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        # No running loop (e.g. called from summarize subprocess) — run inline.
+        _langfuse_client.api.ingestion.batch(batch=batch)
+        return
+
+    def _safe_ingest() -> None:
+        try:
+            _langfuse_client.api.ingestion.batch(batch=batch)  # type: ignore[union-attr]
+        except Exception:
+            logger.warning("Langfuse ingestion failed", exc_info=True)
+
+    loop.run_in_executor(None, _safe_ingest)
+
+
+def _emit_turn(
+    *,
+    input_val: str | None,
+    output_val: str | None,
+    metadata: dict | None = None,
+) -> bool:
+    """Create a Langfuse trace for a single turn via the ingestion API.
+
+    Stores the trace ID in _last_turn_trace_id so subsequent tool calls
+    and sub-agent results can be added as observations.
+    """
+    # TODO: Replace run_in_executor with a background queue that batches
+    # multiple events into a single api.ingestion.batch() call for efficiency.
+    global _last_turn_trace_id
+    try:
+        import uuid
+
+        from datetime import datetime, timezone
+
+        from langfuse.api.ingestion.types.ingestion_event import (
+            IngestionEvent_TraceCreate,
+        )
+        from langfuse.api.ingestion.types.trace_body import TraceBody
+
+        if not _langfuse_client:
+            return False
+        trace_id = uuid.uuid4().hex
+        now = datetime.now(tz=timezone.utc).isoformat()
+        batch = [
+            IngestionEvent_TraceCreate(
+                id=uuid.uuid4().hex,
+                timestamp=now,
+                body=TraceBody(
+                    id=trace_id,
+                    name=f"session_turn_{_turn_counter:03d}",
+                    session_id=_session_id,
+                    user_id=_USER_ID,
+                    release=_app_version,
+                    environment=_environment,
+                    input=input_val,
+                    output=output_val,
+                    metadata=metadata,
+                    tags=["session_turn"],
+                ),
+            )
+        ]
+        _run_ingestion(batch)
+        _last_turn_trace_id = trace_id
+        return True
+    except Exception:
+        logger.warning("Failed to emit session_turn_%03d", _turn_counter, exc_info=True)
+        return False
+
+
+def _add_observation_to_last_turn(
+    *,
+    name: str,
+    input_val: object,
+    output_val: object,
+    metadata: dict | None = None,
+) -> None:
+    """Add an observation to the most recent turn trace."""
+    if not _last_turn_trace_id or not _langfuse_client:
+        return
+    try:
+        import uuid
+
+        from datetime import datetime, timezone
+
+        from langfuse.api.ingestion.types.create_span_body import CreateSpanBody
+        from langfuse.api.ingestion.types.ingestion_event import (
+            IngestionEvent_SpanCreate,
+        )
+
+        now = datetime.now(tz=timezone.utc).isoformat()
+        _run_ingestion(
+            [
+                IngestionEvent_SpanCreate(
+                    id=uuid.uuid4().hex,
+                    timestamp=now,
+                    body=CreateSpanBody(
+                        id=uuid.uuid4().hex,
+                        trace_id=_last_turn_trace_id,
+                        name=name,
+                        input=input_val,
+                        output=output_val,
+                        metadata=metadata,
+                        environment=_environment,
+                    ),
+                )
+            ]
+        )
+    except Exception:
+        logger.warning("Failed to add observation %s to turn", name, exc_info=True)
+
+
 _EXPORT_SPAN_NAMES = frozenset(
     {
         "agent_session",
@@ -74,6 +408,7 @@ _EXPORT_SPAN_NAMES = frozenset(
         "stt_node",
         "stt_request",
         "tts_node",
+        "sub_agent_extraction",
     }
 )
 
@@ -109,7 +444,7 @@ def init() -> None:
 
     Must be called before the agent session starts (e.g. in prewarm or entrypoint).
     """
-    global _trace_provider, _langfuse_client
+    global _trace_provider, _langfuse_client, _environment
 
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
@@ -125,6 +460,7 @@ def init() -> None:
         from opentelemetry.sdk.trace import TracerProvider
 
         env = os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "development")
+        _environment = env
 
         # Set environment as OTel resource attribute — the SDK's environment param
         # only applies to SDK-created observations, not OTel-ingested LiveKit spans
@@ -145,6 +481,13 @@ def init() -> None:
         )
 
         set_tracer_provider(_trace_provider)
+
+        # Also set as the global OTel TracerProvider so manual tracers
+        # (e.g. sub_agent.py's get_tracer()) use the same provider.
+        from opentelemetry import trace as otel_trace
+
+        otel_trace.set_tracer_provider(_trace_provider)
+
         logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
     except Exception:
         logger.warning("Failed to initialize Langfuse tracing", exc_info=True)
@@ -163,7 +506,7 @@ class _SessionIdSpanProcessor:
         global _trace_id
         try:
             if span.is_recording():
-                span.set_attribute("langfuse.user.id", "cyyang")
+                span.set_attribute("langfuse.user.id", _USER_ID)
                 span.set_attribute("langfuse.release", _app_version)
                 if _session_id:
                     span.set_attribute("session.id", _session_id)

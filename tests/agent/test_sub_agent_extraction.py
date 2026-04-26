@@ -11,6 +11,20 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from agent.sub_agent import SubAgentResult
+
+
+def _make_result(text: str) -> SubAgentResult:
+    """Create a SubAgentResult with dummy metrics for test mocks."""
+    return SubAgentResult(
+        text=text,
+        model="sub_agent/test",
+        input_tokens=100,
+        output_tokens=50,
+        duration_ms=150.0,
+    )
+
+
 # ---------------------------------------------------------------------------
 # B1: sub_agent_call() helper
 # ---------------------------------------------------------------------------
@@ -39,7 +53,9 @@ class TestSubAgentCall:
                 instruction="Extract key points.",
             )
 
-        assert result == "Extracted key points."
+        assert isinstance(result, SubAgentResult)
+        assert result.text == "Extracted key points."
+        assert result.model.startswith("sub_agent/")
         mock_llm.chat.assert_called_once()
 
     @pytest.mark.asyncio
@@ -108,7 +124,7 @@ class TestFetchToolExtraction:
             patch(
                 "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
-                return_value=extraction,
+                return_value=_make_result(extraction),
             ) as mock_sub,
         ):
             from agent.tools.newsletters import fetch_listing_article
@@ -195,7 +211,7 @@ class TestFetchToolExtraction:
             patch(
                 "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
-                return_value=extraction,
+                return_value=_make_result(extraction),
             ) as mock_sub,
         ):
             from agent.tools.newsletters import fetch_listing_article
@@ -236,7 +252,9 @@ class TestAskAboutArticle:
             patch(
                 "agent.tools.articles.sub_agent_call",
                 new_callable=AsyncMock,
-                return_value="RAG chunking uses 800-token windows with 100-token overlap.",
+                return_value=_make_result(
+                    "RAG chunking uses 800-token windows with 100-token overlap."
+                ),
             ) as mock_sub,
         ):
             from agent.tools.articles import ask_about_content

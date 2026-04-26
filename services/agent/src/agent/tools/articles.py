@@ -9,7 +9,8 @@ from knowledge.fetcher import fetch_and_cache
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent.sub_agent import extract_content, sub_agent_call
+from agent.sub_agent import sub_agent_call
+from agent.tools._common import extract_content
 
 from ._common import validate_url
 
@@ -123,12 +124,13 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         f"Question: {question}"
     )
     try:
-        answer = await sub_agent_call(
+        result = await sub_agent_call(
             content=cached.content_md,
             instruction=instruction,
+            caller_name="ask_about_content",
         )
     except Exception:
         logger.warning("ask_about_content: sub-agent failed", exc_info=True)
         return "Sorry, I couldn't process that question right now. Please try again."
-    logger.info("ask_about_content: answered in %d chars", len(answer))
-    return answer
+    logger.info("ask_about_content: answered in %d chars", len(result.text))
+    return result.text
