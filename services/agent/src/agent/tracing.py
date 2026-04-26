@@ -198,8 +198,8 @@ def add_sub_agent_observation(
 
     _add_observation_to_last_turn(
         name=name,
-        input_val=instruction[:200],
-        output_val=output[:500],
+        input_val=instruction,
+        output_val=output,
         metadata=metadata,
     )
 
