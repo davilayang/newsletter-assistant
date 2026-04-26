@@ -138,6 +138,16 @@ async def sub_agent_call(
             output_tokens=output_tokens,
         )
 
+    # Add as observation on the current turn trace in Langfuse
+    tracing.add_sub_agent_observation(
+        instruction=instruction,
+        output=result,
+        model=model_label,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        duration_ms=duration_ms,
+    )
+
     logger.info(
         "sub_agent_call: done — %d chars in, %d chars out, "
         "input_tokens=%s, output_tokens=%s, %.0fms",

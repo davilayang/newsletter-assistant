@@ -29,9 +29,10 @@ _environment: str = "development"  # Langfuse environment, set in init()
 # Per-session conversation state — reset in set_session_id().
 _turn_counter: int = 0
 _pending_user_message: str | None = None
-_pending_tool_calls: list[dict] = []
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
-_MAX_PENDING_TOOL_CALLS = 20
+_last_turn_trace_id: str | None = (
+    None  # Trace ID of last emitted turn (for adding observations)
+)
 
 
 def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
@@ -47,13 +48,13 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
             on rejoin so turn names don't restart from 001).
     """
     global _session_id, _trace_id, _turn_counter
-    global _pending_user_message, _pending_tool_calls, _pending_llm_metrics
+    global _pending_user_message, _pending_llm_metrics, _last_turn_trace_id
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
     _pending_user_message = None
-    _pending_tool_calls = []
     _pending_llm_metrics = None
+    _last_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -115,14 +116,12 @@ def emit_turn_trace(
     tool_args: str | None = None,
     tool_result: str | None = None,
 ) -> None:
-    """Emit a Langfuse trace for each conversational turn.
+    """Emit or update Langfuse traces for conversational turns.
 
     A turn starts when the user speaks and completes when the assistant
-    responds. Tool calls that happen in between are folded into the
-    assistant turn's metadata.
-
-    Each turn becomes its own trace in the Langfuse session view,
-    showing input (user) and output (assistant) as a readable card.
+    responds. Each assistant response creates a new trace. Tool calls
+    and sub-agent results are added as observations to the most recent
+    turn trace via update-later (no buffering needed).
 
     Args:
         role: "user", "assistant", or "tool_call"
@@ -132,8 +131,7 @@ def emit_turn_trace(
         transcript_confidence: STT confidence score (0-1) for user messages
         tool_name/tool_args/tool_result: For tool_call role only
     """
-    global _turn_counter, _pending_user_message, _pending_tool_calls
-    global _pending_llm_metrics
+    global _turn_counter, _pending_user_message, _pending_llm_metrics
     if not _langfuse_client or not _session_id:
         return
 
@@ -146,18 +144,17 @@ def emit_turn_trace(
         return
 
     if role == "tool_call" and tool_name:
-        # Buffer tool calls — folded into the next assistant turn's metadata
-        if len(_pending_tool_calls) < _MAX_PENDING_TOOL_CALLS:
-            _pending_tool_calls.append(
-                {"name": tool_name, "args": tool_args, "result": tool_result}
-            )
+        # Add as observation to the most recent turn trace
+        _add_observation_to_last_turn(
+            name=f"tool:{tool_name}",
+            input_val=tool_args,
+            output_val=tool_result,
+        )
         return
 
     if role == "assistant":
         _turn_counter += 1
         metadata = _format_metrics(metrics) if metrics else {}
-        if _pending_tool_calls:
-            metadata["tool_calls"] = _pending_tool_calls
         if _pending_llm_metrics:
             metadata.update(_pending_llm_metrics)
         if interrupted:
@@ -172,34 +169,55 @@ def emit_turn_trace(
         )
         if success:
             _pending_user_message = None
-            _pending_tool_calls = []
             _pending_llm_metrics = None
 
 
+def add_sub_agent_observation(
+    *,
+    instruction: str,
+    output: str,
+    model: str,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    duration_ms: float = 0,
+) -> None:
+    """Add a sub-agent extraction as an observation on the last turn trace.
+
+    Called from sub_agent.py after the extraction LLM call completes.
+    Shows as a nested generation under the turn that triggered it.
+    """
+    metadata: dict = {"model": model, "duration_ms": round(duration_ms)}
+    if input_tokens is not None:
+        metadata["input_tokens"] = input_tokens
+    if output_tokens is not None:
+        metadata["output_tokens"] = output_tokens
+
+    _add_observation_to_last_turn(
+        name="sub_agent_extraction",
+        input_val=instruction[:200],
+        output_val=output[:500],
+        metadata=metadata,
+    )
+
+
 def flush_pending() -> None:
-    """Emit any buffered user message or tool calls at session end.
+    """Emit any buffered user message at session end.
 
     Call from the shutdown callback to avoid losing the last user
     message if the assistant never responded (e.g. disconnect).
     """
-    global _turn_counter, _pending_user_message, _pending_tool_calls
+    global _turn_counter, _pending_user_message
     if not _langfuse_client or not _session_id:
         return
-    if not _pending_user_message and not _pending_tool_calls:
+    if not _pending_user_message:
         return
 
     _turn_counter += 1
-    metadata: dict = {}
-    if _pending_tool_calls:
-        metadata["tool_calls"] = _pending_tool_calls
-
     _emit_turn(
         input_val=_pending_user_message,
         output_val=None,
-        metadata=metadata or None,
     )
     _pending_user_message = None
-    _pending_tool_calls = []
 
 
 def _format_metrics(metrics: dict) -> dict:
@@ -229,9 +247,10 @@ def _emit_turn(
 ) -> bool:
     """Create a Langfuse trace for a single turn via the ingestion API.
 
-    Returns True on success, False on failure (so the caller can
-    decide whether to clear buffers).
+    Stores the trace ID in _last_turn_trace_id so subsequent tool calls
+    and sub-agent results can be added as observations.
     """
+    global _last_turn_trace_id
     try:
         import uuid
 
@@ -243,6 +262,7 @@ def _emit_turn(
         from langfuse.api.ingestion.types.trace_body import TraceBody
 
         assert _langfuse_client is not None
+        trace_id = uuid.uuid4().hex
         now = datetime.now(tz=timezone.utc).isoformat()
         _langfuse_client.api.ingestion.batch(
             batch=[
@@ -250,7 +270,7 @@ def _emit_turn(
                     id=uuid.uuid4().hex,
                     timestamp=now,
                     body=TraceBody(
-                        id=uuid.uuid4().hex,
+                        id=trace_id,
                         name=f"session_turn_{_turn_counter:03d}",
                         session_id=_session_id,
                         user_id="cyyang",
@@ -264,10 +284,53 @@ def _emit_turn(
                 )
             ]
         )
+        _last_turn_trace_id = trace_id
         return True
     except Exception:
         logger.debug("Failed to emit session_turn_%03d", _turn_counter, exc_info=True)
         return False
+
+
+def _add_observation_to_last_turn(
+    *,
+    name: str,
+    input_val: object,
+    output_val: object,
+    metadata: dict | None = None,
+) -> None:
+    """Add an observation to the most recent turn trace."""
+    if not _last_turn_trace_id or not _langfuse_client:
+        return
+    try:
+        import uuid
+
+        from datetime import datetime, timezone
+
+        from langfuse.api.ingestion.types.create_span_body import CreateSpanBody
+        from langfuse.api.ingestion.types.ingestion_event import (
+            IngestionEvent_SpanCreate,
+        )
+
+        now = datetime.now(tz=timezone.utc).isoformat()
+        _langfuse_client.api.ingestion.batch(
+            batch=[
+                IngestionEvent_SpanCreate(
+                    id=uuid.uuid4().hex,
+                    timestamp=now,
+                    body=CreateSpanBody(
+                        id=uuid.uuid4().hex,
+                        trace_id=_last_turn_trace_id,
+                        name=name,
+                        input=input_val,
+                        output=output_val,
+                        metadata=metadata,
+                        environment=_environment,
+                    ),
+                )
+            ]
+        )
+    except Exception:
+        logger.debug("Failed to add observation %s to turn", name, exc_info=True)
 
 
 _EXPORT_SPAN_NAMES = frozenset(
