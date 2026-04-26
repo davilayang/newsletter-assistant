@@ -158,7 +158,6 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
                 # Intentionally idempotent — reruns overwrite previous scores.
                 score_id=f"{trace_id}-{name}",
                 trace_id=trace_id,
-                session_id=session_id,
                 name=name,
                 value=value,
                 data_type="NUMERIC",
