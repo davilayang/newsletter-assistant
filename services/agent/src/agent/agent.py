@@ -216,16 +216,18 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
+            tracing.emit_turn_trace(role=role, content=text)
 
     # --- Capture tool calls ---
     @agent_session.on("function_tools_executed")
     def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
         for call, output in event.zipped():
+            result_text = output.output[:500] if output else None
             session_store.append_tool_call(
                 session_id=session_id,
                 tool_name=call.name,
                 arguments=call.arguments,
-                result=(output.output[:500] if output else None),
+                result=result_text,
                 is_error=(output.is_error if output else False),
             )
             # Also log to turns for transcript continuity
@@ -233,6 +235,13 @@ async def session(ctx: JobContext):
                 session_id,
                 "tool_call",
                 f"{call.name}({call.arguments[:200] if call.arguments else ''})",
+            )
+            tracing.emit_turn_trace(
+                role="tool_call",
+                content="",
+                tool_name=call.name,
+                tool_args=call.arguments,
+                tool_result=result_text,
             )
 
     # --- Capture LLM metrics ---

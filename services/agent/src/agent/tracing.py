@@ -24,6 +24,11 @@ _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
 _trace_provider = None  # TracerProvider | None, set in init(), used by force_flush()
 _langfuse_client = None  # Langfuse | None, set in init(), reused for score posting
+_turn_counter: int = 0  # Monotonic counter for per-turn Langfuse traces
+_environment: str = "development"  # Langfuse environment, set in init()
+_pending_user_message: str | None = (
+    None  # Buffered user message awaiting assistant reply
+)
 
 
 def set_session_id(session_id: str) -> None:
@@ -36,9 +41,11 @@ def set_session_id(session_id: str) -> None:
     Also resets _trace_id so the next span captures this session's trace,
     not a stale one from a previous session in the same worker process.
     """
-    global _session_id, _trace_id
+    global _session_id, _trace_id, _turn_counter, _pending_user_message
     _session_id = session_id
     _trace_id = None
+    _turn_counter = 0
+    _pending_user_message = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -62,6 +69,90 @@ def force_flush(timeout_ms: int = 5000) -> None:
         _trace_provider.force_flush(timeout_ms)
     if _langfuse_client:
         _langfuse_client.flush()
+
+
+def emit_turn_trace(
+    *,
+    role: str,
+    content: str,
+    tool_name: str | None = None,
+    tool_args: str | None = None,
+    tool_result: str | None = None,
+) -> None:
+    """Emit Langfuse traces that pair user input with assistant output.
+
+    LiveKit's OTel integration creates one trace per session, making the
+    Langfuse session view hard to read. This creates separate traces via
+    the ingestion API (bypassing OTel context) so the session view renders
+    a threaded conversation.
+
+    Pairing logic:
+    - user message: buffered until the next assistant or tool event
+    - assistant message: emitted as a trace with input=buffered_user, output=assistant
+    - tool call: emitted immediately as its own trace (input=args, output=result),
+      then the buffered user message carries over to the next assistant reply
+    """
+    global _turn_counter, _pending_user_message
+    if not _langfuse_client or not _session_id:
+        return
+
+    if role == "user":
+        _pending_user_message = content
+        return
+
+    if role == "assistant":
+        _turn_counter += 1
+        _emit_trace(
+            name="voice_turn",
+            input_val=_pending_user_message,
+            output_val=content,
+        )
+        _pending_user_message = None
+    elif role == "tool_call" and tool_name:
+        _turn_counter += 1
+        _emit_trace(
+            name=f"tool:{tool_name}",
+            input_val=tool_args,
+            output_val=tool_result,
+        )
+
+
+def _emit_trace(*, name: str, input_val: object, output_val: object) -> None:
+    """Send a single trace to Langfuse via the ingestion API."""
+    try:
+        import uuid
+
+        from datetime import datetime, timezone
+
+        from langfuse.api.ingestion.types.ingestion_event import (
+            IngestionEvent_TraceCreate,
+        )
+        from langfuse.api.ingestion.types.trace_body import TraceBody
+
+        assert _langfuse_client is not None
+        trace_id = uuid.uuid4().hex
+        now = datetime.now(tz=timezone.utc).isoformat()
+        _langfuse_client.api.ingestion.batch(
+            batch=[
+                IngestionEvent_TraceCreate(
+                    id=f"turn-{_session_id}-{_turn_counter}",
+                    timestamp=now,
+                    body=TraceBody(
+                        id=trace_id,
+                        name=name,
+                        session_id=_session_id,
+                        user_id="cyyang",
+                        release=_app_version,
+                        environment=_environment,
+                        input=input_val,
+                        output=output_val,
+                        tags=["voice_turn"],
+                    ),
+                )
+            ]
+        )
+    except Exception:
+        logger.debug("Failed to emit turn trace #%d", _turn_counter, exc_info=True)
 
 
 _EXPORT_SPAN_NAMES = frozenset(
@@ -109,7 +200,7 @@ def init() -> None:
 
     Must be called before the agent session starts (e.g. in prewarm or entrypoint).
     """
-    global _trace_provider, _langfuse_client
+    global _trace_provider, _langfuse_client, _environment
 
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
@@ -125,6 +216,7 @@ def init() -> None:
         from opentelemetry.sdk.trace import TracerProvider
 
         env = os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "development")
+        _environment = env
 
         # Set environment as OTel resource attribute — the SDK's environment param
         # only applies to SDK-created observations, not OTel-ingested LiveKit spans
