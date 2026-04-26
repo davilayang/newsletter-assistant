@@ -9,6 +9,33 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.9.0] — 2026-04-26
+
+### Added
+- Per-turn Langfuse traces (`session_turn_001`, `session_turn_002`, ...) for readable conversation view in Langfuse session UI (#218)
+- Tool calls and sub-agent extractions as nested observations on the turn that triggered them (update-later pattern)
+- LiveKit `ChatMessage.metrics` data hook integration: e2e_latency, llm_node_ttft, tts_node_ttfb per turn
+- LLM metrics (model, tokens, is_fallback) buffered from `metrics_collected` event
+- `interrupted` flag and `transcript_confidence` from ChatMessage in turn metadata
+- Sub-agent OTel span (`sub_agent_extraction`) in the voice_session trace tree
+- Sub-agent Langfuse observation with full LLM input/output nested under turn
+- `SubAgentResult` dataclass replaces raw string return from `sub_agent_call()`
+- `flush_pending()` emits orphaned user messages on session shutdown
+- Unit tests for tracing state machine (21 tests)
+
+### Fixed
+- Score posting: added `session_id` (was missing) and `score_id` for idempotency
+- Non-blocking HTTP: Langfuse ingestion calls run in thread pool via `run_in_executor`
+- Global OTel TracerProvider set in `init()` so manual spans (sub_agent.py) reach Langfuse
+- Removed debug `metrics_suffix()` from LLM context (was leaking into tool results)
+- `summarize.py` updated for `SubAgentResult` return type
+- Stale TTS tunnel killed before opening new one in `make dev`
+
+### Changed
+- `extract_content` moved from `sub_agent.py` to `tools/_common.py` (tool-layer concern)
+- Exception logging in tracing raised from DEBUG to WARNING for production visibility
+- `_USER_ID` extracted as constant (was hardcoded in two places)
+
 ## [0.8.2] — 2026-04-23
 
 ### Fixed
