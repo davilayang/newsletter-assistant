@@ -30,6 +30,7 @@ _environment: str = "development"  # Langfuse environment, set in init()
 _turn_counter: int = 0
 _pending_user_message: str | None = None
 _pending_tool_calls: list[dict] = []
+_pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
 _MAX_PENDING_TOOL_CALLS = 20
 
 
@@ -46,12 +47,13 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
             on rejoin so turn names don't restart from 001).
     """
     global _session_id, _trace_id, _turn_counter
-    global _pending_user_message, _pending_tool_calls
+    global _pending_user_message, _pending_tool_calls, _pending_llm_metrics
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
     _pending_user_message = None
     _pending_tool_calls = []
+    _pending_llm_metrics = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -77,11 +79,38 @@ def force_flush(timeout_ms: int = 5000) -> None:
         _langfuse_client.flush()
 
 
+def buffer_llm_metrics(
+    *,
+    model: str,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    ttft_ms: float | None,
+    is_fallback: bool,
+) -> None:
+    """Buffer LLM metrics from the metrics_collected event.
+
+    metrics_collected fires separately from conversation_item_added,
+    so we buffer the latest LLM metrics and attach them to the next
+    assistant turn.
+    """
+    global _pending_llm_metrics
+    _pending_llm_metrics = {
+        "model": model,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "is_fallback": is_fallback,
+    }
+    if ttft_ms is not None:
+        _pending_llm_metrics["ttft_ms"] = round(ttft_ms)
+
+
 def emit_turn_trace(
     *,
     role: str,
     content: str,
     metrics: dict | None = None,
+    interrupted: bool = False,
+    transcript_confidence: float | None = None,
     tool_name: str | None = None,
     tool_args: str | None = None,
     tool_result: str | None = None,
@@ -99,9 +128,12 @@ def emit_turn_trace(
         role: "user", "assistant", or "tool_call"
         content: The message text
         metrics: LiveKit ChatMessage.metrics dict (e2e_latency, llm_node_ttft, etc.)
+        interrupted: Whether the assistant was interrupted mid-speech
+        transcript_confidence: STT confidence score (0-1) for user messages
         tool_name/tool_args/tool_result: For tool_call role only
     """
     global _turn_counter, _pending_user_message, _pending_tool_calls
+    global _pending_llm_metrics
     if not _langfuse_client or not _session_id:
         return
 
@@ -126,6 +158,12 @@ def emit_turn_trace(
         metadata = _format_metrics(metrics) if metrics else {}
         if _pending_tool_calls:
             metadata["tool_calls"] = _pending_tool_calls
+        if _pending_llm_metrics:
+            metadata.update(_pending_llm_metrics)
+        if interrupted:
+            metadata["interrupted"] = True
+        if transcript_confidence is not None:
+            metadata["transcript_confidence"] = round(transcript_confidence, 3)
 
         success = _emit_turn(
             input_val=_pending_user_message,
@@ -135,6 +173,7 @@ def emit_turn_trace(
         if success:
             _pending_user_message = None
             _pending_tool_calls = []
+            _pending_llm_metrics = None
 
 
 def flush_pending() -> None:

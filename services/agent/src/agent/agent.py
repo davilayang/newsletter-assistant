@@ -217,9 +217,15 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             session_store.append_turn(session_id, role, text)
-            # Pass LiveKit per-turn metrics (e2e_latency, llm_node_ttft, etc.)
+            # Pass LiveKit per-turn data from ChatMessage
             turn_metrics = dict(item.metrics) if hasattr(item, "metrics") else None
-            tracing.emit_turn_trace(role=role, content=text, metrics=turn_metrics)
+            tracing.emit_turn_trace(
+                role=role,
+                content=text,
+                metrics=turn_metrics,
+                interrupted=getattr(item, "interrupted", False),
+                transcript_confidence=getattr(item, "transcript_confidence", None),
+            )
 
     # --- Capture tool calls ---
     @agent_session.on("function_tools_executed")
@@ -255,14 +261,22 @@ async def session(ctx: JobContext):
         metrics = event.metrics
         if not isinstance(metrics, LLMMetrics):
             return
+        is_fallback = metrics.label != _PRIMARY_MODEL_LABEL
         session_store.append_llm_event(
             session_id=session_id,
             model_label=metrics.label,
-            is_fallback=(metrics.label != _PRIMARY_MODEL_LABEL),
+            is_fallback=is_fallback,
             ttft_ms=metrics.ttft * 1000,
             total_ms=metrics.duration * 1000,
             input_tokens=metrics.prompt_tokens,
             output_tokens=metrics.completion_tokens,
+        )
+        tracing.buffer_llm_metrics(
+            model=metrics.label,
+            input_tokens=metrics.prompt_tokens,
+            output_tokens=metrics.completion_tokens,
+            ttft_ms=metrics.ttft * 1000,
+            is_fallback=is_fallback,
         )
 
     # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---
