@@ -7,8 +7,7 @@
 #
 # See: https://langfuse.com/integrations/frameworks/livekit
 #
-# TODO: Add unit tests for the tracing state machine (emit_turn_trace,
-# buffer_llm_metrics, flush_pending) with a mock Langfuse client.
+# Tests: tests/agent/test_tracing.py
 
 import logging
 import os
