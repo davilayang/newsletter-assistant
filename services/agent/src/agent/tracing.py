@@ -37,6 +37,7 @@ _environment: str = "development"  # Langfuse environment, set in init()
 # Per-session conversation state — reset in set_session_id().
 _turn_counter: int = 0
 _pending_user_message: str | None = None
+_pending_transcript_confidence: float | None = None  # Buffered from user ChatMessage
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
@@ -56,11 +57,13 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
             on rejoin so turn names don't restart from 001).
     """
     global _session_id, _trace_id, _turn_counter
-    global _pending_user_message, _pending_llm_metrics, _last_turn_trace_id
+    global _pending_user_message, _pending_transcript_confidence
+    global _pending_llm_metrics, _last_turn_trace_id
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
     _pending_user_message = None
+    _pending_transcript_confidence = None
     _pending_llm_metrics = None
     _last_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
@@ -140,6 +143,7 @@ def emit_turn_trace(
         tool_name/tool_args/tool_result: For tool_call role only
     """
     global _turn_counter, _pending_user_message, _pending_llm_metrics
+    global _pending_transcript_confidence
     if not _langfuse_client or not _session_id:
         return
 
@@ -149,6 +153,9 @@ def emit_turn_trace(
             _pending_user_message += f"\n{content}"
         else:
             _pending_user_message = content
+        # Buffer STT confidence — attached to the next assistant turn
+        if transcript_confidence is not None:
+            _pending_transcript_confidence = transcript_confidence
         return
 
     if role == "tool_call" and tool_name:
@@ -158,6 +165,7 @@ def emit_turn_trace(
             _turn_counter += 1
             _emit_turn(input_val=_pending_user_message, output_val=None)
             _pending_user_message = None
+            _pending_transcript_confidence = None
             _pending_llm_metrics = None
         _add_observation_to_last_turn(
             name=f"tool:{tool_name}",
@@ -173,8 +181,8 @@ def emit_turn_trace(
             metadata.update(_pending_llm_metrics)
         if interrupted:
             metadata["interrupted"] = True
-        if transcript_confidence is not None:
-            metadata["transcript_confidence"] = round(transcript_confidence, 3)
+        if _pending_transcript_confidence is not None:
+            metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
 
         _emit_turn(
             input_val=_pending_user_message,
@@ -186,6 +194,7 @@ def emit_turn_trace(
         # persisted to session_store; retrying on a different turn is worse
         # than losing it from one Langfuse trace.
         _pending_user_message = None
+        _pending_transcript_confidence = None
         _pending_llm_metrics = None
 
 
@@ -281,9 +290,13 @@ def _run_ingestion(batch: list) -> None:
         _langfuse_client.api.ingestion.batch(batch=batch)
         return
 
-    loop.run_in_executor(
-        None, lambda: _langfuse_client.api.ingestion.batch(batch=batch)
-    )
+    def _safe_ingest() -> None:
+        try:
+            _langfuse_client.api.ingestion.batch(batch=batch)  # type: ignore[union-attr]
+        except Exception:
+            logger.warning("Langfuse ingestion failed", exc_info=True)
+
+    loop.run_in_executor(None, _safe_ingest)
 
 
 def _emit_turn(
