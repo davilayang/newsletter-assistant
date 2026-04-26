@@ -105,6 +105,8 @@ async def sub_agent_call(
             temperature=temperature, max_completion_tokens=max_completion_tokens
         )
 
+        # FIXME: FallbackAdapter.label returns the adapter class name, not the
+        # actual model that handled the request. Need LiveKit SDK to expose this.
         model_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
         span.set_attribute("sub_agent.model", model_label)
 
