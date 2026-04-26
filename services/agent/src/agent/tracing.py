@@ -24,11 +24,10 @@ _session_id: str | None = None
 _trace_id: str | None = None  # OTel trace ID (hex), captured from first root span
 _trace_provider = None  # TracerProvider | None, set in init(), used by force_flush()
 _langfuse_client = None  # Langfuse | None, set in init(), reused for score posting
-_turn_counter: int = 0  # Monotonic counter for per-turn Langfuse traces
+_turn_counter: int = 0  # Monotonic counter for conversation observations
 _environment: str = "development"  # Langfuse environment, set in init()
-_pending_user_message: str | None = (
-    None  # Buffered user message awaiting assistant reply
-)
+_pending_user_message: str | None = None  # Buffered user message awaiting reply
+_conversation_trace_id: str | None = None  # SDK trace for conversation view
 
 
 def set_session_id(session_id: str) -> None:
@@ -42,10 +41,13 @@ def set_session_id(session_id: str) -> None:
     not a stale one from a previous session in the same worker process.
     """
     global _session_id, _trace_id, _turn_counter, _pending_user_message
+    global _conversation_trace_id
     _session_id = session_id
     _trace_id = None
     _turn_counter = 0
     _pending_user_message = None
+    _conversation_trace_id = None
+    _create_conversation_trace()
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -71,54 +73,16 @@ def force_flush(timeout_ms: int = 5000) -> None:
         _langfuse_client.flush()
 
 
-def emit_turn_trace(
-    *,
-    role: str,
-    content: str,
-    tool_name: str | None = None,
-    tool_args: str | None = None,
-    tool_result: str | None = None,
-) -> None:
-    """Emit Langfuse traces that pair user input with assistant output.
+def _create_conversation_trace() -> None:
+    """Create the conversation trace that holds all turn observations.
 
-    LiveKit's OTel integration creates one trace per session, making the
-    Langfuse session view hard to read. This creates separate traces via
-    the ingestion API (bypassing OTel context) so the session view renders
-    a threaded conversation.
-
-    Pairing logic:
-    - user message: buffered until the next assistant or tool event
-    - assistant message: emitted as a trace with input=buffered_user, output=assistant
-    - tool call: emitted immediately as its own trace (input=args, output=result),
-      then the buffered user message carries over to the next assistant reply
+    Called once per session from set_session_id(). All subsequent
+    emit_turn_trace() calls add observations to this trace.
     """
-    global _turn_counter, _pending_user_message
+    global _conversation_trace_id
     if not _langfuse_client or not _session_id:
         return
 
-    if role == "user":
-        _pending_user_message = content
-        return
-
-    if role == "assistant":
-        _turn_counter += 1
-        _emit_trace(
-            name="voice_turn",
-            input_val=_pending_user_message,
-            output_val=content,
-        )
-        _pending_user_message = None
-    elif role == "tool_call" and tool_name:
-        _turn_counter += 1
-        _emit_trace(
-            name=f"tool:{tool_name}",
-            input_val=tool_args,
-            output_val=tool_result,
-        )
-
-
-def _emit_trace(*, name: str, input_val: object, output_val: object) -> None:
-    """Send a single trace to Langfuse via the ingestion API."""
     try:
         import uuid
 
@@ -129,30 +93,113 @@ def _emit_trace(*, name: str, input_val: object, output_val: object) -> None:
         )
         from langfuse.api.ingestion.types.trace_body import TraceBody
 
-        assert _langfuse_client is not None
-        trace_id = uuid.uuid4().hex
+        _conversation_trace_id = uuid.uuid4().hex
         now = datetime.now(tz=timezone.utc).isoformat()
         _langfuse_client.api.ingestion.batch(
             batch=[
                 IngestionEvent_TraceCreate(
-                    id=f"turn-{_session_id}-{_turn_counter}",
+                    id=f"conv-{_session_id}",
                     timestamp=now,
                     body=TraceBody(
-                        id=trace_id,
-                        name=name,
+                        id=_conversation_trace_id,
+                        name="conversation",
                         session_id=_session_id,
                         user_id="cyyang",
                         release=_app_version,
                         environment=_environment,
+                        tags=["conversation"],
+                    ),
+                )
+            ]
+        )
+        logger.debug("Created conversation trace %s", _conversation_trace_id)
+    except Exception:
+        logger.debug("Failed to create conversation trace", exc_info=True)
+
+
+def emit_turn_trace(
+    *,
+    role: str,
+    content: str,
+    tool_name: str | None = None,
+    tool_args: str | None = None,
+    tool_result: str | None = None,
+) -> None:
+    """Add a conversation turn as an observation on the conversation trace.
+
+    LiveKit's OTel integration creates one trace per session with no
+    conversation visibility. This adds generation observations to a
+    separate conversation trace so the session view shows a scrollable
+    list of turns in the left panel.
+
+    Pairing logic:
+    - user message: buffered until the next assistant reply
+    - assistant message: emitted with input=user, output=assistant
+    - tool call: emitted immediately (input=args, output=result)
+    """
+    global _turn_counter, _pending_user_message
+    if not _langfuse_client or not _conversation_trace_id:
+        return
+
+    if role == "user":
+        _pending_user_message = content
+        return
+
+    _turn_counter += 1
+
+    if role == "assistant":
+        _add_observation(
+            name="voice_turn",
+            input_val=(
+                {"role": "user", "content": _pending_user_message}
+                if _pending_user_message
+                else None
+            ),
+            output_val={"role": "assistant", "content": content},
+        )
+        _pending_user_message = None
+    elif role == "tool_call" and tool_name:
+        _add_observation(
+            name=f"tool:{tool_name}",
+            input_val=tool_args,
+            output_val=tool_result,
+        )
+
+
+def _add_observation(*, name: str, input_val: object, output_val: object) -> None:
+    """Add a generation observation to the conversation trace."""
+    try:
+        import uuid
+
+        from datetime import datetime, timezone
+
+        from langfuse.api.ingestion.types.create_generation_body import (
+            CreateGenerationBody,
+        )
+        from langfuse.api.ingestion.types.ingestion_event import (
+            IngestionEvent_GenerationCreate,
+        )
+
+        assert _langfuse_client is not None
+        now = datetime.now(tz=timezone.utc).isoformat()
+        _langfuse_client.api.ingestion.batch(
+            batch=[
+                IngestionEvent_GenerationCreate(
+                    id=f"obs-{_session_id}-{_turn_counter}",
+                    timestamp=now,
+                    body=CreateGenerationBody(
+                        id=uuid.uuid4().hex,
+                        trace_id=_conversation_trace_id,
+                        name=name,
                         input=input_val,
                         output=output_val,
-                        tags=["voice_turn"],
+                        environment=_environment,
                     ),
                 )
             ]
         )
     except Exception:
-        logger.debug("Failed to emit turn trace #%d", _turn_counter, exc_info=True)
+        logger.debug("Failed to add observation #%d", _turn_counter, exc_info=True)
 
 
 _EXPORT_SPAN_NAMES = frozenset(
