@@ -12,6 +12,12 @@ Scoring per fetch call:
     found/4 sections  → base score
     < 100 chars       → forced 0.3 (degenerate)
     final score       → mean across all fetch calls
+
+NOTE: tool_calls.result is truncated at 500 chars (agent.py:228). Only the
+first section header ("Key Arguments") is typically visible, so this score
+will reliably read ~0.25 until the truncation limit is raised to 4000 chars
+(Phase 2). This is a known measurement limitation, not a quality problem —
+the full extraction is used by the main agent for generating responses.
 """
 
 import re

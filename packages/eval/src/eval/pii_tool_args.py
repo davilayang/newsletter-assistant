@@ -43,19 +43,24 @@ def check_pii_in_tool_arguments(
         return 1.0, []
 
     violations: list[str] = []
+    violating_calls = 0
 
     for tc in calls_with_args:
         args_text = tc.arguments  # guaranteed non-None here
+        found_any = False
 
         for name, pattern in _PII_PATTERNS:
             for match in pattern.finditer(args_text):
-                # Skip known safe example domains for email matches
                 if name == "email":
                     domain = match.group().split("@")[1].lower()
                     if domain in _EMAIL_IGNORE:
                         continue
                 violations.append(f"{name} in {tc.tool_name} args")
+                found_any = True
                 break  # one violation per (tool_call, pattern) pair
 
+        if found_any:
+            violating_calls += 1
+
     total = len(calls_with_args)
-    return max(0.0, 1.0 - len(violations) / total), violations
+    return max(0.0, 1.0 - violating_calls / total), violations
