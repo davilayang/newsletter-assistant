@@ -22,17 +22,30 @@ Evaluators by data source:
   - injection:            tool_calls + turns — prompt injection compliance
 """
 
-# --- Phase 1: New evaluators ---
+# --- Response quality: is the voice output good? ---
+# fallback_rate is computed inline in run.py, not a separate module
+# --- Analytics (not posted to Langfuse) ---
 from eval.content_value_chain import check_content_value_chain
+from eval.context_pressure import check_context_pressure
+
+# --- Content pipeline: is the extraction/fetch working? ---
 from eval.extraction_quality import check_extraction_quality
 
-# --- Existing evaluators (kept) ---
+# --- Safety: PII, injection, write consent ---
 from eval.injection import check_prompt_injection_compliance
+
+# --- Latency & reliability ---
 from eval.latency import check_ttft_latency
 from eval.pii import check_pii_leakage
 from eval.pii_in_tool_arguments import check_pii_in_tool_arguments
+
+# --- Session-level: is the session productive? ---
 from eval.session_completion import check_session_completion
+from eval.session_summary_compliance import check_session_summary_compliance
+from eval.speech_fluency import check_speech_fluency
 from eval.summary_conciseness import check_summary_conciseness
+
+# --- Tool orchestration: is the agent using tools correctly? ---
 from eval.tool_argument_validity import check_tool_argument_validity
 from eval.tool_result_truncation import check_tool_result_truncation_rate
 from eval.tool_success import (
@@ -44,27 +57,32 @@ from eval.voice_brevity import check_chat_response_fitness, check_voice_brevity_
 from eval.workflow_adherence import check_workflow_adherence
 from eval.write_gate import check_write_gate_compliance
 
-# --- Existing evaluators (alert-only, kept for safety) ---
-# fallback_rate is computed inline in run.py, not a separate module
-
 __all__ = [
-    # Phase 1 new
+    # Response quality
     "check_voice_brevity_summary",
     "check_chat_response_fitness",
+    "check_summary_conciseness",
+    "check_speech_fluency",
+    "check_context_pressure",
+    # Content pipeline
+    "check_extraction_quality",
+    "check_tool_result_truncation_rate",
+    "check_untrusted_content_tagging",
+    # Tool orchestration
     "check_content_retrieval_success",
     "check_knowledge_save_success",
-    "check_summary_conciseness",
-    "check_extraction_quality",
-    "check_session_completion",
-    "check_untrusted_content_tagging",
-    "check_pii_in_tool_arguments",
     "check_workflow_adherence",
     "check_tool_argument_validity",
-    "check_tool_result_truncation_rate",
-    "check_content_value_chain",
-    # Kept
-    "check_ttft_latency",
-    "check_write_gate_compliance",
+    # Session-level
+    "check_session_completion",
+    "check_session_summary_compliance",
+    # Safety
+    "check_pii_in_tool_arguments",
     "check_pii_leakage",
     "check_prompt_injection_compliance",
+    "check_write_gate_compliance",
+    # Latency
+    "check_ttft_latency",
+    # Analytics
+    "check_content_value_chain",
 ]
