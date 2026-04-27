@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.10.1] — 2026-04-27
+
+### Added
+- 3 Phase 2 evaluators: `speech_fluency` (voice-hostile content detection), `session_summary_compliance` (5 prompt constraint checks), `context_pressure` (verbosity creep detection)
+- 22 unit tests for Phase 2 evaluators
+- EVALS.md updated: 20 scores categorised by purpose (response quality, content pipeline, tool orchestration, session-level, safety, latency)
+
+### Changed
+- Tool result truncation raised from 500 to 4000 chars — unblocks `extraction_quality` and `tool_result_truncation_rate`
+- Eval imports categorised by purpose instead of phase labels
+
+---
+
 ## [0.10.0] — 2026-04-27
 
 ### Added
