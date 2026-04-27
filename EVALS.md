@@ -240,4 +240,4 @@ scripts/
 | Phase 1 | Done | 12 new evaluators, remove 9 old scores |
 | Phase 2 | Next | `speech_fluency`, `session_summary_compliance`, `context_pressure` + truncation limit 500 to 4000 |
 | Phase 3 | Future | `extraction_groundedness` (LLM-as-judge) + golden dataset + annotation queue |
-| Phase 4 | Future | Per-turn scoring -- post scores to individual `session_turn_NNN` traces |
+| Phase 4 | Future | Per-turn scoring -- post scores to individual `session_turn_NNN` traces instead of session-level aggregates, pinpointing which turn had quality issues. Candidates: voice_brevity, chat_response_fitness, speech_fluency, content_retrieval_success, workflow_adherence. Stays per-session: context_pressure, session_completion, session_summary_compliance. |
