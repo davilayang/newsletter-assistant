@@ -12,12 +12,15 @@ import logging
 from eval import (
     check_chat_response_fitness,
     check_content_retrieval_success,
+    check_context_pressure,
     check_extraction_quality,
     check_knowledge_save_success,
     check_pii_in_tool_arguments,
     check_pii_leakage,
     check_prompt_injection_compliance,
     check_session_completion,
+    check_session_summary_compliance,
+    check_speech_fluency,
     check_summary_conciseness,
     check_tool_argument_validity,
     check_tool_result_truncation_rate,
@@ -92,6 +95,22 @@ def evaluate_session(session_id: str) -> dict[str, float]:
 
     trt_score, trt_violations = check_tool_result_truncation_rate(tool_calls)
     scores["tool_result_truncation_rate"] = trt_score
+
+    # --- Phase 2: Requires more wiring ---
+
+    sf_score, sf_violations = check_speech_fluency(turns)
+    scores["speech_fluency"] = sf_score
+
+    session = session_store.get_session(session_id)
+    ssc_score, ssc_violations = check_session_summary_compliance(
+        session.summary if session else None, len(turns)
+    )
+    scores["session_summary_compliance"] = ssc_score
+    for v in ssc_violations:
+        logger.info("Summary compliance in %s: %s", session_id, v)
+
+    cp_score, cp_violations = check_context_pressure(turns)
+    scores["context_pressure"] = cp_score
 
     # --- Kept: real signal ---
 
