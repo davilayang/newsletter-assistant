@@ -9,6 +9,25 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.10.0] — 2026-04-27
+
+### Added
+- 12 new session evaluators (Phase 1): voice_brevity_summary, chat_response_fitness, content_retrieval_success, knowledge_save_success, summary_conciseness, extraction_quality, session_completion, untrusted_content_tagging, pii_in_tool_arguments, workflow_adherence, tool_argument_validity, tool_result_truncation_rate
+- 30 unit tests for Phase 1 evaluators + 10 for content_value_chain
+- EVALS.md — comprehensive eval documentation replacing EVALUATIONS.md
+
+### Changed
+- Evaluator modules renamed to match function names (e.g., `content_tagging.py` → `untrusted_content_tagging.py`)
+- Score posting uses `score_id` for idempotency; removed `session_id` param (caused Langfuse 400 errors)
+- PII tool args evaluator counts unique violating calls, not total violations
+
+### Removed
+- 9 scores that produced no signal: 5 raw token counters (total_input/output/tokens, peak_input, llm_call_count), 4 always-1.0 scores (markdown_leakage, duplicate_tool_calls, title_verbatim, write_tool_rate)
+- `compute_token_metrics()` from evaluator runner
+- EVALUATIONS.md (replaced by EVALS.md)
+
+---
+
 ## [0.9.1] — 2026-04-26
 
 ### Added

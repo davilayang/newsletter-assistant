@@ -60,7 +60,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`EVALUATIONS.md`](EVALUATIONS.md) for full documentation — scenario tests, session evaluators, model comparison, and the improvement flywheel.
+See [`EVALS.md`](EVALS.md) for full documentation — scenario tests, session evaluators, content value analytics, and the improvement flywheel.
 
 Quick start:
 ```bash
