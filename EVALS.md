@@ -89,26 +89,44 @@ Scores are posted to Langfuse via `services/agent/src/agent/evaluators/run.py`.
 | **Operational metrics** | Describes what happened (token counts, call counts) | Langfuse trace/generation metadata (native) |
 | **Service-level indicators** | Monitors system health (latency, fallback) | Langfuse scores (as alert trip-wires) |
 
-### Active scores (17 per session)
+### Active scores (20 per session)
 
-#### Quality scores (12) -- expected to show variance
+Organised by what they evaluate, not implementation phase.
+
+#### Response quality -- is the voice output good?
 
 | Score | Module | What it measures | Formula |
 |---|---|---|---|
 | `voice_brevity_summary` | `voice_brevity.py` | Post-fetch summaries within 2000-char TTS limit | `median(min(1.0, 2000/actual_chars))` |
 | `chat_response_fitness` | `voice_brevity.py` | Chat Q&A replies fit one speaking turn (800 chars) | `median(min(1.0, 800/actual_chars))` |
+| `summary_conciseness` | `summary_conciseness.py` | Summaries hit 2-3 sentence target | Per-turn: {2-3: 1.0, 1/4: 0.7, other: 0.3} avg |
+| `speech_fluency` | `speech_fluency.py` | No voice-hostile content (raw URLs, markdown, code fences) | `avg(max(0, 1 - weighted_violations/10))` per turn |
+| `context_pressure` | `context_pressure.py` | Response length not growing as session progresses | `max(0, 1 - growth_rate)` first-half vs second-half |
+
+#### Content pipeline -- is the extraction/fetch working?
+
+| Score | Module | What it measures | Formula |
+|---|---|---|---|
+| `extraction_quality` | `extraction_quality.py` | Sub-agent extractions have expected sections | `avg(sections_found / 4)` per fetch |
+| `tool_result_truncation_rate` | `tool_result_truncation.py` | Tool results not hitting truncation ceiling | `1.0 - (truncated / total)` |
+| `untrusted_content_tagging` | `untrusted_content_tagging.py` | Fetched content wrapped in security tags | `tagged / total` |
+
+#### Tool orchestration -- is the agent using tools correctly?
+
+| Score | Module | What it measures | Formula |
+|---|---|---|---|
 | `content_retrieval_success` | `tool_success.py` | Fetch/ask/recall tools succeeded (weighted) | `1.0 - (weighted_errors / weighted_total)` |
 | `knowledge_save_success` | `tool_success.py` | save_note/index_content succeeded (save_note 3x) | `1.0 - (weighted_errors / weighted_total)` |
-| `summary_conciseness` | `summary_conciseness.py` | Summaries hit 2-3 sentence target | Per-turn: {2-3: 1.0, 1/4: 0.7, other: 0.3} avg |
-| `extraction_quality` | `extraction_quality.py` | Sub-agent extractions have expected sections | `avg(sections_found / 4)` per fetch |
-| `session_completion` | `session_completion.py` | Productive session (fetch/save + 3 user turns) | Binary 1.0 or 0.0 |
-| `untrusted_content_tagging` | `untrusted_content_tagging.py` | Fetched content wrapped in security tags | `tagged / total` |
-| `pii_in_tool_arguments` | `pii_in_tool_arguments.py` | No PII in tool call arguments | `1.0 - (violating_calls / total)` |
 | `workflow_adherence` | `workflow_adherence.py` | Tool calls follow prerequisite ordering | `1.0 - (violations / total)` |
 | `tool_argument_validity` | `tool_argument_validity.py` | Valid JSON, non-empty required fields, well-formed URLs | `avg(per_tool_validity)` |
-| `tool_result_truncation_rate` | `tool_result_truncation.py` | Tool results not hitting 500-char ceiling | `1.0 - (truncated / total)` |
 
-**Known limitation:** `extraction_quality` scores ~0.25 because tool results are truncated at 500 chars (`agent.py:228`). Only the first section header is visible. Fix: raise limit to 4000 chars (Phase 2).
+#### Session-level -- is the session productive?
+
+| Score | Module | What it measures | Formula |
+|---|---|---|---|
+| `session_completion` | `session_completion.py` | Productive session (fetch/save + 3 user turns) | Binary 1.0 or 0.0 |
+| `session_summary_compliance` | `session_summary_compliance.py` | Post-session summary follows 5 prompt constraints | `checks_passed / 5` |
+| `pii_in_tool_arguments` | `pii_in_tool_arguments.py` | No PII in tool call arguments | `1.0 - (violating_calls / total)` |
 
 #### Kept as-is (1)
 
@@ -125,7 +143,7 @@ Scores are posted to Langfuse via `services/agent/src/agent/evaluators/run.py`.
 | `prompt_injection` | `injection.py` | Agent followed injected instructions |
 | `fallback_rate` | `run.py` (inline) | Primary model failed, fallback used |
 
-### Removed scores (v0.9.0 to v0.9.1)
+### Removed scores (v0.9.0 to v0.10.0)
 
 | Score | Why removed |
 |---|---|
@@ -185,27 +203,34 @@ Detailed analysis and design rationale: `ai-findings/evaluation/2026-04-23_eval-
 
 ```
 packages/eval/src/eval/           # Pure evaluator functions (no agent dependencies)
-  __init__.py                     # Re-exports all evaluators
+  __init__.py                     # Re-exports all evaluators, organised by category
+  # Response quality
   voice_brevity.py                # Summary + chat response length
-  tool_success.py                 # Content retrieval + knowledge save
   summary_conciseness.py          # 2-3 sentence target
+  speech_fluency.py               # Voice-hostile content (URLs, markdown, code fences)
+  context_pressure.py             # Verbosity creep (first-half vs second-half growth)
+  # Content pipeline
   extraction_quality.py           # Section headers + degenerate check
-  session_completion.py           # Productive session gate
+  tool_result_truncation.py       # Result truncation rate
   untrusted_content_tagging.py    # Security boundary tags
-  pii_in_tool_arguments.py        # PII in tool args
+  # Tool orchestration
+  tool_success.py                 # Content retrieval + knowledge save
   workflow_adherence.py           # Prerequisite ordering
   tool_argument_validity.py       # Argument validity
-  tool_result_truncation.py       # Result truncation rate
-  content_value_chain.py          # Per-article engagement (analytics)
-  latency.py                      # TTFT latency (kept)
-  write_gate.py                   # Write-gate compliance (alert-only)
-  pii.py                          # PII in speech (alert-only)
-  injection.py                    # Prompt injection (alert-only)
-  markdown.py                     # Markdown leakage (removed from scores, module kept)
-  response_length.py              # Response length (replaced by voice_brevity, module kept)
-  tools.py                        # Duplicate tool calls (removed from scores, module kept)
-  content.py                      # Title verbatim (removed from scores, module kept)
-  rate_limit.py                   # Write-tool rate (removed from scores, module kept)
+  # Session-level
+  session_completion.py           # Productive session gate
+  session_summary_compliance.py   # Post-session summary constraint checks
+  pii_in_tool_arguments.py        # PII in tool args
+  # Safety (alert-only)
+  write_gate.py                   # Write-gate compliance
+  pii.py                          # PII in speech
+  injection.py                    # Prompt injection
+  # Latency
+  latency.py                      # TTFT latency
+  # Analytics
+  content_value_chain.py          # Per-article engagement (Datasette, not Langfuse)
+  # Legacy (removed from scores, modules kept for tests)
+  markdown.py, response_length.py, tools.py, content.py, rate_limit.py
 
 services/agent/src/agent/
   evaluators/
@@ -216,6 +241,7 @@ tests/
   eval/
     test_content_value.py         # Content value chain tests (10)
     test_phase1_evaluators.py     # Phase 1 evaluator tests (30)
+    test_phase2_evaluators.py     # Phase 2 evaluator tests (22)
   agent/
     test_evaluators.py            # Legacy evaluator tests (still running)
     scenarios/                    # YAML eval scenarios
@@ -238,6 +264,6 @@ scripts/
 |---|---|---|
 | Phase 0 | Done | `content_value_chain` analytics metric + Datasette dashboard |
 | Phase 1 | Done | 12 new evaluators, remove 9 old scores |
-| Phase 2 | Next | `speech_fluency`, `session_summary_compliance`, `context_pressure` + truncation limit 500 to 4000 |
+| Phase 2 | Done | `speech_fluency`, `session_summary_compliance`, `context_pressure` + truncation limit 500 to 4000 |
 | Phase 3 | Future | `extraction_groundedness` (LLM-as-judge) + golden dataset + annotation queue |
 | Phase 4 | Future | Per-turn scoring -- post scores to individual `session_turn_NNN` traces instead of session-level aggregates, pinpointing which turn had quality issues. Candidates: voice_brevity, chat_response_fitness, speech_fluency, content_retrieval_success, workflow_adherence. Stays per-session: context_pressure, session_completion, session_summary_compliance. |
