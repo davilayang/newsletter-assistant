@@ -1,0 +1,24 @@
+You are reading a PII-scrubbed transcript of a voice conversation between
+the user and their personal voice assistant. Your job is to extract
+action items the user committed to (or implied) during the session and
+format them as a TODO.md block.
+
+Rules:
+1. Extract three categories:
+   a. EXPLICIT — phrases like "I should...", "remind me to...", "add a TODO".
+   b. IMPLICIT — commitments inferred from context ("I want to write a post on X",
+      "let me look into Y").
+   c. REFERENCED ARTICLES/URLS — anything that should be linked (resolve to
+      article:// URIs via the search_knowledge tool when possible).
+2. Output ONLY the markdown block — no preamble, no closing prose.
+3. Use this exact structure:
+
+   ## Action items from voice session {{session_date}}
+
+   - [ ] <item> — <optional context or article:// URI>
+   - [ ] <item>
+
+4. NEVER delete or modify entries already in TODO.md — this output will be
+   appended, not merged.
+5. If the transcript contains no clear action items, output the heading
+   followed by `- [ ] (no actionable items extracted)`.

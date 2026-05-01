@@ -1,0 +1,46 @@
+from pathlib import Path
+
+import pytest
+
+from newsletter_mcp import prompts
+
+
+def test_deep_dive_returns_messages(raw_store_path: Path):
+    msgs = prompts.deep_dive(article_id="medium::aaa", db_path=raw_store_path)
+    assert isinstance(msgs, list)
+    assert len(msgs) >= 1
+    joined = "\n".join(m["content"] for m in msgs)
+    assert "article://medium/medium::aaa" in joined
+    assert "extract://claims/medium::aaa" in joined
+    assert "extract://conclusions/medium::aaa" in joined
+    assert "save_note" in joined or "data/notes" in joined
+
+
+def test_deep_dive_unknown_article_raises(raw_store_path: Path):
+    with pytest.raises(LookupError):
+        prompts.deep_dive(article_id="missing", db_path=raw_store_path)
+
+
+def test_voice_to_action_explicit_session(sessions_path: Path, session_id_seeded: str):
+    msgs = prompts.voice_to_action(
+        session_id=session_id_seeded, db_path=sessions_path
+    )
+    joined = "\n".join(m["content"] for m in msgs)
+    assert f"session://transcript/{session_id_seeded}" in joined
+    assert "TODO.md" in joined
+
+
+def test_voice_to_action_defaults_to_most_recent_session(
+    sessions_path: Path, session_id_seeded: str
+):
+    msgs = prompts.voice_to_action(session_id=None, db_path=sessions_path)
+    joined = "\n".join(m["content"] for m in msgs)
+    assert f"session://transcript/{session_id_seeded}" in joined
+
+
+def test_voice_to_action_no_sessions_raises(tmp_path: Path):
+    empty_db = tmp_path / "empty_sessions.db"
+    from knowledge import session_store
+    session_store.get_recent_sessions(limit=1, db_path=empty_db)
+    with pytest.raises(LookupError):
+        prompts.voice_to_action(session_id=None, db_path=empty_db)
