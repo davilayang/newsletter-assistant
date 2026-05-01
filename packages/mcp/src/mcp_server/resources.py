@@ -202,6 +202,24 @@ def session_transcript(
     }
 
 
+def note_resource(
+    *,
+    date: str,
+    notes_dir: Path = Path("data/notes"),
+) -> dict[str, Any]:
+    """Daily voice-session notes file (markdown) — resolves a ``note://daily/{date}`` URI."""
+    path = notes_dir / f"{date}_notes.md"
+    if not path.exists():
+        raise LookupError(f"note not found: {date}")
+    body = path.read_text()
+    return {
+        "date": date,
+        "path": str(path),
+        "char_count": len(body),
+        "content": body,
+    }
+
+
 async def extract_resource(
     *,
     schema: str,

@@ -160,6 +160,30 @@ def test_session_transcript_truncates_long_turns(
 # ── extract_resource ──────────────────────────────────────────────────────
 
 
+# ── note_resource ─────────────────────────────────────────────────────────
+
+
+def test_note_resource_returns_content(tmp_path: Path):
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    (notes_dir / "2026-04-29_notes.md").write_text("# notes\n- did stuff\n")
+
+    out = resources.note_resource(date="2026-04-29", notes_dir=notes_dir)
+    assert out["date"] == "2026-04-29"
+    assert out["content"].startswith("# notes")
+    assert out["char_count"] == len("# notes\n- did stuff\n")
+
+
+def test_note_resource_unknown_date_raises(tmp_path: Path):
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    with pytest.raises(LookupError):
+        resources.note_resource(date="1999-01-01", notes_dir=notes_dir)
+
+
+# ── extract_resource ──────────────────────────────────────────────────────
+
+
 @pytest.mark.asyncio
 async def test_extract_resource_returns_schema(raw_store_path: Path):
     from unittest.mock import AsyncMock, patch

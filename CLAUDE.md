@@ -146,9 +146,9 @@ packages/
 
   mcp/src/mcp_server/    # MCP server exposing corpus + voice memory to Claude Code
     app.py                # FastMCP entry — registers resources, tools, prompts (`python -m mcp_server.app`)
-    resources.py          # 5 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/
+    resources.py          # 6 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/, note://daily/
     tools.py              # `search_knowledge` — semantic fan-out over articles + transcripts
-    prompts.py            # /deep-dive and /voice-to-action prompt templates
+    prompts.py            # /deep-dive and /extract-session-todos prompt handlers
     extraction_cache.py   # Sub-agent extraction cache (raw_store.db extractions table)
     redaction.py          # PII redaction wrapper (reuses eval.pii regex detectors)
     uri.py                # URI parsing/building helpers (article://{source}/{id}, etc.)
@@ -305,7 +305,7 @@ To register the `newsletter-assistant` MCP server in `.mcp.json` (for Claude Cod
 The server exposes:
 - **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`
 - **Tools:** `search_knowledge`
-- **Prompts:** `/deep-dive`, `/voice-to-action`
+- **Prompts:** `/deep-dive`, `/extract-session-todos`
 
 ## Setup Prerequisites
 

@@ -49,12 +49,12 @@ def deep_dive(
     ]
 
 
-def voice_to_action(
+def extract_session_todos(
     *,
     session_id: str | None,
     db_path: Path = session_store.DB_PATH,
 ) -> list[dict[str, str]]:
-    """Convert a voice session transcript into a TODO.md-ready action block.
+    """Extract action items from a voice-session transcript and format them as a TODO.md block.
 
     Defaults to the most recent session if ``session_id`` is omitted.
     """
@@ -69,11 +69,11 @@ def voice_to_action(
         raise LookupError(f"session not found: {session_id}")
 
     system = _render(
-        "voice_to_action_system.txt",
+        "extract_session_todos_system.txt",
         session_date=sess.started_at.date().isoformat(),
     )
     user = _render(
-        "voice_to_action_user.txt",
+        "extract_session_todos_user.txt",
         transcript_uri=f"session://transcript/{session_id}",
     )
     return [

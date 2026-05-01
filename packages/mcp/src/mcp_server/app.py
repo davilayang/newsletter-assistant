@@ -46,6 +46,12 @@ def session_transcript(session_id: str) -> dict[str, Any]:
     return _resources.session_transcript(session_id=session_id)
 
 
+@mcp.resource("note://daily/{date}")
+def note(date: str) -> dict[str, Any]:
+    """Daily voice-session notes file (markdown)."""
+    return _resources.note_resource(date=date)
+
+
 @mcp.resource("extract://{schema}/{article_id}")
 async def extract(schema: str, article_id: str) -> dict[str, Any]:
     """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""
@@ -86,12 +92,12 @@ def deep_dive(article_id: str) -> list[dict[str, str]]:
 
 
 @mcp.prompt()
-def voice_to_action(session_id: str | None = None) -> list[dict[str, str]]:
-    """Convert a voice session transcript into a TODO.md-ready action block.
+def extract_session_todos(session_id: str | None = None) -> list[dict[str, str]]:
+    """Extract action items from a voice-session transcript and format them as a TODO.md block.
 
     Defaults to the most recent session if `session_id` is omitted.
     """
-    return _prompts.voice_to_action(session_id=session_id)
+    return _prompts.extract_session_todos(session_id=session_id)
 
 
 if __name__ == "__main__":
