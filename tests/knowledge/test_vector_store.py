@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from knowledge.vector_store import _chunk_text, search, upsert_content
+from knowledge.vector_store import (
+    _chunk_text,
+    search,
+    search_conversations,
+    upsert_content,
+    upsert_session,
+)
 
 # ---------------------------------------------------------------------------
 # Unit tests for chunking logic (no ChromaDB needed)
@@ -86,6 +92,24 @@ def test_upsert_idempotent(chroma: Path) -> None:
 def test_search_empty_collection(chroma: Path) -> None:
     results = search("anything", chroma_path=chroma)
     assert results == []
+
+
+def test_search_conversations_surfaces_session_id(chroma: Path) -> None:
+    upsert_session(
+        session_id="sess-test-123",
+        turns_text=(
+            "User: Tell me about retrieval augmented generation.\n"
+            "Assistant: RAG combines retrieval with generative LLMs to ground responses."
+        ),
+        metadata={"started_at": "2026-05-01T10:00:00"},
+        chroma_path=chroma,
+    )
+    results = search_conversations(
+        "retrieval augmented generation", n_results=5, chroma_path=chroma
+    )
+    assert results
+    assert results[0].session_id == "sess-test-123"
+    assert results[0].source == "conversation"
 
 
 def test_search_result_fields(chroma: Path) -> None:
