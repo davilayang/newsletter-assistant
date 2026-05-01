@@ -10,6 +10,7 @@ from mcp.server.fastmcp import FastMCP
 from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
+from .uri import qualifier_to_source_key
 
 mcp = FastMCP("newsletter-assistant")
 
@@ -27,7 +28,7 @@ def corpus_stats() -> dict[str, Any]:
 def article(source: str, content_id: str) -> dict[str, Any]:
     """Article metadata + summary."""
     return _resources.article_resource(
-        source_key=source.replace("-", "_"),
+        source_key=qualifier_to_source_key(source),
         content_id=content_id,
         content="summary",
     )
