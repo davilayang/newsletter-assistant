@@ -3,8 +3,9 @@ from unittest.mock import patch
 
 import pytest
 
+from knowledge import session_store, vector_store
 from knowledge.vector_store import SearchResult
-from mcp_server import tools
+from mcp_server import resources, tools
 
 
 def test_search_knowledge_returns_articles(raw_store_path: Path, chroma_path: Path):
@@ -19,9 +20,8 @@ def test_search_knowledge_returns_articles(raw_store_path: Path, chroma_path: Pa
     if out["items"]:
         item = out["items"][0]
         assert {"uri", "score", "title", "snippet", "kind"} <= set(item)
-        # Phase 1: only articles + notes are searchable. Sessions return in Phase 2.
-        assert item["kind"] in {"article", "note"}
-        assert item["uri"].startswith(("article://", "note://"))
+        assert item["kind"] in {"article", "session", "note"}
+        assert item["uri"].startswith(("article://", "session://", "note://"))
 
 
 def test_search_knowledge_filters_sources(raw_store_path: Path, chroma_path: Path):
@@ -95,3 +95,89 @@ def test_search_knowledge_dedupes_articles_by_url(
     assert len(uris) == len(set(uris)), f"duplicate URIs in results: {uris}"
     # Exactly one result for the duplicated article.
     assert len(out["items"]) == 1
+
+
+def test_search_knowledge_sessions_round_trip(
+    raw_store_path: Path,
+    chroma_path: Path,
+    sessions_path: Path,
+    session_id_seeded: str,
+):
+    """Searching ``sources=["sessions"]`` returns a ``session://transcript/{id}``
+    URI that the ``session_transcript`` resource can resolve."""
+    # Index the seeded session's transcript into the test chroma dir. The
+    # `chroma_path` fixture only seeds article content, so we must populate
+    # the conversations collection ourselves.
+    sess = session_store.get_session(session_id_seeded, db_path=sessions_path)
+    assert sess is not None
+    turns = session_store.get_session_turns(session_id_seeded, db_path=sessions_path)
+    transcript_text = "\n".join(f"{t.role}: {t.content}" for t in turns)
+    vector_store.upsert_session(
+        session_id=session_id_seeded,
+        turns_text=transcript_text,
+        metadata={
+            "session_id": session_id_seeded,
+            "started_at": sess.started_at.isoformat(),
+        },
+        chroma_path=chroma_path,
+    )
+
+    out = tools.search_knowledge(
+        query="email jane acme",
+        sources=["sessions"],
+        db_path=raw_store_path,
+        chroma_path=chroma_path,
+    )
+
+    session_hits = [item for item in out["items"] if item["kind"] == "session"]
+    assert session_hits, "expected at least one session hit"
+    expected_uri = f"session://transcript/{session_id_seeded}"
+    assert any(item["uri"] == expected_uri for item in session_hits)
+
+    # Round-trip: extract id from URI and resolve via session_transcript.
+    uri = expected_uri
+    session_id = uri.removeprefix("session://transcript/")
+    resolved = resources.session_transcript(
+        session_id=session_id, db_path=sessions_path
+    )
+    assert resolved["session_id"] == session_id_seeded
+    assert resolved["turns"], "resolved session should have turns"
+
+
+def test_search_knowledge_sessions_drops_missing_session_id(
+    raw_store_path: Path, chroma_path: Path
+):
+    """Hits without a ``session_id`` (e.g. legacy entries) must be dropped so
+    callers never see a dead ``session://transcript/`` URI."""
+    bad_hit = SearchResult(
+        url="",
+        title="2026-04-29T10:00:00",
+        author="",
+        chunk="legacy chunk without session id",
+        distance=0.1,
+        source="conversation",
+        session_id=None,
+    )
+    good_hit = SearchResult(
+        url="",
+        title="2026-04-29T11:00:00",
+        author="",
+        chunk="modern chunk with session id",
+        distance=0.2,
+        source="conversation",
+        session_id="sess-real",
+    )
+
+    with patch(
+        "mcp_server.tools.vector_store.search_conversations",
+        return_value=[bad_hit, good_hit],
+    ):
+        out = tools.search_knowledge(
+            query="anything",
+            sources=["sessions"],
+            db_path=raw_store_path,
+            chroma_path=chroma_path,
+        )
+
+    uris = [item["uri"] for item in out["items"]]
+    assert uris == ["session://transcript/sess-real"]
