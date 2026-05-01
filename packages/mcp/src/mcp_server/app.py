@@ -1,6 +1,16 @@
 """FastMCP entrypoint — registers all resources, tools, and prompts.
 
-Run via: uv run python -m mcp_server.app
+Run modes (selected by ``MCP_TRANSPORT`` env var):
+- ``stdio`` (default): for local Claude Code subprocess use. Run with::
+
+      uv run python -m mcp_server.app
+
+- ``streamable-http``: for cloud deployment behind Tailscale Serve. Run with::
+
+      MCP_TRANSPORT=streamable-http MCP_PORT=8082 uv run python -m mcp_server.app
+
+  Host defaults to ``127.0.0.1`` (Tailscale Serve handles external exposure).
+  Mounts ``/health`` for readiness checks and ``/mcp`` for the MCP endpoint.
 """
 
 from typing import Any
@@ -104,5 +114,38 @@ def extract_session_todos(session_id: str | None = None) -> list[dict[str, str]]
     return _prompts.extract_session_todos(session_id=session_id)
 
 
+def _add_health_route(app):
+    """Mount an unauthenticated GET /health route on the FastMCP ASGI app."""
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+
+    async def health(_request):
+        return JSONResponse({"status": "ok"})
+
+    # Insert at the front so it doesn't get shadowed by FastMCP's catch-all routes.
+    app.routes.insert(0, Route("/health", health, methods=["GET"]))
+    return app
+
+
 if __name__ == "__main__":
-    mcp.run()
+    import os
+
+    transport = os.environ.get("MCP_TRANSPORT", "stdio")
+
+    if transport == "stdio":
+        mcp.run()
+    elif transport in ("streamable-http", "sse"):
+        import uvicorn
+
+        host = os.environ.get("MCP_HOST", "127.0.0.1")
+        port = int(os.environ.get("MCP_PORT", "8082"))
+        if transport == "streamable-http":
+            app = _add_health_route(mcp.streamable_http_app())
+        else:
+            app = _add_health_route(mcp.sse_app())
+        uvicorn.run(app, host=host, port=port, log_level="info")
+    else:
+        raise ValueError(
+            f"unsupported MCP_TRANSPORT={transport!r}; "
+            "expected one of: stdio, streamable-http, sse"
+        )
