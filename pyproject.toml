@@ -203,6 +203,11 @@ addopts = "--pdbcls=IPython.terminal.debugger:TerminalPdb"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 markers = ["eval: LLM evaluation scenarios (require API keys, slow)"]
+# packages/mcp/src must be searched before site-packages so the local
+# "mcp" namespace shadows the upstream MCP SDK; the local __init__.py
+# extends __path__ to keep upstream submodules (mcp.server.fastmcp,
+# mcp.types, etc.) importable.
+pythonpath = ["packages/mcp/src"]
 
 [tool.ruff]
 target-version = "py313"

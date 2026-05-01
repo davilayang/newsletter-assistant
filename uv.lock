@@ -2622,13 +2622,19 @@ version = "0.10.1"
 source = { editable = "packages/mcp" }
 dependencies = [
     { name = "mcp", extra = ["cli"] },
+    { name = "newsletter-agent" },
     { name = "newsletter-core" },
+    { name = "newsletter-eval" },
+    { name = "newsletter-knowledge" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "mcp", extras = ["cli"], specifier = ">=1.25.0" },
+    { name = "newsletter-agent", editable = "services/agent" },
     { name = "newsletter-core", editable = "packages/core" },
+    { name = "newsletter-eval", editable = "packages/eval" },
+    { name = "newsletter-knowledge", editable = "packages/knowledge" },
 ]
 
 [[package]]
