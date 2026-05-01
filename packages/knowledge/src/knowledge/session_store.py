@@ -567,6 +567,58 @@ def remove_preference(pref_id: int, db_path: Path = DB_PATH) -> None:
         conn.execute("DELETE FROM preferences WHERE id = ?", (pref_id,))
 
 
+def migrate_preferences_to_facts(*, db_path: Path = DB_PATH) -> int:
+    """Copy each preferences row into facts with relation='preference', source='migrated'.
+
+    Idempotent: skips entirely if any rows in facts already have
+    source='migrated' (one-shot migration semantics). Subsequent calls to
+    add_preference() during the 30-day safety window will NOT be migrated;
+    those preferences live only in the legacy table until cleanup PR.
+
+    Original preferences rows are preserved (30-day safety net per spec §10.3
+    rule 5). A separate cleanup PR removes the preferences table after that
+    window.
+
+    Returns the number of rows migrated (0 on second run).
+    """
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM facts WHERE source = 'migrated'"
+        ).fetchone()
+        if existing["cnt"] > 0:
+            return 0
+
+        prefs = conn.execute(
+            "SELECT instruction, created_at FROM preferences ORDER BY id"
+        ).fetchall()
+
+        migrated = 0
+        for pref in prefs:
+            ts = pref["created_at"]
+            cursor = conn.execute(
+                """
+                INSERT INTO facts
+                  (subject, relation, object, weight, source,
+                   created_at, valid_from)
+                VALUES ('user', 'preference', ?, 1.0, 'migrated', ?, ?)
+                """,
+                (pref["instruction"], ts, ts),
+            )
+            fact_id = int(cursor.lastrowid or 0)
+            conn.execute(
+                """
+                INSERT INTO facts_history
+                  (fact_id, action,
+                   new_subject, new_relation, new_object,
+                   changed_at, changed_by)
+                VALUES (?, 'add', 'user', 'preference', ?, ?, 'migration')
+                """,
+                (fact_id, pref["instruction"], ts),
+            )
+            migrated += 1
+        return migrated
+
+
 # ── Facts CRUD with history audit hooks ─────────────────────────────────────
 
 
