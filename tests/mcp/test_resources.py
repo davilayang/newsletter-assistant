@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from newsletter_mcp import resources
+from mcp_server import resources
 
 # ── corpus_stats ──────────────────────────────────────────────────────────
 
@@ -172,7 +172,7 @@ async def test_extract_resource_returns_schema(raw_store_path: Path):
     )()
 
     with patch(
-        "newsletter_mcp.extractions.sub_agent_call",
+        "mcp_server.extractions.sub_agent_call",
         new=AsyncMock(return_value=fake_result),
     ):
         out = await resources.extract_resource(

@@ -1,6 +1,6 @@
 """FastMCP entrypoint — registers all resources, tools, and prompts.
 
-Run via: uv run python -m newsletter_mcp.app
+Run via: uv run python -m mcp_server.app
 """
 
 from typing import Any

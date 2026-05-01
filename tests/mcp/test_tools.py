@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from newsletter_mcp import tools
+from mcp_server import tools
 
 
 def test_search_knowledge_returns_articles(raw_store_path: Path, chroma_path: Path):

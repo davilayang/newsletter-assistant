@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from newsletter_mcp import prompts
+from mcp_server import prompts
 
 
 def test_deep_dive_returns_messages(raw_store_path: Path):

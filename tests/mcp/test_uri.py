@@ -1,6 +1,6 @@
 import pytest
 
-from newsletter_mcp.uri import (
+from mcp_server.uri import (
     build_article_uri,
     parse_article_uri,
     source_key_to_qualifier,

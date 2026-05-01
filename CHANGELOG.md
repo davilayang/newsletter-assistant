@@ -9,11 +9,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 - **BREAKING (MCP):** Replaced `mcp-gmail` server with `newsletter-assistant`. The three Gmail tools (`get_unread_emails`, `create_draft_reply`, `send_draft_message`) are removed. The new server exposes 5 resources (`article://`, `extract://`, `vector://neighbors/`, `corpus://stats`, `session://transcript/`), 1 tool (`search_knowledge` — Phase 1 covers articles + notes; voice sessions deferred to Phase 2), and 2 prompts (`/deep-dive`, `/voice-to-action`). Anyone with the old `mcp-gmail` entry in their `.mcp.json` must replace it with the new `newsletter-assistant` entry — see CLAUDE.md.
-- Renamed local Python package `mcp` → `newsletter_mcp` to avoid collision with the upstream FastMCP `mcp` PyPI package.
+- Renamed local Python package `mcp` → `mcp_server` to avoid collision with the upstream FastMCP `mcp` PyPI package.
 
 ### Added
 - New `extractions` table in `raw_store.db` (cache for sub-agent extractions).
-- PII redaction wrapper at `newsletter_mcp.pii.redact()` (reuses `eval.pii` regex detectors).
+- PII redaction wrapper at `mcp_server.pii.redact()` (reuses `eval.pii` regex detectors).
 
 ---
 

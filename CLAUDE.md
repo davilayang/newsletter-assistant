@@ -144,8 +144,8 @@ packages/
     rate_limit.py         # Write-tool rate limiting per session
     run.py                # → lives in services/agent/evaluators/ (orchestrator + Langfuse)
 
-  mcp/src/newsletter_mcp/ # MCP server exposing corpus + voice memory to Claude Code
-    app.py                # FastMCP entry — registers resources, tools, prompts (`python -m newsletter_mcp.app`)
+  mcp/src/mcp_server/    # MCP server exposing corpus + voice memory to Claude Code
+    app.py                # FastMCP entry — registers resources, tools, prompts (`python -m mcp_server.app`)
     resources.py          # 5 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/
     tools.py              # `search_knowledge` — semantic fan-out over articles + transcripts
     prompts.py            # /deep-dive and /voice-to-action prompt templates
@@ -296,7 +296,7 @@ To register the `newsletter-assistant` MCP server in `.mcp.json` (for Claude Cod
   "mcpServers": {
     "newsletter-assistant": {
       "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "python", "-m", "newsletter_mcp.app"]
+      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "python", "-m", "mcp_server.app"]
     }
   }
 }
