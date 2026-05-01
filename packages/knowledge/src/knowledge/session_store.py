@@ -536,3 +536,204 @@ def remove_preference(pref_id: int, db_path: Path = DB_PATH) -> None:
     """Delete a preference by id."""
     with _connect(db_path) as conn:
         conn.execute("DELETE FROM preferences WHERE id = ?", (pref_id,))
+
+
+# ── Facts CRUD with history audit hooks ─────────────────────────────────────
+
+
+def _row_to_fact(r: sqlite3.Row) -> FactRow:
+    return FactRow(
+        id=r["id"],
+        subject=r["subject"],
+        relation=r["relation"],
+        object=r["object"],
+        weight=r["weight"],
+        source=r["source"],
+        created_at=datetime.fromisoformat(r["created_at"]),
+        last_used_at=(
+            datetime.fromisoformat(r["last_used_at"]) if r["last_used_at"] else None
+        ),
+        valid_from=datetime.fromisoformat(r["valid_from"]),
+        valid_to=datetime.fromisoformat(r["valid_to"]) if r["valid_to"] else None,
+    )
+
+
+def add_fact(
+    relation: str,
+    object: str,
+    *,
+    subject: str = "user",
+    source: str = "user",
+    weight: float = 1.0,
+    db_path: Path = DB_PATH,
+) -> int:
+    """Add a fact triplet. Returns the new fact_id.
+
+    Idempotent: if an identical (subject, relation, object) already exists with
+    valid_to IS NULL (i.e. currently valid), returns its existing id without
+    inserting (matches the partial unique index uq_facts_current).
+
+    Atomically appends an `add` row to `facts_history`.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT id FROM facts WHERE subject = ? AND relation = ? AND object = ? "
+            "AND valid_to IS NULL",
+            (subject, relation, object),
+        ).fetchone()
+        if existing is not None:
+            return int(existing["id"])
+
+        cursor = conn.execute(
+            "INSERT INTO facts "
+            "(subject, relation, object, weight, source, created_at, valid_from) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (subject, relation, object, weight, source, now, now),
+        )
+        fact_id = int(cursor.lastrowid or 0)
+        conn.execute(
+            "INSERT INTO facts_history "
+            "(fact_id, action, new_subject, new_relation, new_object, changed_at) "
+            "VALUES (?, 'add', ?, ?, ?, ?)",
+            (fact_id, subject, relation, object, now),
+        )
+    return fact_id
+
+
+def list_facts(
+    *,
+    relations: list[str] | None = None,
+    subject: str = "user",
+    db_path: Path = DB_PATH,
+) -> list[FactRow]:
+    """Return facts for the given subject, optionally filtered by relation types.
+
+    In Phase 1, only currently-valid facts are returned (`valid_to IS NULL`).
+    """
+    sql = "SELECT * FROM facts WHERE subject = ? AND valid_to IS NULL"
+    params: list[object] = [subject]
+    if relations:
+        placeholders = ",".join("?" for _ in relations)
+        sql += f" AND relation IN ({placeholders})"
+        params.extend(relations)
+    sql += " ORDER BY id"
+    with _connect(db_path) as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [_row_to_fact(r) for r in rows]
+
+
+def get_facts_by_ids(ids: list[int], *, db_path: Path = DB_PATH) -> list[FactRow]:
+    """Look up facts by id list. Returns rows in the order ids were given.
+    Missing ids are silently skipped."""
+    if not ids:
+        return []
+    placeholders = ",".join("?" for _ in ids)
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT * FROM facts WHERE id IN ({placeholders})",
+            ids,
+        ).fetchall()
+    by_id = {r["id"]: _row_to_fact(r) for r in rows}
+    return [by_id[i] for i in ids if i in by_id]
+
+
+def update_fact(
+    fact_id: int,
+    *,
+    relation: str | None = None,
+    object: str | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Update relation and/or object of an existing fact.
+
+    Phase 1 semantics: mutate in place. (Future Zep-style semantics would set
+    old row's valid_to and INSERT a new row — see spec §5.1.)
+
+    Atomically appends an `update` row to `facts_history`.
+
+    Raises ValueError if fact_id not found, regardless of whether the call
+    would actually change anything (no silent miss).
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT subject, relation, object FROM facts WHERE id = ?",
+            (fact_id,),
+        ).fetchone()
+        if existing is None:
+            raise ValueError(f"Fact {fact_id} not found")
+        if relation is None and object is None:
+            return  # nothing to change; existence already verified
+
+        new_relation = relation if relation is not None else existing["relation"]
+        new_object = object if object is not None else existing["object"]
+        conn.execute(
+            "UPDATE facts SET relation = ?, object = ? WHERE id = ?",
+            (new_relation, new_object, fact_id),
+        )
+        conn.execute(
+            "INSERT INTO facts_history "
+            "(fact_id, action, old_subject, old_relation, old_object, "
+            "new_subject, new_relation, new_object, changed_at) "
+            "VALUES (?, 'update', ?, ?, ?, ?, ?, ?, ?)",
+            (
+                fact_id,
+                existing["subject"],
+                existing["relation"],
+                existing["object"],
+                existing["subject"],
+                new_relation,
+                new_object,
+                now,
+            ),
+        )
+
+
+def remove_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
+    """Hard-delete a fact. Phase 1 semantics.
+
+    Silent no-op if the fact_id doesn't exist.
+
+    Atomically appends a `remove` row to `facts_history` (with fact_id
+    preserved so history references the deleted id).
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT subject, relation, object FROM facts WHERE id = ?",
+            (fact_id,),
+        ).fetchone()
+        if existing is None:
+            return
+        conn.execute("DELETE FROM facts WHERE id = ?", (fact_id,))
+        conn.execute(
+            "INSERT INTO facts_history "
+            "(fact_id, action, old_subject, old_relation, old_object, changed_at) "
+            "VALUES (?, 'remove', ?, ?, ?, ?)",
+            (
+                fact_id,
+                existing["subject"],
+                existing["relation"],
+                existing["object"],
+                now,
+            ),
+        )
+
+
+def touch_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
+    """Update last_used_at to now. Called when a fact is injected into context.
+
+    Silent no-op if fact_id doesn't exist. Intentionally does NOT append a
+    `facts_history` row — touches are recency hints, not audited mutations."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT id FROM facts WHERE id = ?", (fact_id,)
+        ).fetchone()
+        if existing is None:
+            return
+        conn.execute(
+            "UPDATE facts SET last_used_at = ? WHERE id = ?",
+            (now, fact_id),
+        )
