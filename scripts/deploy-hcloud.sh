@@ -124,7 +124,9 @@ do_setup() {
 
     # Tailscale Serve (if requested) — requires root, print manual command
     if [ "${TAILSCALE_SERVE}" = "1" ]; then
-        warn "Enable Tailscale Serve manually as root: tailscale serve --bg --https=443 8080"
+        warn "Enable Tailscale Serve manually as root:"
+        warn "  Frontend:  tailscale serve --bg --https=443 8080"
+        warn "  MCP:       tailscale serve --bg --https=4443 8082"
     fi
 
     # ── Summary ──────────────────────────────────────────────────────────────
@@ -203,7 +205,9 @@ do_deploy() {
     echo ""
     info "Deploy complete!"
     info "Access via Tailscale — check: ssh ${target} 'tailscale serve status'"
-    info "Enable Tailscale Serve: ssh ${target} 'sudo tailscale serve --bg --https=443 8080'"
+    info "Enable Tailscale Serve (one-time per port):"
+    info "  Frontend:  ssh ${target} 'sudo tailscale serve --bg --https=443 8080'"
+    info "  MCP:       ssh ${target} 'sudo tailscale serve --bg --https=4443 8082'"
 }
 
 # ==============================================================================
