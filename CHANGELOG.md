@@ -9,6 +9,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.10.2] — 2026-05-01
+
+Add medium domain "https://ai.gopubby.com"
+
 ## [0.10.1] — 2026-04-27
 
 ### Added
