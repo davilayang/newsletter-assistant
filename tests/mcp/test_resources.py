@@ -10,7 +10,10 @@ from newsletter_mcp import resources
 
 
 def test_corpus_stats_basic_shape(
-    raw_store_path: Path, chroma_path: Path, tmp_path: Path
+    raw_store_path: Path,
+    chroma_path: Path,
+    sessions_path: Path,
+    tmp_path: Path,
 ):
     notes_dir = tmp_path / "notes"
     notes_dir.mkdir()
@@ -20,6 +23,7 @@ def test_corpus_stats_basic_shape(
         raw_store_path=raw_store_path,
         chroma_path=chroma_path,
         notes_dir=notes_dir,
+        sessions_path=sessions_path,
     )
     assert "articles" in out
     assert out["articles"]["medium"] >= 1
@@ -27,6 +31,8 @@ def test_corpus_stats_basic_shape(
     assert "vector_index" in out
     assert out["vector_index"]["contents"] >= 1
     assert out["notes_files"] == 1
+    # sessions_path should be honoured — fixture seeded one session
+    assert out["voice_sessions"]["total"] == 1
 
 
 # ── article_resource ──────────────────────────────────────────────────────
@@ -144,6 +150,11 @@ def test_session_transcript_truncates_long_turns(
         session_id=session_id_seeded, db_path=sessions_path
     )
     assert out.get("truncated") is True
+    # PII counter must only count emails in turns we actually return,
+    # plus the summary's PII (summary is "Test summary." → 0 emails).
+    # Each redacted turn surfaces one email per turn; the summary has none.
+    n_returned_turns = len(out["turns"])
+    assert out["pii_redactions"] == n_returned_turns
 
 
 # ── extract_resource ──────────────────────────────────────────────────────

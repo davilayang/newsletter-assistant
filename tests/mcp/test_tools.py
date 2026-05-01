@@ -17,8 +17,9 @@ def test_search_knowledge_returns_articles(raw_store_path: Path, chroma_path: Pa
     if out["items"]:
         item = out["items"][0]
         assert {"uri", "score", "title", "snippet", "kind"} <= set(item)
-        assert item["kind"] in {"article", "session", "note"}
-        assert item["uri"].startswith(("article://", "session://", "note://"))
+        # Phase 1: only articles + notes are searchable. Sessions return in Phase 2.
+        assert item["kind"] in {"article", "note"}
+        assert item["uri"].startswith(("article://", "note://"))
 
 
 def test_search_knowledge_filters_sources(raw_store_path: Path, chroma_path: Path):

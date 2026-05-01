@@ -61,14 +61,14 @@ def search_knowledge(
     k: int = 10,
     since: str | None = None,
 ) -> dict[str, Any]:
-    """Semantic search across articles, voice sessions, and notes.
+    """Semantic search across articles and notes.
 
     Returns a list of URIs and snippets. Fetch full content via the
-    article://, session://, or note:// resources.
+    article:// or note:// resources. Voice sessions are deferred to Phase 2.
 
     Args:
         query: free-text search.
-        sources: subset of ["articles", "sessions", "notes"]; default all.
+        sources: subset of ["articles", "notes"]; default all.
         k: top-k results (max 50).
         since: ISO date — only results stored after this date.
     """

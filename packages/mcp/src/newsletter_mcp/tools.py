@@ -9,7 +9,12 @@ from knowledge import store, vector_store
 
 from .uri import build_article_uri
 
-_VALID_SOURCES = {"articles", "sessions", "notes"}
+# Phase 1 ships articles + notes only. Voice sessions are deferred to Phase 2:
+# `vector_store.SearchResult` does not surface `session_id`, so any
+# `session://transcript/...` URI we could build here would not resolve via the
+# `session_transcript` resource. Better to omit the source than advertise dead
+# links. Phase 2 will extend `SearchResult` and re-enable "sessions" here.
+_VALID_SOURCES = {"articles", "notes"}
 _K_MAX = 50
 
 
@@ -22,9 +27,11 @@ def search_knowledge(
     db_path: Path = store.DB_PATH,
     chroma_path: Path = vector_store.CHROMA_PATH,
 ) -> dict[str, Any]:
-    """Tool: search_knowledge — fan-out semantic search across articles, sessions, notes.
+    """Tool: search_knowledge — fan-out semantic search across articles and notes.
 
     Returns URIs only; the caller resolves full content via the resource layer.
+    Voice sessions are not yet searchable here — see the comment on
+    `_VALID_SOURCES` for the Phase 2 plan.
     """
     sources = sources or list(_VALID_SOURCES)
     invalid = set(sources) - _VALID_SOURCES
@@ -57,20 +64,6 @@ def search_knowledge(
                 }
             )
 
-    if "sessions" in sources:
-        for hit in vector_store.search_conversations(
-            query, n_results=k_eff, chroma_path=chroma_path
-        ):
-            items.append(
-                {
-                    "uri": _session_uri_from_metadata(hit.chunk, hit.title),
-                    "score": 1.0 - hit.distance,
-                    "title": hit.title,
-                    "snippet": (hit.chunk or "")[:200],
-                    "kind": "session",
-                }
-            )
-
     if "notes" in sources:
         for hit in vector_store.search_notes(
             query, n_results=k_eff, chroma_path=chroma_path
@@ -99,9 +92,3 @@ def _parse_since(since: str | None) -> date_t | None:
     if since is None:
         return None
     return datetime.fromisoformat(since).date()
-
-
-def _session_uri_from_metadata(chunk: str, title: str) -> str:
-    # SearchResult dataclass doesn't surface session_id directly; fall back to title.
-    # Phase 2 should extend SearchResult to carry session_id explicitly.
-    return f"session://transcript/{title}"

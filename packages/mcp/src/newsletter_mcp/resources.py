@@ -25,6 +25,7 @@ def corpus_stats(
     raw_store_path: Path = store.DB_PATH,
     chroma_path: Path = vector_store.CHROMA_PATH,
     notes_dir: Path = Path("data/notes"),
+    sessions_path: Path = session_store.DB_PATH,
 ) -> dict[str, Any]:
     articles: dict[str, int] = {}
     for src in _KNOWN_SOURCES:
@@ -46,7 +47,7 @@ def corpus_stats(
 
     return {
         "articles": articles,
-        "voice_sessions": _voice_session_stats(),
+        "voice_sessions": _voice_session_stats(db_path=sessions_path),
         "notes_files": notes_files,
         "vector_index": {
             "contents": contents_count,
@@ -57,9 +58,8 @@ def corpus_stats(
     }
 
 
-def _voice_session_stats(db_path: Path | None = None) -> dict[str, int]:
-    kwargs = {"db_path": db_path} if db_path else {}
-    recent = session_store.get_recent_sessions(limit=1000, **kwargs)
+def _voice_session_stats(*, db_path: Path = session_store.DB_PATH) -> dict[str, int]:
+    recent = session_store.get_recent_sessions(limit=1000, db_path=db_path)
     cutoff = datetime.now(timezone.utc) - timedelta(days=30)
     last_30 = sum(1 for s in recent if s.started_at >= cutoff)
     return {"total": len(recent), "last_30d": last_30}
@@ -164,7 +164,6 @@ def session_transcript(
 
     for t in raw_turns:
         cleaned_text, count = pii.redact(t.content)
-        total_pii += count
         encoded = cleaned_text.encode("utf-8")
         if running_bytes + len(encoded) > _TRANSCRIPT_BUDGET:
             truncated = True
@@ -177,6 +176,9 @@ def session_transcript(
                 "timestamp": t.timestamp.isoformat(),
             }
         )
+        # Only count PII in turns we actually return — counting before
+        # the budget check would overcount when the loop breaks below.
+        total_pii += count
 
     duration = None
     if sess.ended_at and sess.started_at:
