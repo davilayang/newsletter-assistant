@@ -7,6 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+- **MCP server cloud deployment** (`docker-compose.yml` `mcp` service + `docker/mcp/Dockerfile`). Reachable over Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp`; no bearer token (Tailnet membership = authorization). Update local `.mcp.json` to switch from stdio to HTTP — see CLAUDE.md.
+- `MCP_TRANSPORT` env on `mcp_server.app`: `stdio` (default), `streamable-http`, `sse`. Adds `/health` route on HTTP modes.
+- `vector_store.SearchResult.session_id` field, populated by `search_conversations()`.
+
+### Changed
+- `search_knowledge` re-enables `"sessions"` source (was deferred in Phase 1) — now emits real `session://transcript/{id}` URIs that resolve through `session_transcript`.
+- `scripts/deploy-hcloud.sh` prints Tailscale Serve hints for both frontend (443 → 8080) and MCP (4443 → 8082) ports.
+
 ---
 
 ## [0.11.0] — 2026-05-01

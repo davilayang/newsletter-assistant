@@ -290,7 +290,10 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
 
 ## MCP Server Configuration
 
-To register the `newsletter-assistant` MCP server in `.mcp.json` (for Claude Code CLI):
+`newsletter-assistant` runs in two modes:
+
+**Local (stdio):** runs as a Claude Code subprocess on the same machine — used for offline dev. Add to `.mcp.json`:
+
 ```json
 {
   "mcpServers": {
@@ -302,9 +305,24 @@ To register the `newsletter-assistant` MCP server in `.mcp.json` (for Claude Cod
 }
 ```
 
+**Remote (HTTP over Tailscale):** runs in docker-compose on the Hetzner VM, exposed at `https://<vm-tailnet-host>:4443/mcp` via `tailscale serve --bg --https=4443 8082`. Add to `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "newsletter-assistant": {
+      "type": "http",
+      "url": "https://<vm-tailnet-host>:4443/mcp"
+    }
+  }
+}
+```
+
+Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh <vm> 'tailscale status'`). No bearer token — Tailscale ACLs are the authorization boundary.
+
 The server exposes:
-- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`
-- **Tools:** `search_knowledge`
+- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`
+- **Tools:** `search_knowledge` (articles + sessions + notes)
 - **Prompts:** `/deep-dive`, `/extract-session-todos`
 
 ## Setup Prerequisites
