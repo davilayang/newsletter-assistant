@@ -1,6 +1,10 @@
 import pytest
 
-from newsletter_mcp.uri import build_article_uri, parse_article_uri, source_key_to_qualifier
+from newsletter_mcp.uri import (
+    build_article_uri,
+    parse_article_uri,
+    source_key_to_qualifier,
+)
 
 
 def test_source_key_to_qualifier_underscore_to_hyphen():

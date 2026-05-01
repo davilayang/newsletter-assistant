@@ -38,7 +38,7 @@ uv run <command>     # Run a command in the project virtualenv
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
 | `newsletter-eval` | `packages/eval` | Session evaluators (write-gate, markdown, latency, etc.) |
-| `newsletter-mcp` | `packages/mcp` | MCP servers (Gmail) |
+| `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
 
@@ -144,9 +144,14 @@ packages/
     rate_limit.py         # Write-tool rate limiting per session
     run.py                # → lives in services/agent/evaluators/ (orchestrator + Langfuse)
 
-  mcp/src/mcp/            # MCP servers — one sub-package per server
-    gmail/
-      server.py           # FastMCP: get_unread_emails, create_draft_reply, send_draft_message
+  mcp/src/newsletter_mcp/ # MCP server exposing corpus + voice memory to Claude Code
+    app.py                # FastMCP entry — registers resources, tools, prompts (`python -m newsletter_mcp.app`)
+    resources.py          # 5 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/
+    tools.py              # `search_knowledge` — semantic fan-out over articles + transcripts
+    prompts.py            # /deep-dive and /voice-to-action prompt templates
+    extractions.py        # Sub-agent extraction cache (raw_store.db extractions table)
+    pii.py                # PII redaction wrapper (reuses eval.pii regex detectors)
+    uri.py                # URI parsing/building helpers (article://{source}/{id}, etc.)
 
 services/
   agent/src/agent/        # LiveKit voice agent
@@ -285,17 +290,22 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
 
 ## MCP Server Configuration
 
-To register the Gmail MCP server in `.mcp.json` (for Claude Code CLI):
+To register the `newsletter-assistant` MCP server in `.mcp.json` (for Claude Code CLI):
 ```json
 {
   "mcpServers": {
-    "mcp-gmail": {
+    "newsletter-assistant": {
       "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "-m", "mcp.gmail.server"]
+      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "python", "-m", "newsletter_mcp.app"]
     }
   }
 }
 ```
+
+The server exposes:
+- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`
+- **Tools:** `search_knowledge`
+- **Prompts:** `/deep-dive`, `/voice-to-action`
 
 ## Setup Prerequisites
 

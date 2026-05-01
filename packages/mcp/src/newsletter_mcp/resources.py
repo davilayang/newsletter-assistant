@@ -127,7 +127,9 @@ def vector_neighbors(
         if hit.url in seen_urls:
             continue
         seen_urls.add(hit.url)
-        sibling = store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
+        sibling = (
+            store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
+        )
         if sibling is None:
             continue
         neighbors.append(

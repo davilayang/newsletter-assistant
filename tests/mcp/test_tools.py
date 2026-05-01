@@ -42,7 +42,9 @@ def test_search_knowledge_k_caps_at_50(raw_store_path: Path, chroma_path: Path):
     assert len(out["items"]) <= 50
 
 
-def test_search_knowledge_invalid_source_raises(raw_store_path: Path, chroma_path: Path):
+def test_search_knowledge_invalid_source_raises(
+    raw_store_path: Path, chroma_path: Path
+):
     with pytest.raises(ValueError):
         tools.search_knowledge(
             query="x",

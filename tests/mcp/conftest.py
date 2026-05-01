@@ -1,6 +1,6 @@
 """Shared fixtures for MCP tests — seed temp SQLite + ChromaDB."""
 
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -79,7 +79,9 @@ def sessions_path(tmp_path: Path, session_id_seeded: str) -> Path:
         "Sure — I'll send to jane@acme.org shortly.",
         db_path=db_path,
     )
-    session_store.end_session(session_id_seeded, summary="Test summary.", db_path=db_path)
+    session_store.end_session(
+        session_id_seeded, summary="Test summary.", db_path=db_path
+    )
     return db_path
 
 

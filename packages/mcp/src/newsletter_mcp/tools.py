@@ -1,6 +1,7 @@
 """Pure handler for the `search_knowledge` tool. FastMCP wrapper lives in app.py."""
 
-from datetime import date as date_t, datetime
+from datetime import date as date_t
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +40,9 @@ def search_knowledge(
 
     if "articles" in sources:
         for hit in vector_store.search(query, n_results=k_eff, chroma_path=chroma_path):
-            row = store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
+            row = (
+                store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
+            )
             if row is None:
                 continue
             if since_date and row.stored_at and row.stored_at.date() < since_date:

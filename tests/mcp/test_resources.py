@@ -1,15 +1,17 @@
 import json
+
 from pathlib import Path
 
 import pytest
 
 from newsletter_mcp import resources
 
-
 # ── corpus_stats ──────────────────────────────────────────────────────────
 
 
-def test_corpus_stats_basic_shape(raw_store_path: Path, chroma_path: Path, tmp_path: Path):
+def test_corpus_stats_basic_shape(
+    raw_store_path: Path, chroma_path: Path, tmp_path: Path
+):
     notes_dir = tmp_path / "notes"
     notes_dir.mkdir()
     (notes_dir / "2026-04-29_notes.md").write_text("# notes")
@@ -153,11 +155,14 @@ async def test_extract_resource_returns_schema(raw_store_path: Path):
 
     fake_payload = {"items": [{"text": "claim 1", "confidence": 0.9}]}
     fake_result = type(
-        "R", (), {"text": json.dumps(fake_payload), "input_tokens": 1, "output_tokens": 1}
+        "R",
+        (),
+        {"text": json.dumps(fake_payload), "input_tokens": 1, "output_tokens": 1},
     )()
 
     with patch(
-        "newsletter_mcp.extractions.sub_agent_call", new=AsyncMock(return_value=fake_result)
+        "newsletter_mcp.extractions.sub_agent_call",
+        new=AsyncMock(return_value=fake_result),
     ):
         out = await resources.extract_resource(
             schema="claims",
