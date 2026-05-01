@@ -1,0 +1,36 @@
+FROM python:3.13-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+WORKDIR /app
+
+# Workspace manifests (cached layer — invalidated only on dep changes).
+COPY pyproject.toml uv.lock ./
+COPY packages/core/pyproject.toml packages/core/pyproject.toml
+COPY packages/knowledge/pyproject.toml packages/knowledge/pyproject.toml
+COPY packages/eval/pyproject.toml packages/eval/pyproject.toml
+COPY packages/mcp/pyproject.toml packages/mcp/pyproject.toml
+COPY services/agent/pyproject.toml services/agent/pyproject.toml
+RUN uv sync --frozen --no-dev --no-install-workspace --package newsletter-mcp
+
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Workspace source — copied after deps so source edits don't bust the dep cache.
+COPY packages/core/src/ packages/core/src/
+COPY packages/knowledge/src/ packages/knowledge/src/
+COPY packages/eval/src/ packages/eval/src/
+COPY packages/mcp/src/ packages/mcp/src/
+COPY services/agent/src/ services/agent/src/
+COPY config/ ./config/
+
+# Final install with workspace packages in editable mode.
+RUN uv sync --frozen --no-dev --package newsletter-mcp
+
+# HTTP transport defaults — overridable via docker-compose env.
+ENV MCP_TRANSPORT=streamable-http
+ENV MCP_HOST=0.0.0.0
+ENV MCP_PORT=8082
+EXPOSE 8082
+
+ENTRYPOINT [".venv/bin/python", "-m"]
+CMD ["mcp_server.app"]
