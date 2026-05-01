@@ -46,7 +46,7 @@ class TestPreferencesRemoval:
 class TestMemoryReorder:
     """Verify that build_chat_context puts timestamp after summaries."""
 
-    @patch("agent.memory.session_store")
+    @patch("agent.memory.context.session_store")
     def test_timestamp_after_summaries(self, mock_store):
         """Timestamp message should come after session summaries, not before."""
         mock_session = MagicMock()
@@ -75,7 +75,7 @@ class TestMemoryReorder:
             summary_idx < timestamp_idx
         ), f"Summary (idx={summary_idx}) should come before timestamp (idx={timestamp_idx})"
 
-    @patch("agent.memory.session_store")
+    @patch("agent.memory.context.session_store")
     def test_no_preferences_in_context(self, mock_store):
         """build_chat_context should not inject any preferences messages."""
         mock_store.list_preferences.return_value = []
@@ -90,7 +90,7 @@ class TestMemoryReorder:
                 "User preferences" not in text
             ), f"Preferences should not appear in context: {text[:100]}"
 
-    @patch("agent.memory.session_store")
+    @patch("agent.memory.context.session_store")
     def test_timestamp_only_when_no_summaries(self, mock_store):
         """With no summaries, context should still have timestamp."""
         mock_store.get_recent_sessions.return_value = []

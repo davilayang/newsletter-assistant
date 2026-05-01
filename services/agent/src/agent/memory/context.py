@@ -1,4 +1,4 @@
-# src/agent/memory.py
+# src/agent/memory/context.py
 # Session memory: context loading and post-session summary generation.
 
 import logging
@@ -93,6 +93,6 @@ def end_session_and_summarize(session_id: str) -> None:
     # Spawn summary generation subprocess
     logger.info("Spawning summary subprocess for session %s", session_id)
     subprocess.Popen(
-        [sys.executable, "-m", "agent.summarize", session_id],
+        [sys.executable, "-m", "agent.memory.summarize", session_id],
         start_new_session=True,
     )
