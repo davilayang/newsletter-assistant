@@ -485,6 +485,35 @@ def get_llm_events(session_id: str, db_path: Path = DB_PATH) -> list[LLMEventRow
     ]
 
 
+# ── Lens log ────────────────────────────────────────────────────────────────
+
+
+def append_lens_log(
+    session_id: str,
+    *,
+    turn_index: int,
+    lens: str,
+    chosen_by: str,
+    topic: str | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Record a lens activation event.
+
+    Write-only in Phase 1. Phase 2 reads this table for promotion-rule
+    pattern mining.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO lens_log
+              (session_id, turn_index, lens, chosen_by, topic, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (session_id, turn_index, lens, chosen_by, topic, now),
+        )
+
+
 # ── Preferences (natural language instructions) ─────────────────────────────
 
 

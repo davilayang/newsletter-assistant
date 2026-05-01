@@ -419,3 +419,46 @@ def test_phase1_tables_created(db: Path) -> None:
     assert (
         "valid_to IS NULL" in index_row[0]
     ), "uq_facts_current should be a partial index WHERE valid_to IS NULL"
+
+
+def test_append_lens_log(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import append_lens_log, create_session
+
+    create_session("s1", db_path=db)
+    append_lens_log(
+        "s1",
+        turn_index=0,
+        lens="applicability",
+        chosen_by="default",
+        topic="RAG retrieval",
+        db_path=db,
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        rows = conn.execute(
+            "SELECT session_id, turn_index, lens, chosen_by, topic FROM lens_log"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [("s1", 0, "applicability", "default", "RAG retrieval")]
+
+
+def test_append_lens_log_topic_optional(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import append_lens_log, create_session
+
+    create_session("s1", db_path=db)
+    append_lens_log(
+        "s1", turn_index=0, lens="explore", chosen_by="override", db_path=db
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        topic = conn.execute("SELECT topic FROM lens_log").fetchone()[0]
+    finally:
+        conn.close()
+    assert topic is None
