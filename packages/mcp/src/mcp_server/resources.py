@@ -27,6 +27,7 @@ def corpus_stats(
     notes_dir: Path = Path("data/notes"),
     sessions_path: Path = session_store.DB_PATH,
 ) -> dict[str, Any]:
+    """Corpus-wide counts: articles by source, voice sessions, vector index sizes, notes files."""
     articles: dict[str, int] = {}
     for src in _KNOWN_SOURCES:
         articles[src] = store.count_contents(source_key=src, db_path=raw_store_path)
@@ -72,6 +73,7 @@ def article_resource(
     content: str = "summary",
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
+    """Article metadata + (optional) full body. Pass ``content="full"`` for the body."""
     row = store.get_content_by_id(content_id, db_path=db_path)
     if row is None or row.source_key != source_key:
         raise LookupError(f"article not found: source={source_key}, id={content_id}")
@@ -107,6 +109,7 @@ def vector_neighbors(
     db_path: Path = store.DB_PATH,
     chroma_path: Path = vector_store.CHROMA_PATH,
 ) -> dict[str, Any]:
+    """Top-k semantic neighbors for an article, returned as ``article://`` URIs with similarity scores."""
     row = store.get_content_by_id(article_id, db_path=db_path)
     if row is None:
         raise LookupError(f"article not found: id={article_id}")
@@ -151,6 +154,7 @@ def session_transcript(
     session_id: str,
     db_path: Path = session_store.DB_PATH,
 ) -> dict[str, Any]:
+    """PII-scrubbed voice-session transcript with summary, turns, and a redaction count."""
     sess = session_store.get_session(session_id, db_path=db_path)
     if sess is None:
         raise LookupError(f"session not found: {session_id}")
@@ -204,6 +208,7 @@ async def extract_resource(
     article_id: str,
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
+    """Cached sub-agent extraction for one of: claims, quotes, data, conclusions."""
     row = store.get_content_by_id(article_id, db_path=db_path)
     if row is None:
         raise LookupError(f"article not found: id={article_id}")

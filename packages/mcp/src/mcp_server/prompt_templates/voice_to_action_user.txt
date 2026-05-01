@@ -1,0 +1,1 @@
+Read the PII-scrubbed transcript at {{transcript_uri}}, then follow the instructions in the system prompt to produce a TODO.md-ready block. Resolve any article references in the transcript to article:// URIs via the search_knowledge tool. After producing the markdown, do NOT auto-write to TODO.md — present it to the user for review and append.

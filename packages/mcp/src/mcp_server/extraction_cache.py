@@ -22,6 +22,11 @@ EXTRACTION_PROMPT_VERSION = "v1"
 
 SCHEMAS = ("claims", "quotes", "data", "conclusions")
 
+_TEMPLATE_DIR = Path(__file__).parent / "prompt_templates"
+
+# Framework instruction appended to every schema-specific extraction prompt.
+_JSON_ONLY_TRAILER = " Respond with ONLY the JSON object — no prose, no markdown fence."
+
 _DDL = """
 CREATE TABLE IF NOT EXISTS extractions (
     content_id      TEXT NOT NULL,
@@ -33,27 +38,11 @@ CREATE TABLE IF NOT EXISTS extractions (
 );
 """
 
-_SCHEMA_INSTRUCTIONS = {
-    "claims": (
-        "Extract the article's key claims as a JSON object: "
-        '{"items": [{"text": "...", "confidence": 0.0-1.0, '
-        '"supporting_quotes": ["..."]}]}. '
-        "3-7 claims, ranked by importance."
-    ),
-    "quotes": (
-        "Extract notable verbatim quotes as JSON: "
-        '{"items": [{"text": "...", "speaker": "...optional"}]}. '
-        "2-5 quotes max."
-    ),
-    "data": (
-        "Extract numeric data, statistics, examples as JSON: "
-        '{"items": [{"text": "...", "kind": "stat|example|case-study"}]}.'
-    ),
-    "conclusions": (
-        "Extract the author's conclusions/recommendations as JSON: "
-        '{"items": [{"text": "..."}]}. 1-4 items.'
-    ),
-}
+
+def _load_schema_instruction(schema: str) -> str:
+    """Read the prompt template for a schema and append the JSON-only trailer."""
+    text = (_TEMPLATE_DIR / f"extract_{schema}.txt").read_text().strip()
+    return text + _JSON_ONLY_TRAILER
 
 
 @contextmanager
@@ -144,9 +133,7 @@ async def get_or_compute_extraction(
     if cached is not None:
         return cached
 
-    instruction = _SCHEMA_INSTRUCTIONS[schema] + (
-        " Respond with ONLY the JSON object — no prose, no markdown fence."
-    )
+    instruction = _load_schema_instruction(schema)
 
     result = await sub_agent_call(
         content=content_md,
