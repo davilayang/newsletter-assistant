@@ -66,6 +66,58 @@ CREATE TABLE IF NOT EXISTS llm_events (
 CREATE INDEX IF NOT EXISTS idx_llm_events_session ON llm_events(session_id);
 """
 
+_CREATE_FACTS = """
+CREATE TABLE IF NOT EXISTS facts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject       TEXT NOT NULL DEFAULT 'user',
+    relation      TEXT NOT NULL,
+    object        TEXT NOT NULL,
+    weight        REAL NOT NULL DEFAULT 1.0,
+    source        TEXT NOT NULL DEFAULT 'user',
+    created_at    TEXT NOT NULL,
+    last_used_at  TEXT,
+    valid_from    TEXT NOT NULL,
+    valid_to      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_facts_relation ON facts(relation);
+CREATE INDEX IF NOT EXISTS idx_facts_subject ON facts(subject);
+CREATE INDEX IF NOT EXISTS idx_facts_last_used ON facts(last_used_at);
+CREATE INDEX IF NOT EXISTS idx_facts_valid_to ON facts(valid_to);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_facts_current
+    ON facts(subject, relation, object) WHERE valid_to IS NULL;
+"""
+
+_CREATE_FACTS_HISTORY = """
+CREATE TABLE IF NOT EXISTS facts_history (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    fact_id       INTEGER,
+    action        TEXT NOT NULL,
+    old_subject   TEXT,
+    old_relation  TEXT,
+    old_object    TEXT,
+    new_subject   TEXT,
+    new_relation  TEXT,
+    new_object    TEXT,
+    changed_at    TEXT NOT NULL,
+    changed_by    TEXT NOT NULL DEFAULT 'user'
+);
+CREATE INDEX IF NOT EXISTS idx_facts_history_fact ON facts_history(fact_id);
+"""
+
+_CREATE_LENS_LOG = """
+CREATE TABLE IF NOT EXISTS lens_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    turn_index    INTEGER NOT NULL,
+    lens          TEXT NOT NULL,
+    chosen_by     TEXT NOT NULL,
+    topic         TEXT,
+    timestamp     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lens_log_session ON lens_log(session_id);
+CREATE INDEX IF NOT EXISTS idx_lens_log_lens ON lens_log(lens);
+"""
+
 _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
@@ -115,6 +167,46 @@ class LLMEventRow:
     timestamp: datetime
 
 
+@dataclass
+class FactRow:
+    id: int
+    subject: str
+    relation: str
+    object: str
+    weight: float
+    source: str
+    created_at: datetime
+    last_used_at: datetime | None
+    valid_from: datetime
+    valid_to: datetime | None
+
+
+@dataclass
+class FactHistoryRow:
+    id: int
+    fact_id: int | None
+    action: str  # add | update | remove
+    old_subject: str | None
+    old_relation: str | None
+    old_object: str | None
+    new_subject: str | None
+    new_relation: str | None
+    new_object: str | None
+    changed_at: datetime
+    changed_by: str
+
+
+@dataclass
+class LensLogRow:
+    id: int
+    session_id: str
+    turn_index: int
+    lens: str
+    chosen_by: str
+    topic: str | None
+    timestamp: datetime
+
+
 _initialised: set[Path] = set()
 
 
@@ -139,6 +231,9 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
             + _CREATE_PREFERENCES
             + _CREATE_TOOL_CALLS
             + _CREATE_LLM_EVENTS
+            + _CREATE_FACTS
+            + _CREATE_FACTS_HISTORY
+            + _CREATE_LENS_LOG
         )
         # Additive column migrations (idempotent)
         for stmt in _MIGRATE_SESSIONS_V2:

@@ -229,3 +229,33 @@ def test_delete_session_cascades(db: Path) -> None:
     assert get_session_turns("s1", db_path=db) == []
     assert get_tool_calls("s1", db_path=db) == []
     assert get_llm_events("s1", db_path=db) == []
+
+
+def test_phase1_tables_created(db: Path) -> None:
+    """facts, facts_history, lens_log tables exist after first connection."""
+    import sqlite3
+
+    # Trigger initialisation by calling any function that opens the DB
+    create_session("trigger", db_path=db)
+
+    conn = sqlite3.connect(db)
+    try:
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name IN ('facts', 'facts_history', 'lens_log')"
+        )
+        tables = {row[0] for row in cursor.fetchall()}
+
+        cursor = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' "
+            "AND name='uq_facts_current'"
+        )
+        index_row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    assert tables == {"facts", "facts_history", "lens_log"}
+    assert index_row is not None, "uq_facts_current partial index should exist"
+    assert (
+        "valid_to IS NULL" in index_row[0]
+    ), "uq_facts_current should be a partial index WHERE valid_to IS NULL"
