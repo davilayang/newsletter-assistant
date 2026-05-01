@@ -1,4 +1,4 @@
-from mcp.pii import redact
+from newsletter_mcp.pii import redact
 
 
 def test_redact_no_pii_returns_unchanged():
