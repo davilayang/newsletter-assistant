@@ -157,8 +157,10 @@ services/
   agent/src/agent/        # LiveKit voice agent
     agent.py              # AgentServer: Groq STT → Ollama LLM (fallback: OpenAI) → Kokoro TTS (fallback: OpenAI)
     model_factory.py      # LLM/TTS fallback chain builders from config/models.yaml
-    memory.py             # build_chat_context: injects timestamp, recent session summaries
-    summarize.py          # Post-session summary generation (subprocess, writes to session_store + vector_store)
+    memory/               # Memory + lens sub-package
+      __init__.py         # Public API: build_chat_context, end_session_and_summarize
+      context.py          # build_chat_context: injects timestamp, recent session summaries
+      summarize.py        # Post-session summary generation (subprocess via `python -m agent.memory.summarize`)
     sub_agent.py          # Standalone LLM calls for content extraction outside main ChatContext
     newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
