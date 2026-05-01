@@ -1,0 +1,238 @@
+"""Pure handler functions for MCP resource URIs.
+
+Each handler takes explicit DB/index paths so it's unit-testable
+against fixtures. The FastMCP wrappers in app.py inject the
+production paths.
+"""
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from knowledge import session_store, store, vector_store
+
+from . import redaction
+from .extraction_cache import get_or_compute_extraction
+from .uri import build_article_uri
+
+_KNOWN_SOURCES = ("medium", "the_batch", "boring_cashcow")
+_TRANSCRIPT_BUDGET = 50_000  # bytes
+_FULL_CONTENT_BUDGET = 200_000
+
+
+def corpus_stats(
+    *,
+    raw_store_path: Path = store.DB_PATH,
+    chroma_path: Path = vector_store.CHROMA_PATH,
+    notes_dir: Path = Path("data/notes"),
+    sessions_path: Path = session_store.DB_PATH,
+) -> dict[str, Any]:
+    """Corpus-wide counts: articles by source, voice sessions, vector index sizes, notes files."""
+    articles: dict[str, int] = {}
+    for src in _KNOWN_SOURCES:
+        articles[src] = store.count_contents(source_key=src, db_path=raw_store_path)
+
+    contents_count = vector_store._get_collection(  # noqa: SLF001
+        vector_store.COLLECTION_NAME, chroma_path
+    ).count()
+    conv_count = vector_store._get_collection(  # noqa: SLF001
+        vector_store.CONVERSATIONS_COLLECTION, chroma_path
+    ).count()
+    notes_count = vector_store._get_collection(  # noqa: SLF001
+        vector_store.NOTES_COLLECTION, chroma_path
+    ).count()
+
+    notes_files = 0
+    if notes_dir.exists():
+        notes_files = len(list(notes_dir.glob("*_notes.md")))
+
+    return {
+        "articles": articles,
+        "voice_sessions": _voice_session_stats(db_path=sessions_path),
+        "notes_files": notes_files,
+        "vector_index": {
+            "contents": contents_count,
+            "conversations": conv_count,
+            "notes": notes_count,
+        },
+        "as_of": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _voice_session_stats(*, db_path: Path = session_store.DB_PATH) -> dict[str, int]:
+    recent = session_store.get_recent_sessions(limit=1000, db_path=db_path)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    last_30 = sum(1 for s in recent if s.started_at >= cutoff)
+    return {"total": len(recent), "last_30d": last_30}
+
+
+def article_resource(
+    *,
+    source_key: str,
+    content_id: str,
+    content: str = "summary",
+    db_path: Path = store.DB_PATH,
+) -> dict[str, Any]:
+    """Article metadata + (optional) full body. Pass ``content="full"`` for the body."""
+    row = store.get_content_by_id(content_id, db_path=db_path)
+    if row is None or row.source_key != source_key:
+        raise LookupError(f"article not found: source={source_key}, id={content_id}")
+
+    body = row.content_md or ""
+    out: dict[str, Any] = {
+        "id": row.content_id,
+        "source": row.source_key,
+        "title": row.title,
+        "url": row.url,
+        "author": row.author,
+        "fetched_at": row.stored_at.isoformat() if row.stored_at else None,
+        "char_count": len(body),
+        "summary": body[:2500],
+    }
+
+    if content == "full":
+        truncated = False
+        if len(body) > _FULL_CONTENT_BUDGET:
+            body = body[:_FULL_CONTENT_BUDGET]
+            truncated = True
+        out["content"] = body
+        if truncated:
+            out["truncated"] = True
+
+    return out
+
+
+def vector_neighbors(
+    *,
+    article_id: str,
+    k: int = 10,
+    db_path: Path = store.DB_PATH,
+    chroma_path: Path = vector_store.CHROMA_PATH,
+) -> dict[str, Any]:
+    """Top-k semantic neighbors for an article, returned as ``article://`` URIs with similarity scores."""
+    row = store.get_content_by_id(article_id, db_path=db_path)
+    if row is None:
+        raise LookupError(f"article not found: id={article_id}")
+
+    query_text = row.content_md[:2500] if row.content_md else (row.title or "")
+    if not query_text:
+        return {"article_id": article_id, "neighbors": []}
+
+    raw = vector_store.search(
+        query=query_text, n_results=k + 1, chroma_path=chroma_path
+    )
+
+    neighbors: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    for hit in raw:
+        if hit.url == row.url:
+            continue
+        if hit.url in seen_urls:
+            continue
+        seen_urls.add(hit.url)
+        sibling = (
+            store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
+        )
+        if sibling is None:
+            continue
+        neighbors.append(
+            {
+                "uri": build_article_uri(sibling.source_key, sibling.content_id),
+                "title": hit.title or sibling.title,
+                "score": 1.0 - hit.distance,
+                "snippet": (hit.chunk or "")[:200],
+            }
+        )
+        if len(neighbors) >= k:
+            break
+
+    return {"article_id": article_id, "neighbors": neighbors}
+
+
+def session_transcript(
+    *,
+    session_id: str,
+    db_path: Path = session_store.DB_PATH,
+) -> dict[str, Any]:
+    """PII-scrubbed voice-session transcript with summary, turns, and a redaction count."""
+    sess = session_store.get_session(session_id, db_path=db_path)
+    if sess is None:
+        raise LookupError(f"session not found: {session_id}")
+
+    raw_turns = session_store.get_session_turns(session_id, db_path=db_path)
+
+    total_pii = 0
+    cleaned_turns: list[dict[str, Any]] = []
+    running_bytes = 0
+    truncated = False
+
+    for t in raw_turns:
+        cleaned_text, count = redaction.redact(t.content)
+        encoded = cleaned_text.encode("utf-8")
+        if running_bytes + len(encoded) > _TRANSCRIPT_BUDGET:
+            truncated = True
+            break
+        running_bytes += len(encoded)
+        cleaned_turns.append(
+            {
+                "role": t.role,
+                "text": cleaned_text,
+                "timestamp": t.timestamp.isoformat(),
+            }
+        )
+        # Only count PII in turns we actually return — counting before
+        # the budget check would overcount when the loop breaks below.
+        total_pii += count
+
+    duration = None
+    if sess.ended_at and sess.started_at:
+        duration = int((sess.ended_at - sess.started_at).total_seconds())
+
+    summary_text, summary_pii = redaction.redact(sess.summary or "")
+    total_pii += summary_pii
+
+    return {
+        "session_id": sess.session_id,
+        "started_at": sess.started_at.isoformat(),
+        "duration_seconds": duration,
+        "summary": summary_text,
+        "turns": cleaned_turns,
+        "pii_redactions": total_pii,
+        "truncated": truncated,
+    }
+
+
+def note_resource(
+    *,
+    date: str,
+    notes_dir: Path = Path("data/notes"),
+) -> dict[str, Any]:
+    """Daily voice-session notes file (markdown) — resolves a ``note://daily/{date}`` URI."""
+    path = notes_dir / f"{date}_notes.md"
+    if not path.exists():
+        raise LookupError(f"note not found: {date}")
+    body = path.read_text()
+    return {
+        "date": date,
+        "path": str(path),
+        "char_count": len(body),
+        "content": body,
+    }
+
+
+async def extract_resource(
+    *,
+    schema: str,
+    article_id: str,
+    db_path: Path = store.DB_PATH,
+) -> dict[str, Any]:
+    """Cached sub-agent extraction for one of: claims, quotes, data, conclusions."""
+    row = store.get_content_by_id(article_id, db_path=db_path)
+    if row is None:
+        raise LookupError(f"article not found: id={article_id}")
+    return await get_or_compute_extraction(
+        content_id=article_id,
+        schema=schema,
+        content_md=row.content_md or "",
+        db_path=db_path,
+    )

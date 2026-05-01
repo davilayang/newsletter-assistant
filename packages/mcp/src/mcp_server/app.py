@@ -1,0 +1,108 @@
+"""FastMCP entrypoint — registers all resources, tools, and prompts.
+
+Run via: uv run python -m mcp_server.app
+"""
+
+from typing import Any
+
+# Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
+# This works because we renamed our local package to `mcp_server`, so it no
+# longer shadows `mcp` on sys.path.
+from mcp.server.fastmcp import FastMCP
+
+from . import prompts as _prompts
+from . import resources as _resources
+from . import tools as _tools
+from .uri import qualifier_to_source_key
+
+mcp = FastMCP("newsletter-assistant")
+
+
+# ── Resources ───────────────────────────────────────────────────────────────
+
+
+@mcp.resource("corpus://stats")
+def corpus_stats() -> dict[str, Any]:
+    """Corpus-wide counts: articles by source, voice sessions, vector index sizes."""
+    return _resources.corpus_stats()
+
+
+@mcp.resource("article://{source}/{content_id}")
+def article(source: str, content_id: str) -> dict[str, Any]:
+    """Article metadata + summary."""
+    return _resources.article_resource(
+        source_key=qualifier_to_source_key(source),
+        content_id=content_id,
+        content="summary",
+    )
+
+
+@mcp.resource("vector://neighbors/{article_id}")
+def vector_neighbors(article_id: str) -> dict[str, Any]:
+    """Top-10 semantic neighbors for an article."""
+    return _resources.vector_neighbors(article_id=article_id)
+
+
+@mcp.resource("session://transcript/{session_id}")
+def session_transcript(session_id: str) -> dict[str, Any]:
+    """PII-scrubbed voice session transcript."""
+    return _resources.session_transcript(session_id=session_id)
+
+
+@mcp.resource("note://daily/{date}")
+def note(date: str) -> dict[str, Any]:
+    """Daily voice-session notes file (markdown)."""
+    return _resources.note_resource(date=date)
+
+
+@mcp.resource("extract://{schema}/{article_id}")
+async def extract(schema: str, article_id: str) -> dict[str, Any]:
+    """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""
+    return await _resources.extract_resource(schema=schema, article_id=article_id)
+
+
+# ── Tools ───────────────────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def search_knowledge(
+    query: str,
+    sources: list[str] | None = None,
+    k: int = 10,
+    since: str | None = None,
+) -> dict[str, Any]:
+    """Semantic search across articles and notes.
+
+    Returns a list of URIs and snippets. Fetch full content via the
+    article:// or note:// resources. Voice sessions are deferred to Phase 2.
+
+    Args:
+        query: free-text search.
+        sources: subset of ["articles", "notes"]; default all.
+        k: top-k results (max 50).
+        since: ISO date — filters articles by stored_at; notes are not
+            currently filtered (Phase 2).
+    """
+    return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)
+
+
+# ── Prompts ─────────────────────────────────────────────────────────────────
+
+
+@mcp.prompt()
+def deep_dive(article_id: str) -> list[dict[str, str]]:
+    """Produce a structured deep-dive markdown note for an article in the corpus."""
+    return _prompts.deep_dive(article_id=article_id)
+
+
+@mcp.prompt()
+def extract_session_todos(session_id: str | None = None) -> list[dict[str, str]]:
+    """Extract action items from a voice-session transcript and format them as a TODO.md block.
+
+    Defaults to the most recent session if `session_id` is omitted.
+    """
+    return _prompts.extract_session_todos(session_id=session_id)
+
+
+if __name__ == "__main__":
+    mcp.run()

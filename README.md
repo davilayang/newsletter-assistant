@@ -158,18 +158,18 @@ On the Pi, replace `<host>` with the Pi's IP address. Locally, use `127.0.0.1`.
 
 For k8s deployment on Hetzner Cloud, see [k8s/README.md](k8s/README.md).
 
-### Gmail MCP Server
+### Newsletter Assistant MCP Server
 
-Exposes three tools to Claude: `get_unread_emails`, `create_draft_reply`, `send_draft_message`.
+Exposes the corpus to Claude: 5 resource types (`corpus://stats`, `article://{source}/{content_id}`, `vector://neighbors/{article_id}`, `session://transcript/{session_id}`, `note://daily/{date}`, `extract://{schema}/{article_id}`), the `search_knowledge` tool, and the `/deep_dive` and `/extract_session_todos` prompts.
 
 Register in `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "mcp-gmail": {
+    "newsletter-assistant": {
       "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "-m", "mcp.gmail.server"]
+      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "python", "-m", "mcp_server.app"]
     }
   }
 }

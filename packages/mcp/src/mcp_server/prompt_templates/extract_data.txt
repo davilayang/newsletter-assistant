@@ -1,0 +1,1 @@
+Extract numeric data, statistics, examples as JSON: {"items": [{"text": "...", "kind": "stat|example|case-study"}]}.

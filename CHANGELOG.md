@@ -9,6 +9,29 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.11.0] — 2026-05-01
+
+### Added
+- **`newsletter-assistant` MCP server** (Phase 1) at `packages/mcp/src/mcp_server/`. Exposes the corpus and voice memory to Claude Code via 6 resources (`corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`), 1 tool (`search_knowledge` — semantic fan-out across articles + notes; sessions deferred to Phase 2 pending `SearchResult.session_id`), and 2 prompts (`/deep-dive`, `/extract-session-todos`).
+- **`extractions` SQLite cache table** in `raw_store.db`, keyed by `(content_id, schema, prompt_version)` — wraps `agent.sub_agent.sub_agent_call()` so the `extract://` resource never re-pays LLM cost for an article already extracted.
+- **PII redaction wrapper** at `mcp_server.redaction.redact()` — reuses `eval.pii` regex constants and applies typed `[REDACTED:*]` placeholders to outgoing transcripts.
+- **`prompt_templates/`** folder holding all LLM-facing prompt strings (deep-dive system + user, extract-session-todos system + user, four `extract_*.txt` schemas). Python files only orchestrate (load template + interpolate `{{var}}`).
+- 39 unit tests covering redaction, URI helpers, extractions cache, resource handlers, search tool, prompts, and shared fixtures. Includes regression tests for search-result dedup, extraction-cache JSON-decode failure isolation, and PII-counter consistency under transcript truncation.
+- Phase 2 implementation plan at `ai-plannings/2026-05-01_newsletter-mcp-phase-2-plan.md` covering cloud deployment, bearer-token auth, HTTP transport, and `SearchResult.session_id` extension.
+
+### Changed
+- **BREAKING (MCP):** Replaced `mcp-gmail` server with `newsletter-assistant`. The three Gmail tools (`get_unread_emails`, `create_draft_reply`, `send_draft_message`) are removed. Anyone with the old `mcp-gmail` entry in their `.mcp.json` must replace it with the new `newsletter-assistant` entry — see CLAUDE.md.
+- Renamed local Python package `mcp` → `mcp_server` to avoid collision with the upstream FastMCP `mcp` PyPI package.
+- `corpus_stats` returns `as_of` (request time) instead of the misleading `last_ingest_at` field name.
+- `search_knowledge`: articles branch dedupes by URL (was emitting duplicate URIs when one article had multiple top-k chunks); `since` filter documented as articles-only (notes filtering deferred to Phase 2).
+- Extraction cache no longer poisons on `JSONDecodeError` — malformed sub-agent responses return a wrapped fallback to the current caller but skip the cache write so the next call retries.
+- All MCP prompt text moved out of Python code into `prompt_templates/*.txt` so prompts can be edited without touching code.
+
+### Removed
+- `packages/mcp/src/mcp/gmail/` subpackage and the three Gmail tools it exposed.
+
+---
+
 ## [0.10.2] — 2026-05-01
 
 Add medium domain "https://ai.gopubby.com"

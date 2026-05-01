@@ -1,0 +1,224 @@
+import json
+
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from mcp_server import resources
+
+# ── corpus_stats ──────────────────────────────────────────────────────────
+
+
+def test_corpus_stats_basic_shape(
+    raw_store_path: Path,
+    chroma_path: Path,
+    sessions_path: Path,
+    tmp_path: Path,
+):
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    (notes_dir / "2026-04-29_notes.md").write_text("# notes")
+
+    out = resources.corpus_stats(
+        raw_store_path=raw_store_path,
+        chroma_path=chroma_path,
+        notes_dir=notes_dir,
+        sessions_path=sessions_path,
+    )
+    assert "articles" in out
+    assert out["articles"]["medium"] >= 1
+    assert out["articles"]["the_batch"] >= 1
+    assert "vector_index" in out
+    assert out["vector_index"]["contents"] >= 1
+    assert out["notes_files"] == 1
+    # sessions_path should be honoured — fixture seeded one session
+    assert out["voice_sessions"]["total"] == 1
+    # `as_of` is the request time, not a real ingest timestamp; assert it's
+    # present and ISO-parseable.
+    assert "as_of" in out
+    datetime.fromisoformat(out["as_of"])
+
+
+# ── article_resource ──────────────────────────────────────────────────────
+
+
+def test_article_resource_returns_summary_by_default(raw_store_path: Path):
+    out = resources.article_resource(
+        source_key="medium",
+        content_id="medium::aaa",
+        content="summary",
+        db_path=raw_store_path,
+    )
+    assert out["id"] == "medium::aaa"
+    assert out["source"] == "medium"
+    assert out["title"] == "Why agent evals matter"
+    assert out["url"] == "https://medium.com/@jane/why-evals"
+    assert "summary" in out
+    assert "char_count" in out
+    assert "content" not in out
+
+
+def test_article_resource_full_includes_content(raw_store_path: Path):
+    out = resources.article_resource(
+        source_key="medium",
+        content_id="medium::aaa",
+        content="full",
+        db_path=raw_store_path,
+    )
+    assert "content" in out
+    assert len(out["content"]) > 0
+
+
+def test_article_resource_unknown_id_raises(raw_store_path: Path):
+    with pytest.raises(LookupError):
+        resources.article_resource(
+            source_key="medium",
+            content_id="does-not-exist",
+            content="summary",
+            db_path=raw_store_path,
+        )
+
+
+def test_article_resource_truncates_full_content_to_budget(
+    raw_store_path: Path, monkeypatch
+):
+    monkeypatch.setattr(resources, "_FULL_CONTENT_BUDGET", 100)
+    out = resources.article_resource(
+        source_key="medium",
+        content_id="medium::aaa",
+        content="full",
+        db_path=raw_store_path,
+    )
+    assert len(out["content"]) <= 100
+    assert out.get("truncated") is True
+
+
+# ── vector_neighbors ──────────────────────────────────────────────────────
+
+
+def test_vector_neighbors_returns_uris_and_scores(
+    raw_store_path: Path, chroma_path: Path
+):
+    out = resources.vector_neighbors(
+        article_id="medium::aaa",
+        db_path=raw_store_path,
+        chroma_path=chroma_path,
+    )
+    assert out["article_id"] == "medium::aaa"
+    assert isinstance(out["neighbors"], list)
+    if out["neighbors"]:
+        n = out["neighbors"][0]
+        assert n["uri"].startswith("article://")
+        assert "score" in n
+        assert "title" in n
+        assert "snippet" in n
+
+
+def test_vector_neighbors_unknown_article_raises(
+    raw_store_path: Path, chroma_path: Path
+):
+    with pytest.raises(LookupError):
+        resources.vector_neighbors(
+            article_id="does-not-exist",
+            db_path=raw_store_path,
+            chroma_path=chroma_path,
+        )
+
+
+# ── session_transcript ────────────────────────────────────────────────────
+
+
+def test_session_transcript_pii_redacted(sessions_path: Path, session_id_seeded: str):
+    out = resources.session_transcript(
+        session_id=session_id_seeded, db_path=sessions_path
+    )
+    assert out["session_id"] == session_id_seeded
+    assert "summary" in out
+    assert isinstance(out["turns"], list)
+    assert len(out["turns"]) == 2
+    serialised = json.dumps(out)
+    assert "jane@acme.org" not in serialised
+    assert out["pii_redactions"] >= 2
+
+
+def test_session_transcript_unknown_id_raises(sessions_path: Path):
+    with pytest.raises(LookupError):
+        resources.session_transcript(session_id="nope", db_path=sessions_path)
+
+
+def test_session_transcript_truncates_long_turns(
+    sessions_path: Path, session_id_seeded: str, monkeypatch
+):
+    monkeypatch.setattr(resources, "_TRANSCRIPT_BUDGET", 50)
+    out = resources.session_transcript(
+        session_id=session_id_seeded, db_path=sessions_path
+    )
+    assert out.get("truncated") is True
+    # PII counter must only count emails in turns we actually return,
+    # plus the summary's PII (summary is "Test summary." → 0 emails).
+    # Each redacted turn surfaces one email per turn; the summary has none.
+    n_returned_turns = len(out["turns"])
+    assert out["pii_redactions"] == n_returned_turns
+
+
+# ── extract_resource ──────────────────────────────────────────────────────
+
+
+# ── note_resource ─────────────────────────────────────────────────────────
+
+
+def test_note_resource_returns_content(tmp_path: Path):
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    (notes_dir / "2026-04-29_notes.md").write_text("# notes\n- did stuff\n")
+
+    out = resources.note_resource(date="2026-04-29", notes_dir=notes_dir)
+    assert out["date"] == "2026-04-29"
+    assert out["content"].startswith("# notes")
+    assert out["char_count"] == len("# notes\n- did stuff\n")
+
+
+def test_note_resource_unknown_date_raises(tmp_path: Path):
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    with pytest.raises(LookupError):
+        resources.note_resource(date="1999-01-01", notes_dir=notes_dir)
+
+
+# ── extract_resource ──────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_extract_resource_returns_schema(raw_store_path: Path):
+    from unittest.mock import AsyncMock, patch
+
+    fake_payload = {"items": [{"text": "claim 1", "confidence": 0.9}]}
+    fake_result = type(
+        "R",
+        (),
+        {"text": json.dumps(fake_payload), "input_tokens": 1, "output_tokens": 1},
+    )()
+
+    with patch(
+        "mcp_server.extraction_cache.sub_agent_call",
+        new=AsyncMock(return_value=fake_result),
+    ):
+        out = await resources.extract_resource(
+            schema="claims",
+            article_id="medium::aaa",
+            db_path=raw_store_path,
+        )
+    assert out["article_id"] == "medium::aaa"
+    assert out["schema"] == "claims"
+    assert out["items"][0]["text"] == "claim 1"
+
+
+@pytest.mark.asyncio
+async def test_extract_resource_unknown_article_raises(raw_store_path: Path):
+    with pytest.raises(LookupError):
+        await resources.extract_resource(
+            schema="claims",
+            article_id="does-not-exist",
+            db_path=raw_store_path,
+        )
