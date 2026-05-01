@@ -5,6 +5,9 @@ Run via: uv run python -m mcp_server.app
 
 from typing import Any
 
+# Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
+# This works because we renamed our local package to `mcp_server`, so it no
+# longer shadows `mcp` on sys.path.
 from mcp.server.fastmcp import FastMCP
 
 from . import prompts as _prompts
@@ -77,7 +80,8 @@ def search_knowledge(
         query: free-text search.
         sources: subset of ["articles", "notes"]; default all.
         k: top-k results (max 50).
-        since: ISO date — only results stored after this date.
+        since: ISO date — filters articles by stored_at; notes are not
+            currently filtered (Phase 2).
     """
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)
 

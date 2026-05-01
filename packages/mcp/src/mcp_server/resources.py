@@ -55,7 +55,7 @@ def corpus_stats(
             "conversations": conv_count,
             "notes": notes_count,
         },
-        "last_ingest_at": datetime.now(timezone.utc).isoformat(),
+        "as_of": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -114,7 +114,7 @@ def vector_neighbors(
     if row is None:
         raise LookupError(f"article not found: id={article_id}")
 
-    query_text = (row.content_md or "")[:2500] or row.title
+    query_text = row.content_md[:2500] if row.content_md else (row.title or "")
     if not query_text:
         return {"article_id": article_id, "neighbors": []}
 

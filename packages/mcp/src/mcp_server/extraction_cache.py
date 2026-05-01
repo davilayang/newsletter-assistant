@@ -146,7 +146,15 @@ async def get_or_compute_extraction(
     try:
         payload = json.loads(result.text)
     except json.JSONDecodeError:
-        payload = {"items": [{"text": result.text}]}
+        # Don't cache parse failures — that would poison the cache and force
+        # callers to bump EXTRACTION_PROMPT_VERSION to retry. Return the
+        # wrapped fallback to the current caller and let the next call retry.
+        return {
+            "article_id": content_id,
+            "schema": schema,
+            "extracted_at": datetime.now(timezone.utc).isoformat(),
+            "items": [{"text": result.text}],
+        }
 
     _write_cache(content_id, schema, prompt_version, payload, db_path)
     return {

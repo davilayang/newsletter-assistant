@@ -1,7 +1,9 @@
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from knowledge.vector_store import SearchResult
 from mcp_server import tools
 
 
@@ -53,3 +55,43 @@ def test_search_knowledge_invalid_source_raises(
             db_path=raw_store_path,
             chroma_path=chroma_path,
         )
+
+
+def test_search_knowledge_dedupes_articles_by_url(
+    raw_store_path: Path, chroma_path: Path
+):
+    """Vector search returns chunk-level hits; the same article URL must not
+    appear twice in the results."""
+    duplicate_url = "https://medium.com/@jane/why-evals"
+    duplicate_hits = [
+        SearchResult(
+            url=duplicate_url,
+            title="Why agent evals matter",
+            author="Jane Doe",
+            chunk="chunk one",
+            distance=0.1,
+        ),
+        SearchResult(
+            url=duplicate_url,
+            title="Why agent evals matter",
+            author="Jane Doe",
+            chunk="chunk two",
+            distance=0.2,
+        ),
+    ]
+
+    with patch(
+        "mcp_server.tools.vector_store.search",
+        return_value=duplicate_hits,
+    ):
+        out = tools.search_knowledge(
+            query="agent evaluation",
+            sources=["articles"],
+            db_path=raw_store_path,
+            chroma_path=chroma_path,
+        )
+
+    uris = [item["uri"] for item in out["items"]]
+    assert len(uris) == len(set(uris)), f"duplicate URIs in results: {uris}"
+    # Exactly one result for the duplicated article.
+    assert len(out["items"]) == 1

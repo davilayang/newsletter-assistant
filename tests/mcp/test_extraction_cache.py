@@ -100,6 +100,58 @@ async def test_get_or_compute_extraction_uses_cache_second_time(
 
 
 @pytest.mark.asyncio
+async def test_get_or_compute_extraction_does_not_cache_on_json_decode_failure(
+    raw_store_path: Path,
+):
+    """A non-JSON sub_agent response must NOT be cached — otherwise the next
+    call replays the bad response from cache and never retries."""
+    ensure_table(db_path=raw_store_path)
+
+    bad_result = type(
+        "R",
+        (),
+        {
+            "text": "not valid json at all",
+            "input_tokens": 10,
+            "output_tokens": 20,
+        },
+    )()
+
+    good_payload = {"items": [{"text": "real claim"}]}
+    good_result = type(
+        "R",
+        (),
+        {
+            "text": json.dumps(good_payload),
+            "input_tokens": 10,
+            "output_tokens": 20,
+        },
+    )()
+
+    mock = AsyncMock(side_effect=[bad_result, good_result])
+    with patch("mcp_server.extraction_cache.sub_agent_call", new=mock):
+        first = await get_or_compute_extraction(
+            content_id="medium::aaa",
+            schema="claims",
+            content_md="x",
+            db_path=raw_store_path,
+        )
+        second = await get_or_compute_extraction(
+            content_id="medium::aaa",
+            schema="claims",
+            content_md="x",
+            db_path=raw_store_path,
+        )
+
+    # First call returned the wrapped fallback (raw text in items[0].text).
+    assert first["items"] == [{"text": "not valid json at all"}]
+    # Cache must NOT have been written on parse failure — second call retried.
+    assert mock.await_count == 2
+    # Second call returned the parsed payload, not the fallback.
+    assert second["items"] == good_payload["items"]
+
+
+@pytest.mark.asyncio
 async def test_invalid_schema_raises(raw_store_path: Path):
     ensure_table(db_path=raw_store_path)
     with pytest.raises(ValueError):

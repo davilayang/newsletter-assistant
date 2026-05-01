@@ -1,5 +1,6 @@
 import json
 
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,10 @@ def test_corpus_stats_basic_shape(
     assert out["notes_files"] == 1
     # sessions_path should be honoured — fixture seeded one session
     assert out["voice_sessions"]["total"] == 1
+    # `as_of` is the request time, not a real ingest timestamp; assert it's
+    # present and ISO-parseable.
+    assert "as_of" in out
+    datetime.fromisoformat(out["as_of"])
 
 
 # ── article_resource ──────────────────────────────────────────────────────

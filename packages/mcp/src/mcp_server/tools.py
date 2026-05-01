@@ -32,6 +32,13 @@ def search_knowledge(
     Returns URIs only; the caller resolves full content via the resource layer.
     Voice sessions are not yet searchable here — see the comment on
     `_VALID_SOURCES` for the Phase 2 plan.
+
+    Args:
+        query: free-text search.
+        sources: subset of ["articles", "notes"]; default all.
+        k: top-k results (max 50).
+        since: ISO date — filters articles by stored_at; notes are not
+            currently filtered (Phase 2).
     """
     sources = sources or list(_VALID_SOURCES)
     invalid = set(sources) - _VALID_SOURCES
@@ -46,7 +53,13 @@ def search_knowledge(
     items: list[dict[str, Any]] = []
 
     if "articles" in sources:
+        # Vector search returns chunk-level hits; one article can surface
+        # multiple chunks with the same URL. Dedupe so each article appears
+        # at most once in the results.
+        seen_urls: set[str] = set()
         for hit in vector_store.search(query, n_results=k_eff, chroma_path=chroma_path):
+            if hit.url in seen_urls:
+                continue
             row = (
                 store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
             )
@@ -54,6 +67,7 @@ def search_knowledge(
                 continue
             if since_date and row.stored_at and row.stored_at.date() < since_date:
                 continue
+            seen_urls.add(hit.url)
             items.append(
                 {
                     "uri": build_article_uri(row.source_key, row.content_id),
