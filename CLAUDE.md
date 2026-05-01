@@ -149,8 +149,8 @@ packages/
     resources.py          # 5 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/
     tools.py              # `search_knowledge` — semantic fan-out over articles + transcripts
     prompts.py            # /deep-dive and /voice-to-action prompt templates
-    extractions.py        # Sub-agent extraction cache (raw_store.db extractions table)
-    pii.py                # PII redaction wrapper (reuses eval.pii regex detectors)
+    extraction_cache.py   # Sub-agent extraction cache (raw_store.db extractions table)
+    redaction.py          # PII redaction wrapper (reuses eval.pii regex detectors)
     uri.py                # URI parsing/building helpers (article://{source}/{id}, etc.)
 
 services/

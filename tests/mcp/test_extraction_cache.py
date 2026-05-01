@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from mcp_server.extractions import (
+from mcp_server.extraction_cache import (
     EXTRACTION_PROMPT_VERSION,
     SCHEMAS,
     ensure_table,
@@ -45,7 +45,7 @@ async def test_get_or_compute_extraction_calls_sub_agent_first_time(
     )()
 
     with patch(
-        "mcp_server.extractions.sub_agent_call",
+        "mcp_server.extraction_cache.sub_agent_call",
         new=AsyncMock(return_value=fake_result),
     ) as mock_call:
         result = await get_or_compute_extraction(
@@ -80,7 +80,7 @@ async def test_get_or_compute_extraction_uses_cache_second_time(
     )()
 
     with patch(
-        "mcp_server.extractions.sub_agent_call",
+        "mcp_server.extraction_cache.sub_agent_call",
         new=AsyncMock(return_value=fake_result),
     ) as mock_call:
         await get_or_compute_extraction(

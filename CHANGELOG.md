@@ -13,7 +13,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Added
 - New `extractions` table in `raw_store.db` (cache for sub-agent extractions).
-- PII redaction wrapper at `mcp_server.pii.redact()` (reuses `eval.pii` regex detectors).
+- PII redaction wrapper at `mcp_server.redaction.redact()` (reuses `eval.pii` regex detectors).
 
 ---
 

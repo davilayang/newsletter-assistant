@@ -11,8 +11,8 @@ from typing import Any
 
 from knowledge import session_store, store, vector_store
 
-from . import pii
-from .extractions import get_or_compute_extraction
+from . import redaction
+from .extraction_cache import get_or_compute_extraction
 from .uri import build_article_uri
 
 _KNOWN_SOURCES = ("medium", "the_batch", "boring_cashcow")
@@ -163,7 +163,7 @@ def session_transcript(
     truncated = False
 
     for t in raw_turns:
-        cleaned_text, count = pii.redact(t.content)
+        cleaned_text, count = redaction.redact(t.content)
         encoded = cleaned_text.encode("utf-8")
         if running_bytes + len(encoded) > _TRANSCRIPT_BUDGET:
             truncated = True
@@ -184,7 +184,7 @@ def session_transcript(
     if sess.ended_at and sess.started_at:
         duration = int((sess.ended_at - sess.started_at).total_seconds())
 
-    summary_text, summary_pii = pii.redact(sess.summary or "")
+    summary_text, summary_pii = redaction.redact(sess.summary or "")
     total_pii += summary_pii
 
     return {
