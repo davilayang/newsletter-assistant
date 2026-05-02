@@ -41,6 +41,26 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.12.0] — 2026-05-02
+
+### Added
+- **MCP server cloud deployment** — new `mcp_server` service in `docker-compose.yml` + `docker/mcp/Dockerfile`. Runs streamable-HTTP behind Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp`. Tailnet membership is the authorization boundary — no application-layer auth. Update local `.mcp.json` from stdio subprocess to remote HTTP — see CLAUDE.md.
+- `/health` route on the FastMCP ASGI app for liveness probes.
+- `MCP_HOST` / `MCP_PORT` env vars (override the bind host/port; Dockerfile sets `0.0.0.0:8082`).
+- `MCP_ALLOWED_HOSTS` env to extend FastMCP's DNS-rebinding-protection allowlist. Required for the Tailnet hostname to pass FastMCP's Host header validation.
+- `vector_store.SearchResult.session_id` field, populated by `search_conversations()`.
+
+### Changed
+- `search_knowledge` re-enables `"sessions"` source (was deferred in Phase 1) — now emits real `session://transcript/{id}` URIs that resolve through `session_transcript`.
+- `scripts/deploy-hcloud.sh` prints Tailscale Serve hints for both frontend (443 → 8080) and MCP (4443 → 8082) ports.
+- Implementation-detail modules (`extraction_cache`, `redaction`, `uri`) moved under `mcp_server/_internal/`. Public package surface is now `app.py` + the three primitive handlers + `prompt_templates/`.
+
+### Removed
+- **BREAKING:** stdio transport from `mcp_server.app`. Phase 1's local-subprocess Claude Code integration is replaced by Phase 2's remote HTTP. Anyone with a stdio-shape `.mcp.json` entry must switch to the HTTP shape (see CLAUDE.md). Run `docker-compose up mcp_server` for local dev.
+- SSE transport — Claude Code (and current versions of Cursor/Windsurf/Zed) all speak streamable-http. Re-add as ~5-line elif branch if a future client needs it.
+
+---
+
 ## [0.11.0] — 2026-05-01
 
 ### Added

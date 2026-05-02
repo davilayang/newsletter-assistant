@@ -1,4 +1,4 @@
-from mcp_server.redaction import redact
+from mcp_server._internal.redaction import redact
 
 
 def test_redact_no_pii_returns_unchanged():

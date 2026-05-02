@@ -1,7 +1,19 @@
 """FastMCP entrypoint — registers all resources, tools, and prompts.
 
-Run via: uv run python -m mcp_server.app
+Runs uvicorn with FastMCP's streamable-HTTP ASGI app at ``/mcp`` plus a
+``/health`` route for liveness probes.
+
+Auth is **not** handled at the application layer — the deployment binds to
+``127.0.0.1`` inside the container, exposed to the Tailnet via ``tailscale serve``.
+Tailnet membership IS the authorization boundary.
+
+Run with::
+
+    MCP_PORT=8082 MCP_ALLOWED_HOSTS=<tailnet-host>:* \\
+        uv run python -m mcp_server.app
 """
+
+import os
 
 from typing import Any
 
@@ -9,13 +21,32 @@ from typing import Any
 # This works because we renamed our local package to `mcp_server`, so it no
 # longer shadows `mcp` on sys.path.
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
-from .uri import qualifier_to_source_key
+from ._internal.uri import qualifier_to_source_key
 
-mcp = FastMCP("newsletter-assistant")
+
+def _build_transport_security() -> TransportSecuritySettings | None:
+    """Read ``MCP_ALLOWED_HOSTS`` (comma-separated) and build settings.
+
+    FastMCP defaults to allowing only localhost variants, which 421s any
+    request whose Host header is the public/Tailnet hostname. Set
+    ``MCP_ALLOWED_HOSTS=<host>:*`` (port wildcard supported) to extend.
+    Returns None when the env var is unset, so FastMCP's defaults apply.
+    """
+    hosts_env = os.environ.get("MCP_ALLOWED_HOSTS", "").strip()
+    if not hosts_env:
+        return None
+    extra = [h.strip() for h in hosts_env.split(",") if h.strip()]
+    return TransportSecuritySettings(
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", *extra],
+    )
+
+
+mcp = FastMCP("newsletter-assistant", transport_security=_build_transport_security())
 
 
 # ── Resources ───────────────────────────────────────────────────────────────
@@ -104,5 +135,25 @@ def extract_session_todos(session_id: str | None = None) -> list[dict[str, str]]
     return _prompts.extract_session_todos(session_id=session_id)
 
 
+def _add_health_route(app):
+    """Mount an unauthenticated GET /health route on the FastMCP ASGI app."""
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+
+    async def health(_request):
+        return JSONResponse({"status": "ok"})
+
+    # Insert at the front so it doesn't get shadowed by FastMCP's catch-all routes.
+    app.routes.insert(0, Route("/health", health, methods=["GET"]))
+    return app
+
+
 if __name__ == "__main__":
-    mcp.run()
+    import uvicorn
+
+    uvicorn.run(
+        _add_health_route(mcp.streamable_http_app()),
+        host=os.environ.get("MCP_HOST", "127.0.0.1"),
+        port=int(os.environ.get("MCP_PORT", "8082")),
+        log_level="info",
+    )

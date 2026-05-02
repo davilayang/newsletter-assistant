@@ -44,6 +44,25 @@ services:
         max-file: "10"
     restart: unless-stopped
 
+  mcp_server:
+    image: ${DOCKER_USER:-local}/newsletter-mcp
+    platform: ${PLATFORM:-}
+    build:
+      context: .
+      dockerfile: docker/mcp/Dockerfile
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8082:8082"
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "10"
+    restart: unless-stopped
+
   kokoro-tts:
     image: ghcr.io/lucasjinreal/kokoros:main
     command: openai

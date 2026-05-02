@@ -149,9 +149,11 @@ packages/
     resources.py          # 6 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/, note://daily/
     tools.py              # `search_knowledge` — semantic fan-out over articles + transcripts
     prompts.py            # /deep-dive and /extract-session-todos prompt handlers
-    extraction_cache.py   # Sub-agent extraction cache (raw_store.db extractions table)
-    redaction.py          # PII redaction wrapper (reuses eval.pii regex detectors)
-    uri.py                # URI parsing/building helpers (article://{source}/{id}, etc.)
+    prompt_templates/     # LLM-facing prompt strings as .txt files (loaded by prompts.py + extraction_cache.py)
+    _internal/            # implementation detail — not part of the public package surface
+      extraction_cache.py # Sub-agent extraction cache (raw_store.db extractions table)
+      redaction.py        # PII redaction wrapper (reuses eval.pii regex detectors)
+      uri.py              # URI parsing/building helpers (article://{source}/{id}, etc.)
 
 services/
   agent/src/agent/        # LiveKit voice agent
@@ -292,21 +294,28 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
 
 ## MCP Server Configuration
 
-To register the `newsletter-assistant` MCP server in `.mcp.json` (for Claude Code CLI):
+`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp` via `sudo tailscale serve --bg --https=4443 8082`. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
+
+Add to your local `.mcp.json`:
+
 ```json
 {
   "mcpServers": {
     "newsletter-assistant": {
-      "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "python", "-m", "mcp_server.app"]
+      "type": "http",
+      "url": "https://<vm-tailnet-host>:4443/mcp"
     }
   }
 }
 ```
 
+Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh <vm> 'tailscale status'`). Both your laptop and the VM must be on the same Tailnet.
+
+The container needs `MCP_ALLOWED_HOSTS=<vm-tailnet-host>:*` in `.env` so FastMCP's DNS-rebinding-protection middleware accepts the Tailnet hostname (FastMCP only allows localhost variants by default). Without this you'll get `421 Invalid Host header`.
+
 The server exposes:
-- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`
-- **Tools:** `search_knowledge`
+- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`
+- **Tools:** `search_knowledge` (articles + sessions + notes)
 - **Prompts:** `/deep-dive`, `/extract-session-todos`
 
 ## Setup Prerequisites

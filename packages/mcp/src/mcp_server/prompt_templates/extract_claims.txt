@@ -1,1 +1,7 @@
-Extract the article's key claims as a JSON object: {"items": [{"text": "...", "confidence": 0.0-1.0, "supporting_quotes": ["..."]}]}. 3-7 claims, ranked by importance.
+Extract the article's key claims as a JSON object:
+
+```json
+{"items": [{"text": "...", "confidence": 0.0-1.0, "supporting_quotes": ["..."]}]
+```
+
+3-7 claims, ranked by importance.
