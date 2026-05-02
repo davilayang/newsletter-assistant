@@ -1,5 +1,35 @@
 # src/agent/memory/context.py
-# Session memory: context loading and post-session summary generation.
+# Session memory: context loading, lens injection, and post-session summary lifecycle.
+#
+# ── Prompt-caching contract ──────────────────────────────────────────────────
+# OpenAI auto-caches any prefix ≥1024 tokens that is sent token-for-token
+# identical across calls (50% discount on cached input tokens). Anthropic
+# offers explicit `cache_control` breakpoints (90% discount); not used here
+# but worth revisiting if/when the primary LLM swaps to Claude.
+#
+# This module preserves the auto-cache by following two rules:
+#
+#   1. `build_chat_context` is called ONCE per session (in agent.py session
+#      handler), NOT per-turn. The summaries + timestamp it inserts are set
+#      once and never mutate for the rest of the session.
+#
+#   2. `inject_per_turn` only APPENDS messages to ChatContext — it never
+#      modifies existing messages. Each turn's prefix is a strict superset
+#      of the previous turn's, so the cached prefix from turn N-1 is reused
+#      when serving turn N.
+#
+# Within a session, the LLM's prefix grows monotonically:
+#   [system prompt]  ← static, caches across all sessions in window
+#   [summaries]      ← session-static, caches across all turns in this session
+#   [timestamp]      ← session-static, caches across all turns
+#   [turn pairs ...] ← appended only, caches incrementally as session grows
+#   [lens system msg] ← per-turn, varies but never mutates after append
+#   [user message]   ← new content for this turn
+#
+# Across sessions: summaries + timestamp differ, so cross-session cache hits
+# are limited to the static system prompt + tool definitions (which is still
+# the largest single block — ~500–800 tokens).
+# ─────────────────────────────────────────────────────────────────────────────
 
 import logging
 
@@ -17,9 +47,13 @@ logger = logging.getLogger(__name__)
 def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
     """Build a pre-populated ChatContext with memory from prior sessions.
 
-    Adds separate messages for recent session summaries and today's date.
-    Summaries come first (stable across turns, cache-friendly prefix),
-    timestamp last (changes every turn).
+    Called ONCE at session start (see `agent.py` session handler), not per
+    turn. Adds two messages: recent session summaries followed by the
+    current timestamp. Both are fixed for the rest of the session.
+
+    Order matters for prompt caching — see the module-level cache contract.
+    Summaries first (longer, more cache-relevant if reused across model
+    cache windows); timestamp last (smaller, varies between sessions).
 
     Args:
         system_as_user: If True, inject system-role messages as "user" instead.
@@ -28,7 +62,10 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
     """
     chat_ctx = ChatContext()
 
-    # 1. Recent session summaries (up to 3) — stable prefix for cache hits
+    # 1. Recent session summaries (up to 3) — session-static prefix.
+    #    These are fixed for the lifetime of THIS session, so caching of the
+    #    grown prefix from turn N-1 → turn N hits cleanly. Across sessions,
+    #    a different set of summaries will be picked → cross-session miss.
     recent = session_store.get_recent_sessions(limit=3)
     summaries = [s for s in recent if s.summary]
     if summaries:
@@ -42,7 +79,9 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
         )
         logger.info("Injected %d recent session summary(ies)", len(summaries))
 
-    # 2. Current date and time — last in prefix (changes every turn)
+    # 2. Current date and time — set once at session start, fixed thereafter.
+    #    NOT recomputed per turn. The string differs between sessions but is
+    #    stable within a session, preserving auto-cache for turns 2..N.
     now = datetime.now(tz=timezone.utc)
     timestamp = now.strftime("%A, %B %d, %Y at %I:%M %p UTC")
     chat_ctx.add_message(
@@ -127,9 +166,11 @@ def inject_per_turn(
     """Pick a lens, inject lens-aware context, log the activation.
 
     Side effects:
-      - Adds a system message to chat_ctx with the composed lens
+      - APPENDS a system message to chat_ctx with the composed lens
         instruction + selected facts (or just instruction if the lens
-        suppresses profile)
+        suppresses profile). Strict append — never mutates existing
+        messages, preserving the prompt-cache contract documented at
+        the top of this module.
       - Calls touch_fact for every injected fact
       - Calls append_lens_log
 
