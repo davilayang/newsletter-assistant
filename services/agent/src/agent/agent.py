@@ -11,6 +11,7 @@ from textwrap import dedent
 from typing import AsyncIterable
 
 from knowledge import session_store
+from knowledge.session_store import migrate_preferences_to_facts
 from livekit import agents
 from livekit.agents import (
     Agent,
@@ -26,7 +27,7 @@ from livekit.plugins import groq, silero
 from livekit.rtc import AudioFrame
 
 from . import tracing
-from .memory import build_chat_context, end_session_and_summarize
+from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
 
@@ -45,6 +46,7 @@ from .tools import (
     list_newsletters,
     recall,
     save_note,
+    update_profile,
 )
 
 # Validate Gmail auth at import time so the agent fails fast before any session starts.
@@ -69,6 +71,7 @@ _ALL_TOOLS = [
     save_note,
     index_content,
     recall,
+    update_profile,
 ]
 
 
@@ -105,7 +108,12 @@ logger.info(
 
 
 class NewsletterAssistant(Agent):
-    def __init__(self, chat_ctx: ChatContext | None = None) -> None:
+    def __init__(
+        self,
+        chat_ctx: ChatContext | None = None,
+        *,
+        session_id: str | None = None,
+    ) -> None:
         instructions = _MAIN_AGENT_PROMPT_TEMPLATE.render(
             NEWSLETTER_NAMES=NEWSLETTER_NAMES
         )
@@ -118,6 +126,46 @@ class NewsletterAssistant(Agent):
             tools=_ALL_TOOLS,  # type: ignore[arg-type]
             allow_interruptions=True,
         )
+        self._session_id = session_id
+        self._turn_index = 0
+        # TODO(Phase 1.5/2): populate from most-recent fetched-content title or
+        # extracted user imperative. Phase 1 leaves it None; pick_lens then
+        # falls through to default lens unless a trigger phrase fires.
+        self._current_topic: str | None = None
+
+    async def on_user_turn_completed(
+        self,
+        turn_ctx: ChatContext,
+        new_message,  # livekit ChatMessage
+    ) -> None:
+        """Inject lens-aware context before the LLM responds.
+
+        Picks the active lens, selects top-K facts, and adds a system
+        message with the composed lens instruction + selected facts.
+        Logs the activation to lens_log.
+        """
+        if self._session_id is None:
+            return  # safety — should never happen post-construction
+        user_text = getattr(new_message, "text_content", "") or ""
+        try:
+            inject_per_turn(
+                turn_ctx,
+                user_text=user_text,
+                session_id=self._session_id,
+                turn_index=self._turn_index,
+                topic=self._current_topic,
+            )
+        except Exception:
+            logger.warning(
+                "inject_per_turn failed for session %s turn %d",
+                self._session_id,
+                self._turn_index,
+                exc_info=True,
+            )
+        finally:
+            # Always increment so lens_log turn_index is monotonic per session,
+            # even if inject_per_turn failed mid-write.
+            self._turn_index += 1
 
     async def tts_node(
         self, text: AsyncIterable[str], model_settings: ModelSettings
@@ -143,6 +191,16 @@ def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
     tracing.init()
+
+    # One-shot preferences → facts migration (idempotent). Best-effort: a
+    # migration failure must not crash the worker; the legacy preferences
+    # table remains intact as a 30-day safety net.
+    try:
+        migrated = migrate_preferences_to_facts()
+        if migrated:
+            logger.info("Migrated %d preferences → facts", migrated)
+    except Exception:
+        logger.warning("preferences → facts migration failed", exc_info=True)
 
 
 server = AgentServer(
@@ -330,7 +388,7 @@ async def session(ctx: JobContext):
 
     await agent_session.start(
         room=ctx.room,
-        agent=NewsletterAssistant(chat_ctx=chat_ctx),
+        agent=NewsletterAssistant(chat_ctx=chat_ctx, session_id=session_id),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),
             text_input=room_io.TextInputOptions(
