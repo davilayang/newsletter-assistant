@@ -290,40 +290,24 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
 
 ## MCP Server Configuration
 
-`newsletter-assistant` runs in two modes:
+`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp` via `sudo tailscale serve --bg --https=4443 8082`. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
 
-**Local (stdio):** runs as a Claude Code subprocess on the same machine — used for offline dev. Add to `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "newsletter-assistant": {
-      "command": "uv",
-      "args": ["--directory", "/absolute/path/to/newsletter-assistant", "run", "python", "-m", "mcp_server.app"]
-    }
-  }
-}
-```
-
-**Remote (HTTP over Tailscale):** runs in docker-compose on the Hetzner VM, exposed at `https://<vm-tailnet-host>:4443/mcp` via `tailscale serve --bg --https=4443 8082`. Add to `.mcp.json`:
+Add to your local `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
     "newsletter-assistant": {
       "type": "http",
-      "url": "https://<vm-tailnet-host>:4443/mcp",
-      "headers": {
-        "Authorization": "Bearer ${MCP_BEARER_TOKEN}"
-      }
+      "url": "https://<vm-tailnet-host>:4443/mcp"
     }
   }
 }
 ```
 
-Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh <vm> 'tailscale status'`). Tailscale ACLs are the primary authorization boundary; the bearer token is defense-in-depth and stops Claude Code from probing OAuth discovery endpoints (which would otherwise 404 and fail the connection).
+Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh <vm> 'tailscale status'`). Both your laptop and the VM must be on the same Tailnet.
 
-Generate a token with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Set `MCP_BEARER_TOKEN` on both the VM (in `.env`, picked up by `docker-compose`) and your laptop's shell environment (so `${MCP_BEARER_TOKEN}` interpolates when Claude Code reads `.mcp.json`).
+The container needs `MCP_ALLOWED_HOSTS=<vm-tailnet-host>:*` in `.env` so FastMCP's DNS-rebinding-protection middleware accepts the Tailnet hostname (FastMCP only allows localhost variants by default). Without this you'll get `421 Invalid Host header`.
 
 The server exposes:
 - **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`

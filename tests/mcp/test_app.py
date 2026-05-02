@@ -1,10 +1,6 @@
 """HTTP transport smoke tests for mcp_server.app."""
 
 from mcp_server import app as mcp_app
-from mcp_server.auth import BearerTokenMiddleware
-from starlette.applications import Starlette
-from starlette.responses import JSONResponse
-from starlette.routing import Route
 from starlette.testclient import TestClient
 
 
@@ -42,50 +38,3 @@ def test_mcp_endpoint_reachable_without_auth():
         assert (
             resp.status_code != 404
         ), f"/mcp not mounted: {resp.status_code} {resp.text}"
-
-
-def _build_protected_app(token: str):
-    """Tiny Starlette app: GET /health (no auth) + GET /mcp (auth required)."""
-
-    async def health(_):
-        return JSONResponse({"status": "ok"})
-
-    async def secret(_):
-        return JSONResponse({"data": "secret"})
-
-    app = Starlette(
-        routes=[
-            Route("/health", health, methods=["GET"]),
-            Route("/mcp", secret, methods=["GET"]),
-        ]
-    )
-    app.add_middleware(BearerTokenMiddleware, expected_token=token)
-    return app
-
-
-def test_bearer_health_endpoint_bypasses_auth():
-    client = TestClient(_build_protected_app(token="t-abc"))
-    resp = client.get("/health")
-    assert resp.status_code == 200
-    assert resp.json() == {"status": "ok"}
-
-
-def test_bearer_missing_returns_401():
-    client = TestClient(_build_protected_app(token="t-abc"))
-    resp = client.get("/mcp")
-    assert resp.status_code == 401
-    assert resp.json() == {"error": "missing bearer token"}
-
-
-def test_bearer_wrong_returns_403():
-    client = TestClient(_build_protected_app(token="t-abc"))
-    resp = client.get("/mcp", headers={"Authorization": "Bearer wrong"})
-    assert resp.status_code == 403
-    assert resp.json() == {"error": "invalid bearer token"}
-
-
-def test_bearer_correct_passes_through():
-    client = TestClient(_build_protected_app(token="t-abc"))
-    resp = client.get("/mcp", headers={"Authorization": "Bearer t-abc"})
-    assert resp.status_code == 200
-    assert resp.json() == {"data": "secret"}

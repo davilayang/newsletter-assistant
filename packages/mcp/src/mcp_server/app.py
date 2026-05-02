@@ -1,16 +1,20 @@
 """FastMCP entrypoint — registers all resources, tools, and prompts.
 
-Run modes (selected by ``MCP_TRANSPORT`` env var):
-- ``stdio`` (default): for local Claude Code subprocess use. Run with::
+Runs uvicorn with FastMCP's HTTP ASGI app. Two transports are supported via
+``MCP_TRANSPORT``:
 
-      uv run python -m mcp_server.app
+- ``streamable-http`` (default): the modern MCP HTTP transport. Endpoint at ``/mcp``.
+- ``sse``: the older SSE transport, kept for clients that don't speak streamable-http.
 
-- ``streamable-http``: for cloud deployment behind Tailscale Serve. Run with::
+Auth is **not** handled at the application layer — the deployment binds to
+``127.0.0.1`` inside the container, exposed to the Tailnet via ``tailscale serve``.
+Tailnet membership IS the authorization boundary.
 
-      MCP_TRANSPORT=streamable-http MCP_PORT=8082 uv run python -m mcp_server.app
+Run with::
 
-  Host defaults to ``127.0.0.1`` (Tailscale Serve handles external exposure).
-  Mounts ``/health`` for readiness checks and ``/mcp`` for the MCP endpoint.
+    MCP_TRANSPORT=streamable-http MCP_PORT=8082 \\
+        MCP_ALLOWED_HOSTS=<tailnet-host>:* \\
+        uv run python -m mcp_server.app
 """
 
 import os
@@ -149,35 +153,21 @@ def _add_health_route(app):
 
 
 if __name__ == "__main__":
-    import logging
-    import os
+    import uvicorn
 
-    transport = os.environ.get("MCP_TRANSPORT", "stdio")
-
-    if transport == "stdio":
-        mcp.run()
-    elif transport in ("streamable-http", "sse"):
-        import uvicorn
-
-        from mcp_server.auth import ENV_VAR as _BEARER_ENV
-        from mcp_server.auth import maybe_apply
-
-        host = os.environ.get("MCP_HOST", "127.0.0.1")
-        port = int(os.environ.get("MCP_PORT", "8082"))
-        if transport == "streamable-http":
-            app = _add_health_route(mcp.streamable_http_app())
-        else:
-            app = _add_health_route(mcp.sse_app())
-        app = maybe_apply(app)
-        if not os.environ.get(_BEARER_ENV, "").strip():
-            logging.getLogger(__name__).warning(
-                "%s not set — HTTP transport running without auth. "
-                "Set this in production.",
-                _BEARER_ENV,
-            )
-        uvicorn.run(app, host=host, port=port, log_level="info")
+    transport = os.environ.get("MCP_TRANSPORT", "streamable-http")
+    if transport == "streamable-http":
+        app = _add_health_route(mcp.streamable_http_app())
+    elif transport == "sse":
+        app = _add_health_route(mcp.sse_app())
     else:
         raise ValueError(
             f"unsupported MCP_TRANSPORT={transport!r}; "
-            "expected one of: stdio, streamable-http, sse"
+            "expected one of: streamable-http, sse"
         )
+    uvicorn.run(
+        app,
+        host=os.environ.get("MCP_HOST", "127.0.0.1"),
+        port=int(os.environ.get("MCP_PORT", "8082")),
+        log_level="info",
+    )

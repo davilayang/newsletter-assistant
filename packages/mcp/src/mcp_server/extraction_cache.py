@@ -6,8 +6,6 @@ subsequent reads. Used by the ``extract://`` MCP resource so we never re-pay
 LLM cost for an article we've already extracted.
 """
 
-from __future__ import annotations
-
 import json
 import sqlite3
 

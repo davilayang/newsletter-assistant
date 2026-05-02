@@ -8,14 +8,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ## [Unreleased]
 
 ### Added
-- **MCP server cloud deployment** (`docker-compose.yml` `mcp` service + `docker/mcp/Dockerfile`). Reachable over Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp`; no bearer token (Tailnet membership = authorization). Update local `.mcp.json` to switch from stdio to HTTP — see CLAUDE.md.
-- `MCP_TRANSPORT` env on `mcp_server.app`: `stdio` (default), `streamable-http`, `sse`. Adds `/health` route on HTTP modes.
+- **MCP server cloud deployment** (`docker-compose.yml` `mcp` service + `docker/mcp/Dockerfile`). Runs in HTTP mode behind Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp`. Tailnet membership is the authorization boundary — no application-layer auth. Update local `.mcp.json` from stdio subprocess to remote HTTP — see CLAUDE.md.
+- `MCP_TRANSPORT` env on `mcp_server.app`: `streamable-http` (default) or `sse`. Adds `/health` route on both.
+- `MCP_ALLOWED_HOSTS` env to extend FastMCP's DNS-rebinding-protection allowlist (default is localhost-only). Required for the Tailnet hostname to pass FastMCP's Host header validation.
 - `vector_store.SearchResult.session_id` field, populated by `search_conversations()`.
-- Bearer-token middleware for HTTP MCP transports (`mcp_server.auth.BearerTokenMiddleware`). Activated by setting `MCP_BEARER_TOKEN` in the environment. `/health` bypasses auth. Required because some MCP clients (Claude Code) attempt OAuth discovery against the server and fail without an `Authorization` header.
 
 ### Changed
 - `search_knowledge` re-enables `"sessions"` source (was deferred in Phase 1) — now emits real `session://transcript/{id}` URIs that resolve through `session_transcript`.
 - `scripts/deploy-hcloud.sh` prints Tailscale Serve hints for both frontend (443 → 8080) and MCP (4443 → 8082) ports.
+
+### Removed
+- stdio transport from `mcp_server.app`. Phase 1's local-subprocess Claude Code integration is replaced by Phase 2's remote HTTP. Run `docker-compose up mcp` for local dev instead of invoking the module directly.
 
 ---
 
