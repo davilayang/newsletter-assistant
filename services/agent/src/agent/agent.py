@@ -21,6 +21,7 @@ from livekit.agents import (
     JobContext,
     JobProcess,
     ModelSettings,
+    StopResponse,
     room_io,
 )
 from livekit.plugins import groq, silero
@@ -149,7 +150,9 @@ class NewsletterAssistant(Agent):
             return  # safety — should never happen post-construction
         user_text = getattr(new_message, "text_content", "") or ""
 
-        # /help bypass — pre-rendered, no LLM call
+        # /help bypass — pre-rendered, no LLM call.
+        # raise StopResponse to skip the LLM turn entirely; just returning from
+        # this hook lets the framework continue and generate a normal response.
         if is_help_request(user_text):
             self._turn_index += 1  # keep counter monotonic across all turn types
             msg, _ = load_help()
@@ -160,7 +163,7 @@ class NewsletterAssistant(Agent):
                     "help bypass say() failed; skipping LLM for this turn anyway",
                     exc_info=True,
                 )
-            return  # do not proceed to LLM for this turn (success or fail)
+            raise StopResponse()
 
         try:
             inject_per_turn(
