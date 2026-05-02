@@ -1077,8 +1077,13 @@ async def main_page() -> None:
                 group = by_relation[rel]
                 if not group:
                     continue
+                # Sub-category label — visually subordinate to the section
+                # header (which keeps the accent left-bar). Muted colour +
+                # small-caps + extra top margin makes group boundaries scan
+                # as nested-inside-Profile rather than peer sections.
                 ui.label(label).classes(
-                    "text-overline text-weight-medium q-mt-sm q-mb-xs"
+                    "text-caption text-weight-medium text-grey "
+                    "profile-subcategory-label q-mt-md q-mb-xs"
                 )
                 for fact in group:
 
