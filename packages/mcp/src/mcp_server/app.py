@@ -13,19 +13,39 @@ Run modes (selected by ``MCP_TRANSPORT`` env var):
   Mounts ``/health`` for readiness checks and ``/mcp`` for the MCP endpoint.
 """
 
+import os
 from typing import Any
 
 # Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
 # This works because we renamed our local package to `mcp_server`, so it no
 # longer shadows `mcp` on sys.path.
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
 from .uri import qualifier_to_source_key
 
-mcp = FastMCP("newsletter-assistant")
+
+def _build_transport_security() -> TransportSecuritySettings | None:
+    """Read ``MCP_ALLOWED_HOSTS`` (comma-separated) and build settings.
+
+    FastMCP defaults to allowing only localhost variants, which 421s any
+    request whose Host header is the public/Tailnet hostname. Set
+    ``MCP_ALLOWED_HOSTS=<host>:*`` (port wildcard supported) to extend.
+    Returns None when the env var is unset, so FastMCP's defaults apply.
+    """
+    hosts_env = os.environ.get("MCP_ALLOWED_HOSTS", "").strip()
+    if not hosts_env:
+        return None
+    extra = [h.strip() for h in hosts_env.split(",") if h.strip()]
+    return TransportSecuritySettings(
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", *extra],
+    )
+
+
+mcp = FastMCP("newsletter-assistant", transport_security=_build_transport_security())
 
 
 # ── Resources ───────────────────────────────────────────────────────────────
