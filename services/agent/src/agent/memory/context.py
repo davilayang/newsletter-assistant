@@ -6,7 +6,10 @@ import logging
 from datetime import datetime, timezone
 
 from knowledge import session_store
+from knowledge.session_store import FactRow
 from livekit.agents import ChatContext
+
+from agent.memory.lenses import Lens
 
 logger = logging.getLogger(__name__)
 
@@ -96,3 +99,24 @@ def end_session_and_summarize(session_id: str) -> None:
         [sys.executable, "-m", "agent.memory.summarize", session_id],
         start_new_session=True,
     )
+
+
+def select_facts_for_lens(
+    lens: Lens,
+    all_facts: list[FactRow],
+    *,
+    k: int = 6,
+) -> list[FactRow]:
+    """Filter facts by lens.relation_filter, sort by (weight DESC, last_used_at DESC), top k.
+
+    Facts with last_used_at = None sort last (treated as most-stale).
+    """
+    filtered = [f for f in all_facts if f.relation in lens.relation_filter]
+
+    def _sort_key(f: FactRow) -> tuple[float, float]:
+        # Negate weight so DESC; use timestamp.timestamp() with -inf fallback
+        last_used = f.last_used_at.timestamp() if f.last_used_at else float("-inf")
+        return (-f.weight, -last_used)
+
+    filtered.sort(key=_sort_key)
+    return filtered[:k]
