@@ -108,3 +108,88 @@ def test_select_facts_no_match() -> None:
     facts = [_fact(1, "role", "data engineer")]
     explore = load_lenses()["explore"]  # filter: [curiosity]
     assert select_facts_for_lens(explore, facts) == []
+
+
+def test_compose_lens_message_with_facts() -> None:
+    from agent.memory import load_lenses
+    from agent.memory.context import compose_lens_message
+
+    facts = [_fact(1, "project", "dbt redesign")]
+    applicability = load_lenses()["applicability"]
+    msg = compose_lens_message(applicability, facts)
+    assert "dbt redesign" in msg
+    assert "applicability" not in msg.lower()  # never reveal lens machinery
+    assert "user's role" in msg.lower() or "Apply the user's role" in msg
+
+
+def test_compose_lens_message_suppresses_profile() -> None:
+    from agent.memory import load_lenses
+    from agent.memory.context import compose_lens_message
+
+    facts = [_fact(1, "curiosity", "LLM evals")]
+    explore = load_lenses()["explore"]
+    msg = compose_lens_message(explore, facts)
+    # explore.suppresses_profile = True → no facts in the composed message
+    assert "LLM evals" not in msg
+    assert "new territory" in msg.lower() or "unfamiliar" in msg.lower()
+
+
+def test_compose_lens_message_empty_facts() -> None:
+    """No facts + non-suppressing lens still emits the instruction."""
+    from agent.memory import load_lenses
+    from agent.memory.context import compose_lens_message
+
+    applicability = load_lenses()["applicability"]
+    msg = compose_lens_message(applicability, [])
+    assert "Apply the user" in msg or "user's role" in msg.lower()
+    # No "Relevant about you:" prefix without facts
+    assert "Relevant about you:" not in msg
+
+
+def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
+    """inject_per_turn writes to lens_log and returns lens name."""
+    import sqlite3
+
+    import knowledge.session_store as store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    db = tmp_path / "test_inject.db"
+    monkeypatch.setattr(store, "DB_PATH", db)
+
+    store.create_session("s1", db_path=db)
+
+    chat_ctx = ChatContext()
+    lens_name = inject_per_turn(
+        chat_ctx,
+        user_text="summarise this article",
+        session_id="s1",
+        turn_index=0,
+        topic="RAG retrieval",
+    )
+
+    # Returns a valid lens name
+    assert lens_name in {
+        "applicability",
+        "explore",
+        "critical",
+        "connection",
+        "teaching",
+    }
+
+    # lens_log row written
+    conn = sqlite3.connect(db)
+    try:
+        rows = conn.execute(
+            "SELECT lens, chosen_by FROM lens_log WHERE session_id = 's1'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert len(rows) == 1
+    assert rows[0][0] == lens_name
+    assert rows[0][1] == "default"  # no override, no facts in DB → default
+
+    # ChatContext got a system message
+    # (LiveKit ChatContext API may vary; check that .items has at least one entry)
+    assert len(chat_ctx.items) >= 1

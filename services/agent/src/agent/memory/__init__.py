@@ -3,14 +3,18 @@
 
 from .context import (
     build_chat_context,
+    compose_lens_message,
     end_session_and_summarize,
+    inject_per_turn,
     select_facts_for_lens,
 )
 from .lenses import Lens, get_default_lens, load_lenses, pick_lens
 
 __all__ = [
     "build_chat_context",
+    "compose_lens_message",
     "end_session_and_summarize",
+    "inject_per_turn",
     "select_facts_for_lens",
     "Lens",
     "load_lenses",
