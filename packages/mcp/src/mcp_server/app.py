@@ -128,6 +128,7 @@ def _add_health_route(app):
 
 
 if __name__ == "__main__":
+    import logging
     import os
 
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
@@ -137,12 +138,22 @@ if __name__ == "__main__":
     elif transport in ("streamable-http", "sse"):
         import uvicorn
 
+        from mcp_server.auth import ENV_VAR as _BEARER_ENV
+        from mcp_server.auth import maybe_apply
+
         host = os.environ.get("MCP_HOST", "127.0.0.1")
         port = int(os.environ.get("MCP_PORT", "8082"))
         if transport == "streamable-http":
             app = _add_health_route(mcp.streamable_http_app())
         else:
             app = _add_health_route(mcp.sse_app())
+        app = maybe_apply(app)
+        if not os.environ.get(_BEARER_ENV, "").strip():
+            logging.getLogger(__name__).warning(
+                "%s not set — HTTP transport running without auth. "
+                "Set this in production.",
+                _BEARER_ENV,
+            )
         uvicorn.run(app, host=host, port=port, log_level="info")
     else:
         raise ValueError(

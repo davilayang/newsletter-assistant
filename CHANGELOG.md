@@ -11,6 +11,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **MCP server cloud deployment** (`docker-compose.yml` `mcp` service + `docker/mcp/Dockerfile`). Reachable over Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp`; no bearer token (Tailnet membership = authorization). Update local `.mcp.json` to switch from stdio to HTTP — see CLAUDE.md.
 - `MCP_TRANSPORT` env on `mcp_server.app`: `stdio` (default), `streamable-http`, `sse`. Adds `/health` route on HTTP modes.
 - `vector_store.SearchResult.session_id` field, populated by `search_conversations()`.
+- Bearer-token middleware for HTTP MCP transports (`mcp_server.auth.BearerTokenMiddleware`). Activated by setting `MCP_BEARER_TOKEN` in the environment. `/health` bypasses auth. Required because some MCP clients (Claude Code) attempt OAuth discovery against the server and fail without an `Authorization` header.
 
 ### Changed
 - `search_knowledge` re-enables `"sessions"` source (was deferred in Phase 1) — now emits real `session://transcript/{id}` URIs that resolve through `session_transcript`.

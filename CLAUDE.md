@@ -312,13 +312,18 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
   "mcpServers": {
     "newsletter-assistant": {
       "type": "http",
-      "url": "https://<vm-tailnet-host>:4443/mcp"
+      "url": "https://<vm-tailnet-host>:4443/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_BEARER_TOKEN}"
+      }
     }
   }
 }
 ```
 
-Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh <vm> 'tailscale status'`). No bearer token — Tailscale ACLs are the authorization boundary.
+Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh <vm> 'tailscale status'`). Tailscale ACLs are the primary authorization boundary; the bearer token is defense-in-depth and stops Claude Code from probing OAuth discovery endpoints (which would otherwise 404 and fail the connection).
+
+Generate a token with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Set `MCP_BEARER_TOKEN` on both the VM (in `.env`, picked up by `docker-compose`) and your laptop's shell environment (so `${MCP_BEARER_TOKEN}` interpolates when Claude Code reads `.mcp.json`).
 
 The server exposes:
 - **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`
