@@ -6,20 +6,11 @@ import logging
 
 from typing import Literal
 
+from core.relations import valid_keys
 from knowledge import session_store
 from livekit.agents import RunContext, ToolError, function_tool
 
 logger = logging.getLogger(__name__)
-
-VALID_RELATIONS = {
-    "role",
-    "project",
-    "expertise",
-    "curiosity",
-    "aspiration",
-    "constraint",
-    "preference",
-}
 
 
 def _update_profile_impl(
@@ -34,10 +25,9 @@ def _update_profile_impl(
     Raises ToolError on invalid input; the tool wrapper handles async dispatch
     and error propagation to LiveKit.
     """
-    if relation not in VALID_RELATIONS:
-        raise ToolError(
-            f"Unknown relation '{relation}'. Valid: {sorted(VALID_RELATIONS)}"
-        )
+    allowed = valid_keys()
+    if relation not in allowed:
+        raise ToolError(f"Unknown relation '{relation}'. Valid: {sorted(allowed)}")
 
     db_path = session_store.DB_PATH  # read at call time so monkeypatch works in tests
 
@@ -85,7 +75,8 @@ async def update_profile(
         action: "add" | "update" | "remove"
         text: the fact text — the object of the triplet. Required for
             'add' and 'update'; ignored for 'remove'.
-        relation: role | project | expertise | curiosity | aspiration | constraint | preference
+        relation: role | project | expertise | curiosity | preference
+            (canonical list lives in config/relations.yaml)
         fact_id: required for update/remove
     """
     logger.info(

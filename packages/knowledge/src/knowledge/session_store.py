@@ -272,8 +272,8 @@ class FactRow:
     relation: str = field(
         metadata={
             "description": (
-                "Triplet relation type: role | project | expertise | curiosity | "
-                "aspiration | constraint | preference."
+                "Triplet relation type — canonical list in config/relations.yaml. "
+                "Phase 1: role | project | expertise | curiosity | preference."
             )
         }
     )

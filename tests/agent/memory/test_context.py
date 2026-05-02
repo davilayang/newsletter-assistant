@@ -38,7 +38,6 @@ def test_select_facts_filters_by_relation() -> None:
         _fact(3, "curiosity", "LLM evals"),
         _fact(4, "expertise", "Python"),
         _fact(5, "preference", "concise summaries"),
-        _fact(6, "constraint", "weekend-only"),
     ]
 
     applicability = load_lenses()["applicability"]

@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from core.notes import NOTES_DIR
+from core.relations import load_relations
 from nicegui import app, events, run, ui
 
 from . import data
@@ -126,16 +127,9 @@ _RESEARCH_PER_PAGE = 5
 _RESEARCH_MAX = 20
 
 # Profile section — relation display order and labels.
+# Single source of truth: config/relations.yaml (loaded via core.relations).
 # User-facing — never show "fact"/"facet"/"triplet" anywhere.
-_PROFILE_RELATIONS: list[tuple[str, str]] = [
-    ("role", "Roles"),
-    ("project", "Projects"),
-    ("expertise", "Expertise"),
-    ("curiosity", "Curiosities"),
-    ("aspiration", "Aspirations"),
-    ("constraint", "Constraints"),
-    ("preference", "Preferences"),
-]
+_PROFILE_RELATIONS: list[tuple[str, str]] = [(r.key, r.label) for r in load_relations()]
 _RELATION_OPTIONS: dict[str, str] = {rel: label for rel, label in _PROFILE_RELATIONS}
 
 

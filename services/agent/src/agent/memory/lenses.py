@@ -48,15 +48,31 @@ def load_lenses(config_path: Path = _CONFIG_PATH) -> dict[str, Lens]:
 
     Returns a dict keyed by lens name. Cached per config_path so per-turn
     callers don't re-parse the YAML file.
+
+    Validates each lens's `relation_filter` against config/relations.yaml at
+    load time — raises ValueError if any lens references an unknown relation
+    key. Catches drift between the two YAML files immediately at startup
+    rather than producing silent empty-fact-injection turns later.
     """
+    from core.relations import valid_keys
+
     data = _read_config(config_path)
+    allowed_relations = valid_keys()
 
     lenses: dict[str, Lens] = {}
     for name, cfg in data["lenses"].items():
+        relation_filter = list(cfg["relation_filter"])
+        unknown = [r for r in relation_filter if r not in allowed_relations]
+        if unknown:
+            raise ValueError(
+                f"Lens '{name}' references unknown relation(s) {unknown!r}. "
+                f"Valid relations (from config/relations.yaml): "
+                f"{sorted(allowed_relations)}"
+            )
         lenses[name] = Lens(
             name=name,
             instruction=cfg["instruction"].strip(),
-            relation_filter=list(cfg["relation_filter"]),
+            relation_filter=relation_filter,
             triggers=list(cfg["triggers"]),
             suppresses_profile=bool(cfg["suppresses_profile"]),
         )
