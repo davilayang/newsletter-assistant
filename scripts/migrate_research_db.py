@@ -13,7 +13,9 @@ import sys
 
 from pathlib import Path
 
-DB_PATH = Path("data/research.db")
+from core.config import settings
+
+DB_PATH: Path = settings.paths.research_db
 
 
 def _get_conn() -> sqlite3.Connection:

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from core.config import settings
 from knowledge import session_store, store, vector_store
 
 from ._internal import redaction
@@ -24,7 +25,7 @@ def corpus_stats(
     *,
     raw_store_path: Path = store.DB_PATH,
     chroma_path: Path = vector_store.CHROMA_PATH,
-    notes_dir: Path = Path("data/notes"),
+    notes_dir: Path = settings.paths.notes_dir,
     sessions_path: Path = session_store.DB_PATH,
 ) -> dict[str, Any]:
     """Corpus-wide counts: articles by source, voice sessions, vector index sizes, notes files."""
@@ -205,7 +206,7 @@ def session_transcript(
 def note_resource(
     *,
     date: str,
-    notes_dir: Path = Path("data/notes"),
+    notes_dir: Path = settings.paths.notes_dir,
 ) -> dict[str, Any]:
     """Daily voice-session notes file (markdown) — resolves a ``note://daily/{date}`` URI."""
     path = notes_dir / f"{date}_notes.md"

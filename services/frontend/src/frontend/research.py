@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude_streaming, sanitise_input
+from core.config import settings
 from core.gemini_cli import build_policy_file, run_gemini_streaming
 from knowledge import (
     research_store,
@@ -39,10 +40,10 @@ from .ui_helpers import (
 log = logging.getLogger(__name__)
 
 # Directory where Claude writes research output documents.
-_OUTPUT_DIR = Path("data/research_output")
+_OUTPUT_DIR = settings.paths.research_output
 
 # Directory where article context files are written for Claude to Read.
-_CONTEXT_DIR = Path("data/research_context")
+_CONTEXT_DIR = settings.paths.research_context
 
 # Browser storage key — only stores pointer to active DB session.
 _STORAGE_KEY = "research_panel"
@@ -65,7 +66,7 @@ _PICKER_ARTICLE_LIMIT = 50
 # Survives page refresh within the same server process.
 # JSONL files in _STREAM_DIR are crash-recovery backup only.
 
-_STREAM_DIR = Path("data/research_streams")
+_STREAM_DIR = settings.paths.research_streams
 
 # Max age (seconds) for orphan stream files without a _done sentinel.
 _ORPHAN_TIMEOUT = 600  # 10 minutes
@@ -705,7 +706,7 @@ class ResearchPanel:
             all_articles = []
 
         # Load codebases
-        codebases_dir = Path(settings.codebases_dir)
+        codebases_dir = settings.paths.codebases
         codebases: list[tuple[str, str]] = []  # (name, resolved_path)
         if codebases_dir.exists():
             for entry in sorted(codebases_dir.iterdir()):
@@ -785,7 +786,7 @@ class ResearchPanel:
                             ):
                                 ui.icon("folder_off", size="2rem").classes("text-grey")
                                 ui.label(
-                                    f"No repos in {settings.codebases_dir}/"
+                                    f"No repos in {settings.paths.codebases}/"
                                 ).classes("text-caption text-center text-grey")
                         else:
                             with ui.scroll_area().classes("w-full").style(

@@ -6,11 +6,11 @@ import logging
 from datetime import date
 from pathlib import Path
 
+from core.config import settings
+
 log = logging.getLogger(__name__)
 
-# Anchor NOTES_DIR to the project root (packages/core/src/core/notes.py -> root).
-_PROJECT_ROOT = Path(__file__).resolve().parents[4]
-NOTES_DIR = _PROJECT_ROOT / "data" / "notes"
+NOTES_DIR: Path = settings.paths.notes_dir
 
 
 def save_note(

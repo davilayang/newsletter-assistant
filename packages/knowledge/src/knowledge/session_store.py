@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path("data/sessions.db")
+from core.config import settings
+
+DB_PATH: Path = settings.paths.sessions_db
 
 _CREATE_SESSIONS = """
 CREATE TABLE IF NOT EXISTS sessions (

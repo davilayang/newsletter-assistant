@@ -14,7 +14,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path("data/raw_store.db")
+from core.config import settings
+
+DB_PATH: Path = settings.paths.raw_store_db
 
 
 def migrate(db_path: Path = DB_PATH) -> None:
