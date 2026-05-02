@@ -27,6 +27,7 @@ from livekit.plugins import groq, silero
 from livekit.rtc import AudioFrame
 
 from . import tracing
+from .help import is_help_request, load_help
 from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
@@ -140,13 +141,27 @@ class NewsletterAssistant(Agent):
     ) -> None:
         """Inject lens-aware context before the LLM responds.
 
-        Picks the active lens, selects top-K facts, and adds a system
-        message with the composed lens instruction + selected facts.
-        Logs the activation to lens_log.
+        First: if user_text is a /help trigger, emit the pre-rendered help
+        message via TTS and skip the LLM for this turn entirely.
+        Otherwise: pick lens, inject context, log activation.
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
         user_text = getattr(new_message, "text_content", "") or ""
+
+        # /help bypass — pre-rendered, no LLM call
+        if is_help_request(user_text):
+            self._turn_index += 1  # keep counter monotonic across all turn types
+            msg, _ = load_help()
+            try:
+                await self.session.say(msg)
+            except Exception:
+                logger.warning(
+                    "help bypass say() failed; skipping LLM for this turn anyway",
+                    exc_info=True,
+                )
+            return  # do not proceed to LLM for this turn (success or fail)
+
         try:
             inject_per_turn(
                 turn_ctx,

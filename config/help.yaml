@@ -1,0 +1,21 @@
+# config/help.yaml
+# Pre-rendered help message read aloud when the user invokes /help.
+# Lives entirely outside the system prompt — no token cost per turn.
+# See ai-plannings/memory/2026-04-30_personalised-memory.md §6.11.
+
+help_message: |
+  Quick refresher. Say "go broad" to skip your role framing, or "be
+  critical" to challenge the article. Say "remember I'm working on X"
+  to update your profile, or "remove that from my profile" to retire
+  something. Ask "have we discussed this before" to recall past
+  sessions. Open the drawer for full controls.
+
+triggers:
+  # Slot-correct phrases unlikely to appear mid-task. "help me out" was
+  # excluded — it false-positives on normal "can you help me out with X"
+  # requests where the user wants an actual answer, not the help message.
+  - "/help"
+  - "what can you do"
+  - "remind me how to use this"
+  - "what can i say"
+  - "how do i use this"
