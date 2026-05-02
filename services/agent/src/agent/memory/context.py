@@ -136,6 +136,13 @@ def inject_per_turn(
     Returns the lens name (for caller logging).
     """
     db_path = session_store.DB_PATH
+    # Phase 1 reads all currently-valid facts every turn. Acceptable at
+    # ≤ ~100 facts (single-user manual entry); the SELECT is sub-millisecond
+    # against the partial index. If the LLM judge in Phase 2 grows the
+    # facts table past ~1000 rows, push lens.relation_filter into SQL via
+    # list_facts(relations=lens.relation_filter) — but that requires
+    # pick_lens to also accept a pre-filtered set, since override-trigger
+    # detection ignores facts entirely.
     all_facts = session_store.list_facts(db_path=db_path)
     lens, chosen_by = pick_lens(user_text, all_facts, topic)
     selected = select_facts_for_lens(lens, all_facts)

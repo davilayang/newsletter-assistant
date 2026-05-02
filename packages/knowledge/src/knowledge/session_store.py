@@ -4,7 +4,7 @@
 import sqlite3
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -124,87 +124,293 @@ _MIGRATE_SESSIONS_V2 = [
 ]
 
 
+# Column documentation lives in `field(metadata={"description": ...})`.
+# Access programmatically via `dataclasses.fields(SessionRow)[i].metadata["description"]`.
+
+
 @dataclass
 class SessionRow:
-    session_id: str
-    started_at: datetime
-    ended_at: datetime | None
-    summary: str | None
-    prompt_n_docstrings_hash: str | None = None
-    model_config_hash: str | None = None
+    """One row from the `sessions` table — voice session lifecycle record."""
+
+    session_id: str = field(
+        metadata={"description": "Room name from LiveKit. Primary key."}
+    )
+    started_at: datetime = field(
+        metadata={"description": "ISO 8601 UTC. Set on session creation."}
+    )
+    ended_at: datetime | None = field(
+        metadata={"description": "Set on `end_session()`; None while session is live."}
+    )
+    summary: str | None = field(
+        metadata={
+            "description": (
+                "Generated post-session by `agent/memory/summarize.py` "
+                "subprocess; ~80–150 word natural-language summary."
+            )
+        }
+    )
+    prompt_n_docstrings_hash: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "SHA256[:16] of main_agent.j2 + tool docstrings; pinned at "
+                "session start so older sessions can be compared against the "
+                "prompt-config that produced them."
+            )
+        },
+    )
+    model_config_hash: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Primary LLM provider/model label, e.g. 'openai/gpt-4.1-mini'."
+            )
+        },
+    )
 
 
 @dataclass
 class TurnRow:
-    id: int
-    session_id: str
-    role: str
-    content: str
-    timestamp: datetime
+    """One row from the `turns` table — a single user/assistant message in a session."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(metadata={"description": "References sessions.session_id."})
+    role: str = field(
+        metadata={"description": "'user' or 'assistant' (LiveKit convention)."}
+    )
+    content: str = field(
+        metadata={
+            "description": "The message text — STT output for user, TTS input for assistant."
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the turn was appended."}
+    )
 
 
 @dataclass
 class ToolCallRow:
-    id: int
-    session_id: str
-    tool_name: str
-    arguments: str | None
-    result: str | None
-    is_error: bool
-    timestamp: datetime
+    """One row from the `tool_calls` table — a single LLM-issued tool call within a session."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    tool_name: str = field(
+        metadata={"description": "Function-tool name, e.g. 'fetch_listing_article'."}
+    )
+    arguments: str | None = field(
+        metadata={
+            "description": "JSON-serialised call arguments; nullable for argless tools."
+        }
+    )
+    result: str | None = field(
+        metadata={
+            "description": "Stringified return value or error message; truncated if huge."
+        }
+    )
+    is_error: bool = field(
+        metadata={
+            "description": "True if the tool raised; False if it returned cleanly."
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the tool call completed."}
+    )
 
 
 @dataclass
 class LLMEventRow:
-    id: int
-    session_id: str
-    model_label: str
-    is_fallback: bool
-    ttft_ms: float | None
-    total_ms: float | None
-    input_tokens: int | None
-    output_tokens: int | None
-    timestamp: datetime
+    """One row from the `llm_events` table — per-LLM-call metrics for fallback detection + cost tracking."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    model_label: str = field(
+        metadata={"description": "Provider/model label, e.g. 'openai/gpt-4.1-mini'."}
+    )
+    is_fallback: bool = field(
+        metadata={
+            "description": "True if this call hit the fallback chain (primary unavailable/timed out)."
+        }
+    )
+    ttft_ms: float | None = field(
+        metadata={
+            "description": "Time-to-first-token in ms; nullable when not measured."
+        }
+    )
+    total_ms: float | None = field(
+        metadata={"description": "End-to-end LLM call latency in ms."}
+    )
+    input_tokens: int | None = field(
+        metadata={"description": "Prompt token count reported by the provider."}
+    )
+    output_tokens: int | None = field(
+        metadata={"description": "Completion token count reported by the provider."}
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the LLM call started."}
+    )
 
 
 @dataclass
 class FactRow:
-    id: int
-    subject: str
-    relation: str
-    object: str
-    weight: float
-    source: str
-    created_at: datetime
-    last_used_at: datetime | None
-    valid_from: datetime
-    valid_to: datetime | None
+    """One row from the `facts` table — a single profile triplet `(subject, relation, object)`.
+
+    Phase 1: only currently-valid rows queried (`valid_to IS NULL`). Temporal columns
+    are populated on insert but never used for filtering. Phase 1.5+ may flip to
+    SCD-2 semantics — see spec §5.1.
+    """
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    subject: str = field(
+        metadata={
+            "description": "Triplet subject. 'user' for Phase 1; reserved for future entities."
+        }
+    )
+    relation: str = field(
+        metadata={
+            "description": (
+                "Triplet relation type: role | project | expertise | curiosity | "
+                "aspiration | constraint | preference."
+            )
+        }
+    )
+    object: str = field(
+        metadata={
+            "description": "Triplet object — the human-readable fact text shown in the drawer."
+        }
+    )
+    weight: float = field(
+        metadata={
+            "description": (
+                "Phase 1: always 1.0. Phase 2: rule/LLM-derived facts get weight < 1.0 "
+                "for ranking signal."
+            )
+        }
+    )
+    source: str = field(
+        metadata={
+            "description": "Provenance: 'user' | 'migrated' | (future) 'llm-judge' | 'rule'."
+        }
+    )
+    created_at: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the fact was first inserted."}
+    )
+    last_used_at: datetime | None = field(
+        metadata={
+            "description": (
+                "ISO 8601 UTC; touched whenever this fact is injected into a turn. "
+                "Drives recency ranking for top-K selection."
+            )
+        }
+    )
+    valid_from: datetime = field(
+        metadata={
+            "description": (
+                "ISO 8601 UTC; SCD-2 validity start. Phase 1: equals created_at."
+            )
+        }
+    )
+    valid_to: datetime | None = field(
+        metadata={
+            "description": (
+                "ISO 8601 UTC; NULL = currently valid. Phase 1: always NULL "
+                "(mutate-in-place semantics). Phase 1.5+ may set on supersede."
+            )
+        }
+    )
 
 
 @dataclass
 class FactHistoryRow:
-    id: int
-    fact_id: int | None
-    action: str  # add | update | remove
-    old_subject: str | None
-    old_relation: str | None
-    old_object: str | None
-    new_subject: str | None
-    new_relation: str | None
-    new_object: str | None
-    changed_at: datetime
-    changed_by: str
+    """One row from the `facts_history` table — append-only audit log of every facts mutation."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    fact_id: int | None = field(
+        metadata={
+            "description": (
+                "References the affected facts.id. Preserved on remove (the row in "
+                "`facts` is gone but the id is still recorded here)."
+            )
+        }
+    )
+    action: str = field(
+        metadata={"description": "Mutation kind: 'add' | 'update' | 'remove'."}
+    )
+    old_subject: str | None = field(
+        metadata={"description": "Pre-change subject for update/remove; NULL for add."}
+    )
+    old_relation: str | None = field(
+        metadata={"description": "Pre-change relation for update/remove; NULL for add."}
+    )
+    old_object: str | None = field(
+        metadata={"description": "Pre-change object for update/remove; NULL for add."}
+    )
+    new_subject: str | None = field(
+        metadata={"description": "Post-change subject for add/update; NULL for remove."}
+    )
+    new_relation: str | None = field(
+        metadata={
+            "description": "Post-change relation for add/update; NULL for remove."
+        }
+    )
+    new_object: str | None = field(
+        metadata={"description": "Post-change object for add/update; NULL for remove."}
+    )
+    changed_at: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the mutation was applied."}
+    )
+    changed_by: str = field(
+        metadata={
+            "description": (
+                "Attribution: 'user' (voice/UI), 'migration' (one-shot from "
+                "preferences), or future 'llm-judge' / 'rule' for Phase 2."
+            )
+        }
+    )
 
 
 @dataclass
 class LensLogRow:
-    id: int
-    session_id: str
-    turn_index: int
-    lens: str
-    chosen_by: str
-    topic: str | None
-    timestamp: datetime
+    """One row from the `lens_log` table — episodic record of every lens activation."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    turn_index: int = field(
+        metadata={
+            "description": "Monotonic per-session turn counter (incremented even on bypass/error)."
+        }
+    )
+    lens: str = field(
+        metadata={
+            "description": (
+                "Which lens fired: applicability | explore | critical | connection | teaching."
+            )
+        }
+    )
+    chosen_by: str = field(
+        metadata={
+            "description": (
+                "How the lens was selected: 'override' (trigger phrase), "
+                "'inferred' (topic-fact match), or 'default' (fallback)."
+            )
+        }
+    )
+    topic: str | None = field(
+        metadata={
+            "description": (
+                "Optional topic label for inference path. Phase 1: always NULL "
+                "(naive topic extraction not yet wired)."
+            )
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the lens was activated."}
+    )
 
 
 _initialised: set[Path] = set()
