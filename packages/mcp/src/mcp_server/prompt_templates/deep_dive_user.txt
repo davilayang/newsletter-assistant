@@ -23,4 +23,5 @@ Produce a markdown note with this exact structure:
 -
 ```
 
-After producing the markdown, call core.notes.save_note() to persist it to data/notes/<today>_notes.md.
+After producing the markdown, call core.notes.save_note() to persist it to
+data/notes/<today>_notes.md.
