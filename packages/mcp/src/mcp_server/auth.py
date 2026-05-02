@@ -7,6 +7,16 @@ satisfies the client and adds defense-in-depth on top of network-level
 auth (e.g. Tailscale).
 
 Activated by setting ``MCP_BEARER_TOKEN`` in the environment.
+
+Why middleware (not a FastAPI ``Depends`` dependency): we don't own the
+``/mcp`` route — FastMCP does, inside an ASGI sub-app. FastAPI's
+per-route ``Depends(security)`` pattern only fires for routes FastAPI
+itself handled, so it can't gate a mounted sub-app. ``BaseHTTPMiddleware``
+is the correct primitive for cross-cutting auth on a non-owned app.
+
+We do reuse FastAPI's ``HTTPBearer`` security class for header parsing —
+that part is framework-agnostic and gives us the OpenAPI-spec parsing
+behaviour for free.
 """
 
 from __future__ import annotations
@@ -14,6 +24,7 @@ from __future__ import annotations
 import logging
 import os
 
+from fastapi.security import HTTPBearer
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -23,6 +34,10 @@ ENV_VAR = "MCP_BEARER_TOKEN"
 _UNAUTH_PATHS = frozenset({"/health"})
 
 log = logging.getLogger(__name__)
+
+# auto_error=False so we can return our own 401/403 with custom bodies
+# instead of FastAPI's default 403 "Not authenticated" response.
+_bearer_parser = HTTPBearer(auto_error=False)
 
 
 class BearerTokenMiddleware(BaseHTTPMiddleware):
@@ -40,10 +55,10 @@ class BearerTokenMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if request.url.path in _UNAUTH_PATHS:
             return await call_next(request)
-        header = request.headers.get("authorization", "")
-        if not header.startswith("Bearer "):
+        creds = await _bearer_parser(request)
+        if creds is None:
             return JSONResponse({"error": "missing bearer token"}, status_code=401)
-        if header.removeprefix("Bearer ") != self._expected:
+        if creds.credentials != self._expected:
             return JSONResponse({"error": "invalid bearer token"}, status_code=403)
         return await call_next(request)
 
