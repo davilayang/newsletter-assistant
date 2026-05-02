@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.12.0] — 2026-05-02
+
 ### Added
 - **MCP server cloud deployment** — new `mcp_server` service in `docker-compose.yml` + `docker/mcp/Dockerfile`. Runs streamable-HTTP behind Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp`. Tailnet membership is the authorization boundary — no application-layer auth. Update local `.mcp.json` from stdio subprocess to remote HTTP — see CLAUDE.md.
 - `/health` route on the FastMCP ASGI app for liveness probes.
@@ -20,7 +24,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - Implementation-detail modules (`extraction_cache`, `redaction`, `uri`) moved under `mcp_server/_internal/`. Public package surface is now `app.py` + the three primitive handlers + `prompt_templates/`.
 
 ### Removed
-- stdio transport from `mcp_server.app`. Phase 1's local-subprocess Claude Code integration is replaced by Phase 2's remote HTTP. Run `docker-compose up mcp_server` for local dev.
+- **BREAKING:** stdio transport from `mcp_server.app`. Phase 1's local-subprocess Claude Code integration is replaced by Phase 2's remote HTTP. Anyone with a stdio-shape `.mcp.json` entry must switch to the HTTP shape (see CLAUDE.md). Run `docker-compose up mcp_server` for local dev.
 - SSE transport — Claude Code (and current versions of Cursor/Windsurf/Zed) all speak streamable-http. Re-add as ~5-line elif branch if a future client needs it.
 
 ---
