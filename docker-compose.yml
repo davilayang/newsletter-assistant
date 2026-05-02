@@ -44,7 +44,7 @@ services:
         max-file: "10"
     restart: unless-stopped
 
-  mcp:
+  mcp_server:
     image: ${DOCKER_USER:-local}/newsletter-mcp
     platform: ${PLATFORM:-}
     build:
@@ -53,10 +53,6 @@ services:
     ports:
       - "${APP_HOST:-127.0.0.1}:8082:8082"
     env_file: .env
-    environment:
-      - MCP_TRANSPORT=streamable-http
-      - MCP_HOST=0.0.0.0
-      - MCP_PORT=8082
     volumes:
       - ./data:/app/data
       - ./config:/app/config

@@ -1,10 +1,7 @@
 """FastMCP entrypoint — registers all resources, tools, and prompts.
 
-Runs uvicorn with FastMCP's HTTP ASGI app. Two transports are supported via
-``MCP_TRANSPORT``:
-
-- ``streamable-http`` (default): the modern MCP HTTP transport. Endpoint at ``/mcp``.
-- ``sse``: the older SSE transport, kept for clients that don't speak streamable-http.
+Runs uvicorn with FastMCP's streamable-HTTP ASGI app at ``/mcp`` plus a
+``/health`` route for liveness probes.
 
 Auth is **not** handled at the application layer — the deployment binds to
 ``127.0.0.1`` inside the container, exposed to the Tailnet via ``tailscale serve``.
@@ -12,8 +9,7 @@ Tailnet membership IS the authorization boundary.
 
 Run with::
 
-    MCP_TRANSPORT=streamable-http MCP_PORT=8082 \\
-        MCP_ALLOWED_HOSTS=<tailnet-host>:* \\
+    MCP_PORT=8082 MCP_ALLOWED_HOSTS=<tailnet-host>:* \\
         uv run python -m mcp_server.app
 """
 
@@ -155,18 +151,8 @@ def _add_health_route(app):
 if __name__ == "__main__":
     import uvicorn
 
-    transport = os.environ.get("MCP_TRANSPORT", "streamable-http")
-    if transport == "streamable-http":
-        app = _add_health_route(mcp.streamable_http_app())
-    elif transport == "sse":
-        app = _add_health_route(mcp.sse_app())
-    else:
-        raise ValueError(
-            f"unsupported MCP_TRANSPORT={transport!r}; "
-            "expected one of: streamable-http, sse"
-        )
     uvicorn.run(
-        app,
+        _add_health_route(mcp.streamable_http_app()),
         host=os.environ.get("MCP_HOST", "127.0.0.1"),
         port=int(os.environ.get("MCP_PORT", "8082")),
         log_level="info",

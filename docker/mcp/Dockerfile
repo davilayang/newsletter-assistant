@@ -26,8 +26,8 @@ COPY config/ ./config/
 # Final install with workspace packages in editable mode.
 RUN uv sync --frozen --no-dev --package newsletter-mcp
 
-# HTTP transport defaults — overridable via docker-compose env.
-ENV MCP_TRANSPORT=streamable-http
+# Bind to all interfaces inside the container; host port-mapping restricts
+# external exposure. Defaults to 127.0.0.1 in code (for local dev).
 ENV MCP_HOST=0.0.0.0
 ENV MCP_PORT=8082
 EXPOSE 8082
