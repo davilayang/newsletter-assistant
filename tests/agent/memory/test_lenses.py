@@ -47,3 +47,127 @@ def test_get_default_lens() -> None:
     from agent.memory.lenses import get_default_lens
 
     assert get_default_lens() == "applicability"
+
+
+def test_pick_lens_explicit_override_explore() -> None:
+    from agent.memory.lenses import pick_lens
+
+    lens, chosen_by = pick_lens(
+        user_text="go broad on this article",
+        facts=[],
+        topic=None,
+    )
+    assert lens.name == "explore"
+    assert chosen_by == "override"
+
+
+def test_pick_lens_explicit_override_critical() -> None:
+    from agent.memory.lenses import pick_lens
+
+    lens, chosen_by = pick_lens(
+        user_text="be critical of this paper",
+        facts=[],
+        topic=None,
+    )
+    assert lens.name == "critical"
+    assert chosen_by == "override"
+
+
+def test_pick_lens_default_when_no_match() -> None:
+    from agent.memory.lenses import pick_lens
+
+    lens, chosen_by = pick_lens(
+        user_text="summarise this article",
+        facts=[],
+        topic=None,
+    )
+    assert lens.name == "applicability"
+    assert chosen_by == "default"
+
+
+def _make_fact(relation: str, obj: str):
+    """Test helper — builds a FactRow with sensible defaults."""
+    from datetime import datetime, timezone
+
+    from knowledge.session_store import FactRow
+
+    now = datetime.now(tz=timezone.utc)
+    return FactRow(
+        id=1,
+        subject="user",
+        relation=relation,
+        object=obj,
+        weight=1.0,
+        source="user",
+        created_at=now,
+        last_used_at=None,
+        valid_from=now,
+        valid_to=None,
+    )
+
+
+def test_pick_lens_inferred_from_project_facet() -> None:
+    """Substring match (fact.object is a substring of the topic) → applicability."""
+    from agent.memory.lenses import pick_lens
+
+    facts = [_make_fact("project", "dbt ingestion redesign")]
+    lens, chosen_by = pick_lens(
+        user_text="summarise this RAG article",
+        facts=facts,
+        topic="rebuilding our dbt ingestion redesign pipeline",
+    )
+    assert lens.name == "applicability"
+    assert chosen_by == "inferred"
+
+
+def test_pick_lens_inferred_from_curiosity_only() -> None:
+    from agent.memory.lenses import pick_lens
+
+    facts = [_make_fact("curiosity", "LLM evals")]
+    lens, chosen_by = pick_lens(
+        user_text="summarise this article",
+        facts=facts,
+        topic="evaluating LLM evals at scale",
+    )
+    assert lens.name == "explore"
+    assert chosen_by == "inferred"
+
+
+def test_pick_lens_override_takes_precedence_over_inference() -> None:
+    """Even if a fact matches the topic, an explicit trigger phrase wins."""
+    from agent.memory.lenses import pick_lens
+
+    facts = [_make_fact("project", "dbt redesign")]
+    lens, chosen_by = pick_lens(
+        user_text="go broad on this — what's interesting in dbt redesign?",
+        facts=facts,
+        topic="dbt redesign",
+    )
+    assert lens.name == "explore"
+    assert chosen_by == "override"
+
+
+def test_pick_lens_no_topic_falls_through_to_default() -> None:
+    """When topic is None and no override, returns default."""
+    from agent.memory.lenses import pick_lens
+
+    facts = [_make_fact("project", "dbt redesign")]
+    lens, chosen_by = pick_lens(
+        user_text="hello",
+        facts=facts,
+        topic=None,
+    )
+    assert lens.name == "applicability"
+    assert chosen_by == "default"
+
+
+def test_pick_lens_case_insensitive_override() -> None:
+    from agent.memory.lenses import pick_lens
+
+    lens, chosen_by = pick_lens(
+        user_text="GO BROAD on this",
+        facts=[],
+        topic=None,
+    )
+    assert lens.name == "explore"
+    assert chosen_by == "override"
