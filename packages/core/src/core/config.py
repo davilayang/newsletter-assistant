@@ -1,7 +1,43 @@
 # src/core/config.py
-# Application settings loaded from environment / .env file
+# Application settings loaded from environment / .env file.
+#
+# Filesystem layout is centralised here too: see `settings.paths` for every
+# data/ and config/ path used by the project. Override the two roots via
+# DATA_DIR / CONFIG_DIR env vars (containers MUST set these explicitly).
 
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _detect_project_root() -> Path:
+    """Find the repo root by walking up from CWD.
+
+    Prefer a `.git` directory (unambiguous workspace root). Fall back to the
+    first `pyproject.toml` found (handles containers without `.git`).
+
+    Why not Path(__file__).parents[N]: once `core` is installed into a venv
+    (`.venv/lib/python3.x/site-packages/core/config.py`), parents[4] is
+    `.venv/lib/python3.x` — nowhere near the repo. CWD-walking works for both
+    `uv run` (cwd = repo root) and containers (cwd = /app, where pyproject.toml
+    lives). Containers should still set DATA_DIR/CONFIG_DIR explicitly; this is
+    a safety net, not a substitute.
+
+    Why `.git` before pyproject.toml: each workspace member has its own
+    pyproject.toml, so a bare pyproject.toml walk lands on the sub-package
+    when invoked from inside one (e.g. `cd packages/core && uv run …`).
+    """
+    cwd = Path.cwd().resolve()
+    for candidate in (cwd, *cwd.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    for candidate in (cwd, *cwd.parents):
+        if (candidate / "pyproject.toml").is_file():
+            return candidate
+    return cwd  # last resort — caller should have set DATA_DIR/CONFIG_DIR
 
 
 class Settings(BaseSettings):
@@ -30,14 +66,132 @@ class Settings(BaseSettings):
 
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
-    codebases_dir: str = (
-        "data/codebases"  # directory containing repos for research panel
-    )
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""
     neo4j_password: str = ""
+
+    # ── Filesystem roots ──────────────────────────────────────────────────
+    # Override via DATA_DIR / CONFIG_DIR env. In containers these MUST be set
+    # explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback may be wrong.
+    data_dir: Path = Field(default_factory=lambda: _detect_project_root() / "data")
+    config_dir: Path = Field(default_factory=lambda: _detect_project_root() / "config")
+
+    # Backwards-compatible env alias so existing CODEBASES_DIR=… keeps working.
+    # Read via settings.paths.codebases (falls back to data/codebases when unset).
+    codebases_dir_override: Path | None = Field(default=None, alias="CODEBASES_DIR")
+
+    @model_validator(mode="after")
+    def _resolve_paths(self) -> "Settings":
+        # Force absolute paths so downstream Path arithmetic is unambiguous.
+        self.data_dir = self.data_dir.expanduser().resolve()
+        self.config_dir = self.config_dir.expanduser().resolve()
+        if self.codebases_dir_override is not None:
+            self.codebases_dir_override = (
+                self.codebases_dir_override.expanduser().resolve()
+            )
+        return self
+
+    @cached_property
+    def paths(self) -> "Paths":
+        return Paths(
+            data=self.data_dir,
+            config=self.config_dir,
+            codebases_override=self.codebases_dir_override,
+        )
+
+
+@dataclass(frozen=True)
+class Paths:
+    """Filesystem layout map. Access via `settings.paths`.
+
+    Every data/ or config/ path referenced anywhere in the codebase lives here
+    so a single env-var pair (DATA_DIR / CONFIG_DIR) flips the whole layout.
+    """
+
+    data: Path
+    config: Path
+    codebases_override: Path | None = None
+
+    # ── data/ ─────────────────────────────────────────────────────────────
+    @property
+    def raw_store_db(self) -> Path:
+        return self.data / "raw_store.db"
+
+    @property
+    def sessions_db(self) -> Path:
+        return self.data / "sessions.db"
+
+    @property
+    def research_db(self) -> Path:
+        return self.data / "research.db"
+
+    @property
+    def chroma(self) -> Path:
+        return self.data / "chroma"
+
+    @property
+    def notes_dir(self) -> Path:
+        return self.data / "notes"
+
+    @property
+    def research_output(self) -> Path:
+        return self.data / "research_output"
+
+    @property
+    def research_context(self) -> Path:
+        return self.data / "research_context"
+
+    @property
+    def research_streams(self) -> Path:
+        return self.data / "research_streams"
+
+    @property
+    def codebases(self) -> Path:
+        # Honour legacy CODEBASES_DIR env if set; otherwise default under data/.
+        return self.codebases_override or (self.data / "codebases")
+
+    # ── config/ ───────────────────────────────────────────────────────────
+    @property
+    def models_yaml(self) -> Path:
+        return self.config / "models.yaml"
+
+    @property
+    def newsletters_yaml(self) -> Path:
+        return self.config / "newsletters.yaml"
+
+    @property
+    def speech_replacements_yaml(self) -> Path:
+        return self.config / "speech_replacements.yaml"
+
+    @property
+    def quick_replies_yaml(self) -> Path:
+        return self.config / "quick_replies.yaml"
+
+    @property
+    def themes_dir(self) -> Path:
+        return self.config / "themes"
+
+    @property
+    def langfuse_scores_yaml(self) -> Path:
+        return self.config / "langfuse_scores.yaml"
+
+    @property
+    def datasette_metadata_yaml(self) -> Path:
+        return self.config / "datasette-metadata.yaml"
+
+    @property
+    def help_yaml(self) -> Path:
+        return self.config / "help.yaml"
+
+    @property
+    def lenses_yaml(self) -> Path:
+        return self.config / "lenses.yaml"
+
+    @property
+    def relations_yaml(self) -> Path:
+        return self.config / "relations.yaml"
 
 
 settings = Settings()

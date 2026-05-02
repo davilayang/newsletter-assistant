@@ -1,7 +1,7 @@
-# src/agent/summarize.py
+# src/agent/memory/summarize.py
 # Standalone script for generating a session summary outside the LiveKit process.
 #
-# Usage: python -m agent.summarize <session_id>
+# Usage: python -m agent.memory.summarize <session_id>
 
 import asyncio
 import logging
@@ -13,12 +13,12 @@ from pathlib import Path
 from core.notes import NOTES_DIR
 from knowledge import session_store, vector_store
 
-from .sub_agent import sub_agent_call
+from ..sub_agent import sub_agent_call
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
 
-_PROMPTS_DIR = Path(__file__).parent / "prompts"
+_PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 _SUMMARY_PROMPT = (_PROMPTS_DIR / "session_summary.txt").read_text()
 
 

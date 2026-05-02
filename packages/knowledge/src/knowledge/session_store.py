@@ -1,14 +1,16 @@
 # src/knowledge/session_store.py
-# SQLite store for voice session transcripts and user preferences.
+# SQLite store for voice session transcripts and user facts.
 
 import sqlite3
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path("data/sessions.db")
+from core.config import settings
+
+DB_PATH: Path = settings.paths.sessions_db
 
 _CREATE_SESSIONS = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -28,14 +30,6 @@ CREATE TABLE IF NOT EXISTS turns (
     timestamp     TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id);
-"""
-
-_CREATE_PREFERENCES = """
-CREATE TABLE IF NOT EXISTS preferences (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    instruction   TEXT NOT NULL UNIQUE,
-    created_at    TIMESTAMP NOT NULL
-);
 """
 
 _CREATE_TOOL_CALLS = """
@@ -66,53 +60,351 @@ CREATE TABLE IF NOT EXISTS llm_events (
 CREATE INDEX IF NOT EXISTS idx_llm_events_session ON llm_events(session_id);
 """
 
+_CREATE_FACTS = """
+CREATE TABLE IF NOT EXISTS facts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject       TEXT NOT NULL DEFAULT 'user',
+    relation      TEXT NOT NULL,
+    object        TEXT NOT NULL,
+    weight        REAL NOT NULL DEFAULT 1.0,
+    source        TEXT NOT NULL DEFAULT 'user',
+    created_at    TEXT NOT NULL,
+    last_used_at  TEXT,
+    valid_from    TEXT NOT NULL,
+    valid_to      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_facts_relation ON facts(relation);
+CREATE INDEX IF NOT EXISTS idx_facts_subject ON facts(subject);
+CREATE INDEX IF NOT EXISTS idx_facts_last_used ON facts(last_used_at);
+CREATE INDEX IF NOT EXISTS idx_facts_valid_to ON facts(valid_to);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_facts_current
+    ON facts(subject, relation, object) WHERE valid_to IS NULL;
+"""
+
+_CREATE_FACTS_HISTORY = """
+CREATE TABLE IF NOT EXISTS facts_history (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    fact_id       INTEGER,
+    action        TEXT NOT NULL,
+    old_subject   TEXT,
+    old_relation  TEXT,
+    old_object    TEXT,
+    new_subject   TEXT,
+    new_relation  TEXT,
+    new_object    TEXT,
+    changed_at    TEXT NOT NULL,
+    changed_by    TEXT NOT NULL DEFAULT 'user'
+);
+CREATE INDEX IF NOT EXISTS idx_facts_history_fact ON facts_history(fact_id);
+"""
+
+_CREATE_LENS_LOG = """
+CREATE TABLE IF NOT EXISTS lens_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    turn_index    INTEGER NOT NULL,
+    lens          TEXT NOT NULL,
+    chosen_by     TEXT NOT NULL,
+    topic         TEXT,
+    timestamp     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lens_log_session ON lens_log(session_id);
+CREATE INDEX IF NOT EXISTS idx_lens_log_lens ON lens_log(lens);
+"""
+
 _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
 ]
 
 
+# Column documentation lives in `field(metadata={"description": ...})`.
+# Access programmatically via `dataclasses.fields(SessionRow)[i].metadata["description"]`.
+
+
 @dataclass
 class SessionRow:
-    session_id: str
-    started_at: datetime
-    ended_at: datetime | None
-    summary: str | None
-    prompt_n_docstrings_hash: str | None = None
-    model_config_hash: str | None = None
+    """One row from the `sessions` table — voice session lifecycle record."""
+
+    session_id: str = field(
+        metadata={"description": "Room name from LiveKit. Primary key."}
+    )
+    started_at: datetime = field(
+        metadata={"description": "ISO 8601 UTC. Set on session creation."}
+    )
+    ended_at: datetime | None = field(
+        metadata={"description": "Set on `end_session()`; None while session is live."}
+    )
+    summary: str | None = field(
+        metadata={
+            "description": (
+                "Generated post-session by `agent/memory/summarize.py` "
+                "subprocess; ~80–150 word natural-language summary."
+            )
+        }
+    )
+    prompt_n_docstrings_hash: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "SHA256[:16] of main_agent.j2 + tool docstrings; pinned at "
+                "session start so older sessions can be compared against the "
+                "prompt-config that produced them."
+            )
+        },
+    )
+    model_config_hash: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Primary LLM provider/model label, e.g. 'openai/gpt-4.1-mini'."
+            )
+        },
+    )
 
 
 @dataclass
 class TurnRow:
-    id: int
-    session_id: str
-    role: str
-    content: str
-    timestamp: datetime
+    """One row from the `turns` table — a single user/assistant message in a session."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(metadata={"description": "References sessions.session_id."})
+    role: str = field(
+        metadata={"description": "'user' or 'assistant' (LiveKit convention)."}
+    )
+    content: str = field(
+        metadata={
+            "description": "The message text — STT output for user, TTS input for assistant."
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the turn was appended."}
+    )
 
 
 @dataclass
 class ToolCallRow:
-    id: int
-    session_id: str
-    tool_name: str
-    arguments: str | None
-    result: str | None
-    is_error: bool
-    timestamp: datetime
+    """One row from the `tool_calls` table — a single LLM-issued tool call within a session."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    tool_name: str = field(
+        metadata={"description": "Function-tool name, e.g. 'fetch_listing_article'."}
+    )
+    arguments: str | None = field(
+        metadata={
+            "description": "JSON-serialised call arguments; nullable for argless tools."
+        }
+    )
+    result: str | None = field(
+        metadata={
+            "description": "Stringified return value or error message; truncated if huge."
+        }
+    )
+    is_error: bool = field(
+        metadata={
+            "description": "True if the tool raised; False if it returned cleanly."
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the tool call completed."}
+    )
 
 
 @dataclass
 class LLMEventRow:
-    id: int
-    session_id: str
-    model_label: str
-    is_fallback: bool
-    ttft_ms: float | None
-    total_ms: float | None
-    input_tokens: int | None
-    output_tokens: int | None
-    timestamp: datetime
+    """One row from the `llm_events` table — per-LLM-call metrics for fallback detection + cost tracking."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    model_label: str = field(
+        metadata={"description": "Provider/model label, e.g. 'openai/gpt-4.1-mini'."}
+    )
+    is_fallback: bool = field(
+        metadata={
+            "description": "True if this call hit the fallback chain (primary unavailable/timed out)."
+        }
+    )
+    ttft_ms: float | None = field(
+        metadata={
+            "description": "Time-to-first-token in ms; nullable when not measured."
+        }
+    )
+    total_ms: float | None = field(
+        metadata={"description": "End-to-end LLM call latency in ms."}
+    )
+    input_tokens: int | None = field(
+        metadata={"description": "Prompt token count reported by the provider."}
+    )
+    output_tokens: int | None = field(
+        metadata={"description": "Completion token count reported by the provider."}
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the LLM call started."}
+    )
+
+
+@dataclass
+class FactRow:
+    """One row from the `facts` table — a single profile triplet `(subject, relation, object)`.
+
+    Phase 1: only currently-valid rows queried (`valid_to IS NULL`). Temporal columns
+    are populated on insert but never used for filtering. Phase 1.5+ may flip to
+    SCD-2 semantics — see spec §5.1.
+    """
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    subject: str = field(
+        metadata={
+            "description": "Triplet subject. 'user' for Phase 1; reserved for future entities."
+        }
+    )
+    relation: str = field(
+        metadata={
+            "description": (
+                "Triplet relation type — canonical list in config/relations.yaml. "
+                "Phase 1: role | project | expertise | curiosity | preference."
+            )
+        }
+    )
+    object: str = field(
+        metadata={
+            "description": "Triplet object — the human-readable fact text shown in the drawer."
+        }
+    )
+    weight: float = field(
+        metadata={
+            "description": (
+                "Phase 1: always 1.0. Phase 2: rule/LLM-derived facts get weight < 1.0 "
+                "for ranking signal."
+            )
+        }
+    )
+    source: str = field(
+        metadata={
+            "description": "Provenance: 'user' | 'migrated' | (future) 'llm-judge' | 'rule'."
+        }
+    )
+    created_at: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the fact was first inserted."}
+    )
+    last_used_at: datetime | None = field(
+        metadata={
+            "description": (
+                "ISO 8601 UTC; touched whenever this fact is injected into a turn. "
+                "Drives recency ranking for top-K selection."
+            )
+        }
+    )
+    valid_from: datetime = field(
+        metadata={
+            "description": (
+                "ISO 8601 UTC; SCD-2 validity start. Phase 1: equals created_at."
+            )
+        }
+    )
+    valid_to: datetime | None = field(
+        metadata={
+            "description": (
+                "ISO 8601 UTC; NULL = currently valid. Phase 1: always NULL "
+                "(mutate-in-place semantics). Phase 1.5+ may set on supersede."
+            )
+        }
+    )
+
+
+@dataclass
+class FactHistoryRow:
+    """One row from the `facts_history` table — append-only audit log of every facts mutation."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    fact_id: int | None = field(
+        metadata={
+            "description": (
+                "References the affected facts.id. Preserved on remove (the row in "
+                "`facts` is gone but the id is still recorded here)."
+            )
+        }
+    )
+    action: str = field(
+        metadata={"description": "Mutation kind: 'add' | 'update' | 'remove'."}
+    )
+    old_subject: str | None = field(
+        metadata={"description": "Pre-change subject for update/remove; NULL for add."}
+    )
+    old_relation: str | None = field(
+        metadata={"description": "Pre-change relation for update/remove; NULL for add."}
+    )
+    old_object: str | None = field(
+        metadata={"description": "Pre-change object for update/remove; NULL for add."}
+    )
+    new_subject: str | None = field(
+        metadata={"description": "Post-change subject for add/update; NULL for remove."}
+    )
+    new_relation: str | None = field(
+        metadata={
+            "description": "Post-change relation for add/update; NULL for remove."
+        }
+    )
+    new_object: str | None = field(
+        metadata={"description": "Post-change object for add/update; NULL for remove."}
+    )
+    changed_at: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the mutation was applied."}
+    )
+    changed_by: str = field(
+        metadata={
+            "description": (
+                "Attribution: 'user' (voice/UI), or future 'llm-judge' / 'rule' "
+                "for Phase 2."
+            )
+        }
+    )
+
+
+@dataclass
+class LensLogRow:
+    """One row from the `lens_log` table — episodic record of every lens activation."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    turn_index: int = field(
+        metadata={
+            "description": "Monotonic per-session turn counter (incremented even on bypass/error)."
+        }
+    )
+    lens: str = field(
+        metadata={
+            "description": (
+                "Which lens fired: applicability | explore | critical | connection | teaching."
+            )
+        }
+    )
+    chosen_by: str = field(
+        metadata={
+            "description": (
+                "How the lens was selected: 'override' (trigger phrase), "
+                "'inferred' (topic-fact match), or 'default' (fallback)."
+            )
+        }
+    )
+    topic: str | None = field(
+        metadata={
+            "description": (
+                "Optional topic label for inference path. Phase 1: always NULL "
+                "(naive topic extraction not yet wired)."
+            )
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the lens was activated."}
+    )
 
 
 _initialised: set[Path] = set()
@@ -136,9 +428,11 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
         conn.executescript(
             _CREATE_SESSIONS
             + _CREATE_TURNS
-            + _CREATE_PREFERENCES
             + _CREATE_TOOL_CALLS
             + _CREATE_LLM_EVENTS
+            + _CREATE_FACTS
+            + _CREATE_FACTS_HISTORY
+            + _CREATE_LENS_LOG
         )
         # Additive column migrations (idempotent)
         for stmt in _MIGRATE_SESSIONS_V2:
@@ -390,54 +684,231 @@ def get_llm_events(session_id: str, db_path: Path = DB_PATH) -> list[LLMEventRow
     ]
 
 
-# ── Preferences (natural language instructions) ─────────────────────────────
+# ── Lens log ────────────────────────────────────────────────────────────────
 
 
-@dataclass
-class PreferenceRow:
-    id: int
-    instruction: str
-    created_at: datetime
+def append_lens_log(
+    session_id: str,
+    *,
+    turn_index: int,
+    lens: str,
+    chosen_by: str,
+    topic: str | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Record a lens activation event.
 
-
-def add_preference(instruction: str, db_path: Path = DB_PATH) -> int:
-    """Add a natural-language preference instruction. Returns the new row id.
-
-    If an identical instruction already exists, returns its existing id.
+    Write-only in Phase 1. Phase 2 reads this table for promotion-rule
+    pattern mining.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         conn.execute(
             """
-            INSERT INTO preferences (instruction, created_at)
-            VALUES (?, ?)
-            ON CONFLICT(instruction) DO NOTHING
+            INSERT INTO lens_log
+              (session_id, turn_index, lens, chosen_by, topic, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (instruction, now),
+            (session_id, turn_index, lens, chosen_by, topic, now),
         )
-        row = conn.execute(
-            "SELECT id FROM preferences WHERE instruction = ?", (instruction,)
+
+
+# ── Facts CRUD with history audit hooks ─────────────────────────────────────
+
+
+def _row_to_fact(r: sqlite3.Row) -> FactRow:
+    return FactRow(
+        id=r["id"],
+        subject=r["subject"],
+        relation=r["relation"],
+        object=r["object"],
+        weight=r["weight"],
+        source=r["source"],
+        created_at=datetime.fromisoformat(r["created_at"]),
+        last_used_at=(
+            datetime.fromisoformat(r["last_used_at"]) if r["last_used_at"] else None
+        ),
+        valid_from=datetime.fromisoformat(r["valid_from"]),
+        valid_to=datetime.fromisoformat(r["valid_to"]) if r["valid_to"] else None,
+    )
+
+
+def add_fact(
+    relation: str,
+    object: str,
+    *,
+    subject: str = "user",
+    source: str = "user",
+    weight: float = 1.0,
+    db_path: Path = DB_PATH,
+) -> int:
+    """Add a fact triplet. Returns the new fact_id.
+
+    Idempotent: if an identical (subject, relation, object) already exists with
+    valid_to IS NULL (i.e. currently valid), returns its existing id without
+    inserting (matches the partial unique index uq_facts_current).
+
+    Atomically appends an `add` row to `facts_history`.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT id FROM facts WHERE subject = ? AND relation = ? AND object = ? "
+            "AND valid_to IS NULL",
+            (subject, relation, object),
         ).fetchone()
-    return row["id"]
+        if existing is not None:
+            return int(existing["id"])
+
+        cursor = conn.execute(
+            "INSERT INTO facts "
+            "(subject, relation, object, weight, source, created_at, valid_from) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (subject, relation, object, weight, source, now, now),
+        )
+        fact_id = int(cursor.lastrowid or 0)
+        conn.execute(
+            "INSERT INTO facts_history "
+            "(fact_id, action, new_subject, new_relation, new_object, changed_at) "
+            "VALUES (?, 'add', ?, ?, ?, ?)",
+            (fact_id, subject, relation, object, now),
+        )
+    return fact_id
 
 
-def list_preferences(db_path: Path = DB_PATH) -> list[PreferenceRow]:
-    """Return all preference instructions, oldest first."""
+def list_facts(
+    *,
+    relations: list[str] | None = None,
+    subject: str = "user",
+    db_path: Path = DB_PATH,
+) -> list[FactRow]:
+    """Return facts for the given subject, optionally filtered by relation types.
+
+    In Phase 1, only currently-valid facts are returned (`valid_to IS NULL`).
+    """
+    sql = "SELECT * FROM facts WHERE subject = ? AND valid_to IS NULL"
+    params: list[object] = [subject]
+    if relations:
+        placeholders = ",".join("?" for _ in relations)
+        sql += f" AND relation IN ({placeholders})"
+        params.extend(relations)
+    sql += " ORDER BY id"
+    with _connect(db_path) as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [_row_to_fact(r) for r in rows]
+
+
+def get_facts_by_ids(ids: list[int], *, db_path: Path = DB_PATH) -> list[FactRow]:
+    """Look up facts by id list. Returns rows in the order ids were given.
+    Missing ids are silently skipped."""
+    if not ids:
+        return []
+    placeholders = ",".join("?" for _ in ids)
     with _connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT id, instruction, created_at FROM preferences ORDER BY id"
+            f"SELECT * FROM facts WHERE id IN ({placeholders})",
+            ids,
         ).fetchall()
-    return [
-        PreferenceRow(
-            id=r["id"],
-            instruction=r["instruction"],
-            created_at=datetime.fromisoformat(r["created_at"]),
-        )
-        for r in rows
-    ]
+    by_id = {r["id"]: _row_to_fact(r) for r in rows}
+    return [by_id[i] for i in ids if i in by_id]
 
 
-def remove_preference(pref_id: int, db_path: Path = DB_PATH) -> None:
-    """Delete a preference by id."""
+def update_fact(
+    fact_id: int,
+    *,
+    relation: str | None = None,
+    object: str | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Update relation and/or object of an existing fact.
+
+    Phase 1 semantics: mutate in place. (Future Zep-style semantics would set
+    old row's valid_to and INSERT a new row — see spec §5.1.)
+
+    Atomically appends an `update` row to `facts_history`.
+
+    Raises ValueError if fact_id not found, regardless of whether the call
+    would actually change anything (no silent miss).
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
-        conn.execute("DELETE FROM preferences WHERE id = ?", (pref_id,))
+        existing = conn.execute(
+            "SELECT subject, relation, object FROM facts WHERE id = ?",
+            (fact_id,),
+        ).fetchone()
+        if existing is None:
+            raise ValueError(f"Fact {fact_id} not found")
+        if relation is None and object is None:
+            return  # nothing to change; existence already verified
+
+        new_relation = relation if relation is not None else existing["relation"]
+        new_object = object if object is not None else existing["object"]
+        conn.execute(
+            "UPDATE facts SET relation = ?, object = ? WHERE id = ?",
+            (new_relation, new_object, fact_id),
+        )
+        conn.execute(
+            "INSERT INTO facts_history "
+            "(fact_id, action, old_subject, old_relation, old_object, "
+            "new_subject, new_relation, new_object, changed_at) "
+            "VALUES (?, 'update', ?, ?, ?, ?, ?, ?, ?)",
+            (
+                fact_id,
+                existing["subject"],
+                existing["relation"],
+                existing["object"],
+                existing["subject"],
+                new_relation,
+                new_object,
+                now,
+            ),
+        )
+
+
+def remove_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
+    """Hard-delete a fact. Phase 1 semantics.
+
+    Silent no-op if the fact_id doesn't exist.
+
+    Atomically appends a `remove` row to `facts_history` (with fact_id
+    preserved so history references the deleted id).
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT subject, relation, object FROM facts WHERE id = ?",
+            (fact_id,),
+        ).fetchone()
+        if existing is None:
+            return
+        conn.execute("DELETE FROM facts WHERE id = ?", (fact_id,))
+        conn.execute(
+            "INSERT INTO facts_history "
+            "(fact_id, action, old_subject, old_relation, old_object, changed_at) "
+            "VALUES (?, 'remove', ?, ?, ?, ?)",
+            (
+                fact_id,
+                existing["subject"],
+                existing["relation"],
+                existing["object"],
+                now,
+            ),
+        )
+
+
+def touch_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
+    """Update last_used_at to now. Called when a fact is injected into context.
+
+    Silent no-op if fact_id doesn't exist. Intentionally does NOT append a
+    `facts_history` row — touches are recency hints, not audited mutations."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT id FROM facts WHERE id = ?", (fact_id,)
+        ).fetchone()
+        if existing is None:
+            return
+        conn.execute(
+            "UPDATE facts SET last_used_at = ? WHERE id = ?",
+            (now, fact_id),
+        )

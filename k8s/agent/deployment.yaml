@@ -18,6 +18,11 @@ spec:
       containers:
         - name: agent
           image: newsletter-agent   # rewritten by kustomization.yaml images[]
+          env:
+            - name: DATA_DIR
+              value: /app/data
+            - name: CONFIG_DIR
+              value: /app/config
           envFrom:
             - secretRef:
                 name: newsletter-env

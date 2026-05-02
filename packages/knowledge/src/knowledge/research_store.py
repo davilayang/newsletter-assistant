@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path("data/research.db")
+from core.config import settings
+
+DB_PATH: Path = settings.paths.research_db
 
 # ── Schema ───────────────────────────────────────────────────────────────────
 

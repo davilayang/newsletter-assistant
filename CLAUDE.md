@@ -159,8 +159,10 @@ services/
   agent/src/agent/        # LiveKit voice agent
     agent.py              # AgentServer: Groq STT → Ollama LLM (fallback: OpenAI) → Kokoro TTS (fallback: OpenAI)
     model_factory.py      # LLM/TTS fallback chain builders from config/models.yaml
-    memory.py             # build_chat_context: injects timestamp, recent session summaries
-    summarize.py          # Post-session summary generation (subprocess, writes to session_store + vector_store)
+    memory/               # Memory + lens sub-package
+      __init__.py         # Public API: build_chat_context, end_session_and_summarize
+      context.py          # build_chat_context: injects timestamp, recent session summaries
+      summarize.py        # Post-session summary generation (subprocess via `python -m agent.memory.summarize`)
     sub_agent.py          # Standalone LLM calls for content extraction outside main ChatContext
     newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
@@ -331,6 +333,8 @@ The server exposes:
    - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
+   - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, ChromaDB, notes, research output. Containers should set explicitly.)*
+   - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
 4. `ffmpeg` installed *(required for podcast audio chunking via pydub)*

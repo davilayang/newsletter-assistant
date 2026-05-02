@@ -12,7 +12,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path("data/raw_store.db")
+from core.config import settings
+
+DB_PATH: Path = settings.paths.raw_store_db
 
 # ── DDL ───────────────────────────────────────────────────────────────────────
 

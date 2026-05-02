@@ -12,7 +12,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from core.config import settings
 from core.notes import NOTES_DIR
+from core.relations import load_relations
 from nicegui import app, events, run, ui
 
 from . import data
@@ -55,9 +57,8 @@ def _ui_safe(fn):  # type: ignore[no-untyped-def]
     return wrapper
 
 
-_CONFIG_DIR = Path(__file__).parents[4] / "config"
-_QUICK_REPLIES_PATH = _CONFIG_DIR / "quick_replies.yaml"
-_NEWSLETTERS_PATH = _CONFIG_DIR / "newsletters.yaml"
+_QUICK_REPLIES_PATH = settings.paths.quick_replies_yaml
+_NEWSLETTERS_PATH = settings.paths.newsletters_yaml
 
 
 def _format_ts(dt: datetime, fmt: str, tz: str | None = None) -> str:
@@ -125,6 +126,22 @@ _SESSIONS_MAX = 25
 _RESEARCH_PER_PAGE = 5
 _RESEARCH_MAX = 20
 
+# Profile section — relation display order and labels.
+# Single source of truth: config/relations.yaml (loaded via core.relations).
+# User-facing — never show "fact"/"facet"/"triplet" anywhere.
+_RELATIONS = load_relations()
+_PROFILE_RELATIONS: list[tuple[str, str]] = [(r.key, r.label) for r in _RELATIONS]
+_RELATION_OPTIONS: dict[str, str] = {rel: label for rel, label in _PROFILE_RELATIONS}
+_RELATION_BY_KEY = {r.key: r for r in _RELATIONS}
+
+
+def _placeholder_for(rel_key: str) -> str:
+    """First example for a relation, or a generic fallback."""
+    rel = _RELATION_BY_KEY.get(rel_key)
+    if rel and rel.examples:
+        return f"e.g. {rel.examples[0]}"
+    return "Enter text…"
+
 
 # ── Component builders ────────────────────────────────────────────────────────
 
@@ -185,8 +202,17 @@ def _build_header() -> ui.left_drawer:
 
 def _build_drawer_contents(
     drawer: ui.left_drawer,
-) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.column, ui.column]:
-    """Build the drawer contents: article list, search, sessions, researches, and preferences. Returns refs."""
+) -> tuple[
+    ui.label,
+    ui.column,
+    ui.input,
+    ui.button,
+    ui.column,
+    ui.column,
+    ui.row,
+    ui.column,
+]:
+    """Build the drawer contents: article list, search, sessions, researches, and profile. Returns refs."""
     with drawer:
         content_header = ui.label("0 today · 0 total").classes(
             "text-subtitle1 text-weight-bold q-mb-sm"
@@ -212,8 +238,12 @@ def _build_drawer_contents(
         drawer_section("Research History")
         research_sessions_container = ui.column().classes("w-full gap-1")
 
-        drawer_section("Preferences")
-        preferences_container = ui.column().classes("w-full gap-1")
+        drawer_section("Profile")
+        # Action row for the Add button — populated once after dialogs are built
+        # in main_page(). Lives outside profile_container so it survives refresh
+        # cycles instead of being re-rendered with the facts list each time.
+        profile_actions = ui.row().classes("w-full q-mb-xs")
+        profile_container = ui.column().classes("w-full gap-1")
 
     return (
         content_header,
@@ -222,7 +252,8 @@ def _build_drawer_contents(
         search_btn,
         sessions_container,
         research_sessions_container,
-        preferences_container,
+        profile_actions,
+        profile_container,
     )
 
 
@@ -397,7 +428,8 @@ async def main_page() -> None:
         search_btn,
         sessions_container,
         research_sessions_container,
-        preferences_container,
+        profile_actions,
+        profile_container,
     ) = _build_drawer_contents(drawer)
 
     # Tabs inside main content area (below header, above content)
@@ -894,60 +926,225 @@ async def main_page() -> None:
                     "text-caption text-grey text-center q-mt-xs"
                 )
 
-    # Reusable confirmation dialog for preference deletion
-    _pref_to_delete: dict[str, int] = {}
+    # ── Profile (facts) section ──────────────────────────────────────────────
+    # Relation order and labels are module-level: see _PROFILE_RELATIONS / _RELATION_OPTIONS.
+    # Row layout + action menu mirrors the articles list pattern (above):
+    # `sidebar-item-row` for the row, single `more_vert` button → ui.menu with
+    # Edit + Delete items. Delete styled `text-negative` for destructive affordance.
 
-    async def _do_pref_delete() -> None:
-        pref_id = _pref_to_delete.get("id")
-        if pref_id is not None:
-            await data.remove_preference(pref_id)
-            await refresh_preferences()
+    # Add fact dialog
+    with ui.dialog() as profile_add_dlg, ui.card().classes("content-card").style(
+        "max-width: min(420px, 90vw); width: 100%"
+    ):
+        ui.label("Add to Profile").classes("text-subtitle1")
+        profile_add_input = (
+            ui.input(placeholder=_placeholder_for("role"))
+            .classes("w-full")
+            .props("outlined dense")
+        )
+        profile_add_relation = (
+            ui.select(
+                options=_RELATION_OPTIONS,
+                label="Category",
+                value="role",
+            )
+            .classes("w-full")
+            .props("outlined dense")
+        )
 
-    pref_confirm_dlg, pref_confirm_label, pref_confirm_text = confirm_delete_dialog(
-        _do_pref_delete, title="Delete this preference?"
+        def _sync_add_placeholder() -> None:
+            rel = profile_add_relation.value or "role"
+            profile_add_input.props(f'placeholder="{_placeholder_for(rel)}"')
+
+        profile_add_relation.on_value_change(lambda _e: _sync_add_placeholder())
+
+        def _reset_add_dialog() -> None:
+            """Reset both input and category back to defaults on close/cancel."""
+            profile_add_input.set_value("")
+            profile_add_relation.set_value("role")
+            _sync_add_placeholder()
+
+        async def _do_profile_add() -> None:
+            text = (profile_add_input.value or "").strip()
+            relation = profile_add_relation.value or "role"
+            if not text:
+                return
+            profile_add_dlg.close()
+            try:
+                await data.add_fact(relation=relation, text=text)
+            except Exception:
+                log.exception("add_fact failed: relation=%s text=%r", relation, text)
+                ui.notify(
+                    "Couldn't save profile entry — please try again", type="negative"
+                )
+            finally:
+                _reset_add_dialog()
+                await refresh_profile()
+
+        def _cancel_add() -> None:
+            _reset_add_dialog()
+            profile_add_dlg.close()
+
+        with ui.row().classes("q-mt-sm justify-end gap-2"):
+            ui.button("Cancel", on_click=_cancel_add).props("flat")
+            ui.button("Save", on_click=_do_profile_add).props(
+                f"unelevated color={theme.component('btn_save')}"
+            )
+
+    # Edit fact dialog. Title is dynamic (e.g. "Edit Role") so the user sees
+    # which category they're editing. Relation cannot be changed in Phase 1 —
+    # the read-only category line at the top makes that clear without
+    # explaining the architectural reason.
+    _fact_to_edit: dict[str, int] = {}
+
+    with ui.dialog() as profile_edit_dlg, ui.card().classes("content-card").style(
+        "max-width: min(420px, 90vw); width: 100%"
+    ):
+        profile_edit_title = ui.label("Edit Profile Entry").classes("text-subtitle1")
+        profile_edit_category = ui.label("").classes("text-caption text-grey")
+        profile_edit_input = (
+            ui.input(placeholder="Updated text")
+            .classes("w-full")
+            .props("outlined dense")
+        )
+
+        async def _do_profile_edit() -> None:
+            fact_id = _fact_to_edit.get("id")
+            text = (profile_edit_input.value or "").strip()
+            if fact_id is None or not text:
+                return
+            profile_edit_dlg.close()
+            try:
+                await data.update_fact(fact_id, text=text)
+            except Exception:
+                log.exception("update_fact failed: id=%s text=%r", fact_id, text)
+                ui.notify(
+                    "Couldn't update profile entry — please try again", type="negative"
+                )
+            finally:
+                await refresh_profile()
+
+        with ui.row().classes("q-mt-sm justify-end gap-2"):
+            ui.button("Cancel", on_click=profile_edit_dlg.close).props("flat")
+            ui.button("Save", on_click=_do_profile_edit).props(
+                f"unelevated color={theme.component('btn_save')}"
+            )
+
+    # Delete confirmation dialog for facts. The confirm subtitle shows
+    # "Category: text" so the user can disambiguate when the same object
+    # text appears under two relations.
+    _fact_to_delete: dict[str, int] = {}
+
+    async def _do_fact_delete() -> None:
+        fact_id = _fact_to_delete.get("id")
+        if fact_id is None:
+            return
+        try:
+            await data.remove_fact(fact_id)
+        except Exception:
+            log.exception("remove_fact failed: id=%s", fact_id)
+            ui.notify(
+                "Couldn't remove profile entry — please try again", type="negative"
+            )
+        finally:
+            await refresh_profile()
+
+    fact_confirm_dlg, fact_confirm_label, fact_confirm_text = confirm_delete_dialog(
+        _do_fact_delete, title="Delete this profile entry?"
     )
-    pref_confirm_text.style("overflow-wrap: break-word; word-break: break-word")
+    fact_confirm_text.style("overflow-wrap: break-word; word-break: break-word")
+
+    # Populate the Add button into the action row (built once at drawer time;
+    # NOT inside refresh_profile so it survives every refresh cycle).
+    with profile_actions:
+        ui.button("Add", icon="add", on_click=profile_add_dlg.open).props(
+            "unelevated dense size=sm"
+        )
 
     @_ui_safe
-    async def refresh_preferences() -> None:
-        prefs = await data.list_preferences()
-        preferences_container.clear()
-        with preferences_container:
-            if not prefs:
+    async def refresh_profile() -> None:
+        facts = await data.list_facts()
+        profile_container.clear()
+        with profile_container:
+            # Group facts by relation
+            by_relation: dict[str, list] = {rel: [] for rel, _ in _PROFILE_RELATIONS}
+            for fact in facts:
+                if fact.relation in by_relation:
+                    by_relation[fact.relation].append(fact)
+
+            any_facts = any(v for v in by_relation.values())
+
+            if not any_facts:
                 with ui.column().classes("w-full items-center q-py-md gap-1"):
-                    ui.icon("tune", size="2rem").classes("text-grey")
-                    ui.label("No preferences set").classes(
-                        "text-caption text-grey text-center"
+                    ui.icon("person_outline", size="2rem").classes("text-grey")
+                    ui.label(
+                        "No profile entries yet. Say ‘remember I’m…’ or add via this drawer."
+                    ).classes("text-caption text-grey text-center").style(
+                        "overflow-wrap: break-word; word-break: break-word"
                     )
-            else:
-                for pref in prefs:
+                return
 
-                    async def delete_pref(
-                        p: int = pref.id, t: str = pref.instruction
+            for rel, label in _PROFILE_RELATIONS:
+                group = by_relation[rel]
+                if not group:
+                    continue
+                # Sub-category label — visually subordinate to the section
+                # header (which keeps the accent left-bar). Muted colour +
+                # small-caps + extra top margin makes group boundaries scan
+                # as nested-inside-Profile rather than peer sections.
+                sub_label = ui.label(label).classes(
+                    "text-caption text-weight-medium text-grey "
+                    "profile-subcategory-label q-mt-md q-mb-xs"
+                )
+                rel_meta = _RELATION_BY_KEY.get(rel)
+                if rel_meta and rel_meta.description:
+                    sub_label.tooltip(rel_meta.description)
+                for fact in group:
+
+                    async def _open_edit(
+                        fid: int = fact.id,
+                        txt: str = fact.object,
+                        category: str = label,
+                        rel_key: str = rel,
                     ) -> None:
-                        _pref_to_delete["id"] = p
-                        pref_confirm_label.set_text("Delete this preference?")
-                        pref_confirm_text.set_text(t)
-                        pref_confirm_dlg.open()
+                        _fact_to_edit["id"] = fid
+                        profile_edit_title.set_text(f"Edit {category}")
+                        profile_edit_category.set_text(f"Category: {category}")
+                        profile_edit_input.props(
+                            f'placeholder="{_placeholder_for(rel_key)}"'
+                        )
+                        profile_edit_input.set_value(txt)
+                        profile_edit_dlg.open()
 
+                    async def _open_delete(
+                        fid: int = fact.id,
+                        txt: str = fact.object,
+                        category: str = label,
+                    ) -> None:
+                        _fact_to_delete["id"] = fid
+                        fact_confirm_label.set_text(
+                            f"Delete this {category[:-1].lower()}?"
+                        )
+                        fact_confirm_text.set_text(f"{category}: {txt}")
+                        fact_confirm_dlg.open()
+
+                    # Row layout matches the articles list pattern (line ~620):
+                    # text on the left, single more_vert action menu on the right.
                     with ui.row().classes(
-                        "w-full items-center no-wrap gap-1 q-py-xs q-px-xs sidebar-item-row"
+                        "w-full items-center no-wrap gap-1 q-py-xs sidebar-item-row"
                     ):
                         with ui.column().classes("flex-1 gap-0").style("min-width: 0"):
-                            ui.label(pref.instruction).classes("text-caption").style(
+                            ui.label(fact.object).classes("text-caption").style(
                                 "overflow-wrap: break-word; word-break: break-word"
                             )
-                            ui.label(
-                                _format_ts(
-                                    pref.created_at, "%b %d, %Y", _get_browser_tz()
-                                )
-                            ).classes("text-caption text-grey").style(
-                                "font-size: 0.65rem"
-                            )
-                        ui.button(icon="delete", on_click=delete_pref).props(
-                            'flat round dense size=sm aria-label="Delete preference"'
-                        ).classes("pref-delete-btn").on("click.stop", lambda: None)
-                    ui.separator().classes("q-my-xs").classes("separator-subtle")
+                        with ui.button(icon="more_vert").props(
+                            'flat round dense size=sm aria-label="Profile entry actions"'
+                        ).classes("flex-none").on("click.stop", lambda: None):
+                            with ui.menu().classes("action-menu"):
+                                ui.menu_item("Edit", on_click=_open_edit).props("dense")
+                                ui.menu_item("Delete", on_click=_open_delete).props(
+                                    "dense"
+                                ).classes("text-negative")
 
     # ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -1025,7 +1222,7 @@ async def main_page() -> None:
         app.storage.tab["tz"] = tz
         await refresh_sessions()
         await refresh_research_sessions()
-        await refresh_preferences()
+        await refresh_profile()
 
     ui.on("transcript", on_transcript)
     ui.on("lk_status", on_lk_status)
@@ -1044,7 +1241,7 @@ async def main_page() -> None:
     await refresh_notes()
     await refresh_sessions()
     await refresh_research_sessions()
-    await refresh_preferences()
+    await refresh_profile()
 
     # Timers — scoped to this client connection by NiceGUI.
     # NiceGUI checks the parent container before firing callbacks (issue #1500),
@@ -1053,5 +1250,5 @@ async def main_page() -> None:
     ui.timer(10.0, refresh_notes)
     ui.timer(30.0, refresh_sessions)
     ui.timer(60.0, refresh_research_sessions)
-    ui.timer(120.0, refresh_preferences)
+    ui.timer(30.0, refresh_profile)
     ui.timer(60.0, refresh_contents)

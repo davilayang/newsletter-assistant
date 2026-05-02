@@ -105,17 +105,31 @@ async def delete_session(session_id: str) -> None:
         log.warning("Failed to delete vector entry for session %s", session_id)
 
 
-# ── Preferences (sessions.db) ───────────────────────────────────────────────
+# ── Facts / Profile (sessions.db) ───────────────────────────────────────────
 
 
-async def list_preferences() -> list[session_store.PreferenceRow]:
-    """List all user preferences."""
-    return await run.io_bound(session_store.list_preferences)
+async def list_facts(relations: list[str] | None = None) -> list[session_store.FactRow]:
+    """Return facts (currently-valid only) optionally filtered by relation list."""
+    return await run.io_bound(session_store.list_facts, relations=relations)
 
 
-async def remove_preference(pref_id: int) -> None:
-    """Delete a preference by ID."""
-    await run.io_bound(session_store.remove_preference, pref_id)
+async def add_fact(relation: str, text: str) -> int:
+    """Add a fact. Returns new (or existing-idempotent) fact id.
+
+    `text` is the triplet's `object` field at the storage layer. Renamed
+    here to avoid shadowing Python's `object` builtin in the facade.
+    """
+    return await run.io_bound(session_store.add_fact, relation=relation, object=text)
+
+
+async def update_fact(fact_id: int, *, text: str) -> None:
+    """Update a fact's display text."""
+    await run.io_bound(session_store.update_fact, fact_id, object=text)
+
+
+async def remove_fact(fact_id: int) -> None:
+    """Hard-delete a fact."""
+    await run.io_bound(session_store.remove_fact, fact_id)
 
 
 # ── Research sessions (research.db) ─────────────────────────────────────────

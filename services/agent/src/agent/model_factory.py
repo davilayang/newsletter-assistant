@@ -3,7 +3,6 @@
 
 import os
 
-from pathlib import Path
 from typing import Any
 
 import yaml
@@ -14,12 +13,10 @@ from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
 
-_CONFIG_DIR = Path(__file__).parents[4] / "config"
-
 
 def _load_model_config() -> dict[str, Any]:
     """Load model config from config/models.yaml."""
-    with (_CONFIG_DIR / "models.yaml").open() as f:
+    with settings.paths.models_yaml.open() as f:
         return yaml.safe_load(f)
 
 

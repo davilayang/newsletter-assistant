@@ -23,6 +23,10 @@ spec:
           env:
             - name: APP_HOST
               value: "0.0.0.0"
+            - name: DATA_DIR
+              value: /app/data
+            - name: CONFIG_DIR
+              value: /app/config
           envFrom:
             - secretRef:
                 name: newsletter-env

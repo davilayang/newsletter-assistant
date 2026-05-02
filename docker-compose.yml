@@ -8,6 +8,9 @@ services:
     ports:
       - "${APP_HOST:-127.0.0.1}:8080:8080"
     env_file: .env
+    environment:
+      - DATA_DIR=/app/data
+      - CONFIG_DIR=/app/config
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds:ro
@@ -31,6 +34,8 @@ services:
     env_file: .env
     environment:
       - TTS_BASE_URL=http://kokoro-tts:3000/v1
+      - DATA_DIR=/app/data
+      - CONFIG_DIR=/app/config
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds
@@ -53,6 +58,9 @@ services:
     ports:
       - "${APP_HOST:-127.0.0.1}:8082:8082"
     env_file: .env
+    environment:
+      - DATA_DIR=/app/data
+      - CONFIG_DIR=/app/config
     volumes:
       - ./data:/app/data
       - ./config:/app/config

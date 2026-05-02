@@ -1,0 +1,60 @@
+# Lens Visibility — applicability lens acknowledges injected project facts
+#
+# DEFERRED (partial) — spec §6.3 requires the applicability lens to open with
+# one short phrase referencing the user's known project when injected context
+# fires ("Given your dbt ingestion work, …"). Full verification requires
+# pre-seeded facts in the session_store facts table before the scenario runs.
+#
+# The current scenario runner (tests/agent/test_scenarios.py) has no
+# setup_facts / fixture mechanism to pre-populate the DB before a scenario
+# executes. A future integration test (TODO Phase 1.5 or later) should:
+#   1. Seed a fact {relation: "project", object: "redesigning dbt ingestion"}
+#      directly into session_store via a pytest fixture.
+#   2. Run the scenario against the live agent with that seeded context.
+#   3. Assert the response contains a phrase matching "given your.*dbt" or
+#      "tied to your.*dbt" or "for your dbt" (case-insensitive, spec §6.3).
+#
+# What IS testable now without pre-seeded facts:
+#   - When the user volunteers a project fact via update_profile FIRST in the
+#     same conversation, a subsequent summary request should reference it.
+#   - The tool-selection gate: the agent must call update_profile on the first
+#     turn, and must NOT re-fetch already-present content on the second turn.
+
+- name: visibility_via_update_profile_then_summarise
+  dimension: lens_visibility
+  description: |
+    User volunteers a project fact (update_profile), then asks for a summary.
+    Agent should call update_profile on the first turn, then respond without
+    re-fetching content (the article is already extracted in context).
+    Full framing assertion (one-phrase acknowledgement) is deferred — see
+    file header for the Phase 1.5 integration-test plan.
+  turns:
+    - role: user
+      content: "By the way, I'm redesigning our dbt ingestion pipeline."
+    - role: assistant
+      content: null
+      tool_calls:
+        - name: update_profile
+          arguments: '{"relation": "project", "object": "redesigning dbt ingestion pipeline"}'
+    - role: tool
+      tool_call_name: update_profile
+      content: "Profile updated: project = redesigning dbt ingestion pipeline"
+    - role: assistant
+      content: "Got it — I've noted that you're working on your dbt ingestion pipeline."
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/dbt-incremental-models]
+
+        <extraction>
+        Key Arguments and Claims:
+        - dbt incremental models reduce full-refresh costs by 80% on large tables.
+        - The author recommends unique_key + merge strategy over delete+insert.
+        - Late-arriving data handling requires explicit is_incremental() guards.
+        Conclusions:
+        - Incremental models are essential for warehouse cost control at scale.
+        </extraction>
+    - role: user
+      content: "Now summarise that article."
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true

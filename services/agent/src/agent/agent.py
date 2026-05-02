@@ -20,13 +20,15 @@ from livekit.agents import (
     JobContext,
     JobProcess,
     ModelSettings,
+    StopResponse,
     room_io,
 )
 from livekit.plugins import groq, silero
 from livekit.rtc import AudioFrame
 
 from . import tracing
-from .memory import build_chat_context, end_session_and_summarize
+from .help import is_help_request, load_help
+from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
 
@@ -45,6 +47,7 @@ from .tools import (
     list_newsletters,
     recall,
     save_note,
+    update_profile,
 )
 
 # Validate Gmail auth at import time so the agent fails fast before any session starts.
@@ -69,6 +72,7 @@ _ALL_TOOLS = [
     save_note,
     index_content,
     recall,
+    update_profile,
 ]
 
 
@@ -104,8 +108,34 @@ logger.info(
 )
 
 
+async def _try_help_bypass(session: AgentSession, text: str, *, source: str) -> bool:
+    """Emit pre-rendered help if `text` matches a /help trigger.
+
+    Returns True if the bypass fired (caller must skip the normal LLM path:
+    `raise StopResponse()` from on_user_turn_completed, or early `return`
+    before generate_reply for text input). Returns False if the text is not
+    a help trigger and normal handling should proceed.
+
+    `source` is included in the log line to disambiguate the two entry points
+    (voice STT vs text input) since LiveKit doesn't unify them.
+    """
+    if not is_help_request(text):
+        return False
+    logger.info("help bypass fired (%s): text=%r", source, text)
+    try:
+        await session.say(load_help()[0])
+    except Exception:
+        logger.warning("help bypass say() failed (%s)", source, exc_info=True)
+    return True
+
+
 class NewsletterAssistant(Agent):
-    def __init__(self, chat_ctx: ChatContext | None = None) -> None:
+    def __init__(
+        self,
+        chat_ctx: ChatContext | None = None,
+        *,
+        session_id: str | None = None,
+    ) -> None:
         instructions = _MAIN_AGENT_PROMPT_TEMPLATE.render(
             NEWSLETTER_NAMES=NEWSLETTER_NAMES
         )
@@ -118,6 +148,54 @@ class NewsletterAssistant(Agent):
             tools=_ALL_TOOLS,  # type: ignore[arg-type]
             allow_interruptions=True,
         )
+        self._session_id = session_id
+        self._turn_index = 0
+        # TODO(Phase 1.5/2): populate from most-recent fetched-content title or
+        # extracted user imperative. Phase 1 leaves it None; pick_lens then
+        # falls through to default lens unless a trigger phrase fires.
+        self._current_topic: str | None = None
+
+    async def on_user_turn_completed(
+        self,
+        turn_ctx: ChatContext,
+        new_message,  # livekit ChatMessage
+    ) -> None:
+        """Inject lens-aware context before the LLM responds.
+
+        First: if user_text is a /help trigger, emit the pre-rendered help
+        message via TTS and skip the LLM for this turn entirely.
+        Otherwise: pick lens, inject context, log activation.
+        """
+        if self._session_id is None:
+            return  # safety — should never happen post-construction
+        user_text = getattr(new_message, "text_content", "") or ""
+
+        # /help bypass — pre-rendered, no LLM call.
+        # Must `raise StopResponse()` to actually skip the LLM; just returning
+        # from this hook lets the framework continue and generate a response.
+        if await _try_help_bypass(self.session, user_text, source="voice"):
+            self._turn_index += 1  # keep counter monotonic across all turn types
+            raise StopResponse()
+
+        try:
+            inject_per_turn(
+                turn_ctx,
+                user_text=user_text,
+                session_id=self._session_id,
+                turn_index=self._turn_index,
+                topic=self._current_topic,
+            )
+        except Exception:
+            logger.warning(
+                "inject_per_turn failed for session %s turn %d",
+                self._session_id,
+                self._turn_index,
+                exc_info=True,
+            )
+        finally:
+            # Always increment so lens_log turn_index is monotonic per session,
+            # even if inject_per_turn failed mid-write.
+            self._turn_index += 1
 
     async def tts_node(
         self, text: AsyncIterable[str], model_settings: ModelSettings
@@ -321,16 +399,26 @@ async def session(ctx: JobContext):
     async def _safe_text_input_cb(
         sess: AgentSession, ev: room_io.TextInputEvent
     ) -> None:
-        """Like the default callback, but tolerate non-interruptible speech."""
+        """Like the default callback, but tolerate non-interruptible speech.
+
+        Text input goes straight to generate_reply, bypassing
+        on_user_turn_completed. So the /help bypass must also be checked here
+        — otherwise typed "/help" reaches the LLM instead of the pre-rendered
+        help message.
+        """
         try:
             await sess.interrupt()
         except RuntimeError:
             pass
+
+        if await _try_help_bypass(sess, ev.text, source="text"):
+            return
+
         sess.generate_reply(user_input=ev.text)
 
     await agent_session.start(
         room=ctx.room,
-        agent=NewsletterAssistant(chat_ctx=chat_ctx),
+        agent=NewsletterAssistant(chat_ctx=chat_ctx, session_id=session_id),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),
             text_input=room_io.TextInputOptions(

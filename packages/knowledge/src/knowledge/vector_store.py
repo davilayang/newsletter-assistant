@@ -9,8 +9,9 @@ from pathlib import Path
 import chromadb
 
 from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
+from core.config import settings
 
-CHROMA_PATH = Path("data/chroma")
+CHROMA_PATH: Path = settings.paths.chroma
 COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
 NOTES_COLLECTION = "notes"

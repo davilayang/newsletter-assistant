@@ -10,6 +10,7 @@ Available Tools:
   - save_note             — append a note about an article to today's notes file
   - index_content         — add fetched content to the vector knowledge base
   - recall                — search indexed articles and past conversations
+  - update_profile        — add/update/remove user profile facts (role, project, expertise, etc.)
 Takeaway:
   - Tool naming should be as precise as possible, using the right verb.
   - Multiple simple tools is preferred over one complex tool
@@ -20,6 +21,7 @@ Takeaway:
 from .articles import ask_about_content, fetch_user_content
 from .knowledge import index_content, recall, save_note
 from .newsletters import fetch_listing_article, fetch_newsletter, list_newsletters
+from .profile import update_profile
 
 __all__ = [
     "list_newsletters",
@@ -30,4 +32,5 @@ __all__ = [
     "save_note",
     "index_content",
     "recall",
+    "update_profile",
 ]

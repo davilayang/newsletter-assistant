@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from knowledge.session_store import (
-    add_preference,
     append_llm_event,
     append_tool_call,
     append_turn,
@@ -18,8 +17,6 @@ from knowledge.session_store import (
     get_session,
     get_session_turns,
     get_tool_calls,
-    list_preferences,
-    remove_preference,
 )
 
 
@@ -84,37 +81,6 @@ def test_get_last_session_summary(db: Path) -> None:
     create_session("s2", db_path=db)
     end_session("s2", summary="Second session", db_path=db)
     assert get_last_session_summary(db_path=db) == "Second session"
-
-
-def test_add_and_list_preferences(db: Path) -> None:
-    add_preference("Keep summaries to 2-3 sentences", db_path=db)
-    add_preference("Tell a joke at the start", db_path=db)
-    prefs = list_preferences(db_path=db)
-    assert len(prefs) == 2
-    assert prefs[0].instruction == "Keep summaries to 2-3 sentences"
-    assert prefs[1].instruction == "Tell a joke at the start"
-
-
-def test_add_preference_dedup(db: Path) -> None:
-    id1 = add_preference("Be concise", db_path=db)
-    id2 = add_preference("Be concise", db_path=db)
-    assert id1 == id2
-    assert len(list_preferences(db_path=db)) == 1
-
-
-def test_remove_preference(db: Path) -> None:
-    pref_id = add_preference("Skip sponsors", db_path=db)
-    assert len(list_preferences(db_path=db)) == 1
-    remove_preference(pref_id, db_path=db)
-    assert len(list_preferences(db_path=db)) == 0
-
-
-def test_remove_preference_nonexistent(db: Path) -> None:
-    remove_preference(9999, db_path=db)  # should not raise
-
-
-def test_list_preferences_empty(db: Path) -> None:
-    assert list_preferences(db_path=db) == []
 
 
 # ── Tool calls ───────────────────────────────────────────────────────────────
@@ -229,3 +195,236 @@ def test_delete_session_cascades(db: Path) -> None:
     assert get_session_turns("s1", db_path=db) == []
     assert get_tool_calls("s1", db_path=db) == []
     assert get_llm_events("s1", db_path=db) == []
+
+
+# ── Facts CRUD ───────────────────────────────────────────────────────────────
+
+
+def test_add_fact_round_trip(db: Path) -> None:
+    from knowledge.session_store import add_fact, list_facts
+
+    fact_id = add_fact(
+        relation="role",
+        object="data engineer",
+        db_path=db,
+    )
+    assert fact_id > 0
+
+    facts = list_facts(db_path=db)
+    assert len(facts) == 1
+    assert facts[0].id == fact_id
+    assert facts[0].subject == "user"
+    assert facts[0].relation == "role"
+    assert facts[0].object == "data engineer"
+    assert facts[0].weight == 1.0
+    assert facts[0].source == "user"
+    assert facts[0].valid_to is None
+
+
+def test_add_fact_idempotent(db: Path) -> None:
+    from knowledge.session_store import add_fact, list_facts
+
+    id1 = add_fact(relation="role", object="data engineer", db_path=db)
+    id2 = add_fact(relation="role", object="data engineer", db_path=db)
+    assert id1 == id2  # same fact, same id
+    assert len(list_facts(db_path=db)) == 1
+
+
+def test_add_fact_appends_history(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import add_fact
+
+    fact_id = add_fact(relation="role", object="data engineer", db_path=db)
+
+    conn = sqlite3.connect(db)
+    try:
+        rows = conn.execute(
+            "SELECT fact_id, action, new_subject, new_relation, new_object "
+            "FROM facts_history ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert len(rows) == 1
+    assert rows[0] == (fact_id, "add", "user", "role", "data engineer")
+
+
+def test_update_fact_appends_history(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import add_fact, list_facts, update_fact
+
+    fact_id = add_fact(relation="role", object="data engineer", db_path=db)
+    update_fact(fact_id, object="ML engineer", db_path=db)
+
+    facts = list_facts(db_path=db)
+    assert facts[0].object == "ML engineer"
+
+    conn = sqlite3.connect(db)
+    try:
+        history = conn.execute(
+            "SELECT action, old_object, new_object FROM facts_history ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert history == [
+        ("add", None, "data engineer"),
+        ("update", "data engineer", "ML engineer"),
+    ]
+
+
+def test_remove_fact_appends_history(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import add_fact, list_facts, remove_fact
+
+    fact_id = add_fact(relation="role", object="data engineer", db_path=db)
+    remove_fact(fact_id, db_path=db)
+
+    assert list_facts(db_path=db) == []
+
+    conn = sqlite3.connect(db)
+    try:
+        history = conn.execute(
+            "SELECT action, old_object FROM facts_history ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert history == [("add", None), ("remove", "data engineer")]
+
+
+def test_remove_nonexistent_fact_is_noop(db: Path) -> None:
+    from knowledge.session_store import remove_fact
+
+    remove_fact(99999, db_path=db)  # should not raise
+
+
+def test_update_fact_nonexistent_raises(db: Path) -> None:
+    from knowledge.session_store import update_fact
+
+    with pytest.raises(ValueError):
+        update_fact(99999, object="x", db_path=db)
+
+
+def test_update_fact_nonexistent_raises_even_with_no_changes(db: Path) -> None:
+    """update_fact must verify existence regardless of whether fields are provided."""
+    from knowledge.session_store import update_fact
+
+    with pytest.raises(ValueError):
+        update_fact(99999, db_path=db)
+
+
+def test_touch_fact_updates_last_used(db: Path) -> None:
+    from knowledge.session_store import add_fact, list_facts, touch_fact
+
+    fact_id = add_fact(relation="role", object="data engineer", db_path=db)
+    assert list_facts(db_path=db)[0].last_used_at is None
+
+    touch_fact(fact_id, db_path=db)
+    assert list_facts(db_path=db)[0].last_used_at is not None
+
+
+def test_list_facts_filters_by_relation(db: Path) -> None:
+    from knowledge.session_store import add_fact, list_facts
+
+    add_fact(relation="role", object="data engineer", db_path=db)
+    add_fact(relation="project", object="dbt redesign", db_path=db)
+    add_fact(relation="curiosity", object="LLM evals", db_path=db)
+
+    assert len(list_facts(db_path=db)) == 3
+    assert len(list_facts(relations=["role"], db_path=db)) == 1
+    assert len(list_facts(relations=["role", "project"], db_path=db)) == 2
+
+
+def test_get_facts_by_ids_preserves_order(db: Path) -> None:
+    from knowledge.session_store import add_fact, get_facts_by_ids
+
+    id_a = add_fact(relation="role", object="A", db_path=db)
+    id_b = add_fact(relation="role", object="B", db_path=db)
+    id_c = add_fact(relation="role", object="C", db_path=db)
+
+    rows = get_facts_by_ids([id_c, id_a, id_b], db_path=db)
+    assert [r.object for r in rows] == ["C", "A", "B"]
+
+
+def test_get_facts_by_ids_skips_missing(db: Path) -> None:
+    from knowledge.session_store import add_fact, get_facts_by_ids
+
+    id_a = add_fact(relation="role", object="A", db_path=db)
+    rows = get_facts_by_ids([id_a, 99999], db_path=db)
+    assert len(rows) == 1
+    assert rows[0].object == "A"
+
+
+def test_phase1_tables_created(db: Path) -> None:
+    """facts, facts_history, lens_log tables exist after first connection."""
+    import sqlite3
+
+    # Trigger initialisation by calling any function that opens the DB
+    create_session("trigger", db_path=db)
+
+    conn = sqlite3.connect(db)
+    try:
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name IN ('facts', 'facts_history', 'lens_log')"
+        )
+        tables = {row[0] for row in cursor.fetchall()}
+
+        cursor = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' "
+            "AND name='uq_facts_current'"
+        )
+        index_row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    assert tables == {"facts", "facts_history", "lens_log"}
+    assert index_row is not None, "uq_facts_current partial index should exist"
+    assert (
+        "valid_to IS NULL" in index_row[0]
+    ), "uq_facts_current should be a partial index WHERE valid_to IS NULL"
+
+
+def test_append_lens_log(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import append_lens_log, create_session
+
+    create_session("s1", db_path=db)
+    append_lens_log(
+        "s1",
+        turn_index=0,
+        lens="applicability",
+        chosen_by="default",
+        topic="RAG retrieval",
+        db_path=db,
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        rows = conn.execute(
+            "SELECT session_id, turn_index, lens, chosen_by, topic FROM lens_log"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [("s1", 0, "applicability", "default", "RAG retrieval")]
+
+
+def test_append_lens_log_topic_optional(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import append_lens_log, create_session
+
+    create_session("s1", db_path=db)
+    append_lens_log(
+        "s1", turn_index=0, lens="explore", chosen_by="override", db_path=db
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        topic = conn.execute("SELECT topic FROM lens_log").fetchone()[0]
+    finally:
+        conn.close()
+    assert topic is None
