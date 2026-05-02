@@ -129,8 +129,18 @@ _RESEARCH_MAX = 20
 # Profile section — relation display order and labels.
 # Single source of truth: config/relations.yaml (loaded via core.relations).
 # User-facing — never show "fact"/"facet"/"triplet" anywhere.
-_PROFILE_RELATIONS: list[tuple[str, str]] = [(r.key, r.label) for r in load_relations()]
+_RELATIONS = load_relations()
+_PROFILE_RELATIONS: list[tuple[str, str]] = [(r.key, r.label) for r in _RELATIONS]
 _RELATION_OPTIONS: dict[str, str] = {rel: label for rel, label in _PROFILE_RELATIONS}
+_RELATION_BY_KEY = {r.key: r for r in _RELATIONS}
+
+
+def _placeholder_for(rel_key: str) -> str:
+    """First example for a relation, or a generic fallback."""
+    rel = _RELATION_BY_KEY.get(rel_key)
+    if rel and rel.examples:
+        return f"e.g. {rel.examples[0]}"
+    return "Enter text…"
 
 
 # ── Component builders ────────────────────────────────────────────────────────
@@ -928,7 +938,7 @@ async def main_page() -> None:
     ):
         ui.label("Add to Profile").classes("text-subtitle1")
         profile_add_input = (
-            ui.input(placeholder="e.g. data engineer, dbt redesign, …")
+            ui.input(placeholder=_placeholder_for("role"))
             .classes("w-full")
             .props("outlined dense")
         )
@@ -942,10 +952,17 @@ async def main_page() -> None:
             .props("outlined dense")
         )
 
+        def _sync_add_placeholder() -> None:
+            rel = profile_add_relation.value or "role"
+            profile_add_input.props(f'placeholder="{_placeholder_for(rel)}"')
+
+        profile_add_relation.on_value_change(lambda _e: _sync_add_placeholder())
+
         def _reset_add_dialog() -> None:
             """Reset both input and category back to defaults on close/cancel."""
             profile_add_input.set_value("")
             profile_add_relation.set_value("role")
+            _sync_add_placeholder()
 
         async def _do_profile_add() -> None:
             text = (profile_add_input.value or "").strip()
@@ -1075,20 +1092,27 @@ async def main_page() -> None:
                 # header (which keeps the accent left-bar). Muted colour +
                 # small-caps + extra top margin makes group boundaries scan
                 # as nested-inside-Profile rather than peer sections.
-                ui.label(label).classes(
+                sub_label = ui.label(label).classes(
                     "text-caption text-weight-medium text-grey "
                     "profile-subcategory-label q-mt-md q-mb-xs"
                 )
+                rel_meta = _RELATION_BY_KEY.get(rel)
+                if rel_meta and rel_meta.description:
+                    sub_label.tooltip(rel_meta.description)
                 for fact in group:
 
                     async def _open_edit(
                         fid: int = fact.id,
                         txt: str = fact.object,
                         category: str = label,
+                        rel_key: str = rel,
                     ) -> None:
                         _fact_to_edit["id"] = fid
                         profile_edit_title.set_text(f"Edit {category}")
                         profile_edit_category.set_text(f"Category: {category}")
+                        profile_edit_input.props(
+                            f'placeholder="{_placeholder_for(rel_key)}"'
+                        )
                         profile_edit_input.set_value(txt)
                         profile_edit_dlg.open()
 
@@ -1226,5 +1250,5 @@ async def main_page() -> None:
     ui.timer(10.0, refresh_notes)
     ui.timer(30.0, refresh_sessions)
     ui.timer(60.0, refresh_research_sessions)
-    ui.timer(120.0, refresh_profile)
+    ui.timer(30.0, refresh_profile)
     ui.timer(60.0, refresh_contents)
