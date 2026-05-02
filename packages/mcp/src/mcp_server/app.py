@@ -14,6 +14,7 @@ Run modes (selected by ``MCP_TRANSPORT`` env var):
 """
 
 import os
+
 from typing import Any
 
 # Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
