@@ -109,6 +109,27 @@ logger.info(
 )
 
 
+async def _try_help_bypass(session: AgentSession, text: str, *, source: str) -> bool:
+    """Emit pre-rendered help if `text` matches a /help trigger.
+
+    Returns True if the bypass fired (caller must skip the normal LLM path:
+    `raise StopResponse()` from on_user_turn_completed, or early `return`
+    before generate_reply for text input). Returns False if the text is not
+    a help trigger and normal handling should proceed.
+
+    `source` is included in the log line to disambiguate the two entry points
+    (voice STT vs text input) since LiveKit doesn't unify them.
+    """
+    if not is_help_request(text):
+        return False
+    logger.info("help bypass fired (%s): text=%r", source, text)
+    try:
+        await session.say(load_help()[0])
+    except Exception:
+        logger.warning("help bypass say() failed (%s)", source, exc_info=True)
+    return True
+
+
 class NewsletterAssistant(Agent):
     def __init__(
         self,
@@ -151,24 +172,10 @@ class NewsletterAssistant(Agent):
         user_text = getattr(new_message, "text_content", "") or ""
 
         # /help bypass — pre-rendered, no LLM call.
-        # raise StopResponse to skip the LLM turn entirely; just returning from
-        # this hook lets the framework continue and generate a normal response.
-        if is_help_request(user_text):
+        # Must `raise StopResponse()` to actually skip the LLM; just returning
+        # from this hook lets the framework continue and generate a response.
+        if await _try_help_bypass(self.session, user_text, source="voice"):
             self._turn_index += 1  # keep counter monotonic across all turn types
-            logger.info(
-                "help bypass fired: session=%s turn=%d text=%r",
-                self._session_id,
-                self._turn_index,
-                user_text,
-            )
-            msg, _ = load_help()
-            try:
-                await self.session.say(msg)
-            except Exception:
-                logger.warning(
-                    "help bypass say() failed; skipping LLM for this turn anyway",
-                    exc_info=True,
-                )
             raise StopResponse()
 
         try:
@@ -415,13 +422,7 @@ async def session(ctx: JobContext):
         except RuntimeError:
             pass
 
-        if is_help_request(ev.text):
-            logger.info("help bypass fired (text input): text=%r", ev.text)
-            msg, _ = load_help()
-            try:
-                await sess.say(msg)
-            except Exception:
-                logger.warning("help bypass say() failed (text input)", exc_info=True)
+        if await _try_help_bypass(sess, ev.text, source="text"):
             return
 
         sess.generate_reply(user_input=ev.text)
