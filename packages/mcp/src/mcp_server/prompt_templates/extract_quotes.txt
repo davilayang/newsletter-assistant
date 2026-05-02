@@ -1,1 +1,7 @@
-Extract notable verbatim quotes as JSON: {"items": [{"text": "...", "speaker": "...optional"}]}. 2-5 quotes max.
+Extract notable verbatim quotes as JSON:
+
+```json
+{"items": [{"text": "...", "speaker": "...optional"}]}
+```
+
+2-5 quotes max.

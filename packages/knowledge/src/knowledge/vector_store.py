@@ -30,6 +30,7 @@ class SearchResult:
     chunk: str
     distance: float
     source: str = "content"
+    session_id: str | None = None
 
 
 @lru_cache(maxsize=1)
@@ -197,6 +198,7 @@ def search_conversations(
     dists = results["distances"][0] if results["distances"] else []
 
     for doc, meta, dist in zip(docs, metas, dists):
+        sid = meta.get("session_id")
         output.append(
             SearchResult(
                 url="",
@@ -205,6 +207,7 @@ def search_conversations(
                 chunk=doc,
                 distance=float(dist),
                 source="conversation",
+                session_id=str(sid) if sid is not None else None,
             )
         )
 

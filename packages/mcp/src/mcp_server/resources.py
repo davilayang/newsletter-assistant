@@ -11,9 +11,9 @@ from typing import Any
 
 from knowledge import session_store, store, vector_store
 
-from . import redaction
-from .extraction_cache import get_or_compute_extraction
-from .uri import build_article_uri
+from ._internal import redaction
+from ._internal.extraction_cache import get_or_compute_extraction
+from ._internal.uri import build_article_uri
 
 _KNOWN_SOURCES = ("medium", "the_batch", "boring_cashcow")
 _TRANSCRIPT_BUDGET = 50_000  # bytes
