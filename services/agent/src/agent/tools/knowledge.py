@@ -18,6 +18,7 @@ async def save_note(
     article_title: str,
     article_url: str,
     source: str = "medium",
+    personal_connection: str = "",
 ) -> str:
     """Save a note about an article to today's markdown notes file.
     ONLY call when the user explicitly asks to save a note. NEVER call
@@ -37,6 +38,11 @@ async def save_note(
             recently fetched URL here and embed the others in note_text.
             NEVER pass an empty string.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
+        personal_connection: One-sentence connection to the user's active
+            project, written ONLY when the active lens is applicability AND
+            a project fact was used to frame the article. Empty string
+            otherwise. The agent should populate this from lens-aware
+            context, not invent it.
     """
     # TODO: possible to save more tokens in docstring by simplifying the inputs
     logger.info("save_note: title=%r source=%s", article_title, source)
@@ -44,7 +50,13 @@ async def save_note(
         loop = asyncio.get_running_loop()
         path = await loop.run_in_executor(
             None,
-            lambda: _save_note(note_text, article_title, article_url, source),
+            lambda: _save_note(
+                note_text,
+                article_title,
+                article_url,
+                source,
+                personal_connection=personal_connection or None,
+            ),
         )
     except OSError as exc:
         logger.error("save_note: failed — %s", exc)
