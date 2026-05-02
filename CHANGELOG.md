@@ -38,6 +38,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - Memory subsystem layout follows `agent/memory/{__init__,context,lenses,connections,summarize}.py` per spec §6.0 — coherent home for the new files (lenses.py, connections.py) added throughout Phase 1.
 - All schema migrations are additive (`IF NOT EXISTS`, `ALTER TABLE ADD COLUMN`); no destructive changes.
 - Phase 1 implementation: 18 commits, ~1500 lines added (code + tests + docs), 0 deletions of existing behaviour. Test count: 470 → 501 (+31 new tests). All linters clean (black, ruff, mypy).
+- **Centralised filesystem paths** through `Settings.paths` (new `Paths` namespace in `core.config`). Replaces scattered `Path("data/...")` literals and brittle `Path(__file__).parents[N] / "config"` walks across stores, frontend, agent, MCP, and migration scripts. New optional env vars `DATA_DIR` / `CONFIG_DIR` flip the entire layout (default to repo-relative `data/` and `config/`); legacy `CODEBASES_DIR` continues to work via a backwards-compatible alias. Container manifests (`docker-compose.yml`, `k8s/agent`, `k8s/frontend`) now declare these envs explicitly. Plan: `ai-plannings/2026-05-02_centralise-paths-config.md`.
 
 ---
 
