@@ -7,7 +7,7 @@ from typing import Any
 
 from knowledge import store, vector_store
 
-from .uri import build_article_uri
+from ._internal.uri import build_article_uri
 
 # Voice sessions were deferred in Phase 1 because `vector_store.SearchResult`
 # did not surface `session_id`, so any `session://transcript/...` URI we could

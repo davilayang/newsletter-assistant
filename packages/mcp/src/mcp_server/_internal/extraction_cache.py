@@ -20,7 +20,7 @@ EXTRACTION_PROMPT_VERSION = "v1"
 
 SCHEMAS = ("claims", "quotes", "data", "conclusions")
 
-_TEMPLATE_DIR = Path(__file__).parent / "prompt_templates"
+_TEMPLATE_DIR = Path(__file__).parent.parent / "prompt_templates"
 
 # Framework instruction appended to every schema-specific extraction prompt.
 _JSON_ONLY_TRAILER = " Respond with ONLY the JSON object — no prose, no markdown fence."

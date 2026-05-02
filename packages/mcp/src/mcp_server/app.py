@@ -30,7 +30,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
-from .uri import qualifier_to_source_key
+from ._internal.uri import qualifier_to_source_key
 
 
 def _build_transport_security() -> TransportSecuritySettings | None:

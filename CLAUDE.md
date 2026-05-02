@@ -149,9 +149,11 @@ packages/
     resources.py          # 6 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/, note://daily/
     tools.py              # `search_knowledge` — semantic fan-out over articles + transcripts
     prompts.py            # /deep-dive and /extract-session-todos prompt handlers
-    extraction_cache.py   # Sub-agent extraction cache (raw_store.db extractions table)
-    redaction.py          # PII redaction wrapper (reuses eval.pii regex detectors)
-    uri.py                # URI parsing/building helpers (article://{source}/{id}, etc.)
+    prompt_templates/     # LLM-facing prompt strings as .txt files (loaded by prompts.py + extraction_cache.py)
+    _internal/            # implementation detail — not part of the public package surface
+      extraction_cache.py # Sub-agent extraction cache (raw_store.db extractions table)
+      redaction.py        # PII redaction wrapper (reuses eval.pii regex detectors)
+      uri.py              # URI parsing/building helpers (article://{source}/{id}, etc.)
 
 services/
   agent/src/agent/        # LiveKit voice agent

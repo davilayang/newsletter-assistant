@@ -9,7 +9,7 @@ from pathlib import Path
 
 from knowledge import session_store, store
 
-from .uri import build_article_uri
+from ._internal.uri import build_article_uri
 
 _TEMPLATE_DIR = Path(__file__).parent / "prompt_templates"
 
