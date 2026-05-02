@@ -2,13 +2,40 @@
 # Pre-rendered help message read aloud when the user invokes /help.
 # Lives entirely outside the system prompt — no token cost per turn.
 # See ai-plannings/memory/2026-04-30_personalised-memory.md §6.11.
+#
+# TODO (Companion A — main_agent.j2 simplification):
+# When main_agent.j2 is stripped down (newsletter-specific workflow rules
+# removed; identity + voice style + security retained), this help message
+# becomes the primary user-facing capability surface. That work needs:
+#   - eval suite updates (existing scenarios test workflow rules that will
+#     move out of the prompt)
+#   - prompt rewrite spec + before/after benchmark
+#   - tool docstring tightening so each tool stands on its own without
+#     prompt-level context
+# Tracked in spec §12 "Companion A — System prompt audit & rewrite".
+# Until then: keep this message broad enough that users can navigate the
+# agent's full surface even if they never read main_agent.j2.
 
 help_message: |
-  Quick refresher. Say "go broad" to skip your role framing, or "be
-  critical" to challenge the article. Say "remember I'm working on X"
-  to update your profile, or "remove that from my profile" to retire
-  something. Ask "have we discussed this before" to recall past
-  sessions. Open the drawer for full controls.
+  Quick refresher of what you can ask.
+
+  To read content: say "read today's medium" or another newsletter, or
+  paste any URL, podcast, or YouTube link. After fetching, ask anything
+  about it.
+
+  To frame how I respond: say "go broad" for unfamiliar angles, "be
+  critical" to challenge claims, "does this relate to anything" to find
+  connections, or "explain like a beginner" for a simpler take. By default
+  I tie content to your role and projects.
+
+  To take notes: "save a note about this" writes today's notes file. "Save
+  this for later recall" indexes the article in the knowledge base.
+
+  Profile: "remember I'm working on X" adds, "remove that from my profile"
+  retires. Open the drawer to see and edit everything.
+
+  Past content: "have we discussed this before" or "what notes do I have
+  on X" searches your history.
 
 triggers:
   # Slot-correct phrases unlikely to appear mid-task. "help me out" was
