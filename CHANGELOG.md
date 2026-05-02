@@ -29,10 +29,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **2 eval scenarios**: `lens_override.yaml` (explore + critical + applicability) and `lens_visibility.yaml` (multi-turn `update_profile` → applicability acknowledgement; full fact-pre-seeding deferred until a fixture mechanism exists).
 
 ### Changed
-- One-shot **`preferences` → `facts` migration** runs at agent startup (in `prewarm`). Idempotent — skips if any `source='migrated'` rows already exist. Original `preferences` table preserved for 30 days as safety net (per spec §10.3 rule 5).
 - **`main_agent.j2`** gains one line instructing the agent to follow injected lens instructions and never reveal lens machinery, profile structure, or speak in database terms.
 - **`agent/memory.py`** moved to `agent/memory/context.py`; **`agent/summarize.py`** moved to `agent/memory/summarize.py`. Public API names unchanged (re-exported from package `__init__.py`).
 - `_ALL_TOOLS` extended with `update_profile`. `_PROMPT_HASH` automatically picks up the new tool's docstring.
+
+### Removed
+- **`preferences` table and helpers** (`add_preference` / `list_preferences` / `remove_preference` / `migrate_preferences_to_facts`). The feature was already unused in production (0 rows) and the original `set_preference` voice tool was removed in 0.7.0. Old DBs keep an orphaned `preferences` table — harmless, no code reads it.
 
 ### Internal
 - Memory subsystem layout follows `agent/memory/{__init__,context,lenses,connections,summarize}.py` per spec §6.0 — coherent home for the new files (lenses.py, connections.py) added throughout Phase 1.

@@ -11,7 +11,6 @@ from textwrap import dedent
 from typing import AsyncIterable
 
 from knowledge import session_store
-from knowledge.session_store import migrate_preferences_to_facts
 from livekit import agents
 from livekit.agents import (
     Agent,
@@ -222,16 +221,6 @@ def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
     tracing.init()
-
-    # One-shot preferences → facts migration (idempotent). Best-effort: a
-    # migration failure must not crash the worker; the legacy preferences
-    # table remains intact as a 30-day safety net.
-    try:
-        migrated = migrate_preferences_to_facts()
-        if migrated:
-            logger.info("Migrated %d preferences → facts", migrated)
-    except Exception:
-        logger.warning("preferences → facts migration failed", exc_info=True)
 
 
 server = AgentServer(

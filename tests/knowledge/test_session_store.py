@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from knowledge.session_store import (
-    add_preference,
     append_llm_event,
     append_tool_call,
     append_turn,
@@ -18,8 +17,6 @@ from knowledge.session_store import (
     get_session,
     get_session_turns,
     get_tool_calls,
-    list_preferences,
-    remove_preference,
 )
 
 
@@ -84,37 +81,6 @@ def test_get_last_session_summary(db: Path) -> None:
     create_session("s2", db_path=db)
     end_session("s2", summary="Second session", db_path=db)
     assert get_last_session_summary(db_path=db) == "Second session"
-
-
-def test_add_and_list_preferences(db: Path) -> None:
-    add_preference("Keep summaries to 2-3 sentences", db_path=db)
-    add_preference("Tell a joke at the start", db_path=db)
-    prefs = list_preferences(db_path=db)
-    assert len(prefs) == 2
-    assert prefs[0].instruction == "Keep summaries to 2-3 sentences"
-    assert prefs[1].instruction == "Tell a joke at the start"
-
-
-def test_add_preference_dedup(db: Path) -> None:
-    id1 = add_preference("Be concise", db_path=db)
-    id2 = add_preference("Be concise", db_path=db)
-    assert id1 == id2
-    assert len(list_preferences(db_path=db)) == 1
-
-
-def test_remove_preference(db: Path) -> None:
-    pref_id = add_preference("Skip sponsors", db_path=db)
-    assert len(list_preferences(db_path=db)) == 1
-    remove_preference(pref_id, db_path=db)
-    assert len(list_preferences(db_path=db)) == 0
-
-
-def test_remove_preference_nonexistent(db: Path) -> None:
-    remove_preference(9999, db_path=db)  # should not raise
-
-
-def test_list_preferences_empty(db: Path) -> None:
-    assert list_preferences(db_path=db) == []
 
 
 # ── Tool calls ───────────────────────────────────────────────────────────────
@@ -462,93 +428,3 @@ def test_append_lens_log_topic_optional(db: Path) -> None:
     finally:
         conn.close()
     assert topic is None
-
-
-# ── Preferences → Facts migration ───────────────────────────────────────────
-
-
-def test_migrate_preferences_to_facts(db: Path) -> None:
-    from knowledge.session_store import (
-        add_preference,
-        list_facts,
-        migrate_preferences_to_facts,
-    )
-
-    # Seed the preferences table
-    add_preference("speak concisely", db_path=db)
-    add_preference("default to critical lens for ML papers", db_path=db)
-
-    migrated = migrate_preferences_to_facts(db_path=db)
-    assert migrated == 2
-
-    facts = list_facts(relations=["preference"], db_path=db)
-    objects = sorted(f.object for f in facts)
-    assert objects == [
-        "default to critical lens for ML papers",
-        "speak concisely",
-    ]
-    sources = {f.source for f in facts}
-    assert sources == {"migrated"}
-
-
-def test_migrate_preferences_is_idempotent(db: Path) -> None:
-    from knowledge.session_store import (
-        add_preference,
-        list_facts,
-        migrate_preferences_to_facts,
-    )
-
-    add_preference("speak concisely", db_path=db)
-    n1 = migrate_preferences_to_facts(db_path=db)
-    n2 = migrate_preferences_to_facts(db_path=db)  # second run is no-op
-
-    assert n1 == 1
-    assert n2 == 0
-    assert len(list_facts(relations=["preference"], db_path=db)) == 1
-
-
-def test_migrate_preferences_writes_history_with_changed_by(db: Path) -> None:
-    """Migration history rows record changed_by='migration', not 'user'."""
-    import sqlite3
-
-    from knowledge.session_store import add_preference, migrate_preferences_to_facts
-
-    add_preference("be concise", db_path=db)
-    migrate_preferences_to_facts(db_path=db)
-
-    conn = sqlite3.connect(db)
-    try:
-        rows = conn.execute(
-            "SELECT action, new_relation, new_object, changed_by FROM facts_history"
-        ).fetchall()
-    finally:
-        conn.close()
-
-    assert len(rows) == 1
-    assert rows[0] == ("add", "preference", "be concise", "migration")
-
-
-def test_migrate_preferences_preserves_originals(db: Path) -> None:
-    """The preferences table is not deleted by migration (30-day safety net)."""
-    from knowledge.session_store import (
-        add_preference,
-        list_preferences,
-        migrate_preferences_to_facts,
-    )
-
-    add_preference("speak concisely", db_path=db)
-    migrate_preferences_to_facts(db_path=db)
-
-    # Original preferences row still present
-    prefs = list_preferences(db_path=db)
-    assert len(prefs) == 1
-    assert prefs[0].instruction == "speak concisely"
-
-
-def test_migrate_preferences_empty_table(db: Path) -> None:
-    """Migration on an empty preferences table is a 0-count no-op."""
-    from knowledge.session_store import list_facts, migrate_preferences_to_facts
-
-    migrated = migrate_preferences_to_facts(db_path=db)
-    assert migrated == 0
-    assert list_facts(relations=["preference"], db_path=db) == []

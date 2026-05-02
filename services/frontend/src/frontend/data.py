@@ -105,19 +105,6 @@ async def delete_session(session_id: str) -> None:
         log.warning("Failed to delete vector entry for session %s", session_id)
 
 
-# ── Preferences (sessions.db) ───────────────────────────────────────────────
-
-
-async def list_preferences() -> list[session_store.PreferenceRow]:
-    """List all user preferences."""
-    return await run.io_bound(session_store.list_preferences)
-
-
-async def remove_preference(pref_id: int) -> None:
-    """Delete a preference by ID."""
-    await run.io_bound(session_store.remove_preference, pref_id)
-
-
 # ── Facts / Profile (sessions.db) ───────────────────────────────────────────
 
 

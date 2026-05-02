@@ -1,5 +1,5 @@
 # src/knowledge/session_store.py
-# SQLite store for voice session transcripts and user preferences.
+# SQLite store for voice session transcripts and user facts.
 
 import sqlite3
 
@@ -30,14 +30,6 @@ CREATE TABLE IF NOT EXISTS turns (
     timestamp     TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id);
-"""
-
-_CREATE_PREFERENCES = """
-CREATE TABLE IF NOT EXISTS preferences (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    instruction   TEXT NOT NULL UNIQUE,
-    created_at    TIMESTAMP NOT NULL
-);
 """
 
 _CREATE_TOOL_CALLS = """
@@ -367,8 +359,8 @@ class FactHistoryRow:
     changed_by: str = field(
         metadata={
             "description": (
-                "Attribution: 'user' (voice/UI), 'migration' (one-shot from "
-                "preferences), or future 'llm-judge' / 'rule' for Phase 2."
+                "Attribution: 'user' (voice/UI), or future 'llm-judge' / 'rule' "
+                "for Phase 2."
             )
         }
     )
@@ -436,7 +428,6 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
         conn.executescript(
             _CREATE_SESSIONS
             + _CREATE_TURNS
-            + _CREATE_PREFERENCES
             + _CREATE_TOOL_CALLS
             + _CREATE_LLM_EVENTS
             + _CREATE_FACTS
@@ -720,111 +711,6 @@ def append_lens_log(
             """,
             (session_id, turn_index, lens, chosen_by, topic, now),
         )
-
-
-# ── Preferences (natural language instructions) ─────────────────────────────
-
-
-@dataclass
-class PreferenceRow:
-    id: int
-    instruction: str
-    created_at: datetime
-
-
-def add_preference(instruction: str, db_path: Path = DB_PATH) -> int:
-    """Add a natural-language preference instruction. Returns the new row id.
-
-    If an identical instruction already exists, returns its existing id.
-    """
-    now = datetime.now(tz=timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        conn.execute(
-            """
-            INSERT INTO preferences (instruction, created_at)
-            VALUES (?, ?)
-            ON CONFLICT(instruction) DO NOTHING
-            """,
-            (instruction, now),
-        )
-        row = conn.execute(
-            "SELECT id FROM preferences WHERE instruction = ?", (instruction,)
-        ).fetchone()
-    return row["id"]
-
-
-def list_preferences(db_path: Path = DB_PATH) -> list[PreferenceRow]:
-    """Return all preference instructions, oldest first."""
-    with _connect(db_path) as conn:
-        rows = conn.execute(
-            "SELECT id, instruction, created_at FROM preferences ORDER BY id"
-        ).fetchall()
-    return [
-        PreferenceRow(
-            id=r["id"],
-            instruction=r["instruction"],
-            created_at=datetime.fromisoformat(r["created_at"]),
-        )
-        for r in rows
-    ]
-
-
-def remove_preference(pref_id: int, db_path: Path = DB_PATH) -> None:
-    """Delete a preference by id."""
-    with _connect(db_path) as conn:
-        conn.execute("DELETE FROM preferences WHERE id = ?", (pref_id,))
-
-
-def migrate_preferences_to_facts(*, db_path: Path = DB_PATH) -> int:
-    """Copy each preferences row into facts with relation='preference', source='migrated'.
-
-    Idempotent: skips entirely if any rows in facts already have
-    source='migrated' (one-shot migration semantics). Subsequent calls to
-    add_preference() during the 30-day safety window will NOT be migrated;
-    those preferences live only in the legacy table until cleanup PR.
-
-    Original preferences rows are preserved (30-day safety net per spec §10.3
-    rule 5). A separate cleanup PR removes the preferences table after that
-    window.
-
-    Returns the number of rows migrated (0 on second run).
-    """
-    with _connect(db_path) as conn:
-        existing = conn.execute(
-            "SELECT COUNT(*) AS cnt FROM facts WHERE source = 'migrated'"
-        ).fetchone()
-        if existing["cnt"] > 0:
-            return 0
-
-        prefs = conn.execute(
-            "SELECT instruction, created_at FROM preferences ORDER BY id"
-        ).fetchall()
-
-        migrated = 0
-        for pref in prefs:
-            ts = pref["created_at"]
-            cursor = conn.execute(
-                """
-                INSERT INTO facts
-                  (subject, relation, object, weight, source,
-                   created_at, valid_from)
-                VALUES ('user', 'preference', ?, 1.0, 'migrated', ?, ?)
-                """,
-                (pref["instruction"], ts, ts),
-            )
-            fact_id = int(cursor.lastrowid or 0)
-            conn.execute(
-                """
-                INSERT INTO facts_history
-                  (fact_id, action,
-                   new_subject, new_relation, new_object,
-                   changed_at, changed_by)
-                VALUES (?, 'add', 'user', 'preference', ?, ?, 'migration')
-                """,
-                (fact_id, pref["instruction"], ts),
-            )
-            migrated += 1
-        return migrated
 
 
 # ── Facts CRUD with history audit hooks ─────────────────────────────────────
