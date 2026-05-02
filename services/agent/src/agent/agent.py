@@ -155,6 +155,12 @@ class NewsletterAssistant(Agent):
         # this hook lets the framework continue and generate a normal response.
         if is_help_request(user_text):
             self._turn_index += 1  # keep counter monotonic across all turn types
+            logger.info(
+                "help bypass fired: session=%s turn=%d text=%r",
+                self._session_id,
+                self._turn_index,
+                user_text,
+            )
             msg, _ = load_help()
             try:
                 await self.session.say(msg)
