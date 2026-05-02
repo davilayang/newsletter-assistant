@@ -403,11 +403,27 @@ async def session(ctx: JobContext):
     async def _safe_text_input_cb(
         sess: AgentSession, ev: room_io.TextInputEvent
     ) -> None:
-        """Like the default callback, but tolerate non-interruptible speech."""
+        """Like the default callback, but tolerate non-interruptible speech.
+
+        Text input goes straight to generate_reply, bypassing
+        on_user_turn_completed. So the /help bypass must also be checked here
+        — otherwise typed "/help" reaches the LLM instead of the pre-rendered
+        help message.
+        """
         try:
             await sess.interrupt()
         except RuntimeError:
             pass
+
+        if is_help_request(ev.text):
+            logger.info("help bypass fired (text input): text=%r", ev.text)
+            msg, _ = load_help()
+            try:
+                await sess.say(msg)
+            except Exception:
+                logger.warning("help bypass say() failed (text input)", exc_info=True)
+            return
+
         sess.generate_reply(user_input=ev.text)
 
     await agent_session.start(
