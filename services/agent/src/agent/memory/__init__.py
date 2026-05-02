@@ -1,6 +1,7 @@
 # src/agent/memory/__init__.py
 # Public API for the memory sub-package.
 
+from .connections import ConnectionResult, find_connections
 from .context import (
     build_chat_context,
     compose_lens_message,
@@ -20,4 +21,6 @@ __all__ = [
     "load_lenses",
     "pick_lens",
     "get_default_lens",
+    "ConnectionResult",
+    "find_connections",
 ]
