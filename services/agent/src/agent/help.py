@@ -9,17 +9,11 @@ from pathlib import Path
 
 import yaml
 
+from core.config import settings
+
 logger = logging.getLogger(__name__)
 
-# Resolve project root from this file's location.
-# This file lives at: services/agent/src/agent/help.py
-# Project root is 4 parents up:
-#   parents[0] = agent/
-#   parents[1] = src/
-#   parents[2] = agent/  (the service)
-#   parents[3] = services/
-#   parents[4] = newsletter-assistant/  (project root)
-_CONFIG_PATH = Path(__file__).resolve().parents[4] / "config" / "help.yaml"
+_CONFIG_PATH: Path = settings.paths.help_yaml
 
 
 @lru_cache(maxsize=1)

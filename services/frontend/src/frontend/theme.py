@@ -11,7 +11,9 @@ from pathlib import Path
 
 import yaml
 
-_THEMES_DIR = Path(__file__).parents[4] / "config" / "themes"
+from core.config import settings
+
+_THEMES_DIR: Path = settings.paths.themes_dir
 _DEFAULT_THEME = "doom-64"
 _SCHEMA_VERSION = 1
 _REQUIRED_SECTIONS = {"name", "light", "dark", "quasar", "components"}

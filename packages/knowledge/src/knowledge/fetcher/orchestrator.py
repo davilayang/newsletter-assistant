@@ -8,7 +8,6 @@ import logging
 
 from collections.abc import Callable
 from datetime import date
-from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import yaml
@@ -22,7 +21,7 @@ from .data_models import FetchResult
 
 logger = logging.getLogger(__name__)
 
-_NEWSLETTERS_PATH = Path(__file__).parents[5] / "config" / "newsletters.yaml"
+_NEWSLETTERS_PATH = settings.paths.newsletters_yaml
 
 
 # ---------------------------------------------------------------------------

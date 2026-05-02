@@ -10,21 +10,14 @@ from typing import TYPE_CHECKING
 
 import yaml
 
+from core.config import settings
+
 if TYPE_CHECKING:
     from knowledge.session_store import FactRow
 
 logger = logging.getLogger(__name__)
 
-# Resolve project root from this file's location.
-# This file lives at: services/agent/src/agent/memory/lenses.py
-# Project root is 5 parents up:
-#   parents[0] = memory/
-#   parents[1] = agent/
-#   parents[2] = src/
-#   parents[3] = agent/  (the service)
-#   parents[4] = services/
-#   parents[5] = newsletter-assistant/  (project root)
-_CONFIG_PATH = Path(__file__).resolve().parents[5] / "config" / "lenses.yaml"
+_CONFIG_PATH: Path = settings.paths.lenses_yaml
 
 
 @dataclass(frozen=True)

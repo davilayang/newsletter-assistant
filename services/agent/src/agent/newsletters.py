@@ -5,10 +5,10 @@ import asyncio
 import functools
 
 from datetime import date, datetime
-from pathlib import Path
 
 import yaml
 
+from core.config import settings
 from core.gmail import ops as gmail_ops
 from knowledge import store
 from knowledge.fetcher.jina import fetch as jina_fetch
@@ -17,7 +17,7 @@ from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_ht
 from knowledge.parsers.tldr import parse_tldr_newsletter, resolve_shortlinks
 from livekit.agents import ToolError
 
-_NEWSLETTERS_PATH = Path(__file__).parents[4] / "config" / "newsletters.yaml"
+_NEWSLETTERS_PATH = settings.paths.newsletters_yaml
 
 
 def _load_newsletters() -> dict[str, dict]:

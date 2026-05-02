@@ -10,16 +10,11 @@ from pathlib import Path
 
 import yaml
 
+from core.config import settings
+
 logger = logging.getLogger(__name__)
 
-# Resolve project root from this file's location.
-# This file: packages/core/src/core/relations.py
-#   parents[0] = core/
-#   parents[1] = src/
-#   parents[2] = core/    (the package)
-#   parents[3] = packages/
-#   parents[4] = newsletter-assistant/  (project root)
-_CONFIG_PATH = Path(__file__).resolve().parents[4] / "config" / "relations.yaml"
+_CONFIG_PATH: Path = settings.paths.relations_yaml
 
 
 @dataclass(frozen=True)

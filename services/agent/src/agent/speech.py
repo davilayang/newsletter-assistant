@@ -3,13 +3,11 @@
 
 import re
 
-from pathlib import Path
-
 import yaml
 
-_SPEECH_REPLACEMENTS_PATH = (
-    Path(__file__).parents[4] / "config" / "speech_replacements.yaml"
-)
+from core.config import settings
+
+_SPEECH_REPLACEMENTS_PATH = settings.paths.speech_replacements_yaml
 
 
 def _load_speech_replacements() -> list[tuple[re.Pattern, str]]:

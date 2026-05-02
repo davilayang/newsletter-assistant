@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from core.config import settings
 from core.notes import NOTES_DIR
 from core.relations import load_relations
 from nicegui import app, events, run, ui
@@ -56,9 +57,8 @@ def _ui_safe(fn):  # type: ignore[no-untyped-def]
     return wrapper
 
 
-_CONFIG_DIR = Path(__file__).parents[4] / "config"
-_QUICK_REPLIES_PATH = _CONFIG_DIR / "quick_replies.yaml"
-_NEWSLETTERS_PATH = _CONFIG_DIR / "newsletters.yaml"
+_QUICK_REPLIES_PATH = settings.paths.quick_replies_yaml
+_NEWSLETTERS_PATH = settings.paths.newsletters_yaml
 
 
 def _format_ts(dt: datetime, fmt: str, tz: str | None = None) -> str:
