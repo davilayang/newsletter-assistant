@@ -933,14 +933,22 @@ async def main_page() -> None:
     # Edit + Delete items. Delete styled `text-negative` for destructive affordance.
 
     # Add fact dialog
+    # ui.textarea + autogrow grows vertically as the user types instead of
+    # scrolling horizontally. input-style caps growth at ~6 lines (9em ≈
+    # 6 × 1.5em) before showing an internal scrollbar; rows=2 sets the
+    # initial height. Dialog widened to 520px so 2 lines of a ~120-char
+    # fact don't wrap to 3 prematurely.
     with ui.dialog() as profile_add_dlg, ui.card().classes("content-card").style(
-        "max-width: min(420px, 90vw); width: 100%"
+        "max-width: min(520px, 90vw); width: 100%"
     ):
         ui.label("Add to Profile").classes("text-subtitle1")
         profile_add_input = (
-            ui.input(placeholder=_placeholder_for("role"))
+            ui.textarea(placeholder=_placeholder_for("role"))
             .classes("w-full")
-            .props("outlined dense")
+            .props(
+                'outlined dense autogrow rows="2" '
+                'input-style="max-height: 9em; overflow-y: auto"'
+            )
         )
         profile_add_relation = (
             ui.select(
@@ -998,14 +1006,17 @@ async def main_page() -> None:
     _fact_to_edit: dict[str, int] = {}
 
     with ui.dialog() as profile_edit_dlg, ui.card().classes("content-card").style(
-        "max-width: min(420px, 90vw); width: 100%"
+        "max-width: min(520px, 90vw); width: 100%"
     ):
         profile_edit_title = ui.label("Edit Profile Entry").classes("text-subtitle1")
         profile_edit_category = ui.label("").classes("text-caption text-grey")
         profile_edit_input = (
-            ui.input(placeholder="Updated text")
+            ui.textarea(placeholder="Updated text")
             .classes("w-full")
-            .props("outlined dense")
+            .props(
+                'outlined dense autogrow rows="2" '
+                'input-style="max-height: 9em; overflow-y: auto"'
+            )
         )
 
         async def _do_profile_edit() -> None:
