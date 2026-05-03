@@ -155,31 +155,22 @@ class NewsletterAssistant(Agent):
         # falls through to default lens unless a trigger phrase fires.
         self._current_topic: str | None = None
 
-    async def on_user_turn_completed(
-        self,
-        turn_ctx: ChatContext,
-        new_message,  # livekit ChatMessage
-    ) -> None:
-        """Inject lens-aware context before the LLM responds.
+    async def inject_lens_for_turn(self, chat_ctx: ChatContext, user_text: str) -> None:
+        """Pick lens, inject system message, log activation, advance turn counter.
 
-        First: if user_text is a /help trigger, emit the pre-rendered help
-        message via TTS and skip the LLM for this turn entirely.
-        Otherwise: pick lens, inject context, log activation.
+        Shared by both turn-entry paths since LiveKit doesn't unify them:
+          - voice (STT): on_user_turn_completed → this method
+          - text (chat box): _safe_text_input_cb → this method
+
+        Fail-soft: a memory bug must never break the conversation. The turn
+        counter is advanced in `finally` so lens_log.turn_index stays
+        monotonic per session even when injection fails mid-write.
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
-        user_text = getattr(new_message, "text_content", "") or ""
-
-        # /help bypass — pre-rendered, no LLM call.
-        # Must `raise StopResponse()` to actually skip the LLM; just returning
-        # from this hook lets the framework continue and generate a response.
-        if await _try_help_bypass(self.session, user_text, source="voice"):
-            self._turn_index += 1  # keep counter monotonic across all turn types
-            raise StopResponse()
-
         try:
             inject_per_turn(
-                turn_ctx,
+                chat_ctx,
                 user_text=user_text,
                 session_id=self._session_id,
                 turn_index=self._turn_index,
@@ -193,9 +184,31 @@ class NewsletterAssistant(Agent):
                 exc_info=True,
             )
         finally:
-            # Always increment so lens_log turn_index is monotonic per session,
-            # even if inject_per_turn failed mid-write.
             self._turn_index += 1
+
+    async def on_user_turn_completed(
+        self,
+        turn_ctx: ChatContext,
+        new_message,  # livekit ChatMessage
+    ) -> None:
+        """Voice (STT) entry point: inject lens-aware context before the LLM responds.
+
+        First: if user_text is a /help trigger, emit the pre-rendered help
+        message via TTS and skip the LLM for this turn entirely.
+        Otherwise: delegate to inject_lens_for_turn.
+        """
+        if self._session_id is None:
+            return  # safety — should never happen post-construction
+        user_text = getattr(new_message, "text_content", "") or ""
+
+        # /help bypass — pre-rendered, no LLM call.
+        # Must `raise StopResponse()` to actually skip the LLM; just returning
+        # from this hook lets the framework continue and generate a response.
+        if await _try_help_bypass(self.session, user_text, source="voice"):
+            self._turn_index += 1  # keep counter monotonic across all turn types
+            raise StopResponse()
+
+        await self.inject_lens_for_turn(turn_ctx, user_text)
 
     async def tts_node(
         self, text: AsyncIterable[str], model_settings: ModelSettings
@@ -402,9 +415,9 @@ async def session(ctx: JobContext):
         """Like the default callback, but tolerate non-interruptible speech.
 
         Text input goes straight to generate_reply, bypassing
-        on_user_turn_completed. So the /help bypass must also be checked here
-        — otherwise typed "/help" reaches the LLM instead of the pre-rendered
-        help message.
+        on_user_turn_completed. So the /help bypass and lens injection must
+        also be invoked here — otherwise typed "/help" reaches the LLM and
+        typed turns get an un-personalised response.
         """
         try:
             await sess.interrupt()
@@ -413,6 +426,16 @@ async def session(ctx: JobContext):
 
         if await _try_help_bypass(sess, ev.text, source="text"):
             return
+
+        # Voice path mutates the writable turn_ctx given by LiveKit; for the
+        # text path we copy the read-only Agent.chat_ctx, mutate the copy,
+        # then commit via update_chat_ctx so the lens system message is
+        # included in the LLM call generate_reply triggers below.
+        agent = sess.current_agent
+        if isinstance(agent, NewsletterAssistant):
+            new_ctx = agent.chat_ctx.copy()
+            await agent.inject_lens_for_turn(new_ctx, ev.text)
+            await agent.update_chat_ctx(new_ctx)
 
         sess.generate_reply(user_input=ev.text)
 
