@@ -38,6 +38,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Fixed
 - **Profile dialog input now grows vertically.** Add/Edit dialogs swapped from `ui.input` (single-line, scrolls horizontally) to `ui.textarea` with `autogrow`. Caps at ~6 lines via `input-style="max-height: 9em"` then scrolls internally. Dialog widened from 420px to 520px so 2 lines of a ~120-char fact don't wrap to 3 prematurely.
+- **Lens injection now runs for typed turns too.** Previously typed messages bypassed `on_user_turn_completed` (an STT-only hook) and reached the LLM with no lens framing — voice and text produced different responses for the same prompt. Extracted `NewsletterAssistant.inject_lens_for_turn` and call it from both paths. Text path copies the read-only `Agent.chat_ctx`, mutates the copy, and commits via `update_chat_ctx` before `generate_reply`.
 
 ### Internal
 - Memory subsystem layout follows `agent/memory/{__init__,context,lenses,connections,summarize}.py` per spec §6.0 — coherent home for the new files (lenses.py, connections.py) added throughout Phase 1.
