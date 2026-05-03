@@ -7,44 +7,26 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.13.0] — 2026-05-03
+
 ### Added
-- **Phase 1 personalised memory** — voice agent now interprets content through stable user context (role, projects, expertise, curiosities) via a 5-lens framing system. Spec: `ai-plannings/memory/2026-04-30_personalised-memory.md`. Implementation plan: `ai-plannings/memory/2026-05-01_phase1-implementation-plan.md`.
-- **`facts` table** with triplet schema `(subject, relation, object)` plus temporal columns (`valid_from`, `valid_to` — Phase 1 inert, unlock Zep-style point-in-time queries with a one-PR migration later). Partial unique index `uq_facts_current` enforces uniqueness only for currently-valid rows (SCD-2 ready).
-- **`facts_history` audit log** — append-only record of every profile write/update/delete with old/new values and changed_by attribution. Maintained atomically with each fact mutation in the same transaction.
-- **`lens_log` event stream** — episodic log of every lens activation (session_id, turn_index, lens, chosen_by, topic). Write-only in Phase 1; Phase 2 LLM judge will mine it for fact-promotion patterns.
-- **5-lens system** at `services/agent/src/agent/memory/lenses.py` + `config/lenses.yaml`:
-  - `applicability` (default) — frames content through user's projects/role with one-phrase acknowledgement
-  - `explore` — surfaces unfamiliar concepts, suppresses profile
-  - `critical` — challenges weak claims, uses expertise as sharpening signal
-  - `connection` — cites bridges to past notes/articles explicitly
-  - `teaching` — explains as if user is new to the domain
-- **Lens picker** with three-tier priority: explicit override (trigger phrases) → topic-to-fact substring inference → default. Inferred default + user override per the spec's "third option" decision.
-- **`update_profile` voice tool** (`add` / `update` / `remove`) — exposed via LiveKit's `@function_tool` decorator. The agent calls it only when the user explicitly asks ("remember I'm…", "remove that from my profile").
-- **Per-turn lens injection** via `NewsletterAssistant.on_user_turn_completed` — runs before the LLM, picks the lens, selects top-K facts, adds a system message to ChatContext, touches facts, logs the activation. Wrapped in try/except so a memory bug never breaks the conversation.
-- **`save_note` extension** — optional `personal_connection` parameter; the agent populates it only when the active lens is `applicability` AND a project fact framed the article. Adds a `**Personal connection:**` line to the markdown note.
-- **`find_connections()` helper** — thin recency-weighted retrieval over notes + articles vector stores. Explicit Phase 1.5 swap-point: when `knowledge-pipeline`'s `retrievers` package integrates, replace this body without changing the caller signature.
-- **`/help` voice trigger** — pre-rendered help message read via TTS when the user asks "what can you do" / "/help" / etc. Lives entirely outside the system prompt; LLM never sees the help content (zero token cost). Fail-soft: TTS exception logs a warning, still skips the LLM for that turn.
-- **Profile drawer UI** in the frontend, replacing the dead-end Preferences section. Groups facts by relation (Roles, Projects, Expertise, Curiosities, Aspirations, Constraints, Preferences). Add/Edit/Delete with confirmation dialog. User-facing labels never use "fact"/"facet"/"triplet".
-- **Module sub-package**: `services/agent/src/agent/memory/` (was flat `memory.py`/`summarize.py`). Public API: `build_chat_context`, `inject_per_turn`, `select_facts_for_lens`, `find_connections`, `pick_lens`, `Lens`, `compose_lens_message`, `end_session_and_summarize`, plus `ConnectionResult`.
-- **2 eval scenarios**: `lens_override.yaml` (explore + critical + applicability) and `lens_visibility.yaml` (multi-turn `update_profile` → applicability acknowledgement; full fact-pre-seeding deferred until a fixture mechanism exists).
+- **Personalised memory.** The voice agent now remembers stable facts about you — role, current projects, expertise, curiosities, work preferences — and frames every response through that context instead of treating each session as cold-start. Add facts by voice ("remember I'm a data engineer", "remove that from my profile") or through the new Profile section in the sidebar drawer. Implementation: triplet store (`subject, relation, object`) with temporal columns and an append-only history audit at `packages/knowledge/src/knowledge/session_store.py` (`facts`, `facts_history`, `lens_log` tables); `update_profile` voice tool at `services/agent/src/agent/tools/profile.py`.
+- **5 conversational lenses.** Tell the agent how to interpret content. Default (applicability) ties content back to your role and projects. Say "go broad" / "explore this" to surface unfamiliar angles, "be critical" to challenge weak claims, "does this relate to anything" to find connections to past notes, or "explain like a beginner" for a teaching-mode walkthrough. Definitions live in `config/lenses.yaml`; picker logic at `services/agent/src/agent/memory/lenses.py`.
+- **Help on demand.** Say or type "/help" (also "what can you do", "how do I use this") and the agent reads back a pre-rendered capability summary. Bypasses the LLM entirely — zero token cost per call. Message lives in `config/help.yaml`.
+- **Profile drawer.** Replaces the old Preferences section. Lists every fact the agent knows about you, grouped by category (My role / Current projects / My expertise / Interests & curiosities / Work preferences). Add, edit, and delete inline; the input grows vertically as you type so long entries stay readable. Hover a category header to see what it means. Drawer refreshes every 30 seconds.
+- **Single source of truth for relation categories** at `config/relations.yaml`. Drives the voice tool's input validation, the drawer's display order and dropdown, and lens-config validation at startup (any drift between `lenses.yaml` and `relations.yaml` raises immediately).
+- **Configurable filesystem layout via `DATA_DIR` and `CONFIG_DIR` env vars.** Override where the agent reads its SQLite DBs, ChromaDB index, notes, and YAML config from. Defaults to repo-relative `data/` and `config/`. Containers should set these explicitly (now wired in `docker-compose.yml` and `k8s/agent`/`k8s/frontend`). Legacy `CODEBASES_DIR` still works.
 
 ### Changed
-- **`main_agent.j2`** gains one line instructing the agent to follow injected lens instructions and never reveal lens machinery, profile structure, or speak in database terms.
-- **`agent/memory.py`** moved to `agent/memory/context.py`; **`agent/summarize.py`** moved to `agent/memory/summarize.py`. Public API names unchanged (re-exported from package `__init__.py`).
-- `_ALL_TOOLS` extended with `update_profile`. `_PROMPT_HASH` automatically picks up the new tool's docstring.
+- **Typed messages now get the same lens framing as spoken ones.** A LiveKit hook routing gap meant typed turns reached the LLM with no role/project context — voice and text produced different responses for the same prompt. Both paths now call a shared `NewsletterAssistant.inject_lens_for_turn`.
+- **Notes can now reference your projects.** When the active lens is `applicability` and a project fact framed the article, `save_note` adds a `**Personal connection:**` line to the daily markdown note.
+- **System prompt** gains one line about following injected lens guidance and never revealing lens machinery, profile structure, or speaking in database terms.
+- **Filesystem paths** across stores, frontend, agent, MCP, and migration scripts now go through a single `Settings.paths` namespace instead of scattered `Path("data/...")` literals and brittle `Path(__file__).parents[N]` walks. Existing default behaviour is identical (`data/` and `config/` in the repo); the change unlocks the env overrides above.
 
 ### Removed
-- **`preferences` table and helpers** (`add_preference` / `list_preferences` / `remove_preference` / `migrate_preferences_to_facts`). The feature was already unused in production (0 rows) and the original `set_preference` voice tool was removed in 0.7.0. Old DBs keep an orphaned `preferences` table — harmless, no code reads it.
-
-### Fixed
-- **Profile dialog input now grows vertically.** Add/Edit dialogs swapped from `ui.input` (single-line, scrolls horizontally) to `ui.textarea` with `autogrow`. Caps at ~6 lines via `input-style="max-height: 9em"` then scrolls internally. Dialog widened from 420px to 520px so 2 lines of a ~120-char fact don't wrap to 3 prematurely.
-- **Lens injection now runs for typed turns too.** Previously typed messages bypassed `on_user_turn_completed` (an STT-only hook) and reached the LLM with no lens framing — voice and text produced different responses for the same prompt. Extracted `NewsletterAssistant.inject_lens_for_turn` and call it from both paths. Text path copies the read-only `Agent.chat_ctx`, mutates the copy, and commits via `update_chat_ctx` before `generate_reply`.
-
-### Internal
-- Memory subsystem layout follows `agent/memory/{__init__,context,lenses,connections,summarize}.py` per spec §6.0 — coherent home for the new files (lenses.py, connections.py) added throughout Phase 1.
-- All schema migrations are additive (`IF NOT EXISTS`, `ALTER TABLE ADD COLUMN`); no destructive changes.
-- Phase 1 implementation: 18 commits, ~1500 lines added (code + tests + docs), 0 deletions of existing behaviour. Test count: 470 → 501 (+31 new tests). All linters clean (black, ruff, mypy).
-- **Centralised filesystem paths** through `Settings.paths` (new `Paths` namespace in `core.config`). Replaces scattered `Path("data/...")` literals and brittle `Path(__file__).parents[N] / "config"` walks across stores, frontend, agent, MCP, and migration scripts. New optional env vars `DATA_DIR` / `CONFIG_DIR` flip the entire layout (default to repo-relative `data/` and `config/`); legacy `CODEBASES_DIR` continues to work via a backwards-compatible alias. Container manifests (`docker-compose.yml`, `k8s/agent`, `k8s/frontend`) now declare these envs explicitly. Plan: `ai-plannings/2026-05-02_centralise-paths-config.md`.
+- **Preferences feature.** The `preferences` table, `add_preference` / `list_preferences` / `remove_preference` helpers, and the unused `migrate_preferences_to_facts` migration are gone. The original `set_preference` voice tool was already removed in 0.7.0; production was empty (0 rows). Old `sessions.db` files keep an orphaned `preferences` table — harmless, no code reads it.
 
 ---
 
