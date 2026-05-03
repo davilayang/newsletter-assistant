@@ -169,12 +169,20 @@ class NewsletterAssistant(Agent):
         if self._session_id is None:
             return  # safety — should never happen post-construction
         try:
-            inject_per_turn(
+            result = inject_per_turn(
                 chat_ctx,
                 user_text=user_text,
                 session_id=self._session_id,
                 turn_index=self._turn_index,
                 topic=self._current_topic,
+            )
+            # Mirror lens metadata + composed message into Langfuse tracing.
+            # Buffered now, attached to the assistant turn when it emits.
+            tracing.buffer_lens(
+                lens_name=result.lens_name,
+                chosen_by=result.chosen_by,
+                facts_count=result.facts_count,
+                composed_message=result.composed_message,
             )
         except Exception:
             logger.warning(

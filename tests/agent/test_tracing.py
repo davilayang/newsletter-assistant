@@ -216,6 +216,68 @@ class TestLLMMetrics:
 
 
 # ---------------------------------------------------------------------------
+# Lens injection buffering — metadata on the turn + child span observation
+# ---------------------------------------------------------------------------
+
+
+class TestLensBuffer:
+    def test_lens_meta_attached_to_assistant_turn(self, _setup_tracing):
+        tracing.buffer_lens(
+            lens_name="critical",
+            chosen_by="override",
+            facts_count=3,
+            composed_message="Apply the critical lens. Relevant about you:\n- expertise: Python",
+        )
+        tracing.emit_turn_trace(role="assistant", content="Critical take...")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta = traces[0]["metadata"]
+        assert meta["lens"] == "critical"
+        assert meta["lens_chosen_by"] == "override"
+        assert meta["lens_facts_count"] == 3
+
+    def test_lens_message_emitted_as_child_observation(self, _setup_tracing):
+        tracing.buffer_lens(
+            lens_name="explore",
+            chosen_by="inferred",
+            facts_count=0,
+            composed_message="Treat this as new territory; suppress profile.",
+        )
+        tracing.emit_turn_trace(role="assistant", content="Here's a broader view...")
+
+        obs = _get_observation_calls(_setup_tracing)
+        # Find the lens observation (tool_call obs share the list shape)
+        lens_obs = [o for o in obs if o["name"].startswith("lens:")]
+        assert len(lens_obs) == 1
+        assert lens_obs[0]["name"] == "lens:explore"
+        assert lens_obs[0]["output"] == "Treat this as new territory; suppress profile."
+        assert lens_obs[0]["input"]["lens_chosen_by"] == "inferred"
+
+    def test_lens_buffer_cleared_after_use(self, _setup_tracing):
+        tracing.buffer_lens(
+            lens_name="applicability",
+            chosen_by="default",
+            facts_count=2,
+            composed_message="Apply the user's role frame.",
+        )
+        tracing.emit_turn_trace(role="assistant", content="Response 1")
+        tracing.emit_turn_trace(role="assistant", content="Response 2")
+
+        traces = _get_batch_calls(_setup_tracing)
+        # Second turn must not re-attach stale lens metadata.
+        assert traces[1]["metadata"] is None or "lens" not in (
+            traces[1]["metadata"] or {}
+        )
+
+    def test_no_lens_observation_when_buffer_empty(self, _setup_tracing):
+        # Assistant emits with no preceding buffer_lens — no lens observation.
+        tracing.emit_turn_trace(role="assistant", content="Bare response")
+
+        obs = _get_observation_calls(_setup_tracing)
+        assert not any(o["name"].startswith("lens:") for o in obs)
+
+
+# ---------------------------------------------------------------------------
 # ChatMessage metadata (interrupted, transcript_confidence)
 # ---------------------------------------------------------------------------
 

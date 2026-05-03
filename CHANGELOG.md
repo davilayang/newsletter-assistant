@@ -7,6 +7,9 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+- **Lens system observability.** Each per-turn lens injection is now visible in two places: (1) Langfuse turn traces gain `lens`, `lens_chosen_by`, `lens_facts_count` metadata fields, plus a child span observation `lens:<name>` whose output is the literal system message the LLM was framed with — click into a turn to read exactly what context shaped the response. (2) New "Lens System" Datasette dashboard at `/-/dashboards/lens-system` with 9 charts covering picker quality (inferred vs default ratio, weekly trend), lens distribution (which lenses fire, session-level variety), and fact utility (which profile facts the lens system surfaces, which sit stale, profile churn over 90 days). Use the dashboard to diagnose whether the lens system feels mechanical (one lens dominant, picker stuck on `default`, facts never touched) or alive. Implementation: `tracing.buffer_lens` + `inject_per_turn` now returns `InjectResult`; dashboard charts in `config/datasette-metadata.yaml`.
+
 ---
 
 ## [0.13.0] — 2026-05-03
