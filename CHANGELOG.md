@@ -36,6 +36,9 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Removed
 - **`preferences` table and helpers** (`add_preference` / `list_preferences` / `remove_preference` / `migrate_preferences_to_facts`). The feature was already unused in production (0 rows) and the original `set_preference` voice tool was removed in 0.7.0. Old DBs keep an orphaned `preferences` table — harmless, no code reads it.
 
+### Fixed
+- **Profile dialog input now grows vertically.** Add/Edit dialogs swapped from `ui.input` (single-line, scrolls horizontally) to `ui.textarea` with `autogrow`. Caps at ~6 lines via `input-style="max-height: 9em"` then scrolls internally. Dialog widened from 420px to 520px so 2 lines of a ~120-char fact don't wrap to 3 prematurely.
+
 ### Internal
 - Memory subsystem layout follows `agent/memory/{__init__,context,lenses,connections,summarize}.py` per spec §6.0 — coherent home for the new files (lenses.py, connections.py) added throughout Phase 1.
 - All schema migrations are additive (`IF NOT EXISTS`, `ALTER TABLE ADD COLUMN`); no destructive changes.
