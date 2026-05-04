@@ -291,13 +291,13 @@ step_tailscale() {
 }
 
 
-# Enable Tailscale Serve to expose the frontend on https://<vm-tailnet-host>/.
-# Bootstrap only mounts the root path; the additional path mounts (/mcp,
-# /datasette, /logs) are configured later by `deploy-hcloud.sh serve`, once
-# the docker compose services they proxy to are running.
+# Enable Tailscale Serve to expose Caddy on https://<vm-tailnet-host>/.
+# Caddy path-routes to /mcp, /db, /logs, and / (frontend) — see Caddyfile.
+# Caddy must be running before this serves anything; in practice you should
+# run `deploy-hcloud.sh deploy` before `deploy-hcloud.sh serve`.
 step_tailscale_serve() {
-    info "Enabling Tailscale Serve on port 8080..."
-    run_root "tailscale serve --bg --https=443 8080"
+    info "Enabling Tailscale Serve on port 8083 (Caddy)..."
+    run_root "tailscale serve --bg --https=443 8083"
     run_root "tailscale serve status"
     info "Done."
 }

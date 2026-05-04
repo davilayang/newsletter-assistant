@@ -87,19 +87,20 @@ Datasette serves `raw_store.db`, `sessions.db`, and `research.db` via web UI and
 # Local: start via Docker
 docker compose --profile tools up datasette
 
-# Remote (Tailscale): https://<vm-tailnet-host>/datasette
-# (Datasette is mounted under the /datasette/ prefix — `base_url` is set in
-# docker-compose.yml so generated links stay under that path.)
+# Remote (Tailscale): https://<vm-tailnet-host>/db
+# (Datasette is mounted under the /db/ prefix — `base_url` is set in
+# docker-compose.yml so generated links stay under that path. Path routing
+# is done by Caddy — see config/Caddyfile.)
 
 # Remote (fallback): SSH tunnel to server's Datasette
 uv run poe tunnel datasette
 ```
 
-Dashboards (defined in `config/datasette-metadata.yaml`; paths shown with the `/datasette/` Tailscale-mount prefix that docker-compose sets via `--setting base_url /datasette/`):
-- **`/datasette/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
-- **`/datasette/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (raw_store only).
-- **`/datasette/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
-- `/datasette/-/dashboards/lens-system` — per-turn lens injection deep-dive (transitional, retires when its config-ab successor ships).
+Dashboards (defined in `config/datasette-metadata.yaml`; paths shown with the `/db/` Caddy-mount prefix that docker-compose sets via `--setting base_url /db/`):
+- **`/db/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
+- **`/db/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (raw_store only).
+- **`/db/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
+- `/db/-/dashboards/lens-system` — per-turn lens injection deep-dive (transitional, retires when its config-ab successor ships).
 
 JSON API endpoints (once running at `http://localhost:8081`):
 ```
@@ -215,6 +216,7 @@ config/                   # Runtime config files (not gitignored)
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
+  Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle
 
 data/                     # Runtime — gitignored
   raw_store.db            # Medium articles SQLite store (back this up)
@@ -304,7 +306,7 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
 
 ## MCP Server Configuration
 
-`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>/mcp`. The frontend, MCP, Datasette, and Dozzle all share port 443 via path mounts — run `./scripts/deploy-hcloud.sh serve` once per host to apply them. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
+`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>/mcp`. The frontend, MCP, Datasette, and Dozzle all share port 443 via path-routing through a Caddy sidecar (`config/Caddyfile`) — Tailscale Serve is mounted once at root pointing at Caddy on port 8083. Run `./scripts/deploy-hcloud.sh serve` once per host to apply that single mount. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
 
 Add to your local `.mcp.json`:
 
@@ -323,9 +325,9 @@ Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh
 
 The container needs `MCP_ALLOWED_HOSTS=<vm-tailnet-host>` in `.env` so FastMCP's DNS-rebinding-protection middleware accepts the Tailnet hostname (FastMCP only allows localhost variants by default). Without this you'll get `421 Invalid Host header`.
 
-Other paths on the same hostname:
+Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`):
 - `https://<vm-tailnet-host>/` — frontend
-- `https://<vm-tailnet-host>/datasette` — Datasette DB browser (`tools` profile)
+- `https://<vm-tailnet-host>/db` — Datasette DB browser (`tools` profile)
 - `https://<vm-tailnet-host>/logs` — Dozzle container log viewer (`tools` profile)
 
 The server exposes:

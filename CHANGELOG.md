@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+- **Path routing moved from Tailscale Serve to a Caddy sidecar.** Tailscale Serve's `--set-path` strips the prefix unconditionally before forwarding (verified in `tailscale/tailscale` `ipn/ipnlocal/serve.go`), which broke any backend that needs the prefix preserved — Dozzle (`DOZZLE_BASE=/logs`) and FastMCP (ASGI app mounted at `/mcp`) both 404'd at their nominal paths after 0.14.0. Datasette only worked because its `base_url` setting affects outbound URL generation, not incoming routing. The fix: a Caddy container (`config/Caddyfile`) does the path routing instead, preserving prefixes to upstreams. Tailscale Serve now mounts once at root, pointing at Caddy on port 8083. Caddy also forwards the original `Host` header so MCP's DNS-rebinding-protection middleware still sees the Tailnet hostname. **Breaking — Datasette path renamed `/datasette` → `/db`** (shorter, also fixes the silent collision with the strip-mode behaviour). MCP and frontend URLs are unchanged.
+- **`deploy-hcloud.sh serve`** simplified to a single Tailscale mount: `tailscale serve --bg --https=443 http://127.0.0.1:8083` (was four `--set-path` mounts).
+
 ---
 
 ## [0.15.0] — 2026-05-04

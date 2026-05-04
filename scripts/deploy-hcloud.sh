@@ -211,36 +211,38 @@ do_deploy() {
 }
 
 # ==============================================================================
-# SERVE — reconcile Tailscale Serve path mounts
+# SERVE — reconcile Tailscale Serve to point at the Caddy router
 # ==============================================================================
 #
-# Idempotent — wipes existing :443 mounts before reapplying. Safe to re-run
-# after adding or moving services. Tailscale persists the resulting config
-# across reboots, so this only needs to run once per host (or whenever the
-# layout changes).
+# We mount Tailscale Serve once at the root, pointing at Caddy (port 8083).
+# Caddy then path-routes to the actual services (frontend, MCP, datasette,
+# dozzle) — see config/Caddyfile.
 #
-# Note: this script does NOT touch the legacy :4443 mount (used for MCP before
-# 0.14.0). Decommission it manually once, post-migration:
+# Why one mount, not per-path: tailscale serve --set-path strips the prefix
+# before forwarding (unconditionally — see tailscale/tailscale
+# ipn/ipnlocal/serve.go). That breaks any backend that needs the prefix
+# preserved (MCP mounts its ASGI app at /mcp; Dozzle with DOZZLE_BASE=/logs
+# expects /logs/* requests). Caddy preserves prefixes, so it owns the path
+# routing and Tailscale just terminates HTTPS.
+#
+# Idempotent — wipes existing :443 config before reapplying. Tailscale
+# persists this config across reboots, so this only needs to run once per
+# host (or whenever the routing target changes).
+#
+# This script does NOT touch the legacy :4443 mount (MCP, pre-0.14.0).
+# Decommission it manually once, post-migration:
 #   ssh <vm> 'sudo tailscale serve --https=4443 off'
 
 do_serve() {
     local target
     target="$(deploy_target)"
 
-    info "Configuring Tailscale Serve path mounts on ${target}..."
+    info "Pointing Tailscale Serve at the Caddy router on ${target}..."
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
     run_deploy "sudo tailscale serve --https=443 off || true"
-
-    # Path mounts — Tailscale Serve uses longest-prefix routing, so '/' is the
-    # catch-all (frontend) and explicit prefixes peel off first.
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/          http://127.0.0.1:8080"
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/mcp       http://127.0.0.1:8082"
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/datasette http://127.0.0.1:8081"
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/          http://127.0.0.1:9999"
-    # NOTE: dozzle path is configured at service level in docker-compose.yaml
-
+    run_deploy "sudo tailscale serve --bg --https=443 http://127.0.0.1:8083"
     run_deploy "sudo tailscale serve status"
 }
 
