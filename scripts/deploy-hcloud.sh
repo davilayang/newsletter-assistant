@@ -213,10 +213,14 @@ do_deploy() {
 # SERVE — reconcile Tailscale Serve path mounts
 # ==============================================================================
 #
-# Idempotent — wipes any existing 443/4443 mounts before reapplying. Safe to
-# re-run after adding or moving services. Tailscale persists the resulting
-# config across reboots, so this only needs to run once per host (or whenever
-# the layout changes).
+# Idempotent — wipes existing :443 mounts before reapplying. Safe to re-run
+# after adding or moving services. Tailscale persists the resulting config
+# across reboots, so this only needs to run once per host (or whenever the
+# layout changes).
+#
+# Note: this script does NOT touch the legacy :4443 mount (used for MCP before
+# 0.14.0). Decommission it manually once, post-migration:
+#   ssh <vm> 'sudo tailscale serve --https=4443 off'
 
 do_serve() {
     local target
@@ -226,8 +230,7 @@ do_serve() {
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
-    run_deploy "sudo tailscale serve --https=443  off || true"
-    run_deploy "sudo tailscale serve --https=4443 off || true"
+    run_deploy "sudo tailscale serve --https=443 off || true"
 
     # Path mounts — Tailscale Serve uses longest-prefix routing, so '/' is the
     # catch-all (frontend) and explicit prefixes peel off first.
