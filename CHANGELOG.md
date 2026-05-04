@@ -7,8 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.14.0] — 2026-05-04
+
 ### Added
-- **Product Review dashboard.** New Datasette dashboard at `/-/dashboards/product-review` — a single-screen weekly executive summary that answers *am I using it*, *is it working*, *what's worth fixing next* in under 5 minutes. 17 charts arranged top-down (used → useful → healthy → maintained): 6 headline KPI tiles (sessions, articles fully fetched, TTFT ≤ 2s %, tool reliability %, LLM fallback %, research sessions), two trend lines (sessions/day, articles/day) paired with diagnostic tiles (avg turns/session, engagement chain), content pipeline panels (fetch tier × scrape status, articles by source, scrape status), memory/personalisation tiles (picker quality, active facts, lens activation), and a v2-gap markdown card flagging that Langfuse evaluator scores aren't yet mirrored locally. Two filters — date range (7/14/30 days, default 7) and newsletter source — wired through every chart that has the relevant column. Existing `lens-system` and `newsletter-overview` dashboards stay as deep-dives until v2 successors land. Design + retirement plan in `ai-plannings/2026-05-04_product-review-dashboard.md`.
+- **Product Review dashboard** at `/-/dashboards/product-review` — a single-screen weekly executive summary that answers *am I using it*, *is it working*, *what's worth fixing next* in under 5 minutes. 17 charts arranged top-down (used → useful → healthy → maintained): 6 headline KPI tiles (sessions, articles fully fetched, TTFT ≤ 2s %, tool reliability %, LLM fallback %, research sessions), two trend lines (sessions/day, articles/day) paired with diagnostic tiles (avg turns/session, engagement chain), content pipeline panels (fetch tier × scrape status, articles by source, scrape status), memory/personalisation tiles (picker quality, active facts, lens activation), and a v2-gap markdown card flagging that Langfuse evaluator scores aren't yet mirrored locally. Two filters wire through every chart that has the relevant column — date range (7/14/30 days, default 7) and newsletter source. The existing `lens-system` and `newsletter-overview` dashboards stay as deep-dives until v2 successors absorb them. Implementation: new `product-review:` block under `plugins.datasette-dashboards` in `config/datasette-metadata.yaml`.
 
 ---
 
