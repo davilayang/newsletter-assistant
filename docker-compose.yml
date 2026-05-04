@@ -120,6 +120,8 @@ services:
       - "default_page_size"
       - "50"
       - "--setting"
+      - "base_url"
+      - "/db/"
     ports:
       - "127.0.0.1:8081:8081"  # Exposed for tunnel access
     volumes:
