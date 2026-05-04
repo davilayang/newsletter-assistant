@@ -9,7 +9,7 @@
 #   ./scripts/deploy-hcloud.sh deploy               # Pull latest, Rebuild & Restart
 #   ./scripts/deploy-hcloud.sh deploy --no-build    # Restart Only
 #   ./scripts/deploy-hcloud.sh creds                # Sync credentials only
-#   ./scripts/deploy-hcloud.sh serve                # Reconcile Tailscale Serve path mounts
+#   ./scripts/deploy-hcloud.sh serve                # Point Tailscale Serve at Caddy router
 #   ./scripts/deploy-hcloud.sh data-pull            # Archive local data/ + rsync prod data/ → local
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
@@ -21,7 +21,7 @@
 #   REPO_URL          Git clone URL (required)
 #   DEPLOY_USER       Non-root user created during bootstrap (default: deploy)
 #   DEPLOY_TARGET     SSH target for setup/deploy commands (default: DEPLOY_USER@SERVER_IP)
-#   TAILSCALE_SERVE   Set to 1 to enable Tailscale Serve on port 8080
+#   TAILSCALE_SERVE   Set to 1 to print a post-setup reminder to run `serve`
 
 set -euo pipefail
 
@@ -129,7 +129,7 @@ do_setup() {
 
     # Tailscale Serve (if requested) — requires root, print manual command
     if [ "${TAILSCALE_SERVE}" = "1" ]; then
-        warn "Reconcile Tailscale Serve path mounts after services are up:"
+        warn "Point Tailscale Serve at Caddy after services are up:"
         warn "  ./scripts/deploy-hcloud.sh serve"
     fi
 
@@ -209,7 +209,7 @@ do_deploy() {
     echo ""
     info "Deploy complete!"
     info "Access via Tailscale — check: ssh ${target} 'tailscale serve status'"
-    info "Reconcile Tailscale Serve path mounts (run once per host, or after layout changes):"
+    info "Point Tailscale Serve at Caddy (run once per host, or after Caddy port changes):"
     info "  ./scripts/deploy-hcloud.sh serve"
 }
 

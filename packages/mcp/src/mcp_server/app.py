@@ -3,13 +3,15 @@
 Runs uvicorn with FastMCP's streamable-HTTP ASGI app at ``/mcp`` plus a
 ``/health`` route for liveness probes.
 
-Auth is **not** handled at the application layer — the deployment binds to
-``127.0.0.1`` inside the container, exposed to the Tailnet via ``tailscale serve``.
+Auth is **not** handled at the application layer — the deployment listens on
+``0.0.0.0`` inside the container (docker compose network only — no host port),
+fronted by a Caddy sidecar that path-routes ``/mcp`` and forwards the original
+Host header. Caddy is then exposed to the Tailnet via ``tailscale serve``.
 Tailnet membership IS the authorization boundary.
 
 Run with::
 
-    MCP_PORT=8082 MCP_ALLOWED_HOSTS=<tailnet-host>:* \\
+    MCP_PORT=8082 MCP_ALLOWED_HOSTS=<tailnet-host> \\
         uv run python -m mcp_server.app
 """
 
