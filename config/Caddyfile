@@ -10,6 +10,14 @@
 	# DNS-rebinding-protection middleware checks Host against
 	# MCP_ALLOWED_HOSTS; without this it would see "mcp_server:8082" and 421.
 
+	# Bare-prefix redirects: Datasette's base_url is "/db/" (trailing slash
+	# required) and it 404s on bare "/db". MCP's ASGI app is mounted at
+	# "/mcp" but only handles "/mcp/*". Send users to the trailing-slash
+	# form before the reverse proxy. Dozzle handles its own redirect, so
+	# "/logs" doesn't need one here.
+	redir /db  /db/  permanent
+	redir /mcp /mcp/ permanent
+
 	@logs path /logs /logs/*
 	handle @logs {
 		reverse_proxy dozzle:8080 {
@@ -17,14 +25,14 @@
 		}
 	}
 
-	@mcp path /mcp /mcp/*
+	@mcp path /mcp/*
 	handle @mcp {
 		reverse_proxy mcp_server:8082 {
 			header_up Host {host}
 		}
 	}
 
-	@db path /db /db/*
+	@db path /db/*
 	handle @db {
 		reverse_proxy datasette:8081 {
 			header_up Host {host}
