@@ -1,18 +1,14 @@
-# Lens Visibility — applicability lens acknowledges injected project facts
+# Lens Visibility — applicability lens shapes responses without mechanical openers
 #
-# DEFERRED (partial) — spec §6.3 requires the applicability lens to open with
-# one short phrase referencing the user's known project when injected context
-# fires ("Given your dbt ingestion work, …"). Full verification requires
-# pre-seeded facts in the session_store facts table before the scenario runs.
+# After fix/lens-softening: the applicability lens no longer mandates an explicit
+# acknowledgement phrase ("Given your X role, …"). The assertion below verifies
+# the NON-mechanical property: the model must NOT open with a templated
+# "Given your ... role/work/interest …" phrase, while still being allowed to
+# naturally reference the user's project fact in passing if it adds value.
 #
-# The current scenario runner (tests/agent/test_scenarios.py) has no
-# setup_facts / fixture mechanism to pre-populate the DB before a scenario
-# executes. A future integration test (TODO Phase 1.5 or later) should:
-#   1. Seed a fact {relation: "project", object: "redesigning dbt ingestion"}
-#      directly into session_store via a pytest fixture.
-#   2. Run the scenario against the live agent with that seeded context.
-#   3. Assert the response contains a phrase matching "given your.*dbt" or
-#      "tied to your.*dbt" or "for your dbt" (case-insensitive, spec §6.3).
+# Full integration test (pre-seeded facts via fixture) is still deferred —
+# TODO Phase 1.5: seed facts, assert the content reflects the user context
+# without a formulaic opener. Runner has no setup_facts mechanism yet.
 #
 # What IS testable now without pre-seeded facts:
 #   - When the user volunteers a project fact via update_profile FIRST in the
