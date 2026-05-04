@@ -1,6 +1,11 @@
 title: Newsletter Assistant
+# When adding a new dashboard below, also add a link for it here so it shows
+# up on the homepage. There's no auto-discovery — this list is hand-maintained.
 description_html: |
-  <p><a href="-/dashboards"><strong>📊 Dashboards</strong></a> · browse databases below.</p>
+  <p><strong>📊 Dashboards:</strong>
+    <a href="-/dashboards/lens-system">Lens System</a> ·
+    <a href="-/dashboards/newsletter-overview">Newsletter Assistant</a>
+  </p>
 
 plugins:
   datasette-dashboards:
