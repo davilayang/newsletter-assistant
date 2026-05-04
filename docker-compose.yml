@@ -152,12 +152,11 @@ services:
       - "${APP_HOST:-127.0.0.1}:8083:8083"
     volumes:
       - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+    # No /data or /config volumes: Caddy is fully stateless here. The
+    # Caddyfile is bind-mounted as the source of truth, auto_https is off
+    # (Tailscale terminates TLS), and admin is off (no admin-API autosave).
     restart: unless-stopped
 
 volumes:
   model-cache:
   dozzle_data:
-  caddy_data:
-  caddy_config:
