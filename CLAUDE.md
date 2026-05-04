@@ -87,7 +87,11 @@ Datasette serves `raw_store.db`, `sessions.db`, and `research.db` via web UI and
 # Local: start via Docker
 docker compose --profile tools up datasette
 
-# Remote: SSH tunnel to server's Datasette
+# Remote (Tailscale): https://<vm-tailnet-host>/datasette
+# (Datasette is mounted under the /datasette/ prefix — `base_url` is set in
+# docker-compose.yml so generated links stay under that path.)
+
+# Remote (fallback): SSH tunnel to server's Datasette
 uv run poe tunnel datasette
 ```
 
@@ -294,7 +298,7 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
 
 ## MCP Server Configuration
 
-`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>:4443/mcp` via `sudo tailscale serve --bg --https=4443 8082`. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
+`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>/mcp`. The frontend, MCP, Datasette, and Dozzle all share port 443 via path mounts — see `scripts/setup-tailscale-serve.sh`. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
 
 Add to your local `.mcp.json`:
 
@@ -303,7 +307,7 @@ Add to your local `.mcp.json`:
   "mcpServers": {
     "newsletter-assistant": {
       "type": "http",
-      "url": "https://<vm-tailnet-host>:4443/mcp"
+      "url": "https://<vm-tailnet-host>/mcp"
     }
   }
 }
@@ -311,7 +315,12 @@ Add to your local `.mcp.json`:
 
 Replace `<vm-tailnet-host>` with the VM's Tailscale MagicDNS name (find via `ssh <vm> 'tailscale status'`). Both your laptop and the VM must be on the same Tailnet.
 
-The container needs `MCP_ALLOWED_HOSTS=<vm-tailnet-host>:*` in `.env` so FastMCP's DNS-rebinding-protection middleware accepts the Tailnet hostname (FastMCP only allows localhost variants by default). Without this you'll get `421 Invalid Host header`.
+The container needs `MCP_ALLOWED_HOSTS=<vm-tailnet-host>` in `.env` so FastMCP's DNS-rebinding-protection middleware accepts the Tailnet hostname (FastMCP only allows localhost variants by default). Without this you'll get `421 Invalid Host header`.
+
+Other paths on the same hostname:
+- `https://<vm-tailnet-host>/` — frontend
+- `https://<vm-tailnet-host>/datasette` — Datasette DB browser (`tools` profile)
+- `https://<vm-tailnet-host>/logs` — Dozzle container log viewer (`tools` profile)
 
 The server exposes:
 - **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`

@@ -291,12 +291,14 @@ step_tailscale() {
 }
 
 
-# Enable Tailscale Serve to expose port 8080 over HTTPS at the Tailscale hostname.
-# Requires Tailscale to be installed and authenticated (step_tailscale).
+# Enable Tailscale Serve. Mounts every HTTP-facing service under
+# https://<vm-tailnet-host>/ at distinct path prefixes (/, /mcp, /datasette,
+# /logs). Requires Tailscale to be installed and authenticated (step_tailscale).
 step_tailscale_serve() {
-    info "Enabling Tailscale Serve on port 8080..."
-    run_root "tailscale serve --bg --https=443 8080"
-    run_root "tailscale serve status"
+    info "Configuring Tailscale Serve path mounts..."
+    local remote_path="/tmp/setup-tailscale-serve.sh"
+    scp_root "$SCRIPT_DIR/setup-tailscale-serve.sh" "root@$(server_ip):${remote_path}"
+    run_root "chmod +x ${remote_path} && bash ${remote_path}"
     info "Done."
 }
 

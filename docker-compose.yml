@@ -106,6 +106,9 @@ services:
       - "--setting"
       - "default_page_size"
       - "50"
+      - "--setting"
+      - "base_url"
+      - "/datasette/"
     ports:
       - "${APP_HOST:-127.0.0.1}:8081:8081"
     volumes:
@@ -117,6 +120,8 @@ services:
 
   dozzle:
     image: amir20/dozzle:latest
+    environment:
+      - DOZZLE_BASE=/logs
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
