@@ -216,6 +216,92 @@ class TestLLMMetrics:
 
 
 # ---------------------------------------------------------------------------
+# Lens injection buffering — metadata on the turn + child span observation
+# ---------------------------------------------------------------------------
+
+
+class TestLensBuffer:
+    def test_lens_meta_attached_to_assistant_turn(self, _setup_tracing):
+        tracing.buffer_lens(
+            lens_name="critical",
+            chosen_by="override",
+            facts_count=3,
+            composed_message="Apply the critical lens. Relevant about you:\n- expertise: Python",
+        )
+        tracing.emit_turn_trace(role="user", content="summarise this")
+        tracing.emit_turn_trace(role="assistant", content="Critical take...")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta = traces[0]["metadata"]
+        assert meta["lens"] == "critical"
+        assert meta["lens_chosen_by"] == "override"
+        assert meta["lens_facts_count"] == 3
+
+    def test_lens_message_appears_in_chat_array_input(self, _setup_tracing):
+        """When lens is buffered, trace.input is a chat-message array
+        with the system message first, then the user message."""
+        tracing.buffer_lens(
+            lens_name="explore",
+            chosen_by="inferred",
+            facts_count=0,
+            composed_message="Treat this as new territory; suppress profile.",
+        )
+        tracing.emit_turn_trace(role="user", content="tell me about CRDTs")
+        tracing.emit_turn_trace(role="assistant", content="Here's a broader view...")
+
+        traces = _get_batch_calls(_setup_tracing)
+        assert len(traces) == 1
+        chat = traces[0]["input"]
+        assert isinstance(chat, list)
+        assert chat[0] == {
+            "role": "system",
+            "content": "Treat this as new territory; suppress profile.",
+        }
+        assert chat[1] == {"role": "user", "content": "tell me about CRDTs"}
+
+    def test_no_child_span_for_lens(self, _setup_tracing):
+        """The chat-array input replaces the old lens:<name> child span —
+        no separate observation should be created."""
+        tracing.buffer_lens(
+            lens_name="applicability",
+            chosen_by="default",
+            facts_count=2,
+            composed_message="Apply the user's role frame.",
+        )
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(role="assistant", content="hello")
+
+        obs = _get_observation_calls(_setup_tracing)
+        assert not any(o["name"].startswith("lens:") for o in obs)
+
+    def test_lens_buffer_cleared_after_use(self, _setup_tracing):
+        tracing.buffer_lens(
+            lens_name="applicability",
+            chosen_by="default",
+            facts_count=2,
+            composed_message="Apply the user's role frame.",
+        )
+        tracing.emit_turn_trace(role="assistant", content="Response 1")
+        tracing.emit_turn_trace(role="assistant", content="Response 2")
+
+        traces = _get_batch_calls(_setup_tracing)
+        # Second turn must not re-attach stale lens metadata.
+        assert traces[1]["metadata"] is None or "lens" not in (
+            traces[1]["metadata"] or {}
+        )
+        # And second turn must fall back to bare-string input (no stale chat array).
+        assert traces[1]["input"] is None or isinstance(traces[1]["input"], str)
+
+    def test_bare_string_input_when_no_lens_buffered(self, _setup_tracing):
+        """Vanilla turns (no lens injection) keep the bare-string input shape."""
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(role="assistant", content="hello")
+
+        traces = _get_batch_calls(_setup_tracing)
+        assert traces[0]["input"] == "hi"  # not a list
+
+
+# ---------------------------------------------------------------------------
 # ChatMessage metadata (interrupted, transcript_confidence)
 # ---------------------------------------------------------------------------
 

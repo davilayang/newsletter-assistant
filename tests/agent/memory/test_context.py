@@ -146,7 +146,7 @@ def test_compose_lens_message_empty_facts() -> None:
 
 
 def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
-    """inject_per_turn writes to lens_log and returns lens name."""
+    """inject_per_turn writes to lens_log and returns the InjectResult bundle."""
     import sqlite3
 
     import knowledge.session_store as store
@@ -160,7 +160,7 @@ def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     store.create_session("s1", db_path=db)
 
     chat_ctx = ChatContext()
-    lens_name = inject_per_turn(
+    result = inject_per_turn(
         chat_ctx,
         user_text="summarise this article",
         session_id="s1",
@@ -168,14 +168,17 @@ def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
         topic="RAG retrieval",
     )
 
-    # Returns a valid lens name
-    assert lens_name in {
+    # Returns the bundle the tracing layer needs
+    assert result.lens_name in {
         "applicability",
         "explore",
         "critical",
         "connection",
         "teaching",
     }
+    assert result.chosen_by in {"override", "inferred", "default"}
+    assert result.facts_count == 0  # no facts in DB
+    assert result.composed_message  # non-empty system message text
 
     # lens_log row written
     conn = sqlite3.connect(db)
@@ -186,7 +189,7 @@ def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     finally:
         conn.close()
     assert len(rows) == 1
-    assert rows[0][0] == lens_name
+    assert rows[0][0] == result.lens_name
     assert rows[0][1] == "default"  # no override, no facts in DB → default
 
     # ChatContext got a system message

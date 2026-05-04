@@ -33,6 +33,7 @@
 
 import logging
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from knowledge import session_store
@@ -42,6 +43,16 @@ from livekit.agents import ChatContext
 from agent.memory.lenses import Lens, pick_lens
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class InjectResult:
+    """What inject_per_turn did this turn — used by the caller for tracing."""
+
+    lens_name: str
+    chosen_by: str
+    facts_count: int  # number of facts actually included in the message
+    composed_message: str  # exact text appended to ChatContext as system role
 
 
 def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
@@ -162,7 +173,7 @@ def inject_per_turn(
     session_id: str,
     turn_index: int,
     topic: str | None = None,
-) -> str:
+) -> InjectResult:
     """Pick a lens, inject lens-aware context, log the activation.
 
     Side effects:
@@ -174,7 +185,9 @@ def inject_per_turn(
       - Calls touch_fact for every injected fact
       - Calls append_lens_log
 
-    Returns the lens name (for caller logging).
+    Returns an InjectResult so the caller can mirror the same data into
+    Langfuse tracing without re-deriving it (lens picking + fact selection
+    is idempotent but not free).
     """
     db_path = session_store.DB_PATH
     # Phase 1 reads all currently-valid facts every turn. Acceptable at
@@ -194,6 +207,11 @@ def inject_per_turn(
     composed = compose_lens_message(lens, selected)
     chat_ctx.add_message(role="system", content=composed)
 
+    # facts_count reflects what's IN the message (suppressed lenses → 0),
+    # not what was retrieved. The metric people care about for "is the lens
+    # surfacing the user's profile?" is the former.
+    facts_in_message = 0 if lens.suppresses_profile else len(selected)
+
     if not lens.suppresses_profile:
         for f in selected:
             session_store.touch_fact(f.id, db_path=db_path)
@@ -210,9 +228,14 @@ def inject_per_turn(
         "inject_per_turn: lens=%s chosen_by=%s facts=%d",
         lens.name,
         chosen_by,
-        len(selected),
+        facts_in_message,
     )
-    return lens.name
+    return InjectResult(
+        lens_name=lens.name,
+        chosen_by=chosen_by,
+        facts_count=facts_in_message,
+        composed_message=composed,
+    )
 
 
 def select_facts_for_lens(

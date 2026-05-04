@@ -1,5 +1,183 @@
 plugins:
   datasette-dashboards:
+    lens-system:
+      title: Lens System
+      description: Observability for the per-turn lens injection — picker quality, lens variety, fact utility, profile churn
+      layout:
+        - [picker-quality, active-fact-pct, lens-variety]
+        - [lens-distribution, lens-activation, picker-trend]
+        - [session-variety, fact-freshness, profile-churn]
+      charts:
+        # ── Health KPIs (7-day snapshot) ───────────────────────────────────
+        picker-quality:
+          title: Picker quality (7d)
+          db: sessions
+          query: >
+            SELECT CASE WHEN COUNT(*) = 0 THEN 0
+                        ELSE ROUND(100.0 * SUM(CASE WHEN chosen_by = 'inferred' THEN 1 ELSE 0 END) / COUNT(*), 1)
+                   END AS picker_quality_pct
+            FROM lens_log
+            WHERE timestamp >= datetime('now', '-7 days')
+          library: metric
+          display:
+            field: picker_quality_pct
+            suffix: "% inferred"
+
+        active-fact-pct:
+          title: Active facts (7d)
+          db: sessions
+          query: >
+            SELECT CASE WHEN total = 0 THEN 0 ELSE ROUND(100.0 * active / total, 1) END AS active_fact_pct
+            FROM (
+              SELECT
+                (SELECT COUNT(*) FROM facts WHERE valid_to IS NULL) AS total,
+                (SELECT COUNT(*) FROM facts
+                   WHERE valid_to IS NULL
+                     AND last_used_at IS NOT NULL
+                     AND last_used_at >= datetime('now', '-7 days')) AS active
+            )
+          library: metric
+          display:
+            field: active_fact_pct
+            suffix: "% touched"
+
+        lens-variety:
+          title: Avg lenses / session (7d)
+          db: sessions
+          query: >
+            SELECT COALESCE(ROUND(AVG(distinct_lenses), 2), 0) AS avg_lenses_per_session
+            FROM (
+              SELECT COUNT(DISTINCT lens) AS distinct_lenses
+              FROM lens_log
+              WHERE session_id IN (
+                SELECT session_id FROM sessions WHERE started_at >= datetime('now', '-7 days')
+              )
+              GROUP BY session_id
+            )
+          library: metric
+          display:
+            field: avg_lenses_per_session
+            suffix: " distinct"
+
+        # ── Picker behaviour ────────────────────────────────────────────────
+        lens-distribution:
+          title: How lenses are picked (30d)
+          db: sessions
+          query: >
+            SELECT chosen_by, COUNT(*) AS turn_count
+            FROM lens_log
+            WHERE timestamp >= datetime('now', '-30 days')
+            GROUP BY chosen_by
+            ORDER BY turn_count DESC
+          library: vega-lite
+          display:
+            mark: { type: arc, tooltip: true, innerRadius: 50 }
+            encoding:
+              theta: { field: turn_count, type: quantitative }
+              color: { field: chosen_by, type: nominal, title: "Picked by" }
+
+        lens-activation:
+          title: Lens activation count (30d)
+          db: sessions
+          query: >
+            SELECT lens, COUNT(*) AS activation_count
+            FROM lens_log
+            WHERE timestamp >= datetime('now', '-30 days')
+            GROUP BY lens
+            ORDER BY activation_count DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: activation_count, type: quantitative, title: "Turns" }
+              y: { field: lens, type: nominal, sort: "-x" }
+
+        picker-trend:
+          title: Picker mix over time (30d)
+          db: sessions
+          query: >
+            SELECT date(timestamp) AS day, chosen_by, COUNT(*) AS turn_count
+            FROM lens_log
+            WHERE timestamp >= datetime('now', '-30 days')
+            GROUP BY day, chosen_by
+            ORDER BY day
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: day, type: temporal, title: null }
+              y: { field: turn_count, type: quantitative, stack: "normalize", axis: { format: ".0%" }, title: "% of turns" }
+              color: { field: chosen_by, type: nominal }
+
+        # ── Session texture & fact utility ──────────────────────────────────
+        session-variety:
+          title: Distinct lenses per session (30d)
+          db: sessions
+          query: >
+            WITH session_lens_counts AS (
+              SELECT session_id, COUNT(DISTINCT lens) AS distinct_lenses
+              FROM lens_log
+              WHERE session_id IN (
+                SELECT session_id FROM sessions WHERE started_at >= datetime('now', '-30 days')
+              )
+              GROUP BY session_id
+            )
+            SELECT distinct_lenses, COUNT(*) AS session_count
+            FROM session_lens_counts
+            GROUP BY distinct_lenses
+            ORDER BY distinct_lenses
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: distinct_lenses, type: ordinal, title: "Distinct lenses" }
+              y: { field: session_count, type: quantitative, title: "Sessions" }
+
+        fact-freshness:
+          title: Fact freshness (currently-valid facts)
+          db: sessions
+          query: >
+            SELECT
+              CASE
+                WHEN last_used_at IS NULL THEN 'never used'
+                WHEN julianday('now') - julianday(last_used_at) > 30 THEN 'stale (>30d)'
+                WHEN julianday('now') - julianday(last_used_at) > 7  THEN 'aging (7-30d)'
+                ELSE 'active (<7d)'
+              END AS freshness,
+              COUNT(*) AS fact_count
+            FROM facts
+            WHERE valid_to IS NULL
+            GROUP BY freshness
+            ORDER BY CASE freshness
+              WHEN 'active (<7d)' THEN 0
+              WHEN 'aging (7-30d)' THEN 1
+              WHEN 'stale (>30d)' THEN 2
+              ELSE 3 END
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: freshness, type: nominal, sort: null, title: null }
+              y: { field: fact_count, type: quantitative, title: "Facts" }
+              color: { field: freshness, type: nominal, sort: null, legend: null }
+
+        profile-churn:
+          title: Profile activity (90d)
+          db: sessions
+          query: >
+            SELECT date(changed_at) AS day, action, COUNT(*) AS mutation_count
+            FROM facts_history
+            WHERE changed_at >= datetime('now', '-90 days')
+            GROUP BY day, action
+            ORDER BY day
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: day, type: temporal, title: null }
+              y: { field: mutation_count, type: quantitative, title: "Facts changed" }
+              color: { field: action, type: nominal }
+
     newsletter-overview:
       title: Newsletter Assistant
       description: Content ingestion, voice sessions, and research activity

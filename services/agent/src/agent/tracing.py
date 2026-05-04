@@ -42,6 +42,8 @@ _turn_counter: int = 0
 _pending_user_message: str | None = None
 _pending_transcript_confidence: float | None = None  # Buffered from user ChatMessage
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
+_pending_lens_meta: dict | None = None  # Buffered from inject_per_turn
+_pending_lens_message: str | None = None  # Composed system message text
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
@@ -61,13 +63,16 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     """
     global _session_id, _trace_id, _turn_counter
     global _pending_user_message, _pending_transcript_confidence
-    global _pending_llm_metrics, _last_turn_trace_id
+    global _pending_llm_metrics, _pending_lens_meta, _pending_lens_message
+    global _last_turn_trace_id
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
     _pending_user_message = None
     _pending_transcript_confidence = None
     _pending_llm_metrics = None
+    _pending_lens_meta = None
+    _pending_lens_message = None
     _last_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
@@ -117,6 +122,30 @@ def buffer_llm_metrics(
     }
     if ttft_ms is not None:
         _pending_llm_metrics["ttft_ms"] = round(ttft_ms)
+
+
+def buffer_lens(
+    *,
+    lens_name: str,
+    chosen_by: str,
+    facts_count: int,
+    composed_message: str,
+) -> None:
+    """Buffer lens-injection metadata + the composed system message.
+
+    inject_per_turn fires BEFORE the assistant turn emits, so we buffer
+    here and attach to the next assistant turn — same shape as the LLM
+    metrics buffer. The metadata lands on the turn trace; the composed
+    message lands as a child span observation so you can click into a
+    turn and see exactly what context the LLM was framed with.
+    """
+    global _pending_lens_meta, _pending_lens_message
+    _pending_lens_meta = {
+        "lens": lens_name,
+        "lens_chosen_by": chosen_by,
+        "lens_facts_count": facts_count,
+    }
+    _pending_lens_message = composed_message
 
 
 def emit_turn_trace(
@@ -178,20 +207,41 @@ def emit_turn_trace(
         return
 
     if role == "assistant":
+        global _pending_lens_meta, _pending_lens_message
         _turn_counter += 1
         metadata = _format_metrics(metrics) if metrics else {}
         if _pending_llm_metrics:
             metadata.update(_pending_llm_metrics)
+        if _pending_lens_meta:
+            metadata.update(_pending_lens_meta)
         if interrupted:
             metadata["interrupted"] = True
         if _pending_transcript_confidence is not None:
             metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
 
+        # Build the trace input as a chat-message array when the lens system
+        # message is present — Langfuse renders [{role, content}, ...] as a
+        # native conversation block, so system + user are visible at a glance
+        # without clicking into a child span. Falls back to a bare user-text
+        # string when no lens fired (preserves rendering for non-injected turns).
+        input_val: object
+        if _pending_lens_message:
+            input_val = [
+                {"role": "system", "content": _pending_lens_message},
+            ]
+            if _pending_user_message is not None:
+                input_val.append(  # type: ignore[union-attr]
+                    {"role": "user", "content": _pending_user_message}
+                )
+        else:
+            input_val = _pending_user_message
+
         _emit_turn(
-            input_val=_pending_user_message,
+            input_val=input_val,
             output_val=content,
             metadata=metadata or None,
         )
+
         # Always clear LLM metrics — they are single-use per turn.
         # User message is also cleared unconditionally since it's already
         # persisted to session_store; retrying on a different turn is worse
@@ -199,6 +249,8 @@ def emit_turn_trace(
         _pending_user_message = None
         _pending_transcript_confidence = None
         _pending_llm_metrics = None
+        _pending_lens_meta = None
+        _pending_lens_message = None
 
 
 def add_sub_agent_observation(
@@ -304,11 +356,15 @@ def _run_ingestion(batch: list) -> None:
 
 def _emit_turn(
     *,
-    input_val: str | None,
+    input_val: object,
     output_val: str | None,
     metadata: dict | None = None,
 ) -> bool:
     """Create a Langfuse trace for a single turn via the ingestion API.
+
+    `input_val` is `str | list[dict] | None`: bare user text for vanilla
+    turns, or a chat-message array (`[{role, content}, ...]`) when the lens
+    system message should be displayed alongside the user message.
 
     Stores the trace ID in _last_turn_trace_id so subsequent tool calls
     and sub-agent results can be added as observations.
