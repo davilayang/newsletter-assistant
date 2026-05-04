@@ -41,6 +41,7 @@ fi
 # Set Variables from .env.deploy
 : "${IDENTITY_FILE:=}"
 : "${DEPLOY_USER:=deploy}"
+: "${DEPLOY_PASSWORD:=}"
 : "${TAILSCALE_SERVE:=}"
 REMOTE_DIR="newsletter-assistant"
 
@@ -80,6 +81,17 @@ ssh_opts() { echo "-o ConnectTimeout=10 -i ${IDENTITY_FILE} -o IdentitiesOnly=ye
 # Run a command on the server as deploy user
 run_deploy() {
     ssh $(ssh_opts) "$(deploy_target)" "$@"
+}
+
+# Run a `sudo` command on the server, piping DEPLOY_PASSWORD on stdin so
+# `sudo -S` can read it. Use this for any remote command that needs root
+# (e.g. `tailscale serve`) — without this, sudo errors out with "a terminal
+# is required to read the password" because ssh is invoked without -t.
+# Same pattern as bootstrap-hcloud.sh, which already requires DEPLOY_PASSWORD.
+run_deploy_sudo() {
+    [ -n "${DEPLOY_PASSWORD}" ] \
+        || error "DEPLOY_PASSWORD not set in .env.deploy (needed for remote sudo)"
+    ssh $(ssh_opts) "$(deploy_target)" "sudo -S -p '' $*" <<<"${DEPLOY_PASSWORD}"
 }
 
 # Compose command with production env overrides.
@@ -244,9 +256,9 @@ do_serve() {
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
-    run_deploy "sudo tailscale serve --https=443 off || true"
-    run_deploy "sudo tailscale serve --bg --https=443 http://127.0.0.1:8083"
-    run_deploy "sudo tailscale serve status"
+    run_deploy_sudo "tailscale serve --https=443 off || true"
+    run_deploy_sudo "tailscale serve --bg --https=443 http://127.0.0.1:8083"
+    run_deploy_sudo "tailscale serve status"
 }
 
 # ==============================================================================

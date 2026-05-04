@@ -7,6 +7,9 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+- **`./scripts/deploy-hcloud.sh serve` now reads `DEPLOY_PASSWORD` from `.env.deploy`** to drive `sudo -S` over SSH. Without this it failed with "a terminal is required to read the password" because the deploy SSH session has no TTY for sudo to prompt against. Same env-var pattern bootstrap-hcloud.sh has used for a while.
+
 ---
 
 ## [0.16.0] — 2026-05-04
