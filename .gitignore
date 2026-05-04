@@ -33,6 +33,7 @@ wheels/
 
 # Runtime data
 data/
+data-*.tar.gz
 logs/
 NOTES/
 

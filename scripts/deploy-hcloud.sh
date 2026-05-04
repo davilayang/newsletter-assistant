@@ -10,6 +10,7 @@
 #   ./scripts/deploy-hcloud.sh deploy --no-build    # Restart Only
 #   ./scripts/deploy-hcloud.sh creds                # Sync credentials only
 #   ./scripts/deploy-hcloud.sh serve                # Reconcile Tailscale Serve path mounts
+#   ./scripts/deploy-hcloud.sh data-pull            # Archive local data/ + rsync prod data/ → local
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
 # Env vars can also be set inline: HETZNER_SERVER=... ./scripts/deploy-hcloud.sh deploy
@@ -276,13 +277,68 @@ do_creds() {
 }
 
 # ==============================================================================
+# DATA-PULL — archive local data/, then scp prod data/ → local
+# ==============================================================================
+# Refresh local Datasette dashboards against real production data.
+# Archives the existing local data/ to data-<timestamp>.tar.gz first so
+# nothing is lost.
+
+do_data_pull() {
+    local target
+    target="$(deploy_target)"
+
+    info "data-pull from ${target}"
+    run_deploy true 2>/dev/null \
+        || error "Cannot SSH to ${target}"
+
+    local id archive
+    id="$(date +%Y%m%dT%H%M%S)"
+    archive="data-${id}.tar.gz"
+
+    # 1. Archive local data/ (skip if missing or empty)
+    if [ -d data ] && [ -n "$(ls -A data 2>/dev/null)" ]; then
+        info "Archiving local data/ → ${archive}"
+        tar -czf "${archive}" data/
+    else
+        info "Local data/ missing or empty — skipping archive"
+    fi
+    rm -rf data
+
+    # 2. rsync only the dashboard-relevant subset of production data/:
+    #      - the 3 SQLite DBs the dashboards read
+    #      - notes/ and research_output/ (small, occasionally useful for
+    #        reference)
+    #    Everything else (chroma/, codebases/, *.tgz/.backup/.bak archives,
+    #    emls/, etc.) is rebuildable, server-side-only, or pure backup
+    #    weight and is excluded.
+    info "Syncing dashboard-relevant subset of data/ → local data/"
+    mkdir -p data
+    rsync -avz \
+        --include='raw_store.db' \
+        --include='sessions.db' \
+        --include='research.db' \
+        --include='notes/' \
+        --include='notes/**' \
+        --include='research_output/' \
+        --include='research_output/**' \
+        --exclude='*' \
+        -e "ssh $(ssh_opts)" \
+        "${target}:~/${REMOTE_DIR}/data/" "data/"
+
+    echo ""
+    info "Done."
+    [ -f "${archive}" ] && info "Backup: ${archive}"
+}
+
+# ==============================================================================
 # Main
 # ==============================================================================
 
 case "${1:-}" in
-    setup)  do_setup ;;
-    deploy) do_deploy "${2:-}" ;;
-    serve)  do_serve ;;
-    creds)  do_creds ;;
-    *)      usage ;;
+    setup)     do_setup ;;
+    deploy)    do_deploy "${2:-}" ;;
+    serve)     do_serve ;;
+    creds)     do_creds ;;
+    data-pull) do_data_pull ;;
+    *)         usage ;;
 esac

@@ -95,6 +95,12 @@ docker compose --profile tools up datasette
 uv run poe tunnel datasette
 ```
 
+Dashboards (defined in `config/datasette-metadata.yaml`; paths shown with the `/datasette/` Tailscale-mount prefix that docker-compose sets via `--setting base_url /datasette/`):
+- **`/datasette/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
+- **`/datasette/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (raw_store only).
+- **`/datasette/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
+- `/datasette/-/dashboards/lens-system` — per-turn lens injection deep-dive (transitional, retires when its config-ab successor ships).
+
 JSON API endpoints (once running at `http://localhost:8081`):
 ```
 GET /-/databases.json                              # List databases
