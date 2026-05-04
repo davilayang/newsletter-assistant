@@ -1,3 +1,12 @@
+# Host port mappings below: with Caddy fronting all HTTP services, only the
+# `caddy` service strictly needs a host port (tailscaled hits 127.0.0.1:8083).
+# The `ports:` entries on frontend, mcp_server, datasette, and dozzle are kept
+# only for local-dev convenience (direct curl/browser access without going
+# through Caddy) — they could be dropped on the deploy server with no impact.
+# All bindings default to 127.0.0.1; do NOT override APP_HOST to 0.0.0.0 in
+# production. Tailscale reaches Caddy via loopback, and the host firewall
+# blocks public ports anyway — 127.0.0.1 is defense-in-depth.
+
 services:
   frontend:
     image: ${DOCKER_USER:-local}/newsletter-frontend
@@ -56,7 +65,7 @@ services:
       context: .
       dockerfile: docker/mcp/Dockerfile
     ports:
-      - "127.0.0.1:8082:8082"
+      - "${APP_HOST:-127.0.0.1}:8082:8082"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -110,7 +119,7 @@ services:
       - "base_url"
       - "/db/"
     ports:
-      - "127.0.0.1:8081:8081"
+      - "${APP_HOST:-127.0.0.1}:8081:8081"
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
@@ -127,7 +136,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - dozzle_data:/data
     ports:
-      - "9999:8080"
+      - "${APP_HOST:-127.0.0.1}:9999:8080"
     restart: unless-stopped
     profiles:
       - tools

@@ -82,9 +82,12 @@ run_deploy() {
     ssh $(ssh_opts) "$(deploy_target)" "$@"
 }
 
-# Compose command with production env overrides
+# Compose command with production env overrides.
+# APP_HOST is intentionally left at the default (127.0.0.1) — Tailscale Serve
+# hits Caddy via loopback, and the host firewall blocks public ports anyway,
+# so 127.0.0.1 binding is defense-in-depth.
 compose_cmd() {
-    echo "APP_HOST=0.0.0.0 AGENT_MODE=start docker compose --profile tools --profile tts"
+    echo "AGENT_MODE=start docker compose --profile tools --profile tts"
 }
 
 # ==============================================================================
