@@ -3,28 +3,28 @@
 	admin off
 	# Tailnet membership IS authentication; this Caddy never sees the public
 	# internet. It only routes between docker compose services.
-
-	# Trust X-Forwarded-* headers from Tailscale Serve. Tailscale terminates
-	# TLS on the host and then forwards plain HTTP to Caddy with
-	# `X-Forwarded-Proto: https` set. Without this directive Caddy overwrites
-	# that header with `http` (its local connection scheme), and apps
-	# downstream (e.g. Datasette) generate http:// asset URLs — which the
-	# browser then blocks as mixed content on the HTTPS page.
-	# `private_ranges` covers loopback (host) and the docker bridge subnet.
-	servers {
-		trusted_proxies static private_ranges
-	}
 }
 
 :8083 {
 	# Preserve the client-facing Host header on all upstreams. MCP's
 	# DNS-rebinding-protection middleware checks Host against
 	# MCP_ALLOWED_HOSTS; without this it would see "mcp_server:8082" and 421.
+	#
+	# Hardcode X-Forwarded-Proto: https on every upstream because the only
+	# way traffic reaches this Caddy is via `tailscale serve --https=443`
+	# (TLS-terminated on the host, then plain-HTTP forwarded to Caddy).
+	# The host firewall blocks public traffic, so there is no `http://`
+	# client path to worry about preserving. Without this, Datasette
+	# generates http:// chart-fetch URLs and the browser blocks them as
+	# mixed content on the HTTPS page. We tried `trusted_proxies` first —
+	# it didn't help, presumably because Tailscale Serve doesn't set
+	# X-Forwarded-Proto itself, so there was nothing for Caddy to preserve.
 
 	@logs path /logs /logs/*
 	handle @logs {
 		reverse_proxy dozzle:8080 {
 			header_up Host {host}
+			header_up X-Forwarded-Proto https
 		}
 	}
 
@@ -32,6 +32,7 @@
 	handle @mcp {
 		reverse_proxy mcp_server:8082 {
 			header_up Host {host}
+			header_up X-Forwarded-Proto https
 		}
 	}
 
@@ -39,12 +40,14 @@
 	handle @db {
 		reverse_proxy datasette:8081 {
 			header_up Host {host}
+			header_up X-Forwarded-Proto https
 		}
 	}
 
 	handle {
 		reverse_proxy frontend:8080 {
 			header_up Host {host}
+			header_up X-Forwarded-Proto https
 		}
 	}
 }
