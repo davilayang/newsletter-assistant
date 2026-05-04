@@ -178,292 +178,6 @@ plugins:
               y: { field: mutation_count, type: quantitative, title: "Facts changed" }
               color: { field: action, type: nominal }
 
-    newsletter-overview:
-      title: Newsletter Assistant
-      description: Content ingestion, voice sessions, and research activity
-      layout:
-        - [articles-by-source, scrape-status]
-        - [articles-per-week, newsletters-per-week]
-        - [sessions-per-week, session-duration]
-        - [content-value-trend, content-value-by-chain]
-        - [tool-usage, llm-models]
-        - [research-sessions, total-counts]
-      charts:
-        total-counts:
-          title: Totals
-          db: raw_store
-          query: >
-            SELECT
-              (SELECT count(*) FROM contents) as total_articles,
-              (SELECT count(*) FROM newsletters) as total_newsletters,
-              (SELECT count(DISTINCT source_key) FROM contents) as sources
-          library: metric
-          display:
-            field: total_articles
-            prefix:
-            suffix: " articles"
-
-        articles-by-source:
-          title: Articles by source
-          db: raw_store
-          query: >
-            SELECT source_key as source, count(*) as count
-            FROM contents
-            GROUP BY source_key
-            ORDER BY count DESC
-          library: vega-lite
-          display:
-            mark: { type: arc, tooltip: true }
-            encoding:
-              theta: { field: count, type: quantitative }
-              color: { field: source, type: nominal }
-
-        scrape-status:
-          title: Scrape status breakdown
-          db: raw_store
-          query: >
-            SELECT scrape_status as status, count(*) as count
-            FROM contents
-            GROUP BY scrape_status
-            ORDER BY count DESC
-          library: vega-lite
-          display:
-            mark: { type: arc, tooltip: true }
-            encoding:
-              theta: { field: count, type: quantitative }
-              color: { field: status, type: nominal }
-
-        articles-per-week:
-          title: Articles ingested per week
-          db: raw_store
-          query: >
-            SELECT strftime('%Y-W%W', content_date) as week,
-                   count(*) as count
-            FROM contents
-            WHERE content_date IS NOT NULL
-            GROUP BY week
-            ORDER BY week DESC
-            LIMIT 20
-          library: vega-lite
-          display:
-            mark: { type: bar, tooltip: true }
-            encoding:
-              x: { field: week, type: ordinal, sort: null }
-              y: { field: count, type: quantitative }
-
-        newsletters-per-week:
-          title: Newsletters received per week
-          db: raw_store
-          query: >
-            SELECT strftime('%Y-W%W', newsletter_date) as week,
-                   source_key as source,
-                   count(*) as count
-            FROM newsletters
-            WHERE newsletter_date IS NOT NULL
-            GROUP BY week, source
-            ORDER BY week DESC
-            LIMIT 60
-          library: vega-lite
-          display:
-            mark: { type: bar, tooltip: true }
-            encoding:
-              x: { field: week, type: ordinal, sort: null }
-              y: { field: count, type: quantitative }
-              color: { field: source, type: nominal }
-
-        sessions-per-week:
-          title: Voice sessions per week
-          db: sessions
-          query: >
-            SELECT strftime('%Y-W%W', started_at) as week,
-                   count(*) as count
-            FROM sessions
-            GROUP BY week
-            ORDER BY week DESC
-            LIMIT 20
-          library: vega-lite
-          display:
-            mark: { type: bar, tooltip: true }
-            encoding:
-              x: { field: week, type: ordinal, sort: null }
-              y: { field: count, type: quantitative }
-
-        session-duration:
-          title: Session duration (minutes)
-          db: sessions
-          query: >
-            SELECT date(started_at) as day,
-                   round((julianday(ended_at) - julianday(started_at)) * 1440, 1) as duration_min
-            FROM sessions
-            WHERE ended_at IS NOT NULL
-            ORDER BY started_at DESC
-            LIMIT 50
-          library: vega-lite
-          display:
-            mark: { type: point, tooltip: true }
-            encoding:
-              x: { field: day, type: temporal }
-              y: { field: duration_min, type: quantitative }
-
-        content-value-trend:
-          title: Content value (7-day rolling avg)
-          db: sessions
-          query: >
-            WITH article_scores AS (
-              SELECT
-                s.session_id,
-                date(s.started_at) as day,
-                tc1.tool_name,
-                CASE
-                  WHEN EXISTS (
-                    SELECT 1 FROM tool_calls tc2
-                    WHERE tc2.session_id = tc1.session_id
-                      AND tc2.tool_name IN ('save_note', 'index_content')
-                      AND tc2.is_error = 0
-                      AND tc2.id > tc1.id
-                  ) AND EXISTS (
-                    SELECT 1 FROM tool_calls tc3
-                    WHERE tc3.session_id = tc1.session_id
-                      AND tc3.tool_name = 'ask_about_content'
-                      AND tc3.is_error = 0
-                      AND tc3.id > tc1.id
-                  ) THEN 1.0
-                  WHEN EXISTS (
-                    SELECT 1 FROM tool_calls tc2
-                    WHERE tc2.session_id = tc1.session_id
-                      AND tc2.tool_name IN ('save_note', 'index_content')
-                      AND tc2.is_error = 0
-                      AND tc2.id > tc1.id
-                  ) THEN 0.75
-                  WHEN EXISTS (
-                    SELECT 1 FROM tool_calls tc3
-                    WHERE tc3.session_id = tc1.session_id
-                      AND tc3.tool_name = 'ask_about_content'
-                      AND tc3.is_error = 0
-                      AND tc3.id > tc1.id
-                  ) THEN 0.5
-                  ELSE 0.0
-                END as score
-              FROM tool_calls tc1
-              JOIN sessions s ON s.session_id = tc1.session_id
-              WHERE tc1.tool_name IN ('fetch_listing_article', 'fetch_user_content')
-                AND tc1.is_error = 0
-            )
-            SELECT day,
-                   round(avg(score), 2) as daily_avg,
-                   count(*) as articles
-            FROM article_scores
-            GROUP BY day
-            ORDER BY day DESC
-            LIMIT 30
-          library: vega-lite
-          display:
-            mark: { type: line, point: true, tooltip: true }
-            encoding:
-              x: { field: day, type: temporal }
-              y: { field: daily_avg, type: quantitative, title: "Avg value score", scale: { domain: [0, 1] } }
-
-        content-value-by-chain:
-          title: Engagement chain breakdown
-          db: sessions
-          query: >
-            WITH article_chains AS (
-              SELECT
-                CASE
-                  WHEN EXISTS (
-                    SELECT 1 FROM tool_calls tc2
-                    WHERE tc2.session_id = tc1.session_id
-                      AND tc2.tool_name IN ('save_note', 'index_content')
-                      AND tc2.is_error = 0 AND tc2.id > tc1.id
-                  ) AND EXISTS (
-                    SELECT 1 FROM tool_calls tc3
-                    WHERE tc3.session_id = tc1.session_id
-                      AND tc3.tool_name = 'ask_about_content'
-                      AND tc3.is_error = 0 AND tc3.id > tc1.id
-                  ) THEN 'fetch→ask→save'
-                  WHEN EXISTS (
-                    SELECT 1 FROM tool_calls tc2
-                    WHERE tc2.session_id = tc1.session_id
-                      AND tc2.tool_name IN ('save_note', 'index_content')
-                      AND tc2.is_error = 0 AND tc2.id > tc1.id
-                  ) THEN 'fetch→save'
-                  WHEN EXISTS (
-                    SELECT 1 FROM tool_calls tc3
-                    WHERE tc3.session_id = tc1.session_id
-                      AND tc3.tool_name = 'ask_about_content'
-                      AND tc3.is_error = 0 AND tc3.id > tc1.id
-                  ) THEN 'fetch→ask'
-                  ELSE 'fetch→nothing'
-                END as chain
-              FROM tool_calls tc1
-              WHERE tc1.tool_name IN ('fetch_listing_article', 'fetch_user_content')
-                AND tc1.is_error = 0
-            )
-            SELECT chain, count(*) as count
-            FROM article_chains
-            GROUP BY chain
-            ORDER BY count DESC
-          library: vega-lite
-          display:
-            mark: { type: arc, tooltip: true }
-            encoding:
-              theta: { field: count, type: quantitative }
-              color: { field: chain, type: nominal }
-
-        tool-usage:
-          title: Tool usage (last 30 days)
-          db: sessions
-          query: >
-            SELECT tool_name, count(*) as count
-            FROM tool_calls
-            WHERE timestamp >= date('now', '-30 days')
-            GROUP BY tool_name
-            ORDER BY count DESC
-          library: vega-lite
-          display:
-            mark: { type: bar, tooltip: true }
-            encoding:
-              x: { field: count, type: quantitative }
-              y: { field: tool_name, type: nominal, sort: "-x" }
-
-        llm-models:
-          title: LLM model usage
-          db: sessions
-          query: >
-            SELECT model_label,
-                   count(*) as calls,
-                   round(avg(ttft_ms)) as avg_ttft_ms,
-                   sum(is_fallback) as fallback_count
-            FROM llm_events
-            WHERE timestamp >= date('now', '-30 days')
-            GROUP BY model_label
-            ORDER BY calls DESC
-          library: vega-lite
-          display:
-            mark: { type: bar, tooltip: true }
-            encoding:
-              x: { field: calls, type: quantitative }
-              y: { field: model_label, type: nominal, sort: "-x" }
-
-        research-sessions:
-          title: Research sessions per week
-          db: research
-          query: >
-            SELECT strftime('%Y-W%W', created_at) as week,
-                   provider,
-                   count(*) as count
-            FROM sessions
-            GROUP BY week, provider
-            ORDER BY week DESC
-            LIMIT 40
-          library: vega-lite
-          display:
-            mark: { type: bar, tooltip: true }
-            encoding:
-              x: { field: week, type: ordinal, sort: null }
-              y: { field: count, type: quantitative }
-              color: { field: provider, type: nominal }
-
     product-review:
       title: Product Review
       description: Weekly executive summary — used / useful / healthy / maintained
@@ -787,3 +501,276 @@ plugins:
             write-gate, markdown leakage, response-length, PII, TTFT compliance.
             Joins like *"does write-gate fail more on Medium than The Batch?"*
             are the unique local value once scores are mirrored.
+
+    content-health:
+      title: Content Health
+      description: Ingestion-pipeline silent-rot detector — per-source freshness, retry, and failure signals
+      filters:
+        date_range:
+          name: Date range
+          type: select
+          default: "-30 days"
+          options:
+            - { label: "Last 7 days",  value: "-7 days" }
+            - { label: "Last 14 days", value: "-14 days" }
+            - { label: "Last 30 days", value: "-30 days" }
+            - { label: "Last 90 days", value: "-90 days" }
+        source:
+          name: Newsletter source
+          type: select
+          db: raw_store
+          query: SELECT DISTINCT source_key AS value, source_key AS label FROM contents ORDER BY source_key
+      layout:
+        - [ch-active-sources, ch-oldest-gap,    ch-pending-count]
+        - [ch-source-health,  ch-source-health, ch-cadence]
+        - [ch-failure-matrix, ch-failure-matrix, ch-retry-distribution]
+        - [ch-daily-ingest,   ch-daily-ingest,   ch-daily-ingest]
+      charts:
+        ch-active-sources:
+          title: Active sources
+          db: raw_store
+          query: >
+            SELECT COUNT(DISTINCT source_key) AS n
+            FROM contents
+            WHERE TRUE
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: n
+            suffix: " sources"
+
+        ch-oldest-gap:
+          title: Longest gap since last 'full'
+          db: raw_store
+          query: >
+            SELECT CAST(MAX(days_since) AS INTEGER) AS days FROM (
+              SELECT source_key,
+                     julianday('now') - julianday(MAX(stored_at)) AS days_since
+              FROM contents
+              WHERE scrape_status = 'full'
+              GROUP BY source_key
+            )
+          library: metric
+          display:
+            field: days
+            suffix: " days"
+
+        ch-pending-count:
+          title: Pending fetches
+          db: raw_store
+          query: >
+            SELECT COUNT(*) AS n
+            FROM contents
+            WHERE scrape_status = 'pending'
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+          library: metric
+          display:
+            field: n
+            suffix: " pending"
+
+        ch-source-health:
+          title: Source freshness (sorted oldest-first)
+          db: raw_store
+          query: >
+            SELECT
+              source_key AS source,
+              date(MAX(CASE WHEN scrape_status='full' THEN stored_at END)) AS last_full,
+              CAST(julianday('now') -
+                   julianday(MAX(CASE WHEN scrape_status='full' THEN stored_at END))
+                   AS INTEGER) AS days_since,
+              SUM(CASE WHEN scrape_status='full' THEN 1 ELSE 0 END) AS total_full,
+              SUM(CASE WHEN scrape_status='pending' THEN 1 ELSE 0 END) AS pending
+            FROM contents
+            GROUP BY source_key
+            ORDER BY days_since DESC
+          library: table
+          display: {}
+
+        ch-cadence:
+          title: Newsletters / week / source (last 12 weeks)
+          db: raw_store
+          query: >
+            SELECT strftime('%Y-W%W', newsletter_date) AS week,
+                   source_key AS source,
+                   COUNT(*) AS count
+            FROM newsletters
+            WHERE newsletter_date IS NOT NULL
+              AND newsletter_date >= date('now', '-84 days')
+            [[ AND source_key = :source ]]
+            GROUP BY week, source
+            ORDER BY week
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: week, type: ordinal, sort: null, title: null }
+              y: { field: count, type: quantitative }
+              color: { field: source, type: nominal }
+
+        ch-failure-matrix:
+          title: Source × scrape status
+          db: raw_store
+          query: >
+            SELECT source_key AS source,
+                   scrape_status AS status,
+                   COUNT(*) AS count
+            FROM contents
+            WHERE TRUE
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+            GROUP BY source, status
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: source, type: nominal, title: null }
+              x: { field: count, type: quantitative, stack: zero }
+              color: { field: status, type: nominal }
+
+        ch-retry-distribution:
+          title: Retries on non-full fetches
+          db: raw_store
+          query: >
+            SELECT fetch_attempts AS attempts, COUNT(*) AS count
+            FROM contents
+            WHERE scrape_status != 'full'
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+            GROUP BY fetch_attempts
+            ORDER BY attempts
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: attempts, type: ordinal, title: "fetch_attempts" }
+              y: { field: count, type: quantitative }
+
+        ch-daily-ingest:
+          title: Full fetches per day per source
+          db: raw_store
+          query: >
+            SELECT date(stored_at) AS day,
+                   source_key AS source,
+                   COUNT(*) AS count
+            FROM contents
+            WHERE scrape_status = 'full'
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+            GROUP BY day, source
+            ORDER BY day
+          library: vega-lite
+          display:
+            mark: { type: line, point: true, tooltip: true }
+            encoding:
+              x: { field: day, type: temporal, title: null }
+              y: { field: count, type: quantitative }
+              color: { field: source, type: nominal }
+
+    content-engagement:
+      title: Content Engagement
+      description: Did I actually read what I fetched? — content × usage juxtaposition (no JOINs by plugin design, correlate by content_id)
+      filters:
+        date_range:
+          name: Date range
+          type: select
+          default: "-30 days"
+          options:
+            - { label: "Last 7 days",  value: "-7 days" }
+            - { label: "Last 14 days", value: "-14 days" }
+            - { label: "Last 30 days", value: "-30 days" }
+            - { label: "Last 90 days", value: "-90 days" }
+      layout:
+        - [ce-asks,             ce-saves,            ce-recalls]
+        - [ce-top-asked,        ce-top-asked,        ce-recent-fetches]
+        - [ce-saves-by-source,  ce-saves-by-source,  ce-saves-by-source]
+      charts:
+        ce-asks:
+          title: ask_about_content calls
+          db: sessions
+          query: >
+            SELECT COUNT(*) AS n
+            FROM tool_calls
+            WHERE tool_name = 'ask_about_content'
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: n
+            suffix: " asks"
+
+        ce-saves:
+          title: save_note calls
+          db: sessions
+          query: >
+            SELECT COUNT(*) AS n
+            FROM tool_calls
+            WHERE tool_name = 'save_note'
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: n
+            suffix: " saves"
+
+        ce-recalls:
+          title: recall calls
+          db: sessions
+          query: >
+            SELECT COUNT(*) AS n
+            FROM tool_calls
+            WHERE tool_name = 'recall'
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: n
+            suffix: " recalls"
+
+        ce-top-asked:
+          title: Top content_ids by ask count
+          db: sessions
+          query: >
+            SELECT json_extract(arguments, '$.content_id') AS content_id,
+                   COUNT(*) AS asks
+            FROM tool_calls
+            WHERE tool_name = 'ask_about_content'
+              AND json_extract(arguments, '$.content_id') IS NOT NULL
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+            GROUP BY content_id
+            ORDER BY asks DESC
+            LIMIT 10
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: content_id, type: nominal, sort: '-x', title: null }
+              x: { field: asks, type: quantitative }
+
+        ce-recent-fetches:
+          title: Recent full fetches (cross-reference)
+          db: raw_store
+          query: >
+            SELECT content_id, title, source_key AS source, date(stored_at) AS stored
+            FROM contents
+            WHERE scrape_status = 'full'
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            ORDER BY stored_at DESC
+            LIMIT 15
+          library: table
+          display: {}
+
+        ce-saves-by-source:
+          title: Saves by source
+          db: sessions
+          query: >
+            SELECT COALESCE(json_extract(arguments, '$.source'), 'unknown') AS source,
+                   COUNT(*) AS saves
+            FROM tool_calls
+            WHERE tool_name = 'save_note'
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+            GROUP BY source
+            ORDER BY saves DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: source, type: nominal, sort: '-x', title: null }
+              x: { field: saves, type: quantitative }

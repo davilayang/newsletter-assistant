@@ -93,8 +93,9 @@ uv run poe tunnel datasette
 
 Dashboards (defined in `config/datasette-metadata.yaml`):
 - **`/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
-- `/-/dashboards/lens-system` — per-turn lens injection deep-dive (transitional, retires when v2.4 ships).
-- `/-/dashboards/newsletter-overview` — content + agent deep-dive (transitional, retires when v2.1 ships).
+- **`/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (raw_store only).
+- **`/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
+- `/-/dashboards/lens-system` — per-turn lens injection deep-dive (transitional, retires when its config-ab successor ships).
 
 JSON API endpoints (once running at `http://localhost:8081`):
 ```
