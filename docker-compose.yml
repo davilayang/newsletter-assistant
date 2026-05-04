@@ -125,7 +125,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
-      - "${APP_HOST:-127.0.0.1}:9999:8080"
+      - "${APP_HOST:-127.0.0.1}:9999:9999"
     restart: unless-stopped
     profiles:
       - tools
