@@ -7,11 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
-- **Tailscale Serve consolidated to a single port with path mounts.** Every HTTP-facing service now lives on `https://<vm-tailnet-host>/` (port 443) at a distinct path: `/` (frontend), `/mcp` (MCP server), `/datasette` (DB browser), `/logs` (Dozzle container logs). The previous `:4443` mount for MCP is decommissioned. Bootstrap continues to mount the root path only (frontend); the additional paths are applied by the new idempotent `./scripts/deploy-hcloud.sh serve` subcommand once docker compose is up. **Breaking:** anyone using the MCP server must update `.mcp.json` from `https://<vm-tailnet-host>:4443/mcp` to `https://<vm-tailnet-host>/mcp`, and the server's `MCP_ALLOWED_HOSTS` env var loses its `:*` port wildcard (now plain `<vm-tailnet-host>`). Datasette gains `--setting base_url /datasette/` and Dozzle gains `DOZZLE_BASE=/logs` so each app generates correct links under its prefix.
+---
+
+## [0.14.0] — 2026-05-04
 
 ### Added
-- **Datasette and Dozzle reachable over Tailscale.** Datasette at `/datasette` (was SSH-tunnel-only via `poe tunnel datasette`) and Dozzle at `/logs` (had no remote access). Both are in the `tools` profile — start with `docker compose --profile tools up -d`.
+- **Datasette and Dozzle reachable over Tailscale.** Datasette is now at `https://<vm-tailnet-host>/datasette` (was SSH-tunnel-only via `poe tunnel datasette`) and Dozzle (container log viewer) at `https://<vm-tailnet-host>/logs` (had no remote access). Both are in the `tools` profile — `docker compose --profile tools up -d` to start them. The Datasette homepage gains an explicit dashboards callout above the database listing so the Lens System and Newsletter Assistant dashboards are visible without hunting the nav menu (`config/datasette-metadata.yaml#description_html`).
+- **Run Datasette locally without Docker.** New `uv run poe datasette` task spins up Datasette via `uvx --with datasette-dashboards`, reading the same `config/datasette-metadata.yaml` so dashboards behave identically in dev and production. Defaults to port 8081; `--port N` to override. Implementation: `cmd` task in `pyproject.toml`.
+
+### Changed
+- **Tailscale Serve consolidated to a single HTTPS port with path mounts.** Every HTTP-facing service now lives on `https://<vm-tailnet-host>/` (port 443): `/` (frontend), `/mcp` (MCP server), `/datasette`, `/logs`. The previous `:4443` mount for MCP is decommissioned. Bootstrap continues to mount only the root path (frontend); the other path mounts are applied by a new idempotent `./scripts/deploy-hcloud.sh serve` subcommand once docker compose is up. **Breaking:** MCP clients must update `.mcp.json` from `https://<vm-tailnet-host>:4443/mcp` to `https://<vm-tailnet-host>/mcp`; the server's `MCP_ALLOWED_HOSTS` value loses its `:*` port wildcard (now plain `<vm-tailnet-host>`). Datasette gains `--setting base_url /datasette/` and Dozzle gains `DOZZLE_BASE=/logs` so each app generates correct links under its prefix.
 
 ---
 
