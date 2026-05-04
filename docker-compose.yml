@@ -22,6 +22,8 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -70,6 +72,8 @@ services:
     build:
       context: .
       dockerfile: docker/mcp/Dockerfile
+    ports:
+      - "127.0.0.1:8082:8082"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -88,7 +92,7 @@ services:
     image: ghcr.io/lucasjinreal/kokoros:main
     command: openai
     ports:
-      - "${APP_HOST:-127.0.0.1}:8880:3000"
+      - "127.0.0.1:8880:3000"
     mem_limit: 4g
     logging:
       driver: json-file
@@ -122,6 +126,8 @@ services:
       - "--setting"
       - "base_url"
       - "/db/"
+    ports:
+      - "127.0.0.1:8081:8081"
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
@@ -136,6 +142,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - dozzle_data:/data
+    ports:
+      - "127.0.0.1:9999:8080"
     restart: unless-stopped
     profiles:
       - tools
@@ -149,7 +157,7 @@ services:
   caddy:
     image: caddy:2-alpine
     ports:
-      - "${APP_HOST:-127.0.0.1}:8083:8083"
+      - "127.0.0.1:8083:8083"
     volumes:
       - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
     # No /data or /config volumes: Caddy is fully stateless here. The

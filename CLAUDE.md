@@ -102,7 +102,7 @@ Dashboards (defined in `config/datasette-metadata.yaml`; paths shown with the `/
 - **`/db/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
 - `/db/-/dashboards/lens-system` — per-turn lens injection deep-dive (transitional, retires when its config-ab successor ships).
 
-JSON API endpoints (once running at `http://localhost:8083/db`, e.g. `http://localhost:8083/db/-/databases.json`):
+JSON API endpoints (once running at `http://localhost:8081/db`, e.g. `http://localhost:8081/db/-/databases.json`):
 ```
 GET /-/databases.json                              # List databases
 GET /sessions/-/tables.json                        # List tables in sessions db

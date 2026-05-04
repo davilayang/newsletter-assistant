@@ -10,22 +10,10 @@
 	# DNS-rebinding-protection middleware checks Host against
 	# MCP_ALLOWED_HOSTS; without this it would see "mcp_server:8082" and 421.
 
-	# Datasette needs the bare /db prefix redirected to /db/ — its base_url
-	# is "/db/" (trailing slash required) and it 404s on bare /db rather
-	# than canonicalising. Dozzle and MCP handle their own canonical-form
-	# redirects, so adding the same rule for them creates a loop (FastMCP
-	# 307s /mcp/ → /mcp; Caddy would then 301 /mcp → /mcp/ and bounce
-	# forever).
-	redir /db /db/ permanent
-
 	@logs path /logs /logs/*
 	handle @logs {
 		reverse_proxy dozzle:8080 {
 			header_up Host {host}
-			# Dozzle streams container logs via SSE (text/event-stream).
-			# Disable response buffering so events flush immediately and
-			# the connection isn't reset before the first byte arrives.
-			flush_interval -1
 		}
 	}
 
@@ -33,13 +21,10 @@
 	handle @mcp {
 		reverse_proxy mcp_server:8082 {
 			header_up Host {host}
-			# FastMCP's streamable-HTTP transport uses SSE for
-			# server→client messages. Same buffering caveat as Dozzle.
-			flush_interval -1
 		}
 	}
 
-	@db path /db/*
+	@db path /db /db/*
 	handle @db {
 		reverse_proxy datasette:8081 {
 			header_up Host {host}
