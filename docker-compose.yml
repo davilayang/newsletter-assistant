@@ -1,11 +1,19 @@
-# Host port mappings below: with Caddy fronting all HTTP services, only the
-# `caddy` service strictly needs a host port (tailscaled hits 127.0.0.1:8083).
-# The `ports:` entries on frontend, mcp_server, datasette, and dozzle are kept
-# only for local-dev convenience (direct curl/browser access without going
-# through Caddy) — they could be dropped on the deploy server with no impact.
-# All bindings default to 127.0.0.1; do NOT override APP_HOST to 0.0.0.0 in
-# production. Tailscale reaches Caddy via loopback, and the host firewall
-# blocks public ports anyway — 127.0.0.1 is defense-in-depth.
+# Network model: only `caddy` exposes a host port (so tailscaled on the host
+# can reach it at 127.0.0.1:8083). All other HTTP services — frontend,
+# mcp_server, datasette, dozzle — are reachable ONLY via the docker compose
+# network. Caddy proxies to them by service name (frontend:8080,
+# mcp_server:8082, etc. — see config/Caddyfile).
+#
+# To reach a service for local dev, go through Caddy:
+#   open  http://localhost:8083/        # frontend
+#   curl  http://localhost:8083/mcp/    # mcp_server
+#   curl  http://localhost:8083/db/     # datasette  (start with: --profile tools)
+#   open  http://localhost:8083/logs/   # dozzle     (start with: --profile tools)
+#
+# To temporarily expose a service directly during debugging, add a `ports:`
+# entry back to that service. Caddy itself defaults to 127.0.0.1; do NOT
+# override APP_HOST to 0.0.0.0 in production — Tailscale reaches Caddy via
+# loopback, and the host firewall blocks public ports anyway.
 
 services:
   frontend:
@@ -14,8 +22,6 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
-    ports:
-      - "${APP_HOST:-127.0.0.1}:8080:8080"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -64,8 +70,6 @@ services:
     build:
       context: .
       dockerfile: docker/mcp/Dockerfile
-    ports:
-      - "${APP_HOST:-127.0.0.1}:8082:8082"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -118,8 +122,6 @@ services:
       - "--setting"
       - "base_url"
       - "/db/"
-    ports:
-      - "${APP_HOST:-127.0.0.1}:8081:8081"
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
@@ -131,12 +133,9 @@ services:
     image: amir20/dozzle:latest
     environment:
       - DOZZLE_BASE=/logs
-      # Serve at localhost:9999/logs locally, and at .../logs via Caddy + Tailscale
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - dozzle_data:/data
-    ports:
-      - "${APP_HOST:-127.0.0.1}:9999:8080"
     restart: unless-stopped
     profiles:
       - tools
