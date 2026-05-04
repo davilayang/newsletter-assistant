@@ -48,6 +48,3 @@ k8s/secret.env
 
 # Git worktrees
 .worktrees/
-
-# Git worktrees
-.worktrees/

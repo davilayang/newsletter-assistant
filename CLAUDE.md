@@ -298,7 +298,7 @@ Output:      data/research_output/*.md (analysis documents Claude writes)
 
 ## MCP Server Configuration
 
-`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>/mcp`. The frontend, MCP, Datasette, and Dozzle all share port 443 via path mounts — see `scripts/setup-tailscale-serve.sh`. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
+`newsletter-assistant` runs in `docker-compose` on the Hetzner VM (alongside the agent + frontend), exposed over Tailscale Serve at `https://<vm-tailnet-host>/mcp`. The frontend, MCP, Datasette, and Dozzle all share port 443 via path mounts — run `./scripts/deploy-hcloud.sh serve` once per host to apply them. Authentication is **network-level via Tailnet membership** — the MCP server itself has no application-layer auth.
 
 Add to your local `.mcp.json`:
 
