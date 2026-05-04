@@ -56,7 +56,7 @@ services:
       context: .
       dockerfile: docker/mcp/Dockerfile
     ports:
-      - "${APP_HOST:-127.0.0.1}:8082:8082"
+      - "127.0.0.1:8082:8082"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -110,7 +110,7 @@ services:
       - "base_url"
       - "/datasette/"
     ports:
-      - "${APP_HOST:-127.0.0.1}:8081:8081"
+      - "127.0.0.1:8081:8081"
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
@@ -122,13 +122,16 @@ services:
     image: amir20/dozzle:latest
     environment:
       - DOZZLE_BASE=/logs
+      # Serve at localhost:9999/logs locally, but at .../logs with Tailscale
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - dozzle_data:/data
     ports:
-      - "${APP_HOST:-127.0.0.1}:9999:9999"
+      - "9999:8080"
     restart: unless-stopped
     profiles:
       - tools
 
 volumes:
   model-cache:
+  dozzle_data:

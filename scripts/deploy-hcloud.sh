@@ -238,7 +238,8 @@ do_serve() {
     run_deploy "sudo tailscale serve --bg --https=443 --set-path=/          http://127.0.0.1:8080"
     run_deploy "sudo tailscale serve --bg --https=443 --set-path=/mcp       http://127.0.0.1:8082"
     run_deploy "sudo tailscale serve --bg --https=443 --set-path=/datasette http://127.0.0.1:8081"
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/logs      http://127.0.0.1:9999"
+    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/          http://127.0.0.1:9999"
+    # NOTE: dozzle path is configured at service level in docker-compose.yaml
 
     run_deploy "sudo tailscale serve status"
 }
