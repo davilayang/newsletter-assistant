@@ -3,17 +3,6 @@
 	admin off
 	# Tailnet membership IS authentication; this Caddy never sees the public
 	# internet. It only routes between docker compose services.
-
-	# Trust X-Forwarded-* headers from Tailscale Serve. Tailscale terminates
-	# TLS on the host and then forwards plain HTTP to Caddy with
-	# `X-Forwarded-Proto: https` set. Without this directive Caddy overwrites
-	# that header with `http` (its local connection scheme), and apps
-	# downstream (e.g. Datasette) generate http:// asset URLs — which the
-	# browser then blocks as mixed content on the HTTPS page.
-	# `private_ranges` covers loopback (host) and the docker bridge subnet.
-	servers {
-		trusted_proxies static private_ranges
-	}
 }
 
 :8083 {
@@ -35,10 +24,19 @@
 		}
 	}
 
+	# Datasette generates absolute http:// URLs for chart-fetch endpoints
+	# based on X-Forwarded-Proto. The only way to reach this Caddy is via
+	# `tailscale serve --https=443` (TLS-terminated on the host, then plain
+	# HTTP to Caddy), so the client connection is always HTTPS. Hardcode the
+	# header here so dashboards render through Tailscale instead of getting
+	# blocked as mixed content. Limited to Datasette only — other services
+	# don't need it (Dozzle uses relative URLs; MCP and frontend don't surface
+	# the issue).
 	@db path /db /db/*
 	handle @db {
 		reverse_proxy datasette:8081 {
 			header_up Host {host}
+			header_up X-Forwarded-Proto https
 		}
 	}
 
