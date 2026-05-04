@@ -9,22 +9,11 @@
 	# Preserve the client-facing Host header on all upstreams. MCP's
 	# DNS-rebinding-protection middleware checks Host against
 	# MCP_ALLOWED_HOSTS; without this it would see "mcp_server:8082" and 421.
-	#
-	# Hardcode X-Forwarded-Proto: https on every upstream because the only
-	# way traffic reaches this Caddy is via `tailscale serve --https=443`
-	# (TLS-terminated on the host, then plain-HTTP forwarded to Caddy).
-	# The host firewall blocks public traffic, so there is no `http://`
-	# client path to worry about preserving. Without this, Datasette
-	# generates http:// chart-fetch URLs and the browser blocks them as
-	# mixed content on the HTTPS page. We tried `trusted_proxies` first —
-	# it didn't help, presumably because Tailscale Serve doesn't set
-	# X-Forwarded-Proto itself, so there was nothing for Caddy to preserve.
 
 	@logs path /logs /logs/*
 	handle @logs {
 		reverse_proxy dozzle:8080 {
 			header_up Host {host}
-			header_up X-Forwarded-Proto https
 		}
 	}
 
@@ -32,10 +21,17 @@
 	handle @mcp {
 		reverse_proxy mcp_server:8082 {
 			header_up Host {host}
-			header_up X-Forwarded-Proto https
 		}
 	}
 
+	# Datasette generates absolute http:// URLs for chart-fetch endpoints
+	# based on X-Forwarded-Proto. The only way to reach this Caddy is via
+	# `tailscale serve --https=443` (TLS-terminated on the host, then plain
+	# HTTP to Caddy), so the client connection is always HTTPS. Hardcode the
+	# header here so dashboards render through Tailscale instead of getting
+	# blocked as mixed content. Limited to Datasette only — other services
+	# don't need it (Dozzle uses relative URLs; MCP and frontend don't surface
+	# the issue).
 	@db path /db /db/*
 	handle @db {
 		reverse_proxy datasette:8081 {
@@ -47,7 +43,6 @@
 	handle {
 		reverse_proxy frontend:8080 {
 			header_up Host {host}
-			header_up X-Forwarded-Proto https
 		}
 	}
 }
