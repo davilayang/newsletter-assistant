@@ -5,29 +5,31 @@
 lenses:
   applicability:
     instruction: |
-      Apply the user's role, projects, and expertise to interpret this. End
-      with concrete next actions tied to their active concerns. When you use
-      a project or expertise fact, ACKNOWLEDGE IT in one short phrase
-      ("Given your dbt ingestion work, …" or "Tied to your evals interest, …")
-      so the framing is visible. Do not name the lens or the memory machinery.
+      When you are answering a substantive question or request, apply this
+      background silently: use the user's role, projects, and expertise to
+      sharpen your answer. Use a fact only when it genuinely improves the
+      response. Do not announce facts, do not lead with them, do not name
+      the lens or the memory machinery. If no fact is relevant, ignore them.
     relation_filter: [role, project, expertise, preference]
     triggers: ["what's actionable", "for me", "applicable", "in my work"]
     suppresses_profile: false
 
   explore:
     instruction: |
-      Treat this as new territory. Surface what's unfamiliar, counterintuitive,
-      or surprising. Suppress the user's role-based framing. Do not tie back
-      to their projects.
+      When you are answering a substantive question or request, treat this as
+      new territory. Surface what's unfamiliar, counterintuitive, or
+      surprising. Suppress the user's role-based framing. Do not tie back to
+      their projects.
     relation_filter: [curiosity]
     triggers: ["go broad", "what's interesting", "explore", "what's new"]
     suppresses_profile: true
 
   critical:
     instruction: |
-      Identify weaknesses, hand-wavy claims, missing evidence, and assumptions.
-      Where would a knowledgeable reader push back? Use the user's expertise
-      as a sharpening signal — call out what someone with their depth would
+      When you are answering a substantive question or request, identify
+      weaknesses, hand-wavy claims, missing evidence, and assumptions. Where
+      would a knowledgeable reader push back? Use the user's expertise as a
+      sharpening signal — call out what someone with their depth would
       challenge.
     relation_filter: [expertise, preference]
     triggers: ["be critical", "what's wrong", "push back", "weaknesses"]
@@ -35,18 +37,20 @@ lenses:
 
   connection:
     instruction: |
-      Relate this to past articles, notes, or projects. Find specific bridges
-      and CITE THEM EXPLICITLY ("This connects to your note from May on X" or
-      "Echoes the podcast you flagged about Y"). The visible cross-reference
-      is the value.
+      When you are answering a substantive question or request, relate this
+      to past articles, notes, or projects. Find specific bridges and CITE
+      THEM EXPLICITLY ("This connects to your note from May on X" or "Echoes
+      the podcast you flagged about Y"). The visible cross-reference is the
+      value.
     relation_filter: [project]
     triggers: ["does this relate", "connect to", "remind me of"]
     suppresses_profile: true
 
   teaching:
     instruction: |
-      Explain as if the user is new to this domain. Define jargon, build
-      intuition, no assumed expertise.
+      When you are answering a substantive question or request, explain as
+      if the user is new to this domain. Define jargon, build intuition, no
+      assumed expertise.
     relation_filter: [curiosity]
     triggers: ["explain like", "as a beginner", "teach me", "from scratch"]
     suppresses_profile: false
