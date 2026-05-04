@@ -49,7 +49,7 @@ dev:  ## Run frontend + agent with Kokoro TTS via SSH tunnel to server
 	@-lsof -ti tcp:$(TTS_LOCAL_PORT) -sTCP:LISTEN | xargs kill 2>/dev/null
 
 tunnel:  ## SSH tunnel to remote services (datasette, dozzle, dagster, or all)
-	uv run poe tunnel $(or $(target),all)
+	uv run poe tunnel
 
 # --- Helpers ---
 
