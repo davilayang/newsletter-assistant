@@ -106,11 +106,10 @@ echo "Dashboards: http://localhost:8081/db/-/dashboards"
 echo "Dozzle:     http://localhost:9999/logs/"
 echo "Dagster:    http://localhost:3000"
 
-ssh -L 8081:127.0.0.1:8081 -L 9999:127.0.0.1:9999 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -NS
-
+ssh -L 8081:127.0.0.1:8081 -L 9999:127.0.0.1:9999 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 """
 envfile = ".env.deploy"
-help = "SSH tunnel to remote services (datasette, dozzle, dagster, or all)"
+help = "SSH tunnel to remote datasette (8081), dozzle (9999), and dagster (3000) on the deploy server"
 
 [tool.poe.tasks.deploy]
 cmd = "./scripts/deploy-hcloud.sh deploy"
