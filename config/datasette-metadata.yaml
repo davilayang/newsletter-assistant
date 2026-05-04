@@ -1,3 +1,14 @@
+title: Newsletter Assistant
+# When adding a new dashboard below, also add a link for it here so it shows
+# up on the homepage. There's no auto-discovery — this list is hand-maintained.
+description_html: |
+  <p><strong>📊 Dashboards:</strong>
+    <a href="-/dashboards/product-review">Product Review</a> ·
+    <a href="-/dashboards/content-health">Content Health</a> ·
+    <a href="-/dashboards/content-engagement">Content Engagement</a> ·
+    <a href="-/dashboards/lens-system">Lens System</a>
+  </p>
+
 plugins:
   datasette-dashboards:
     lens-system:

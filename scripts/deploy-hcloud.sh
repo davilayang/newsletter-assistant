@@ -9,7 +9,8 @@
 #   ./scripts/deploy-hcloud.sh deploy               # Pull latest, Rebuild & Restart
 #   ./scripts/deploy-hcloud.sh deploy --no-build    # Restart Only
 #   ./scripts/deploy-hcloud.sh creds                # Sync credentials only
-#   ./scripts/deploy-hcloud.sh data-pull            # Archive local data/ + scp prod data/ → local
+#   ./scripts/deploy-hcloud.sh serve                # Reconcile Tailscale Serve path mounts
+#   ./scripts/deploy-hcloud.sh data-pull            # Archive local data/ + rsync prod data/ → local
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
 # Env vars can also be set inline: HETZNER_SERVER=... ./scripts/deploy-hcloud.sh deploy
@@ -125,9 +126,8 @@ do_setup() {
 
     # Tailscale Serve (if requested) — requires root, print manual command
     if [ "${TAILSCALE_SERVE}" = "1" ]; then
-        warn "Enable Tailscale Serve manually as root:"
-        warn "  Frontend:  tailscale serve --bg --https=443 8080"
-        warn "  MCP:       tailscale serve --bg --https=4443 8082"
+        warn "Reconcile Tailscale Serve path mounts after services are up:"
+        warn "  ./scripts/deploy-hcloud.sh serve"
     fi
 
     # ── Summary ──────────────────────────────────────────────────────────────
@@ -206,9 +206,38 @@ do_deploy() {
     echo ""
     info "Deploy complete!"
     info "Access via Tailscale — check: ssh ${target} 'tailscale serve status'"
-    info "Enable Tailscale Serve (one-time per port):"
-    info "  Frontend:  ssh ${target} 'sudo tailscale serve --bg --https=443 8080'"
-    info "  MCP:       ssh ${target} 'sudo tailscale serve --bg --https=4443 8082'"
+    info "Reconcile Tailscale Serve path mounts (run once per host, or after layout changes):"
+    info "  ./scripts/deploy-hcloud.sh serve"
+}
+
+# ==============================================================================
+# SERVE — reconcile Tailscale Serve path mounts
+# ==============================================================================
+#
+# Idempotent — wipes any existing 443/4443 mounts before reapplying. Safe to
+# re-run after adding or moving services. Tailscale persists the resulting
+# config across reboots, so this only needs to run once per host (or whenever
+# the layout changes).
+
+do_serve() {
+    local target
+    target="$(deploy_target)"
+
+    info "Configuring Tailscale Serve path mounts on ${target}..."
+    run_deploy true 2>/dev/null \
+        || error "Cannot SSH to ${target}"
+
+    run_deploy "sudo tailscale serve --https=443  off || true"
+    run_deploy "sudo tailscale serve --https=4443 off || true"
+
+    # Path mounts — Tailscale Serve uses longest-prefix routing, so '/' is the
+    # catch-all (frontend) and explicit prefixes peel off first.
+    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/          http://127.0.0.1:8080"
+    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/mcp       http://127.0.0.1:8082"
+    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/datasette http://127.0.0.1:8081"
+    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/logs      http://127.0.0.1:9999"
+
+    run_deploy "sudo tailscale serve status"
 }
 
 # ==============================================================================
@@ -305,6 +334,7 @@ do_data_pull() {
 case "${1:-}" in
     setup)     do_setup ;;
     deploy)    do_deploy "${2:-}" ;;
+    serve)     do_serve ;;
     creds)     do_creds ;;
     data-pull) do_data_pull ;;
     *)         usage ;;

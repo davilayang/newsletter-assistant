@@ -291,8 +291,10 @@ step_tailscale() {
 }
 
 
-# Enable Tailscale Serve to expose port 8080 over HTTPS at the Tailscale hostname.
-# Requires Tailscale to be installed and authenticated (step_tailscale).
+# Enable Tailscale Serve to expose the frontend on https://<vm-tailnet-host>/.
+# Bootstrap only mounts the root path; the additional path mounts (/mcp,
+# /datasette, /logs) are configured later by `deploy-hcloud.sh serve`, once
+# the docker compose services they proxy to are running.
 step_tailscale_serve() {
     info "Enabling Tailscale Serve on port 8080..."
     run_root "tailscale serve --bg --https=443 8080"
