@@ -81,13 +81,13 @@ help = "Run the NiceGUI frontend UI (loads .env). Override port: uv run poe fron
   default = "8080"
 
 [tool.poe.tasks.datasette]
-shell = """
-  exec uvx --with datasette-dashboards datasette serve \
-    data/raw_store.db \
-    data/sessions.db \
-    data/research.db \
-    --metadata config/datasette-metadata.yaml \
-    --host 127.0.0.1 \
+cmd = """
+  uvx --with datasette-dashboards datasette serve
+    data/raw_store.db
+    data/sessions.db
+    data/research.db
+    --metadata config/datasette-metadata.yaml
+    --host 127.0.0.1
     --port ${port}
 """
 help = "Run Datasette locally on port 8081 with the same metadata as Docker. Override port: uv run poe datasette --port 8765"
