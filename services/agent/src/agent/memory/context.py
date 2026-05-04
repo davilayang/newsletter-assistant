@@ -32,6 +32,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 import logging
+import string
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -166,6 +167,42 @@ def compose_lens_message(lens: Lens, facts: list[FactRow]) -> str:
     return "\n".join(parts)
 
 
+_CLOSER_SET = {
+    "stop",
+    "ok",
+    "okay",
+    "thanks",
+    "thank you",
+    "got it",
+    "no",
+    "nope",
+    "yes",
+    "yep",
+    "yeah",
+    "right",
+    "sure",
+}
+
+
+def _should_skip_lens(user_text: str) -> bool:
+    # Skip on closers/interrupters — lens otherwise fires a framed monologue after "stop".
+    if not user_text or not user_text.strip():
+        return True
+    stripped = (
+        user_text.lower().translate(str.maketrans("", "", string.punctuation)).strip()
+    )
+    words = stripped.split()
+    if not words:
+        return True
+    if stripped in _CLOSER_SET:
+        return True
+    if words[0] in _CLOSER_SET and len(words) <= 3:
+        return True
+    if len(words) < 3 and "?" not in user_text:
+        return True
+    return False
+
+
 def inject_per_turn(
     chat_ctx: ChatContext,
     user_text: str,
@@ -189,6 +226,23 @@ def inject_per_turn(
     Langfuse tracing without re-deriving it (lens picking + fact selection
     is idempotent but not free).
     """
+    if _should_skip_lens(user_text):
+        session_store.append_lens_log(
+            session_id,
+            turn_index=turn_index,
+            lens="none",
+            chosen_by="gated",
+            topic=topic,
+            db_path=session_store.DB_PATH,
+        )
+        logger.info("inject_per_turn: gated (trivial/closing turn), lens=none")
+        return InjectResult(
+            lens_name="none",
+            chosen_by="gated",
+            facts_count=0,
+            composed_message="",
+        )
+
     db_path = session_store.DB_PATH
     # Phase 1 reads all currently-valid facts every turn. Acceptable at
     # ≤ ~100 facts (single-user manual entry); the SELECT is sub-millisecond

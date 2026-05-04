@@ -5,11 +5,11 @@
 lenses:
   applicability:
     instruction: |
-      Apply the user's role, projects, and expertise to interpret this. End
-      with concrete next actions tied to their active concerns. When you use
-      a project or expertise fact, ACKNOWLEDGE IT in one short phrase
-      ("Given your dbt ingestion work, …" or "Tied to your evals interest, …")
-      so the framing is visible. Do not name the lens or the memory machinery.
+      Use the user's role, projects, and expertise as background context to
+      shape your answer. Use a fact only when it genuinely sharpens the
+      response — do not announce facts, do not lead with them, do not name
+      them unless it is the natural way to say what you mean. If no fact is
+      relevant, ignore them. Do not name the lens or the memory machinery.
     relation_filter: [role, project, expertise, preference]
     triggers: ["what's actionable", "for me", "applicable", "in my work"]
     suppresses_profile: false

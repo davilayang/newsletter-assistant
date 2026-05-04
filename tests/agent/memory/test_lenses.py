@@ -34,12 +34,24 @@ def test_load_lenses_explore_suppresses_profile() -> None:
     assert lens.relation_filter == ["curiosity"]
 
 
-def test_load_lenses_visibility_rules_in_applicability_and_connection() -> None:
-    """Acknowledgement-of-facts pattern lives in applicability + connection."""
+def test_load_lenses_applicability_no_mechanical_opener() -> None:
+    """Applicability lens must NOT mandate an explicit acknowledgement phrase."""
     from agent.memory.lenses import load_lenses
 
     lenses = load_lenses()
-    assert "ACKNOWLEDGE" in lenses["applicability"].instruction
+    instruction = lenses["applicability"].instruction
+    assert "ACKNOWLEDGE" not in instruction
+    assert "Given your" not in instruction
+    assert "Tied to your" not in instruction
+    # Priming guidance is present instead
+    assert "background context" in instruction or "shape" in instruction
+
+
+def test_load_lenses_connection_cite_rule_preserved() -> None:
+    """Connection lens still requires explicit cross-reference citation."""
+    from agent.memory.lenses import load_lenses
+
+    lenses = load_lenses()
     assert "CITE" in lenses["connection"].instruction
 
 
