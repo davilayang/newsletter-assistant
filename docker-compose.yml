@@ -22,8 +22,6 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
-    ports:
-      - "127.0.0.1:8080:8080"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -72,8 +70,6 @@ services:
     build:
       context: .
       dockerfile: docker/mcp/Dockerfile
-    ports:
-      - "127.0.0.1:8082:8082"
     env_file: .env
     environment:
       - DATA_DIR=/app/data
@@ -124,10 +120,8 @@ services:
       - "default_page_size"
       - "50"
       - "--setting"
-      - "base_url"
-      - "/db/"
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8081:8081"  # Exposed for tunnel access
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
@@ -143,7 +137,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - dozzle_data:/data
     ports:
-      - "127.0.0.1:9999:8080"
+      - "127.0.0.1:9999:8080"  # Exposed for tunnel access
     restart: unless-stopped
     profiles:
       - tools
