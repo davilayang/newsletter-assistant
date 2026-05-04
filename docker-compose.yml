@@ -88,7 +88,7 @@ services:
     image: ghcr.io/lucasjinreal/kokoros:main
     command: openai
     ports:
-      - "127.0.0.1:8880:3000"
+      - "${APP_HOST:-127.0.0.1}:8880:3000"
     mem_limit: 4g
     logging:
       driver: json-file
@@ -153,7 +153,7 @@ services:
   caddy:
     image: caddy:2-alpine
     ports:
-      - "127.0.0.1:8083:8083"
+      - "${APP_HOST:-127.0.0.1}:8083:8083"
     volumes:
       - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
     # No /data or /config volumes: Caddy is fully stateless here. The
