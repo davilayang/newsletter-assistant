@@ -15,6 +15,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.13.2] — 2026-05-04
+
+### Changed
+- **Lens injection feels less mechanical.** Production tracing showed the `applicability` lens parroting a templated opener ("Given your data scientist role with a focus on..., your project developing a voice-agent AI assistant...") on every turn — even after the user said "Okay, stop." Fix is prompt-side only: every lens instruction now opens with a positive scope qualifier ("When you are answering a substantive question or request, …") instead of mandating an explicit acknowledgement opener. Closers, fillers, and interruptions are out-of-scope by definition rather than asking the model to detect-and-suppress, which small models like gpt-4.1-mini are unreliable at. Selector redesign (`chosen_by=default` on 100% of turns), fact relevance scoring, and the broader two-system rebuild are deferred to phase 2. Edits in `config/lenses.yaml`.
+
+---
+
 ## [0.13.1] — 2026-05-04
 
 ### Added
