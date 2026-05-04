@@ -7,6 +7,9 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+- **Lens injection feels less mechanical.** Production tracing showed the `applicability` lens parroting a templated opener ("Given your data scientist role with a focus on..., your project developing a voice-agent AI assistant...") on every turn — even after the user said "Okay, stop." Two fixes: (1) the lens prompt no longer mandates an explicit acknowledgement opener, instructing the model to use facts as background priming and only when they sharpen the answer; (2) lens injection is now gated on trivial/closing utterances ("stop", "ok", "yes", short non-questions) — these turns get `lens=none`, `chosen_by=gated`. Selector redesign (`chosen_by=default` on 100% of turns), fact relevance scoring, and the broader two-system rebuild are deferred to phase 2. Edits in `config/lenses.yaml`, `services/agent/src/agent/memory/context.py`.
+
 ---
 
 ## [0.13.1] — 2026-05-04
