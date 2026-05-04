@@ -91,6 +91,11 @@ docker compose --profile tools up datasette
 uv run poe tunnel datasette
 ```
 
+Dashboards (defined in `config/datasette-metadata.yaml`):
+- **`/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
+- `/-/dashboards/lens-system` — per-turn lens injection deep-dive (transitional, retires when v2.4 ships).
+- `/-/dashboards/newsletter-overview` — content + agent deep-dive (transitional, retires when v2.1 ships).
+
 JSON API endpoints (once running at `http://localhost:8081`):
 ```
 GET /-/databases.json                              # List databases

@@ -463,3 +463,327 @@ plugins:
               x: { field: week, type: ordinal, sort: null }
               y: { field: count, type: quantitative }
               color: { field: provider, type: nominal }
+
+    product-review:
+      title: Product Review
+      description: Weekly executive summary — used / useful / healthy / maintained
+      filters:
+        date_range:
+          name: Date range
+          type: select
+          default: "-7 days"
+          options:
+            - { label: "Last 7 days", value: "-7 days" }
+            - { label: "Last 14 days", value: "-14 days" }
+            - { label: "Last 30 days", value: "-30 days" }
+        source:
+          name: Newsletter source
+          type: select
+          db: raw_store
+          query: SELECT DISTINCT source_key AS value, source_key AS label FROM contents ORDER BY source_key
+      layout:
+        # A. Headline KPIs
+        - [sessions-week,    articles-full,     ttft-compliance]
+        - [tool-reliability, fallback-rate,     research-week]
+        # B. Trends + diagnostics
+        - [sessions-trend,   sessions-trend,    turns-per-session]
+        - [content-trend,    content-trend,     engagement-chain]
+        # C. Content pipeline
+        - [fetch-funnel,     articles-by-source-pr, scrape-status-pr]
+        # D. Memory / personalisation
+        - [picker-quality-pr, active-fact-pct-pr, lens-activation-pr]
+        # E. v2 gap footer
+        - [quality-v2-note,  quality-v2-note,   quality-v2-note]
+      charts:
+        # ── A. Headline KPIs ─────────────────────────────────────────────
+        sessions-week:
+          title: Voice sessions
+          db: sessions
+          query: >
+            SELECT COUNT(*) AS n FROM sessions
+            WHERE TRUE
+            [[ AND started_at >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: n
+            suffix: " sessions"
+
+        articles-full:
+          title: Articles fully fetched
+          db: raw_store
+          query: >
+            SELECT COUNT(*) AS n FROM contents
+            WHERE scrape_status = 'full'
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+          library: metric
+          display:
+            field: n
+            suffix: " articles"
+
+        ttft-compliance:
+          title: TTFT ≤ 2s
+          db: sessions
+          query: >
+            SELECT
+              CASE WHEN COUNT(*) = 0 THEN 0
+                   ELSE ROUND(100.0 * SUM(CASE WHEN ttft_ms <= 2000 THEN 1 ELSE 0 END) / COUNT(*), 1)
+              END AS pct
+            FROM llm_events
+            WHERE TRUE
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: pct
+            suffix: "% under 2s"
+
+        tool-reliability:
+          title: Tool reliability
+          db: sessions
+          query: >
+            SELECT
+              CASE WHEN COUNT(*) = 0 THEN 100
+                   ELSE ROUND(100.0 * (1.0 - SUM(is_error) * 1.0 / COUNT(*)), 1)
+              END AS pct
+            FROM tool_calls
+            WHERE TRUE
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: pct
+            suffix: "% success"
+
+        fallback-rate:
+          title: LLM fallback rate
+          db: sessions
+          query: >
+            SELECT
+              CASE WHEN COUNT(*) = 0 THEN 0
+                   ELSE ROUND(100.0 * SUM(is_fallback) / COUNT(*), 1)
+              END AS pct
+            FROM llm_events
+            WHERE TRUE
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: pct
+            suffix: "% fallback"
+
+        research-week:
+          title: Research sessions
+          db: research
+          query: >
+            SELECT COUNT(*) AS n FROM sessions
+            WHERE TRUE
+            [[ AND created_at >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: n
+            suffix: " sessions"
+
+        # ── B. Trends + diagnostics ──────────────────────────────────────
+        sessions-trend:
+          title: Voice sessions per day
+          db: sessions
+          query: >
+            SELECT date(started_at) AS day, COUNT(*) AS sessions
+            FROM sessions
+            WHERE TRUE
+            [[ AND started_at >= datetime('now', :date_range) ]]
+            GROUP BY day
+            ORDER BY day
+          library: vega-lite
+          display:
+            mark: { type: line, point: true, tooltip: true }
+            encoding:
+              x: { field: day, type: temporal, title: null }
+              y: { field: sessions, type: quantitative }
+
+        turns-per-session:
+          title: Avg turns / session
+          db: sessions
+          query: >
+            SELECT ROUND(AVG(c), 1) AS avg_turns FROM (
+              SELECT session_id, COUNT(*) AS c FROM turns
+              WHERE TRUE
+              [[ AND timestamp >= datetime('now', :date_range) ]]
+              GROUP BY session_id
+            )
+          library: metric
+          display:
+            field: avg_turns
+            suffix: " turns"
+
+        content-trend:
+          title: Articles fully fetched per day
+          db: raw_store
+          query: >
+            SELECT date(stored_at) AS day, COUNT(*) AS count
+            FROM contents
+            WHERE scrape_status = 'full'
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+            GROUP BY day
+            ORDER BY day
+          library: vega-lite
+          display:
+            mark: { type: line, point: true, tooltip: true }
+            encoding:
+              x: { field: day, type: temporal, title: null }
+              y: { field: count, type: quantitative }
+
+        engagement-chain:
+          title: Engagement chain
+          db: sessions
+          query: >
+            WITH per_session AS (
+              SELECT
+                session_id,
+                MAX(CASE WHEN tool_name LIKE 'fetch%' THEN 1 ELSE 0 END) AS has_fetch,
+                MAX(CASE WHEN tool_name = 'ask_about_content' THEN 1 ELSE 0 END) AS has_ask,
+                MAX(CASE WHEN tool_name = 'save_note' THEN 1 ELSE 0 END) AS has_save
+              FROM tool_calls
+              WHERE TRUE
+              [[ AND timestamp >= datetime('now', :date_range) ]]
+              GROUP BY session_id
+            )
+            SELECT
+              CASE
+                WHEN has_fetch = 1 AND has_ask = 1 AND has_save = 1 THEN '3. fetch+ask+save'
+                WHEN has_fetch = 1 AND has_ask = 1                  THEN '2. fetch+ask'
+                WHEN has_fetch = 1                                  THEN '1. fetch-only'
+                ELSE                                                     '0. other'
+              END AS chain,
+              COUNT(*) AS sessions
+            FROM per_session
+            GROUP BY chain
+            ORDER BY chain
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: chain, type: nominal, sort: null, title: null }
+              x: { field: sessions, type: quantitative }
+
+        # ── C. Content pipeline ──────────────────────────────────────────
+        fetch-funnel:
+          title: Fetch tier × scrape status
+          db: raw_store
+          query: >
+            SELECT
+              COALESCE(fetch_tier, 'unknown') AS tier,
+              scrape_status AS status,
+              COUNT(*) AS count
+            FROM contents
+            WHERE TRUE
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+            GROUP BY tier, status
+            ORDER BY tier, status
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: tier, type: nominal, title: null }
+              x: { field: count, type: quantitative, stack: zero }
+              color: { field: status, type: nominal }
+
+        articles-by-source-pr:
+          title: Articles by source
+          db: raw_store
+          query: >
+            SELECT source_key AS source, COUNT(*) AS count
+            FROM contents
+            WHERE TRUE
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+            GROUP BY source_key
+            ORDER BY count DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: source, type: nominal, sort: '-x', title: null }
+              x: { field: count, type: quantitative }
+
+        scrape-status-pr:
+          title: Scrape status
+          db: raw_store
+          query: >
+            SELECT scrape_status AS status, COUNT(*) AS count
+            FROM contents
+            WHERE TRUE
+            [[ AND stored_at >= datetime('now', :date_range) ]]
+            [[ AND source_key = :source ]]
+            GROUP BY status
+            ORDER BY count DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: status, type: nominal, sort: '-x', title: null }
+              x: { field: count, type: quantitative }
+
+        # ── D. Memory / personalisation ─────────────────────────────────
+        picker-quality-pr:
+          title: Picker quality
+          db: sessions
+          query: >
+            SELECT
+              CASE WHEN COUNT(*) = 0 THEN 0
+                   ELSE ROUND(100.0 * SUM(CASE WHEN chosen_by = 'inferred' THEN 1 ELSE 0 END) / COUNT(*), 1)
+              END AS pct
+            FROM lens_log
+            WHERE TRUE
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+          library: metric
+          display:
+            field: pct
+            suffix: "% inferred"
+
+        active-fact-pct-pr:
+          title: Active facts
+          db: sessions
+          query: >
+            SELECT CASE WHEN total = 0 THEN 0 ELSE ROUND(100.0 * active / total, 1) END AS pct
+            FROM (
+              SELECT
+                (SELECT COUNT(*) FROM facts WHERE valid_to IS NULL) AS total,
+                (SELECT COUNT(*) FROM facts
+                   WHERE valid_to IS NULL
+                     AND last_used_at IS NOT NULL
+                     AND last_used_at >= datetime('now', '-14 days')) AS active
+            )
+          library: metric
+          display:
+            field: pct
+            suffix: "% touched (14d)"
+
+        lens-activation-pr:
+          title: Lens activation
+          db: sessions
+          query: >
+            SELECT lens, COUNT(*) AS count
+            FROM lens_log
+            WHERE TRUE
+            [[ AND timestamp >= datetime('now', :date_range) ]]
+            GROUP BY lens
+            ORDER BY count DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: lens, type: nominal, sort: '-x', title: null }
+              x: { field: count, type: quantitative }
+
+        # ── E. v2 gap footer ─────────────────────────────────────────────
+        quality-v2-note:
+          title: Quality scores — coming in v2
+          library: markdown
+          display: |
+            **Evaluator scores live in Langfuse, not local SQLite.**
+            v2 plan: nightly `scripts/sync_langfuse_scores.py` →
+            `sessions.db.scores` table → headline tile + trend chart for
+            write-gate, markdown leakage, response-length, PII, TTFT compliance.
+            Joins like *"does write-gate fail more on Medium than The Batch?"*
+            are the unique local value once scores are mirrored.
