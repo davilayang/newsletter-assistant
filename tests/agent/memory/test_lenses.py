@@ -43,8 +43,11 @@ def test_load_lenses_applicability_no_mechanical_opener() -> None:
     assert "ACKNOWLEDGE" not in instruction
     assert "Given your" not in instruction
     assert "Tied to your" not in instruction
-    # Priming guidance is present instead
-    assert "background context" in instruction or "shape" in instruction
+    # Positive scope qualifier — instruction only fires on substantive turns
+    assert "substantive question or request" in instruction
+    # Priming intent — silently apply, do not announce
+    assert "silently" in instruction
+    assert "Do not announce" in instruction
 
 
 def test_load_lenses_connection_cite_rule_preserved() -> None:
