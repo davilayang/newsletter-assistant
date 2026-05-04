@@ -1,3 +1,7 @@
+title: Newsletter Assistant
+description_html: |
+  <p><a href="-/dashboards"><strong>📊 Dashboards</strong></a> · browse databases below.</p>
+
 plugins:
   datasette-dashboards:
     lens-system:
