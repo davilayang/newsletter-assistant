@@ -219,22 +219,28 @@ def emit_turn_trace(
         if _pending_transcript_confidence is not None:
             metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
 
+        # Build the trace input as a chat-message array when the lens system
+        # message is present — Langfuse renders [{role, content}, ...] as a
+        # native conversation block, so system + user are visible at a glance
+        # without clicking into a child span. Falls back to a bare user-text
+        # string when no lens fired (preserves rendering for non-injected turns).
+        input_val: object
+        if _pending_lens_message:
+            input_val = [
+                {"role": "system", "content": _pending_lens_message},
+            ]
+            if _pending_user_message is not None:
+                input_val.append(  # type: ignore[union-attr]
+                    {"role": "user", "content": _pending_user_message}
+                )
+        else:
+            input_val = _pending_user_message
+
         _emit_turn(
-            input_val=_pending_user_message,
+            input_val=input_val,
             output_val=content,
             metadata=metadata or None,
         )
-
-        # Attach the lens-injection text as a child span on the turn trace.
-        # input = the metadata bundle (lens/chosen_by/facts_count) so the
-        # observation is self-describing; output = the literal system message
-        # the LLM saw. Click-through-able from the Langfuse trace view.
-        if _pending_lens_message and _pending_lens_meta:
-            _add_observation_to_last_turn(
-                name=f"lens:{_pending_lens_meta['lens']}",
-                input_val=_pending_lens_meta,
-                output_val=_pending_lens_message,
-            )
 
         # Always clear LLM metrics — they are single-use per turn.
         # User message is also cleared unconditionally since it's already
@@ -350,11 +356,15 @@ def _run_ingestion(batch: list) -> None:
 
 def _emit_turn(
     *,
-    input_val: str | None,
+    input_val: object,
     output_val: str | None,
     metadata: dict | None = None,
 ) -> bool:
     """Create a Langfuse trace for a single turn via the ingestion API.
+
+    `input_val` is `str | list[dict] | None`: bare user text for vanilla
+    turns, or a chat-message array (`[{role, content}, ...]`) when the lens
+    system message should be displayed alongside the user message.
 
     Stores the trace ID in _last_turn_trace_id so subsequent tool calls
     and sub-agent results can be added as observations.
