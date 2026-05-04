@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.16.2] — 2026-05-04
+
+### Changed
+- **Datasette dashboards now render through Tailscale.** Caddy trusts `X-Forwarded-*` from private-range upstreams, so Tailscale's `X-Forwarded-Proto: https` survives — Datasette generates `https://` chart-fetch URLs instead of `http://`, and the browser stops blocking them as mixed content.
+
+---
+
 ## [0.16.1] — 2026-05-04
 
 ### Changed
