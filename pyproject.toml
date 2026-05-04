@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.16.0"
+version = "0.16.1"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -101,44 +101,15 @@ help = "Run Datasette locally on port 8081 with the same metadata as Docker. Ove
 
 [tool.poe.tasks.tunnel]
 shell = """
-  # Only Caddy (8083) is exposed on the host on the deploy server — the
-  # individual services (datasette, dozzle, mcp, frontend) are reachable
-  # only through Caddy's path routing. So all targets tunnel the same
-  # Caddy port and just link to different sub-paths underneath.
-  if [ "${target}" = "datasette" ]; then
-    echo "Datasette:  http://localhost:8083/db/"
-    echo "Dashboards: http://localhost:8083/db/-/dashboards"
-    ssh -L 8083:127.0.0.1:8083 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+echo "Datasette:  http://localhost:8081/db/"
+echo "Dashboards: http://localhost:8081/db/-/dashboards"
+echo "Dozzle:     http://localhost:9999/logs/"
+echo "Dagster:    http://localhost:3000"
 
-  elif [ "${target}" = "dozzle" ]; then
-    echo "Dozzle:     http://localhost:8083/logs/"
-    ssh -L 8083:127.0.0.1:8083 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
-
-  elif [ "${target}" = "dagster" ]; then
-    echo "Dagster:    http://localhost:3000  (knowledge-pipeline, runs directly on host)"
-    ssh -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
-
-  elif [ "${target}" = "all" ]; then
-    echo "Frontend:   http://localhost:8083/"
-    echo "Datasette:  http://localhost:8083/db/"
-    echo "Dashboards: http://localhost:8083/db/-/dashboards"
-    echo "Dozzle:     http://localhost:8083/logs/"
-    echo "MCP:        http://localhost:8083/mcp/"
-    echo "Dagster:    http://localhost:3000  (knowledge-pipeline)"
-    ssh -L 8083:127.0.0.1:8083 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
-
-  else
-    echo "Usage: uv run poe tunnel <datasette|dozzle|dagster|all>"
-    exit 1
-  fi
+ssh -L 8081:127.0.0.1:8081 -L 9999:127.0.0.1:9999 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 """
 envfile = ".env.deploy"
-help = "SSH tunnel to remote services via Caddy on :8083 (datasette, dozzle, dagster, or all)"
-
-  [[tool.poe.tasks.tunnel.args]]
-  name = "target"
-  positional = true
-  default = "all"
+help = "SSH tunnel to remote datasette (8081), dozzle (9999), and dagster (3000) on the deploy server"
 
 [tool.poe.tasks.deploy]
 cmd = "./scripts/deploy-hcloud.sh deploy"
