@@ -26,8 +26,11 @@ COPY config/ ./config/
 # Final install with workspace packages in editable mode.
 RUN uv sync --frozen --no-dev --package newsletter-mcp
 
-# Bind to all interfaces inside the container; host port-mapping restricts
-# external exposure. Defaults to 127.0.0.1 in code (for local dev).
+# Bind to all interfaces inside the container so the Caddy sidecar can reach
+# this service via the docker compose network (mcp_server:8082). There is no
+# host port mapping in production — Caddy is the only way in, and Caddy is
+# fronted by Tailscale Serve. Defaults to 127.0.0.1 in code (for local dev
+# outside docker).
 ENV MCP_HOST=0.0.0.0
 ENV MCP_PORT=8082
 EXPOSE 8082

@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.16.0] — 2026-05-04
+
+### Changed
+- **Path routing moved from Tailscale Serve to a Caddy sidecar.** Fixes a class of 404s introduced silently by 0.14.0: Tailscale Serve's `--set-path` strips the prefix unconditionally before forwarding (verified in `tailscale/tailscale` `ipn/ipnlocal/serve.go`), so any backend that needs the prefix preserved broke — Dozzle (`DOZZLE_BASE=/logs`) and FastMCP (ASGI app mounted at `/mcp`) both returned 404 at their nominal paths. Datasette only worked because its `base_url` setting affects outbound URL generation, not incoming routing. The replacement: a stateless Caddy container (`config/Caddyfile`) does path routing inside the docker network, preserves prefixes to upstreams, and forwards the original `Host` header so MCP's DNS-rebinding-protection middleware still sees the Tailnet hostname. Tailscale Serve now mounts once at root pointing at Caddy on port 8083, and `./scripts/deploy-hcloud.sh serve` simplifies from four `--set-path` mounts to one. **Breaking — Datasette path renamed `/datasette` → `/db`** (shorter, signals the routing-model change). MCP and frontend URLs are unchanged. Update bookmarks; no `.mcp.json` edits required.
+- **Internal services no longer expose host ports on the deploy server.** With Caddy fronting everything, `frontend`, `mcp_server`, `datasette`, and `dozzle` are reachable only via the docker compose network — Caddy proxies them by service name. Only `caddy` retains a host port (`127.0.0.1:8083`) for tailscaled to reach. Local-dev debugging now goes through Caddy too: `http://localhost:8083/`, `http://localhost:8083/db/`, `http://localhost:8083/logs/`, `http://localhost:8083/mcp/`. The `poe tunnel` task forwards port 8083 (was 8081/9999/3000), and `compose_cmd` no longer forces `APP_HOST=0.0.0.0` — production defaults to 127.0.0.1 for defense-in-depth.
+
+---
+
 ## [0.15.0] — 2026-05-04
 
 ### Added

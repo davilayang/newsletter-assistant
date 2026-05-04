@@ -138,19 +138,20 @@ Images are transferred via HTTP to avoid SSH encryption overhead on the Pi's CPU
 Browse the SQLite databases via [Datasette](https://datasette.io/) — provides a web UI, SQL editor, and JSON API. Runs under the `tools` profile so it won't start with the main services.
 
 ```bash
-# Start Datasette (serves both databases)
-docker compose --profile tools up datasette
+# Start Datasette (along with Dozzle, Caddy)
+docker compose --profile tools up
 ```
 
-Both `raw_store.db` and `sessions.db` are served at `http://<host>:8081`. Append `.json` to any page URL for the JSON API.
+Datasette is reachable through Caddy at `http://localhost:8083/db/`. Append `.json` to any page URL for the JSON API.
 
-To query remote databases from your local machine via SSH tunnel:
+Remote (Tailscale): `https://<vm-tailnet-host>/db/`.
+
+Remote (SSH-tunnel fallback):
 
 ```bash
-uv run poe tunnel datasette    # forwards localhost:8081 to remote Datasette
+uv run poe tunnel datasette    # forwards localhost:8083 → Caddy on the VM
+# then open http://localhost:8083/db/
 ```
-
-On the Pi, replace `<host>` with the Pi's IP address. Locally, use `127.0.0.1`.
 
 ## Others
 

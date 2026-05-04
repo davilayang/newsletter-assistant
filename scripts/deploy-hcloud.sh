@@ -9,7 +9,7 @@
 #   ./scripts/deploy-hcloud.sh deploy               # Pull latest, Rebuild & Restart
 #   ./scripts/deploy-hcloud.sh deploy --no-build    # Restart Only
 #   ./scripts/deploy-hcloud.sh creds                # Sync credentials only
-#   ./scripts/deploy-hcloud.sh serve                # Reconcile Tailscale Serve path mounts
+#   ./scripts/deploy-hcloud.sh serve                # Point Tailscale Serve at Caddy router
 #   ./scripts/deploy-hcloud.sh data-pull            # Archive local data/ + rsync prod data/ → local
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
@@ -21,7 +21,7 @@
 #   REPO_URL          Git clone URL (required)
 #   DEPLOY_USER       Non-root user created during bootstrap (default: deploy)
 #   DEPLOY_TARGET     SSH target for setup/deploy commands (default: DEPLOY_USER@SERVER_IP)
-#   TAILSCALE_SERVE   Set to 1 to enable Tailscale Serve on port 8080
+#   TAILSCALE_SERVE   Set to 1 to print a post-setup reminder to run `serve`
 
 set -euo pipefail
 
@@ -82,9 +82,12 @@ run_deploy() {
     ssh $(ssh_opts) "$(deploy_target)" "$@"
 }
 
-# Compose command with production env overrides
+# Compose command with production env overrides.
+# APP_HOST is intentionally left at the default (127.0.0.1) — Tailscale Serve
+# hits Caddy via loopback, and the host firewall blocks public ports anyway,
+# so 127.0.0.1 binding is defense-in-depth.
 compose_cmd() {
-    echo "APP_HOST=0.0.0.0 AGENT_MODE=start docker compose --profile tools --profile tts"
+    echo "AGENT_MODE=start docker compose --profile tools --profile tts"
 }
 
 # ==============================================================================
@@ -126,7 +129,7 @@ do_setup() {
 
     # Tailscale Serve (if requested) — requires root, print manual command
     if [ "${TAILSCALE_SERVE}" = "1" ]; then
-        warn "Reconcile Tailscale Serve path mounts after services are up:"
+        warn "Point Tailscale Serve at Caddy after services are up:"
         warn "  ./scripts/deploy-hcloud.sh serve"
     fi
 
@@ -206,40 +209,43 @@ do_deploy() {
     echo ""
     info "Deploy complete!"
     info "Access via Tailscale — check: ssh ${target} 'tailscale serve status'"
-    info "Reconcile Tailscale Serve path mounts (run once per host, or after layout changes):"
+    info "Point Tailscale Serve at Caddy (run once per host, or after Caddy port changes):"
     info "  ./scripts/deploy-hcloud.sh serve"
 }
 
 # ==============================================================================
-# SERVE — reconcile Tailscale Serve path mounts
+# SERVE — reconcile Tailscale Serve to point at the Caddy router
 # ==============================================================================
 #
-# Idempotent — wipes existing :443 mounts before reapplying. Safe to re-run
-# after adding or moving services. Tailscale persists the resulting config
-# across reboots, so this only needs to run once per host (or whenever the
-# layout changes).
+# We mount Tailscale Serve once at the root, pointing at Caddy (port 8083).
+# Caddy then path-routes to the actual services (frontend, MCP, datasette,
+# dozzle) — see config/Caddyfile.
 #
-# Note: this script does NOT touch the legacy :4443 mount (used for MCP before
-# 0.14.0). Decommission it manually once, post-migration:
+# Why one mount, not per-path: tailscale serve --set-path strips the prefix
+# before forwarding (unconditionally — see tailscale/tailscale
+# ipn/ipnlocal/serve.go). That breaks any backend that needs the prefix
+# preserved (MCP mounts its ASGI app at /mcp; Dozzle with DOZZLE_BASE=/logs
+# expects /logs/* requests). Caddy preserves prefixes, so it owns the path
+# routing and Tailscale just terminates HTTPS.
+#
+# Idempotent — wipes existing :443 config before reapplying. Tailscale
+# persists this config across reboots, so this only needs to run once per
+# host (or whenever the routing target changes).
+#
+# This script does NOT touch the legacy :4443 mount (MCP, pre-0.14.0).
+# Decommission it manually once, post-migration:
 #   ssh <vm> 'sudo tailscale serve --https=4443 off'
 
 do_serve() {
     local target
     target="$(deploy_target)"
 
-    info "Configuring Tailscale Serve path mounts on ${target}..."
+    info "Pointing Tailscale Serve at the Caddy router on ${target}..."
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
     run_deploy "sudo tailscale serve --https=443 off || true"
-
-    # Path mounts — Tailscale Serve uses longest-prefix routing, so '/' is the
-    # catch-all (frontend) and explicit prefixes peel off first.
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/          http://127.0.0.1:8080"
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/mcp       http://127.0.0.1:8082"
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/datasette http://127.0.0.1:8081"
-    run_deploy "sudo tailscale serve --bg --https=443 --set-path=/logs      http://127.0.0.1:9999"
-
+    run_deploy "sudo tailscale serve --bg --https=443 http://127.0.0.1:8083"
     run_deploy "sudo tailscale serve status"
 }
 
