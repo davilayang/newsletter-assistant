@@ -5,22 +5,14 @@ import os
 
 from typing import Any
 
-import yaml
-
 from core.config import settings
+from core.registry import load_models
 from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
 
-
-def _load_model_config() -> dict[str, Any]:
-    """Load model config from config/models.yaml."""
-    with settings.paths.models_yaml.open() as f:
-        return yaml.safe_load(f)
-
-
-model_config = _load_model_config()
+model_config = load_models()
 
 _COMMON_KWARGS: dict[str, Any] = dict(
     temperature=0.7,

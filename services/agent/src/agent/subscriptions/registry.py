@@ -1,22 +1,11 @@
 # agent/subscriptions/registry.py
-# Loads the subscription registry from config/subscriptions.yaml and exposes
-# resolution helpers used by both the email and podcast source modules.
+# Voice-agent-side helpers built on top of core.registry.load_subscriptions().
+# The YAML is loaded once via core; this module exposes the speech-alias
+# mapping and the fuzzy resolve() used by the agent tools layer.
 
-import yaml
+from core.registry import load_subscriptions
 
-from core.config import settings
-
-_SUBSCRIPTIONS_PATH = settings.paths.subscriptions_yaml
-
-
-# TODO: This should be deduplicated, multiple functions doing the same thing
-def _load_subscriptions() -> dict[str, dict]:
-    """Load subscription registry from subscriptions.yaml."""
-    with _SUBSCRIPTIONS_PATH.open() as f:
-        return yaml.safe_load(f)
-
-
-SUBSCRIPTIONS: dict[str, dict] = _load_subscriptions()
+SUBSCRIPTIONS: dict[str, dict] = load_subscriptions()
 
 
 def _build_subscription_names() -> str:

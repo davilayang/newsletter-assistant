@@ -7,6 +7,9 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+- **Centralised YAML config loading in `core.registry`.** Previously `subscriptions.yaml` was opened and `yaml.safe_load`-ed independently from three places (`agent/subscriptions/registry.py`, `frontend/page.py`, `knowledge/fetcher/orchestrator.py`); single-caller YAMLs (`models.yaml`, `speech_replacements.yaml`, `quick_replies.yaml`) had similar boilerplate scattered across the agent and frontend. The new module exposes `load_subscriptions()`, `load_models()`, `load_speech_replacements()`, `load_quick_replies()` — each `@functools.cache`'d so the file is parsed once per process. No behaviour change. Self-contained loaders that already had typed parsers (`relations.py`, `lenses.py`, `help.py`, `theme.py`) are untouched.
+
 ---
 
 ## [0.17.0] — 2026-05-04
