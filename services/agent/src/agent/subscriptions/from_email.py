@@ -86,12 +86,12 @@ async def fetch_email_subscription(
     topic: str | None = None,
 ) -> tuple[str, str | None]:
     """Find the most recent email matching ``when``/``topic`` and return its
-    parsed content. For listing_based sources returns a numbered article
-    listing; for content_email sources returns the full email body.
+    parsed content. For email_listing sources returns a numbered article
+    listing; for email_content sources returns the full email body.
 
     Returns ``(content, content_id)`` — content_id is set only for
-    content_email sources where the LLM may want to call ``ask_about_content``;
-    listing_based sources return ``None`` because the body is just a list of
+    email_content sources where the LLM may want to call ``ask_about_content``;
+    email_listing sources return ``None`` because the body is just a list of
     items the LLM must drill into via ``fetch_subscription_item``.
 
     The first element is a user-facing message ("No <label> email found …")
@@ -118,7 +118,7 @@ async def fetch_email_subscription(
     content, newsletter_date = await fetch_email_content(message_id, source_key)
 
     content_id: str | None = None
-    if cfg["type"] == "content_email" and newsletter_date is not None:
+    if cfg["type"] == "email_content" and newsletter_date is not None:
         from knowledge.store import make_content_id
 
         content_id = make_content_id(source_key, newsletter_date.isoformat())
@@ -148,10 +148,10 @@ async def fetch_email_content(
 
     cfg = SUBSCRIPTIONS[source_key]
 
-    if cfg["type"] == "listing_based":
-        content = await _fetch_listing_email(html, source_key, newsletter_date, msg)
+    if cfg["type"] == "email_listing":
+        content = await _fetch_email_listing(html, source_key, newsletter_date, msg)
     else:
-        content = await _fetch_content_email(html, source_key, newsletter_date, msg)
+        content = await _fetch_email_content(html, source_key, newsletter_date, msg)
 
     return content, newsletter_date
 
@@ -163,7 +163,7 @@ _LISTING_PARSERS: dict[str, object] = {
 }
 
 
-async def _fetch_listing_email(
+async def _fetch_email_listing(
     html: str,
     source_key: str,
     newsletter_date: date | None,
@@ -240,7 +240,7 @@ async def _fetch_listing_email(
     return "\n".join(lines)
 
 
-async def _fetch_content_email(
+async def _fetch_email_content(
     html: str,
     source_key: str,
     newsletter_date: date | None,

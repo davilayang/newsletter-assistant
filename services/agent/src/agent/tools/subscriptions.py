@@ -98,13 +98,13 @@ async def fetch_subscription(
             )
             return wrap_untrusted(content)
 
-        case "listing_based" | "content_email":
+        case "email_listing" | "email_content":
             # Email-backed sources: find the matching email, return parsed content.
             content, content_id = await subscriptions.fetch_email_subscription(
                 key, cfg, when=when, topic=topic
             )
             if content_id:
-                # content_email source — emit content_id so the LLM can call
+                # email_content source — emit content_id so the LLM can call
                 # ask_about_content for follow-ups on the full body.
                 return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
             return wrap_untrusted(content)

@@ -54,7 +54,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
         elif src_key == "youtube":
             context.session.say("Fetching the YouTube transcript now.")
         else:
-            context.session.say("Fetching the article now.")
+            context.session.say("Fetching the content now.")
 
         task = asyncio.ensure_future(
             loop.run_in_executor(

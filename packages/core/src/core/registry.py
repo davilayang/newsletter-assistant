@@ -30,14 +30,14 @@ import yaml
 from core.config import settings
 
 SourceType = Literal[
-    "listing_based", "content_email", "rss_podcast", "youtube_playlist"
+    "email_listing", "email_content", "rss_podcast", "youtube_playlist"
 ]
 TierName = Literal["youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily"]
 
 # Valid source types. The actual per-type field requirements live in
 # `_validate_entry` below.
 SOURCE_TYPES: frozenset[str] = frozenset(
-    ("listing_based", "content_email", "rss_podcast", "youtube_playlist")
+    ("email_listing", "email_content", "rss_podcast", "youtube_playlist")
 )
 
 # Single source of truth for the names of valid fetch tiers. The orchestrator
@@ -85,7 +85,7 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     query = raw.get("query")
     feed_url = raw.get("feed_url")
     playlist_id = raw.get("playlist_id")
-    if src_type in ("listing_based", "content_email"):
+    if src_type in ("email_listing", "email_content"):
         if not isinstance(query, str) or not query:
             raise _err(f"type={src_type} requires non-empty 'query' (Gmail search)")
         if feed_url is not None or playlist_id is not None:
@@ -141,8 +141,8 @@ def load_subscriptions() -> dict[str, dict[str, Any]]:
 
     Single source of truth for ``config/subscriptions.yaml``. Each entry is
     validated at load time:
-      - ``type`` is required and must be one of ``listing_based``,
-        ``content_email``, ``rss_podcast``, ``youtube_playlist``.
+      - ``type`` is required and must be one of ``email_listing``,
+        ``email_content``, ``rss_podcast``, ``youtube_playlist``.
       - ``query`` is required for email-backed types; ``feed_url`` is
         required for ``rss_podcast``; ``playlist_id`` is required for
         ``youtube_playlist``.

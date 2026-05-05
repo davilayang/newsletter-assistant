@@ -215,7 +215,7 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
 
 config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
-  subscriptions.yaml      # Subscription registry: name → Gmail query (email) or feed_url (RSS podcast); type ∈ {listing_based, content_email, rss_podcast}
+  subscriptions.yaml      # Subscription registry: name → Gmail query (email) or feed_url (RSS podcast); type ∈ {email_listing, email_content, rss_podcast}
                           #   rss_podcast: uses feed_url instead of Gmail query; episodes grouped by publish date;
                           #   fetch prefers YouTube captions from show notes, falls back to Groq Whisper on audio enclosure
   quick_replies.yaml      # UI quick-reply chip labels and messages

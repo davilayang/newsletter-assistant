@@ -217,7 +217,7 @@ class TestFetchListingArticleNonPodcastPath:
                 return_value=(
                     "medium",
                     {
-                        "type": "listing_based",
+                        "type": "email_listing",
                         "query": "from:medium",
                         "fetch_tiers": ["jina"],
                     },

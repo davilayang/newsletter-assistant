@@ -3,7 +3,7 @@
 #
 # Submodules:
 #   registry      — SUBSCRIPTIONS, SUBSCRIPTION_NAMES, resolve()
-#   from_email    — Gmail-backed sources (listing_based + content_email)
+#   from_email    — Gmail-backed sources (email_listing + email_content)
 #   from_rss      — RSS-backed podcast sources
 
 from agent.subscriptions.from_email import fetch_email_subscription
