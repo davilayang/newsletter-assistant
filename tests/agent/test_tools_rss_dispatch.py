@@ -28,7 +28,7 @@ import pytest
 
 _AUDIO_URL = "https://audio.example.com/ep1.mp3"
 _YOUTUBE_URL = "https://www.youtube.com/watch?v=abc123"
-_SOURCE_KEY = "lex_fridman"
+_SOURCE_KEY = "test_podcast"
 _CONTENT_ID = f"{_SOURCE_KEY}::{_AUDIO_URL}"
 
 _EPISODE_DATE = date(2024, 1, 1)

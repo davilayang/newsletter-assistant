@@ -44,7 +44,7 @@ async def list_podcast_episodes(
       - source_key: the source key
 
     Args:
-        source_key: Canonical source key (e.g. "lex_fridman").
+        source_key: Canonical source key (e.g. "super_data_science").
         feed_url: RSS/Atom feed URL.
         max_results: Maximum number of date-grouped issues to return.
 

@@ -51,7 +51,7 @@ def test_episode_youtube_first_success(
             youtube_url=_YOUTUBE_URL,
             title="Episode 42",
             author="Alice",
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     assert result == _TRANSCRIPT
@@ -83,7 +83,7 @@ def test_episode_falls_back_to_whisper_when_youtube_empty(
         result = fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=_YOUTUBE_URL,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     assert result == _TRANSCRIPT
@@ -114,7 +114,7 @@ def test_episode_no_youtube_url_uses_whisper(
         result = fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=None,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     assert result == _TRANSCRIPT
@@ -144,7 +144,7 @@ def test_episode_same_content_id_for_youtube_and_whisper(
         fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=_YOUTUBE_URL,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     assert mock_upsert.call_count == 2
@@ -152,7 +152,7 @@ def test_episode_same_content_id_for_youtube_and_whisper(
     # Both calls must share the same content_id
     assert ids[0] == ids[1]
     # content_id is derived from source_key + audio_url
-    assert ids[0] == f"lex_fridman::{_AUDIO_URL}"
+    assert ids[0] == f"test_podcast::{_AUDIO_URL}"
 
 
 # ---------------------------------------------------------------------------
@@ -176,7 +176,7 @@ def test_episode_secondary_url_is_audio_when_youtube_succeeds(
         fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=_YOUTUBE_URL,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     kwargs = mock_upsert.call_args.kwargs
@@ -199,7 +199,7 @@ def test_episode_secondary_url_is_youtube_when_whisper_used(
         fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=_YOUTUBE_URL,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     # Last upsert is Whisper — secondary_url should be the YouTube URL
@@ -227,7 +227,7 @@ def test_episode_fetch_tier_youtube_captions_on_youtube_success(
         fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=_YOUTUBE_URL,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     kwargs = mock_upsert.call_args.kwargs
@@ -249,7 +249,7 @@ def test_episode_fetch_tier_groq_whisper_on_fallback(
         fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=_YOUTUBE_URL,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     whisper_kwargs = mock_upsert.call_args_list[-1].kwargs
@@ -269,7 +269,7 @@ def test_episode_row_keeps_feed_source_key(
     mock_get_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
-    """The stored source_key must be the feed name (e.g. 'lex_fridman'),
+    """The stored source_key must be the feed name (e.g. 'test_podcast'),
     not the routing tier ('youtube' / 'podcast'). Otherwise Datasette filters
     by feed name miss the row."""
     yt_result = FetchResult()  # fail → both tiers run
@@ -279,8 +279,8 @@ def test_episode_row_keeps_feed_source_key(
         fetch_episode_and_cache(
             _AUDIO_URL,
             youtube_url=_YOUTUBE_URL,
-            source_key="lex_fridman",
+            source_key="test_podcast",
         )
 
     for call in mock_upsert.call_args_list:
-        assert call.kwargs["source_key"] == "lex_fridman"
+        assert call.kwargs["source_key"] == "test_podcast"

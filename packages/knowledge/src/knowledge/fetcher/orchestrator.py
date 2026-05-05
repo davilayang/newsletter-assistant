@@ -140,7 +140,7 @@ def fetch_and_cache(
     ``tier_key`` decouples fetch-tier selection from the stored ``source_key``;
     when omitted, the stored ``source_key`` is also used for routing (legacy
     behaviour). Used by ``fetch_episode_and_cache`` so a podcast row keeps its
-    feed source_key (e.g. ``"lex_fridman"``) while routing through the
+    feed source_key (e.g. ``"super_data_science"``) while routing through the
     ``"youtube"`` or ``"podcast"`` tier list.
     """
     url = normalize_url(url)
@@ -257,7 +257,7 @@ def fetch_episode_and_cache(
         author: Episode author / podcast name.
         content_date: Episode publish date.
         newsletter_id: Parent newsletter row ID (if already written).
-        source_key: Source identifier, e.g. ``"lex_fridman"``.
+        source_key: Source identifier, e.g. ``"super_data_science"``.
 
     Returns:
         Transcript/captions markdown, or empty string if all tiers fail.

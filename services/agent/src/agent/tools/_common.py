@@ -34,7 +34,7 @@ _ALLOWED_SCHEMES = {"http", "https"}
 # pick valid keys. Update when subscriptions.yaml changes.
 # fetch_newsletter and fetch_listing_article use str (LLM copies from output).
 NewsletterSource = Literal[
-    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data", "lex_fridman"
+    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data", "super_data_science"
 ]
 # TODO: should just use keys from subscriptions.yaml
 
