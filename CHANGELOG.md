@@ -24,15 +24,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **Source type renames + nested `type_attrs`.** `content_email` → `email_content`, `listing_based` → `email_listing`. Type-specific fields (`query`, `feed_url`, `playlist_id`, `domains`) now nest under `cfg["type_attrs"]` instead of polluting the top level; misplaced top-level fields raise at YAML load.
 - **`SOURCE_TYPES` and `KNOWN_TIERS` derived from their `Literal` aliases** via `typing.get_args()` — single source of truth, edit one line per addition.
 - **`rss_podcast` simplified.** YT-from-show-notes detection deleted: the convention is now "if a podcast publishes to YouTube, configure it as `youtube_playlist`; otherwise use `rss_podcast` with `[groq_whisper]`." `find_youtube_url`, `_find_youtube_url_in_feed`, the `youtube_url` field on `SubscriptionItemRef`, and `feed_url` plumbing through `fetch_subscription_item` all removed. `fetch_episode_and_cache` deleted entirely — its remaining job (tagging the row with `content_origin="podcast"`) was absorbed into `fetch_and_cache`.
-- **`fetch_subscription_item` collapsed to one `fetch_and_cache` call.** No more podcast/non-podcast branch; `content_origin` is set to `cfg["type"]` directly. Side benefit: email rows now distinguish `email_listing` (Medium / TLDR) from `email_content` (The Batch / Boring Cash Cow) instead of one `"newsletter"` bucket; `youtube_playlist` rows keep their tag across listing-stub → item-fetch.
+- **`fetch_subscription_item` collapsed to one `fetch_and_cache` call.** No more podcast/non-podcast branch; `content_origin` is set to `cfg["type"]` directly. New email rows tag as `email_listing` (Medium / TLDR) vs `email_content` (The Batch / Boring Cash Cow) instead of one `"newsletter"` bucket; new RSS-podcast rows tag `rss_podcast` instead of `podcast`; `youtube_playlist` rows keep their tag across listing-stub → item-fetch. Existing prod rows keep their old labels — the column is a label, not a key, and no in-repo query filters on it.
 - **Voice prompt rewritten template-free.** `prompts/main_agent.j2` → `main_agent.md`; loaded as plain markdown.
 - **Tools file rename.** `agent/tools/articles.py` → `agent/tools/content.py` — matches actual scope (articles, podcasts, YouTube).
 - **`subscriptions.resolve()` deleted.** `source` is Literal-constrained at the tool boundary, so direct `SUBSCRIPTIONS[source]` lookup is safe; the fuzzy fallback was dead code.
-
-### Migration
-
-- **`config/subscriptions.yaml`** — type-specific fields must move under a `type_attrs` mapping. Top-level `query` / `feed_url` / `playlist_id` / `domains` raise at startup. `fetch_tiers` is required.
-- **`content_origin` label change.** New email rows are tagged `email_listing` / `email_content` instead of `newsletter`; new RSS-podcast rows tagged `rss_podcast` instead of `podcast`. Existing prod rows keep their old labels — the column is a label, not a key, and no in-repo query filters on it.
 
 ---
 
