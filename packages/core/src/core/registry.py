@@ -34,28 +34,29 @@ SourceType = Literal[
 ]
 TierName = Literal["youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily"]
 
-# Per-type fetch_tiers defaults — applied when a subscription omits the
-# fetch_tiers field. Keep them conservative; subscriptions with non-default
-# preferences (e.g. Lex Fridman, where show notes embed YT links) declare
-# fetch_tiers explicitly.
-_DEFAULT_TIERS: dict[str, tuple[str, ...]] = {
-    "rss_podcast": ("groq_whisper",),
-    "listing_based": ("jina", "rapidapi"),
-    "content_email": ("jina",),
-    "youtube_playlist": ("youtube_captions",),
-}
+# Valid source types. The actual per-type field requirements live in
+# `_validate_entry` below.
+SOURCE_TYPES: frozenset[str] = frozenset(
+    ("listing_based", "content_email", "rss_podcast", "youtube_playlist")
+)
 
-_KNOWN_TIERS: frozenset[str] = frozenset(
+# Single source of truth for the names of valid fetch tiers. The orchestrator
+# (`knowledge.fetcher.orchestrator._TIER_FETCHERS`) imports this and asserts at
+# module load that every name has an implementation; otherwise startup fails
+# with "tier registry drift". Adding a new tier means adding a name here AND a
+# fetcher implementation there in the same commit.
+KNOWN_TIERS: frozenset[str] = frozenset(
     ("youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily")
 )
 
 
 def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
-    """Validate a raw YAML entry and return it with `fetch_tiers` filled in.
+    """Validate a raw YAML entry and return it (no defaulting — every required
+    field must be set explicitly; YAML is the schema source of truth).
 
     Required-field enforcement happens here so dispatch sites can do direct
-    attribute access (``cfg["type"]``, ``cfg["feed_url"]``) without defensive
-    `.get()` defaults masking misconfiguration.
+    attribute access (``cfg["type"]``, ``cfg["feed_url"]``, ``cfg["fetch_tiers"]``)
+    without defensive `.get()` defaults masking misconfiguration.
 
     Raises ValueError with a contextual message on missing or malformed fields.
     """
@@ -67,10 +68,10 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
         raise _err(f"entry must be a mapping, got {type(raw).__name__}")
 
     src_type = raw.get("type")
-    if src_type not in _DEFAULT_TIERS:
+    if src_type not in SOURCE_TYPES:
         raise _err(
             f"missing or unknown 'type' (got {src_type!r}); "
-            f"expected one of {sorted(_DEFAULT_TIERS.keys())}"
+            f"expected one of {sorted(SOURCE_TYPES)}"
         )
 
     label = raw.get("label")
@@ -108,28 +109,24 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
 
     raw_tiers = raw.get("fetch_tiers")
     if raw_tiers is None:
-        tiers: tuple[str, ...] = _DEFAULT_TIERS[src_type]
-    else:
-        if not isinstance(raw_tiers, list) or not raw_tiers:
-            raise _err("'fetch_tiers' must be a non-empty list")
-        unknown = [t for t in raw_tiers if t not in _KNOWN_TIERS]
-        if unknown:
-            raise _err(
-                f"'fetch_tiers' has unknown tier(s) {unknown!r}; "
-                f"valid tiers: {sorted(_KNOWN_TIERS)}"
-            )
-        tiers = tuple(raw_tiers)
+        raise _err(
+            "'fetch_tiers' is required (no implicit defaults — declare the "
+            f"tier list explicitly). Valid tiers: {sorted(KNOWN_TIERS)}"
+        )
+    if not isinstance(raw_tiers, list) or not raw_tiers:
+        raise _err("'fetch_tiers' must be a non-empty list")
+    unknown = [t for t in raw_tiers if t not in KNOWN_TIERS]
+    if unknown:
+        raise _err(
+            f"'fetch_tiers' has unknown tier(s) {unknown!r}; "
+            f"valid tiers: {sorted(KNOWN_TIERS)}"
+        )
 
     domains_raw = raw.get("domains")
     if domains_raw is not None and not isinstance(domains_raw, list):
         raise _err("'domains' must be a list of strings")
 
-    # Return the original entry with fetch_tiers filled in so dispatch sites
-    # can rely on the field always being present. Keep all other keys as-is
-    # (chip_label, favicon_domain, domains, etc.) for callers that need them.
-    validated = dict(raw)
-    validated["fetch_tiers"] = list(tiers)
-    return validated
+    return dict(raw)
 
 
 def _load_yaml(path: Path) -> Any:
@@ -145,11 +142,13 @@ def load_subscriptions() -> dict[str, dict[str, Any]]:
     Single source of truth for ``config/subscriptions.yaml``. Each entry is
     validated at load time:
       - ``type`` is required and must be one of ``listing_based``,
-        ``content_email``, ``rss_podcast``.
+        ``content_email``, ``rss_podcast``, ``youtube_playlist``.
       - ``query`` is required for email-backed types; ``feed_url`` is
-        required for ``rss_podcast``.
+        required for ``rss_podcast``; ``playlist_id`` is required for
+        ``youtube_playlist``.
       - ``label`` and ``speech_aliases`` are required.
-      - ``fetch_tiers`` is filled in from a per-type default when omitted.
+      - ``fetch_tiers`` is required — every entry must declare its ordered
+        tier list explicitly. Valid tier names live in ``KNOWN_TIERS``.
 
     Misconfigured entries raise ValueError at load time so the agent fails
     fast at startup rather than dispatching incorrectly later.

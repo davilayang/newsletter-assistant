@@ -6,10 +6,9 @@ import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import jinja2
 import pytest
 
-# --- Load system prompt template ---
+# --- Load system prompt (plain text — no Jinja templating) ---
 _PROMPT_PATH = (
     Path(__file__).resolve().parents[2]
     / "services"
@@ -17,18 +16,15 @@ _PROMPT_PATH = (
     / "src"
     / "agent"
     / "prompts"
-    / "main_agent.j2"
+    / "main_agent.md"
 )
-_PROMPT_TEMPLATE = jinja2.Template(_PROMPT_PATH.read_text())
-
-# Newsletter names matching production config
-_SUBSCRIPTION_NAMES = "medium, boring_cash_cow, the_batch, tldr, tldr_data"
+_PROMPT_TEXT = _PROMPT_PATH.read_text()
 
 
 @pytest.fixture
 def system_prompt() -> str:
-    """Rendered system prompt matching production."""
-    return _PROMPT_TEMPLATE.render(SUBSCRIPTION_NAMES=_SUBSCRIPTION_NAMES)
+    """System prompt as it ships in production."""
+    return _PROMPT_TEXT
 
 
 @pytest.fixture

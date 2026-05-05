@@ -11,7 +11,7 @@ from datetime import date
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from core.config import settings
-from core.registry import load_subscriptions
+from core.registry import KNOWN_TIERS, load_subscriptions
 
 from knowledge import store
 
@@ -77,8 +77,9 @@ FetchTier = tuple[str, Callable[[str], FetchResult]]
 
 # Tier name → fetcher function. Subscription configs declare ordered tier
 # lists by these names in subscriptions.yaml; the orchestrator looks them up
-# here at fetch time. Adding a new tier means adding an entry here and an
-# accepted name in core.registry._KNOWN_TIERS.
+# here at fetch time. The set of valid tier names lives in
+# core.registry.KNOWN_TIERS; the assert below catches drift between the
+# two at startup.
 _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "youtube_captions": youtube_api.fetch,
     "groq_whisper": podcast.fetch,
@@ -86,6 +87,14 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "rapidapi": rapid_api.fetch,
     "tavily": tavily.fetch,
 }
+
+# Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
+# disagree. Adding/removing a tier must touch both in the same commit.
+assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
+    f"tier registry drift between core.registry.KNOWN_TIERS "
+    f"({sorted(KNOWN_TIERS)}) and orchestrator._TIER_FETCHERS "
+    f"({sorted(_TIER_FETCHERS.keys())})"
+)
 
 
 def _is_tier_available(name: str) -> bool:
@@ -98,13 +107,19 @@ def _is_tier_available(name: str) -> bool:
 
 
 def _resolve_named_tiers(names: list[str]) -> list[FetchTier]:
-    """Map tier names to (name, fetcher) pairs, dropping unavailable tiers."""
+    """Map tier names to (name, fetcher) pairs, raising on unknown names and
+    dropping tiers whose API key isn't configured.
+
+    Unknown names are caught at YAML load via core.registry's validator; this
+    raise is a backstop for ad-hoc callers (tests, internal direct calls).
+    """
     result: list[FetchTier] = []
     for name in names:
         fetcher = _TIER_FETCHERS.get(name)
         if fetcher is None:
-            logger.warning("unknown tier %r — skipping", name)
-            continue
+            raise ValueError(
+                f"unknown fetch tier {name!r}; valid tiers: {sorted(KNOWN_TIERS)}"
+            )
         if not _is_tier_available(name):
             logger.info("tier %r unavailable (missing API key) — skipping", name)
             continue

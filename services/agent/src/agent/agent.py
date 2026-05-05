@@ -55,11 +55,8 @@ from .tools import (
 get_gmail_service(interactive=False)
 
 
-import jinja2
-
-_MAIN_AGENT_PROMPT_PATH = Path(__file__).parent / "prompts" / "main_agent.j2"
+_MAIN_AGENT_PROMPT_PATH = Path(__file__).parent / "prompts" / "main_agent.md"
 _MAIN_AGENT_PROMPT_SOURCE = _MAIN_AGENT_PROMPT_PATH.read_text()
-_MAIN_AGENT_PROMPT_TEMPLATE = jinja2.Template(_MAIN_AGENT_PROMPT_SOURCE)
 
 # Tools list for hash computation and agent init
 _ALL_TOOLS = [
@@ -135,9 +132,9 @@ class NewsletterAssistant(Agent):
         *,
         session_id: str | None = None,
     ) -> None:
-        # Subscription metadata is now exposed via the list_subscription_sources
-        # tool — the prompt no longer inlines the alias mapping.
-        instructions = _MAIN_AGENT_PROMPT_TEMPLATE.render()
+        # Subscription metadata is exposed via the list_subscription_sources
+        # tool, so the prompt is plain text — no per-instance rendering.
+        instructions = _MAIN_AGENT_PROMPT_SOURCE
 
         logger.debug(instructions)
 
