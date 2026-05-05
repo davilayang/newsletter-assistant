@@ -99,7 +99,7 @@ async def fetch_email_subscription(
     """
     loop = asyncio.get_event_loop()
     try:
-        query = _build_query(cfg["query"], when, topic)
+        query = _build_query(cfg["type_attrs"]["query"], when, topic)
     except ValueError:
         return (
             f"Date {when!r} not recognised. Use 'latest', 'today', 'yesterday', "

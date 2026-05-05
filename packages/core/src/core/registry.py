@@ -55,7 +55,7 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     field must be set explicitly; YAML is the schema source of truth).
 
     Required-field enforcement happens here so dispatch sites can do direct
-    attribute access (``cfg["type"]``, ``cfg["feed_url"]``, ``cfg["fetch_tiers"]``)
+    attribute access (``cfg["type"]``, ``cfg["type_attrs"]["feed_url"]``, ``cfg["fetch_tiers"]``)
     without defensive `.get()` defaults masking misconfiguration.
 
     Raises ValueError with a contextual message on missing or malformed fields.
@@ -82,29 +82,51 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     if not isinstance(aliases, list) or not all(isinstance(a, str) for a in aliases):
         raise _err("missing or malformed 'speech_aliases' (must be list[str])")
 
-    query = raw.get("query")
-    feed_url = raw.get("feed_url")
-    playlist_id = raw.get("playlist_id")
+    # Per-type config lives under `type_attrs` (a nested mapping) — keeps the
+    # top-level shape clean and makes the per-type contract obvious.
+    type_attrs = raw.get("type_attrs")
+    if not isinstance(type_attrs, dict):
+        raise _err("'type_attrs' is required (mapping of type-specific fields)")
+
+    # Reject mis-placed type fields at the top level — common mistake when
+    # editing the YAML by hand. Catch it loudly rather than silently ignoring.
+    for misplaced in ("query", "feed_url", "playlist_id", "domains"):
+        if misplaced in raw:
+            raise _err(
+                f"{misplaced!r} must live under 'type_attrs', not at the top level"
+            )
+
+    query = type_attrs.get("query")
+    feed_url = type_attrs.get("feed_url")
+    playlist_id = type_attrs.get("playlist_id")
     if src_type in ("email_listing", "email_content"):
         if not isinstance(query, str) or not query:
-            raise _err(f"type={src_type} requires non-empty 'query' (Gmail search)")
+            raise _err(
+                f"type={src_type} requires non-empty 'type_attrs.query' (Gmail search)"
+            )
         if feed_url is not None or playlist_id is not None:
-            raise _err(f"type={src_type} must not set 'feed_url' or 'playlist_id'")
+            raise _err(
+                f"type={src_type} must not set 'type_attrs.feed_url' or "
+                "'type_attrs.playlist_id'"
+            )
     elif src_type == "rss_podcast":
         if not isinstance(feed_url, str) or not feed_url:
-            raise _err("type=rss_podcast requires non-empty 'feed_url'")
+            raise _err("type=rss_podcast requires non-empty 'type_attrs.feed_url'")
         if query is not None or playlist_id is not None:
-            raise _err("type=rss_podcast must not set 'query' or 'playlist_id'")
+            raise _err(
+                "type=rss_podcast must not set 'type_attrs.query' or "
+                "'type_attrs.playlist_id'"
+            )
     elif src_type == "youtube_playlist":
         if not isinstance(playlist_id, str) or not playlist_id:
             raise _err(
-                "type=youtube_playlist requires non-empty 'playlist_id' "
+                "type=youtube_playlist requires non-empty 'type_attrs.playlist_id' "
                 "(e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco')"
             )
         if query is not None or feed_url is not None:
             raise _err(
-                "type=youtube_playlist must not set 'query' or 'feed_url' "
-                "(use 'playlist_id' instead)"
+                "type=youtube_playlist must not set 'type_attrs.query' or "
+                "'type_attrs.feed_url' (use 'type_attrs.playlist_id' instead)"
             )
 
     raw_tiers = raw.get("fetch_tiers")
@@ -122,9 +144,9 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
             f"valid tiers: {sorted(KNOWN_TIERS)}"
         )
 
-    domains_raw = raw.get("domains")
+    domains_raw = type_attrs.get("domains")
     if domains_raw is not None and not isinstance(domains_raw, list):
-        raise _err("'domains' must be a list of strings")
+        raise _err("'type_attrs.domains' must be a list of strings")
 
     return dict(raw)
 

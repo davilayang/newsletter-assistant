@@ -1,7 +1,7 @@
 # subscriptions.yaml
 # Subscription registry for the voice agent.
 #
-# Each entry — common fields:
+# Each entry — common (type-agnostic) fields:
 #   <canonical-name>:        # lowercase, used for fuzzy matching
 #     label: str             # human-readable name spoken by the agent
 #     type: str              # email_listing | email_content | rss_podcast | youtube_playlist
@@ -12,11 +12,14 @@
 #                            # of truth for fetch policy — no implicit defaults.
 #                            # Valid names: youtube_captions, groq_whisper, jina,
 #                            # rapidapi, tavily.
-#
-# Per-type required fields:
-#   email_listing / email_content:  query: <Gmail search>
-#   rss_podcast:                    feed_url: <RSS/Atom URL>
-#   youtube_playlist:               playlist_id: <YouTube PL... id>
+#     type_attrs: mapping    # required; source-specific config, varies by type:
+#       email_listing / email_content:
+#         query: str             # Gmail search query (required)
+#         domains: list[str]     # (optional) Medium-flavoured domains for URL routing
+#       rss_podcast:
+#         feed_url: str          # RSS/Atom feed URL (required)
+#       youtube_playlist:
+#         playlist_id: str       # YouTube playlist id (required)
 #
 # Finding a YouTube playlist_id:
 #   Open the playlist on youtube.com — the URL contains `?list=<id>`. Copy
@@ -32,32 +35,34 @@
 
 medium:
   label: Medium Daily Digest
-  query: from:noreply@medium.com 'Medium Daily Digest'
   type: email_listing
+  type_attrs:
+    query: from:noreply@medium.com 'Medium Daily Digest'
+    domains: # Used to parse with Medium API; "www." prefix can be skipped
+      - ai.gopubby.com
+      - ai.plainenglish.io
+      - betterhumans.pub
+      - betterprogramming.pub
+      - blog.devgenius.io
+      - gitconnected.com
+      - javascript.plainenglish.io
+      - levelup.gitconnected.com
+      - medium.com
+      - pub.towardsai.net
+      - python.plainenglish.io
+      - towardsdatascience.com
+      - blog.stackademic.com
+      - uxdesign.cc
   fetch_tiers: [jina, rapidapi]
   speech_aliases: [Medium, Medium Daily Digest]
   chip_label: Medium
   favicon_domain: medium.com
-  domains: # Used to parse with Medium API; "www." prefix can be skipped
-    - ai.gopubby.com
-    - ai.plainenglish.io
-    - betterhumans.pub
-    - betterprogramming.pub
-    - blog.devgenius.io
-    - gitconnected.com
-    - javascript.plainenglish.io
-    - levelup.gitconnected.com
-    - medium.com
-    - pub.towardsai.net
-    - python.plainenglish.io
-    - towardsdatascience.com
-    - blog.stackademic.com
-    - uxdesign.cc
 
 boring_cash_cow:
   label: BoringCashCow
-  query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
   type: email_content
+  type_attrs:
+    query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
   fetch_tiers: [jina]
   speech_aliases: [Boring Cash Cow, Boring CashCow, BoringCashCow]
   chip_label: Boring Cash Cow
@@ -65,8 +70,9 @@ boring_cash_cow:
 
 the_batch:
   label: The Batch @ DeepLearning.AI
-  query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
   type: email_content
+  type_attrs:
+    query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
   fetch_tiers: [jina]
   speech_aliases: [The Batch, deep learning AI, DeepLearning]
   chip_label: The Batch
@@ -74,8 +80,9 @@ the_batch:
 
 tldr:
   label: TLDR
-  query: from:"TLDR" -from:"TLDR Data"
   type: email_listing
+  type_attrs:
+    query: from:"TLDR" -from:"TLDR Data"
   fetch_tiers: [jina, tavily]
   speech_aliases: [TLDR]
   chip_label: TLDR
@@ -83,8 +90,9 @@ tldr:
 
 tldr_data:
   label: TLDR Data
-  query: from:"TLDR Data"
   type: email_listing
+  type_attrs:
+    query: from:"TLDR Data"
   fetch_tiers: [jina, tavily]
   speech_aliases: [TLDR data, data TLDR, TLDR Data]
   chip_label: TLDR Data
@@ -94,7 +102,8 @@ tldr_data:
 super_data_science:
   label: Super Data Science Podcast
   type: youtube_playlist
-  playlist_id: PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
+  type_attrs:
+    playlist_id: PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
   fetch_tiers: [youtube_captions]
   speech_aliases: [Super Data Science, SDS Podcast]
   chip_label: Super Data Science

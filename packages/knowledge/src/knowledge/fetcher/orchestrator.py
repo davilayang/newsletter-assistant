@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 # does NOT refresh this — tests that mutate the YAML must monkeypatch this
 # constant directly.
 _MEDIUM_DOMAINS: set[str] = set(
-    load_subscriptions().get("medium", {}).get("domains", [])
+    load_subscriptions().get("medium", {}).get("type_attrs", {}).get("domains", [])
 )
 
 

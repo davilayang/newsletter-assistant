@@ -88,13 +88,13 @@ async def fetch_subscription(
     match cfg["type"]:
         case "rss_podcast":
             content = await subscriptions.fetch_rss_subscription(
-                key, cfg["feed_url"], topic=topic
+                key, cfg["type_attrs"]["feed_url"], topic=topic
             )
             return wrap_untrusted(content)
 
         case "youtube_playlist":
             content = await subscriptions.fetch_youtube_subscription(
-                key, cfg["playlist_id"], topic=topic
+                key, cfg["type_attrs"]["playlist_id"], topic=topic
             )
             return wrap_untrusted(content)
 
@@ -150,7 +150,7 @@ async def fetch_subscription_item(
         content = cached.content_md
     else:
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)
-        context.session.say("Fetching the item now.")
+        context.session.say("Fetching the content now.")
 
         resolved = subscriptions.resolve(source)
         # cfg is guaranteed by the validator at load time, so direct access
@@ -160,7 +160,7 @@ async def fetch_subscription_item(
 
         if is_podcast:
             assert cfg is not None  # narrowing for mypy
-            feed_url = cfg["feed_url"]
+            feed_url = cfg["type_attrs"]["feed_url"]
             fetch_tiers = cfg["fetch_tiers"]
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(

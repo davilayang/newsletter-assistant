@@ -114,7 +114,7 @@ class TestFetchListingArticlePodcastDispatch:
                     _SOURCE_KEY,
                     {
                         "type": "rss_podcast",
-                        "feed_url": _FEED_URL,
+                        "type_attrs": {"feed_url": _FEED_URL},
                         "fetch_tiers": ["groq_whisper"],
                     },
                 ),
@@ -164,7 +164,7 @@ class TestFetchListingArticlePodcastDispatch:
                     _SOURCE_KEY,
                     {
                         "type": "rss_podcast",
-                        "feed_url": _FEED_URL,
+                        "type_attrs": {"feed_url": _FEED_URL},
                         "fetch_tiers": ["groq_whisper"],
                     },
                 ),
@@ -218,7 +218,7 @@ class TestFetchListingArticleNonPodcastPath:
                     "medium",
                     {
                         "type": "email_listing",
-                        "query": "from:medium",
+                        "type_attrs": {"query": "from:medium"},
                         "fetch_tiers": ["jina"],
                     },
                 ),
