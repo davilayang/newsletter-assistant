@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 
 @dataclass
-class Listing:
+class SubscriptionItemRef:
     """A single content item extracted from a newsletter or feed.
 
     Used by Medium / TLDR HTML parsers and the podcast RSS parser. The

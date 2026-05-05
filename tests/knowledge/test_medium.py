@@ -2,7 +2,7 @@
 
 from knowledge.fetcher.validator import is_valid_content
 from knowledge.parsers.medium import (
-    Listing,
+    SubscriptionItemRef,
     parse_medium_newsletter,
 )
 
@@ -124,7 +124,7 @@ def test_parse_empty_html() -> None:
 
 def test_parse_returns_listing_dataclass() -> None:
     listings = parse_medium_newsletter(_SAMPLE_HTML)
-    assert all(isinstance(item, Listing) for item in listings)
+    assert all(isinstance(item, SubscriptionItemRef) for item in listings)
     assert all(isinstance(item.title, str) for item in listings)
 
 

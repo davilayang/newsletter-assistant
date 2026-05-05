@@ -255,7 +255,7 @@ def test_fetch_result_preserves_existing_title(db: Path) -> None:
         content_id=cid,
         newsletter_id=nl_id,
         source_key="medium",
-        title="Good Title From Listing",
+        title="Good Title From SubscriptionItemRef",
         db_path=db,
     )
     upsert_content_result(
@@ -269,7 +269,7 @@ def test_fetch_result_preserves_existing_title(db: Path) -> None:
 
     row = get_content_by_id(cid, db_path=db)
     assert row is not None
-    assert row.title == "Good Title From Listing"
+    assert row.title == "Good Title From SubscriptionItemRef"
     assert row.content_md == "Full content"
 
 

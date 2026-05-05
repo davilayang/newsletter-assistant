@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
-from knowledge.parsers.data_models import Listing
+from knowledge.parsers.data_models import SubscriptionItemRef
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +22,13 @@ _EXCLUDED_PATH_PREFIXES = ("/jobs-at-medium/",)
 _MIN_EXPECTED_LISTINGS = 10
 
 
-__all__ = ["Listing", "parse_medium_newsletter"]
+__all__ = ["SubscriptionItemRef", "parse_medium_newsletter"]
 
 
-def parse_medium_newsletter(html_body: str) -> list[Listing]:
+def parse_medium_newsletter(html_body: str) -> list[SubscriptionItemRef]:
     """Extract article listing cards from a Medium newsletter HTML body.
 
-    Returns deduplicated Listing objects (URL is the dedup key), capped at 20.
+    Returns deduplicated SubscriptionItemRef objects (URL is the dedup key), capped at 20.
     """
     soup = BeautifulSoup(html_body, "html.parser")
 
@@ -47,7 +47,7 @@ def parse_medium_newsletter(html_body: str) -> list[Listing]:
             url_tags[clean_url] = []
         url_tags[clean_url].append(a_tag)
 
-    listings: list[Listing] = []
+    listings: list[SubscriptionItemRef] = []
     for clean_url in url_order:
         title = ""
         snippet = ""
@@ -79,7 +79,7 @@ def parse_medium_newsletter(html_body: str) -> list[Listing]:
                     break
 
         listings.append(
-            Listing(
+            SubscriptionItemRef(
                 url=clean_url,
                 title=title[:200],
                 author=author[:100],

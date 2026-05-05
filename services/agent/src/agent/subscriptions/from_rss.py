@@ -129,7 +129,7 @@ async def fetch_podcast_issue(
     xml = await loop.run_in_executor(None, fetch_feed, feed_url)
 
     # Parse feed twice: once with feedparser for metadata, once with our parser
-    # for structured Listing objects (which include youtube_url).
+    # for structured SubscriptionItemRef objects (which include youtube_url).
     feed = await loop.run_in_executor(None, feedparser.parse, xml)
     feed_title: str = feed.feed.get("title", source_key)
     all_listings = await loop.run_in_executor(None, parse_podcast_feed, xml)

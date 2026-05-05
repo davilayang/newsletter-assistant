@@ -11,7 +11,7 @@ from typing import Any
 
 import feedparser
 
-from knowledge.parsers.data_models import Listing
+from knowledge.parsers.data_models import SubscriptionItemRef
 
 logger = logging.getLogger(__name__)
 
@@ -92,14 +92,14 @@ def _find_youtube_url(entry: feedparser.util.FeedParserDict) -> str | None:
     return None
 
 
-def parse_podcast_feed(xml: str) -> list[Listing]:
+def parse_podcast_feed(xml: str) -> list[SubscriptionItemRef]:
     """Parse a podcast RSS/Atom feed XML string into a list of episode Listings.
 
     Args:
         xml: Raw XML string of the RSS/Atom feed.
 
     Returns:
-        Up to 20 Listing objects sorted by publish date descending.
+        Up to 20 SubscriptionItemRef objects sorted by publish date descending.
         Entries without an audio enclosure are skipped.
     """
     feed = feedparser.parse(xml)
@@ -119,7 +119,7 @@ def parse_podcast_feed(xml: str) -> list[Listing]:
     # Sort by publish_parsed descending — undated entries (epoch) sort last.
     episodes.sort(key=lambda t: t[0], reverse=True)
 
-    listings: list[Listing] = []
+    listings: list[SubscriptionItemRef] = []
     for _pub, entry in episodes[:_MAX_EPISODES]:
         audio_url = find_audio_enclosure(entry)
         if not audio_url:
@@ -132,7 +132,7 @@ def parse_podcast_feed(xml: str) -> list[Listing]:
         youtube_url = _find_youtube_url(entry)
 
         listings.append(
-            Listing(
+            SubscriptionItemRef(
                 url=audio_url,
                 title=title[:200],
                 author=author[:100],

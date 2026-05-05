@@ -100,9 +100,9 @@ _FEED_MANY_XML = """<?xml version="1.0" encoding="UTF-8"?>
 
 def test_parse_returns_listing_objects() -> None:
     listings = parse_podcast_feed(_FEED_XML)
-    from knowledge.parsers.data_models import Listing
+    from knowledge.parsers.data_models import SubscriptionItemRef
 
-    assert all(isinstance(item, Listing) for item in listings)
+    assert all(isinstance(item, SubscriptionItemRef) for item in listings)
 
 
 def test_parse_skips_entries_without_audio_enclosure() -> None:
