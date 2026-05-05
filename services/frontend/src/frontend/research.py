@@ -16,6 +16,7 @@ import time
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Self
 from urllib.parse import urlparse
 
 from core.claude_cli import run_claude_streaming, sanitise_input
@@ -180,7 +181,7 @@ class ResearchPanel:
         session_usage = store.get(self._session_id, {})
         return session_usage.get(str(message_id))
 
-    def build(self) -> "ResearchPanel":
+    def build(self) -> Self:
         """Build the research panel UI."""
         _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         _CONTEXT_DIR.mkdir(parents=True, exist_ok=True)

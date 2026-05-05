@@ -8,7 +8,7 @@ import uuid
 
 from pathlib import Path
 from textwrap import dedent
-from typing import AsyncIterable
+from typing import AsyncIterable, override
 
 from knowledge import session_store
 from livekit import agents
@@ -215,6 +215,7 @@ class NewsletterAssistant(Agent):
         finally:
             self._turn_index += 1
 
+    @override
     async def on_user_turn_completed(
         self,
         turn_ctx: ChatContext,
@@ -239,6 +240,7 @@ class NewsletterAssistant(Agent):
 
         await self.inject_lens_for_turn(turn_ctx, user_text)
 
+    @override
     async def tts_node(
         self, text: AsyncIterable[str], model_settings: ModelSettings
     ) -> AsyncIterable[AudioFrame]:

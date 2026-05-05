@@ -8,6 +8,7 @@
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from typing import Self
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -83,7 +84,7 @@ class Settings(BaseSettings):
     codebases_dir_override: Path | None = Field(default=None, alias="CODEBASES_DIR")
 
     @model_validator(mode="after")
-    def _resolve_paths(self) -> "Settings":
+    def _resolve_paths(self) -> Self:
         # Force absolute paths so downstream Path arithmetic is unambiguous.
         self.data_dir = self.data_dir.expanduser().resolve()
         self.config_dir = self.config_dir.expanduser().resolve()
