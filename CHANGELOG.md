@@ -9,6 +9,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **Type-hygiene pass using Python 3.11/3.12 features.** Replaced string forward references with `typing.Self` on `Settings._resolve_paths` and `ResearchPanel.build`, and marked `NewsletterAssistant.on_user_turn_completed` and `tts_node` with `@typing.override` so mypy fails loudly if LiveKit ever renames the parent hooks. No runtime behaviour change.
 - **`zip(strict=True)` for lockstep iterations.** Added `strict=True` to seven `zip()` call sites where the zipped iterables must have the same length: ChromaDB result triples (`docs`/`metas`/`distances`) in `vector_store.search`, `search_conversations`, and `search_notes`; TLDR shortlink resolution (indices/URLs paired with `pool.map` results); and frontend chip-button wiring (UI buttons paired with their config arrays). Catches future drift loudly instead of silently truncating.
 
 ---
