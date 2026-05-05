@@ -1,5 +1,6 @@
 # tools/knowledge.py
 # Knowledge management tools: notes, indexing, recall.
+# TODO: Requires overhaul to make the agent more like thinking paterner
 
 import asyncio
 import logging

@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 @function_tool()
 async def list_subscription_sources(context: RunContext) -> str:
     """List all configured subscription sources with their speech aliases.
+
     Call this when the user names a source you don't recognise — it returns
     enough info to map a spoken name to a canonical source key.
     """
@@ -37,6 +38,7 @@ async def list_subscription_sources(context: RunContext) -> str:
         src_type = cfg.get("type", "content_email")
         lines.append(f"{aliases_str} → {key}  [{src_type}]")
         summary.append(f"{key}({src_type})")
+
     logger.info(
         "list_subscription_sources: %d sources — %s",
         len(summary),
@@ -59,7 +61,7 @@ async def fetch_subscription(
       - For content-only emails (The Batch), returns the full email body.
       - For podcasts, returns a numbered episode listing.
 
-    The user typically picks an item from the listing and you then call
+    User typically picks an item from the listing and you then call
     `fetch_subscription_item(url, source)` to get the full content.
 
     Args:
@@ -70,6 +72,7 @@ async def fetch_subscription(
             emails, episode title for podcasts.
     """
     logger.info("fetch_subscription: source=%s when=%s topic=%r", source, when, topic)
+
     resolved = subscriptions.resolve(source)
     if resolved is None:
         logger.warning("fetch_subscription: unknown source %r", source)
@@ -78,6 +81,7 @@ async def fetch_subscription(
             "Call list_subscription_sources to see what's available."
         )
     key, cfg = resolved
+    # TODO: Deprecate this pattern here, should use source-based fetching
     src_type = cfg.get("type", "content_email")
 
     context.session.generate_reply(
