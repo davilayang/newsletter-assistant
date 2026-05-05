@@ -1,8 +1,9 @@
 # knowledge/fetcher/orchestrator.py
 # Waterfall fetch logic for article/media content.
 #
-# Single entry point: fetch_and_cache(url, ...) → str
-# Source-aware tier routing is built-in (Medium vs generic URLs).
+# Single entry point: fetch_and_cache(url, *, tiers, ...) → str
+# Tier order is the caller's responsibility — subscriptions read it from
+# `cfg["fetch_tiers"]`; ad-hoc URL callers pick per URL kind.
 
 import logging
 
@@ -142,7 +143,6 @@ def fetch_and_cache(
     newsletter_id: int | None = None,
     source_key: str | None = None,
     content_origin: str = "newsletter",
-    content_id: str | None = None,
 ) -> str:
     """Fetch ``url`` through an ordered tier list, persist, and return content.
 
@@ -152,12 +152,10 @@ def fetch_and_cache(
     the caller decides per URL kind.
 
     ``source_key`` is the value stored on the row (e.g. ``"super_data_science"``).
-    ``content_id`` lets multiple fetch attempts (e.g. YouTube then Whisper for
-    a podcast episode) share a single DB row.
     """
     url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
-    content_id = content_id or store.make_content_id(src_key, url)
+    content_id = store.make_content_id(src_key, url)
 
     # Check cache — by content_id first, then by URL to catch cross-source duplicates
     # (e.g. a Medium article fetched via fetch_user_content would have content_id

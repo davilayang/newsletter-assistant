@@ -10,9 +10,8 @@ from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
 from agent.sub_agent import sub_agent_call
-from agent.tools._common import extract_content
 
-from ._common import validate_url
+from ._common import extract_content, validate_url
 
 logger = logging.getLogger(__name__)
 

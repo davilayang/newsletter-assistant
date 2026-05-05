@@ -72,14 +72,9 @@ async def fetch_subscription(
     """
     logger.info("fetch_subscription: source=%s when=%s topic=%r", source, when, topic)
 
-    resolved = subscriptions.resolve(source)
-    if resolved is None:
-        logger.warning("fetch_subscription: unknown source %r", source)
-        return (
-            f'Unknown source "{source}". '
-            "Call list_subscription_sources to see what's available."
-        )
-    key, cfg = resolved
+    # `source` is Literal-constrained to known subscription keys, so direct
+    # lookup is safe (no fuzzy matching needed).
+    cfg = subscriptions.SUBSCRIPTIONS[source]
 
     context.session.generate_reply(
         instructions=f"Tell the user you're fetching from {cfg['label']} now."
@@ -88,20 +83,20 @@ async def fetch_subscription(
     match cfg["type"]:
         case "rss_podcast":
             content = await subscriptions.fetch_rss_subscription(
-                key, cfg["type_attrs"]["feed_url"], topic=topic
+                source, cfg["type_attrs"]["feed_url"], topic=topic
             )
             return wrap_untrusted(content)
 
         case "youtube_playlist":
             content = await subscriptions.fetch_youtube_subscription(
-                key, cfg["type_attrs"]["playlist_id"], topic=topic
+                source, cfg["type_attrs"]["playlist_id"], topic=topic
             )
             return wrap_untrusted(content)
 
         case "email_listing" | "email_content":
             # Email-backed sources: find the matching email, return parsed content.
             content, content_id = await subscriptions.fetch_email_subscription(
-                key, cfg, when=when, topic=topic
+                source, cfg, when=when, topic=topic
             )
             if content_id:
                 # email_content source — emit content_id so the LLM can call
@@ -130,8 +125,8 @@ async def fetch_subscription_item(
     Args:
         url: Article URL or podcast audio URL from the fetch_subscription
             listing output.
-        source: The subscription this URL came from (matters for podcast
-            sources so the YT URL can be re-derived from the feed).
+        source: The subscription this URL came from — selects the
+            ``fetch_tiers`` and ``content_origin`` from the source's cfg.
     """
     logger.info("fetch_subscription_item: url=%s source=%s", url, source)
     validate_url(url)
@@ -178,7 +173,6 @@ async def fetch_subscription_item(
 
         content = fetch_task.result()
 
-    # TODO: Could provide more info if made available
     if not content:
         # Tell the user — could be rate-limited, paywalled, or just unreachable.
         # The agent should surface this to the user instead of silently returning.
