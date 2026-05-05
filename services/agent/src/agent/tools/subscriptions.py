@@ -91,6 +91,12 @@ async def fetch_subscription(
         )
         return wrap_untrusted(content)
 
+    if cfg["type"] == "youtube_playlist":
+        content = await subscriptions.fetch_youtube_subscription(
+            key, cfg["playlist_id"], topic=topic
+        )
+        return wrap_untrusted(content)
+
     # Email-backed sources: find the matching email, return its parsed content.
     content, content_id = await subscriptions.fetch_email_subscription(
         key, cfg, when=when, topic=topic

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`youtube_playlist` source type.** Subscribe to a YouTube playlist (or channel) by setting `type: youtube_playlist` and `playlist_id: <PL...>` in `config/subscriptions.yaml`. The agent fetches videos via the public Atom feed at `youtube.com/feeds/videos.xml?playlist_id=<id>` (caps at 15 entries — YouTube's hard limit). Default `fetch_tiers` is `[youtube_captions]` — videos without captions return a "couldn't fetch" message rather than falling through to a costly transcribe path. Slots in cleanly atop the schema work below; no changes to the orchestrator or tools layer beyond a new `from_youtube.py` source helper. Super Data Science (`super_data_science_yt`) ships as a starter entry alongside the existing `rss_podcast` flavour of the same show — pick whichever tier policy you prefer.
+
 ### Changed
 
 - **`subscriptions.yaml` is now the schema source of truth.** Three coordinated changes:

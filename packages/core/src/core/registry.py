@@ -29,7 +29,9 @@ import yaml
 
 from core.config import settings
 
-SourceType = Literal["listing_based", "content_email", "rss_podcast"]
+SourceType = Literal[
+    "listing_based", "content_email", "rss_podcast", "youtube_playlist"
+]
 TierName = Literal["youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily"]
 
 # Per-type fetch_tiers defaults — applied when a subscription omits the
@@ -40,6 +42,7 @@ _DEFAULT_TIERS: dict[str, tuple[str, ...]] = {
     "rss_podcast": ("groq_whisper",),
     "listing_based": ("jina", "rapidapi"),
     "content_email": ("jina",),
+    "youtube_playlist": ("youtube_captions",),
 }
 
 _KNOWN_TIERS: frozenset[str] = frozenset(
@@ -80,16 +83,28 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
 
     query = raw.get("query")
     feed_url = raw.get("feed_url")
+    playlist_id = raw.get("playlist_id")
     if src_type in ("listing_based", "content_email"):
         if not isinstance(query, str) or not query:
             raise _err(f"type={src_type} requires non-empty 'query' (Gmail search)")
-        if feed_url is not None:
-            raise _err(f"type={src_type} must not set 'feed_url'")
+        if feed_url is not None or playlist_id is not None:
+            raise _err(f"type={src_type} must not set 'feed_url' or 'playlist_id'")
     elif src_type == "rss_podcast":
         if not isinstance(feed_url, str) or not feed_url:
             raise _err("type=rss_podcast requires non-empty 'feed_url'")
-        if query is not None:
-            raise _err("type=rss_podcast must not set 'query'")
+        if query is not None or playlist_id is not None:
+            raise _err("type=rss_podcast must not set 'query' or 'playlist_id'")
+    elif src_type == "youtube_playlist":
+        if not isinstance(playlist_id, str) or not playlist_id:
+            raise _err(
+                "type=youtube_playlist requires non-empty 'playlist_id' "
+                "(e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco')"
+            )
+        if query is not None or feed_url is not None:
+            raise _err(
+                "type=youtube_playlist must not set 'query' or 'feed_url' "
+                "(use 'playlist_id' instead)"
+            )
 
     raw_tiers = raw.get("fetch_tiers")
     if raw_tiers is None:

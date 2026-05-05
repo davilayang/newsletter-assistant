@@ -11,6 +11,7 @@ from agent.subscriptions.from_rss import (
     fetch_episode_and_cache,
     fetch_rss_subscription,
 )
+from agent.subscriptions.from_youtube import fetch_youtube_subscription
 from agent.subscriptions.registry import (
     SUBSCRIPTION_NAMES,
     SUBSCRIPTIONS,
@@ -23,5 +24,6 @@ __all__ = [
     "resolve",
     "fetch_email_subscription",
     "fetch_rss_subscription",
+    "fetch_youtube_subscription",
     "fetch_episode_and_cache",
 ]

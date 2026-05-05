@@ -40,7 +40,7 @@ class _HTMLStripper(HTMLParser):
         return " ".join(self._parts)
 
 
-def _strip_html(html: str) -> str:
+def strip_html(html: str) -> str:
     """Return plain text extracted from an HTML string."""
     stripper = _HTMLStripper()
     try:
@@ -128,7 +128,7 @@ def parse_rss_feed(xml: str) -> list[SubscriptionItemRef]:
         title: str = entry.get("title", "").strip()
         author: str = entry.get("author", "") or feed_title
         raw_summary: str = entry.get("summary", "")
-        snippet = _strip_html(raw_summary).strip()[:_SNIPPET_MAX_LENGTH]
+        snippet = strip_html(raw_summary).strip()[:_SNIPPET_MAX_LENGTH]
         youtube_url = find_youtube_url(entry)
 
         listings.append(
