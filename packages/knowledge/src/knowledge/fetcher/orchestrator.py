@@ -21,7 +21,7 @@ from .data_models import FetchResult
 
 logger = logging.getLogger(__name__)
 
-_NEWSLETTERS_PATH = settings.paths.newsletters_yaml
+_SUBSCRIPTIONS_PATH = settings.paths.subscriptions_yaml
 
 
 # ---------------------------------------------------------------------------
@@ -29,9 +29,10 @@ _NEWSLETTERS_PATH = settings.paths.newsletters_yaml
 # ---------------------------------------------------------------------------
 
 
+# TODO: Should use the configs.py Path top retrieve?
 def _load_medium_domains() -> set[str]:
-    """Load Medium platform domains from newsletters.yaml."""
-    with _NEWSLETTERS_PATH.open() as f:
+    """Load Medium platform domains from subscriptions.yaml."""
+    with _SUBSCRIPTIONS_PATH.open() as f:
         data = yaml.safe_load(f)
     return set(data.get("medium", {}).get("domains", []))
 
@@ -123,15 +124,29 @@ def fetch_and_cache(
     newsletter_id: int | None = None,
     source_key: str | None = None,
     content_origin: str = "newsletter",
+    content_id: str | None = None,
+    secondary_url: str | None = None,
+    tier_key: str | None = None,
 ) -> str:
     """Fetch any URL using source-aware tiers, persist to store, return markdown.
 
     Determines the fetch tier order based on URL (Medium vs generic).
     Returns empty string if all tiers fail.
+
+    ``content_id`` may be provided to override the auto-derived ID, which lets
+    multiple fetch attempts (e.g. YouTube then Whisper) share a single DB row.
+    ``secondary_url`` is stored alongside the primary URL (e.g. the audio URL
+    when YouTube captions succeed, or the YouTube URL when Whisper is used).
+    ``tier_key`` decouples fetch-tier selection from the stored ``source_key``;
+    when omitted, the stored ``source_key`` is also used for routing (legacy
+    behaviour). Used by ``fetch_episode_and_cache`` so a podcast row keeps its
+    feed source_key (e.g. ``"super_data_science"``) while routing through the
+    ``"youtube"`` or ``"podcast"`` tier list.
     """
     url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
-    content_id = store.make_content_id(src_key, url)
+    routing_key = tier_key or src_key
+    content_id = content_id or store.make_content_id(src_key, url)
 
     # Check cache — by content_id first, then by URL to catch cross-source duplicates
     # (e.g. a Medium article fetched via fetch_user_content would have content_id
@@ -143,7 +158,7 @@ def fetch_and_cache(
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
 
-    tiers = get_fetch_tiers(src_key)
+    tiers = get_fetch_tiers(routing_key)
     content = ""
 
     for i, (tier_name, fetcher) in enumerate(tiers):
@@ -196,6 +211,7 @@ def fetch_and_cache(
         content_md=content,
         author=author,
         url=url,
+        secondary_url=secondary_url,
         scrape_status=scrape_status,
         fetch_tier=successful_tier,
         fetch_attempts=attempts,
@@ -204,3 +220,78 @@ def fetch_and_cache(
     )
 
     return content
+
+
+# ---------------------------------------------------------------------------
+# Episode fetch helper (podcast RSS sources)
+# ---------------------------------------------------------------------------
+
+
+def fetch_episode_and_cache(
+    audio_url: str,
+    *,
+    youtube_url: str | None = None,
+    title: str = "",
+    author: str = "",
+    content_date: date | None = None,
+    newsletter_id: int | None = None,
+    source_key: str,
+) -> str:
+    """Fetch a podcast episode, preferring YouTube captions over Whisper.
+
+    The content row is always keyed by ``audio_url`` regardless of which tier
+    succeeds, so YouTube and Whisper attempts share a single DB row.
+
+    Fetch strategy:
+    1. If ``youtube_url`` is provided, attempt ``youtube_captions`` tier first.
+       On success, store ``audio_url`` as ``secondary_url`` (so the row knows
+       the canonical audio source even when the transcript came from YouTube).
+    2. If YouTube is absent or returns empty, fall back to ``groq_whisper`` on
+       ``audio_url``.  ``secondary_url`` is set to ``youtube_url`` (when present)
+       so the row records that a YouTube link exists but wasn't usable.
+
+    Args:
+        audio_url: Direct audio enclosure URL from the RSS feed.
+        youtube_url: Optional YouTube link found in the episode show notes.
+        title: Episode title for metadata.
+        author: Episode author / podcast name.
+        content_date: Episode publish date.
+        newsletter_id: Parent newsletter row ID (if already written).
+        source_key: Source identifier, e.g. ``"super_data_science"``.
+
+    Returns:
+        Transcript/captions markdown, or empty string if all tiers fail.
+    """
+    # Pin a single content_id derived from the canonical audio URL so that
+    # YouTube and Whisper calls update the same DB row.
+    pinned_id = store.make_content_id(source_key, audio_url)
+
+    if youtube_url:
+        result = fetch_and_cache(
+            youtube_url,
+            source_key=source_key,
+            tier_key="youtube",
+            content_origin="podcast",
+            content_id=pinned_id,
+            secondary_url=audio_url,
+            title=title,
+            author=author,
+            content_date=content_date,
+            newsletter_id=newsletter_id,
+        )
+        if result:
+            return result
+
+    # YouTube unavailable or returned empty — fall back to Whisper on audio.
+    return fetch_and_cache(
+        audio_url,
+        source_key=source_key,
+        tier_key="podcast",
+        content_origin="podcast",
+        content_id=pinned_id,
+        secondary_url=youtube_url,
+        title=title,
+        author=author,
+        content_date=content_date,
+        newsletter_id=newsletter_id,
+    )

@@ -3,7 +3,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from knowledge.parsers.medium import Listing
+from knowledge.parsers.data_models import SubscriptionItemRef
 from knowledge.parsers.tldr import _resolve_one, resolve_shortlinks
 
 # ---------------------------------------------------------------------------
@@ -76,17 +76,17 @@ class TestResolveShortlinks:
         mock_resolve.return_value = "https://real-article.com/post"
 
         listings = [
-            Listing(
+            SubscriptionItemRef(
                 url="https://links.tldrnewsletter.com/aaa",
                 title="Article A",
                 snippet="Snippet A",
             ),
-            Listing(
+            SubscriptionItemRef(
                 url="https://example.com/already-real",
                 title="Article B",
                 snippet="Snippet B",
             ),
-            Listing(
+            SubscriptionItemRef(
                 url="https://links.tldrnewsletter.com/bbb",
                 title="Article C",
                 snippet="Snippet C",
@@ -112,8 +112,8 @@ class TestResolveShortlinks:
     def test_no_shortlinks_returns_unchanged(self) -> None:
         """If no shortlinks are present, returns the list unchanged."""
         listings = [
-            Listing(url="https://example.com/a", title="A", snippet=""),
-            Listing(url="https://github.com/b", title="B", snippet=""),
+            SubscriptionItemRef(url="https://example.com/a", title="A", snippet=""),
+            SubscriptionItemRef(url="https://github.com/b", title="B", snippet=""),
         ]
 
         result = resolve_shortlinks(listings)

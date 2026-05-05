@@ -12,7 +12,7 @@ import httpx
 
 from bs4 import BeautifulSoup
 
-from knowledge.parsers.medium import Listing
+from knowledge.parsers.data_models import SubscriptionItemRef
 
 logger = logging.getLogger(__name__)
 
@@ -91,21 +91,21 @@ def _clean_title(raw: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def parse_tldr_newsletter(html: str) -> list[Listing]:
+def parse_tldr_newsletter(html: str) -> list[SubscriptionItemRef]:
     """Parse TLDR newsletter email HTML into article listings.
 
     Extracts articles directly from the email HTML structure:
       <a href="tracking-url"><span><strong>Title</strong></span></a>
       followed by <span>summary</span>
 
-    Returns deduplicated Listing objects, filtering sponsors and nav links.
+    Returns deduplicated SubscriptionItemRef objects, filtering sponsors and nav links.
     """
     if not html or not html.strip():
         return []
 
     soup = BeautifulSoup(html, "html.parser")
 
-    listings: list[Listing] = []
+    listings: list[SubscriptionItemRef] = []
     seen_urls: set[str] = set()
     sponsor_domains: set[str] = set()
     in_footer = False
@@ -174,7 +174,7 @@ def parse_tldr_newsletter(html: str) -> list[Listing]:
                     break
 
         listings.append(
-            Listing(
+            SubscriptionItemRef(
                 url=url,
                 title=title[:200],
                 snippet=snippet[:500],
@@ -218,7 +218,9 @@ def _resolve_one(url: str) -> str:
     return url
 
 
-def resolve_shortlinks(listings: list[Listing]) -> list[Listing]:
+def resolve_shortlinks(
+    listings: list[SubscriptionItemRef],
+) -> list[SubscriptionItemRef]:
     """Resolve TLDR shortlinks to final URLs concurrently.
 
     Non-shortlink URLs pass through unchanged. On failure, keeps original URL.
@@ -238,7 +240,7 @@ def resolve_shortlinks(listings: list[Listing]) -> list[Listing]:
     result = list(listings)
     for idx, new_url in zip(shortlink_indices, resolved):
         old = result[idx]
-        result[idx] = Listing(
+        result[idx] = SubscriptionItemRef(
             url=new_url, title=old.title, snippet=old.snippet, author=old.author
         )
 

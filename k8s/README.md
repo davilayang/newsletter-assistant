@@ -331,7 +331,7 @@ Or directly with `uv`:
 
 ### Update Configs or Secrets config
 
-Edit `config/newsletters.yaml` or `k8s/secret.env`, then re-apply:
+Edit `config/subscriptions.yaml` or `k8s/secret.env`, then re-apply:
 
 ```bash
 kh kustomize --load-restrictor LoadRestrictionsNone k8s/ \

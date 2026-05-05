@@ -1,14 +1,23 @@
-# newsletters.yaml
-# Newsletter registry for the voice agent.
+# subscriptions.yaml
+# Subscription registry for the voice agent.
+# TODO: Calling theses items as "newsletter"  feels inadequate now
 #
 # Each entry:
 #   <canonical-name>:        # lowercase, used for fuzzy matching
 #     label: str             # human-readable name spoken by the agent
-#     query: str             # Gmail search query
-#     type: str              # "listing_based" or "content_email"
+#     type: str              # "listing_based", "content_email", or "rss_podcast"
 #     speech_aliases: list   # spoken phrases that map to this key (for LLM prompt)
 #     chip_label: str        # (optional) short label for UI chip (defaults to first speech alias)
 #     favicon_domain: str    # (optional) domain for Google favicon CDN logo on UI chip
+#
+# Gmail-backed sources (listing_based, content_email):
+#     query: str             # Gmail search query (required)
+#
+# Podcast RSS sources (rss_podcast):
+#     feed_url: str          # Podcast RSS/Atom feed URL (required; no Gmail query needed)
+#                            # Episodes are grouped by publish date; each date becomes one
+#                            # "issue". Fetch prefers YouTube captions from show notes
+#                            # before falling back to Groq Whisper on the audio enclosure.
 
 medium:
   label: Medium Daily Digest
@@ -64,3 +73,11 @@ tldr_data:
   speech_aliases: [TLDR data, data TLDR, TLDR Data]
   chip_label: TLDR Data
   favicon_domain: tldr.tech
+
+super_data_science:
+  label: Super Data Science Podcast
+  type: rss_podcast
+  feed_url: https://feeds.megaphone.fm/SUPERDATASCIENCEPTYLTD9836501887
+  speech_aliases: [Super Data Science, SDS Podcast]
+  chip_label: Super Data Science
+  favicon_domain: superdatascience.com

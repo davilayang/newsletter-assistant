@@ -31,11 +31,12 @@ MIN_EXTRACTION_CHARS = 4_000
 _ALLOWED_SCHEMES = {"http", "https"}
 
 # Literal enum for list_newsletters — constrained decoding helps weaker models
-# pick valid keys. Update when newsletters.yaml changes.
+# pick valid keys. Update when subscriptions.yaml changes.
 # fetch_newsletter and fetch_listing_article use str (LLM copies from output).
 NewsletterSource = Literal[
-    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data"
+    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data", "super_data_science"
 ]
+# TODO: should just use keys from subscriptions.yaml
 
 
 def wrap_untrusted(content: str) -> str:

@@ -22,13 +22,13 @@ _PROMPT_PATH = (
 _PROMPT_TEMPLATE = jinja2.Template(_PROMPT_PATH.read_text())
 
 # Newsletter names matching production config
-_NEWSLETTER_NAMES = "medium, boring_cash_cow, the_batch, tldr, tldr_data"
+_SUBSCRIPTION_NAMES = "medium, boring_cash_cow, the_batch, tldr, tldr_data"
 
 
 @pytest.fixture
 def system_prompt() -> str:
     """Rendered system prompt matching production."""
-    return _PROMPT_TEMPLATE.render(NEWSLETTER_NAMES=_NEWSLETTER_NAMES)
+    return _PROMPT_TEMPLATE.render(SUBSCRIPTION_NAMES=_SUBSCRIPTION_NAMES)
 
 
 @pytest.fixture

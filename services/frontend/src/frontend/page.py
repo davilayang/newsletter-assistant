@@ -58,7 +58,7 @@ def _ui_safe(fn):  # type: ignore[no-untyped-def]
 
 
 _QUICK_REPLIES_PATH = settings.paths.quick_replies_yaml
-_NEWSLETTERS_PATH = settings.paths.newsletters_yaml
+_SUBSCRIPTIONS_PATH = settings.paths.subscriptions_yaml
 
 
 def _format_ts(dt: datetime, fmt: str, tz: str | None = None) -> str:
@@ -94,8 +94,8 @@ def _load_quick_replies() -> list[dict[str, str]]:
 
 
 def _load_newsletter_chips() -> list[dict[str, str]]:
-    """Derive newsletter shortcut chip data from newsletters.yaml."""
-    with _NEWSLETTERS_PATH.open() as f:
+    """Derive newsletter shortcut chip data from subscriptions.yaml."""
+    with _SUBSCRIPTIONS_PATH.open() as f:
         registry: dict = yaml.safe_load(f)
     chips: list[dict[str, str]] = []
     for key, entry in registry.items():

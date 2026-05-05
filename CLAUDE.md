@@ -175,7 +175,10 @@ services/
       context.py          # build_chat_context: injects timestamp, recent session summaries
       summarize.py        # Post-session summary generation (subprocess via `python -m agent.memory.summarize`)
     sub_agent.py          # Standalone LLM calls for content extraction outside main ChatContext
-    newsletters.py        # Newsletter source registry (loads config/newsletters.yaml)
+    subscriptions/        # Subscription source registry + per-source helpers (loads config/subscriptions.yaml)
+      registry.py         # YAML loader + resolve()
+      email_source.py     # Gmail-backed listing/content-email helpers
+      podcast_source.py   # RSS podcast helpers (list_podcast_episodes, fetch_podcast_issue)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
     tools/                # LLM function tools (one file per domain)
       articles.py         # fetch_user_content, ask_about_content — articles, podcasts, YouTube
@@ -212,7 +215,9 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
 
 config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
-  newsletters.yaml        # Newsletter registry: name → Gmail query + type (listing_based | content_email)
+  subscriptions.yaml      # Subscription registry: name → Gmail query (email) or feed_url (RSS podcast); type ∈ {listing_based, content_email, rss_podcast}
+                          #   rss_podcast: uses feed_url instead of Gmail query; episodes grouped by publish date;
+                          #   fetch prefers YouTube captions from show notes, falls back to Groq Whisper on audio enclosure
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)

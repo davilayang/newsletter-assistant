@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 from core.gmail.client import get_gmail_service
 
-from .newsletters import NEWSLETTER_NAMES
+from .subscriptions import SUBSCRIPTION_NAMES
 from .tools import (
     ask_about_content,
     fetch_listing_article,
@@ -137,7 +137,7 @@ class NewsletterAssistant(Agent):
         session_id: str | None = None,
     ) -> None:
         instructions = _MAIN_AGENT_PROMPT_TEMPLATE.render(
-            NEWSLETTER_NAMES=NEWSLETTER_NAMES
+            SUBSCRIPTION_NAMES=SUBSCRIPTION_NAMES
         )
 
         logger.debug(instructions)

@@ -12,7 +12,7 @@ packages/
 services/
   agent/             # LiveKit voice agent + LLM function tools
   frontend/          # NiceGUI web UI (voice session, article sidebar, transcript)
-config/              # Newsletter registry (newsletters.yaml), TTS rules
+config/              # Subscription registry (subscriptions.yaml), TTS rules
 scripts/             # Deployment and setup scripts
 docker/              # Per-service Dockerfiles
 data/                # Runtime data — gitignored (raw_store.db, the_batch.db, chroma/)

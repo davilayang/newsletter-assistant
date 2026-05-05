@@ -158,8 +158,8 @@ class Paths:
         return self.config / "models.yaml"
 
     @property
-    def newsletters_yaml(self) -> Path:
-        return self.config / "newsletters.yaml"
+    def subscriptions_yaml(self) -> Path:
+        return self.config / "subscriptions.yaml"
 
     @property
     def speech_replacements_yaml(self) -> Path:

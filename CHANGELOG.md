@@ -9,6 +9,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.17.0] — 2026-05-04
+
+### Added
+- **Podcast RSS feeds as a subscription source (`rss_podcast` type).** Add `type: rss_podcast` and `feed_url` to any entry in `config/subscriptions.yaml` to surface a podcast alongside Gmail-backed newsletters. Episodes are grouped by publish date (one "issue" per day); the voice agent can list issues, fetch an episode listing, and transcribe individual episodes. Fetch strategy: if the RSS entry's show notes contain a YouTube link, captions are fetched first via the existing `youtube_captions` tier; only if that is absent or empty does the agent fall back to `groq_whisper` on the audio enclosure. The `contents` table gains a nullable `secondary_url` column that stores the complementary URL (audio URL when YouTube succeeds, YouTube URL when Whisper is used). Super Data Science is included as a starter entry in `config/subscriptions.yaml`.
+
+### Changed
+- **Renamed `config/newsletters.yaml` → `config/subscriptions.yaml`** (and the in-memory `NEWSLETTERS` dict / `agent/newsletters/` package to `SUBSCRIPTIONS` / `agent/subscriptions/`). The file holds podcast feeds and YouTube-style sources alongside email newsletters; the new name reflects what each entry actually is — something the user subscribes to. LLM-facing tool names (`list_newsletters`, `fetch_newsletter`) and the `newsletters` SQLite table are unchanged in this release; both have TODOs flagging the future rename, which is coupled with the planned voice-prompt rewrite tracked in `ai-plannings/2026-05-04_subscription-fetch-redesign.md`.
+- Internal naming cleanups: parser file `podcast_rss.py` → `rss_feed.py` (RSS isn't podcast-specific), parser dataclass `Listing` → `SubscriptionItemRef` (disambiguates parser output from `ContentRow`), generic RSS `User-Agent` (drops the project-name broadcast).
+
+### Migration
+- **Required for existing deployments:** run `sqlite3 data/raw_store.db "ALTER TABLE contents ADD COLUMN secondary_url TEXT;"` once per host (laptop + Hetzner VM) before deploying this release.
+
+---
+
 ## [0.16.2] — 2026-05-04
 
 ### Changed
