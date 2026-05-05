@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.18.0] — 2026-05-05
+
 ### Changed
 - **Subscription tools collapsed from three to two (plus a metadata helper).** The voice agent now exposes:
   - `list_subscription_sources` — metadata; called when the LLM doesn't recognise a source name (replaces the static `SUBSCRIPTION_NAMES` block in the system prompt).
