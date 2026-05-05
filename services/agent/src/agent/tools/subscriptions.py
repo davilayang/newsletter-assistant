@@ -85,27 +85,34 @@ async def fetch_subscription(
         instructions=f"Tell the user you're fetching from {cfg['label']} now."
     )
 
-    if cfg["type"] == "rss_podcast":
-        content = await subscriptions.fetch_rss_subscription(
-            key, cfg["feed_url"], topic=topic
-        )
-        return wrap_untrusted(content)
+    match cfg["type"]:
+        case "rss_podcast":
+            content = await subscriptions.fetch_rss_subscription(
+                key, cfg["feed_url"], topic=topic
+            )
+            return wrap_untrusted(content)
 
-    if cfg["type"] == "youtube_playlist":
-        content = await subscriptions.fetch_youtube_subscription(
-            key, cfg["playlist_id"], topic=topic
-        )
-        return wrap_untrusted(content)
+        case "youtube_playlist":
+            content = await subscriptions.fetch_youtube_subscription(
+                key, cfg["playlist_id"], topic=topic
+            )
+            return wrap_untrusted(content)
 
-    # Email-backed sources: find the matching email, return its parsed content.
-    content, content_id = await subscriptions.fetch_email_subscription(
-        key, cfg, when=when, topic=topic
-    )
-    if content_id:
-        # content_email source — emit content_id so the LLM can call
-        # ask_about_content for follow-ups on the full body.
-        return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
-    return wrap_untrusted(content)
+        case "listing_based" | "content_email":
+            # Email-backed sources: find the matching email, return parsed content.
+            content, content_id = await subscriptions.fetch_email_subscription(
+                key, cfg, when=when, topic=topic
+            )
+            if content_id:
+                # content_email source — emit content_id so the LLM can call
+                # ask_about_content for follow-ups on the full body.
+                return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
+            return wrap_untrusted(content)
+
+        case _:
+            # Schema validator guarantees type is one of the above; this is a
+            # belt-and-braces guard if a new type lands without dispatch.
+            return f"Subscription type {cfg['type']!r} has no fetch dispatch."
 
 
 @function_tool()

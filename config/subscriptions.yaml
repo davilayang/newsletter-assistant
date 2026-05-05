@@ -80,18 +80,9 @@ tldr_data:
 
 super_data_science:
   label: Super Data Science Podcast
-  type: rss_podcast
-  feed_url: https://feeds.megaphone.fm/SUPERDATASCIENCEPTYLTD9836501887
-  fetch_tiers: [groq_whisper]
-  speech_aliases: [Super Data Science, SDS Podcast]
-  chip_label: Super Data Science
-  favicon_domain: superdatascience.com
-
-super_data_science_yt:
-  label: Super Data Science (YouTube)
   type: youtube_playlist
   playlist_id: PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
   fetch_tiers: [youtube_captions]
-  speech_aliases: [Super Data Science YouTube, SDS YouTube]
-  chip_label: SDS YT
-  favicon_domain: youtube.com
+  speech_aliases: [Super Data Science, SDS Podcast]
+  chip_label: Super Data Science
+  favicon_domain: superdatascience.com
