@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
+# Module-level snapshot bound at import time. `load_subscriptions.cache_clear()`
+# does NOT refresh this — tests that mutate the YAML must monkeypatch this
+# constant directly.
 _MEDIUM_DOMAINS: set[str] = set(
     load_subscriptions().get("medium", {}).get("domains", [])
 )
