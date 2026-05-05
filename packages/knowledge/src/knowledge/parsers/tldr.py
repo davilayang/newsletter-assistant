@@ -238,13 +238,15 @@ def resolve_shortlinks(
         resolved = list(pool.map(_resolve_one, urls_to_resolve))
 
     result = list(listings)
-    for idx, new_url in zip(shortlink_indices, resolved):
+    for idx, new_url in zip(shortlink_indices, resolved, strict=True):
         old = result[idx]
         result[idx] = SubscriptionItemRef(
             url=new_url, title=old.title, snippet=old.snippet, author=old.author
         )
 
-    resolved_count = sum(1 for o, n in zip(urls_to_resolve, resolved) if o != n)
+    resolved_count = sum(
+        1 for o, n in zip(urls_to_resolve, resolved, strict=True) if o != n
+    )
     if resolved_count:
         logger.info(
             "Resolved %d/%d TLDR shortlinks", resolved_count, len(urls_to_resolve)

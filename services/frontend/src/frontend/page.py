@@ -513,7 +513,7 @@ async def main_page() -> None:
     chat_send_btn.on("click", send_chat)
 
     # Wire quick reply chip buttons
-    for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
+    for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES, strict=True):
         action = qr.get("action", "send")
 
         if action == "fill":
@@ -531,7 +531,7 @@ async def main_page() -> None:
             chip_btn.on("click", send_quick_reply)
 
     # Wire newsletter shortcut chip buttons
-    for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS):
+    for chip_btn, nl in zip(newsletter_chip_btns, _NEWSLETTER_CHIPS, strict=True):
 
         async def send_newsletter_chip(msg: str = nl["message"]) -> None:
             await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
@@ -1181,7 +1181,7 @@ async def main_page() -> None:
             chat_input.props('placeholder="Type a message…"')
             chat_send_btn.props(remove="disable").props("color=secondary")
             mic_btn.props(remove="disable")
-            for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES):
+            for chip_btn, qr in zip(quick_reply_row, _QUICK_REPLIES, strict=True):
                 chip_btn.props(remove="disable")
                 chip_btn.props(f'title="{qr["message"]}"')
             newsletter_dropdown.props(remove="disable")
