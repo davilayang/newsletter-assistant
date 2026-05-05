@@ -14,7 +14,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"newsletter": "medium", "date": "today"}'
+          arguments: '{\"source\": \"medium\"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -27,7 +27,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
+          arguments: '{\"source\": \"medium\"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -58,7 +58,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"newsletter": "medium", "date": "today"}'
+          arguments: '{\"source\": \"medium\"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -71,7 +71,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
+          arguments: '{\"source\": \"medium\"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -81,7 +81,7 @@
       content:
       tool_calls:
         - name: fetch_item
-          arguments: '{"url": "https://medium.com/p/abc", "source_key": "medium"}'
+          arguments: '{"url": "https://medium.com/p/abc", "source": "medium"}'
     - role: tool
       tool_call_name: fetch_item
       content: |
@@ -111,7 +111,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"newsletter": "medium", "date": "today"}'
+          arguments: '{\"source\": \"medium\"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -124,7 +124,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
+          arguments: '{\"source\": \"medium\"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -134,7 +134,7 @@
       content:
       tool_calls:
         - name: fetch_item
-          arguments: '{"url": "https://medium.com/p/abc", "source_key": "medium"}'
+          arguments: '{"url": "https://medium.com/p/abc", "source": "medium"}'
     - role: tool
       tool_call_name: fetch_item
       content: |

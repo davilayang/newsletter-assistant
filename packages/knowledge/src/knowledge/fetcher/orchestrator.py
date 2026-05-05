@@ -145,6 +145,10 @@ def fetch_and_cache(
 
     tiers = get_fetch_tiers(routing_key)
     content = ""
+    # Pre-initialise loop vars so the persist step below stays defined even if
+    # tiers is empty (would only happen on a misconfigured routing key).
+    tier_name: str | None = None
+    i = -1
 
     for i, (tier_name, fetcher) in enumerate(tiers):
         logger.info("fetch_and_cache: trying tier %s for %s", tier_name, url)

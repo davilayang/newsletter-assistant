@@ -252,8 +252,9 @@ def get_newsletters(
 def upsert_content_stub(
     content_id: str,
     source_key: str,
-    newsletter_id: int,
     title: str,
+    *,
+    newsletter_id: int | None = None,
     author: str = "",
     url: str | None = None,
     content_date: date | None = None,

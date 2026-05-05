@@ -5,13 +5,16 @@
 
 import asyncio
 import functools
+import logging
 
-from datetime import date
+import httpx
 
 from knowledge import store
 from knowledge.fetcher.rss import fetch_feed
 from knowledge.parsers.data_models import SubscriptionItemRef
 from knowledge.parsers.rss_feed import parse_rss_feed
+
+logger = logging.getLogger(__name__)
 
 
 async def fetch_rss_subscription(
@@ -24,18 +27,20 @@ async def fetch_rss_subscription(
     """Fetch the RSS feed, persist content stubs, and return a numbered listing
     of the latest N episodes (newest first).
 
-    Args:
-        source_key: Subscription key (e.g. "super_data_science").
-        feed_url: RSS/Atom feed URL.
-        max_results: Maximum episodes to include in the listing.
-        topic: Optional case-insensitive substring match against episode titles.
-
-    Returns:
-        Numbered episode listing as a markdown string. Empty list message when
-        the feed has no episodes (or no matching ones for ``topic``).
+    On feed-fetch failure (network error, 5xx, timeout) returns a user-facing
+    message rather than raising — the LLM should speak the failure to the user
+    instead of silently retrying.
     """
     loop = asyncio.get_event_loop()
-    xml = await loop.run_in_executor(None, fetch_feed, feed_url)
+    try:
+        xml = await loop.run_in_executor(None, fetch_feed, feed_url)
+    except (httpx.HTTPError, httpx.TimeoutException) as exc:
+        logger.warning("fetch_rss_subscription: feed fetch failed: %s", exc)
+        return (
+            f"Couldn't reach the {source_key} feed right now "
+            "(network error or rate-limit). Try again in a minute."
+        )
+
     listings: list[SubscriptionItemRef] = await loop.run_in_executor(
         None, parse_rss_feed, xml
     )
@@ -46,10 +51,11 @@ async def fetch_rss_subscription(
 
     listings = listings[:max_results]
     if not listings:
-        return f"No {source_key} episodes found{' matching ' + repr(topic) if topic else ''}."
+        suffix = f" matching {topic!r}" if topic else ""
+        return f"No {source_key} episodes found{suffix}."
 
-    # Persist a content stub per episode. No newsletter row — RSS doesn't have
-    # the email-issue concept, the listing's date range is implicit.
+    # Persist one content stub per episode. No newsletter row — RSS doesn't
+    # have the email-issue concept; the listing's date range is implicit.
     for item in listings:
         content_id = store.make_content_id(source_key, item.url)
         await loop.run_in_executor(
@@ -59,6 +65,7 @@ async def fetch_rss_subscription(
                 content_id=content_id,
                 source_key=source_key,
                 title=item.title,
+                newsletter_id=None,
                 author=item.author,
                 url=item.url,
                 content_origin="podcast",
@@ -72,7 +79,3 @@ async def fetch_rss_subscription(
             entry += f"\n   {item.snippet}"
         lines.append(entry)
     return "\n".join(lines)
-
-
-# Type re-export for callers
-__all__ = ["fetch_rss_subscription", "date"]

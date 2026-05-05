@@ -1,7 +1,6 @@
 # tools/subscriptions.py
-# Subscription tools exposed to the voice agent.
-#
-# Three tools, narrowly scoped:
+# Subscription tools exposed to the voice agent — two doing tools and one
+# metadata helper:
 #   list_subscription_sources  — metadata; what sources exist
 #   fetch_subscription         — content; "give me the latest from X"
 #   fetch_item                 — drilldown; fetch one URL from a listing
@@ -78,24 +77,20 @@ async def fetch_subscription(
     )
 
     if src_type == "rss_podcast":
-        content = await subscriptions.fetch_rss_subscription(
-            key, cfg["feed_url"], topic=topic
-        )
+        feed_url = cfg.get("feed_url")
+        if not feed_url:
+            return f"Subscription {key!r} is misconfigured (no feed_url)."
+        content = await subscriptions.fetch_rss_subscription(key, feed_url, topic=topic)
         return wrap_untrusted(content)
 
     # Email-backed sources: find the matching email, return its parsed content.
-    content = await subscriptions.fetch_email_subscription(
+    content, content_id = await subscriptions.fetch_email_subscription(
         key, cfg, when=when, topic=topic
     )
-
-    # For content_email sources, attach a content_id so the LLM can ask
-    # follow-up questions via ask_about_content.
-    if src_type == "content_email":
-        # We can't know the exact content_id without re-fetching; the helper
-        # returns content only. Future work: have the helper return (content,
-        # content_id). For now, content_id is recoverable by source + date.
-        return wrap_untrusted(content)
-
+    if content_id:
+        # content_email source — emit content_id so the LLM can call
+        # ask_about_content for follow-ups on the full body.
+        return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
     return wrap_untrusted(content)
 
 
@@ -103,7 +98,7 @@ async def fetch_subscription(
 async def fetch_item(
     context: RunContext,
     url: str,
-    source: SubscriptionSource = "medium",
+    source: SubscriptionSource,
 ) -> str | None:
     """Fetch the full text of an item URL from a fetch_subscription listing.
     Returns a structured key-points extraction.
@@ -139,7 +134,9 @@ async def fetch_item(
         is_podcast = resolved is not None and resolved[1].get("type") == "rss_podcast"
 
         if is_podcast:
-            feed_url = resolved[1]["feed_url"]  # type: ignore[index]
+            feed_url = resolved[1].get("feed_url")  # type: ignore[union-attr]
+            if not feed_url:
+                return f"Subscription {source!r} is misconfigured (no feed_url)."
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(
                     None,

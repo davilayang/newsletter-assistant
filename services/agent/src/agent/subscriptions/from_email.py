@@ -30,6 +30,20 @@ def _parse_email_date(received_at: str) -> date | None:
 
 _DATE_KEYWORDS = {"latest", "today", "yesterday"}
 
+# Gmail search operator characters that an LLM-controlled `topic` must not
+# smuggle through. Stripping these prevents a phishing email from being
+# surfaced via something like `topic = '" OR from:attacker'`.
+_TOPIC_BLOCKED = '"():'
+
+
+def _sanitise_topic(topic: str) -> str | None:
+    """Strip Gmail operator characters from a topic and quote-wrap the rest.
+    Returns None if nothing meaningful is left."""
+    cleaned = "".join(c for c in topic if c not in _TOPIC_BLOCKED).strip()
+    if not cleaned:
+        return None
+    return f'subject:"{cleaned}"'
+
 
 def _build_query(base_query: str, when: str, topic: str | None) -> str:
     """Augment the Gmail base query with an optional date filter and subject filter.
@@ -39,6 +53,9 @@ def _build_query(base_query: str, when: str, topic: str | None) -> str:
         "today"      → newer_than:1d
         "yesterday"  → newer_than:2d AND older_than:1d
         YYYY-MM-DD   → after:<date> AND before:<date+1>
+
+    Raises ValueError on a malformed YYYY-MM-DD `when` so the caller can
+    surface the typo to the LLM instead of silently dropping the filter.
     """
     parts = [base_query]
     when_lower = when.lower().strip()
@@ -49,15 +66,15 @@ def _build_query(base_query: str, when: str, topic: str | None) -> str:
             parts.append("newer_than:2d older_than:1d")
         # "latest" → no extra filter
     else:
-        try:
-            d = datetime.strptime(when, "%Y-%m-%d").date()
-            next_day = d + timedelta(days=1)
-            parts.append(f"after:{d.isoformat()} before:{next_day.isoformat()}")
-        except ValueError:
-            # Caller should validate; bad values just fall through to the base query.
-            pass
+        # Strict parse — reject bad date strings rather than silently dropping
+        # the filter (which would conflate "2026-13-01" with "latest").
+        d = datetime.strptime(when, "%Y-%m-%d").date()
+        next_day = d + timedelta(days=1)
+        parts.append(f"after:{d.isoformat()} before:{next_day.isoformat()}")
     if topic:
-        parts.append(f"subject:{topic}")
+        clause = _sanitise_topic(topic)
+        if clause:
+            parts.append(clause)
     return " ".join(parts)
 
 
@@ -67,25 +84,46 @@ async def fetch_email_subscription(
     *,
     when: str = "latest",
     topic: str | None = None,
-) -> str:
+) -> tuple[str, str | None]:
     """Find the most recent email matching ``when``/``topic`` and return its
     parsed content. For listing_based sources returns a numbered article
     listing; for content_email sources returns the full email body.
 
-    Returns a user-facing message when no email matches.
+    Returns ``(content, content_id)`` — content_id is set only for
+    content_email sources where the LLM may want to call ``ask_about_content``;
+    listing_based sources return ``None`` because the body is just a list of
+    items the LLM must drill into via ``fetch_item``.
+
+    The first element is a user-facing message ("No <label> email found …")
+    if nothing matched.
     """
     loop = asyncio.get_event_loop()
-    query = _build_query(cfg["query"], when, topic)
+    try:
+        query = _build_query(cfg["query"], when, topic)
+    except ValueError:
+        return (
+            f"Date {when!r} not recognised. Use 'latest', 'today', 'yesterday', "
+            f"or YYYY-MM-DD.",
+            None,
+        )
+
     emails = await loop.run_in_executor(
         None,
         lambda: gmail_ops.list_messages(max_results=1, query=query),
     )
     if not emails:
-        return f"No {cfg.get('label', source_key)} email found for that query."
+        return f"No {cfg.get('label', source_key)} email found for that query.", None
 
     message_id = emails[0]["id"]
-    content, _ = await fetch_email_content(message_id, source_key)
-    return content
+    content, newsletter_date = await fetch_email_content(message_id, source_key)
+
+    src_type = cfg.get("type", "content_email")
+    content_id: str | None = None
+    if src_type == "content_email" and newsletter_date is not None:
+        from knowledge.store import make_content_id
+
+        content_id = make_content_id(source_key, newsletter_date.isoformat())
+    return content, content_id
 
 
 async def fetch_email_content(
