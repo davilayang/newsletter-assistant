@@ -4,7 +4,7 @@
 
 import httpx
 
-_USER_AGENT = "newsletter-assistant/1.0 (RSS fetcher)"
+_USER_AGENT = "Mozilla/5.0 (compatible; FeedFetcher)"
 
 
 def fetch_feed(feed_url: str, *, timeout: float = 10.0) -> str:
