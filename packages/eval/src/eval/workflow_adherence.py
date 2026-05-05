@@ -1,17 +1,17 @@
 # packages/eval/src/eval/workflow.py
 """Workflow adherence evaluator.
 
-Checks that tool calls respect prerequisite ordering — e.g. ``fetch_newsletter``
-must be called before ``fetch_listing_article``, and either
-``fetch_listing_article`` or ``fetch_user_content`` before ``ask_about_content``.
+Checks that tool calls respect prerequisite ordering — e.g. ``fetch_subscription``
+must be called before ``fetch_item``, and either
+``fetch_item`` or ``fetch_user_content`` before ``ask_about_content``.
 """
 
 from knowledge.session_store import ToolCallRow
 
 # Maps a tool name to the set of tools that must have succeeded before it runs.
 PREREQUISITES: dict[str, set[str]] = {
-    "fetch_listing_article": {"fetch_newsletter"},
-    "ask_about_content": {"fetch_listing_article", "fetch_user_content"},
+    "fetch_item": {"fetch_subscription"},
+    "ask_about_content": {"fetch_item", "fetch_user_content"},
 }
 
 

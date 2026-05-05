@@ -45,9 +45,9 @@ pytestmark = [
 # assess selection optimality across the full tool set.
 # Descriptions are populated lazily in test_scenario() via _build_tool_descriptions().
 _TOOL_NAMES = [
-    "list_newsletters",
-    "fetch_newsletter",
-    "fetch_listing_article",
+    "fetch_subscription",
+    "fetch_subscription",
+    "fetch_item",
     "fetch_user_content",
     "ask_about_content",
     "save_note",

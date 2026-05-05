@@ -37,14 +37,13 @@ logger = logging.getLogger(__name__)
 
 from core.gmail.client import get_gmail_service
 
-from .subscriptions import SUBSCRIPTION_NAMES
 from .tools import (
     ask_about_content,
-    fetch_listing_article,
-    fetch_newsletter,
+    fetch_item,
+    fetch_subscription,
     fetch_user_content,
     index_content,
-    list_newsletters,
+    list_subscription_sources,
     recall,
     save_note,
     update_profile,
@@ -64,9 +63,9 @@ _MAIN_AGENT_PROMPT_TEMPLATE = jinja2.Template(_MAIN_AGENT_PROMPT_SOURCE)
 
 # Tools list for hash computation and agent init
 _ALL_TOOLS = [
-    list_newsletters,
-    fetch_newsletter,
-    fetch_listing_article,
+    list_subscription_sources,
+    fetch_subscription,
+    fetch_item,
     fetch_user_content,
     ask_about_content,
     save_note,
@@ -136,9 +135,9 @@ class NewsletterAssistant(Agent):
         *,
         session_id: str | None = None,
     ) -> None:
-        instructions = _MAIN_AGENT_PROMPT_TEMPLATE.render(
-            SUBSCRIPTION_NAMES=SUBSCRIPTION_NAMES
-        )
+        # Subscription metadata is now exposed via the list_subscription_sources
+        # tool — the prompt no longer inlines the alias mapping.
+        instructions = _MAIN_AGENT_PROMPT_TEMPLATE.render()
 
         logger.debug(instructions)
 

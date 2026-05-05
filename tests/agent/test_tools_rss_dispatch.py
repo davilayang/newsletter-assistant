@@ -1,8 +1,8 @@
 # tests/agent/test_tools_rss_dispatch.py
-"""Tests for rss_podcast dispatch in tools/subscriptions.py fetch_listing_article.
+"""Tests for rss_podcast dispatch in tools/subscriptions.py fetch_item.
 
 Covers:
-- For an rss_podcast source, fetch_listing_article calls fetch_episode_and_cache
+- For an rss_podcast source, fetch_item calls fetch_episode_and_cache
   with the subscription's feed_url so the YT URL is re-derived at fetch time.
 - Non-podcast sources still use the original fetch_and_cache path.
 
@@ -90,7 +90,7 @@ def _make_sub_agent_result(text: str):
 
 
 class TestFetchListingArticlePodcastDispatch:
-    """fetch_listing_article routes through fetch_episode_and_cache for rss_podcast."""
+    """fetch_item routes through fetch_episode_and_cache for rss_podcast."""
 
     @pytest.mark.asyncio
     async def test_calls_fetch_episode_and_cache_with_feed_url(self):
@@ -122,10 +122,10 @@ class TestFetchListingArticlePodcastDispatch:
                 return_value=_make_sub_agent_result("Key points from podcast."),
             ),
         ):
-            from agent.tools.subscriptions import fetch_listing_article
+            from agent.tools.subscriptions import fetch_item
 
-            result = await fetch_listing_article._func(
-                _make_context(), url=_AUDIO_URL, source_key=_SOURCE_KEY
+            result = await fetch_item._func(
+                _make_context(), url=_AUDIO_URL, source=_SOURCE_KEY
             )
 
         mock_episode.assert_called_once()
@@ -168,10 +168,10 @@ class TestFetchListingArticlePodcastDispatch:
                 return_value=_make_sub_agent_result(extracted),
             ),
         ):
-            from agent.tools.subscriptions import fetch_listing_article
+            from agent.tools.subscriptions import fetch_item
 
-            result = await fetch_listing_article._func(
-                _make_context(), url=_AUDIO_URL, source_key=_SOURCE_KEY
+            result = await fetch_item._func(
+                _make_context(), url=_AUDIO_URL, source=_SOURCE_KEY
             )
 
         assert extracted in result
@@ -219,11 +219,9 @@ class TestFetchListingArticleNonPodcastPath:
                 return_value=_make_sub_agent_result("Key points."),
             ),
         ):
-            from agent.tools.subscriptions import fetch_listing_article
+            from agent.tools.subscriptions import fetch_item
 
-            await fetch_listing_article._func(
-                _make_context(), url=article_url, source_key="medium"
-            )
+            await fetch_item._func(_make_context(), url=article_url, source="medium")
 
         mock_fetch.assert_called_once()
         mock_episode.assert_not_called()
@@ -250,12 +248,12 @@ class TestFetchListingArticleNonPodcastPath:
                 return_value=_make_sub_agent_result("Extracted."),
             ),
         ):
-            from agent.tools.subscriptions import fetch_listing_article
+            from agent.tools.subscriptions import fetch_item
 
-            await fetch_listing_article._func(
+            await fetch_item._func(
                 _make_context(),
                 url="https://example.com/art",
-                source_key="medium",
+                source="medium",
             )
 
         mock_fetch.assert_not_called()

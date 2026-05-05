@@ -6,7 +6,7 @@
 import asyncio
 import functools
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from core.gmail import ops as gmail_ops
 from knowledge import store
@@ -28,37 +28,64 @@ def _parse_email_date(received_at: str) -> date | None:
         return None
 
 
-async def list_emails(
-    source_key: str, query: str, max_results: int = 10
-) -> list[dict[str, str]]:
-    """List newsletter emails from Gmail with metadata.
+_DATE_KEYWORDS = {"latest", "today", "yesterday"}
 
-    Returns a list of dicts with keys: message_id, subject, received_at, date.
+
+def _build_query(base_query: str, when: str, topic: str | None) -> str:
+    """Augment the Gmail base query with an optional date filter and subject filter.
+
+    when:
+        "latest"     → no date filter (Gmail returns newest matching first)
+        "today"      → newer_than:1d
+        "yesterday"  → newer_than:2d AND older_than:1d
+        YYYY-MM-DD   → after:<date> AND before:<date+1>
+    """
+    parts = [base_query]
+    when_lower = when.lower().strip()
+    if when_lower in _DATE_KEYWORDS:
+        if when_lower == "today":
+            parts.append("newer_than:1d")
+        elif when_lower == "yesterday":
+            parts.append("newer_than:2d older_than:1d")
+        # "latest" → no extra filter
+    else:
+        try:
+            d = datetime.strptime(when, "%Y-%m-%d").date()
+            next_day = d + timedelta(days=1)
+            parts.append(f"after:{d.isoformat()} before:{next_day.isoformat()}")
+        except ValueError:
+            # Caller should validate; bad values just fall through to the base query.
+            pass
+    if topic:
+        parts.append(f"subject:{topic}")
+    return " ".join(parts)
+
+
+async def fetch_email_subscription(
+    source_key: str,
+    cfg: dict,
+    *,
+    when: str = "latest",
+    topic: str | None = None,
+) -> str:
+    """Find the most recent email matching ``when``/``topic`` and return its
+    parsed content. For listing_based sources returns a numbered article
+    listing; for content_email sources returns the full email body.
+
+    Returns a user-facing message when no email matches.
     """
     loop = asyncio.get_event_loop()
+    query = _build_query(cfg["query"], when, topic)
     emails = await loop.run_in_executor(
         None,
-        lambda: gmail_ops.list_messages(max_results=max_results, query=query),
+        lambda: gmail_ops.list_messages(max_results=1, query=query),
     )
     if not emails:
-        return []
+        return f"No {cfg.get('label', source_key)} email found for that query."
 
-    results: list[dict[str, str]] = []
-    for meta in emails:
-        msg = await loop.run_in_executor(
-            None, gmail_ops.get_message_content, meta["id"]
-        )
-        email_date = _parse_email_date(msg.get("received_at", ""))
-        results.append(
-            {
-                "message_id": meta["id"],
-                "subject": msg.get("subject", ""),
-                "received_at": msg.get("received_at", ""),
-                "date": email_date.isoformat() if email_date else "",
-                "source_key": source_key,
-            }
-        )
-    return results
+    message_id = emails[0]["id"]
+    content, _ = await fetch_email_content(message_id, source_key)
+    return content
 
 
 async def fetch_email_content(

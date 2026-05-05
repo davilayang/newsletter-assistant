@@ -14,9 +14,7 @@ from statistics import median
 
 from knowledge.session_store import TurnRow
 
-_FETCH_TOOLS = frozenset(
-    {"fetch_newsletter", "fetch_listing_article", "fetch_user_content"}
-)
+_FETCH_TOOLS = frozenset({"fetch_subscription", "fetch_item", "fetch_user_content"})
 _SUMMARY_LIMIT = 2000
 _CHAT_LIMIT = 800
 

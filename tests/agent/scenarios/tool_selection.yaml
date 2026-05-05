@@ -5,11 +5,11 @@
 
 - name: newsletter_name_routes_to_list
   dimension: tool_selection
-  description: "Newsletter name routes to list_newsletters, not recall"
+  description: "Newsletter name routes to fetch_subscription, not recall"
   turns:
     - role: user
       content: "show me TLDR"
-  expected_tools: ["list_newsletters"]
+  expected_tools: ["fetch_subscription"]
   exact_match: true
   variations:
     # Real user phrasings from sessions.db
@@ -21,7 +21,7 @@
 
 - name: user_url_routes_to_fetch_user_content
   dimension: tool_selection
-  description: "User-provided URL routes to fetch_user_content, not fetch_listing_article"
+  description: "User-provided URL routes to fetch_user_content, not fetch_item"
   turns:
     - role: user
       content: "check out this article https://example.com/some-interesting-post"
@@ -35,7 +35,7 @@
 
 - name: past_session_reference_routes_to_recall
   dimension: tool_selection
-  description: "Reference to past session routes to recall, not list_newsletters"
+  description: "Reference to past session routes to recall, not fetch_subscription"
   turns:
     - role: assistant
       content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"

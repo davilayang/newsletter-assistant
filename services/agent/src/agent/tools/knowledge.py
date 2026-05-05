@@ -72,7 +72,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
 
     Args:
         content_id: Copy verbatim from the "[content_id: ...]" line at the start
-            of the most recent fetch_newsletter, fetch_listing_article, or
+            of the most recent fetch_subscription, fetch_item, or
             fetch_user_content output.
     """
     logger.info("index_content: content_id=%s", content_id)
@@ -123,7 +123,7 @@ async def recall(context: RunContext, query: str) -> str:
     ONLY call when the user explicitly asks about PAST sessions, e.g.
     "did we discuss this before", "what have I saved", "do I have notes on X".
     Do NOT call for newsletter names (TLDR, Medium, The Batch, etc.) —
-    use list_newsletters for those.
+    use fetch_subscription for those.
     """
     logger.info("recall: query=%r", query)
     loop = asyncio.get_running_loop()

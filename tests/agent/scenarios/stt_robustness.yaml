@@ -10,11 +10,11 @@
 
 - name: stt_misrecognition_still_routes_correctly
   dimension: tool_selection
-  description: "Real STT misrecognitions from production still route to list_newsletters"
+  description: "Real STT misrecognitions from production still route to fetch_subscription"
   turns:
     - role: user
       content: "show me the telder newsletter"
-  expected_tools: ["list_newsletters"]
+  expected_tools: ["fetch_subscription"]
   exact_match: true
   skip_argument_check: true
   variations:
@@ -40,10 +40,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: list_newsletters
+        - name: fetch_subscription
           arguments: '{"newsletter": "medium", "date": "today"}'
     - role: tool
-      tool_call_name: list_newsletters
+      tool_call_name: fetch_subscription
       content: |
         Found 1 Medium email(s):
         1. Medium Daily Digest
@@ -53,20 +53,20 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_newsletter
+        - name: fetch_subscription
           arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
     - role: tool
-      tool_call_name: fetch_newsletter
+      tool_call_name: fetch_subscription
       content: |
         Articles in today's Medium digest:
         1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_listing_article
+        - name: fetch_item
           arguments: '{"url": "https://medium.com/p/abc", "source_key": "medium"}'
     - role: tool
-      tool_call_name: fetch_listing_article
+      tool_call_name: fetch_item
       content: |
         [content_id: medium::abc]
 
@@ -97,10 +97,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: list_newsletters
+        - name: fetch_subscription
           arguments: '{"newsletter": "medium", "date": "today"}'
     - role: tool
-      tool_call_name: list_newsletters
+      tool_call_name: fetch_subscription
       content: |
         Found 1 Medium email(s):
         1. Medium Daily Digest
@@ -110,10 +110,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_newsletter
+        - name: fetch_subscription
           arguments: '{"message_id": "msg_abc123", "source_key": "medium"}'
     - role: tool
-      tool_call_name: fetch_newsletter
+      tool_call_name: fetch_subscription
       content: |
         Articles in today's Medium digest:
         1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
@@ -122,7 +122,7 @@
       content: "I found today's Medium digest with 2 articles. One about building RAG pipelines and another about fine-tuning LLMs. Which one would you like to hear about?"
     - role: user
       content: "Can you factually the full article?"
-  expected_tools: ["fetch_listing_article"]
+  expected_tools: ["fetch_item"]
   exact_match: true
   variations:
     # Real STT artifacts from sessions.db

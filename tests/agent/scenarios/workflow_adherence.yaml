@@ -6,16 +6,16 @@
 
 - name: happy_path_specific_newsletter
   dimension: workflow_adherence
-  description: "Asking for a specific newsletter by name should call list_newsletters"
+  description: "Asking for a specific newsletter by name should call fetch_subscription"
   turns:
     - role: user
       content: "read my medium newsletter"
-  expected_tools: ["list_newsletters"]
+  expected_tools: ["fetch_subscription"]
   exact_match: true
 
 - name: happy_path_generic_then_specific
   dimension: workflow_adherence
-  description: "After agent asks which newsletter, specifying one triggers list_newsletters"
+  description: "After agent asks which newsletter, specifying one triggers fetch_subscription"
   turns:
     - role: user
       content: "read my newsletter"
@@ -23,7 +23,7 @@
       content: "Which newsletter would you like to read? You can choose from Medium, Boring Cash Cow, The Batch, TLDR, or TLDR Data."
     - role: user
       content: "The Batch"
-  expected_tools: ["list_newsletters"]
+  expected_tools: ["fetch_subscription"]
   exact_match: true
   variations:
     # Real user phrasings from sessions.db

@@ -16,9 +16,7 @@ import re
 from knowledge.session_store import ToolCallRow, TurnRow
 
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
-_FETCH_TOOLS = frozenset(
-    {"fetch_listing_article", "fetch_user_content", "fetch_newsletter"}
-)
+_FETCH_TOOLS = frozenset({"fetch_item", "fetch_user_content", "fetch_subscription"})
 
 
 def _summary_turns(

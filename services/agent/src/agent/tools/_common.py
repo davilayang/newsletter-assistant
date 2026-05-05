@@ -30,13 +30,12 @@ MIN_EXTRACTION_CHARS = 4_000
 # Allowed URL schemes for user-provided URLs
 _ALLOWED_SCHEMES = {"http", "https"}
 
-# Literal enum for list_newsletters — constrained decoding helps weaker models
-# pick valid keys. Update when subscriptions.yaml changes.
-# fetch_newsletter and fetch_listing_article use str (LLM copies from output).
-NewsletterSource = Literal[
+# Literal enum for fetch_subscription — constrained decoding helps weaker
+# models pick valid keys. Update when subscriptions.yaml changes.
+# TODO: derive at import time from subscriptions.yaml keys instead of hardcoding.
+SubscriptionSource = Literal[
     "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data", "super_data_science"
 ]
-# TODO: should just use keys from subscriptions.yaml
 
 
 def wrap_untrusted(content: str) -> str:
@@ -141,7 +140,7 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
     Args:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
-        caller: Logger label (e.g. "fetch_listing_article").
+        caller: Logger label (e.g. "fetch_item").
     """
     from agent.sub_agent import sub_agent_call
 
