@@ -147,7 +147,7 @@ class SessionRow:
         default=None,
         metadata={
             "description": (
-                "SHA256[:16] of main_agent.j2 + tool docstrings; pinned at "
+                "SHA256[:16] of main_agent.md + tool docstrings; pinned at "
                 "session start so older sessions can be compared against the "
                 "prompt-config that produced them."
             )

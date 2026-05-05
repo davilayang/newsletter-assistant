@@ -4,7 +4,7 @@
 Covers:
 - Returns a numbered listing of episodes (newest first), capped at max_results.
 - topic filter is applied case-insensitively against episode titles.
-- Persists one content stub per returned episode with content_origin='podcast'.
+- Persists one content stub per returned episode with content_origin='rss_podcast'.
 - Empty / no-match cases return a user-facing message instead of failing.
 """
 
@@ -134,7 +134,7 @@ class TestFetchRssSubscription:
         assert len(stubs) == 3
         for stub in stubs:
             assert stub["source_key"] == _SOURCE_KEY
-            assert stub["content_origin"] == "podcast"
+            assert stub["content_origin"] == "rss_podcast"
 
     @pytest.mark.asyncio
     async def test_no_episodes_returns_user_facing_message(self):

@@ -1,83 +1,111 @@
 # subscriptions.yaml
 # Subscription registry for the voice agent.
-# TODO: Calling theses items as "newsletter"  feels inadequate now
 #
-# Each entry:
+# Each entry — common (type-agnostic) fields:
 #   <canonical-name>:        # lowercase, used for fuzzy matching
 #     label: str             # human-readable name spoken by the agent
-#     type: str              # "listing_based", "content_email", or "rss_podcast"
-#     speech_aliases: list   # spoken phrases that map to this key (for LLM prompt)
-#     chip_label: str        # (optional) short label for UI chip (defaults to first speech alias)
+#     type: str              # email_listing | email_content | rss_podcast | youtube_playlist
+#     speech_aliases: list   # spoken phrases that map to this key
+#     chip_label: str        # (optional) short label for UI chip
 #     favicon_domain: str    # (optional) domain for Google favicon CDN logo on UI chip
+#     fetch_tiers: list      # required; ordered tier names. YAML is the source
+#                            # of truth for fetch policy — no implicit defaults.
+#                            # Valid names: youtube_captions, groq_whisper, jina,
+#                            # rapidapi, tavily.
+#     type_attrs: mapping    # required; source-specific config, varies by type:
+#       email_listing / email_content:
+#         query: str             # Gmail search query (required)
+#         domains: list[str]     # (optional) Medium-flavoured domains for URL routing
+#       rss_podcast:
+#         feed_url: str          # RSS/Atom feed URL (required)
+#       youtube_playlist:
+#         playlist_id: str       # YouTube playlist id (required)
 #
-# Gmail-backed sources (listing_based, content_email):
-#     query: str             # Gmail search query (required)
-#
-# Podcast RSS sources (rss_podcast):
-#     feed_url: str          # Podcast RSS/Atom feed URL (required; no Gmail query needed)
-#                            # Episodes are grouped by publish date; each date becomes one
-#                            # "issue". Fetch prefers YouTube captions from show notes
-#                            # before falling back to Groq Whisper on the audio enclosure.
+# Finding a YouTube playlist_id:
+#   Open the playlist on youtube.com — the URL contains `?list=<id>`. Copy
+#   the value after `list=`. Example:
+#     https://www.youtube.com/playlist?list=PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
+#                                            └─────────────────────────────┘
+#                                                       playlist_id
+#   The agent fetches videos via the public Atom feed at
+#   https://www.youtube.com/feeds/videos.xml?playlist_id=<id> (caps at 15
+#   entries — YouTube's hard limit). Channel feeds work the same way with
+#   `?channel_id=UC...`; not yet supported as its own type but the same
+#   playlist_id field would carry it.
 
 medium:
   label: Medium Daily Digest
-  query: from:noreply@medium.com 'Medium Daily Digest'
-  type: listing_based
+  type: email_listing
+  type_attrs:
+    query: from:noreply@medium.com 'Medium Daily Digest'
+    domains: # Used to parse with Medium API; "www." prefix can be skipped
+      - ai.gopubby.com
+      - ai.plainenglish.io
+      - betterhumans.pub
+      - betterprogramming.pub
+      - blog.devgenius.io
+      - gitconnected.com
+      - javascript.plainenglish.io
+      - levelup.gitconnected.com
+      - medium.com
+      - pub.towardsai.net
+      - python.plainenglish.io
+      - towardsdatascience.com
+      - blog.stackademic.com
+      - uxdesign.cc
+  fetch_tiers: [jina, rapidapi]
   speech_aliases: [Medium, Medium Daily Digest]
   chip_label: Medium
   favicon_domain: medium.com
-  domains: # Used to parse with Medium API; "www." prefix can be skipped
-    - ai.gopubby.com
-    - ai.plainenglish.io
-    - betterhumans.pub
-    - betterprogramming.pub
-    - blog.devgenius.io
-    - gitconnected.com
-    - javascript.plainenglish.io
-    - levelup.gitconnected.com
-    - medium.com
-    - pub.towardsai.net
-    - python.plainenglish.io
-    - towardsdatascience.com
-    - blog.stackademic.com
-    - uxdesign.cc
 
 boring_cash_cow:
   label: BoringCashCow
-  query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
-  type: content_email
+  type: email_content
+  type_attrs:
+    query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
+  fetch_tiers: [jina]
   speech_aliases: [Boring Cash Cow, Boring CashCow, BoringCashCow]
   chip_label: Boring Cash Cow
   favicon_domain: boringcashcow.com
 
 the_batch:
   label: The Batch @ DeepLearning.AI
-  query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
-  type: content_email
+  type: email_content
+  type_attrs:
+    query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
+  fetch_tiers: [jina]
   speech_aliases: [The Batch, deep learning AI, DeepLearning]
   chip_label: The Batch
   favicon_domain: deeplearning.ai
 
 tldr:
   label: TLDR
-  query: from:"TLDR" -from:"TLDR Data"
-  type: listing_based
+  type: email_listing
+  type_attrs:
+    query: from:"TLDR" -from:"TLDR Data"
+  fetch_tiers: [jina, tavily]
   speech_aliases: [TLDR]
   chip_label: TLDR
   favicon_domain: tldr.tech
 
 tldr_data:
   label: TLDR Data
-  query: from:"TLDR Data"
-  type: listing_based
+  type: email_listing
+  type_attrs:
+    query: from:"TLDR Data"
+  fetch_tiers: [jina, tavily]
   speech_aliases: [TLDR data, data TLDR, TLDR Data]
   chip_label: TLDR Data
   favicon_domain: tldr.tech
 
+# https://www.youtube.com/playlist?list=PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
+# https://www.youtube.com/feeds/videos.xml?playlist_id=PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
 super_data_science:
   label: Super Data Science Podcast
-  type: rss_podcast
-  feed_url: https://feeds.megaphone.fm/SUPERDATASCIENCEPTYLTD9836501887
+  type: youtube_playlist
+  type_attrs:
+    playlist_id: PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
+  fetch_tiers: [youtube_captions]
   speech_aliases: [Super Data Science, SDS Podcast]
   chip_label: Super Data Science
   favicon_domain: superdatascience.com

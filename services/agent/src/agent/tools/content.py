@@ -1,6 +1,5 @@
-# tools/articles.py
+# tools/content.py
 # User-provided content fetching tool (articles, podcasts, YouTube).
-# TODO: articles.py could be renamed, but not sure to what yet
 
 import asyncio
 import logging
@@ -11,11 +10,22 @@ from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
 from agent.sub_agent import sub_agent_call
-from agent.tools._common import extract_content
 
-from ._common import validate_url
+from ._common import extract_content, validate_url
 
 logger = logging.getLogger(__name__)
+
+
+# fetch_user_content is the only ad-hoc URL caller — the user pastes a link and
+# we have no subscription cfg to consult for fetch_tiers. URL-kind dispatch is
+# the caller's job (the orchestrator no longer carries it). Keep this map close
+# to the only function that uses it.
+_AD_HOC_TIERS_BY_URL_KIND: dict[str, list[str]] = {
+    "youtube": ["youtube_captions"],
+    "podcast": ["groq_whisper"],
+    "medium": ["jina", "rapidapi"],
+    "web": ["jina", "tavily"],
+}
 
 
 @function_tool()
@@ -55,12 +65,13 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
         elif src_key == "youtube":
             context.session.say("Fetching the YouTube transcript now.")
         else:
-            context.session.say("Fetching the article now.")
+            context.session.say("Fetching the content now.")
 
+        tiers = _AD_HOC_TIERS_BY_URL_KIND[src_key]
         task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
-                lambda: fetch_and_cache(url, content_origin="user"),
+                lambda: fetch_and_cache(url, tiers=tiers, content_origin="user"),
             )
         )
 

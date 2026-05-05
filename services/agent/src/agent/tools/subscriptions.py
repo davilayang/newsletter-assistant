@@ -33,9 +33,8 @@ async def list_subscription_sources(context: RunContext) -> str:
     lines: list[str] = []
     summary: list[str] = []
     for key, cfg in subscriptions.SUBSCRIPTIONS.items():
-        aliases = cfg.get("speech_aliases", [cfg.get("label", key)])
-        aliases_str = " / ".join(f'"{a}"' for a in aliases)
-        src_type = cfg.get("type", "content_email")
+        aliases_str = " / ".join(f'"{a}"' for a in cfg["speech_aliases"])
+        src_type = cfg["type"]
         lines.append(f"{aliases_str} → {key}  [{src_type}]")
         summary.append(f"{key}({src_type})")
 
@@ -73,37 +72,42 @@ async def fetch_subscription(
     """
     logger.info("fetch_subscription: source=%s when=%s topic=%r", source, when, topic)
 
-    resolved = subscriptions.resolve(source)
-    if resolved is None:
-        logger.warning("fetch_subscription: unknown source %r", source)
-        return (
-            f'Unknown source "{source}". '
-            "Call list_subscription_sources to see what's available."
-        )
-    key, cfg = resolved
-    # TODO: Deprecate this pattern here, should use source-based fetching
-    src_type = cfg.get("type", "content_email")
+    # `source` is Literal-constrained to known subscription keys, so direct
+    # lookup is safe (no fuzzy matching needed).
+    cfg = subscriptions.SUBSCRIPTIONS[source]
 
     context.session.generate_reply(
-        instructions=f"Tell the user you're fetching from {cfg.get('label', key)} now."
+        instructions=f"Tell the user you're fetching from {cfg['label']} now."
     )
 
-    if src_type == "rss_podcast":
-        feed_url = cfg.get("feed_url")
-        if not feed_url:
-            return f"Subscription {key!r} is misconfigured (no feed_url)."
-        content = await subscriptions.fetch_rss_subscription(key, feed_url, topic=topic)
-        return wrap_untrusted(content)
+    match cfg["type"]:
+        case "rss_podcast":
+            content = await subscriptions.fetch_rss_subscription(
+                source, cfg["type_attrs"]["feed_url"], topic=topic
+            )
+            return wrap_untrusted(content)
 
-    # Email-backed sources: find the matching email, return its parsed content.
-    content, content_id = await subscriptions.fetch_email_subscription(
-        key, cfg, when=when, topic=topic
-    )
-    if content_id:
-        # content_email source — emit content_id so the LLM can call
-        # ask_about_content for follow-ups on the full body.
-        return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
-    return wrap_untrusted(content)
+        case "youtube_playlist":
+            content = await subscriptions.fetch_youtube_subscription(
+                source, cfg["type_attrs"]["playlist_id"], topic=topic
+            )
+            return wrap_untrusted(content)
+
+        case "email_listing" | "email_content":
+            # Email-backed sources: find the matching email, return parsed content.
+            content, content_id = await subscriptions.fetch_email_subscription(
+                source, cfg, when=when, topic=topic
+            )
+            if content_id:
+                # email_content source — emit content_id so the LLM can call
+                # ask_about_content for follow-ups on the full body.
+                return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
+            return wrap_untrusted(content)
+
+        case _:
+            # Schema validator guarantees type is one of the above; this is a
+            # belt-and-braces guard if a new type lands without dispatch.
+            return f"Subscription type {cfg['type']!r} has no fetch dispatch."
 
 
 @function_tool()
@@ -121,16 +125,14 @@ async def fetch_subscription_item(
     Args:
         url: Article URL or podcast audio URL from the fetch_subscription
             listing output.
-        source: The subscription this URL came from (matters for podcast
-            sources so the YT URL can be re-derived from the feed).
+        source: The subscription this URL came from — selects the
+            ``fetch_tiers`` and ``content_origin`` from the source's cfg.
     """
     logger.info("fetch_subscription_item: url=%s source=%s", url, source)
     validate_url(url)
     loop = asyncio.get_running_loop()
 
     from knowledge.fetcher import fetch_and_cache
-
-    from agent.subscriptions.from_rss import fetch_episode_and_cache
 
     content_id = store.make_content_id(source, url)
     cached = await loop.run_in_executor(
@@ -141,43 +143,27 @@ async def fetch_subscription_item(
         content = cached.content_md
     else:
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)
-        context.session.say("Fetching the item now.")
+        context.session.say("Fetching the content now.")
 
-        resolved = subscriptions.resolve(source)
-        is_podcast = resolved is not None and resolved[1].get("type") == "rss_podcast"
+        # `source` is Literal-constrained to known subscription keys, so
+        # direct lookup is safe without resolve()'s fuzzy fallback.
+        cfg = subscriptions.SUBSCRIPTIONS[source]
 
-        if is_podcast:
-            feed_url = resolved[1].get("feed_url")  # type: ignore[union-attr]
-            if not feed_url:
-                return f"Subscription {source!r} is misconfigured (no feed_url)."
-            fetch_task = asyncio.ensure_future(
-                loop.run_in_executor(
-                    None,
-                    lambda: fetch_episode_and_cache(
-                        url,
-                        feed_url=feed_url,
-                        title=cached.title if cached else "",
-                        author=cached.author if cached else "",
-                        content_date=cached.content_date if cached else None,
-                        newsletter_id=cached.newsletter_id if cached else None,
-                        source_key=source,
-                    ),
-                )
+        fetch_task = asyncio.ensure_future(
+            loop.run_in_executor(
+                None,
+                lambda: fetch_and_cache(
+                    url,
+                    title=cached.title if cached else "",
+                    author=cached.author if cached else "",
+                    content_date=cached.content_date if cached else None,
+                    newsletter_id=cached.newsletter_id if cached else None,
+                    source_key=source,
+                    tiers=cfg["fetch_tiers"],
+                    content_origin=cfg["type"],
+                ),
             )
-        else:
-            fetch_task = asyncio.ensure_future(
-                loop.run_in_executor(
-                    None,
-                    lambda: fetch_and_cache(
-                        url,
-                        title=cached.title if cached else "",
-                        author=cached.author if cached else "",
-                        content_date=cached.content_date if cached else None,
-                        newsletter_id=cached.newsletter_id if cached else None,
-                        source_key=source,
-                    ),
-                )
-            )
+        )
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         if context.speech_handle.interrupted:

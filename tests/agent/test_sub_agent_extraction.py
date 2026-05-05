@@ -250,17 +250,17 @@ class TestAskAboutArticle:
 
         with (
             patch(
-                "agent.tools.articles.store.get_content_by_id", return_value=mock_cached
+                "agent.tools.content.store.get_content_by_id", return_value=mock_cached
             ),
             patch(
-                "agent.tools.articles.sub_agent_call",
+                "agent.tools.content.sub_agent_call",
                 new_callable=AsyncMock,
                 return_value=_make_result(
                     "RAG chunking uses 800-token windows with 100-token overlap."
                 ),
             ) as mock_sub,
         ):
-            from agent.tools.articles import ask_about_content
+            from agent.tools.content import ask_about_content
 
             result = await ask_about_content._func(
                 mock_context,
@@ -280,8 +280,8 @@ class TestAskAboutArticle:
         """ask_about_content should return helpful error if content_id not in DB."""
         mock_context = MagicMock()
 
-        with patch("agent.tools.articles.store.get_content_by_id", return_value=None):
-            from agent.tools.articles import ask_about_content
+        with patch("agent.tools.content.store.get_content_by_id", return_value=None):
+            from agent.tools.content import ask_about_content
 
             result = await ask_about_content._func(
                 mock_context,
@@ -299,9 +299,9 @@ class TestAskAboutArticle:
         mock_context = MagicMock()
 
         with patch(
-            "agent.tools.articles.store.get_content_by_id", return_value=mock_cached
+            "agent.tools.content.store.get_content_by_id", return_value=mock_cached
         ):
-            from agent.tools.articles import ask_about_content
+            from agent.tools.content import ask_about_content
 
             result = await ask_about_content._func(
                 mock_context,
@@ -320,15 +320,15 @@ class TestAskAboutArticle:
 
         with (
             patch(
-                "agent.tools.articles.store.get_content_by_id", return_value=mock_cached
+                "agent.tools.content.store.get_content_by_id", return_value=mock_cached
             ),
             patch(
-                "agent.tools.articles.sub_agent_call",
+                "agent.tools.content.sub_agent_call",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("LLM timeout"),
             ),
         ):
-            from agent.tools.articles import ask_about_content
+            from agent.tools.content import ask_about_content
 
             result = await ask_about_content._func(
                 mock_context,

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
+from core.registry import load_subscriptions
 from livekit.agents import ToolError
 
 logger = logging.getLogger(__name__)
@@ -23,12 +24,14 @@ MIN_EXTRACTION_CHARS = 4_000
 # Allowed URL schemes for user-provided URLs
 _ALLOWED_SCHEMES = {"http", "https"}
 
-# Literal enum for fetch_subscription — constrained decoding helps weaker
-# models pick valid keys. Update when subscriptions.yaml changes.
-# TODO: derive at import time from subscriptions.yaml keys instead of hardcoding.
-SubscriptionSource = Literal[
-    "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data", "super_data_science"
-]
+# Constrained-decoding hint for fetch_subscription — derived from
+# subscriptions.yaml keys at import time so adding/removing a subscription
+# requires editing only the YAML. LiveKit's @function_tool decorator reads
+# this at runtime via get_args() and emits a JSON-schema enum the LLM is
+# constrained to. mypy sees a generic LiteralString-ish type — the
+# constrained-decoding benefit is the runtime payload, not the static check.
+_SUBSCRIPTION_KEYS = tuple(load_subscriptions().keys())
+SubscriptionSource = Literal[*_SUBSCRIPTION_KEYS]  # type: ignore[valid-type]
 
 
 def wrap_untrusted(content: str) -> str:

@@ -9,6 +9,28 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.19.0] — 2026-05-05
+
+### Added
+
+- **`youtube_playlist` source type.** Subscribe to a YouTube playlist (or channel) by setting `type: youtube_playlist` and `type_attrs.playlist_id: <PL...>` in `config/subscriptions.yaml`. The agent fetches videos via the public Atom feed at `youtube.com/feeds/videos.xml?playlist_id=<id>` (caps at 15 entries — YouTube's hard limit). Configure with `fetch_tiers: [youtube_captions]`; videos without captions return a "couldn't fetch" message rather than falling through to a costly transcribe path. Super Data Science is the starter entry — the previous RSS-flavoured `super_data_science` was merged into the YouTube-flavoured one.
+
+### Changed
+
+- **`subscriptions.yaml` is the schema source of truth.** Three coordinated changes plus follow-up refactors:
+  1. **Schema validated at load time.** `core.registry.load_subscriptions` validates each entry and raises a contextual `ValueError` on misconfiguration. The agent fails fast at startup instead of silently dispatching with `cfg.get("type", default)`-style fallbacks.
+  2. **Per-subscription `fetch_tiers` is required, no implicit defaults.** Each subscription declares its ordered tier list in YAML; an unset list is a config error. The orchestrator no longer carries URL-category fallback — `fetch_and_cache` requires `tiers: list[str]` and ad-hoc URL callers (`fetch_user_content`) supply tiers from a per-URL-kind dispatch table local to the caller. Adding a new tier means editing both `core.registry.KNOWN_TIERS` and `orchestrator._TIER_FETCHERS`; an import-time assert fails loudly on drift.
+  3. **`SubscriptionSource` derived from YAML keys at import** via `Literal[*tuple(load_subscriptions().keys())]`. Adding a subscription is now a YAML edit only.
+- **Source type renames + nested `type_attrs`.** `content_email` → `email_content`, `listing_based` → `email_listing`. Type-specific fields (`query`, `feed_url`, `playlist_id`, `domains`) now nest under `cfg["type_attrs"]` instead of polluting the top level; misplaced top-level fields raise at YAML load.
+- **`SOURCE_TYPES` and `KNOWN_TIERS` derived from their `Literal` aliases** via `typing.get_args()` — single source of truth, edit one line per addition.
+- **`rss_podcast` simplified.** YT-from-show-notes detection deleted: the convention is now "if a podcast publishes to YouTube, configure it as `youtube_playlist`; otherwise use `rss_podcast` with `[groq_whisper]`." `find_youtube_url`, `_find_youtube_url_in_feed`, the `youtube_url` field on `SubscriptionItemRef`, and `feed_url` plumbing through `fetch_subscription_item` all removed. `fetch_episode_and_cache` deleted entirely — its remaining job (tagging the row with `content_origin="podcast"`) was absorbed into `fetch_and_cache`.
+- **`fetch_subscription_item` collapsed to one `fetch_and_cache` call.** No more podcast/non-podcast branch; `content_origin` is set to `cfg["type"]` directly. New email rows tag as `email_listing` (Medium / TLDR) vs `email_content` (The Batch / Boring Cash Cow) instead of one `"newsletter"` bucket; new RSS-podcast rows tag `rss_podcast` instead of `podcast`; `youtube_playlist` rows keep their tag across listing-stub → item-fetch. Existing prod rows keep their old labels — the column is a label, not a key, and no in-repo query filters on it.
+- **Voice prompt rewritten template-free.** `prompts/main_agent.j2` → `main_agent.md`; loaded as plain markdown.
+- **Tools file rename.** `agent/tools/articles.py` → `agent/tools/content.py` — matches actual scope (articles, podcasts, YouTube).
+- **`subscriptions.resolve()` deleted.** `source` is Literal-constrained at the tool boundary, so direct `SUBSCRIPTIONS[source]` lookup is safe; the fuzzy fallback was dead code.
+
+---
+
 ## [0.18.0] — 2026-05-05
 
 ### Changed

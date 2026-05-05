@@ -1,8 +1,9 @@
 # knowledge/fetcher/orchestrator.py
 # Waterfall fetch logic for article/media content.
 #
-# Single entry point: fetch_and_cache(url, ...) → str
-# Source-aware tier routing is built-in (Medium vs generic URLs).
+# Single entry point: fetch_and_cache(url, *, tiers, ...) → str
+# Tier order is the caller's responsibility — subscriptions read it from
+# `cfg["fetch_tiers"]`; ad-hoc URL callers pick per URL kind.
 
 import logging
 
@@ -11,7 +12,7 @@ from datetime import date
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from core.config import settings
-from core.registry import load_subscriptions
+from core.registry import KNOWN_TIERS, load_subscriptions
 
 from knowledge import store
 
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 # does NOT refresh this — tests that mutate the YAML must monkeypatch this
 # constant directly.
 _MEDIUM_DOMAINS: set[str] = set(
-    load_subscriptions().get("medium", {}).get("domains", [])
+    load_subscriptions().get("medium", {}).get("type_attrs", {}).get("domains", [])
 )
 
 
@@ -75,33 +76,56 @@ def source_key_for_url(url: str) -> str:
 
 FetchTier = tuple[str, Callable[[str], FetchResult]]
 
+# Tier name → fetcher function. Subscription configs declare ordered tier
+# lists by these names in subscriptions.yaml; the orchestrator looks them up
+# here at fetch time. The set of valid tier names lives in
+# core.registry.KNOWN_TIERS; the assert below catches drift between the
+# two at startup.
+_TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
+    "youtube_captions": youtube_api.fetch,
+    "groq_whisper": podcast.fetch,
+    "jina": jina.fetch,
+    "rapidapi": rapid_api.fetch,
+    "tavily": tavily.fetch,
+}
 
-def get_fetch_tiers(src_key: str) -> list[FetchTier]:
-    """Return ordered (tier_name, fetch_fn) pairs based on source type.
+# Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
+# disagree. Adding/removing a tier must touch both in the same commit.
+assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
+    f"tier registry drift between core.registry.KNOWN_TIERS "
+    f"({sorted(KNOWN_TIERS)}) and orchestrator._TIER_FETCHERS "
+    f"({sorted(_TIER_FETCHERS.keys())})"
+)
 
-    YouTube:  youtube_captions (single tier)
-    Podcast:  groq_whisper (single tier)
-    Medium:   Jina → RapidAPI
-    Web:      Jina → Tavily
+
+def _is_tier_available(name: str) -> bool:
+    """Return False when a tier needs an API key that isn't configured."""
+    if name == "rapidapi":
+        return bool(settings.rapidapi_key)
+    if name == "tavily":
+        return bool(settings.tavily_api_key)
+    return True
+
+
+def _resolve_named_tiers(names: list[str]) -> list[FetchTier]:
+    """Map tier names to (name, fetcher) pairs, raising on unknown names and
+    dropping tiers whose API key isn't configured.
+
+    Unknown names are caught at YAML load via core.registry's validator; this
+    raise is a backstop for ad-hoc callers (tests, internal direct calls).
     """
-    if src_key == "youtube":
-        return [("youtube_captions", youtube_api.fetch)]
-
-    if src_key == "podcast":
-        return [("groq_whisper", podcast.fetch)]
-
-    if src_key == "medium":
-        tiers: list[FetchTier] = [("jina", jina.fetch)]
-        if settings.rapidapi_key:
-            tiers.append(("rapidapi", rapid_api.fetch))
-        # TODO: Using jina with cookie forward
-        return tiers
-
-    # Generic web
-    tiers = [("jina", jina.fetch)]
-    if settings.tavily_api_key:
-        tiers.append(("tavily", tavily.fetch))
-    return tiers
+    result: list[FetchTier] = []
+    for name in names:
+        fetcher = _TIER_FETCHERS.get(name)
+        if fetcher is None:
+            raise ValueError(
+                f"unknown fetch tier {name!r}; valid tiers: {sorted(KNOWN_TIERS)}"
+            )
+        if not _is_tier_available(name):
+            logger.info("tier %r unavailable (missing API key) — skipping", name)
+            continue
+        result.append((name, fetcher))
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -112,29 +136,26 @@ def get_fetch_tiers(src_key: str) -> list[FetchTier]:
 def fetch_and_cache(
     url: str,
     *,
+    tiers: list[str],
     title: str = "",
     author: str = "",
     content_date: date | None = None,
     newsletter_id: int | None = None,
     source_key: str | None = None,
     content_origin: str = "newsletter",
-    content_id: str | None = None,
-    tier_key: str | None = None,
 ) -> str:
-    """Fetch ``url`` through the appropriate tier waterfall and persist the
-    result to ``contents``. Returns the fetched markdown, or "" if every tier
-    failed.
+    """Fetch ``url`` through an ordered tier list, persist, and return content.
 
-    ``source_key`` is what gets stored on the row (e.g. ``"super_data_science"``).
-    ``tier_key`` overrides the *routing* key when a podcast subscription wants
-    to try the ``"youtube"`` tier list against the audio's row, while keeping
-    the row's ``source_key`` as the feed's. ``content_id`` lets multiple fetch
-    attempts (YouTube then Whisper) share a single DB row.
+    ``tiers`` is required — every caller must declare its tier policy
+    explicitly (no implicit URL-category fallback). For subscriptions this
+    comes from ``cfg["fetch_tiers"]``; for ad-hoc URLs (e.g. ``fetch_user_content``)
+    the caller decides per URL kind.
+
+    ``source_key`` is the value stored on the row (e.g. ``"super_data_science"``).
     """
     url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
-    routing_key = tier_key or src_key
-    content_id = content_id or store.make_content_id(src_key, url)
+    content_id = store.make_content_id(src_key, url)
 
     # Check cache — by content_id first, then by URL to catch cross-source duplicates
     # (e.g. a Medium article fetched via fetch_user_content would have content_id
@@ -146,14 +167,14 @@ def fetch_and_cache(
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
 
-    tiers = get_fetch_tiers(routing_key)
+    tier_specs = _resolve_named_tiers(tiers)
     content = ""
     # Pre-initialise loop vars so the persist step below stays defined even if
     # tiers is empty (would only happen on a misconfigured routing key).
     tier_name: str | None = None
     i = -1
 
-    for i, (tier_name, fetcher) in enumerate(tiers):
+    for i, (tier_name, fetcher) in enumerate(tier_specs):
         logger.info("fetch_and_cache: trying tier %s for %s", tier_name, url)
         try:
             result = fetcher(url)

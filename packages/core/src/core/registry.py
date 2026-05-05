@@ -23,11 +23,128 @@
 import functools
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
 
 import yaml
 
 from core.config import settings
+
+# `Literal` is the single source of truth for both the type (used in
+# annotations) and the runtime frozenset (used for membership checks). Adding
+# a new value means editing one line.
+SourceType = Literal[
+    "email_listing", "email_content", "rss_podcast", "youtube_playlist"
+]
+SOURCE_TYPES: frozenset[str] = frozenset(get_args(SourceType))
+
+# Names of valid fetch tiers. The orchestrator
+# (`knowledge.fetcher.orchestrator._TIER_FETCHERS`) imports `KNOWN_TIERS` and
+# asserts at module load that every name has an implementation; otherwise
+# startup fails with "tier registry drift". Adding a new tier means adding a
+# name here AND a fetcher implementation there in the same commit.
+TierName = Literal["youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily"]
+KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
+
+
+def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
+    """Validate a raw YAML entry and return it (no defaulting — every required
+    field must be set explicitly; YAML is the schema source of truth).
+
+    Required-field enforcement happens here so dispatch sites can do direct
+    attribute access (``cfg["type"]``, ``cfg["type_attrs"]["feed_url"]``, ``cfg["fetch_tiers"]``)
+    without defensive `.get()` defaults masking misconfiguration.
+
+    Raises ValueError with a contextual message on missing or malformed fields.
+    """
+
+    def _err(msg: str) -> ValueError:
+        return ValueError(f"subscriptions.yaml[{key!r}]: {msg}")
+
+    if not isinstance(raw, dict):
+        raise _err(f"entry must be a mapping, got {type(raw).__name__}")
+
+    src_type = raw.get("type")
+    if src_type not in SOURCE_TYPES:
+        raise _err(
+            f"missing or unknown 'type' (got {src_type!r}); "
+            f"expected one of {sorted(SOURCE_TYPES)}"
+        )
+
+    label = raw.get("label")
+    if not isinstance(label, str) or not label:
+        raise _err("missing 'label'")
+
+    aliases = raw.get("speech_aliases")
+    if not isinstance(aliases, list) or not all(isinstance(a, str) for a in aliases):
+        raise _err("missing or malformed 'speech_aliases' (must be list[str])")
+
+    # Per-type config lives under `type_attrs` (a nested mapping) — keeps the
+    # top-level shape clean and makes the per-type contract obvious.
+    type_attrs = raw.get("type_attrs")
+    if not isinstance(type_attrs, dict):
+        raise _err("'type_attrs' is required (mapping of type-specific fields)")
+
+    # Reject mis-placed type fields at the top level — common mistake when
+    # editing the YAML by hand. Catch it loudly rather than silently ignoring.
+    for misplaced in ("query", "feed_url", "playlist_id", "domains"):
+        if misplaced in raw:
+            raise _err(
+                f"{misplaced!r} must live under 'type_attrs', not at the top level"
+            )
+
+    query = type_attrs.get("query")
+    feed_url = type_attrs.get("feed_url")
+    playlist_id = type_attrs.get("playlist_id")
+    if src_type in ("email_listing", "email_content"):
+        if not isinstance(query, str) or not query:
+            raise _err(
+                f"type={src_type} requires non-empty 'type_attrs.query' (Gmail search)"
+            )
+        if feed_url is not None or playlist_id is not None:
+            raise _err(
+                f"type={src_type} must not set 'type_attrs.feed_url' or "
+                "'type_attrs.playlist_id'"
+            )
+    elif src_type == "rss_podcast":
+        if not isinstance(feed_url, str) or not feed_url:
+            raise _err("type=rss_podcast requires non-empty 'type_attrs.feed_url'")
+        if query is not None or playlist_id is not None:
+            raise _err(
+                "type=rss_podcast must not set 'type_attrs.query' or "
+                "'type_attrs.playlist_id'"
+            )
+    elif src_type == "youtube_playlist":
+        if not isinstance(playlist_id, str) or not playlist_id:
+            raise _err(
+                "type=youtube_playlist requires non-empty 'type_attrs.playlist_id' "
+                "(e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco')"
+            )
+        if query is not None or feed_url is not None:
+            raise _err(
+                "type=youtube_playlist must not set 'type_attrs.query' or "
+                "'type_attrs.feed_url' (use 'type_attrs.playlist_id' instead)"
+            )
+
+    raw_tiers = raw.get("fetch_tiers")
+    if raw_tiers is None:
+        raise _err(
+            "'fetch_tiers' is required (no implicit defaults — declare the "
+            f"tier list explicitly). Valid tiers: {sorted(KNOWN_TIERS)}"
+        )
+    if not isinstance(raw_tiers, list) or not raw_tiers:
+        raise _err("'fetch_tiers' must be a non-empty list")
+    unknown = [t for t in raw_tiers if t not in KNOWN_TIERS]
+    if unknown:
+        raise _err(
+            f"'fetch_tiers' has unknown tier(s) {unknown!r}; "
+            f"valid tiers: {sorted(KNOWN_TIERS)}"
+        )
+
+    domains_raw = type_attrs.get("domains")
+    if domains_raw is not None and not isinstance(domains_raw, list):
+        raise _err("'type_attrs.domains' must be a list of strings")
+
+    return dict(raw)
 
 
 def _load_yaml(path: Path) -> Any:
@@ -37,11 +154,25 @@ def _load_yaml(path: Path) -> Any:
 
 
 @functools.cache
-def load_subscriptions() -> dict[str, dict]:
-    """Return the subscriptions registry — single source of truth for
-    config/subscriptions.yaml. Used by agent dispatch, frontend chip rendering,
-    and knowledge.fetcher Medium-domain lookups."""
-    return _load_yaml(settings.paths.subscriptions_yaml)
+def load_subscriptions() -> dict[str, dict[str, Any]]:
+    """Return validated subscription configs keyed by subscription name.
+
+    Single source of truth for ``config/subscriptions.yaml``. Each entry is
+    validated at load time:
+      - ``type`` is required and must be one of ``email_listing``,
+        ``email_content``, ``rss_podcast``, ``youtube_playlist``.
+      - ``query`` is required for email-backed types; ``feed_url`` is
+        required for ``rss_podcast``; ``playlist_id`` is required for
+        ``youtube_playlist``.
+      - ``label`` and ``speech_aliases`` are required.
+      - ``fetch_tiers`` is required — every entry must declare its ordered
+        tier list explicitly. Valid tier names live in ``KNOWN_TIERS``.
+
+    Misconfigured entries raise ValueError at load time so the agent fails
+    fast at startup rather than dispatching incorrectly later.
+    """
+    raw = _load_yaml(settings.paths.subscriptions_yaml) or {}
+    return {key: _validate_entry(key, entry) for key, entry in raw.items()}
 
 
 @functools.cache
