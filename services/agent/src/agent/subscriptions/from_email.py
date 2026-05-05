@@ -117,9 +117,8 @@ async def fetch_email_subscription(
     message_id = emails[0]["id"]
     content, newsletter_date = await fetch_email_content(message_id, source_key)
 
-    src_type = cfg.get("type", "content_email")
     content_id: str | None = None
-    if src_type == "content_email" and newsletter_date is not None:
+    if cfg["type"] == "content_email" and newsletter_date is not None:
         from knowledge.store import make_content_id
 
         content_id = make_content_id(source_key, newsletter_date.isoformat())
@@ -147,10 +146,9 @@ async def fetch_email_content(
     msg = await loop.run_in_executor(None, gmail_ops.get_message_content, message_id)
     newsletter_date = _parse_email_date(msg.get("received_at", ""))
 
-    cfg = SUBSCRIPTIONS.get(source_key)
-    nl_type = cfg.get("type", "content_email") if cfg else "content_email"
+    cfg = SUBSCRIPTIONS[source_key]
 
-    if nl_type == "listing_based":
+    if cfg["type"] == "listing_based":
         content = await _fetch_listing_email(html, source_key, newsletter_date, msg)
     else:
         content = await _fetch_content_email(html, source_key, newsletter_date, msg)

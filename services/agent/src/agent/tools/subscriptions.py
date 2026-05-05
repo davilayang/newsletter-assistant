@@ -33,9 +33,8 @@ async def list_subscription_sources(context: RunContext) -> str:
     lines: list[str] = []
     summary: list[str] = []
     for key, cfg in subscriptions.SUBSCRIPTIONS.items():
-        aliases = cfg.get("speech_aliases", [cfg.get("label", key)])
-        aliases_str = " / ".join(f'"{a}"' for a in aliases)
-        src_type = cfg.get("type", "content_email")
+        aliases_str = " / ".join(f'"{a}"' for a in cfg["speech_aliases"])
+        src_type = cfg["type"]
         lines.append(f"{aliases_str} → {key}  [{src_type}]")
         summary.append(f"{key}({src_type})")
 
@@ -81,18 +80,15 @@ async def fetch_subscription(
             "Call list_subscription_sources to see what's available."
         )
     key, cfg = resolved
-    # TODO: Deprecate this pattern here, should use source-based fetching
-    src_type = cfg.get("type", "content_email")
 
     context.session.generate_reply(
-        instructions=f"Tell the user you're fetching from {cfg.get('label', key)} now."
+        instructions=f"Tell the user you're fetching from {cfg['label']} now."
     )
 
-    if src_type == "rss_podcast":
-        feed_url = cfg.get("feed_url")
-        if not feed_url:
-            return f"Subscription {key!r} is misconfigured (no feed_url)."
-        content = await subscriptions.fetch_rss_subscription(key, feed_url, topic=topic)
+    if cfg["type"] == "rss_podcast":
+        content = await subscriptions.fetch_rss_subscription(
+            key, cfg["feed_url"], topic=topic
+        )
         return wrap_untrusted(content)
 
     # Email-backed sources: find the matching email, return its parsed content.
@@ -144,12 +140,10 @@ async def fetch_subscription_item(
         context.session.say("Fetching the item now.")
 
         resolved = subscriptions.resolve(source)
-        is_podcast = resolved is not None and resolved[1].get("type") == "rss_podcast"
+        is_podcast = resolved is not None and resolved[1]["type"] == "rss_podcast"
 
         if is_podcast:
-            feed_url = resolved[1].get("feed_url")  # type: ignore[union-attr]
-            if not feed_url:
-                return f"Subscription {source!r} is misconfigured (no feed_url)."
+            feed_url = resolved[1]["feed_url"]  # type: ignore[index]
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(
                     None,
