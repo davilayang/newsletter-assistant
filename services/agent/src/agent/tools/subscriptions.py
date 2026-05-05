@@ -29,13 +29,19 @@ async def list_subscription_sources(context: RunContext) -> str:
     Call this when the user names a source you don't recognise — it returns
     enough info to map a spoken name to a canonical source key.
     """
-    logger.info("list_subscription_sources")
     lines: list[str] = []
+    summary: list[str] = []
     for key, cfg in subscriptions.SUBSCRIPTIONS.items():
         aliases = cfg.get("speech_aliases", [cfg.get("label", key)])
         aliases_str = " / ".join(f'"{a}"' for a in aliases)
         src_type = cfg.get("type", "content_email")
         lines.append(f"{aliases_str} → {key}  [{src_type}]")
+        summary.append(f"{key}({src_type})")
+    logger.info(
+        "list_subscription_sources: %d sources — %s",
+        len(summary),
+        ", ".join(summary),
+    )
     return "\n".join(lines)
 
 
