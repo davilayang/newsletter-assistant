@@ -167,7 +167,7 @@ class TestToolCalls:
         tracing.emit_turn_trace(
             role="tool_call",
             content="",
-            tool_name="list_newsletters",
+            tool_name="fetch_subscription",
             tool_args="{}",
             tool_result="[]",
         )

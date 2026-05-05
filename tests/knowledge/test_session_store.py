@@ -90,7 +90,7 @@ def test_append_and_get_tool_calls(db: Path) -> None:
     create_session("s1", db_path=db)
     append_tool_call(
         "s1",
-        tool_name="list_newsletters",
+        tool_name="fetch_subscription",
         arguments='{"newsletter": "medium"}',
         result="3 newsletters found",
         db_path=db,
@@ -105,7 +105,7 @@ def test_append_and_get_tool_calls(db: Path) -> None:
     )
     calls = get_tool_calls("s1", db_path=db)
     assert len(calls) == 2
-    assert calls[0].tool_name == "list_newsletters"
+    assert calls[0].tool_name == "fetch_subscription"
     assert calls[0].arguments == '{"newsletter": "medium"}'
     assert calls[0].is_error is False
     assert calls[1].tool_name == "save_note"
@@ -186,7 +186,7 @@ def test_create_session_without_hashes(db: Path) -> None:
 def test_delete_session_cascades(db: Path) -> None:
     create_session("s1", db_path=db)
     append_turn("s1", "user", "Hello", db_path=db)
-    append_tool_call("s1", tool_name="list_newsletters", db_path=db)
+    append_tool_call("s1", tool_name="fetch_subscription", db_path=db)
     append_llm_event("s1", model_label="ollama/qwen3.5:35b", db_path=db)
 
     delete_session("s1", db_path=db)

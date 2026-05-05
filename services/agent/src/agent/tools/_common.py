@@ -3,12 +3,9 @@
 
 import logging
 
-from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
-
-import dateparser  # type: ignore[import-untyped]
 
 from livekit.agents import ToolError
 
@@ -18,10 +15,6 @@ _PROMPTS_DIR = Path(__file__).parents[1] / "prompts"
 
 EXTRACTION_PROMPT = (_PROMPTS_DIR / "extraction.txt").read_text()
 
-# Truncate fetched content to this length before passing to the LLM,
-# to keep context usage predictable.
-MAX_CONTENT_CHARS = 12_000
-
 # Below this length, skip sub-agent extraction and return content directly.
 # Extraction adds a sub-agent LLM call (~4-5K tokens input); for short content
 # the cost exceeds the savings from context compression.
@@ -30,13 +23,12 @@ MIN_EXTRACTION_CHARS = 4_000
 # Allowed URL schemes for user-provided URLs
 _ALLOWED_SCHEMES = {"http", "https"}
 
-# Literal enum for list_newsletters — constrained decoding helps weaker models
-# pick valid keys. Update when subscriptions.yaml changes.
-# fetch_newsletter and fetch_listing_article use str (LLM copies from output).
-NewsletterSource = Literal[
+# Literal enum for fetch_subscription — constrained decoding helps weaker
+# models pick valid keys. Update when subscriptions.yaml changes.
+# TODO: derive at import time from subscriptions.yaml keys instead of hardcoding.
+SubscriptionSource = Literal[
     "medium", "boring_cash_cow", "the_batch", "tldr", "tldr_data", "super_data_science"
 ]
-# TODO: should just use keys from subscriptions.yaml
 
 
 def wrap_untrusted(content: str) -> str:
@@ -58,79 +50,6 @@ def validate_url(url: str) -> None:
         )
 
 
-def parse_date_param(value: str) -> date | None:
-    """Parse a date string: YYYY/MM/DD, YYYY-MM-DD, or natural language via dateparser."""
-    # Try exact formats first (fast path)
-    for fmt in ("%Y/%m/%d", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(value, fmt).date()
-        except ValueError:
-            continue
-    # Fall back to natural language parsing
-    parsed = dateparser.parse(
-        value,
-        settings={
-            "PREFER_DATES_FROM": "past",
-            "RETURN_AS_TIMEZONE_AWARE": False,
-        },
-    )
-    if parsed is not None:
-        return parsed.date()
-    return None
-
-
-def build_date_query(date_str: str) -> tuple[str, str | None]:
-    """Convert a date param into Gmail query fragment.
-
-    Returns (query_fragment, error_message). If error_message is not None,
-    the query_fragment should be ignored.
-    """
-    lower = date_str.lower().strip()
-
-    # Handle relative period keywords → newer_than
-    _RECENCY_MAP = {
-        "today": "1d",
-        "yesterday": "2d",
-        "this week": "7d",
-        "last week": "14d",
-        "past week": "7d",
-        "last 7 days": "7d",
-        "past 7 days": "7d",
-        "this month": "30d",
-        "last month": "60d",
-        "past month": "30d",
-        "last 30 days": "30d",
-        "past 30 days": "30d",
-    }
-
-    # Special-case "yesterday" to a single-day lookup
-    if lower == "yesterday":
-        d = date.today() - timedelta(days=1)
-        next_day = d + timedelta(days=1)
-        return (
-            f"after:{d.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
-            None,
-        )
-
-    if lower in _RECENCY_MAP:
-        return f"newer_than:{_RECENCY_MAP[lower]}", None
-
-    # Try parsing as a specific date → single-day lookup
-    parsed_date = parse_date_param(date_str)
-    if parsed_date is not None:
-        next_day = parsed_date + timedelta(days=1)
-        return (
-            f"after:{parsed_date.strftime('%Y/%m/%d')} before:{next_day.strftime('%Y/%m/%d')}",
-            None,
-        )
-    return (
-        "",
-        f'Date "{date_str}" not recognised. '
-        "Ask the user for a specific date, then call this tool "
-        "again with YYYY-MM-DD format.",
-    )
-
-
 async def extract_content(content: str, content_id: str, caller: str) -> str:
     """Run extraction sub-agent on content, falling back to raw on error.
 
@@ -141,7 +60,7 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
     Args:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
-        caller: Logger label (e.g. "fetch_listing_article").
+        caller: Logger label (e.g. "fetch_subscription_item").
     """
     from agent.sub_agent import sub_agent_call
 

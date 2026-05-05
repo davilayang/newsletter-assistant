@@ -1,214 +1,183 @@
 # agent/subscriptions/from_rss.py
-# RSS-backed podcast sources. Fetches an RSS/Atom feed, groups episodes by
-# publish date into "issues" (one issue == one date), and persists rows to the
-# shared store with content_origin='podcast'.
+# RSS-backed subscription sources. Fetches an RSS/Atom feed, returns a flat
+# list of recent episodes (no date-grouped "issue" indirection — that was
+# email-shape emulation we no longer need), and persists content stubs.
 
 import asyncio
 import functools
-import time
+import logging
 
-from collections import defaultdict
 from datetime import date
 
 import feedparser
+import httpx
 
 from knowledge import store
+from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher.orchestrator import normalize_url
 from knowledge.fetcher.rss import fetch_feed
-from knowledge.parsers.rss_feed import find_audio_enclosure, parse_rss_feed
-from livekit.agents import ToolError
+from knowledge.parsers.data_models import SubscriptionItemRef
+from knowledge.parsers.rss_feed import (
+    find_audio_enclosure,
+    find_youtube_url,
+    parse_rss_feed,
+)
+
+logger = logging.getLogger(__name__)
 
 
-def _pub_struct_to_date(pub: time.struct_time | None) -> date | None:
-    """Convert a feedparser published_parsed struct to a date, or None."""
-    if pub is None:
-        return None
-    try:
-        return date(pub.tm_year, pub.tm_mon, pub.tm_mday)
-    except (ValueError, AttributeError):
-        return None
-
-
-async def list_podcast_episodes(
+async def fetch_rss_subscription(
     source_key: str,
     feed_url: str,
+    *,
     max_results: int = 10,
-) -> list[dict[str, str]]:
-    """List podcast episodes from an RSS feed, grouped by publish date.
+    topic: str | None = None,
+) -> str:
+    """Fetch the RSS feed, persist content stubs, and return a numbered listing
+    of the latest N episodes (newest first).
 
-    Returns a list of dicts in the same shape as list_emails, where each dict
-    represents a date-grouped "issue":
-      - message_id: "{source_key}::{iso_date}"
-      - subject: "{feed label} — N episodes"
-      - received_at: "" (no email equivalent)
-      - date: ISO date string
-      - source_key: the source key
-
-    Args:
-        source_key: Canonical source key (e.g. "super_data_science").
-        feed_url: RSS/Atom feed URL.
-        max_results: Maximum number of date-grouped issues to return.
-
-    Returns:
-        List of issue dicts ordered newest date first.
+    On feed-fetch failure (network error, 5xx, timeout) returns a user-facing
+    message rather than raising — the LLM should speak the failure to the user
+    instead of silently retrying.
     """
     loop = asyncio.get_event_loop()
-    xml = await loop.run_in_executor(None, fetch_feed, feed_url)
-
-    feed = await loop.run_in_executor(None, feedparser.parse, xml)
-    feed_title: str = feed.feed.get("title", source_key)
-
-    # Walk feed entries in feed order (newest first for most RSS feeds).
-    # Build date → episode-count map, preserving first-seen date order.
-    episodes_per_date: dict[date, int] = defaultdict(int)
-    seen_dates: set[date] = set()
-    unique_dates: list[date] = []
-
-    for entry in feed.entries:
-        if not find_audio_enclosure(entry):
-            continue
-        pub = entry.get("published_parsed")
-        ep_date = _pub_struct_to_date(pub) or date.today()
-        episodes_per_date[ep_date] += 1
-        if ep_date not in seen_dates:
-            seen_dates.add(ep_date)
-            unique_dates.append(ep_date)
-
-    # unique_dates is in feed order (newest first for standard RSS).
-    # Sort explicitly to guarantee newest-first regardless of feed ordering.
-    unique_dates.sort(reverse=True)
-
-    results: list[dict[str, str]] = []
-    for issue_date in unique_dates[:max_results]:
-        n = episodes_per_date[issue_date]
-        episode_word = "episode" if n == 1 else "episodes"
-        results.append(
-            {
-                "message_id": f"{source_key}::{issue_date.isoformat()}",
-                "subject": f"{feed_title} — {n} {episode_word}",
-                "received_at": "",
-                "date": issue_date.isoformat(),
-                "source_key": source_key,
-            }
-        )
-    return results
-
-
-async def fetch_podcast_issue(
-    message_id: str,
-    source_key: str,
-    feed_url: str,
-) -> tuple[str, date | None]:
-    """Fetch a podcast RSS issue (date-grouped episode listing).
-
-    Re-fetches the feed, filters entries by the date encoded in message_id,
-    writes a newsletter row and one content stub per episode, and returns a
-    numbered listing string matching the format produced by _fetch_listing_email.
-
-    Args:
-        message_id: ID of the form "{source_key}::{iso_date}".
-        source_key: Canonical source key.
-        feed_url: RSS/Atom feed URL.
-
-    Returns:
-        Tuple of (numbered_listing_markdown, issue_date).
-
-    Raises:
-        ToolError: If message_id is malformed or no episodes found for that date.
-    """
-    # Decode the date from the message_id.
     try:
-        _, iso_date_str = message_id.split("::", 1)
-        issue_date = date.fromisoformat(iso_date_str)
-    except (ValueError, IndexError) as exc:
-        raise ToolError(
-            f"Invalid podcast message_id format: {message_id!r}. "
-            "Expected '{source_key}::{YYYY-MM-DD}'."
-        ) from exc
-
-    loop = asyncio.get_event_loop()
-    xml = await loop.run_in_executor(None, fetch_feed, feed_url)
-
-    # Parse feed twice: once with feedparser for metadata, once with our parser
-    # for structured SubscriptionItemRef objects (which include youtube_url).
-    feed = await loop.run_in_executor(None, feedparser.parse, xml)
-    feed_title: str = feed.feed.get("title", source_key)
-    all_listings = await loop.run_in_executor(None, parse_rss_feed, xml)
-
-    # Map audio_url → publish date using feedparser entries.
-    audio_to_date: dict[str, date] = {}
-    for entry in feed.entries:
-        audio_url = find_audio_enclosure(entry)
-        if not audio_url:
-            continue
-        pub = entry.get("published_parsed")
-        ep_date = _pub_struct_to_date(pub) or date.today()
-        audio_to_date[audio_url] = ep_date
-
-    # Filter listings to those on issue_date.
-    day_listings = [
-        listing
-        for listing in all_listings
-        if audio_to_date.get(listing.url) == issue_date
-    ]
-
-    if not day_listings:
-        raise ToolError(
-            f"No podcast episodes found for {source_key} on {issue_date.isoformat()}. "
-            "The feed may have changed or the date is incorrect."
+        xml = await loop.run_in_executor(None, fetch_feed, feed_url)
+    except (httpx.HTTPError, httpx.TimeoutException) as exc:
+        logger.warning("fetch_rss_subscription: feed fetch failed: %s", exc)
+        return (
+            f"Couldn't reach the {source_key} feed right now "
+            "(network error or rate-limit). Try again in a minute."
         )
 
-    # Build content_md for the newsletter row (same numbered-link format as listings).
-    content_md = "\n".join(
-        f"{i}. [{item.title}]({item.url})" for i, item in enumerate(day_listings, 1)
+    listings: list[SubscriptionItemRef] = await loop.run_in_executor(
+        None, parse_rss_feed, xml
     )
 
-    subject = f"{feed_title} — {issue_date.strftime('%d %b %Y')}"
-    newsletter_id: int | None = await loop.run_in_executor(
-        None,
-        functools.partial(
-            store.upsert_newsletter,
-            source_key=source_key,
-            newsletter_date=issue_date,
-            subject=subject,
-            content_md=content_md,
-        ),
-    )
+    if topic:
+        topic_lower = topic.lower()
+        listings = [item for item in listings if topic_lower in item.title.lower()]
 
-    # Create content stubs for each episode.
-    if newsletter_id is not None:
-        for item in day_listings:
-            content_id = store.make_content_id(source_key, item.url)
-            _nl_id: int = newsletter_id
+    listings = listings[:max_results]
+    if not listings:
+        suffix = f" matching {topic!r}" if topic else ""
+        return f"No {source_key} episodes found{suffix}."
 
-            def _upsert_stub(
-                _content_id: str = content_id,
-                _newsletter_id: int = _nl_id,
-                _url: str = item.url,
-                _title: str = item.title,
-                _author: str = item.author,
-                _secondary_url: str | None = item.youtube_url,
-                _nd: date = issue_date,
-            ) -> None:
-                store.upsert_content_stub(
-                    content_id=_content_id,
-                    newsletter_id=_newsletter_id,
-                    source_key=source_key,
-                    content_date=_nd,
-                    title=_title,
-                    author=_author,
-                    url=_url,
-                    secondary_url=_secondary_url,
-                    content_origin="podcast",
-                )
+    # Persist one content stub per episode. No newsletter row — RSS doesn't
+    # have the email-issue concept; the listing's date range is implicit.
+    for item in listings:
+        content_id = store.make_content_id(source_key, item.url)
+        await loop.run_in_executor(
+            None,
+            functools.partial(
+                store.upsert_content_stub,
+                content_id=content_id,
+                source_key=source_key,
+                title=item.title,
+                newsletter_id=None,
+                author=item.author,
+                url=item.url,
+                content_origin="podcast",
+            ),
+        )
 
-            await loop.run_in_executor(None, _upsert_stub)
-
-    # Build human-readable listing in the same format as _fetch_listing_email.
-    date_str = f" ({issue_date.strftime('%a %d %b %Y')})"
-    lines = [f"Found {len(day_listings)} episodes{date_str}:\n"]
-    for i, item in enumerate(day_listings, 1):
+    lines = [f"Latest {len(listings)} {source_key} episodes:\n"]
+    for i, item in enumerate(listings, 1):
         entry = f"{i}. {item.title}\n   {item.url}"
         if item.snippet:
             entry += f"\n   {item.snippet}"
         lines.append(entry)
-    return "\n".join(lines), issue_date
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Episode fetch — podcast-RSS-specific orchestration.
+#
+# Lives here, not in knowledge/fetcher/orchestrator.py, because the
+# YT-first-then-Whisper policy and the feed re-parse are subscription-type
+# knowledge. The orchestrator stays generic ("given a URL, route through
+# tiers and persist"); this module knows about RSS feeds and podcasts.
+# ---------------------------------------------------------------------------
+
+
+def _find_youtube_url_in_feed(feed_url: str, audio_url: str) -> str | None:
+    """Re-parse the RSS feed and return the YouTube URL embedded in the
+    matching episode's show notes, or None.
+
+    Done at fetch time rather than persisted on the row — the YT link may
+    appear/disappear/change between feed updates and we'd rather refetch than
+    serve a stale value. Failures (network, parse, no match) return None and
+    let the caller fall through to Whisper.
+    """
+    try:
+        xml = fetch_feed(feed_url)
+        feed = feedparser.parse(xml)
+    except Exception as exc:
+        logger.warning("feed re-parse failed for %s: %s", feed_url, exc)
+        return None
+
+    target = normalize_url(audio_url)
+    for entry in feed.entries:
+        enc = find_audio_enclosure(entry)
+        if enc and normalize_url(enc) == target:
+            return find_youtube_url(entry)
+    return None
+
+
+def fetch_episode_and_cache(
+    audio_url: str,
+    *,
+    feed_url: str | None = None,
+    title: str = "",
+    author: str = "",
+    content_date: date | None = None,
+    newsletter_id: int | None = None,
+    source_key: str,
+) -> str:
+    """Fetch a podcast episode, preferring YouTube captions over Whisper when
+    the show notes carry a YouTube link.
+
+    The content row is always keyed by ``audio_url`` regardless of which tier
+    succeeds, so YouTube and Whisper attempts share a single DB row.
+
+    Fetch strategy:
+    1. If ``feed_url`` is given, re-parse the feed to find a YouTube URL in
+       this episode's show notes and try ``youtube_captions`` first.
+    2. Otherwise (or on YT failure / no YT link), fall back to ``groq_whisper``
+       on the audio enclosure.
+
+    Returns the fetched markdown, or "" if every tier failed. A failure here
+    is *not* swallowed silently — the caller (agent tool) should report the
+    rate-limit / network failure to the user.
+    """
+    pinned_id = store.make_content_id(source_key, audio_url)
+
+    if feed_url:
+        youtube_url = _find_youtube_url_in_feed(feed_url, audio_url)
+        if youtube_url:
+            result = fetch_and_cache(
+                youtube_url,
+                source_key=source_key,
+                tier_key="youtube",
+                content_origin="podcast",
+                content_id=pinned_id,
+                title=title,
+                author=author,
+                content_date=content_date,
+                newsletter_id=newsletter_id,
+            )
+            if result:
+                return result
+
+    # No YT URL found, or YT tier returned empty — fall back to Whisper.
+    return fetch_and_cache(
+        audio_url,
+        source_key=source_key,
+        tier_key="podcast",
+        content_origin="podcast",
+        content_id=pinned_id,
+        title=title,
+        author=author,
+        content_date=content_date,
+        newsletter_id=newsletter_id,
+    )

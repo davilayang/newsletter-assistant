@@ -61,7 +61,7 @@ def find_audio_enclosure(entry: feedparser.util.FeedParserDict) -> str | None:
     return None
 
 
-def _find_youtube_url(entry: feedparser.util.FeedParserDict) -> str | None:
+def find_youtube_url(entry: feedparser.util.FeedParserDict) -> str | None:
     """Scan entry content, summary, and links for the first YouTube URL.
 
     Checks in order:
@@ -129,7 +129,7 @@ def parse_rss_feed(xml: str) -> list[SubscriptionItemRef]:
         author: str = entry.get("author", "") or feed_title
         raw_summary: str = entry.get("summary", "")
         snippet = _strip_html(raw_summary).strip()[:_SNIPPET_MAX_LENGTH]
-        youtube_url = _find_youtube_url(entry)
+        youtube_url = find_youtube_url(entry)
 
         listings.append(
             SubscriptionItemRef(

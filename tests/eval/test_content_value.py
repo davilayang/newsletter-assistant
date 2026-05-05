@@ -37,7 +37,7 @@ def _tc_err(name: str, minutes: int = 0) -> ToolCallRow:
 
 class TestContentValueChain:
     def test_no_fetches_returns_perfect(self):
-        tool_calls = [_tc("list_newsletters", 0)]
+        tool_calls = [_tc("fetch_subscription", 0)]
         score, details = check_content_value_chain(tool_calls)
         assert score == 1.0
         assert details == []
@@ -60,7 +60,7 @@ class TestContentValueChain:
     def test_fetch_and_save_only(self):
         """fetch → save = 0.75"""
         tool_calls = [
-            _tc("fetch_listing_article", 0, result="[content_id: medium::123] text"),
+            _tc("fetch_subscription_item", 0, result="[content_id: medium::123] text"),
             _tc("save_note", 1),
         ]
         score, details = check_content_value_chain(tool_calls)
@@ -96,12 +96,16 @@ class TestContentValueChain:
         """Two articles: one full engagement, one skimmed → average 0.5"""
         tool_calls = [
             _tc(
-                "fetch_listing_article", 0, result="[content_id: medium::article1] text"
+                "fetch_subscription_item",
+                0,
+                result="[content_id: medium::article1] text",
             ),
             _tc("ask_about_content", 1),
             _tc("save_note", 2),
             _tc(
-                "fetch_listing_article", 3, result="[content_id: medium::article2] text"
+                "fetch_subscription_item",
+                3,
+                result="[content_id: medium::article2] text",
             ),
         ]
         score, details = check_content_value_chain(tool_calls)

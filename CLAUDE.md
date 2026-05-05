@@ -182,7 +182,7 @@ services/
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
     tools/                # LLM function tools (one file per domain)
       articles.py         # fetch_user_content, ask_about_content — articles, podcasts, YouTube
-      newsletters.py      # list_newsletters, fetch_newsletter, fetch_listing_article
+      subscriptions.py    # list_subscription_sources, fetch_subscription, fetch_subscription_item
       knowledge.py        # save_note, index_content, recall
     tracing.py            # Langfuse tracing via LiveKit native OTel integration
     evaluators.py         # Code-based session evaluators (write-gate, markdown, response length)
@@ -293,7 +293,7 @@ Other URLs: Jina Reader → Tavily
 ```
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
-**Sub-agent extraction** (`agent/sub_agent.py`): Article fetch tools (`fetch_listing_article`, `fetch_user_content`) pass raw content through a cheap sub-agent LLM that extracts key arguments, quotes, data, and conclusions (~2-3K chars). Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
+**Sub-agent extraction** (`agent/sub_agent.py`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) pass raw content through a cheap sub-agent LLM that extracts key arguments, quotes, data, and conclusions (~2-3K chars). Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
 
 **YouTube proxy** *(cloud deployments only)*: YouTube blocks caption requests from cloud IPs. Run `scripts/setup-youtube-proxy.sh` on the Pi to set up a SOCKS proxy, then set `YOUTUBE_PROXY_URL` in the server's `.env`.
 

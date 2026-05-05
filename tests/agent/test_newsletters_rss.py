@@ -1,22 +1,21 @@
 # tests/agent/test_newsletters_rss.py
-"""Tests for the podcast RSS path in agent/newsletters.py.
+"""Tests for fetch_rss_subscription — flat episode listing for an RSS feed.
 
 Covers:
-- list_podcast_episodes: returns one IssueMeta per publish date, newest-first,
-  with message_id = f"{source_key}::{iso_date}".
-- fetch_podcast_issue: writes newsletter row + content stubs with
-  secondary_url/content_origin='podcast', returns numbered listing string.
+- Returns a numbered listing of episodes (newest first), capped at max_results.
+- topic filter is applied case-insensitively against episode titles.
+- Persists one content stub per returned episode with content_origin='podcast'.
+- Empty / no-match cases return a user-facing message instead of failing.
 """
 
 import textwrap
 
-from datetime import date
 from unittest.mock import patch
 
 import pytest
 
 # ---------------------------------------------------------------------------
-# Fixture XML — two episodes on two different dates, one with a YouTube link.
+# Fixture XML — three episodes on three different dates.
 # ---------------------------------------------------------------------------
 
 _FEED_XML = textwrap.dedent(
@@ -29,17 +28,24 @@ _FEED_XML = textwrap.dedent(
         <description>A test podcast feed.</description>
 
         <item>
-          <title>Episode 2 — With YouTube</title>
-          <pubDate>Mon, 01 Jan 2024 10:00:00 +0000</pubDate>
-          <description>Check the YouTube video: https://www.youtube.com/watch?v=abc123</description>
-          <enclosure url="https://audio.example.com/ep2.mp3" type="audio/mpeg" length="12345678"/>
+          <title>Episode 3 — Newest</title>
+          <pubDate>Wed, 03 Jan 2024 10:00:00 +0000</pubDate>
+          <description>Talks about AI agents.</description>
+          <enclosure url="https://audio.example.com/ep3.mp3" type="audio/mpeg" length="333"/>
         </item>
 
         <item>
-          <title>Episode 1 — Audio Only</title>
-          <pubDate>Sun, 31 Dec 2023 10:00:00 +0000</pubDate>
-          <description>No YouTube link here.</description>
-          <enclosure url="https://audio.example.com/ep1.mp3" type="audio/mpeg" length="9876543"/>
+          <title>Episode 2 — Middle</title>
+          <pubDate>Tue, 02 Jan 2024 10:00:00 +0000</pubDate>
+          <description>Talks about RAG systems.</description>
+          <enclosure url="https://audio.example.com/ep2.mp3" type="audio/mpeg" length="222"/>
+        </item>
+
+        <item>
+          <title>Episode 1 — Oldest</title>
+          <pubDate>Mon, 01 Jan 2024 10:00:00 +0000</pubDate>
+          <description>Talks about evals.</description>
+          <enclosure url="https://audio.example.com/ep1.mp3" type="audio/mpeg" length="111"/>
         </item>
       </channel>
     </rss>
@@ -49,279 +55,118 @@ _FEED_XML = textwrap.dedent(
 _SOURCE_KEY = "test_podcast"
 _FEED_URL = "https://testpodcast.com/feed.xml"
 
-_DATE_EP2 = date(2024, 1, 1)
-_DATE_EP1 = date(2023, 12, 31)
-
-# Patch target: agent.subscriptions.from_rss imports fetch_feed at module
-# level via "from knowledge.fetcher.rss import fetch_feed", so the bound name
-# lives in the from_rss submodule's namespace.
 _FETCH_FEED_PATCH = "agent.subscriptions.from_rss.fetch_feed"
+_UPSERT_STUB_PATCH = "agent.subscriptions.from_rss.store.upsert_content_stub"
 
 
 # ---------------------------------------------------------------------------
-# list_podcast_episodes
+# fetch_rss_subscription
 # ---------------------------------------------------------------------------
 
 
-class TestListPodcastEpisodes:
-    """Unit tests for list_podcast_episodes()."""
+class TestFetchRssSubscription:
+    @pytest.mark.asyncio
+    async def test_returns_numbered_listing_newest_first(self):
+        with (
+            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
+            patch(_UPSERT_STUB_PATCH),
+        ):
+            from agent.subscriptions import fetch_rss_subscription
+
+            listing = await fetch_rss_subscription(_SOURCE_KEY, _FEED_URL)
+
+        # Episodes appear in newest-first order
+        ep3_pos = listing.find("Episode 3")
+        ep2_pos = listing.find("Episode 2")
+        ep1_pos = listing.find("Episode 1")
+        assert 0 < ep3_pos < ep2_pos < ep1_pos
+        # All three episodes are listed
+        assert "1." in listing and "2." in listing and "3." in listing
 
     @pytest.mark.asyncio
-    async def test_returns_one_issue_per_date(self):
-        """One IssueMeta dict per distinct publish date, newest first."""
-        with patch(_FETCH_FEED_PATCH, return_value=_FEED_XML):
-            from agent.subscriptions import list_podcast_episodes
+    async def test_max_results_caps_listing(self):
+        with (
+            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
+            patch(_UPSERT_STUB_PATCH),
+        ):
+            from agent.subscriptions import fetch_rss_subscription
 
-            issues = await list_podcast_episodes(_SOURCE_KEY, _FEED_URL)
+            listing = await fetch_rss_subscription(
+                _SOURCE_KEY, _FEED_URL, max_results=2
+            )
 
-        # Two distinct dates → two issues.
-        assert len(issues) == 2
-        # Newest first.
-        assert issues[0]["date"] == _DATE_EP2.isoformat()
-        assert issues[1]["date"] == _DATE_EP1.isoformat()
-
-    @pytest.mark.asyncio
-    async def test_message_id_format(self):
-        """message_id must follow the '{source_key}::{iso_date}' pattern."""
-        with patch(_FETCH_FEED_PATCH, return_value=_FEED_XML):
-            from agent.subscriptions import list_podcast_episodes
-
-            issues = await list_podcast_episodes(_SOURCE_KEY, _FEED_URL)
-
-        assert issues[0]["message_id"] == f"{_SOURCE_KEY}::{_DATE_EP2.isoformat()}"
-        assert issues[1]["message_id"] == f"{_SOURCE_KEY}::{_DATE_EP1.isoformat()}"
+        # Newest two only
+        assert "Episode 3" in listing
+        assert "Episode 2" in listing
+        assert "Episode 1" not in listing
 
     @pytest.mark.asyncio
-    async def test_subject_contains_feed_title_and_count(self):
-        """subject should include the feed title and episode count."""
-        with patch(_FETCH_FEED_PATCH, return_value=_FEED_XML):
-            from agent.subscriptions import list_podcast_episodes
+    async def test_topic_filter_matches_substring_case_insensitive(self):
+        with (
+            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
+            patch(_UPSERT_STUB_PATCH),
+        ):
+            from agent.subscriptions import fetch_rss_subscription
 
-            issues = await list_podcast_episodes(_SOURCE_KEY, _FEED_URL)
+            listing = await fetch_rss_subscription(
+                _SOURCE_KEY, _FEED_URL, topic="middle"
+            )
 
-        # Each date has exactly 1 episode in the fixture.
-        assert "Test Podcast" in issues[0]["subject"]
-        assert "1 episode" in issues[0]["subject"]
-
-    @pytest.mark.asyncio
-    async def test_source_key_propagated(self):
-        """source_key must be carried through into every returned dict."""
-        with patch(_FETCH_FEED_PATCH, return_value=_FEED_XML):
-            from agent.subscriptions import list_podcast_episodes
-
-            issues = await list_podcast_episodes(_SOURCE_KEY, _FEED_URL)
-
-        for issue in issues:
-            assert issue["source_key"] == _SOURCE_KEY
+        assert "Episode 2" in listing
+        assert "Episode 3" not in listing
+        assert "Episode 1" not in listing
 
     @pytest.mark.asyncio
-    async def test_received_at_is_empty_string(self):
-        """received_at must be empty string (no Gmail equivalent)."""
-        with patch(_FETCH_FEED_PATCH, return_value=_FEED_XML):
-            from agent.subscriptions import list_podcast_episodes
+    async def test_persists_one_stub_per_episode_with_podcast_origin(self):
+        stubs: list[dict] = []
 
-            issues = await list_podcast_episodes(_SOURCE_KEY, _FEED_URL)
+        def _capture(**kwargs):
+            stubs.append(kwargs)
 
-        for issue in issues:
-            assert issue["received_at"] == ""
+        with (
+            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
+            patch(_UPSERT_STUB_PATCH, side_effect=_capture),
+        ):
+            from agent.subscriptions import fetch_rss_subscription
 
-    @pytest.mark.asyncio
-    async def test_max_results_respected(self):
-        """max_results caps the number of returned issues."""
-        with patch(_FETCH_FEED_PATCH, return_value=_FEED_XML):
-            from agent.subscriptions import list_podcast_episodes
+            await fetch_rss_subscription(_SOURCE_KEY, _FEED_URL)
 
-            issues = await list_podcast_episodes(_SOURCE_KEY, _FEED_URL, max_results=1)
-
-        assert len(issues) == 1
-        # Should be the newest date.
-        assert issues[0]["date"] == _DATE_EP2.isoformat()
+        assert len(stubs) == 3
+        for stub in stubs:
+            assert stub["source_key"] == _SOURCE_KEY
+            assert stub["content_origin"] == "podcast"
 
     @pytest.mark.asyncio
-    async def test_empty_feed_returns_empty_list(self):
-        """An empty feed (no enclosures) returns an empty list."""
+    async def test_no_episodes_returns_user_facing_message(self):
         empty_xml = textwrap.dedent(
             """\
             <?xml version="1.0" encoding="UTF-8"?>
             <rss version="2.0">
-              <channel>
-                <title>Empty Podcast</title>
-              </channel>
+              <channel><title>Empty</title></channel>
             </rss>
             """
         )
-        with patch(_FETCH_FEED_PATCH, return_value=empty_xml):
-            from agent.subscriptions import list_podcast_episodes
+        with (
+            patch(_FETCH_FEED_PATCH, return_value=empty_xml),
+            patch(_UPSERT_STUB_PATCH),
+        ):
+            from agent.subscriptions import fetch_rss_subscription
 
-            issues = await list_podcast_episodes(_SOURCE_KEY, _FEED_URL)
+            listing = await fetch_rss_subscription(_SOURCE_KEY, _FEED_URL)
 
-        assert issues == []
-
-
-# ---------------------------------------------------------------------------
-# fetch_podcast_issue
-# ---------------------------------------------------------------------------
-
-
-class TestFetchPodcastIssue:
-    """Unit tests for fetch_podcast_issue()."""
-
-    def _make_store_mocks(self):
-        """Return patched store functions that record calls."""
-        upserted_newsletters: list[dict] = []
-        upserted_stubs: list[dict] = []
-
-        def fake_upsert_newsletter(**kwargs):
-            upserted_newsletters.append(kwargs)
-            return 42  # newsletter_id
-
-        def fake_upsert_stub(**kwargs):
-            upserted_stubs.append(kwargs)
-
-        return (
-            fake_upsert_newsletter,
-            fake_upsert_stub,
-            upserted_newsletters,
-            upserted_stubs,
-        )
+        assert "No" in listing and _SOURCE_KEY in listing
 
     @pytest.mark.asyncio
-    async def test_returns_numbered_listing_and_date(self):
-        """fetch_podcast_issue returns (numbered_listing_md, issue_date)."""
-        fake_nl, fake_stub, _, _ = self._make_store_mocks()
+    async def test_topic_with_no_match_returns_user_facing_message(self):
         with (
             patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
+            patch(_UPSERT_STUB_PATCH),
         ):
-            from agent.subscriptions import fetch_podcast_issue
+            from agent.subscriptions import fetch_rss_subscription
 
-            message_id = f"{_SOURCE_KEY}::{_DATE_EP2.isoformat()}"
-            listing_md, issue_date = await fetch_podcast_issue(
-                message_id, _SOURCE_KEY, _FEED_URL
+            listing = await fetch_rss_subscription(
+                _SOURCE_KEY, _FEED_URL, topic="nothing_matches"
             )
 
-        assert issue_date == _DATE_EP2
-        assert "1." in listing_md
-        assert "Episode 2" in listing_md
-        assert "ep2.mp3" in listing_md
-
-    @pytest.mark.asyncio
-    async def test_writes_newsletter_row(self):
-        """A newsletter row is upserted with correct source_key and date."""
-        fake_nl, fake_stub, nl_calls, _ = self._make_store_mocks()
-        with (
-            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
-        ):
-            from agent.subscriptions import fetch_podcast_issue
-
-            message_id = f"{_SOURCE_KEY}::{_DATE_EP2.isoformat()}"
-            await fetch_podcast_issue(message_id, _SOURCE_KEY, _FEED_URL)
-
-        assert len(nl_calls) == 1
-        assert nl_calls[0]["source_key"] == _SOURCE_KEY
-        assert nl_calls[0]["newsletter_date"] == _DATE_EP2
-
-    @pytest.mark.asyncio
-    async def test_writes_content_stub_with_podcast_origin(self):
-        """Content stubs must have content_origin='podcast'."""
-        fake_nl, fake_stub, _, stub_calls = self._make_store_mocks()
-        with (
-            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
-        ):
-            from agent.subscriptions import fetch_podcast_issue
-
-            message_id = f"{_SOURCE_KEY}::{_DATE_EP2.isoformat()}"
-            await fetch_podcast_issue(message_id, _SOURCE_KEY, _FEED_URL)
-
-        assert len(stub_calls) == 1
-        stub = stub_calls[0]
-        assert stub["content_origin"] == "podcast"
-        assert stub["url"] == "https://audio.example.com/ep2.mp3"
-
-    @pytest.mark.asyncio
-    async def test_writes_secondary_url_when_youtube_present(self):
-        """Content stub must carry secondary_url when episode has a YouTube link."""
-        fake_nl, fake_stub, _, stub_calls = self._make_store_mocks()
-        with (
-            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
-        ):
-            from agent.subscriptions import fetch_podcast_issue
-
-            # Episode 2 (2024-01-01) has a YouTube link.
-            message_id = f"{_SOURCE_KEY}::{_DATE_EP2.isoformat()}"
-            await fetch_podcast_issue(message_id, _SOURCE_KEY, _FEED_URL)
-
-        assert len(stub_calls) == 1
-        assert stub_calls[0]["secondary_url"] is not None
-        assert "youtube.com" in stub_calls[0]["secondary_url"]
-
-    @pytest.mark.asyncio
-    async def test_secondary_url_none_when_no_youtube(self):
-        """secondary_url must be None when episode has no YouTube link."""
-        fake_nl, fake_stub, _, stub_calls = self._make_store_mocks()
-        with (
-            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
-        ):
-            from agent.subscriptions import fetch_podcast_issue
-
-            # Episode 1 (2023-12-31) has no YouTube link.
-            message_id = f"{_SOURCE_KEY}::{_DATE_EP1.isoformat()}"
-            await fetch_podcast_issue(message_id, _SOURCE_KEY, _FEED_URL)
-
-        assert len(stub_calls) == 1
-        assert stub_calls[0]["secondary_url"] is None
-
-    @pytest.mark.asyncio
-    async def test_raises_tool_error_on_bad_message_id(self):
-        """A malformed message_id raises ToolError."""
-        from livekit.agents import ToolError
-
-        with patch(_FETCH_FEED_PATCH, return_value=_FEED_XML):
-            from agent.subscriptions import fetch_podcast_issue
-
-            with pytest.raises(ToolError, match="Invalid podcast message_id"):
-                await fetch_podcast_issue("not-a-valid-id", _SOURCE_KEY, _FEED_URL)
-
-    @pytest.mark.asyncio
-    async def test_raises_tool_error_when_no_episodes_on_date(self):
-        """ToolError raised when message_id encodes a date with no episodes."""
-        from livekit.agents import ToolError
-
-        fake_nl, fake_stub, _, _ = self._make_store_mocks()
-        with (
-            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
-        ):
-            from agent.subscriptions import fetch_podcast_issue
-
-            message_id = f"{_SOURCE_KEY}::2000-01-01"
-            with pytest.raises(ToolError, match="No podcast episodes found"):
-                await fetch_podcast_issue(message_id, _SOURCE_KEY, _FEED_URL)
+        assert "No" in listing
+        assert "nothing_matches" in listing

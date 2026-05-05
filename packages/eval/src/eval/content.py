@@ -14,7 +14,7 @@ from knowledge.session_store import ToolCallRow, TurnRow
 _MIN_TITLE_WORDS = 6
 
 # Tools that return content with article titles
-_CONTENT_TOOLS = {"fetch_newsletter", "fetch_listing_article", "fetch_user_content"}
+_CONTENT_TOOLS = {"fetch_subscription", "fetch_subscription_item", "fetch_user_content"}
 
 
 def _extract_titles_from_tool_results(tool_calls: list[ToolCallRow]) -> list[str]:

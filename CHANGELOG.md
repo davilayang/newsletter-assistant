@@ -9,6 +9,30 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.18.0] — 2026-05-05
+
+### Changed
+- **Subscription tools collapsed from three to two (plus a metadata helper).** The voice agent now exposes:
+  - `list_subscription_sources` — metadata; called when the LLM doesn't recognise a source name (replaces the static `SUBSCRIPTION_NAMES` block in the system prompt).
+  - `fetch_subscription(source, when, topic)` — content; "give me the latest from X". Returns a numbered listing for Medium/TLDR/podcasts, full body for The Batch / Boring Cash Cow.
+  - `fetch_subscription_item(url, source)` — drilldown; fetch one item URL from a listing.
+  
+  The old `list_newsletters` → `fetch_newsletter` → `fetch_listing_article` ladder is removed. The dominant "give me the latest" query now needs one tool call instead of two, cutting voice latency.
+- **Voice system prompt rewritten in the thinking-partner direction.** Prescriptive workflow blocks ("first call list, then immediately call fetch") replaced by declarative invariants ("an item URL must come from a fetch_subscription listing"). The model picks its own path. ~200 prompt tokens of inlined `SUBSCRIPTION_NAMES` removed — exposed via `list_subscription_sources` instead.
+- **RSS subscriptions return a flat episode list, no date-grouped "issue" indirection.** That was email-shape emulation we no longer need. `fetch_subscription("super_data_science")` returns the latest episodes directly (newest first, capped at `max_results=10`, optional `topic` substring filter). No `newsletters` row is written for RSS sources; content stubs use `newsletter_id=NULL`.
+- **Dropped `secondary_url` column.** The YouTube URL embedded in podcast show notes is now re-derived from the feed at fetch time (cheap, accurate, no per-row state). Empirically 0/990 SDS episodes carry a YT link, so the column was null for the dominant case.
+- **Renamed `NewsletterSource` → `SubscriptionSource`** in `agent/tools/_common.py` and across all eval evaluators / scenario YAMLs.
+- **`fetch_subscription_item` reports fetch failures explicitly.** Rate-limit / paywall / network errors return a user-facing message ("Could not fetch the item at X. It may be rate-limited, paywalled, or temporarily unavailable") instead of silently returning empty. The voice agent surfaces this to the user.
+
+### Migration
+- **Required for existing deployments:** drop the `secondary_url` column once per host:
+  ```bash
+  sqlite3 data/raw_store.db "ALTER TABLE contents DROP COLUMN secondary_url;"
+  ```
+  SQLite 3.35+ (Mar 2021) supports `DROP COLUMN`. macOS system SQLite may be older — leave the column nullable in that case (it's never read; harmless).
+
+---
+
 ## [0.17.1] — 2026-05-05
 
 ### Changed

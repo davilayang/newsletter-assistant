@@ -19,7 +19,7 @@ import re
 
 from knowledge.session_store import ToolCallRow
 
-_FETCH_TOOLS = frozenset({"fetch_listing_article", "fetch_user_content"})
+_FETCH_TOOLS = frozenset({"fetch_subscription_item", "fetch_user_content"})
 _ASK_TOOL = "ask_about_content"
 _SAVE_TOOLS = frozenset({"save_note", "index_content"})
 

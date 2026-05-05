@@ -5,6 +5,9 @@
 
 from core.registry import load_subscriptions
 
+# Module-level snapshot bound at import time. `load_subscriptions.cache_clear()`
+# invalidates the registry cache but does NOT refresh this name — tests that
+# swap the YAML must monkeypatch this constant directly (or `agent.subscriptions.SUBSCRIPTIONS`).
 SUBSCRIPTIONS: dict[str, dict] = load_subscriptions()
 
 

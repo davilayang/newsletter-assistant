@@ -8,7 +8,7 @@ At least one successful content fetch or note save AND 3+ user turns.
 from knowledge.session_store import ToolCallRow, TurnRow
 
 _CONTENT_TOOLS = frozenset(
-    {"fetch_listing_article", "fetch_user_content", "fetch_newsletter"}
+    {"fetch_subscription_item", "fetch_user_content", "fetch_subscription"}
 )
 
 

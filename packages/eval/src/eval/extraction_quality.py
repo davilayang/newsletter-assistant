@@ -42,7 +42,7 @@ def check_extraction_quality(tool_calls: list[ToolCallRow]) -> tuple[float, list
         (score, violations) where score is the mean section-coverage ratio
         across all successful fetch calls. Returns 1.0 when no fetch calls exist.
     """
-    fetch_tools = {"fetch_listing_article", "fetch_user_content"}
+    fetch_tools = {"fetch_subscription_item", "fetch_user_content"}
     fetches = [
         tc
         for tc in tool_calls

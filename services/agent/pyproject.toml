@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-agent"
-version = "0.17.1"
+version = "0.18.0"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-core",
@@ -11,7 +11,6 @@ dependencies = [
     "livekit-plugins-openai~=1.0",
     "livekit-plugins-cartesia~=1.0",
     "pyyaml>=6.0.3",
-    "dateparser>=1.2",
     "langfuse~=4.0",
 ]
 
