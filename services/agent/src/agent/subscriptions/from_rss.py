@@ -186,7 +186,6 @@ async def fetch_podcast_issue(
                 _url: str = item.url,
                 _title: str = item.title,
                 _author: str = item.author,
-                _secondary_url: str | None = item.youtube_url,
                 _nd: date = issue_date,
             ) -> None:
                 store.upsert_content_stub(
@@ -197,7 +196,6 @@ async def fetch_podcast_issue(
                     title=_title,
                     author=_author,
                     url=_url,
-                    secondary_url=_secondary_url,
                     content_origin="podcast",
                 )
 

@@ -5,7 +5,7 @@ Covers:
 - list_podcast_episodes: returns one IssueMeta per publish date, newest-first,
   with message_id = f"{source_key}::{iso_date}".
 - fetch_podcast_issue: writes newsletter row + content stubs with
-  secondary_url/content_origin='podcast', returns numbered listing string.
+  content_origin='podcast', returns numbered listing string.
 """
 
 import textwrap
@@ -251,49 +251,6 @@ class TestFetchPodcastIssue:
         stub = stub_calls[0]
         assert stub["content_origin"] == "podcast"
         assert stub["url"] == "https://audio.example.com/ep2.mp3"
-
-    @pytest.mark.asyncio
-    async def test_writes_secondary_url_when_youtube_present(self):
-        """Content stub must carry secondary_url when episode has a YouTube link."""
-        fake_nl, fake_stub, _, stub_calls = self._make_store_mocks()
-        with (
-            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
-        ):
-            from agent.subscriptions import fetch_podcast_issue
-
-            # Episode 2 (2024-01-01) has a YouTube link.
-            message_id = f"{_SOURCE_KEY}::{_DATE_EP2.isoformat()}"
-            await fetch_podcast_issue(message_id, _SOURCE_KEY, _FEED_URL)
-
-        assert len(stub_calls) == 1
-        assert stub_calls[0]["secondary_url"] is not None
-        assert "youtube.com" in stub_calls[0]["secondary_url"]
-
-    @pytest.mark.asyncio
-    async def test_secondary_url_none_when_no_youtube(self):
-        """secondary_url must be None when episode has no YouTube link."""
-        fake_nl, fake_stub, _, stub_calls = self._make_store_mocks()
-        with (
-            patch(_FETCH_FEED_PATCH, return_value=_FEED_XML),
-            patch("agent.subscriptions.from_rss.store.upsert_newsletter", fake_nl),
-            patch(
-                "agent.subscriptions.from_rss.store.upsert_content_stub",
-                fake_stub,
-            ),
-        ):
-            from agent.subscriptions import fetch_podcast_issue
-
-            # Episode 1 (2023-12-31) has no YouTube link.
-            message_id = f"{_SOURCE_KEY}::{_DATE_EP1.isoformat()}"
-            await fetch_podcast_issue(message_id, _SOURCE_KEY, _FEED_URL)
-
-        assert len(stub_calls) == 1
-        assert stub_calls[0]["secondary_url"] is None
 
     @pytest.mark.asyncio
     async def test_raises_tool_error_on_bad_message_id(self):

@@ -116,23 +116,17 @@ def fetch_and_cache(
     source_key: str | None = None,
     content_origin: str = "newsletter",
     content_id: str | None = None,
-    secondary_url: str | None = None,
     tier_key: str | None = None,
 ) -> str:
-    """Fetch any URL using source-aware tiers, persist to store, return markdown.
+    """Fetch ``url`` through the appropriate tier waterfall and persist the
+    result to ``contents``. Returns the fetched markdown, or "" if every tier
+    failed.
 
-    Determines the fetch tier order based on URL (Medium vs generic).
-    Returns empty string if all tiers fail.
-
-    ``content_id`` may be provided to override the auto-derived ID, which lets
-    multiple fetch attempts (e.g. YouTube then Whisper) share a single DB row.
-    ``secondary_url`` is stored alongside the primary URL (e.g. the audio URL
-    when YouTube captions succeed, or the YouTube URL when Whisper is used).
-    ``tier_key`` decouples fetch-tier selection from the stored ``source_key``;
-    when omitted, the stored ``source_key`` is also used for routing (legacy
-    behaviour). Used by ``fetch_episode_and_cache`` so a podcast row keeps its
-    feed source_key (e.g. ``"super_data_science"``) while routing through the
-    ``"youtube"`` or ``"podcast"`` tier list.
+    ``source_key`` is what gets stored on the row (e.g. ``"super_data_science"``).
+    ``tier_key`` overrides the *routing* key when a podcast subscription wants
+    to try the ``"youtube"`` tier list against the audio's row, while keeping
+    the row's ``source_key`` as the feed's. ``content_id`` lets multiple fetch
+    attempts (YouTube then Whisper) share a single DB row.
     """
     url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
@@ -202,7 +196,6 @@ def fetch_and_cache(
         content_md=content,
         author=author,
         url=url,
-        secondary_url=secondary_url,
         scrape_status=scrape_status,
         fetch_tier=successful_tier,
         fetch_attempts=attempts,
@@ -218,69 +211,87 @@ def fetch_and_cache(
 # ---------------------------------------------------------------------------
 
 
+def _find_youtube_url_in_feed(feed_url: str, audio_url: str) -> str | None:
+    """Re-parse the RSS feed and return the YouTube URL embedded in the
+    matching episode's show notes, or None.
+
+    Done at fetch time rather than persisted on the row — the YT link may
+    appear/disappear/change between feed updates and we'd rather refetch than
+    serve a stale value. Failures (network, parse, no match) return None and
+    let the caller fall through to Whisper.
+    """
+    import feedparser
+
+    from knowledge.fetcher.rss import fetch_feed
+    from knowledge.parsers.rss_feed import find_audio_enclosure, find_youtube_url
+
+    try:
+        xml = fetch_feed(feed_url)
+        feed = feedparser.parse(xml)
+    except Exception as exc:
+        logger.warning("feed re-parse failed for %s: %s", feed_url, exc)
+        return None
+
+    target = normalize_url(audio_url)
+    for entry in feed.entries:
+        enc = find_audio_enclosure(entry)
+        if enc and normalize_url(enc) == target:
+            return find_youtube_url(entry)
+    return None
+
+
 def fetch_episode_and_cache(
     audio_url: str,
     *,
-    youtube_url: str | None = None,
+    feed_url: str | None = None,
     title: str = "",
     author: str = "",
     content_date: date | None = None,
     newsletter_id: int | None = None,
     source_key: str,
 ) -> str:
-    """Fetch a podcast episode, preferring YouTube captions over Whisper.
+    """Fetch a podcast episode, preferring YouTube captions over Whisper when
+    the show notes carry a YouTube link.
 
     The content row is always keyed by ``audio_url`` regardless of which tier
     succeeds, so YouTube and Whisper attempts share a single DB row.
 
     Fetch strategy:
-    1. If ``youtube_url`` is provided, attempt ``youtube_captions`` tier first.
-       On success, store ``audio_url`` as ``secondary_url`` (so the row knows
-       the canonical audio source even when the transcript came from YouTube).
-    2. If YouTube is absent or returns empty, fall back to ``groq_whisper`` on
-       ``audio_url``.  ``secondary_url`` is set to ``youtube_url`` (when present)
-       so the row records that a YouTube link exists but wasn't usable.
+    1. If ``feed_url`` is given, re-parse the feed to find a YouTube URL in
+       this episode's show notes and try ``youtube_captions`` first.
+    2. Otherwise (or on YT failure / no YT link), fall back to ``groq_whisper``
+       on the audio enclosure.
 
-    Args:
-        audio_url: Direct audio enclosure URL from the RSS feed.
-        youtube_url: Optional YouTube link found in the episode show notes.
-        title: Episode title for metadata.
-        author: Episode author / podcast name.
-        content_date: Episode publish date.
-        newsletter_id: Parent newsletter row ID (if already written).
-        source_key: Source identifier, e.g. ``"super_data_science"``.
-
-    Returns:
-        Transcript/captions markdown, or empty string if all tiers fail.
+    Returns the fetched markdown, or "" if every tier failed. A failure here
+    is *not* swallowed silently — the caller (agent tool) should report the
+    rate-limit / network failure to the user.
     """
-    # Pin a single content_id derived from the canonical audio URL so that
-    # YouTube and Whisper calls update the same DB row.
     pinned_id = store.make_content_id(source_key, audio_url)
 
-    if youtube_url:
-        result = fetch_and_cache(
-            youtube_url,
-            source_key=source_key,
-            tier_key="youtube",
-            content_origin="podcast",
-            content_id=pinned_id,
-            secondary_url=audio_url,
-            title=title,
-            author=author,
-            content_date=content_date,
-            newsletter_id=newsletter_id,
-        )
-        if result:
-            return result
+    if feed_url:
+        youtube_url = _find_youtube_url_in_feed(feed_url, audio_url)
+        if youtube_url:
+            result = fetch_and_cache(
+                youtube_url,
+                source_key=source_key,
+                tier_key="youtube",
+                content_origin="podcast",
+                content_id=pinned_id,
+                title=title,
+                author=author,
+                content_date=content_date,
+                newsletter_id=newsletter_id,
+            )
+            if result:
+                return result
 
-    # YouTube unavailable or returned empty — fall back to Whisper on audio.
+    # No YT URL found, or YT tier returned empty — fall back to Whisper.
     return fetch_and_cache(
         audio_url,
         source_key=source_key,
         tier_key="podcast",
         content_origin="podcast",
         content_id=pinned_id,
-        secondary_url=youtube_url,
         title=title,
         author=author,
         content_date=content_date,

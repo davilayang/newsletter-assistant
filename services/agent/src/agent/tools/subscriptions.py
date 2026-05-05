@@ -209,18 +209,19 @@ async def fetch_listing_article(
         context.session.say("Fetching the article now.")
 
         # For podcast RSS sources, prefer YouTube captions before Whisper.
+        # The YT URL (if any) is re-derived from the feed at fetch time —
+        # we only need feed_url, no per-row secondary_url lookup.
         resolved = subscriptions.resolve(source_key)
         is_podcast = resolved is not None and resolved[1].get("type") == "rss_podcast"
 
         if is_podcast:
-            # Use secondary_url (YouTube link) from the content stub if available.
-            youtube_url = cached.secondary_url if cached else None
+            feed_url = resolved[1]["feed_url"]  # type: ignore[index]
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(
                     None,
                     lambda: fetch_episode_and_cache(
                         url,
-                        youtube_url=youtube_url,
+                        feed_url=feed_url,
                         title=cached.title if cached else "",
                         author=cached.author if cached else "",
                         content_date=cached.content_date if cached else None,

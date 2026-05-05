@@ -2,19 +2,17 @@
 """Tests for rss_podcast dispatch in tools/subscriptions.py fetch_listing_article.
 
 Covers:
-- With a ContentRow having secondary_url and a cfg of type rss_podcast,
-  fetch_listing_article calls fetch_episode_and_cache with expected kwargs.
-- With secondary_url=None, falls back to the original fetch_and_cache path.
-- Existing non-podcast path is unaffected (no regression).
+- For an rss_podcast source, fetch_listing_article calls fetch_episode_and_cache
+  with the subscription's feed_url so the YT URL is re-derived at fetch time.
+- Non-podcast sources still use the original fetch_and_cache path.
 
 Patch-target notes:
   fetch_and_cache      — imported inside the function body as
-                         "from knowledge.fetcher import fetch_and_cache",
-                         so the effective name lives in knowledge.fetcher.
+                         "from knowledge.fetcher import fetch_and_cache".
                          Patch: "knowledge.fetcher.fetch_and_cache"
   fetch_episode_and_cache — imported as
-                         "from knowledge.fetcher.orchestrator import fetch_episode_and_cache",
-                         so patch: "knowledge.fetcher.orchestrator.fetch_episode_and_cache"
+                         "from knowledge.fetcher.orchestrator import fetch_episode_and_cache".
+                         Patch: "knowledge.fetcher.orchestrator.fetch_episode_and_cache"
 """
 
 from datetime import date
@@ -27,8 +25,8 @@ import pytest
 # ---------------------------------------------------------------------------
 
 _AUDIO_URL = "https://audio.example.com/ep1.mp3"
-_YOUTUBE_URL = "https://www.youtube.com/watch?v=abc123"
 _SOURCE_KEY = "test_podcast"
+_FEED_URL = "https://example.com/feed.xml"
 _CONTENT_ID = f"{_SOURCE_KEY}::{_AUDIO_URL}"
 
 _EPISODE_DATE = date(2024, 1, 1)
@@ -39,15 +37,14 @@ _FETCH_AND_CACHE_PATCH = "knowledge.fetcher.fetch_and_cache"
 _FETCH_EPISODE_PATCH = "knowledge.fetcher.orchestrator.fetch_episode_and_cache"
 
 
-def _make_cached_row(*, secondary_url: str | None, content_md: str = "") -> MagicMock:
-    """Build a mock ContentRow."""
+def _make_cached_row(*, content_md: str = "") -> MagicMock:
+    """Build a mock ContentRow stub for an episode."""
     row = MagicMock()
     row.content_md = content_md
     row.title = "Episode 1"
-    row.author = "Lex Fridman"
+    row.author = "Test Host"
     row.content_date = _EPISODE_DATE
     row.newsletter_id = _NEWSLETTER_ID
-    row.secondary_url = secondary_url
     row.url = _AUDIO_URL
     return row
 
@@ -88,7 +85,7 @@ def _make_sub_agent_result(text: str):
 
 
 # ---------------------------------------------------------------------------
-# Podcast dispatch — secondary_url present
+# Podcast dispatch — feed_url passed through, YT URL re-derived at fetch time
 # ---------------------------------------------------------------------------
 
 
@@ -96,9 +93,10 @@ class TestFetchListingArticlePodcastDispatch:
     """fetch_listing_article routes through fetch_episode_and_cache for rss_podcast."""
 
     @pytest.mark.asyncio
-    async def test_calls_fetch_episode_and_cache_with_youtube_url(self):
-        """When source is rss_podcast and secondary_url set, use fetch_episode_and_cache."""
-        cached = _make_cached_row(secondary_url=_YOUTUBE_URL)
+    async def test_calls_fetch_episode_and_cache_with_feed_url(self):
+        """For an rss_podcast source, feed_url from cfg is passed through so
+        fetch_episode_and_cache can re-parse the feed for a YT URL."""
+        cached = _make_cached_row()
         transcript = "Transcript of the episode." * 200  # > MIN_EXTRACTION_CHARS
 
         with (
@@ -114,7 +112,7 @@ class TestFetchListingArticlePodcastDispatch:
                 "agent.tools.subscriptions.subscriptions.resolve",
                 return_value=(
                     _SOURCE_KEY,
-                    {"type": "rss_podcast", "feed_url": "https://example.com/feed"},
+                    {"type": "rss_podcast", "feed_url": _FEED_URL},
                 ),
             ),
             patch(_FETCH_EPISODE_PATCH, return_value=transcript) as mock_episode,
@@ -134,54 +132,16 @@ class TestFetchListingArticlePodcastDispatch:
         call_kwargs = mock_episode.call_args
         # First positional arg is audio_url.
         assert call_kwargs.args[0] == _AUDIO_URL
-        # youtube_url kwarg must be set.
-        assert call_kwargs.kwargs.get("youtube_url") == _YOUTUBE_URL
+        # feed_url kwarg comes from cfg, not from a per-row column.
+        assert call_kwargs.kwargs.get("feed_url") == _FEED_URL
         # source_key must be propagated.
         assert call_kwargs.kwargs.get("source_key") == _SOURCE_KEY
         assert result is not None
 
     @pytest.mark.asyncio
-    async def test_calls_fetch_episode_and_cache_youtube_url_none(self):
-        """When source is rss_podcast and secondary_url=None, youtube_url=None is passed."""
-        cached = _make_cached_row(secondary_url=None)
-        transcript = "Audio transcript without YouTube." * 200
-
-        with (
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value=_CONTENT_ID,
-            ),
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=cached,
-            ),
-            patch(
-                "agent.tools.subscriptions.subscriptions.resolve",
-                return_value=(
-                    _SOURCE_KEY,
-                    {"type": "rss_podcast", "feed_url": "https://example.com/feed"},
-                ),
-            ),
-            patch(_FETCH_EPISODE_PATCH, return_value=transcript) as mock_episode,
-            patch(
-                "agent.sub_agent.sub_agent_call",
-                new_callable=AsyncMock,
-                return_value=_make_sub_agent_result("Extracted."),
-            ),
-        ):
-            from agent.tools.subscriptions import fetch_listing_article
-
-            await fetch_listing_article._func(
-                _make_context(), url=_AUDIO_URL, source_key=_SOURCE_KEY
-            )
-
-        mock_episode.assert_called_once()
-        assert mock_episode.call_args.kwargs.get("youtube_url") is None
-
-    @pytest.mark.asyncio
     async def test_podcast_result_goes_through_extraction(self):
         """fetch_episode_and_cache result is forwarded to extract_content."""
-        cached = _make_cached_row(secondary_url=_YOUTUBE_URL)
+        cached = _make_cached_row()
         transcript = "Long podcast transcript content. " * 200  # > MIN_EXTRACTION_CHARS
         extracted = "Podcast key points extracted."
 
@@ -198,7 +158,7 @@ class TestFetchListingArticlePodcastDispatch:
                 "agent.tools.subscriptions.subscriptions.resolve",
                 return_value=(
                     _SOURCE_KEY,
-                    {"type": "rss_podcast", "feed_url": "https://example.com/feed"},
+                    {"type": "rss_podcast", "feed_url": _FEED_URL},
                 ),
             ),
             patch(_FETCH_EPISODE_PATCH, return_value=transcript),
@@ -232,7 +192,7 @@ class TestFetchListingArticleNonPodcastPath:
         """For source_key='medium', fetch_and_cache is called, not fetch_episode_and_cache."""
         article_url = "https://medium.com/test-article-abc123"
         content_id = f"medium::{article_url}"
-        cached = _make_cached_row(secondary_url=None, content_md="")
+        cached = _make_cached_row(content_md="")
         article_content = "Article body content. " * 200
 
         with (
@@ -271,9 +231,7 @@ class TestFetchListingArticleNonPodcastPath:
     @pytest.mark.asyncio
     async def test_cache_hit_skips_fetch_entirely(self):
         """A cache hit short-circuits both fetch_and_cache and fetch_episode_and_cache."""
-        cached = _make_cached_row(
-            secondary_url=None, content_md="Cached article content. " * 10
-        )
+        cached = _make_cached_row(content_md="Cached article content. " * 10)
 
         with (
             patch(
