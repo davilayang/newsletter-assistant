@@ -1,14 +1,13 @@
-# src/agent/newsletters.py
-# Newsletter config loading, resolution, and per-source fetch helpers.
+# agent/subscriptions/from_email.py
+# Gmail-backed subscription sources: listing-based (Medium, TLDR) and content
+# emails (The Batch, BoringCashCow). Pulls messages via the Gmail API, parses
+# HTML with the per-source parser, and persists rows to the shared store.
 
 import asyncio
 import functools
 
 from datetime import date, datetime
 
-import yaml
-
-from core.config import settings
 from core.gmail import ops as gmail_ops
 from knowledge import store
 from knowledge.fetcher.jina import fetch as jina_fetch
@@ -17,42 +16,7 @@ from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_ht
 from knowledge.parsers.tldr import parse_tldr_newsletter, resolve_shortlinks
 from livekit.agents import ToolError
 
-_NEWSLETTERS_PATH = settings.paths.newsletters_yaml
-
-
-def _load_newsletters() -> dict[str, dict]:
-    """Load newsletter registry from newsletters.yaml."""
-    with _NEWSLETTERS_PATH.open() as f:
-        return yaml.safe_load(f)
-
-
-NEWSLETTERS: dict[str, dict] = _load_newsletters()
-
-
-def _build_newsletter_names() -> str:
-    """Build a speech-alias mapping table for the LLM system prompt."""
-    lines: list[str] = []
-    for key, cfg in NEWSLETTERS.items():
-        aliases = cfg.get("speech_aliases", [cfg["label"]])
-        aliases_str = " / ".join(f'"{a}"' for a in aliases)
-        lines.append(f"  {aliases_str} → {key}")
-    return "\n".join(lines)
-
-
-NEWSLETTER_NAMES = _build_newsletter_names()
-
-
-def resolve(name: str) -> tuple[str, dict] | None:
-    """Return (canonical_key, config) for a given name, using fuzzy matching."""
-    key = name.lower().strip()
-    # TODO: Remove fuzzy matching, tool will handle the incorrect keys
-    # and prompt LLM to use the right ones
-    if key in NEWSLETTERS.keys():
-        return key, NEWSLETTERS[key]
-    for canonical, cfg in NEWSLETTERS.items():
-        if key in canonical or canonical in key:
-            return canonical, cfg
-    return None
+from agent.subscriptions.registry import SUBSCRIPTIONS
 
 
 def _parse_email_date(received_at: str) -> date | None:
@@ -118,7 +82,7 @@ async def fetch_email_content(
     msg = await loop.run_in_executor(None, gmail_ops.get_message_content, message_id)
     newsletter_date = _parse_email_date(msg.get("received_at", ""))
 
-    cfg = NEWSLETTERS.get(source_key)
+    cfg = SUBSCRIPTIONS.get(source_key)
     nl_type = cfg.get("type", "content_email") if cfg else "content_email"
 
     if nl_type == "listing_based":

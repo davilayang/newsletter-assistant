@@ -4,7 +4,8 @@
 # and returns cleaned markdown content.
 
 from knowledge.parsers.boring_cashcow import CashCowSection, parse_cashcow_html
-from knowledge.parsers.medium import Listing, parse_medium_newsletter
+from knowledge.parsers.data_models import Listing
+from knowledge.parsers.medium import parse_medium_newsletter
 from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
 from knowledge.parsers.tldr import parse_tldr_newsletter
 

@@ -20,8 +20,8 @@ Takeaway:
 
 from .articles import ask_about_content, fetch_user_content
 from .knowledge import index_content, recall, save_note
-from .newsletters import fetch_listing_article, fetch_newsletter, list_newsletters
 from .profile import update_profile
+from .subscriptions import fetch_listing_article, fetch_newsletter, list_newsletters
 
 __all__ = [
     "list_newsletters",

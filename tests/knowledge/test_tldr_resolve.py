@@ -3,7 +3,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from knowledge.parsers.medium import Listing
+from knowledge.parsers.data_models import Listing
 from knowledge.parsers.tldr import _resolve_one, resolve_shortlinks
 
 # ---------------------------------------------------------------------------

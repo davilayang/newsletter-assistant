@@ -115,11 +115,12 @@ class TestFetchToolExtraction:
 
         with (
             patch(
-                "agent.tools.newsletters.store.get_content_by_id",
+                "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
             patch(
-                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+                "agent.tools.subscriptions.store.make_content_id",
+                return_value="test_id",
             ),
             patch(
                 "agent.sub_agent.sub_agent_call",
@@ -127,7 +128,7 @@ class TestFetchToolExtraction:
                 return_value=_make_result(extraction),
             ) as mock_sub,
         ):
-            from agent.tools.newsletters import fetch_listing_article
+            from agent.tools.subscriptions import fetch_listing_article
 
             result = await fetch_listing_article._func(
                 mock_context, url="https://example.com/article", source_key="medium"
@@ -159,11 +160,12 @@ class TestFetchToolExtraction:
 
         with (
             patch(
-                "agent.tools.newsletters.store.get_content_by_id",
+                "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
             patch(
-                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+                "agent.tools.subscriptions.store.make_content_id",
+                return_value="test_id",
             ),
             patch(
                 "agent.sub_agent.sub_agent_call",
@@ -171,7 +173,7 @@ class TestFetchToolExtraction:
                 side_effect=RuntimeError("LLM timeout"),
             ),
         ):
-            from agent.tools.newsletters import fetch_listing_article
+            from agent.tools.subscriptions import fetch_listing_article
 
             result = await fetch_listing_article._func(
                 mock_context, url="https://example.com/article", source_key="medium"
@@ -202,11 +204,12 @@ class TestFetchToolExtraction:
 
         with (
             patch(
-                "agent.tools.newsletters.store.get_content_by_id",
+                "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
             patch(
-                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+                "agent.tools.subscriptions.store.make_content_id",
+                return_value="test_id",
             ),
             patch(
                 "agent.sub_agent.sub_agent_call",
@@ -214,7 +217,7 @@ class TestFetchToolExtraction:
                 return_value=_make_result(extraction),
             ) as mock_sub,
         ):
-            from agent.tools.newsletters import fetch_listing_article
+            from agent.tools.subscriptions import fetch_listing_article
 
             await fetch_listing_article._func(
                 mock_context,
@@ -359,15 +362,16 @@ class TestShortContentSkip:
 
         with (
             patch(
-                "agent.tools.newsletters.store.get_content_by_id",
+                "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
             patch(
-                "agent.tools.newsletters.store.make_content_id", return_value="test_id"
+                "agent.tools.subscriptions.store.make_content_id",
+                return_value="test_id",
             ),
             patch("agent.sub_agent.sub_agent_call", new_callable=AsyncMock) as mock_sub,
         ):
-            from agent.tools.newsletters import fetch_listing_article
+            from agent.tools.subscriptions import fetch_listing_article
 
             result = await fetch_listing_article._func(
                 mock_context, url="https://example.com/short", source_key="medium"

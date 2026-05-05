@@ -18,6 +18,9 @@ DB_PATH: Path = settings.paths.raw_store_db
 
 # ── DDL ───────────────────────────────────────────────────────────────────────
 
+# TODO: rename `newsletters` table → `subscriptions` (and `newsletter_id`/
+# `newsletter_date` columns) as part of the prompt-rewrite cleanup PR. Requires
+# a SQL migration; deferred to keep this PR scoped to the YAML/code rename.
 _DDL = """
 CREATE TABLE IF NOT EXISTS newsletters (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -42,6 +45,7 @@ CREATE TABLE IF NOT EXISTS contents (
     title            TEXT NOT NULL DEFAULT '',
     author           TEXT NOT NULL DEFAULT '',
     url              TEXT,
+    secondary_url    TEXT,
     content_md       TEXT NOT NULL DEFAULT '',
     scrape_status    TEXT NOT NULL DEFAULT 'full',
     fetch_tier       TEXT,
@@ -92,6 +96,7 @@ class ContentRow:
     fetch_attempts: int = 0
     vector_status: str = "pending"
     stored_at: datetime | None = None
+    secondary_url: str | None = None
 
 
 # ── Connection ────────────────────────────────────────────────────────────────
@@ -143,12 +148,13 @@ def _row_to_newsletter(r: sqlite3.Row) -> NewsletterRow:
 
 
 def _row_to_content(r: sqlite3.Row) -> ContentRow:
+    keys = r.keys()
     return ContentRow(
         content_id=r["content_id"],
         newsletter_id=r["newsletter_id"],
         source_key=r["source_key"],
         content_origin=r["content_origin"]
-        if "content_origin" in r.keys()
+        if "content_origin" in keys
         else "newsletter",
         content_date=date.fromisoformat(r["content_date"])
         if r["content_date"]
@@ -162,6 +168,7 @@ def _row_to_content(r: sqlite3.Row) -> ContentRow:
         fetch_attempts=r["fetch_attempts"] or 0,
         vector_status=r["vector_status"] or "pending",
         stored_at=datetime.fromisoformat(r["stored_at"]) if r["stored_at"] else None,
+        secondary_url=r["secondary_url"] if "secondary_url" in keys else None,
     )
 
 
@@ -255,6 +262,7 @@ def upsert_content_stub(
     url: str | None = None,
     content_date: date | None = None,
     content_origin: str = "newsletter",
+    secondary_url: str | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
     """Register an article seen in a newsletter listing. Safe to call repeatedly.
@@ -269,15 +277,16 @@ def upsert_content_stub(
             """
             INSERT INTO contents
                 (content_id, newsletter_id, source_key, content_origin,
-                 content_date, title, author, url,
+                 content_date, title, author, url, secondary_url,
                  content_md, scrape_status, fetch_attempts, stored_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 'pending', 0, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'pending', 0, ?)
             ON CONFLICT(content_id) DO UPDATE SET
                 newsletter_id = COALESCE(excluded.newsletter_id, contents.newsletter_id),
                 content_date  = COALESCE(excluded.content_date, contents.content_date),
                 title         = CASE WHEN excluded.title != '' THEN excluded.title ELSE contents.title END,
                 author        = CASE WHEN excluded.author != '' THEN excluded.author ELSE contents.author END,
-                url           = COALESCE(excluded.url, contents.url)
+                url           = COALESCE(excluded.url, contents.url),
+                secondary_url = COALESCE(excluded.secondary_url, contents.secondary_url)
             """,
             (
                 content_id,
@@ -288,6 +297,7 @@ def upsert_content_stub(
                 title,
                 author,
                 url,
+                secondary_url,
                 now,
             ),
         )
@@ -310,6 +320,7 @@ def upsert_content_result(
     content_date: date | None = None,
     newsletter_id: int | None = None,
     content_origin: str = "newsletter",
+    secondary_url: str | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
     """Record the result of a fetch attempt for a content item.
@@ -328,9 +339,9 @@ def upsert_content_result(
             """
             INSERT OR IGNORE INTO contents
                 (content_id, newsletter_id, source_key, content_origin,
-                 content_date, title, author, url,
+                 content_date, title, author, url, secondary_url,
                  content_md, scrape_status, fetch_tier, fetch_attempts, stored_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 content_id,
@@ -341,6 +352,7 @@ def upsert_content_result(
                 title,
                 author,
                 url,
+                secondary_url,
                 content_md,
                 scrape_status,
                 fetch_tier,
@@ -363,6 +375,7 @@ def upsert_content_result(
                 title          = CASE WHEN title != '' THEN title ELSE ? END,
                 author         = CASE WHEN author != '' THEN author ELSE ? END,
                 url            = COALESCE(url, ?),
+                secondary_url  = COALESCE(secondary_url, ?),
                 content_md     = CASE WHEN ? THEN ? ELSE content_md END,
                 scrape_status  = CASE WHEN ? THEN ? ELSE scrape_status END,
                 fetch_tier     = COALESCE(?, fetch_tier),
@@ -376,6 +389,7 @@ def upsert_content_result(
                 title,
                 author,
                 url,
+                secondary_url,
                 advance,
                 content_md,
                 advance,

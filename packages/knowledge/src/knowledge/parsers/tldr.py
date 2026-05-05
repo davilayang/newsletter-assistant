@@ -12,7 +12,7 @@ import httpx
 
 from bs4 import BeautifulSoup
 
-from knowledge.parsers.medium import Listing
+from knowledge.parsers.data_models import Listing
 
 logger = logging.getLogger(__name__)
 

@@ -5,10 +5,11 @@
 import logging
 import re
 
-from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
+
+from knowledge.parsers.data_models import Listing
 
 logger = logging.getLogger(__name__)
 
@@ -21,13 +22,7 @@ _EXCLUDED_PATH_PREFIXES = ("/jobs-at-medium/",)
 _MIN_EXPECTED_LISTINGS = 10
 
 
-@dataclass
-class Listing:
-    url: str
-    title: str
-    author: str = ""
-    snippet: str = ""
-    tags: list[str] = field(default_factory=list)
+__all__ = ["Listing", "parse_medium_newsletter"]
 
 
 def parse_medium_newsletter(html_body: str) -> list[Listing]:

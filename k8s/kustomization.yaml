@@ -17,7 +17,7 @@ resources:
 configMapGenerator:
   - name: newsletter-config
     files:
-      - newsletters.yaml=../config/newsletters.yaml
+      - subscriptions.yaml=../config/subscriptions.yaml
       - speech_replacements.yaml=../config/speech_replacements.yaml
 
 # Secret generated from k8s/secret.env (gitignored).
