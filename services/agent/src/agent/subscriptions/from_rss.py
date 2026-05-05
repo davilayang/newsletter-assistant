@@ -76,7 +76,7 @@ async def fetch_rss_subscription(
                 newsletter_id=None,
                 author=item.author,
                 url=item.url,
-                content_origin="podcast",
+                content_origin="rss_podcast",
             ),
         )
 

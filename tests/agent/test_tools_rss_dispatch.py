@@ -85,17 +85,12 @@ def _make_sub_agent_result(text: str):
 
 
 @pytest.mark.parametrize(
-    "src_type,type_attrs,fetch_tiers,expected_origin",
+    "src_type,type_attrs,fetch_tiers",
     [
-        ("rss_podcast", {"feed_url": _FEED_URL}, ["groq_whisper"], "podcast"),
-        (
-            "youtube_playlist",
-            {"playlist_id": "PLabc"},
-            ["youtube_captions"],
-            "youtube_playlist",
-        ),
-        ("email_listing", {"query": "from:medium"}, ["jina"], "newsletter"),
-        ("email_content", {"query": "from:thebatch"}, ["jina"], "newsletter"),
+        ("rss_podcast", {"feed_url": _FEED_URL}, ["groq_whisper"]),
+        ("youtube_playlist", {"playlist_id": "PLabc"}, ["youtube_captions"]),
+        ("email_listing", {"query": "from:medium"}, ["jina"]),
+        ("email_content", {"query": "from:thebatch"}, ["jina"]),
     ],
 )
 @pytest.mark.asyncio
@@ -103,9 +98,8 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
     src_type: str,
     type_attrs: dict,
     fetch_tiers: list[str],
-    expected_origin: str,
 ) -> None:
-    """fetch_and_cache is called with content_origin derived from cfg['type']
+    """fetch_and_cache is called with content_origin == cfg['type']
     and tiers passed straight from cfg['fetch_tiers']."""
     cached = _make_cached_row()
     fetched = "Body content. " * 200
@@ -146,7 +140,7 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
     kwargs = mock_fetch.call_args.kwargs
     assert mock_fetch.call_args.args[0] == _AUDIO_URL
     assert kwargs["tiers"] == fetch_tiers
-    assert kwargs["content_origin"] == expected_origin
+    assert kwargs["content_origin"] == src_type
     assert kwargs["source_key"] == _SOURCE_KEY
     assert result is not None
 

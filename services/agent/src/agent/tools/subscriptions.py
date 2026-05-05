@@ -23,18 +23,6 @@ from ._common import (
 logger = logging.getLogger(__name__)
 
 
-# Maps a subscription's source type to the `content_origin` value persisted on
-# its content rows. Tags rows so analytics queries can filter by what kind of
-# source produced them (a newsletter article vs a podcast transcript vs a
-# YouTube video) without joining back to subscriptions.yaml.
-_CONTENT_ORIGIN_BY_TYPE: dict[str, str] = {
-    "email_listing": "newsletter",
-    "email_content": "newsletter",
-    "rss_podcast": "podcast",
-    "youtube_playlist": "youtube_playlist",
-}
-
-
 @function_tool()
 async def list_subscription_sources(context: RunContext) -> str:
     """List all configured subscription sources with their speech aliases.
@@ -177,7 +165,7 @@ async def fetch_subscription_item(
                     newsletter_id=cached.newsletter_id if cached else None,
                     source_key=source,
                     tiers=cfg["fetch_tiers"],
-                    content_origin=_CONTENT_ORIGIN_BY_TYPE[cfg["type"]],
+                    content_origin=cfg["type"],
                 ),
             )
         )
