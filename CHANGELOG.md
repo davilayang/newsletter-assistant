@@ -7,6 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`subscriptions.yaml` is now the schema source of truth.** Three coordinated changes:
+  1. **Schema validated at load time.** `core.registry.load_subscriptions` enforces required per-type fields (`query` for email-backed sources, `feed_url` for `rss_podcast`, `label` and `speech_aliases` for all) and rejects misconfigured entries with a contextual `ValueError`. The agent fails fast at startup instead of silently dispatching with `cfg.get("type", "content_email")`-style defaults.
+  2. **Per-subscription `fetch_tiers` config.** Each subscription declares its ordered tier list in YAML; `core.registry` fills a per-type default (`rss_podcast` → `[groq_whisper]`, `listing_based` → `[jina, rapidapi]`, `content_email` → `[jina]`) when the field is omitted. Lex-Fridman-style video podcasts can now opt into YT-first by setting `fetch_tiers: [youtube_captions, groq_whisper]` in YAML — no Python changes. The `tier_key` parameter on `fetch_and_cache` is removed; tier resolution is config-driven.
+  3. **`SubscriptionSource` derived from YAML keys at import.** The `Literal[...]` type alias in `agent/tools/_common.py` no longer hardcodes the source list — it's built from `load_subscriptions().keys()`. Adding a new subscription is now a YAML edit only.
+
+### Migration
+- None. Existing `subscriptions.yaml` files validate cleanly; new `fetch_tiers` field is optional.
+
 ---
 
 ## [0.18.0] — 2026-05-05
