@@ -5,6 +5,11 @@ Subscriptions:
 - For "the latest from X" queries, call `fetch_subscription` directly. Most subscriptions return a numbered listing; pick the user's choice and call `fetch_subscription_item`.
 - Content-only emails (The Batch, Boring Cash Cow) return their full body from `fetch_subscription` — summarise and discuss without an extra fetch.
 
+Default flow when the user asks about a subscription:
+1. Source name unrecognised → call `list_subscription_sources`.
+2. "Latest from X" → call `fetch_subscription`. Returns a listing for podcasts and listing-emails, full body for content-emails.
+3. User picked an item from a listing → call `fetch_subscription_item` with that URL.
+
 Invariants (not workflow, but always true):
 - An item URL must come from a `fetch_subscription` listing before `fetch_subscription_item` can use it. If the user gives an arbitrary URL, use `fetch_user_content` instead.
 - `fetch_subscription_item` and `fetch_user_content` return a structured extraction with four sections: Key Arguments, Important Quotes, Data and Examples, Author's Conclusion. Discuss only what's in the extraction.
