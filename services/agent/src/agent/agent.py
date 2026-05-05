@@ -160,7 +160,6 @@ class NewsletterAssistant(Agent):
         *,
         session_id: str | None = None,
     ) -> None:
-
         instructions = _MAIN_AGENT_PROMPT_SOURCE
         logger.debug(instructions)
 

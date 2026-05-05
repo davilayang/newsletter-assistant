@@ -181,7 +181,7 @@ services/
       podcast_source.py   # RSS podcast helpers (list_podcast_episodes, fetch_podcast_issue)
     speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
     tools/                # LLM function tools (one file per domain)
-      articles.py         # fetch_user_content, ask_about_content — articles, podcasts, YouTube
+      content.py         # fetch_user_content, ask_about_content — articles, podcasts, YouTube
       subscriptions.py    # list_subscription_sources, fetch_subscription, fetch_subscription_item
       knowledge.py        # save_note, index_content, recall
     tracing.py            # Langfuse tracing via LiveKit native OTel integration
