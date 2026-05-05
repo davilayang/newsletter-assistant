@@ -1,11 +1,11 @@
-# tests/knowledge/test_orchestrator_episode.py
-# Unit tests for fetch_episode_and_cache — the podcast YouTube-first wrapper.
+# tests/agent/test_from_rss_episode.py
+# Unit tests for fetch_episode_and_cache (in agent.subscriptions.from_rss).
 # All external calls (YouTube, Whisper, store, feed re-parse) are monkeypatched.
 
 from unittest.mock import MagicMock, patch
 
+from agent.subscriptions.from_rss import fetch_episode_and_cache
 from knowledge.fetcher.data_models import FetchResult
-from knowledge.fetcher.orchestrator import fetch_episode_and_cache
 
 _AUDIO_URL = "https://cdn.example.com/ep42.mp3"
 _YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -32,7 +32,7 @@ def _patch_tiers(youtube_result: FetchResult, podcast_result: FetchResult):
 def _patch_yt_lookup(yt_url: str | None):
     """Patch the feed re-parse helper so we don't actually fetch a feed."""
     return patch(
-        "knowledge.fetcher.orchestrator._find_youtube_url_in_feed",
+        "agent.subscriptions.from_rss._find_youtube_url_in_feed",
         return_value=yt_url,
     )
 
@@ -149,9 +149,7 @@ def test_episode_no_feed_url_skips_yt_lookup(
 
     with (
         _patch_tiers(FetchResult(), pod_result),
-        patch(
-            "knowledge.fetcher.orchestrator._find_youtube_url_in_feed"
-        ) as mock_lookup,
+        patch("agent.subscriptions.from_rss._find_youtube_url_in_feed") as mock_lookup,
     ):
         result = fetch_episode_and_cache(
             _AUDIO_URL,

@@ -117,7 +117,8 @@ async def fetch_subscription_item(
     loop = asyncio.get_running_loop()
 
     from knowledge.fetcher import fetch_and_cache
-    from knowledge.fetcher.orchestrator import fetch_episode_and_cache
+
+    from agent.subscriptions.from_rss import fetch_episode_and_cache
 
     content_id = store.make_content_id(source, url)
     cached = await loop.run_in_executor(

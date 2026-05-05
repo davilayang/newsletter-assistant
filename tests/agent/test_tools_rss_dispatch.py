@@ -10,9 +10,9 @@ Patch-target notes:
   fetch_and_cache      — imported inside the function body as
                          "from knowledge.fetcher import fetch_and_cache".
                          Patch: "knowledge.fetcher.fetch_and_cache"
-  fetch_episode_and_cache — imported as
-                         "from knowledge.fetcher.orchestrator import fetch_episode_and_cache".
-                         Patch: "knowledge.fetcher.orchestrator.fetch_episode_and_cache"
+  fetch_episode_and_cache — imported inside the function body as
+                         "from agent.subscriptions.from_rss import fetch_episode_and_cache".
+                         Patch: "agent.subscriptions.from_rss.fetch_episode_and_cache"
 """
 
 from datetime import date
@@ -34,7 +34,7 @@ _NEWSLETTER_ID = 99
 
 # Correct patch paths for functions imported inside the function body.
 _FETCH_AND_CACHE_PATCH = "knowledge.fetcher.fetch_and_cache"
-_FETCH_EPISODE_PATCH = "knowledge.fetcher.orchestrator.fetch_episode_and_cache"
+_FETCH_EPISODE_PATCH = "agent.subscriptions.from_rss.fetch_episode_and_cache"
 
 
 def _make_cached_row(*, content_md: str = "") -> MagicMock:
