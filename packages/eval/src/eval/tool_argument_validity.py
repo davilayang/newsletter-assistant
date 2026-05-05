@@ -15,7 +15,7 @@ _URL_RE = re.compile(r"^https?://\S{10,}$")
 # Maps tool name to the list of argument fields that must be valid.
 REQUIRED_ARGS: dict[str, list[str]] = {
     "fetch_user_content": ["url"],
-    "fetch_item": ["url"],
+    "fetch_subscription_item": ["url"],
     "save_note": ["note_text", "article_url"],
     "ask_about_content": ["content_id"],
 }

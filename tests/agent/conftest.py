@@ -43,8 +43,8 @@ def all_tools() -> list:
     with patch("core.gmail.client.get_gmail_service", return_value=mock_service):
         from agent.tools import (
             ask_about_content,
-            fetch_item,
             fetch_subscription,
+            fetch_subscription_item,
             fetch_user_content,
             index_content,
             recall,
@@ -54,7 +54,7 @@ def all_tools() -> list:
     return [
         fetch_subscription,
         fetch_subscription,
-        fetch_item,
+        fetch_subscription_item,
         fetch_user_content,
         ask_about_content,
         save_note,

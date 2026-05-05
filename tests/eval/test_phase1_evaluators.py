@@ -56,7 +56,7 @@ class TestVoiceBrevitySummary:
 
     def test_short_summary_passes(self):
         turns = [
-            _turn("tool_call", "fetch_item", 0),
+            _turn("tool_call", "fetch_subscription_item", 0),
             _turn("assistant", "Short summary.", 1),
         ]
         score, _ = check_voice_brevity_summary(turns)
@@ -64,7 +64,7 @@ class TestVoiceBrevitySummary:
 
     def test_long_summary_penalized(self):
         turns = [
-            _turn("tool_call", "fetch_item", 0),
+            _turn("tool_call", "fetch_subscription_item", 0),
             _turn("assistant", "x" * 4000, 1),
         ]
         score, violations = check_voice_brevity_summary(turns)
@@ -137,9 +137,9 @@ class TestSummaryConciseness:
         assert check_summary_conciseness([], []) == (1.0, [])
 
     def test_two_sentences_is_perfect(self):
-        tool_calls = [_tc("fetch_item", 0)]
+        tool_calls = [_tc("fetch_subscription_item", 0)]
         turns = [
-            _turn("tool_call", "fetch_item", 0),
+            _turn("tool_call", "fetch_subscription_item", 0),
             _turn("assistant", "First sentence here. Second sentence here.", 1),
         ]
         score, _ = check_summary_conciseness(tool_calls, turns)
@@ -265,13 +265,13 @@ class TestWorkflowAdherence:
     def test_correct_order(self):
         tool_calls = [
             _tc("fetch_subscription", 0),
-            _tc("fetch_item", 1),
+            _tc("fetch_subscription_item", 1),
         ]
         score, _ = check_workflow_adherence(tool_calls)
         assert score == 1.0
 
     def test_missing_prerequisite(self):
-        tool_calls = [_tc("fetch_item", 0)]
+        tool_calls = [_tc("fetch_subscription_item", 0)]
         score, violations = check_workflow_adherence(tool_calls)
         assert score == 0.0
         assert len(violations) == 1

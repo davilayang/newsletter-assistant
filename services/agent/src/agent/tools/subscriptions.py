@@ -3,7 +3,7 @@
 # metadata helper:
 #   list_subscription_sources  — metadata; what sources exist
 #   fetch_subscription         — content; "give me the latest from X"
-#   fetch_item                 — drilldown; fetch one URL from a listing
+#   fetch_subscription_item                 — drilldown; fetch one URL from a listing
 
 import asyncio
 import logging
@@ -52,7 +52,7 @@ async def fetch_subscription(
     the full email body. For podcasts, returns a numbered episode listing.
 
     The user typically picks an item from the listing and you then call
-    `fetch_item(url, source)` to get the full content.
+    `fetch_subscription_item(url, source)` to get the full content.
 
     Args:
         source: Subscription key. Call list_subscription_sources for options.
@@ -95,7 +95,7 @@ async def fetch_subscription(
 
 
 @function_tool()
-async def fetch_item(
+async def fetch_subscription_item(
     context: RunContext,
     url: str,
     source: SubscriptionSource,
@@ -112,7 +112,7 @@ async def fetch_item(
         source: The subscription this URL came from (matters for podcast
             sources so the YT URL can be re-derived from the feed).
     """
-    logger.info("fetch_item: url=%s source=%s", url, source)
+    logger.info("fetch_subscription_item: url=%s source=%s", url, source)
     validate_url(url)
     loop = asyncio.get_running_loop()
 
@@ -124,10 +124,10 @@ async def fetch_item(
         None, lambda: store.get_content_by_id(content_id)
     )
     if cached and cached.content_md:
-        logger.info("fetch_item: cache hit for %s", content_id)
+        logger.info("fetch_subscription_item: cache hit for %s", content_id)
         content = cached.content_md
     else:
-        logger.info("fetch_item: cache miss, fetching %s", url)
+        logger.info("fetch_subscription_item: cache miss, fetching %s", url)
         context.session.say("Fetching the item now.")
 
         resolved = subscriptions.resolve(source)
@@ -168,7 +168,7 @@ async def fetch_item(
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         if context.speech_handle.interrupted:
-            logger.info("fetch_item: interrupted by user")
+            logger.info("fetch_subscription_item: interrupted by user")
             fetch_task.cancel()
             return None
 
@@ -177,10 +177,10 @@ async def fetch_item(
     if not content:
         # Tell the user — could be rate-limited, paywalled, or just unreachable.
         # The agent should surface this to the user instead of silently returning.
-        logger.warning("fetch_item: no content for %s", url)
+        logger.warning("fetch_subscription_item: no content for %s", url)
         return (
             f"Could not fetch the item at {url}. It may be rate-limited, "
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
 
-    return await extract_content(content, content_id, caller="fetch_item")
+    return await extract_content(content, content_id, caller="fetch_subscription_item")

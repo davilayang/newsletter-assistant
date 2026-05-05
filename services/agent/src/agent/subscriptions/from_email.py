@@ -92,7 +92,7 @@ async def fetch_email_subscription(
     Returns ``(content, content_id)`` — content_id is set only for
     content_email sources where the LLM may want to call ``ask_about_content``;
     listing_based sources return ``None`` because the body is just a list of
-    items the LLM must drill into via ``fetch_item``.
+    items the LLM must drill into via ``fetch_subscription_item``.
 
     The first element is a user-facing message ("No <label> email found …")
     if nothing matched.

@@ -47,7 +47,7 @@ pytestmark = [
 _TOOL_NAMES = [
     "fetch_subscription",
     "fetch_subscription",
-    "fetch_item",
+    "fetch_subscription_item",
     "fetch_user_content",
     "ask_about_content",
     "save_note",

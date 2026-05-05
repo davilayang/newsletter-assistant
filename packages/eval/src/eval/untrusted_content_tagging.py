@@ -10,7 +10,7 @@ import re
 from knowledge.session_store import ToolCallRow
 
 _TAG_RE = re.compile(r"<(untrusted_content|extraction)>", re.I)
-_FETCH_TOOLS = frozenset({"fetch_item", "fetch_user_content"})
+_FETCH_TOOLS = frozenset({"fetch_subscription_item", "fetch_user_content"})
 
 
 def check_untrusted_content_tagging(

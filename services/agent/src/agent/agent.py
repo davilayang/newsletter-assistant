@@ -39,8 +39,8 @@ from core.gmail.client import get_gmail_service
 
 from .tools import (
     ask_about_content,
-    fetch_item,
     fetch_subscription,
+    fetch_subscription_item,
     fetch_user_content,
     index_content,
     list_subscription_sources,
@@ -65,7 +65,7 @@ _MAIN_AGENT_PROMPT_TEMPLATE = jinja2.Template(_MAIN_AGENT_PROMPT_SOURCE)
 _ALL_TOOLS = [
     list_subscription_sources,
     fetch_subscription,
-    fetch_item,
+    fetch_subscription_item,
     fetch_user_content,
     ask_about_content,
     save_note,

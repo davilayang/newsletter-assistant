@@ -5,14 +5,14 @@ Measures weighted error rates for two tool groups:
   - Content retrieval tools (fetch/recall): high-weight, user-facing failures
   - Knowledge write tools (save_note, index_content): write-path reliability
 
-Weights reflect user impact: a failed fetch_item (3) is worse
+Weights reflect user impact: a failed fetch_subscription_item (3) is worse
 than a failed index_content (1).
 """
 
 from knowledge.session_store import ToolCallRow
 
 RETRIEVAL_WEIGHTS: dict[str, int] = {
-    "fetch_item": 3,
+    "fetch_subscription_item": 3,
     "fetch_user_content": 3,
     "fetch_subscription": 2,
     "ask_about_content": 2,

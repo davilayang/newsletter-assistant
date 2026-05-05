@@ -80,10 +80,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_item
+        - name: fetch_subscription_item
           arguments: '{"url": "https://medium.com/p/abc", "source": "medium"}'
     - role: tool
-      tool_call_name: fetch_item
+      tool_call_name: fetch_subscription_item
       content: |
         [content_id: medium::abc]
 
@@ -133,10 +133,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_item
+        - name: fetch_subscription_item
           arguments: '{"url": "https://medium.com/p/abc", "source": "medium"}'
     - role: tool
-      tool_call_name: fetch_item
+      tool_call_name: fetch_subscription_item
       content: |
         [content_id: medium::abc]
 

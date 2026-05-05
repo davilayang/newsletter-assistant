@@ -72,7 +72,7 @@ async def index_content(context: RunContext, content_id: str) -> str:
 
     Args:
         content_id: Copy verbatim from the "[content_id: ...]" line at the start
-            of the most recent fetch_subscription, fetch_item, or
+            of the most recent fetch_subscription, fetch_subscription_item, or
             fetch_user_content output.
     """
     logger.info("index_content: content_id=%s", content_id)

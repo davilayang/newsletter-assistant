@@ -191,7 +191,7 @@ class ToolCallRow:
         metadata={"description": "References sessions.session_id (cascade delete)."}
     )
     tool_name: str = field(
-        metadata={"description": "Function-tool name, e.g. 'fetch_item'."}
+        metadata={"description": "Function-tool name, e.g. 'fetch_subscription_item'."}
     )
     arguments: str | None = field(
         metadata={

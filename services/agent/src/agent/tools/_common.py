@@ -140,7 +140,7 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
     Args:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
-        caller: Logger label (e.g. "fetch_item").
+        caller: Logger label (e.g. "fetch_subscription_item").
     """
     from agent.sub_agent import sub_agent_call
 

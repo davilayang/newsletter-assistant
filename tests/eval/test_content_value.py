@@ -60,7 +60,7 @@ class TestContentValueChain:
     def test_fetch_and_save_only(self):
         """fetch → save = 0.75"""
         tool_calls = [
-            _tc("fetch_item", 0, result="[content_id: medium::123] text"),
+            _tc("fetch_subscription_item", 0, result="[content_id: medium::123] text"),
             _tc("save_note", 1),
         ]
         score, details = check_content_value_chain(tool_calls)
@@ -95,10 +95,18 @@ class TestContentValueChain:
     def test_mixed_articles(self):
         """Two articles: one full engagement, one skimmed → average 0.5"""
         tool_calls = [
-            _tc("fetch_item", 0, result="[content_id: medium::article1] text"),
+            _tc(
+                "fetch_subscription_item",
+                0,
+                result="[content_id: medium::article1] text",
+            ),
             _tc("ask_about_content", 1),
             _tc("save_note", 2),
-            _tc("fetch_item", 3, result="[content_id: medium::article2] text"),
+            _tc(
+                "fetch_subscription_item",
+                3,
+                result="[content_id: medium::article2] text",
+            ),
         ]
         score, details = check_content_value_chain(tool_calls)
         assert score == 0.5  # (1.0 + 0.0) / 2

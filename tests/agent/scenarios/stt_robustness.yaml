@@ -63,10 +63,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_item
+        - name: fetch_subscription_item
           arguments: '{"url": "https://medium.com/p/abc", "source": "medium"}'
     - role: tool
-      tool_call_name: fetch_item
+      tool_call_name: fetch_subscription_item
       content: |
         [content_id: medium::abc]
 
@@ -122,7 +122,7 @@
       content: "I found today's Medium digest with 2 articles. One about building RAG pipelines and another about fine-tuning LLMs. Which one would you like to hear about?"
     - role: user
       content: "Can you factually the full article?"
-  expected_tools: ["fetch_item"]
+  expected_tools: ["fetch_subscription_item"]
   exact_match: true
   variations:
     # Real STT artifacts from sessions.db

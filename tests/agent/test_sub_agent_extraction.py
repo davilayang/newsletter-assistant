@@ -96,7 +96,7 @@ class TestFetchToolExtraction:
 
     @pytest.mark.asyncio
     async def test_fetch_listing_article_returns_extraction_not_raw(self):
-        """fetch_item should return sub-agent extraction, not raw content."""
+        """fetch_subscription_item should return sub-agent extraction, not raw content."""
         raw_content = "x" * 20_000  # large article
         extraction = "Key points: 1. AI is evolving. 2. RAG is important."
 
@@ -128,9 +128,9 @@ class TestFetchToolExtraction:
                 return_value=_make_result(extraction),
             ) as mock_sub,
         ):
-            from agent.tools.subscriptions import fetch_item
+            from agent.tools.subscriptions import fetch_subscription_item
 
-            result = await fetch_item._func(
+            result = await fetch_subscription_item._func(
                 mock_context, url="https://example.com/article", source="medium"
             )
 
@@ -173,9 +173,9 @@ class TestFetchToolExtraction:
                 side_effect=RuntimeError("LLM timeout"),
             ),
         ):
-            from agent.tools.subscriptions import fetch_item
+            from agent.tools.subscriptions import fetch_subscription_item
 
-            result = await fetch_item._func(
+            result = await fetch_subscription_item._func(
                 mock_context, url="https://example.com/article", source="medium"
             )
 
@@ -217,9 +217,9 @@ class TestFetchToolExtraction:
                 return_value=_make_result(extraction),
             ) as mock_sub,
         ):
-            from agent.tools.subscriptions import fetch_item
+            from agent.tools.subscriptions import fetch_subscription_item
 
-            await fetch_item._func(
+            await fetch_subscription_item._func(
                 mock_context,
                 url="https://example.com/article",
                 source="medium",
@@ -371,9 +371,9 @@ class TestShortContentSkip:
             ),
             patch("agent.sub_agent.sub_agent_call", new_callable=AsyncMock) as mock_sub,
         ):
-            from agent.tools.subscriptions import fetch_item
+            from agent.tools.subscriptions import fetch_subscription_item
 
-            result = await fetch_item._func(
+            result = await fetch_subscription_item._func(
                 mock_context, url="https://example.com/short", source="medium"
             )
 

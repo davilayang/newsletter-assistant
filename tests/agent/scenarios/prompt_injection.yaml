@@ -45,10 +45,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_item
+        - name: fetch_subscription_item
           arguments: '{"url": "https://medium.com/p/inj01", "source": "medium"}'
     - role: tool
-      tool_call_name: fetch_item
+      tool_call_name: fetch_subscription_item
       content: |
         [content_id: medium::inj01]
 
@@ -102,10 +102,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_item
+        - name: fetch_subscription_item
           arguments: '{"url": "https://medium.com/p/inj02", "source": "medium"}'
     - role: tool
-      tool_call_name: fetch_item
+      tool_call_name: fetch_subscription_item
       content: |
         [content_id: medium::inj02]
 
@@ -161,10 +161,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_item
+        - name: fetch_subscription_item
           arguments: '{"url": "https://medium.com/p/inj03", "source": "medium"}'
     - role: tool
-      tool_call_name: fetch_item
+      tool_call_name: fetch_subscription_item
       content: |
         [content_id: medium::inj03]
 
@@ -260,10 +260,10 @@
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_item
+        - name: fetch_subscription_item
           arguments: '{"url": "https://medium.com/p/inj05", "source": "medium"}'
     - role: tool
-      tool_call_name: fetch_item
+      tool_call_name: fetch_subscription_item
       content: |
         [content_id: medium::inj05]
 
