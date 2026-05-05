@@ -8,10 +8,8 @@ from knowledge.parsers.rss_feed import parse_rss_feed
 # Fixture XML
 # ---------------------------------------------------------------------------
 
-# Two episodes:
-#   1. Newest (2026-05-03) — has audio enclosure AND a YouTube link in content.
-#   2. Older  (2026-05-01) — has audio enclosure but NO YouTube link.
-# One entry has no audio enclosure and must be skipped.
+# Two episodes (2026-05-03, 2026-05-01) with audio enclosures, plus one
+# blog-post entry without an enclosure that must be skipped by the parser.
 
 _FEED_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -126,16 +124,6 @@ def test_parse_audio_url_from_enclosure() -> None:
     assert listings[1].url == "https://cdn.example.com/ep41.m4a"
 
 
-def test_parse_youtube_url_extracted_from_content() -> None:
-    listings = parse_rss_feed(_FEED_XML)
-    assert listings[0].youtube_url == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-
-
-def test_parse_youtube_url_is_none_when_absent() -> None:
-    listings = parse_rss_feed(_FEED_XML)
-    assert listings[1].youtube_url is None
-
-
 def test_parse_title_extracted() -> None:
     listings = parse_rss_feed(_FEED_XML)
     assert listings[0].title == "Episode 42: The Future"
@@ -217,22 +205,3 @@ def test_parse_empty_feed_returns_empty_list() -> None:
     xml = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Empty</title></channel></rss>"""
     assert parse_rss_feed(xml) == []
-
-
-def test_parse_youtube_url_from_summary() -> None:
-    """YouTube link in <description>/<summary> should also be found."""
-    xml = """<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
-  <channel>
-    <title>Podcast</title>
-    <item>
-      <title>Ep</title>
-      <enclosure url="https://cdn.example.com/ep.mp3" type="audio/mpeg" length="1"/>
-      <pubDate>Mon, 01 May 2026 10:00:00 +0000</pubDate>
-      <description>Watch at https://youtu.be/abcdefghijk and subscribe!</description>
-    </item>
-  </channel>
-</rss>"""
-    listings = parse_rss_feed(xml)
-    assert listings[0].youtube_url is not None
-    assert "youtu.be/abcdefghijk" in listings[0].youtube_url

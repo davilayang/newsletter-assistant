@@ -9,9 +9,8 @@ from dataclasses import dataclass, field
 class SubscriptionItemRef:
     """A single content item extracted from a newsletter or feed.
 
-    Used by Medium / TLDR HTML parsers and the podcast RSS parser. The
-    ``youtube_url`` field is only populated by the podcast parser when an
-    episode's show notes contain a YouTube link; other parsers leave it None.
+    Used by Medium / TLDR HTML parsers, the podcast RSS parser, and the
+    YouTube playlist parser.
     """
 
     url: str
@@ -19,4 +18,3 @@ class SubscriptionItemRef:
     author: str = ""
     snippet: str = ""
     tags: list[str] = field(default_factory=list)
-    youtube_url: str | None = None

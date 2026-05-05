@@ -3,7 +3,7 @@
 
 Covers:
 - For an rss_podcast source, fetch_subscription_item calls fetch_episode_and_cache
-  with the subscription's feed_url so the YT URL is re-derived at fetch time.
+  with the subscription's fetch_tiers from YAML.
 - Non-podcast sources still use the original fetch_and_cache path.
 
 Patch-target notes:
@@ -85,7 +85,7 @@ def _make_sub_agent_result(text: str):
 
 
 # ---------------------------------------------------------------------------
-# Podcast dispatch — feed_url passed through, YT URL re-derived at fetch time
+# Podcast dispatch — fetch_tiers from cfg drives the wrapper
 # ---------------------------------------------------------------------------
 
 
@@ -93,9 +93,9 @@ class TestFetchListingArticlePodcastDispatch:
     """fetch_subscription_item routes through fetch_episode_and_cache for rss_podcast."""
 
     @pytest.mark.asyncio
-    async def test_calls_fetch_episode_and_cache_with_feed_url(self):
-        """For an rss_podcast source, feed_url from cfg is passed through so
-        fetch_episode_and_cache can re-parse the feed for a YT URL."""
+    async def test_calls_fetch_episode_and_cache_with_fetch_tiers(self):
+        """For an rss_podcast source, fetch_tiers from cfg are forwarded so
+        the wrapper can drive fetch_and_cache with the YAML-declared tiers."""
         cached = _make_cached_row()
         transcript = "Transcript of the episode." * 200  # > MIN_EXTRACTION_CHARS
 
@@ -136,8 +136,8 @@ class TestFetchListingArticlePodcastDispatch:
         call_kwargs = mock_episode.call_args
         # First positional arg is audio_url.
         assert call_kwargs.args[0] == _AUDIO_URL
-        # feed_url kwarg comes from cfg, not from a per-row column.
-        assert call_kwargs.kwargs.get("feed_url") == _FEED_URL
+        # fetch_tiers kwarg comes from cfg.
+        assert call_kwargs.kwargs.get("fetch_tiers") == ["groq_whisper"]
         # source_key must be propagated.
         assert call_kwargs.kwargs.get("source_key") == _SOURCE_KEY
         assert result is not None

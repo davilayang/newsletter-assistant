@@ -18,9 +18,6 @@ logger = logging.getLogger(__name__)
 _MAX_EPISODES = 20
 _SNIPPET_MAX_LENGTH = 280
 
-# Matches youtube.com/watch?... or youtu.be/... links.
-_YOUTUBE_RE = re.compile(r"https?://(?:(?:www\.)?youtube\.com/watch\S+|youtu\.be/\S+)")
-
 # Audio MIME type prefix or common audio file extensions.
 _AUDIO_MIME_RE = re.compile(r"^audio/", re.IGNORECASE)
 _AUDIO_EXT_RE = re.compile(r"\.(mp3|m4a|wav|opus|ogg)(?:\?|$)", re.IGNORECASE)
@@ -61,37 +58,6 @@ def find_audio_enclosure(entry: feedparser.util.FeedParserDict) -> str | None:
     return None
 
 
-def find_youtube_url(entry: feedparser.util.FeedParserDict) -> str | None:
-    """Scan entry content, summary, and links for the first YouTube URL.
-
-    Checks in order:
-    1. ``entry.content`` (list of content blocks, e.g. show notes)
-    2. ``entry.summary`` (description/show notes in older feeds)
-    3. ``entry.links`` (all <link> elements)
-    """
-    # 1. Structured content blocks (Atom feeds).
-    for block in entry.get("content", []):
-        value: str = block.get("value", "")
-        match = _YOUTUBE_RE.search(value)
-        if match:
-            return match.group(0).rstrip(".,;)")
-
-    # 2. Summary / description field.
-    summary: str = entry.get("summary", "")
-    match = _YOUTUBE_RE.search(summary)
-    if match:
-        return match.group(0).rstrip(".,;)")
-
-    # 3. All links in the entry.
-    for link in entry.get("links", []):
-        href: str = link.get("href", "")
-        match = _YOUTUBE_RE.search(href)
-        if match:
-            return match.group(0).rstrip(".,;)")
-
-    return None
-
-
 def parse_rss_feed(xml: str) -> list[SubscriptionItemRef]:
     """Parse a podcast RSS/Atom feed XML string into a list of episode Listings.
 
@@ -129,7 +95,6 @@ def parse_rss_feed(xml: str) -> list[SubscriptionItemRef]:
         author: str = entry.get("author", "") or feed_title
         raw_summary: str = entry.get("summary", "")
         snippet = strip_html(raw_summary).strip()[:_SNIPPET_MAX_LENGTH]
-        youtube_url = find_youtube_url(entry)
 
         listings.append(
             SubscriptionItemRef(
@@ -137,7 +102,6 @@ def parse_rss_feed(xml: str) -> list[SubscriptionItemRef]:
                 title=title[:200],
                 author=author[:100],
                 snippet=snippet,
-                youtube_url=youtube_url,
             )
         )
 

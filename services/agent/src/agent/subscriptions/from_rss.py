@@ -2,6 +2,10 @@
 # RSS-backed subscription sources. Fetches an RSS/Atom feed, returns a flat
 # list of recent episodes (no date-grouped "issue" indirection — that was
 # email-shape emulation we no longer need), and persists content stubs.
+#
+# YouTube fetching is deliberately not handled here: if a podcast publishes
+# to YouTube, configure it as `youtube_playlist` instead. `rss_podcast` is
+# only for podcasts where the audio enclosure is the only fetchable surface.
 
 import asyncio
 import functools
@@ -9,19 +13,13 @@ import logging
 
 from datetime import date
 
-import feedparser
 import httpx
 
 from knowledge import store
 from knowledge.fetcher import fetch_and_cache
-from knowledge.fetcher.orchestrator import normalize_url
 from knowledge.fetcher.rss import fetch_feed
 from knowledge.parsers.data_models import SubscriptionItemRef
-from knowledge.parsers.rss_feed import (
-    find_audio_enclosure,
-    find_youtube_url,
-    parse_rss_feed,
-)
+from knowledge.parsers.rss_feed import parse_rss_feed
 
 logger = logging.getLogger(__name__)
 
@@ -91,43 +89,17 @@ async def fetch_rss_subscription(
 
 
 # ---------------------------------------------------------------------------
-# Episode fetch — podcast-RSS-specific orchestration.
+# Episode fetch — thin podcast-flavoured wrapper around fetch_and_cache.
 #
-# Lives here, not in knowledge/fetcher/orchestrator.py, because the
-# YT-first-then-Whisper policy and the feed re-parse are subscription-type
-# knowledge. The orchestrator stays generic ("given a URL, route through
-# tiers and persist"); this module knows about RSS feeds and podcasts.
+# Lives here, not in knowledge/fetcher/orchestrator.py, so the
+# content_origin="podcast" tagging is co-located with the rest of the
+# rss_podcast source-type code. The orchestrator stays generic.
 # ---------------------------------------------------------------------------
-
-
-def _find_youtube_url_in_feed(feed_url: str, audio_url: str) -> str | None:
-    """Re-parse the RSS feed and return the YouTube URL embedded in the
-    matching episode's show notes, or None.
-
-    Done at fetch time rather than persisted on the row — the YT link may
-    appear/disappear/change between feed updates and we'd rather refetch than
-    serve a stale value. Failures (network, parse, no match) return None and
-    let the caller fall through to Whisper.
-    """
-    try:
-        xml = fetch_feed(feed_url)
-        feed = feedparser.parse(xml)
-    except Exception as exc:
-        logger.warning("feed re-parse failed for %s: %s", feed_url, exc)
-        return None
-
-    target = normalize_url(audio_url)
-    for entry in feed.entries:
-        enc = find_audio_enclosure(entry)
-        if enc and normalize_url(enc) == target:
-            return find_youtube_url(entry)
-    return None
 
 
 def fetch_episode_and_cache(
     audio_url: str,
     *,
-    feed_url: str,
     fetch_tiers: list[str],
     title: str = "",
     author: str = "",
@@ -135,47 +107,25 @@ def fetch_episode_and_cache(
     newsletter_id: int | None = None,
     source_key: str,
 ) -> str:
-    """Fetch a podcast episode by walking the subscription's declared
-    ``fetch_tiers`` in order. The content row is always keyed by ``audio_url``
-    so attempts across tiers share a single DB row.
+    """Fetch a podcast episode from its audio enclosure URL through the
+    subscription's declared ``fetch_tiers``. Tags the persisted row with
+    ``content_origin="podcast"``.
 
-    Per-tier URL resolution (podcast-specific):
-      - ``youtube_captions``: re-parse the feed for the episode's YouTube link;
-        skip the tier when no link is present.
-      - all other tiers: use ``audio_url`` directly (groq_whisper, jina/tavily
-        if configured for show-notes scraping, etc.).
+    There is one fetchable URL per episode (the enclosure), so the tier list
+    is just an ordered fallback chain over that single URL — same shape as
+    the article waterfall. In practice ``fetch_tiers`` is typically
+    ``[groq_whisper]``; if a podcast has a YouTube channel, configure it as
+    ``youtube_playlist`` instead.
 
-    Returns the fetched markdown, or "" if every tier failed. The agent tool
-    surfaces "" to the user as a rate-limit / paywall / network message.
+    Returns the fetched markdown, or "" if every tier failed.
     """
-    pinned_id = store.make_content_id(source_key, audio_url)
-
-    for tier in fetch_tiers:
-        if tier == "youtube_captions":
-            yt_url = _find_youtube_url_in_feed(feed_url, audio_url)
-            if not yt_url:
-                logger.info(
-                    "fetch_episode_and_cache: no YT link in feed for %s, "
-                    "skipping youtube_captions tier",
-                    audio_url,
-                )
-                continue
-            url_for_tier = yt_url
-        else:
-            url_for_tier = audio_url
-
-        result = fetch_and_cache(
-            url_for_tier,
-            source_key=source_key,
-            tiers=[tier],
-            content_origin="podcast",
-            content_id=pinned_id,
-            title=title,
-            author=author,
-            content_date=content_date,
-            newsletter_id=newsletter_id,
-        )
-        if result:
-            return result
-
-    return ""
+    return fetch_and_cache(
+        audio_url,
+        source_key=source_key,
+        tiers=fetch_tiers,
+        content_origin="podcast",
+        title=title,
+        author=author,
+        content_date=content_date,
+        newsletter_id=newsletter_id,
+    )

@@ -158,19 +158,14 @@ async def fetch_subscription_item(
         cfg = resolved[1] if resolved else None
         is_podcast = cfg is not None and cfg["type"] == "rss_podcast"
 
-        # TODO: we already define the fetching tiers,
-        # shoiuld use the defined tiers to fetch, not like this
         if is_podcast:
             assert cfg is not None  # narrowing for mypy
-            feed_url = cfg["type_attrs"]["feed_url"]
-            fetch_tiers = cfg["fetch_tiers"]
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(
                     None,
                     lambda: fetch_episode_and_cache(
                         url,
-                        feed_url=feed_url,
-                        fetch_tiers=fetch_tiers,
+                        fetch_tiers=cfg["fetch_tiers"],
                         title=cached.title if cached else "",
                         author=cached.author if cached else "",
                         content_date=cached.content_date if cached else None,
@@ -180,7 +175,7 @@ async def fetch_subscription_item(
                 )
             )
         else:
-            tiers = cfg["fetch_tiers"] if cfg is not None else None
+            assert cfg is not None  # validator guarantees a known source resolves
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(
                     None,
@@ -191,7 +186,7 @@ async def fetch_subscription_item(
                         content_date=cached.content_date if cached else None,
                         newsletter_id=cached.newsletter_id if cached else None,
                         source_key=source,
-                        tiers=tiers,
+                        tiers=cfg["fetch_tiers"],
                     ),
                 )
             )
