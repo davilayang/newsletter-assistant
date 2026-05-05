@@ -127,23 +127,6 @@ def _resolve_named_tiers(names: list[str]) -> list[FetchTier]:
     return result
 
 
-def get_fetch_tiers(src_key: str) -> list[FetchTier]:
-    """Fallback URL-category routing for ad-hoc URLs without a subscription cfg.
-
-    YouTube:  youtube_captions (single tier)
-    Podcast:  groq_whisper (single tier)
-    Medium:   Jina → RapidAPI
-    Web:      Jina → Tavily
-    """
-    if src_key == "youtube":
-        return _resolve_named_tiers(["youtube_captions"])
-    if src_key == "podcast":
-        return _resolve_named_tiers(["groq_whisper"])
-    if src_key == "medium":
-        return _resolve_named_tiers(["jina", "rapidapi"])
-    return _resolve_named_tiers(["jina", "tavily"])
-
-
 # ---------------------------------------------------------------------------
 # Unified fetch + cache
 # ---------------------------------------------------------------------------
@@ -152,6 +135,7 @@ def get_fetch_tiers(src_key: str) -> list[FetchTier]:
 def fetch_and_cache(
     url: str,
     *,
+    tiers: list[str],
     title: str = "",
     author: str = "",
     content_date: date | None = None,
@@ -159,19 +143,17 @@ def fetch_and_cache(
     source_key: str | None = None,
     content_origin: str = "newsletter",
     content_id: str | None = None,
-    tiers: list[str] | None = None,
 ) -> str:
     """Fetch ``url`` through an ordered tier list, persist, and return content.
+
+    ``tiers`` is required — every caller must declare its tier policy
+    explicitly (no implicit URL-category fallback). For subscriptions this
+    comes from ``cfg["fetch_tiers"]``; for ad-hoc URLs (e.g. ``fetch_user_content``)
+    the caller decides per URL kind.
 
     ``source_key`` is the value stored on the row (e.g. ``"super_data_science"``).
     ``content_id`` lets multiple fetch attempts (e.g. YouTube then Whisper for
     a podcast episode) share a single DB row.
-
-    ``tiers`` (subscription-driven): an ordered list of tier names — typically
-    ``cfg["fetch_tiers"]`` from the validated subscription config. Each tier
-    is tried in order until one returns content. When omitted, falls back to
-    URL-category routing (``get_fetch_tiers``) for ad-hoc URLs that don't
-    belong to any subscription.
     """
     url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
@@ -187,9 +169,7 @@ def fetch_and_cache(
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         return cached.content_md
 
-    tier_specs = (
-        _resolve_named_tiers(tiers) if tiers is not None else get_fetch_tiers(src_key)
-    )
+    tier_specs = _resolve_named_tiers(tiers)
     content = ""
     # Pre-initialise loop vars so the persist step below stays defined even if
     # tiers is empty (would only happen on a misconfigured routing key).

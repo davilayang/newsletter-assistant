@@ -98,6 +98,7 @@ tldr_data:
   chip_label: TLDR Data
   favicon_domain: tldr.tech
 
+# https://www.youtube.com/playlist?list=PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
 # https://www.youtube.com/feeds/videos.xml?playlist_id=PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
 super_data_science:
   label: Super Data Science Podcast

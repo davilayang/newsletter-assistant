@@ -2,6 +2,7 @@
 # Unit tests for the tiered article fetcher.
 # All HTTP calls are mocked — no network access required.
 
+from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -159,62 +160,66 @@ def test_mediumapi_skipped_on_404(
 # ---------------------------------------------------------------------------
 
 
+@contextmanager
+def _patch_tier_fetchers(**named_results: FetchResult):
+    """Inject MagicMock fetchers into _TIER_FETCHERS for the tier names given.
+
+    Yields the mocks dict so tests can assert on call counts, e.g.
+        with _patch_tier_fetchers(jina=FetchResult(...)) as patched:
+            patched["jina"].assert_called_once_with(url)
+    """
+    mocks = {
+        name: MagicMock(return_value=result) for name, result in named_results.items()
+    }
+    with patch.dict("knowledge.fetcher.orchestrator._TIER_FETCHERS", mocks):
+        yield mocks
+
+
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_jina_success_no_escalation(
-    mock_tiers: MagicMock,
     mock_get_cached: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_jina = MagicMock(return_value=FetchResult(content=_VALID_CONTENT))
-    mock_rapidapi = MagicMock()
-    mock_tiers.return_value = [("jina", mock_jina), ("rapidapi", mock_rapidapi)]
-
-    result = fetch_and_cache(url)
+    with _patch_tier_fetchers(
+        jina=FetchResult(content=_VALID_CONTENT), rapidapi=FetchResult()
+    ) as patched:
+        result = fetch_and_cache(url, tiers=["jina", "rapidapi"])
 
     assert result == _VALID_CONTENT
-    mock_jina.assert_called_once_with(url)
-    mock_rapidapi.assert_not_called()
+    patched["jina"].assert_called_once_with(url)
+    patched["rapidapi"].assert_not_called()
     mock_upsert.assert_called_once()
     assert mock_upsert.call_args.kwargs["scrape_status"] == "full"
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_escalates_to_tier2(
-    mock_tiers: MagicMock,
     mock_get_cached: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_jina = MagicMock(return_value=FetchResult())
-    mock_rapidapi = MagicMock(return_value=FetchResult(content=_VALID_CONTENT))
-    mock_tiers.return_value = [("jina", mock_jina), ("rapidapi", mock_rapidapi)]
-
-    result = fetch_and_cache(url)
+    with _patch_tier_fetchers(
+        jina=FetchResult(), rapidapi=FetchResult(content=_VALID_CONTENT)
+    ) as patched:
+        result = fetch_and_cache(url, tiers=["jina", "rapidapi"])
 
     assert result == _VALID_CONTENT
-    mock_jina.assert_called_once_with(url)
-    mock_rapidapi.assert_called_once_with(url)
+    patched["jina"].assert_called_once_with(url)
+    patched["rapidapi"].assert_called_once_with(url)
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_all_tiers_fail(
-    mock_tiers: MagicMock,
     mock_get_cached: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_jina = MagicMock(return_value=FetchResult())
-    mock_rapidapi = MagicMock(return_value=FetchResult())
-    mock_tiers.return_value = [("jina", mock_jina), ("rapidapi", mock_rapidapi)]
-
-    result = fetch_and_cache(url)
+    with _patch_tier_fetchers(jina=FetchResult(), rapidapi=FetchResult()):
+        result = fetch_and_cache(url, tiers=["jina", "rapidapi"])
 
     assert result == ""
     mock_upsert.assert_called_once()
@@ -230,7 +235,7 @@ def test_fetch_and_cache_returns_cached(
     url = "https://medium.com/article-abc12345678"
     mock_get_cached.return_value = MagicMock(content_md=_VALID_CONTENT)
 
-    result = fetch_and_cache(url)
+    result = fetch_and_cache(url, tiers=["jina"])
 
     assert result == _VALID_CONTENT
     mock_upsert.assert_not_called()
@@ -238,18 +243,19 @@ def test_fetch_and_cache_returns_cached(
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_passes_metadata(
-    mock_tiers: MagicMock,
     mock_get_cached: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_tiers.return_value = [
-        ("jina", MagicMock(return_value=FetchResult(content=_VALID_CONTENT)))
-    ]
-
-    fetch_and_cache(url, title="My Article", author="Alice", source_key="medium")
+    with _patch_tier_fetchers(jina=FetchResult(content=_VALID_CONTENT)):
+        fetch_and_cache(
+            url,
+            tiers=["jina"],
+            title="My Article",
+            author="Alice",
+            source_key="medium",
+        )
 
     call_kwargs = mock_upsert.call_args.kwargs
     assert call_kwargs["title"] == "My Article"
@@ -299,9 +305,7 @@ def test_fetch_oembed_returns_empty_on_exception(mock_get: MagicMock) -> None:
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_unpacks_fetch_result_metadata(
-    mock_tiers: MagicMock,
     mock_get_by_id: MagicMock,
     mock_get_by_url: MagicMock,
     mock_upsert: MagicMock,
@@ -312,11 +316,8 @@ def test_fetch_and_cache_unpacks_fetch_result_metadata(
         title="Never Gonna Give You Up",
         author="Rick Astley",
     )
-    mock_tiers.return_value = [
-        ("youtube_captions", MagicMock(return_value=fetch_result))
-    ]
-
-    fetch_and_cache(url, source_key="youtube")
+    with _patch_tier_fetchers(youtube_captions=fetch_result):
+        fetch_and_cache(url, tiers=["youtube_captions"], source_key="youtube")
 
     call_kwargs = mock_upsert.call_args.kwargs
     assert call_kwargs["title"] == "Never Gonna Give You Up"
@@ -326,9 +327,7 @@ def test_fetch_and_cache_unpacks_fetch_result_metadata(
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-@patch("knowledge.fetcher.orchestrator.get_fetch_tiers")
 def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
-    mock_tiers: MagicMock,
     mock_get_by_id: MagicMock,
     mock_get_by_url: MagicMock,
     mock_upsert: MagicMock,
@@ -340,13 +339,14 @@ def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
         title="oEmbed Title",
         author="oEmbed Author",
     )
-    mock_tiers.return_value = [
-        ("youtube_captions", MagicMock(return_value=fetch_result))
-    ]
-
-    fetch_and_cache(
-        url, title="Custom Title", author="Custom Author", source_key="youtube"
-    )
+    with _patch_tier_fetchers(youtube_captions=fetch_result):
+        fetch_and_cache(
+            url,
+            tiers=["youtube_captions"],
+            title="Custom Title",
+            author="Custom Author",
+            source_key="youtube",
+        )
 
     call_kwargs = mock_upsert.call_args.kwargs
     assert call_kwargs["title"] == "Custom Title"

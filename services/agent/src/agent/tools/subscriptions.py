@@ -158,6 +158,8 @@ async def fetch_subscription_item(
         cfg = resolved[1] if resolved else None
         is_podcast = cfg is not None and cfg["type"] == "rss_podcast"
 
+        # TODO: we already define the fetching tiers,
+        # shoiuld use the defined tiers to fetch, not like this
         if is_podcast:
             assert cfg is not None  # narrowing for mypy
             feed_url = cfg["type_attrs"]["feed_url"]
@@ -202,6 +204,7 @@ async def fetch_subscription_item(
 
         content = fetch_task.result()
 
+    # TODO: Could provide more info if made available
     if not content:
         # Tell the user — could be rate-limited, paywalled, or just unreachable.
         # The agent should surface this to the user instead of silently returning.
