@@ -112,7 +112,11 @@ class TestFetchListingArticlePodcastDispatch:
                 "agent.tools.subscriptions.subscriptions.resolve",
                 return_value=(
                     _SOURCE_KEY,
-                    {"type": "rss_podcast", "feed_url": _FEED_URL},
+                    {
+                        "type": "rss_podcast",
+                        "feed_url": _FEED_URL,
+                        "fetch_tiers": ["groq_whisper"],
+                    },
                 ),
             ),
             patch(_FETCH_EPISODE_PATCH, return_value=transcript) as mock_episode,
@@ -158,7 +162,11 @@ class TestFetchListingArticlePodcastDispatch:
                 "agent.tools.subscriptions.subscriptions.resolve",
                 return_value=(
                     _SOURCE_KEY,
-                    {"type": "rss_podcast", "feed_url": _FEED_URL},
+                    {
+                        "type": "rss_podcast",
+                        "feed_url": _FEED_URL,
+                        "fetch_tiers": ["groq_whisper"],
+                    },
                 ),
             ),
             patch(_FETCH_EPISODE_PATCH, return_value=transcript),
@@ -208,7 +216,11 @@ class TestFetchListingArticleNonPodcastPath:
                 "agent.tools.subscriptions.subscriptions.resolve",
                 return_value=(
                     "medium",
-                    {"type": "listing_based", "query": "from:medium"},
+                    {
+                        "type": "listing_based",
+                        "query": "from:medium",
+                        "fetch_tiers": ["jina"],
+                    },
                 ),
             ),
             patch(_FETCH_AND_CACHE_PATCH, return_value=article_content) as mock_fetch,

@@ -127,57 +127,55 @@ def _find_youtube_url_in_feed(feed_url: str, audio_url: str) -> str | None:
 def fetch_episode_and_cache(
     audio_url: str,
     *,
-    feed_url: str | None = None,
+    feed_url: str,
+    fetch_tiers: list[str],
     title: str = "",
     author: str = "",
     content_date: date | None = None,
     newsletter_id: int | None = None,
     source_key: str,
 ) -> str:
-    """Fetch a podcast episode, preferring YouTube captions over Whisper when
-    the show notes carry a YouTube link.
+    """Fetch a podcast episode by walking the subscription's declared
+    ``fetch_tiers`` in order. The content row is always keyed by ``audio_url``
+    so attempts across tiers share a single DB row.
 
-    The content row is always keyed by ``audio_url`` regardless of which tier
-    succeeds, so YouTube and Whisper attempts share a single DB row.
+    Per-tier URL resolution (podcast-specific):
+      - ``youtube_captions``: re-parse the feed for the episode's YouTube link;
+        skip the tier when no link is present.
+      - all other tiers: use ``audio_url`` directly (groq_whisper, jina/tavily
+        if configured for show-notes scraping, etc.).
 
-    Fetch strategy:
-    1. If ``feed_url`` is given, re-parse the feed to find a YouTube URL in
-       this episode's show notes and try ``youtube_captions`` first.
-    2. Otherwise (or on YT failure / no YT link), fall back to ``groq_whisper``
-       on the audio enclosure.
-
-    Returns the fetched markdown, or "" if every tier failed. A failure here
-    is *not* swallowed silently — the caller (agent tool) should report the
-    rate-limit / network failure to the user.
+    Returns the fetched markdown, or "" if every tier failed. The agent tool
+    surfaces "" to the user as a rate-limit / paywall / network message.
     """
     pinned_id = store.make_content_id(source_key, audio_url)
 
-    if feed_url:
-        youtube_url = _find_youtube_url_in_feed(feed_url, audio_url)
-        if youtube_url:
-            result = fetch_and_cache(
-                youtube_url,
-                source_key=source_key,
-                tier_key="youtube",
-                content_origin="podcast",
-                content_id=pinned_id,
-                title=title,
-                author=author,
-                content_date=content_date,
-                newsletter_id=newsletter_id,
-            )
-            if result:
-                return result
+    for tier in fetch_tiers:
+        if tier == "youtube_captions":
+            yt_url = _find_youtube_url_in_feed(feed_url, audio_url)
+            if not yt_url:
+                logger.info(
+                    "fetch_episode_and_cache: no YT link in feed for %s, "
+                    "skipping youtube_captions tier",
+                    audio_url,
+                )
+                continue
+            url_for_tier = yt_url
+        else:
+            url_for_tier = audio_url
 
-    # No YT URL found, or YT tier returned empty — fall back to Whisper.
-    return fetch_and_cache(
-        audio_url,
-        source_key=source_key,
-        tier_key="podcast",
-        content_origin="podcast",
-        content_id=pinned_id,
-        title=title,
-        author=author,
-        content_date=content_date,
-        newsletter_id=newsletter_id,
-    )
+        result = fetch_and_cache(
+            url_for_tier,
+            source_key=source_key,
+            tiers=[tier],
+            content_origin="podcast",
+            content_id=pinned_id,
+            title=title,
+            author=author,
+            content_date=content_date,
+            newsletter_id=newsletter_id,
+        )
+        if result:
+            return result
+
+    return ""

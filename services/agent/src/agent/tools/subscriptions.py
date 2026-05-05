@@ -140,16 +140,22 @@ async def fetch_subscription_item(
         context.session.say("Fetching the item now.")
 
         resolved = subscriptions.resolve(source)
-        is_podcast = resolved is not None and resolved[1]["type"] == "rss_podcast"
+        # cfg is guaranteed by the validator at load time, so direct access
+        # is safe; resolve() only returns None for genuinely unknown sources.
+        cfg = resolved[1] if resolved else None
+        is_podcast = cfg is not None and cfg["type"] == "rss_podcast"
 
         if is_podcast:
-            feed_url = resolved[1]["feed_url"]  # type: ignore[index]
+            assert cfg is not None  # narrowing for mypy
+            feed_url = cfg["feed_url"]
+            fetch_tiers = cfg["fetch_tiers"]
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(
                     None,
                     lambda: fetch_episode_and_cache(
                         url,
                         feed_url=feed_url,
+                        fetch_tiers=fetch_tiers,
                         title=cached.title if cached else "",
                         author=cached.author if cached else "",
                         content_date=cached.content_date if cached else None,
@@ -159,6 +165,7 @@ async def fetch_subscription_item(
                 )
             )
         else:
+            tiers = cfg["fetch_tiers"] if cfg is not None else None
             fetch_task = asyncio.ensure_future(
                 loop.run_in_executor(
                     None,
@@ -169,6 +176,7 @@ async def fetch_subscription_item(
                         content_date=cached.content_date if cached else None,
                         newsletter_id=cached.newsletter_id if cached else None,
                         source_key=source,
+                        tiers=tiers,
                     ),
                 )
             )

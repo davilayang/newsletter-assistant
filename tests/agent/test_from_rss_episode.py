@@ -1,6 +1,7 @@
 # tests/agent/test_from_rss_episode.py
 # Unit tests for fetch_episode_and_cache (in agent.subscriptions.from_rss).
-# All external calls (YouTube, Whisper, store, feed re-parse) are monkeypatched.
+# All external calls (YouTube tier, Whisper tier, store, feed re-parse) are
+# monkeypatched.
 
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +13,11 @@ _YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 _FEED_URL = "https://example.com/podcast.xml"
 _TRANSCRIPT = "This is the transcript content." * 40  # >1000 chars
 
+# Default tier list for episode tests — mirrors how Lex-Fridman-style
+# subscriptions configure their fetch_tiers.
+_TIERS_YT_FIRST = ["youtube_captions", "groq_whisper"]
+_TIERS_WHISPER_ONLY = ["groq_whisper"]
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -19,14 +25,14 @@ _TRANSCRIPT = "This is the transcript content." * 40  # >1000 chars
 
 
 def _patch_tiers(youtube_result: FetchResult, podcast_result: FetchResult):
-    """Inject controllable fetchers via knowledge.fetcher.orchestrator.get_fetch_tiers."""
-
-    def _tiers(src_key: str):
-        if src_key == "youtube":
-            return [("youtube_captions", MagicMock(return_value=youtube_result))]
-        return [("groq_whisper", MagicMock(return_value=podcast_result))]
-
-    return patch("knowledge.fetcher.orchestrator.get_fetch_tiers", side_effect=_tiers)
+    """Replace the orchestrator's _TIER_FETCHERS entries for YT + Whisper."""
+    return patch.dict(
+        "knowledge.fetcher.orchestrator._TIER_FETCHERS",
+        {
+            "youtube_captions": MagicMock(return_value=youtube_result),
+            "groq_whisper": MagicMock(return_value=podcast_result),
+        },
+    )
 
 
 def _patch_yt_lookup(yt_url: str | None):
@@ -38,7 +44,7 @@ def _patch_yt_lookup(yt_url: str | None):
 
 
 # ---------------------------------------------------------------------------
-# YouTube-first: feed yields a YT URL and YT tier succeeds
+# YT-first: feed yields a YT URL and YT tier succeeds
 # ---------------------------------------------------------------------------
 
 
@@ -50,15 +56,16 @@ def test_episode_youtube_first_success(
     mock_get_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
-    """When the feed yields a YT URL and YouTube succeeds, return its content
-    without ever calling Whisper."""
+    """fetch_tiers=[youtube_captions, groq_whisper] + feed has YT URL +
+    YT tier returns content → returns content without ever calling Whisper."""
     yt_result = FetchResult(content=_TRANSCRIPT, title="Ep 42", author="Alice")
-    pod_result = FetchResult()  # never reached
+    pod_result = FetchResult()
 
     with _patch_tiers(yt_result, pod_result), _patch_yt_lookup(_YOUTUBE_URL):
         result = fetch_episode_and_cache(
             _AUDIO_URL,
             feed_url=_FEED_URL,
+            fetch_tiers=_TIERS_YT_FIRST,
             title="Episode 42",
             author="Alice",
             source_key="test_podcast",
@@ -72,7 +79,7 @@ def test_episode_youtube_first_success(
 
 
 # ---------------------------------------------------------------------------
-# YT URL exists but YouTube tier returns empty → Whisper fallback
+# YT URL exists but YT tier returns empty → Whisper fallback
 # ---------------------------------------------------------------------------
 
 
@@ -84,7 +91,6 @@ def test_episode_falls_back_to_whisper_when_youtube_empty(
     mock_get_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
-    """YT URL is present but its tier returns empty — Whisper runs second."""
     yt_result = FetchResult()
     pod_result = FetchResult(content=_TRANSCRIPT)
 
@@ -92,6 +98,7 @@ def test_episode_falls_back_to_whisper_when_youtube_empty(
         result = fetch_episode_and_cache(
             _AUDIO_URL,
             feed_url=_FEED_URL,
+            fetch_tiers=_TIERS_YT_FIRST,
             source_key="test_podcast",
         )
 
@@ -102,7 +109,7 @@ def test_episode_falls_back_to_whisper_when_youtube_empty(
 
 
 # ---------------------------------------------------------------------------
-# Feed has no YT URL → straight to Whisper
+# Feed has no YT URL → YT tier is skipped, Whisper runs
 # ---------------------------------------------------------------------------
 
 
@@ -114,7 +121,7 @@ def test_episode_no_youtube_in_feed_uses_whisper(
     mock_get_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
-    """Feed re-parse returns no YT URL → Whisper is the only tier tried."""
+    """Feed re-parse yields no YT URL → YT tier skipped, only Whisper runs."""
     yt_result = FetchResult(content="should not appear")
     pod_result = FetchResult(content=_TRANSCRIPT)
 
@@ -122,6 +129,7 @@ def test_episode_no_youtube_in_feed_uses_whisper(
         result = fetch_episode_and_cache(
             _AUDIO_URL,
             feed_url=_FEED_URL,
+            fetch_tiers=_TIERS_YT_FIRST,
             source_key="test_podcast",
         )
 
@@ -132,19 +140,20 @@ def test_episode_no_youtube_in_feed_uses_whisper(
 
 
 # ---------------------------------------------------------------------------
-# No feed_url → straight to Whisper, no feed re-parse attempted
+# fetch_tiers omitting youtube_captions never re-parses the feed
 # ---------------------------------------------------------------------------
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
-def test_episode_no_feed_url_skips_yt_lookup(
+def test_episode_whisper_only_tiers_skip_yt_lookup(
     mock_get_id: MagicMock,
     mock_get_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
-    """Caller can opt out of YT-first by omitting feed_url."""
+    """A subscription with fetch_tiers=[groq_whisper] (the per-type default)
+    never triggers the feed re-parse — that work is YT-tier-specific."""
     pod_result = FetchResult(content=_TRANSCRIPT)
 
     with (
@@ -153,7 +162,8 @@ def test_episode_no_feed_url_skips_yt_lookup(
     ):
         result = fetch_episode_and_cache(
             _AUDIO_URL,
-            feed_url=None,
+            feed_url=_FEED_URL,
+            fetch_tiers=_TIERS_WHISPER_ONLY,
             source_key="test_podcast",
         )
 
@@ -175,7 +185,6 @@ def test_episode_same_content_id_for_youtube_and_whisper(
     mock_get_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
-    """Both tier attempts must update the same content_id (audio-keyed)."""
     yt_result = FetchResult()  # fail → trigger Whisper
     pod_result = FetchResult(content=_TRANSCRIPT)
 
@@ -183,6 +192,7 @@ def test_episode_same_content_id_for_youtube_and_whisper(
         fetch_episode_and_cache(
             _AUDIO_URL,
             feed_url=_FEED_URL,
+            fetch_tiers=_TIERS_YT_FIRST,
             source_key="test_podcast",
         )
 
@@ -193,7 +203,7 @@ def test_episode_same_content_id_for_youtube_and_whisper(
 
 
 # ---------------------------------------------------------------------------
-# Stored source_key is the feed key, not the routing tier
+# Stored source_key is the feed key, not a routing tier name
 # ---------------------------------------------------------------------------
 
 
@@ -205,8 +215,6 @@ def test_episode_row_keeps_feed_source_key(
     mock_get_url: MagicMock,
     mock_upsert: MagicMock,
 ) -> None:
-    """source_key on every row must be the subscription key, never the routing
-    tier ('youtube' / 'podcast'). Datasette filters on source_key."""
     yt_result = FetchResult()  # fail → both tiers run
     pod_result = FetchResult(content=_TRANSCRIPT)
 
@@ -214,6 +222,7 @@ def test_episode_row_keeps_feed_source_key(
         fetch_episode_and_cache(
             _AUDIO_URL,
             feed_url=_FEED_URL,
+            fetch_tiers=_TIERS_YT_FIRST,
             source_key="test_podcast",
         )
 
