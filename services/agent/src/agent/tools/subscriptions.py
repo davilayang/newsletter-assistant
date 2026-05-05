@@ -23,6 +23,18 @@ from ._common import (
 logger = logging.getLogger(__name__)
 
 
+# Maps a subscription's source type to the `content_origin` value persisted on
+# its content rows. Tags rows so analytics queries can filter by what kind of
+# source produced them (a newsletter article vs a podcast transcript vs a
+# YouTube video) without joining back to subscriptions.yaml.
+_CONTENT_ORIGIN_BY_TYPE: dict[str, str] = {
+    "email_listing": "newsletter",
+    "email_content": "newsletter",
+    "rss_podcast": "podcast",
+    "youtube_playlist": "youtube_playlist",
+}
+
+
 @function_tool()
 async def list_subscription_sources(context: RunContext) -> str:
     """List all configured subscription sources with their speech aliases.
@@ -139,8 +151,6 @@ async def fetch_subscription_item(
 
     from knowledge.fetcher import fetch_and_cache
 
-    from agent.subscriptions.from_rss import fetch_episode_and_cache
-
     content_id = store.make_content_id(source, url)
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
@@ -152,44 +162,25 @@ async def fetch_subscription_item(
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)
         context.session.say("Fetching the content now.")
 
-        resolved = subscriptions.resolve(source)
-        # cfg is guaranteed by the validator at load time, so direct access
-        # is safe; resolve() only returns None for genuinely unknown sources.
-        cfg = resolved[1] if resolved else None
-        is_podcast = cfg is not None and cfg["type"] == "rss_podcast"
+        # `source` is Literal-constrained to known subscription keys, so
+        # direct lookup is safe without resolve()'s fuzzy fallback.
+        cfg = subscriptions.SUBSCRIPTIONS[source]
 
-        if is_podcast:
-            assert cfg is not None  # narrowing for mypy
-            fetch_task = asyncio.ensure_future(
-                loop.run_in_executor(
-                    None,
-                    lambda: fetch_episode_and_cache(
-                        url,
-                        fetch_tiers=cfg["fetch_tiers"],
-                        title=cached.title if cached else "",
-                        author=cached.author if cached else "",
-                        content_date=cached.content_date if cached else None,
-                        newsletter_id=cached.newsletter_id if cached else None,
-                        source_key=source,
-                    ),
-                )
+        fetch_task = asyncio.ensure_future(
+            loop.run_in_executor(
+                None,
+                lambda: fetch_and_cache(
+                    url,
+                    title=cached.title if cached else "",
+                    author=cached.author if cached else "",
+                    content_date=cached.content_date if cached else None,
+                    newsletter_id=cached.newsletter_id if cached else None,
+                    source_key=source,
+                    tiers=cfg["fetch_tiers"],
+                    content_origin=_CONTENT_ORIGIN_BY_TYPE[cfg["type"]],
+                ),
             )
-        else:
-            assert cfg is not None  # validator guarantees a known source resolves
-            fetch_task = asyncio.ensure_future(
-                loop.run_in_executor(
-                    None,
-                    lambda: fetch_and_cache(
-                        url,
-                        title=cached.title if cached else "",
-                        author=cached.author if cached else "",
-                        content_date=cached.content_date if cached else None,
-                        newsletter_id=cached.newsletter_id if cached else None,
-                        source_key=source,
-                        tiers=cfg["fetch_tiers"],
-                    ),
-                )
-            )
+        )
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         if context.speech_handle.interrupted:

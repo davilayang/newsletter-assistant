@@ -1,18 +1,15 @@
 # tests/agent/test_tools_rss_dispatch.py
-"""Tests for rss_podcast dispatch in tools/subscriptions.py fetch_subscription_item.
+"""Tests for fetch_subscription_item dispatch in tools/subscriptions.py.
 
 Covers:
-- For an rss_podcast source, fetch_subscription_item calls fetch_episode_and_cache
-  with the subscription's fetch_tiers from YAML.
-- Non-podcast sources still use the original fetch_and_cache path.
+- For each source type, fetch_and_cache is called with the right
+  content_origin and the cfg's fetch_tiers.
+- Cache hits skip the fetch entirely.
 
 Patch-target notes:
-  fetch_and_cache      — imported inside the function body as
-                         "from knowledge.fetcher import fetch_and_cache".
-                         Patch: "knowledge.fetcher.fetch_and_cache"
-  fetch_episode_and_cache — imported inside the function body as
-                         "from agent.subscriptions.from_rss import fetch_episode_and_cache".
-                         Patch: "agent.subscriptions.from_rss.fetch_episode_and_cache"
+  fetch_and_cache is imported inside the function body as
+      "from knowledge.fetcher import fetch_and_cache".
+  Patch path: "knowledge.fetcher.fetch_and_cache".
 """
 
 from datetime import date
@@ -32,9 +29,7 @@ _CONTENT_ID = f"{_SOURCE_KEY}::{_AUDIO_URL}"
 _EPISODE_DATE = date(2024, 1, 1)
 _NEWSLETTER_ID = 99
 
-# Correct patch paths for functions imported inside the function body.
 _FETCH_AND_CACHE_PATCH = "knowledge.fetcher.fetch_and_cache"
-_FETCH_EPISODE_PATCH = "agent.subscriptions.from_rss.fetch_episode_and_cache"
 
 
 def _make_cached_row(*, content_md: str = "") -> MagicMock:
@@ -85,190 +80,104 @@ def _make_sub_agent_result(text: str):
 
 
 # ---------------------------------------------------------------------------
-# Podcast dispatch — fetch_tiers from cfg drives the wrapper
+# Per-source-type content_origin tagging
 # ---------------------------------------------------------------------------
 
 
-class TestFetchListingArticlePodcastDispatch:
-    """fetch_subscription_item routes through fetch_episode_and_cache for rss_podcast."""
+@pytest.mark.parametrize(
+    "src_type,type_attrs,fetch_tiers,expected_origin",
+    [
+        ("rss_podcast", {"feed_url": _FEED_URL}, ["groq_whisper"], "podcast"),
+        (
+            "youtube_playlist",
+            {"playlist_id": "PLabc"},
+            ["youtube_captions"],
+            "youtube_playlist",
+        ),
+        ("email_listing", {"query": "from:medium"}, ["jina"], "newsletter"),
+        ("email_content", {"query": "from:thebatch"}, ["jina"], "newsletter"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_tags_content_origin_per_source_type(
+    src_type: str,
+    type_attrs: dict,
+    fetch_tiers: list[str],
+    expected_origin: str,
+) -> None:
+    """fetch_and_cache is called with content_origin derived from cfg['type']
+    and tiers passed straight from cfg['fetch_tiers']."""
+    cached = _make_cached_row()
+    fetched = "Body content. " * 200
 
-    @pytest.mark.asyncio
-    async def test_calls_fetch_episode_and_cache_with_fetch_tiers(self):
-        """For an rss_podcast source, fetch_tiers from cfg are forwarded so
-        the wrapper can drive fetch_and_cache with the YAML-declared tiers."""
-        cached = _make_cached_row()
-        transcript = "Transcript of the episode." * 200  # > MIN_EXTRACTION_CHARS
+    with (
+        patch(
+            "agent.tools.subscriptions.store.make_content_id",
+            return_value=_CONTENT_ID,
+        ),
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=cached,
+        ),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {
+                _SOURCE_KEY: {
+                    "type": src_type,
+                    "type_attrs": type_attrs,
+                    "fetch_tiers": fetch_tiers,
+                }
+            },
+        ),
+        patch(_FETCH_AND_CACHE_PATCH, return_value=fetched) as mock_fetch,
+        patch(
+            "agent.sub_agent.sub_agent_call",
+            new_callable=AsyncMock,
+            return_value=_make_sub_agent_result("Key points."),
+        ),
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
 
-        with (
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value=_CONTENT_ID,
-            ),
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=cached,
-            ),
-            patch(
-                "agent.tools.subscriptions.subscriptions.resolve",
-                return_value=(
-                    _SOURCE_KEY,
-                    {
-                        "type": "rss_podcast",
-                        "type_attrs": {"feed_url": _FEED_URL},
-                        "fetch_tiers": ["groq_whisper"],
-                    },
-                ),
-            ),
-            patch(_FETCH_EPISODE_PATCH, return_value=transcript) as mock_episode,
-            patch(
-                "agent.sub_agent.sub_agent_call",
-                new_callable=AsyncMock,
-                return_value=_make_sub_agent_result("Key points from podcast."),
-            ),
-        ):
-            from agent.tools.subscriptions import fetch_subscription_item
+        result = await fetch_subscription_item._func(
+            _make_context(), url=_AUDIO_URL, source=_SOURCE_KEY
+        )
 
-            result = await fetch_subscription_item._func(
-                _make_context(), url=_AUDIO_URL, source=_SOURCE_KEY
-            )
-
-        mock_episode.assert_called_once()
-        call_kwargs = mock_episode.call_args
-        # First positional arg is audio_url.
-        assert call_kwargs.args[0] == _AUDIO_URL
-        # fetch_tiers kwarg comes from cfg.
-        assert call_kwargs.kwargs.get("fetch_tiers") == ["groq_whisper"]
-        # source_key must be propagated.
-        assert call_kwargs.kwargs.get("source_key") == _SOURCE_KEY
-        assert result is not None
-
-    @pytest.mark.asyncio
-    async def test_podcast_result_goes_through_extraction(self):
-        """fetch_episode_and_cache result is forwarded to extract_content."""
-        cached = _make_cached_row()
-        transcript = "Long podcast transcript content. " * 200  # > MIN_EXTRACTION_CHARS
-        extracted = "Podcast key points extracted."
-
-        with (
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value=_CONTENT_ID,
-            ),
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=cached,
-            ),
-            patch(
-                "agent.tools.subscriptions.subscriptions.resolve",
-                return_value=(
-                    _SOURCE_KEY,
-                    {
-                        "type": "rss_podcast",
-                        "type_attrs": {"feed_url": _FEED_URL},
-                        "fetch_tiers": ["groq_whisper"],
-                    },
-                ),
-            ),
-            patch(_FETCH_EPISODE_PATCH, return_value=transcript),
-            patch(
-                "agent.sub_agent.sub_agent_call",
-                new_callable=AsyncMock,
-                return_value=_make_sub_agent_result(extracted),
-            ),
-        ):
-            from agent.tools.subscriptions import fetch_subscription_item
-
-            result = await fetch_subscription_item._func(
-                _make_context(), url=_AUDIO_URL, source=_SOURCE_KEY
-            )
-
-        assert extracted in result
-        assert "[content_id:" in result
-        assert "<extraction>" in result
+    mock_fetch.assert_called_once()
+    kwargs = mock_fetch.call_args.kwargs
+    assert mock_fetch.call_args.args[0] == _AUDIO_URL
+    assert kwargs["tiers"] == fetch_tiers
+    assert kwargs["content_origin"] == expected_origin
+    assert kwargs["source_key"] == _SOURCE_KEY
+    assert result is not None
 
 
-# ---------------------------------------------------------------------------
-# Non-podcast path — no regression
-# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_cache_hit_skips_fetch_entirely() -> None:
+    """A cache hit short-circuits fetch_and_cache."""
+    cached = _make_cached_row(content_md="Cached article content. " * 10)
 
+    with (
+        patch(
+            "agent.tools.subscriptions.store.make_content_id",
+            return_value="medium::https://example.com/art",
+        ),
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=cached,
+        ),
+        patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
+        patch(
+            "agent.sub_agent.sub_agent_call",
+            new_callable=AsyncMock,
+            return_value=_make_sub_agent_result("Extracted."),
+        ),
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
 
-class TestFetchListingArticleNonPodcastPath:
-    """Non-podcast sources still use the original fetch_and_cache path."""
+        await fetch_subscription_item._func(
+            _make_context(),
+            url="https://example.com/art",
+            source="medium",
+        )
 
-    @pytest.mark.asyncio
-    async def test_medium_source_uses_fetch_and_cache(self):
-        """For source_key='medium', fetch_and_cache is called, not fetch_episode_and_cache."""
-        article_url = "https://medium.com/test-article-abc123"
-        content_id = f"medium::{article_url}"
-        cached = _make_cached_row(content_md="")
-        article_content = "Article body content. " * 200
-
-        with (
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value=content_id,
-            ),
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=cached,
-            ),
-            patch(
-                "agent.tools.subscriptions.subscriptions.resolve",
-                return_value=(
-                    "medium",
-                    {
-                        "type": "email_listing",
-                        "type_attrs": {"query": "from:medium"},
-                        "fetch_tiers": ["jina"],
-                    },
-                ),
-            ),
-            patch(_FETCH_AND_CACHE_PATCH, return_value=article_content) as mock_fetch,
-            patch(_FETCH_EPISODE_PATCH, return_value="") as mock_episode,
-            patch(
-                "agent.sub_agent.sub_agent_call",
-                new_callable=AsyncMock,
-                return_value=_make_sub_agent_result("Key points."),
-            ),
-        ):
-            from agent.tools.subscriptions import fetch_subscription_item
-
-            await fetch_subscription_item._func(
-                _make_context(), url=article_url, source="medium"
-            )
-
-        mock_fetch.assert_called_once()
-        mock_episode.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_cache_hit_skips_fetch_entirely(self):
-        """A cache hit short-circuits both fetch_and_cache and fetch_episode_and_cache."""
-        cached = _make_cached_row(content_md="Cached article content. " * 10)
-
-        with (
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value="medium::https://example.com/art",
-            ),
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=cached,
-            ),
-            patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
-            patch(_FETCH_EPISODE_PATCH) as mock_episode,
-            patch(
-                "agent.sub_agent.sub_agent_call",
-                new_callable=AsyncMock,
-                return_value=_make_sub_agent_result("Extracted."),
-            ),
-        ):
-            from agent.tools.subscriptions import fetch_subscription_item
-
-            await fetch_subscription_item._func(
-                _make_context(),
-                url="https://example.com/art",
-                source="medium",
-            )
-
-        mock_fetch.assert_not_called()
-        mock_episode.assert_not_called()
+    mock_fetch.assert_not_called()

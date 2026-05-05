@@ -7,10 +7,7 @@
 #   from_rss      — RSS-backed podcast sources
 
 from agent.subscriptions.from_email import fetch_email_subscription
-from agent.subscriptions.from_rss import (
-    fetch_episode_and_cache,
-    fetch_rss_subscription,
-)
+from agent.subscriptions.from_rss import fetch_rss_subscription
 from agent.subscriptions.from_youtube import fetch_youtube_subscription
 from agent.subscriptions.registry import (
     SUBSCRIPTION_NAMES,
@@ -25,5 +22,4 @@ __all__ = [
     "fetch_email_subscription",
     "fetch_rss_subscription",
     "fetch_youtube_subscription",
-    "fetch_episode_and_cache",
 ]
