@@ -23,31 +23,27 @@
 import functools
 
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import yaml
 
 from core.config import settings
 
+# `Literal` is the single source of truth for both the type (used in
+# annotations) and the runtime frozenset (used for membership checks). Adding
+# a new value means editing one line.
 SourceType = Literal[
     "email_listing", "email_content", "rss_podcast", "youtube_playlist"
 ]
+SOURCE_TYPES: frozenset[str] = frozenset(get_args(SourceType))
+
+# Names of valid fetch tiers. The orchestrator
+# (`knowledge.fetcher.orchestrator._TIER_FETCHERS`) imports `KNOWN_TIERS` and
+# asserts at module load that every name has an implementation; otherwise
+# startup fails with "tier registry drift". Adding a new tier means adding a
+# name here AND a fetcher implementation there in the same commit.
 TierName = Literal["youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily"]
-
-# Valid source types. The actual per-type field requirements live in
-# `_validate_entry` below.
-SOURCE_TYPES: frozenset[str] = frozenset(
-    ("email_listing", "email_content", "rss_podcast", "youtube_playlist")
-)
-
-# Single source of truth for the names of valid fetch tiers. The orchestrator
-# (`knowledge.fetcher.orchestrator._TIER_FETCHERS`) imports this and asserts at
-# module load that every name has an implementation; otherwise startup fails
-# with "tier registry drift". Adding a new tier means adding a name here AND a
-# fetcher implementation there in the same commit.
-KNOWN_TIERS: frozenset[str] = frozenset(
-    ("youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily")
-)
+KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
 
 
 def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
