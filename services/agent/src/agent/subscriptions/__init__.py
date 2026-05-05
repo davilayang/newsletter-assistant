@@ -6,10 +6,7 @@
 #   from_email    — Gmail-backed sources (listing_based + content_email)
 #   from_rss      — RSS-backed podcast sources
 
-from agent.subscriptions.from_email import (
-    fetch_email_content,
-    fetch_email_subscription,
-)
+from agent.subscriptions.from_email import fetch_email_subscription
 from agent.subscriptions.from_rss import (
     fetch_episode_and_cache,
     fetch_rss_subscription,
@@ -25,7 +22,6 @@ __all__ = [
     "SUBSCRIPTION_NAMES",
     "resolve",
     "fetch_email_subscription",
-    "fetch_email_content",
     "fetch_rss_subscription",
     "fetch_episode_and_cache",
 ]
