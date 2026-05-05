@@ -126,16 +126,42 @@ async def _try_help_bypass(session: AgentSession, text: str, *, source: str) -> 
 
 
 class NewsletterAssistant(Agent):
+    """The voice agent's per-session subclass of livekit.agents.Agent.
+
+    Constructed once per voice session. Two responsibilities beyond the
+    base ``Agent``:
+
+    1. **Tool registration + system prompt.** Reads ``prompts/main_agent.md``
+       at import time, attaches the full ``_ALL_TOOLS`` list. The prompt is
+       plain text (no Jinja); subscription metadata is exposed via the
+       ``list_subscription_sources`` tool rather than inlined.
+    2. **Per-turn lens injection.** Each user turn (voice or text) goes
+       through ``inject_lens_for_turn`` which picks a personalisation lens,
+       writes a system message into the chat context, and mirrors the
+       activation into Langfuse. Fail-soft — a memory bug must never break
+       the conversation.
+
+    LiveKit pipeline hooks overridden here:
+      - ``on_user_turn_completed``: voice (STT) entry point. Catches /help
+        triggers before the LLM, then delegates to lens injection.
+      - ``tts_node``: pre-TTS text normalisation (decimal numbers, common
+        mispronunciations) via ``normalize_for_speech``.
+
+    The text-input path (chat box) wires up separately in ``entrypoint``
+    via ``room.register_text_stream_handler``; both paths share
+    ``inject_lens_for_turn``.
+
+    See: https://docs.livekit.io/agents/logic/nodes/
+    """
+
     def __init__(
         self,
         chat_ctx: ChatContext | None = None,
         *,
         session_id: str | None = None,
     ) -> None:
-        # Subscription metadata is exposed via the list_subscription_sources
-        # tool, so the prompt is plain text — no per-instance rendering.
-        instructions = _MAIN_AGENT_PROMPT_SOURCE
 
+        instructions = _MAIN_AGENT_PROMPT_SOURCE
         logger.debug(instructions)
 
         super().__init__(
