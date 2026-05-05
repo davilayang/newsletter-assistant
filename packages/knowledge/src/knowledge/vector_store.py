@@ -133,7 +133,7 @@ def search(
     metas = results["metadatas"][0] if results["metadatas"] else []
     dists = results["distances"][0] if results["distances"] else []
 
-    for doc, meta, dist in zip(docs, metas, dists):
+    for doc, meta, dist in zip(docs, metas, dists, strict=True):
         output.append(
             SearchResult(
                 url=str(meta.get("url", "")),
@@ -198,7 +198,7 @@ def search_conversations(
     metas = results["metadatas"][0] if results["metadatas"] else []
     dists = results["distances"][0] if results["distances"] else []
 
-    for doc, meta, dist in zip(docs, metas, dists):
+    for doc, meta, dist in zip(docs, metas, dists, strict=True):
         sid = meta.get("session_id")
         output.append(
             SearchResult(
@@ -281,7 +281,7 @@ def search_notes(
     metas = results["metadatas"][0] if results["metadatas"] else []
     dists = results["distances"][0] if results["distances"] else []
 
-    for doc, meta, dist in zip(docs, metas, dists):
+    for doc, meta, dist in zip(docs, metas, dists, strict=True):
         output.append(
             SearchResult(
                 url="",

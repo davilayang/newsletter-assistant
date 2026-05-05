@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`zip(strict=True)` for lockstep iterations.** Added `strict=True` to seven `zip()` call sites where the zipped iterables must have the same length: ChromaDB result triples (`docs`/`metas`/`distances`) in `vector_store.search`, `search_conversations`, and `search_notes`; TLDR shortlink resolution (indices/URLs paired with `pool.map` results); and frontend chip-button wiring (UI buttons paired with their config arrays). Catches future drift loudly instead of silently truncating.
+
 ---
 
 ## [0.19.0] — 2026-05-05
