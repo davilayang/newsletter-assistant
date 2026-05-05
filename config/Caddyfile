@@ -24,10 +24,19 @@
 		}
 	}
 
+	# Datasette generates absolute http:// URLs for chart-fetch endpoints
+	# based on X-Forwarded-Proto. The only way to reach this Caddy is via
+	# `tailscale serve --https=443` (TLS-terminated on the host, then plain
+	# HTTP to Caddy), so the client connection is always HTTPS. Hardcode the
+	# header here so dashboards render through Tailscale instead of getting
+	# blocked as mixed content. Limited to Datasette only — other services
+	# don't need it (Dozzle uses relative URLs; MCP and frontend don't surface
+	# the issue).
 	@db path /db /db/*
 	handle @db {
 		reverse_proxy datasette:8081 {
 			header_up Host {host}
+			header_up X-Forwarded-Proto https
 		}
 	}
 

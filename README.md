@@ -142,15 +142,15 @@ Browse the SQLite databases via [Datasette](https://datasette.io/) — provides 
 docker compose --profile tools up
 ```
 
-Datasette is reachable through Caddy at `http://localhost:8083/db/`. Append `.json` to any page URL for the JSON API.
+Datasette is reachable directly at `http://localhost:8081/db/` (or via Caddy at `http://localhost:8083/db/`). Append `.json` to any page URL for the JSON API.
 
 Remote (Tailscale): `https://<vm-tailnet-host>/db/`.
 
 Remote (SSH-tunnel fallback):
 
 ```bash
-uv run poe tunnel datasette    # forwards localhost:8083 → Caddy on the VM
-# then open http://localhost:8083/db/
+uv run poe tunnel datasette    # forwards localhost:8081 → Datasette on the VM
+# then open http://localhost:8081/db/
 ```
 
 ## Others

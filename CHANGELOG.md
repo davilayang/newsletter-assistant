@@ -23,6 +23,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.16.2] — 2026-05-04
+
+### Changed
+- **Datasette dashboards now render through Tailscale.** Caddy hardcodes `X-Forwarded-Proto: https` on the Datasette upstream so chart-fetch URLs are generated as `https://` instead of `http://` and stop getting blocked as mixed content. Safe because the only path into this Caddy is via Tailscale's TLS-terminated mount.
+
+---
+
+## [0.16.1] — 2026-05-04
+
+### Changed
+- **`./scripts/deploy-hcloud.sh serve`** now reads `DEPLOY_PASSWORD` from `.env.deploy` and drives `sudo -S` over the TTY-less SSH session, so it doesn't fail with "a terminal is required".
+- **Datasette and Dozzle re-expose `127.0.0.1` host ports** (8081, 9999) so `poe tunnel` and direct curl reach them without going through Caddy. Frontend and MCP remain docker-network-only.
+- **`poe tunnel`** simplified — always forwards 8081/9999/3000 in one ssh, no per-target argument.
+
+---
+
 ## [0.16.0] — 2026-05-04
 
 ### Changed

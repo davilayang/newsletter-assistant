@@ -122,6 +122,8 @@ services:
       - "--setting"
       - "base_url"
       - "/db/"
+    ports:
+      - "127.0.0.1:8081:8081"  # Exposed for tunnel access
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
@@ -136,6 +138,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - dozzle_data:/data
+    ports:
+      - "127.0.0.1:9999:8080"  # Exposed for tunnel access
     restart: unless-stopped
     profiles:
       - tools
