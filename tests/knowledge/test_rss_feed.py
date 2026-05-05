@@ -1,8 +1,8 @@
-# tests/knowledge/test_podcast_rss.py
-# Unit tests for the podcast RSS parser.
+# tests/knowledge/test_rss_feed.py
+# Unit tests for the RSS/Atom feed parser (currently podcast-tuned).
 # No network access — all input is inline XML fixtures.
 
-from knowledge.parsers.podcast_rss import parse_podcast_feed
+from knowledge.parsers.rss_feed import parse_rss_feed
 
 # ---------------------------------------------------------------------------
 # Fixture XML
@@ -99,7 +99,7 @@ _FEED_MANY_XML = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 def test_parse_returns_listing_objects() -> None:
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     from knowledge.parsers.data_models import SubscriptionItemRef
 
     assert all(isinstance(item, SubscriptionItemRef) for item in listings)
@@ -107,7 +107,7 @@ def test_parse_returns_listing_objects() -> None:
 
 def test_parse_skips_entries_without_audio_enclosure() -> None:
     """Blog post entry has no audio enclosure and must not appear."""
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     urls = [listing.url for listing in listings]
     assert not any("blog" in u for u in urls)
     assert len(listings) == 2
@@ -115,35 +115,35 @@ def test_parse_skips_entries_without_audio_enclosure() -> None:
 
 def test_parse_ordering_newest_first() -> None:
     """Newer episode (ep42, May 3) must come before older (ep41, May 1)."""
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     assert listings[0].url == "https://cdn.example.com/ep42.mp3"
     assert listings[1].url == "https://cdn.example.com/ep41.m4a"
 
 
 def test_parse_audio_url_from_enclosure() -> None:
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     assert listings[0].url == "https://cdn.example.com/ep42.mp3"
     assert listings[1].url == "https://cdn.example.com/ep41.m4a"
 
 
 def test_parse_youtube_url_extracted_from_content() -> None:
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     assert listings[0].youtube_url == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
 
 def test_parse_youtube_url_is_none_when_absent() -> None:
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     assert listings[1].youtube_url is None
 
 
 def test_parse_title_extracted() -> None:
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     assert listings[0].title == "Episode 42: The Future"
     assert listings[1].title == "Episode 41: The Past"
 
 
 def test_parse_author_from_entry() -> None:
-    listings = parse_podcast_feed(_FEED_XML)
+    listings = parse_rss_feed(_FEED_XML)
     assert listings[0].author == "Alice Host"
     assert listings[1].author == "Bob Co-host"
 
@@ -162,7 +162,7 @@ def test_parse_author_falls_back_to_feed_title() -> None:
     </item>
   </channel>
 </rss>"""
-    listings = parse_podcast_feed(xml)
+    listings = parse_rss_feed(xml)
     assert listings[0].author == "Fallback Podcast"
 
 
@@ -180,7 +180,7 @@ def test_parse_snippet_truncated_to_280_chars() -> None:
     </item>
   </channel>
 </rss>"""
-    listings = parse_podcast_feed(xml)
+    listings = parse_rss_feed(xml)
     assert len(listings[0].snippet) <= 280
 
 
@@ -197,26 +197,26 @@ def test_parse_snippet_strips_html() -> None:
     </item>
   </channel>
 </rss>"""
-    listings = parse_podcast_feed(xml)
+    listings = parse_rss_feed(xml)
     assert "<" not in listings[0].snippet
     assert "Hello" in listings[0].snippet
     assert "world" in listings[0].snippet
 
 
 def test_parse_caps_at_20_entries() -> None:
-    listings = parse_podcast_feed(_FEED_MANY_XML)
+    listings = parse_rss_feed(_FEED_MANY_XML)
     assert len(listings) == 20
 
 
 def test_parse_entries_without_pubdate_still_returned() -> None:
-    listings = parse_podcast_feed(_FEED_NO_DATES_XML)
+    listings = parse_rss_feed(_FEED_NO_DATES_XML)
     assert len(listings) == 2
 
 
 def test_parse_empty_feed_returns_empty_list() -> None:
     xml = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Empty</title></channel></rss>"""
-    assert parse_podcast_feed(xml) == []
+    assert parse_rss_feed(xml) == []
 
 
 def test_parse_youtube_url_from_summary() -> None:
@@ -233,6 +233,6 @@ def test_parse_youtube_url_from_summary() -> None:
     </item>
   </channel>
 </rss>"""
-    listings = parse_podcast_feed(xml)
+    listings = parse_rss_feed(xml)
     assert listings[0].youtube_url is not None
     assert "youtu.be/abcdefghijk" in listings[0].youtube_url

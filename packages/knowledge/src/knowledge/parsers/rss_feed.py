@@ -1,5 +1,5 @@
-# knowledge/parsers/podcast_rss.py
-# Parse podcast RSS feeds — extract episode listings.
+# knowledge/parsers/rss_feed.py
+# Parse RSS/Atom feeds (currently tuned for podcast feeds with audio enclosures). — extract episode listings.
 # Pure parsing logic only; no network access, no database writes.
 
 import logging
@@ -92,7 +92,7 @@ def _find_youtube_url(entry: feedparser.util.FeedParserDict) -> str | None:
     return None
 
 
-def parse_podcast_feed(xml: str) -> list[SubscriptionItemRef]:
+def parse_rss_feed(xml: str) -> list[SubscriptionItemRef]:
     """Parse a podcast RSS/Atom feed XML string into a list of episode Listings.
 
     Args:

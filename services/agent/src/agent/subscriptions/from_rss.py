@@ -14,7 +14,7 @@ import feedparser
 
 from knowledge import store
 from knowledge.fetcher.rss import fetch_feed
-from knowledge.parsers.podcast_rss import find_audio_enclosure, parse_podcast_feed
+from knowledge.parsers.rss_feed import find_audio_enclosure, parse_rss_feed
 from livekit.agents import ToolError
 
 
@@ -132,7 +132,7 @@ async def fetch_podcast_issue(
     # for structured SubscriptionItemRef objects (which include youtube_url).
     feed = await loop.run_in_executor(None, feedparser.parse, xml)
     feed_title: str = feed.feed.get("title", source_key)
-    all_listings = await loop.run_in_executor(None, parse_podcast_feed, xml)
+    all_listings = await loop.run_in_executor(None, parse_rss_feed, xml)
 
     # Map audio_url → publish date using feedparser entries.
     audio_to_date: dict[str, date] = {}
