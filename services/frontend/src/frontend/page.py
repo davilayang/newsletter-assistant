@@ -10,10 +10,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import yaml
-
-from core.config import settings
 from core.notes import NOTES_DIR
+from core.registry import load_quick_replies, load_subscriptions
 from core.relations import load_relations
 from nicegui import app, events, run, ui
 
@@ -57,10 +55,6 @@ def _ui_safe(fn):  # type: ignore[no-untyped-def]
     return wrapper
 
 
-_QUICK_REPLIES_PATH = settings.paths.quick_replies_yaml
-_SUBSCRIPTIONS_PATH = settings.paths.subscriptions_yaml
-
-
 def _format_ts(dt: datetime, fmt: str, tz: str | None = None) -> str:
     """Format a datetime with optional timezone conversion.
 
@@ -89,14 +83,12 @@ def _get_browser_tz() -> str | None:
 
 def _load_quick_replies() -> list[dict[str, str]]:
     """Load quick reply chip presets from quick_replies.yaml."""
-    with _QUICK_REPLIES_PATH.open() as f:
-        return yaml.safe_load(f)
+    return load_quick_replies()
 
 
 def _load_newsletter_chips() -> list[dict[str, str]]:
     """Derive newsletter shortcut chip data from subscriptions.yaml."""
-    with _SUBSCRIPTIONS_PATH.open() as f:
-        registry: dict = yaml.safe_load(f)
+    registry = load_subscriptions()
     chips: list[dict[str, str]] = []
     for key, entry in registry.items():
         chip_label = entry.get("chip_label") or entry["speech_aliases"][0]

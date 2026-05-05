@@ -10,9 +10,8 @@ from collections.abc import Callable
 from datetime import date
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
-import yaml
-
 from core.config import settings
+from core.registry import load_subscriptions
 
 from knowledge import store
 
@@ -21,23 +20,15 @@ from .data_models import FetchResult
 
 logger = logging.getLogger(__name__)
 
-_SUBSCRIPTIONS_PATH = settings.paths.subscriptions_yaml
-
 
 # ---------------------------------------------------------------------------
 # Source-aware routing
 # ---------------------------------------------------------------------------
 
 
-# TODO: Should use the configs.py Path top retrieve?
-def _load_medium_domains() -> set[str]:
-    """Load Medium platform domains from subscriptions.yaml."""
-    with _SUBSCRIPTIONS_PATH.open() as f:
-        data = yaml.safe_load(f)
-    return set(data.get("medium", {}).get("domains", []))
-
-
-_MEDIUM_DOMAINS = _load_medium_domains()
+_MEDIUM_DOMAINS: set[str] = set(
+    load_subscriptions().get("medium", {}).get("domains", [])
+)
 
 
 def is_medium_url(url: str) -> bool:
