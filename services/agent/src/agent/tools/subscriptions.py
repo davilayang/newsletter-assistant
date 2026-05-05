@@ -3,7 +3,7 @@
 # metadata helper:
 #   list_subscription_sources  — metadata; what sources exist
 #   fetch_subscription         — content; "give me the latest from X"
-#   fetch_subscription_item                 — drilldown; fetch one URL from a listing
+#   fetch_subscription_item    — drilldown; fetch one URL from a listing
 
 import asyncio
 import logging
@@ -46,10 +46,12 @@ async def fetch_subscription(
     when: str = "latest",
     topic: str | None = None,
 ) -> str:
-    """Fetch content from a subscription. For email newsletters that contain
-    a list of articles (Medium, TLDR), returns a numbered article listing
-    from the matching email. For content-only emails (The Batch), returns
-    the full email body. For podcasts, returns a numbered episode listing.
+    """Fetch content from a subscription.
+
+      - For email newsletters that contain a list of articles (Medium, TLDR),
+        returns a numbered article listing from the matching email.
+      - For content-only emails (The Batch), returns the full email body.
+      - For podcasts, returns a numbered episode listing.
 
     The user typically picks an item from the listing and you then call
     `fetch_subscription_item(url, source)` to get the full content.
