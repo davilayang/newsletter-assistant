@@ -62,6 +62,10 @@ async def list_newsletters(
         )
     key, cfg = result
 
+    # TODO: collapse list_newsletters + fetch_newsletter into a single
+    # `fetch_subscription` tool and push the per-type branching into modular
+    # helpers (from_email.py / from_rss.py / future from_youtube.py).
+    # See ai-plannings/2026-05-04_subscription-fetch-redesign.md.
     # Dispatch on source type.
     if cfg.get("type") == "rss_podcast":
         issues = await subscriptions.list_podcast_episodes(key, cfg["feed_url"])
@@ -138,6 +142,8 @@ async def fetch_newsletter(
         instructions="Tell the user you're fetching the newsletter now."
     )
 
+    # TODO: collapse into single `fetch_subscription` tool with modular
+    # per-source helpers — see ai-plannings/2026-05-04_subscription-fetch-redesign.md.
     # Dispatch on source type.
     resolved = subscriptions.resolve(source_key)
     nl_type = resolved[1].get("type", "content_email") if resolved else "content_email"
