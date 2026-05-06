@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     neo4j_user: str = ""
     neo4j_password: str = ""
 
+    # Voice agent — L1 identity strip (Phase 2.1 of lens-system rebuild).
+    # Empty → strip omits the user's name; role/focus still resolved from facts.
+    user_name: str = ""
+
     # ── Filesystem roots ──────────────────────────────────────────────────
     # Override via DATA_DIR / CONFIG_DIR env. In containers these MUST be set
     # explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback may be wrong.

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Lens system Phase 2.1 — L1 identity strip replaces per-turn lens injection.** The voice agent's system prompt now opens with a thin always-on identity sentence ("You are a personal thinking partner for {name}. They are a {role}. Right now their main focus is {focus}.") rendered at session start from the highest-importance role + project facts. The old per-turn lens injection (which had been returning the same two facts every turn via a dead `chosen_by="default"` selector) is gated behind a `READ_LAYER` env var (default `l1`; set `READ_LAYER=lens` to roll back). Cold-start sessions with no profile render an honest bootstrap variant ("you don't know much about the person yet — ask naturally") rather than fabricating a persona. The lens preamble's "do not announce machinery" rule survives as a concrete voice-style rule (forbidden phrases listed). New `lens_log` columns `path` and `l1_present` for observability of the new path; old columns kept NULL on legacy rows. New env var `USER_NAME` (optional) sources the user's name into the strip; empty omits it gracefully. Implementation: `services/agent/src/agent/memory/identity.py`, `agent.py`, prompt template at `services/agent/src/agent/prompts/main_agent.md`. Background: `ai-plannings/2026-05-04_lens-phase2-architecture.md` Phase 2.1 (revised 2026-05-06 to the three-layer read design — L1 strip / L1.5 session pack / L2 `get_profile` tool; this PR ships L1 only).
+
 ---
 
 ## [0.19.1] — 2026-05-05

@@ -117,6 +117,16 @@ _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
 ]
 
+# Phase 2.1: lens_log columns for the three-layer read design.
+# `path` enumerates which read layers fired (l1_only / l1_l1_5 / l1_l1_5_l2 /
+# legacy /  session_init). `l1_present` is the simplest signal that the new
+# strip rendered. Old rows stay NULL — dashboards filter on path IS NOT NULL
+# to keep pre/post separable.
+_MIGRATE_LENS_LOG_V2 = [
+    "ALTER TABLE lens_log ADD COLUMN path TEXT",
+    "ALTER TABLE lens_log ADD COLUMN l1_present INTEGER",
+]
+
 
 # Column documentation lives in `field(metadata={"description": ...})`.
 # Access programmatically via `dataclasses.fields(SessionRow)[i].metadata["description"]`.
@@ -435,7 +445,7 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
             + _CREATE_LENS_LOG
         )
         # Additive column migrations (idempotent)
-        for stmt in _MIGRATE_SESSIONS_V2:
+        for stmt in _MIGRATE_SESSIONS_V2 + _MIGRATE_LENS_LOG_V2:
             try:
                 conn.execute(stmt)
             except sqlite3.OperationalError:
@@ -694,22 +704,34 @@ def append_lens_log(
     lens: str,
     chosen_by: str,
     topic: str | None = None,
+    path: str | None = None,
+    l1_present: bool | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
-    """Record a lens activation event.
+    """Record a lens / read-layer activation event.
 
-    Write-only in Phase 1. Phase 2 reads this table for promotion-rule
-    pattern mining.
+    `path` and `l1_present` are Phase 2.1 additions — populated on the new
+    L1 read path, NULL on legacy lens-path rows.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         conn.execute(
             """
             INSERT INTO lens_log
-              (session_id, turn_index, lens, chosen_by, topic, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?)
+              (session_id, turn_index, lens, chosen_by, topic, timestamp,
+               path, l1_present)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (session_id, turn_index, lens, chosen_by, topic, now),
+            (
+                session_id,
+                turn_index,
+                lens,
+                chosen_by,
+                topic,
+                now,
+                path,
+                int(l1_present) if l1_present is not None else None,
+            ),
         )
 
 

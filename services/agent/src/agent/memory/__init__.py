@@ -9,6 +9,7 @@ from .context import (
     inject_per_turn,
     select_facts_for_lens,
 )
+from .identity import Identity, build_l1_strip, resolve_identity
 from .lenses import Lens, get_default_lens, load_lenses, pick_lens
 
 __all__ = [
@@ -17,6 +18,9 @@ __all__ = [
     "end_session_and_summarize",
     "inject_per_turn",
     "select_facts_for_lens",
+    "Identity",
+    "build_l1_strip",
+    "resolve_identity",
     "Lens",
     "load_lenses",
     "pick_lens",

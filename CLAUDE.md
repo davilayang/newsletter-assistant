@@ -171,8 +171,9 @@ services/
     agent.py              # AgentServer: Groq STT → Ollama LLM (fallback: OpenAI) → Kokoro TTS (fallback: OpenAI)
     model_factory.py      # LLM/TTS fallback chain builders from config/models.yaml
     memory/               # Memory + lens sub-package
-      __init__.py         # Public API: build_chat_context, end_session_and_summarize
+      __init__.py         # Public API: build_chat_context, end_session_and_summarize, build_l1_strip, resolve_identity
       context.py          # build_chat_context: injects timestamp, recent session summaries
+      identity.py         # L1 identity strip (Phase 2.1): resolve_identity + build_l1_strip; renders into main_agent.md at session start
       summarize.py        # Post-session summary generation (subprocess via `python -m agent.memory.summarize`)
     sub_agent.py          # Standalone LLM calls for content extraction outside main ChatContext
     subscriptions/        # Subscription source registry + per-source helpers (loads config/subscriptions.yaml)

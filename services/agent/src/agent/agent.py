@@ -4,12 +4,14 @@
 import asyncio
 import hashlib
 import logging
+import os
 import uuid
 
 from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
 
+from core.config import settings
 from knowledge import session_store
 from livekit import agents
 from livekit.agents import (
@@ -28,7 +30,13 @@ from livekit.rtc import AudioFrame
 
 from . import tracing
 from .help import is_help_request, load_help
-from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
+from .memory import (
+    build_chat_context,
+    build_l1_strip,
+    end_session_and_summarize,
+    inject_per_turn,
+    resolve_identity,
+)
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import normalize_for_speech
 
@@ -57,6 +65,21 @@ get_gmail_service(interactive=False)
 
 _MAIN_AGENT_PROMPT_PATH = Path(__file__).parent / "prompts" / "main_agent.md"
 _MAIN_AGENT_PROMPT_SOURCE = _MAIN_AGENT_PROMPT_PATH.read_text()
+_IDENTITY_STRIP_PLACEHOLDER = "{{IDENTITY_STRIP}}"
+
+
+def _render_main_agent_prompt() -> str:
+    """Resolve identity from the fact store and inline the L1 strip.
+
+    Called once per session at NewsletterAssistant.__init__. The raw template
+    source (with the unresolved placeholder) is what `_PROMPT_HASH` covers —
+    the rendered output varies per profile but the prompt config doesn't.
+    """
+    facts = session_store.list_facts()
+    identity = resolve_identity(facts, user_name=settings.user_name or None)
+    strip = build_l1_strip(identity)
+    return _MAIN_AGENT_PROMPT_SOURCE.replace(_IDENTITY_STRIP_PLACEHOLDER, strip)
+
 
 # Tools list for hash computation and agent init
 _ALL_TOOLS = [
@@ -160,7 +183,7 @@ class NewsletterAssistant(Agent):
         *,
         session_id: str | None = None,
     ) -> None:
-        instructions = _MAIN_AGENT_PROMPT_SOURCE
+        instructions = _render_main_agent_prompt()
         logger.debug(instructions)
 
         super().__init__(
@@ -177,11 +200,15 @@ class NewsletterAssistant(Agent):
         self._current_topic: str | None = None
 
     async def inject_lens_for_turn(self, chat_ctx: ChatContext, user_text: str) -> None:
-        """Pick lens, inject system message, log activation, advance turn counter.
+        """Phase 2.1: route by READ_LAYER env var.
 
-        Shared by both turn-entry paths since LiveKit doesn't unify them:
-          - voice (STT): on_user_turn_completed → this method
-          - text (chat box): _safe_text_input_cb → this method
+        Default `READ_LAYER=l1` — the L1 strip in the system prompt is the
+        only identity context; no per-turn injection. We still write a row to
+        `lens_log` so observability of the new path lands cheaply.
+
+        `READ_LAYER=lens` keeps the legacy per-turn lens injection alive for
+        rollback (per ai-plannings/2026-05-04_lens-phase2-architecture.md
+        §12.2). Removed entirely in Phase 2.4.
 
         Fail-soft: a memory bug must never break the conversation. The turn
         counter is advanced in `finally` so lens_log.turn_index stays
@@ -189,31 +216,60 @@ class NewsletterAssistant(Agent):
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
+
+        read_layer = os.environ.get("READ_LAYER", "l1")
         try:
-            result = inject_per_turn(
-                chat_ctx,
-                user_text=user_text,
-                session_id=self._session_id,
-                turn_index=self._turn_index,
-                topic=self._current_topic,
-            )
-            # Mirror lens metadata + composed message into Langfuse tracing.
-            # Buffered now, attached to the assistant turn when it emits.
-            tracing.buffer_lens(
-                lens_name=result.lens_name,
-                chosen_by=result.chosen_by,
-                facts_count=result.facts_count,
-                composed_message=result.composed_message,
-            )
+            if read_layer == "l1":
+                self._record_l1_only_turn()
+            else:
+                self._inject_legacy_lens_turn(chat_ctx, user_text)
         except Exception:
             logger.warning(
-                "inject_per_turn failed for session %s turn %d",
+                "inject_lens_for_turn failed for session %s turn %d (read_layer=%s)",
                 self._session_id,
                 self._turn_index,
+                read_layer,
                 exc_info=True,
             )
         finally:
             self._turn_index += 1
+
+    def _record_l1_only_turn(self) -> None:
+        """L1-only path: log a `lens_log` row but do not append to chat_ctx.
+
+        Reads `session_store.DB_PATH` dynamically (rather than relying on the
+        function default) so test-time monkeypatching of the module attribute
+        flows through. Same pattern as `inject_per_turn`.
+        """
+        assert self._session_id is not None
+        session_store.append_lens_log(
+            self._session_id,
+            turn_index=self._turn_index,
+            lens="l1_only",
+            chosen_by="n/a",
+            topic=self._current_topic,
+            path="l1_only",
+            l1_present=True,
+            db_path=session_store.DB_PATH,
+        )
+
+    def _inject_legacy_lens_turn(self, chat_ctx: ChatContext, user_text: str) -> None:
+        """Legacy path (READ_LAYER=lens): preserved for rollback through 2.4."""
+        assert self._session_id is not None
+        result = inject_per_turn(
+            chat_ctx,
+            user_text=user_text,
+            session_id=self._session_id,
+            turn_index=self._turn_index,
+            topic=self._current_topic,
+        )
+        # Mirror lens metadata + composed message into Langfuse tracing.
+        tracing.buffer_lens(
+            lens_name=result.lens_name,
+            chosen_by=result.chosen_by,
+            facts_count=result.facts_count,
+            composed_message=result.composed_message,
+        )
 
     @override
     async def on_user_turn_completed(
