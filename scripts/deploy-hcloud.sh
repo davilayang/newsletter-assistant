@@ -185,6 +185,15 @@ do_deploy() {
 
     info "Deploying to ${target}..."
     [ "${branch}" != "main" ] && warn "Deploying branch '${branch}', not main — testing build, do not leave running"
+
+    # Verify the branch exists on origin before touching the server, so a typo
+    # fails fast with a clear message instead of after SSH + fetch with a
+    # cryptic `ambiguous argument 'origin/<branch>'` from git reset.
+    [ -n "${REPO_URL}" ] || error "REPO_URL not set in .env.deploy"
+    if ! git ls-remote --exit-code --heads "${REPO_URL}" "${branch}" >/dev/null 2>&1; then
+        error "Branch '${branch}' does not exist on ${REPO_URL}. Did you push it?"
+    fi
+
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
