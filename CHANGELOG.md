@@ -10,7 +10,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Changed
 
 - **Datasette dashboards now render through Tailscale.** Enabled Datasette's `force_https_urls` setting in `docker-compose.yml`. The earlier `X-Forwarded-Proto: https` header on Caddy's Datasette upstream couldn't work because `datasette serve` doesn't pass `proxy_headers=True` to uvicorn, so the header was ignored and `absolute_url` kept emitting `http://...` chart-fetch URLs (blocked as mixed content on the HTTPS-loaded page). The setting rewrites the scheme directly inside Datasette and removes the dependency on proxy-header propagation.
-- **Quieter Caddy logs.** Set the global Caddy log level to `ERROR` and added `flush_interval -1` to the streaming routes (`/db`, `/logs`). Cuts the per-request INFO access-log spam this internal router doesn't need, and stops Caddy from buffering SSE output and emitting `aborting with incomplete response: context canceled` every time a Dozzle/Datasette client disconnects.
+- **Quieter Caddy logs on streaming routes.** Added `flush_interval -1` to the `/db` and `/logs` reverse-proxies. Without it Caddy buffers SSE output and emits `aborting with incomplete response: context canceled` every time a Dozzle/Datasette client disconnects. Caddy's default behaviour (no per-request access log, INFO level) is fine — no global log-level change.
 
 ### Added
 
