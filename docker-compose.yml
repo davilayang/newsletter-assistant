@@ -164,10 +164,11 @@ services:
       - "${APP_HOST:-127.0.0.1}:8083:8083"
     volumes:
       - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
-    # `host.docker.internal` lets Caddy reach Dagster, which runs directly on
-    # the host (not in this compose project — see knowledge-pipeline repo).
-    # On Linux this needs the host-gateway alias; on Mac/Windows it resolves
-    # automatically but the entry is harmless.
+    # `host.docker.internal` lets Caddy reach Dagster, which runs in a
+    # separate compose project (knowledge-pipeline) with its webserver
+    # exposed on the host at 127.0.0.1:3030. On Linux this needs the
+    # host-gateway alias; on Mac/Windows it resolves automatically but
+    # the entry is harmless.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # No /data or /config volumes: Caddy is fully stateless here. The

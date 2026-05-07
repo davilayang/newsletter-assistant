@@ -14,7 +14,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Added
 
-- **`/dags` route to Dagster.** Caddy now proxies `/dags` and `/dags/*` to `host.docker.internal:3000`, with the Caddy service declaring an `extra_hosts: host-gateway` mapping so the container can reach Dagster running on the host (knowledge-pipeline repo). Dagster must be started with `--path-prefix=/dags` so its self-referential URLs round-trip correctly.
+- **`/dags` route to Dagster.** Caddy now proxies `/dags` and `/dags/*` to `host.docker.internal:3030`, with the Caddy service declaring an `extra_hosts: host-gateway` mapping so the container can reach the Dagster webserver from the separate knowledge-pipeline compose project (host port 3030). Dagster must be started with `--path-prefix=/dags` so its self-referential URLs round-trip correctly.
 
 ---
 

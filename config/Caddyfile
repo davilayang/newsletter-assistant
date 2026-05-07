@@ -55,13 +55,14 @@
 		}
 	}
 
-	# Dagster runs directly on the host (knowledge-pipeline repo), not in
-	# this compose project. Reach it via the host-gateway alias declared on
-	# the caddy service. Dagster must be started with --path-prefix=/dags so
-	# its self-referential URLs round-trip correctly.
+	# Dagster runs in a separate docker-compose project (knowledge-pipeline
+	# repo); its webserver is exposed on the host at 127.0.0.1:3030. Reach
+	# it via the host-gateway alias declared on the caddy service. Dagster
+	# must be started with --path-prefix=/dags so its self-referential URLs
+	# round-trip correctly.
 	@dags path /dags /dags/*
 	handle @dags {
-		reverse_proxy host.docker.internal:3000 {
+		reverse_proxy host.docker.internal:3030 {
 			header_up Host {host}
 		}
 	}

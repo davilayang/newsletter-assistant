@@ -334,7 +334,7 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 - `https://<vm-tailnet-host>/` — frontend
 - `https://<vm-tailnet-host>/db` — Datasette DB browser (`tools` profile)
 - `https://<vm-tailnet-host>/logs` — Dozzle container log viewer (`tools` profile)
-- `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline, runs directly on host; Caddy proxies via `host.docker.internal:3000`. Dagster must be started with `--path-prefix=/dags`)
+- `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline runs as a separate compose project; webserver is exposed on the host at 127.0.0.1:3030 and Caddy reaches it via `host.docker.internal:3030`. Dagster must be started with `--path-prefix=/dags`)
 
 The server exposes:
 - **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`

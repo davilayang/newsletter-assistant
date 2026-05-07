@@ -116,8 +116,8 @@ shell = """
 
   elif [ "${target}" = "dagster" ]; then
     echo "Dagster (via Caddy):  http://localhost:8083/dags/"
-    echo "Dagster (direct):     http://localhost:3000  (knowledge-pipeline, runs directly on host)"
-    ssh -L 8083:127.0.0.1:8083 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+    echo "Dagster (direct):     http://localhost:3030  (knowledge-pipeline webserver on host)"
+    ssh -L 8083:127.0.0.1:8083 -L 3030:127.0.0.1:3030 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 
   elif [ "${target}" = "all" ]; then
     echo "Frontend:   http://localhost:8083/"
@@ -125,8 +125,8 @@ shell = """
     echo "Dashboards: http://localhost:8083/db/-/dashboards"
     echo "Dozzle:     http://localhost:8083/logs/"
     echo "MCP:        http://localhost:8083/mcp/"
-    echo "Dagster:    http://localhost:8083/dags/  (via Caddy) or http://localhost:3000 (direct)"
-    ssh -L 8083:127.0.0.1:8083 -L 3000:127.0.0.1:3000 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
+    echo "Dagster:    http://localhost:8083/dags/  (via Caddy) or http://localhost:3030 (direct)"
+    ssh -L 8083:127.0.0.1:8083 -L 3030:127.0.0.1:3030 -i ${IDENTITY_FILE} ${HETZNER_SERVER} -N
 
   else
     echo "Usage: uv run poe tunnel <datasette|dozzle|dagster|all>"
