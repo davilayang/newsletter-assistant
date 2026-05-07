@@ -5,12 +5,14 @@
 #   Run ./scripts/bootstrap-hcloud.sh first to provision the server.
 #
 # Usage:
-#   ./scripts/deploy-hcloud.sh setup                # Setup only
-#   ./scripts/deploy-hcloud.sh deploy               # Pull latest, Rebuild & Restart
-#   ./scripts/deploy-hcloud.sh deploy --no-build    # Restart Only
-#   ./scripts/deploy-hcloud.sh creds                # Sync credentials only
-#   ./scripts/deploy-hcloud.sh serve                # Point Tailscale Serve at Caddy router
-#   ./scripts/deploy-hcloud.sh data-pull            # Archive local data/ + rsync prod data/ → local
+#   ./scripts/deploy-hcloud.sh setup                                # Setup only
+#   ./scripts/deploy-hcloud.sh deploy                               # Pull main, Rebuild & Restart
+#   ./scripts/deploy-hcloud.sh deploy --no-build                    # Restart Only
+#   ./scripts/deploy-hcloud.sh deploy --branch fix/foo              # Deploy a feature branch (for testing)
+#   ./scripts/deploy-hcloud.sh deploy --branch fix/foo --no-build   # Branch deploy, restart only
+#   ./scripts/deploy-hcloud.sh creds                                # Sync credentials only
+#   ./scripts/deploy-hcloud.sh serve                                # Point Tailscale Serve at Caddy router
+#   ./scripts/deploy-hcloud.sh data-pull                            # Archive local data/ + rsync prod data/ → local
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
 # Env vars can also be set inline: HETZNER_SERVER=... ./scripts/deploy-hcloud.sh deploy
@@ -166,10 +168,23 @@ do_setup() {
 # ==============================================================================
 
 do_deploy() {
-    local target
+    local target branch="main" no_build=0
     target="$(deploy_target)"
 
+    # Parse flags. Order-independent; supports --branch X, --branch=X, --no-build.
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --no-build)  no_build=1; shift ;;
+            --branch)    [ -n "${2:-}" ] || error "--branch requires a name"
+                         branch="$2"; shift 2 ;;
+            --branch=*)  branch="${1#*=}"; shift ;;
+            "") shift ;;  # tolerate empty positional from old single-arg call sites
+            *) error "Unknown deploy flag: $1 (see usage at top of script)" ;;
+        esac
+    done
+
     info "Deploying to ${target}..."
+    [ "${branch}" != "main" ] && warn "Deploying branch '${branch}', not main — testing build, do not leave running"
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
@@ -177,9 +192,9 @@ do_deploy() {
     run_deploy "[ -f ~/${REMOTE_DIR}/.env ]" \
         || error ".env not found on server — run 'setup' first"
 
-    # Pull latest code
-    info "Pulling latest from main..."
-    run_deploy "cd ~/${REMOTE_DIR} && git fetch origin && git reset --hard origin/main"
+    # Pull requested branch
+    info "Pulling latest from ${branch}..."
+    run_deploy "cd ~/${REMOTE_DIR} && git fetch origin && git reset --hard origin/${branch}"
 
     # Sync config/ only (tracked in git but may have local overrides)
     rsync -azv -e "ssh $(ssh_opts)" config/ "${target}:~/${REMOTE_DIR}/config/"
@@ -202,7 +217,7 @@ do_deploy() {
     compose="$(compose_cmd)"
 
     # Build and restart
-    if [ "${1:-}" != "--no-build" ]; then
+    if [ "${no_build}" -ne 1 ]; then
         info "Building images on server..."
         run_deploy "cd ~/${REMOTE_DIR} && ${compose} build"
     else
@@ -352,9 +367,11 @@ do_data_pull() {
 # Main
 # ==============================================================================
 
-case "${1:-}" in
+cmd="${1:-}"
+shift || true
+case "${cmd}" in
     setup)     do_setup ;;
-    deploy)    do_deploy "${2:-}" ;;
+    deploy)    do_deploy "$@" ;;
     serve)     do_serve ;;
     creds)     do_creds ;;
     data-pull) do_data_pull ;;
