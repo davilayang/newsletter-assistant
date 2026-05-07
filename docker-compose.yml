@@ -1,19 +1,18 @@
-# Network model: only `caddy` exposes a host port (so tailscaled on the host
-# can reach it at 127.0.0.1:8083). All other HTTP services — frontend,
-# mcp_server, datasette, dozzle — are reachable ONLY via the docker compose
-# network. Caddy proxies to them by service name (frontend:8080,
-# mcp_server:8082, etc. — see config/Caddyfile).
+# Network model: every HTTP service binds a host port at 127.0.0.1:<port>
+# so they can be reached individually via SSH tunnel (see `poe tunnel`),
+# bypassing Caddy. Caddy still owns the public surface at 8083 — Tailscale
+# Serve mounts root at Caddy and Caddy path-routes to the docker network
+# names (frontend:8080, mcp_server:8082, etc. — see config/Caddyfile).
 #
-# To reach a service for local dev, go through Caddy:
-#   open  http://localhost:8083/        # frontend
-#   curl  http://localhost:8083/mcp/    # mcp_server
-#   curl  http://localhost:8083/db/     # datasette  (start with: --profile tools)
-#   open  http://localhost:8083/logs/   # dozzle     (start with: --profile tools)
+# Direct (via tunnel) URLs:
+#   open  http://localhost:8080/        # frontend
+#   curl  http://localhost:8082/mcp/    # mcp_server
+#   curl  http://localhost:8081/db/     # datasette  (start with: --profile tools)
+#   open  http://localhost:9999/logs/   # dozzle     (start with: --profile tools)
 #
-# To temporarily expose a service directly during debugging, add a `ports:`
-# entry back to that service. Caddy itself defaults to 127.0.0.1; do NOT
-# override APP_HOST to 0.0.0.0 in production — Tailscale reaches Caddy via
-# loopback, and the host firewall blocks public ports anyway.
+# Caddy itself defaults to 127.0.0.1; do NOT override APP_HOST to 0.0.0.0
+# in production — Tailscale reaches Caddy via loopback, and the host
+# firewall blocks public ports anyway.
 
 services:
   frontend:
@@ -26,6 +25,8 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8080:8080"  # Exposed for tunnel access
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds:ro
@@ -74,6 +75,8 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
+    ports:
+      - "${APP_HOST:-127.0.0.1}:8082:8082"  # Exposed for tunnel access
     volumes:
       - ./data:/app/data
       - ./config:/app/config

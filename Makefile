@@ -48,7 +48,7 @@ dev:  ## Run frontend + agent with Kokoro TTS via SSH tunnel to server
 	@echo "Closing SSH tunnel on port $(TTS_LOCAL_PORT)…"
 	@-lsof -ti tcp:$(TTS_LOCAL_PORT) -sTCP:LISTEN | xargs kill 2>/dev/null
 
-tunnel:  ## SSH tunnel to remote services (datasette, dozzle, dagster, or all)
+tunnel:  ## SSH tunnel to all remote services on their own localhost ports
 	uv run poe tunnel
 
 # --- Helpers ---
