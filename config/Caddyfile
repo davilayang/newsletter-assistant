@@ -13,6 +13,15 @@
 	flush_interval -1
 }
 
+# Rewrite absolute http:// in upstream Location redirects → https://. uvicorn-
+# based upstreams (Dagster, FastMCP) generate redirects from request.scheme,
+# which is always "http" here because they don't enable proxy_headers — so
+# `/mcp/` → http://host/mcp and `/dags` → http://host/dags/ would otherwise
+# kick the browser off the Tailscale-https surface entirely.
+(force_https_redirect) {
+	header_down Location "^http://" "https://"
+}
+
 :8083 {
 	# Preserve the client-facing Host header on all upstreams. MCP's
 	# DNS-rebinding-protection middleware checks Host against
@@ -29,6 +38,7 @@
 	@mcp path /mcp /mcp/*
 	handle @mcp {
 		reverse_proxy mcp_server:8082 {
+			import force_https_redirect
 			header_up Host {host}
 		}
 	}
@@ -53,6 +63,7 @@
 	@dags path /dags /dags/*
 	handle @dags {
 		reverse_proxy host.docker.internal:3030 {
+			import force_https_redirect
 			header_up Host {host}
 		}
 	}
