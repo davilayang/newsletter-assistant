@@ -221,7 +221,7 @@ config/                   # Runtime config files (not gitignored)
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
-  Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle
+  Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle, /dags → dagster (host)
 
 data/                     # Runtime — gitignored
   raw_store.db            # Medium articles SQLite store (back this up)
@@ -334,6 +334,7 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 - `https://<vm-tailnet-host>/` — frontend
 - `https://<vm-tailnet-host>/db` — Datasette DB browser (`tools` profile)
 - `https://<vm-tailnet-host>/logs` — Dozzle container log viewer (`tools` profile)
+- `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline runs as a separate compose project; webserver is exposed on the host at 127.0.0.1:3030 and Caddy reaches it via `host.docker.internal:3030`. Dagster must be started with `--path-prefix=/dags`)
 
 The server exposes:
 - **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`

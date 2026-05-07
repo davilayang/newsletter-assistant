@@ -5,6 +5,14 @@
 	# internet. It only routes between docker compose services.
 }
 
+# Disable response buffering for streaming upstreams. Dozzle and Datasette
+# both stream data over long-lived connections; without this, Caddy buffers
+# their output and reports false "context canceled" errors when the client
+# disconnects.
+(stream_proxy) {
+	flush_interval -1
+}
+
 :8083 {
 	# Preserve the client-facing Host header on all upstreams. MCP's
 	# DNS-rebinding-protection middleware checks Host against
@@ -13,6 +21,7 @@
 	@logs path /logs /logs/*
 	handle @logs {
 		reverse_proxy dozzle:8080 {
+			import stream_proxy
 			header_up Host {host}
 		}
 	}
@@ -24,19 +33,27 @@
 		}
 	}
 
-	# Datasette generates absolute http:// URLs for chart-fetch endpoints
-	# based on X-Forwarded-Proto. The only way to reach this Caddy is via
-	# `tailscale serve --https=443` (TLS-terminated on the host, then plain
-	# HTTP to Caddy), so the client connection is always HTTPS. Hardcode the
-	# header here so dashboards render through Tailscale instead of getting
-	# blocked as mixed content. Limited to Datasette only — other services
-	# don't need it (Dozzle uses relative URLs; MCP and frontend don't surface
-	# the issue).
+	# Datasette's `absolute_url` is rendered from request.scheme, which is
+	# always "http" here because `datasette serve` doesn't enable uvicorn's
+	# proxy_headers. The Datasette container sets `force_https_urls=1` to
+	# rewrite the scheme directly — see docker-compose.yml.
 	@db path /db /db/*
 	handle @db {
 		reverse_proxy datasette:8081 {
+			import stream_proxy
 			header_up Host {host}
-			header_up X-Forwarded-Proto https
+		}
+	}
+
+	# Dagster runs in a separate docker-compose project (knowledge-pipeline
+	# repo); its webserver is exposed on the host at 127.0.0.1:3030. Reach
+	# it via the host-gateway alias declared on the caddy service. Dagster
+	# must be started with --path-prefix=/dags so its self-referential URLs
+	# round-trip correctly.
+	@dags path /dags /dags/*
+	handle @dags {
+		reverse_proxy host.docker.internal:3030 {
+			header_up Host {host}
 		}
 	}
 
