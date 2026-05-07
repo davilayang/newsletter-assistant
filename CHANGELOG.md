@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.19.3] — 2026-05-07
+
 ### Changed
 
-- **`/dags` and `/mcp` no longer break by redirecting off Tailscale.** Dagster and FastMCP serve via uvicorn without `proxy_headers`, so trailing-slash redirects came back as `Location: http://…` — and Tailscale Serve only listens on https, so the browser landed on a dead host. Caddy now rewrites `^http://` → `https://` in `Location` headers from those upstreams via a new `force_https_redirect` snippet in `config/Caddyfile`.
+- **`/dags` and `/mcp` now work correctly from Tailscale.** uvicorn-based upstreams (Dagster, FastMCP) emit `Location: http://…` on trailing-slash redirects; Tailscale Serve is https-only, so those redirects previously landed the browser on a dead host. Caddy now rewrites `http://` → `https://` in upstream `Location` headers via a `force_https_redirect` snippet in `config/Caddyfile`.
 
 ---
 
