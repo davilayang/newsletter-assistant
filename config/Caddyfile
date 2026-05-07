@@ -4,12 +4,12 @@
 	# Tailnet membership IS authentication; this Caddy never sees the public
 	# internet. It only routes between docker compose services.
 	#
-	# Quiet logs: this Caddy is a path-router fronting services that have their
-	# own logs (Dozzle, Datasette). The per-request INFO access log adds noise
-	# without value, and SSE streams (Dozzle, Datasette query streaming) emit
-	# `aborting with incomplete response: context canceled` at ERROR every time
-	# a client disconnects. Drop log level to ERROR so only true problems
-	# surface; flush_interval -1 below also reduces SSE-related churn.
+	# Quiet logs: this Caddy is a path-router fronting services that have
+	# their own logs (Dozzle, Datasette). The bulk of the noise was per-request
+	# INFO access logs — `level ERROR` drops those. Note this does NOT silence
+	# `aborting with incomplete response: context canceled` (reverse_proxy
+	# logs it at ERROR); `flush_interval -1` on the streaming routes is what
+	# reduces those by stopping Caddy from buffering across SSE disconnects.
 	log {
 		level ERROR
 	}
