@@ -7,14 +7,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
+---
 
-- **Datasette dashboards now render through Tailscale.** Enabled Datasette's `force_https_urls` setting in `docker-compose.yml`. The earlier `X-Forwarded-Proto: https` header on Caddy's Datasette upstream couldn't work because `datasette serve` doesn't pass `proxy_headers=True` to uvicorn, so the header was ignored and `absolute_url` kept emitting `http://...` chart-fetch URLs (blocked as mixed content on the HTTPS-loaded page). The setting rewrites the scheme directly inside Datasette and removes the dependency on proxy-header propagation.
-- **Quieter Caddy logs on streaming routes.** Added `flush_interval -1` to the `/db` and `/logs` reverse-proxies. Without it Caddy buffers SSE output and emits `aborting with incomplete response: context canceled` every time a Dozzle/Datasette client disconnects. Caddy's default behaviour (no per-request access log, INFO level) is fine — no global log-level change.
+## [0.19.2] — 2026-05-07
 
 ### Added
 
 - **`/dags` route to Dagster.** Caddy now proxies `/dags` and `/dags/*` to `host.docker.internal:3030`, with the Caddy service declaring an `extra_hosts: host-gateway` mapping so the container can reach the Dagster webserver from the separate knowledge-pipeline compose project (host port 3030). Dagster must be started with `--path-prefix=/dags` so its self-referential URLs round-trip correctly.
+- **Deploy feature-branch flag.** `./scripts/deploy-hcloud.sh deploy --branch <name>` pulls and deploys any pushed branch instead of always resetting to `origin/main`. Branch existence is verified against the remote before SSH; a missing branch now fails with a clear message. `poe deploy` accepts the same flags via a `--` separator.
+- **Per-service SSH tunnels.** `poe tunnel` now opens a separate port-forward per service (frontend 8080, MCP 8082, Datasette 8081, Dozzle 9999, Dagster 3030), bypassing Caddy. Direct localhost URLs are printed on startup.
+
+### Changed
+
+- **Datasette dashboards now render through Tailscale.** Enabled Datasette's `force_https_urls` setting in `docker-compose.yml`. The earlier `X-Forwarded-Proto: https` header on Caddy's Datasette upstream couldn't work because `datasette serve` doesn't pass `proxy_headers=True` to uvicorn, so the header was ignored and `absolute_url` kept emitting `http://…` chart-fetch URLs (blocked as mixed content on the HTTPS-loaded page). The setting rewrites the scheme directly inside Datasette.
+- **Quieter Caddy logs on streaming routes.** Added `flush_interval -1` to the `/db` and `/logs` reverse-proxies. Without it Caddy buffers SSE output and emits `aborting with incomplete response: context canceled` every time a Dozzle or Datasette client disconnects.
+- **`deploy-hcloud.sh creds` renamed to `push-creds`.** Old invocations must update to `./scripts/deploy-hcloud.sh push-creds` (or `uv run poe deploy push-creds`).
 
 ---
 
