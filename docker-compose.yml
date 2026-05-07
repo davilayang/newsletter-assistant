@@ -25,8 +25,9 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
+    # Hardcode loopback (no APP_HOST): tunnel-only port, must not be public even if APP_HOST=0.0.0.0.
     ports:
-      - "${APP_HOST:-127.0.0.1}:8080:8080"  # Exposed for tunnel access
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds:ro
@@ -75,8 +76,9 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
+    # Hardcode loopback (no APP_HOST): tunnel-only port, must not be public even if APP_HOST=0.0.0.0.
     ports:
-      - "${APP_HOST:-127.0.0.1}:8082:8082"  # Exposed for tunnel access
+      - "127.0.0.1:8082:8082"
     volumes:
       - ./data:/app/data
       - ./config:/app/config
