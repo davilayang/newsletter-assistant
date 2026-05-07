@@ -122,6 +122,14 @@ services:
       - "--setting"
       - "base_url"
       - "/db/"
+      # Datasette's `absolute_url` is built from request.scheme, but `datasette
+      # serve` doesn't pass `proxy_headers=True` to uvicorn, so X-Forwarded-Proto
+      # from Caddy is ignored. force_https_urls rewrites every self-referential
+      # http:// → https://, which is what dashboards.js needs to fetch chart data
+      # from a page loaded over Tailscale TLS without mixed-content blocking.
+      - "--setting"
+      - "force_https_urls"
+      - "1"
     ports:
       - "127.0.0.1:8081:8081"  # Exposed for tunnel access
     volumes:
@@ -156,9 +164,20 @@ services:
       - "${APP_HOST:-127.0.0.1}:8083:8083"
     volumes:
       - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+    # `host.docker.internal` lets Caddy reach Dagster, which runs directly on
+    # the host (not in this compose project — see knowledge-pipeline repo).
+    # On Linux this needs the host-gateway alias; on Mac/Windows it resolves
+    # automatically but the entry is harmless.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # No /data or /config volumes: Caddy is fully stateless here. The
     # Caddyfile is bind-mounted as the source of truth, auto_https is off
     # (Tailscale terminates TLS), and admin is off (no admin-API autosave).
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     restart: unless-stopped
 
 volumes:
