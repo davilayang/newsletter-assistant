@@ -142,8 +142,12 @@ help = "SSH tunnel to remote services via Caddy on :8083 (datasette, dozzle, dag
   default = "all"
 
 [tool.poe.tasks.deploy]
-cmd = "./scripts/deploy-hcloud.sh deploy"
-help = "Deploy to Hetzner: pull latest, rebuild & restart"
+cmd = "./scripts/deploy-hcloud.sh ${target}"
+help = "Run a deploy-hcloud.sh subcommand on Hetzner (default: deploy). For the deploy subcommand, append --branch <name> and/or --no-build after a -- separator: uv run poe deploy -- --branch fix/foo"
+
+[tool.poe.tasks.deploy.args.target]
+positional = true
+default = "deploy"
 
 [tool.poe.tasks.refresh-creds]
 shell = """

@@ -10,7 +10,7 @@
 #   ./scripts/deploy-hcloud.sh deploy --no-build                    # Restart Only
 #   ./scripts/deploy-hcloud.sh deploy --branch fix/foo              # Deploy a feature branch (for testing)
 #   ./scripts/deploy-hcloud.sh deploy --branch fix/foo --no-build   # Branch deploy, restart only
-#   ./scripts/deploy-hcloud.sh creds                                # Sync credentials only
+#   ./scripts/deploy-hcloud.sh push-creds                           # Push local credentials to server
 #   ./scripts/deploy-hcloud.sh serve                                # Point Tailscale Serve at Caddy router
 #   ./scripts/deploy-hcloud.sh data-pull                            # Archive local data/ + rsync prod data/ → local
 #
@@ -277,10 +277,10 @@ do_serve() {
 }
 
 # ==============================================================================
-# CREDS — sync credentials only
+# PUSH-CREDS — push local credentials to server
 # ==============================================================================
 
-do_creds() {
+do_push_creds() {
     local target
     target="$(deploy_target)"
 
@@ -373,7 +373,7 @@ case "${cmd}" in
     setup)     do_setup ;;
     deploy)    do_deploy "$@" ;;
     serve)     do_serve ;;
-    creds)     do_creds ;;
+    push-creds) do_push_creds ;;
     data-pull) do_data_pull ;;
     *)         usage ;;
 esac
