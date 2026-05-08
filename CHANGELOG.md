@@ -7,10 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.19.4] — 2026-05-08
+
 ### Changed
 
-- **Fetcher error attribution.** `FetchResult` gains an `error: str` field that each tier (Jina, Tavily, RapidAPI, YouTube) populates with a short reason on failure (e.g. `"HTTP 429 (rate limited)"`, `"IpBlocked: ..."`, `"TimeoutException"`). The orchestrator aggregates these into one summary log line when every tier fails — `fetch_and_cache: all tiers failed for <url> — jina=HTTP 429, rapidapi=HTTP 403` — instead of leaving each tier's reason scattered across earlier `WARNING` lines. YouTube fetches now branch by exception class so `NoTranscriptFound`/`TranscriptsDisabled` log at INFO (expected dead end), `IpBlocked`/`RequestBlocked` at WARNING (systemic — affects every future fetch), and unknown exceptions at ERROR with full traceback.
-- **Sub-agent failure context via PEP 678 notes.** `sub_agent_call` now wraps the LLM `chat(...).collect()` call in a try/except that uses `BaseException.add_note()` to attach `caller_name`, `session_id`, `model_label`, and content/instruction lengths to the original exception before re-raising. Preserves the original exception type and traceback (so callers' `except` clauses keep working) while ensuring LiveKit worker logs and Langfuse exception capture surface *which* sub-agent caller produced the failure.
+- **Fetch failures now surface which tier and why.** `FetchResult` gains an `error: str` field that each tier (Jina, Tavily, RapidAPI, YouTube) populates on failure — e.g. `"HTTP 429 (rate limited)"`, `"IpBlocked: ..."`, `"TimeoutException"`. When all tiers fail, `fetch_and_cache` emits one aggregated `WARNING` line — `all tiers failed for <url> — jina=HTTP 429, rapidapi=HTTP 403` — instead of leaving reasons scattered across earlier per-tier lines. YouTube exception handling is now branched by class: `NoTranscriptFound`/`TranscriptsDisabled` log at INFO (expected dead end), `IpBlocked`/`RequestBlocked` at WARNING (systemic), unknown exceptions at ERROR with full traceback.
+- **Sub-agent LLM failures carry caller context.** `sub_agent_call` attaches `caller_name`, `session_id`, `model_label`, and payload lengths to any raised exception via `BaseException.add_note()` (PEP 678) before re-raising, so LiveKit worker logs and Langfuse exception capture show *which* sub-agent caller produced the failure without altering the original exception type or traceback.
 
 ---
 
