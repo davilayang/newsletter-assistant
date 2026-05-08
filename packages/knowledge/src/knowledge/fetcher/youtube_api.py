@@ -10,6 +10,16 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import httpx
 
+from youtube_transcript_api import (
+    AgeRestricted,
+    IpBlocked,
+    NoTranscriptFound,
+    RequestBlocked,
+    TranscriptsDisabled,
+    VideoUnavailable,
+    VideoUnplayable,
+)
+
 from knowledge.fetcher.data_models import FetchResult
 
 logger = logging.getLogger(__name__)
@@ -93,17 +103,6 @@ def fetch(url: str) -> FetchResult:
         logger.warning("fetch: could not extract video ID from %s", url)
         return FetchResult(error="invalid YouTube URL")
 
-    # Imported here so module import doesn't depend on the library being installed.
-    from youtube_transcript_api import (
-        AgeRestricted,
-        IpBlocked,
-        NoTranscriptFound,
-        RequestBlocked,
-        TranscriptsDisabled,
-        VideoUnavailable,
-        VideoUnplayable,
-    )
-
     try:
         api = _build_api()
         transcript = api.fetch(video_id)
@@ -116,21 +115,21 @@ def fetch(url: str) -> FetchResult:
         )
     except (NoTranscriptFound, TranscriptsDisabled) as exc:
         # Expected dead end — this video has no captions to fetch.
-        reason = f"{type(exc).__name__}: {exc}"
+        reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.info("fetch: no transcript for %s (%s)", url, reason)
         return FetchResult(error=reason)
     except (IpBlocked, RequestBlocked) as exc:
         # Systemic — every future fetch from this IP will fail until proxy/VPN swap.
-        reason = f"{type(exc).__name__}: {exc}"
+        reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.warning("fetch: blocked by youtube for %s — %s", url, reason)
         return FetchResult(error=reason)
     except (AgeRestricted, VideoUnplayable, VideoUnavailable) as exc:
         # Per-video policy — won't affect other URLs.
-        reason = f"{type(exc).__name__}: {exc}"
+        reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.warning("fetch: video unavailable for %s — %s", url, reason)
         return FetchResult(error=reason)
     except Exception as exc:
-        reason = f"{type(exc).__name__}: {exc}"
+        reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.error("fetch: unexpected error for %s — %s", url, reason, exc_info=True)
         return FetchResult(error=reason)
 

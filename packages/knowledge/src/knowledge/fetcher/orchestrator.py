@@ -180,7 +180,10 @@ def fetch_and_cache(
         try:
             result = fetcher(url)
         except Exception as exc:
-            reason = f"{type(exc).__name__}: {exc}"
+            # Safety net: tiers should catch their own exceptions and return
+            # FetchResult(error=…). This path means a tier leaked.
+            # Cap reason — see jina.py for rationale.
+            reason = f"{type(exc).__name__}: {exc}"[:300]
             logger.error(
                 "fetch_and_cache: tier %s raised for %s — %s",
                 tier_name,

@@ -48,6 +48,9 @@ def fetch(url: str) -> FetchResult:
         logger.warning("Jina timeout for %s — skipping Tier 1", url)
         return FetchResult(error="TimeoutException")
     except Exception as exc:
-        reason = f"{type(exc).__name__}: {exc}"
+        # Cap reason length — some libraries embed entire HTML error pages
+        # in str(exc), which would balloon the orchestrator's aggregated
+        # summary log line. Full traceback still goes to logs via exc_info.
+        reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.error("Jina error for %s — %s", url, reason, exc_info=True)
         return FetchResult(error=reason)

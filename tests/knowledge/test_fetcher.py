@@ -97,7 +97,9 @@ def test_jina_records_error_on_429(mock_get: MagicMock) -> None:
     mock_get.return_value = MagicMock(status_code=429, text="Rate limited")
     result = _fetch_via_jina("https://medium.com/article-abc12345678")
     assert result.content == ""
-    assert "429" in result.error
+    # Pin the exact canonical string documented in FetchResult's docstring
+    # so any drift in the convention surfaces here.
+    assert result.error == "HTTP 429 (rate limited)"
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
@@ -271,6 +273,34 @@ def test_fetch_and_cache_aggregates_per_tier_errors(
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+def test_fetch_and_cache_attributes_tier_that_raises(
+    mock_get_cached: MagicMock,
+    mock_upsert: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The orchestrator's safety-net `except` (when a tier raises instead of
+    returning a FetchResult) preserves attribution: the exception class name
+    and message land in the per-tier summary."""
+    import logging
+
+    url = "https://medium.com/article-abc12345678"
+    raising_jina = MagicMock(side_effect=RuntimeError("boom"))
+    with patch.dict(
+        "knowledge.fetcher.orchestrator._TIER_FETCHERS",
+        {"jina": raising_jina, "rapidapi": MagicMock(return_value=FetchResult())},
+    ):
+        with caplog.at_level(logging.WARNING, logger="knowledge.fetcher.orchestrator"):
+            fetch_and_cache(url, tiers=["jina", "rapidapi"])
+
+    summary_lines = [
+        r.message for r in caplog.records if "all tiers failed" in r.message
+    ]
+    assert summary_lines, "expected an 'all tiers failed' log line"
+    assert "jina=RuntimeError: boom" in summary_lines[0]
+
+
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id")
 def test_fetch_and_cache_returns_cached(
     mock_get_cached: MagicMock,
@@ -339,6 +369,79 @@ def test_fetch_oembed_returns_empty_on_404(mock_get: MagicMock) -> None:
 def test_fetch_oembed_returns_empty_on_exception(mock_get: MagicMock) -> None:
     mock_get.side_effect = Exception("network error")
     assert _fetch_oembed("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == {}
+
+
+# ---------------------------------------------------------------------------
+# youtube_api.fetch — exception severity branching
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "exc_factory,expected_level,expected_class_in_error",
+    [
+        # Expected dead end → INFO
+        (
+            lambda vid: __import__("youtube_transcript_api").TranscriptsDisabled(vid),
+            "INFO",
+            "TranscriptsDisabled",
+        ),
+        # Systemic block → WARNING
+        (
+            lambda vid: __import__("youtube_transcript_api").IpBlocked(vid),
+            "WARNING",
+            "IpBlocked",
+        ),
+        (
+            lambda vid: __import__("youtube_transcript_api").RequestBlocked(vid),
+            "WARNING",
+            "RequestBlocked",
+        ),
+        # Per-video unavailable → WARNING
+        (
+            lambda vid: __import__("youtube_transcript_api").AgeRestricted(vid),
+            "WARNING",
+            "AgeRestricted",
+        ),
+        (
+            lambda vid: __import__("youtube_transcript_api").VideoUnavailable(vid),
+            "WARNING",
+            "VideoUnavailable",
+        ),
+        # Unknown → ERROR
+        (lambda vid: RuntimeError("network exploded"), "ERROR", "RuntimeError"),
+    ],
+)
+@patch("knowledge.fetcher.youtube_api._fetch_oembed", return_value={})
+@patch("knowledge.fetcher.youtube_api._build_api")
+def test_youtube_fetch_severity_branching(
+    mock_build_api: MagicMock,
+    mock_oembed: MagicMock,
+    exc_factory: object,
+    expected_level: str,
+    expected_class_in_error: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Each YouTube exception class must log at the documented severity and
+    populate FetchResult.error with the class name. Locks in the contract
+    so future refactors can't silently collapse the branches."""
+    import logging
+
+    from knowledge.fetcher.youtube_api import fetch as _fetch_via_youtube
+
+    video_id = "dQw4w9WgXcQ"
+    mock_api = MagicMock()
+    mock_api.fetch.side_effect = exc_factory(video_id)  # type: ignore[operator]
+    mock_build_api.return_value = mock_api
+
+    with caplog.at_level(logging.INFO, logger="knowledge.fetcher.youtube_api"):
+        result = _fetch_via_youtube(f"https://www.youtube.com/watch?v={video_id}")
+
+    assert result.content == ""
+    assert expected_class_in_error in result.error
+    levels = [r.levelname for r in caplog.records]
+    assert (
+        expected_level in levels
+    ), f"expected {expected_level} log for {expected_class_in_error}, got {levels}"
 
 
 # ---------------------------------------------------------------------------

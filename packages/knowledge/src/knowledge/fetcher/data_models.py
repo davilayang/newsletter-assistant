@@ -7,7 +7,7 @@ class FetchResult:
 
     Attributes:
         content: The fetched article/transcript body as markdown or plain text.
-            Empty string signals the tier failed
+            Empty string signals the tier failed.
         title: Article/video title extracted by the tier, when available.
         author: Author/channel name extracted by the tier, when available.
         error: Short reason string when ``content`` is empty. Conventions:

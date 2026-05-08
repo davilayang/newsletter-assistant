@@ -36,6 +36,7 @@ def fetch(url: str) -> FetchResult:
         )
         return FetchResult(error=f"invalid content ({len(content.strip())} chars)")
     except Exception as exc:
-        reason = f"{type(exc).__name__}: {exc}"
+        # Cap reason length — see jina.py for rationale.
+        reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.error("Tavily error for %s — %s", url, reason, exc_info=True)
         return FetchResult(error=reason)

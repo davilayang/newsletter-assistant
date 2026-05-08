@@ -76,6 +76,7 @@ def fetch(url: str) -> FetchResult:
         logger.warning("mediumapi timeout for %s — skipping tier", url)
         return FetchResult(error="TimeoutException")
     except Exception as exc:
-        reason = f"{type(exc).__name__}: {exc}"
+        # Cap reason length — see jina.py for rationale.
+        reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.error("mediumapi error for %s — %s", url, reason, exc_info=True)
         return FetchResult(error=reason)
