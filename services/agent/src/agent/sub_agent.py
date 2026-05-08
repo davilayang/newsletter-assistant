@@ -98,7 +98,23 @@ async def sub_agent_call(
         model_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
         span.set_attribute("sub_agent.model", model_label)
 
-        response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
+        try:
+            response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
+        except Exception as exc:
+            # Attach call-site context so the original exception type and
+            # traceback are preserved while logs/Langfuse capture *which*
+            # caller, session, and model produced the failure.
+            note_session = session_id or tracing._session_id or "unknown"
+            exc.add_note(
+                f"sub_agent_call: caller={caller_name} session={note_session} "
+                f"model={model_label}"
+            )
+            exc.add_note(
+                f"sub_agent_call: content_len={len(content)} "
+                f"instruction_len={len(instruction)} "
+                f"max_completion_tokens={max_completion_tokens}"
+            )
+            raise
         result = (response.text or "").strip()
 
         duration_ms = (time.perf_counter() - start) * 1000
