@@ -85,6 +85,39 @@ class TestSubAgentCall:
         assert items[1].role == "user"
         assert "article text here" in (items[1].text_content or "")
 
+    @pytest.mark.asyncio
+    async def test_llm_failure_attaches_caller_context_as_notes(self):
+        """Exceptions from the LLM call propagate with caller context attached
+        via PEP 678 notes — preserves original exception type and traceback."""
+        mock_stream = AsyncMock()
+        mock_stream.collect = AsyncMock(
+            side_effect=RuntimeError("upstream LLM returned 503")
+        )
+        mock_llm = MagicMock()
+        mock_llm.chat = MagicMock(return_value=mock_stream)
+
+        with patch("agent.sub_agent.build_sub_agent_llm", return_value=mock_llm):
+            from agent.sub_agent import sub_agent_call
+
+            with pytest.raises(RuntimeError, match="upstream LLM returned 503") as ei:
+                await sub_agent_call(
+                    content="some content",
+                    instruction="extract things",
+                    caller_name="ask_about_content",
+                    session_id="sess-abc-123",
+                )
+
+        # Original exception type preserved
+        assert ei.type is RuntimeError
+        # Notes attached with caller context
+        notes = getattr(ei.value, "__notes__", [])
+        joined = "\n".join(notes)
+        assert "caller=ask_about_content" in joined
+        assert "session=sess-abc-123" in joined
+        assert "model=sub_agent/" in joined
+        assert "content_len=12" in joined  # len("some content")
+        assert "instruction_len=14" in joined  # len("extract things")
+
 
 # ---------------------------------------------------------------------------
 # B2: Fetch tools return extraction instead of raw content

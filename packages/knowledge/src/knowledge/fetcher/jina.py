@@ -33,20 +33,24 @@ def fetch(url: str) -> FetchResult:
         )
         if resp.status_code == 429:
             logger.warning("Jina rate-limited (429) for %s — skipping tier", url)
-            return FetchResult()
+            return FetchResult(error="HTTP 429 (rate limited)")
         if resp.status_code >= 400:
             logger.warning("Jina HTTP %d for %s — skipping tier", resp.status_code, url)
-            return FetchResult()
+            return FetchResult(error=f"HTTP {resp.status_code}")
         content = resp.text
         if is_valid_content(content):
             return FetchResult(content=content)
         logger.debug(
             "Jina content invalid for %s (%d chars)", url, len(content.strip())
         )
-        return FetchResult()
+        return FetchResult(error=f"invalid content ({len(content.strip())} chars)")
     except httpx.TimeoutException:
         logger.warning("Jina timeout for %s — skipping Tier 1", url)
-        return FetchResult()
+        return FetchResult(error="TimeoutException")
     except Exception as exc:
-        logger.warning("Jina error for %s: %s", url, exc)
-        return FetchResult()
+        # Cap reason length — some libraries embed entire HTML error pages
+        # in str(exc), which would balloon the orchestrator's aggregated
+        # summary log line. Full traceback still goes to logs via exc_info.
+        reason = f"{type(exc).__name__}: {exc}"[:300]
+        logger.error("Jina error for %s — %s", url, reason, exc_info=True)
+        return FetchResult(error=reason)

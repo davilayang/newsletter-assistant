@@ -131,11 +131,13 @@ packages/
       boring_cashcow.py   # "Boring Cash Cow" ConvertKit HTML → markdown
     fetcher/              # Unified content fetcher (articles, podcasts, YouTube)
       orchestrator.py     # fetch_and_cache() — single entry point, source-aware tier routing
+      data_models.py      # FetchResult dataclass — unified return type for all fetcher tiers
       jina.py             # Article tier: Jina Reader (r.jina.ai)
       rapid_api.py        # Article tier: mediumapi.com (Medium URLs only)
       tavily.py           # Article tier: Tavily (non-Medium URLs)
       youtube_api.py      # YouTube: captions via youtube-transcript-api (with optional SOCKS proxy)
       podcast.py          # Podcast: httpx stream download → Groq Whisper (+ ffmpeg chunking)
+      rss.py              # Thin HTTP wrapper: fetch podcast RSS/Atom feed XML (no parsing)
       validator.py        # Content validation (is_valid_content)
     store.py              # SQLite: newsletters + contents tables (data/raw_store.db)
     session_store.py      # SQLite: voice session transcripts + user preferences (data/sessions.db)

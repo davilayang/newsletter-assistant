@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.19.4] — 2026-05-08
+
+### Changed
+
+- **Fetch failures now surface which tier and why.** `FetchResult` gains an `error: str` field that each tier (Jina, Tavily, RapidAPI, YouTube) populates on failure — e.g. `"HTTP 429 (rate limited)"`, `"IpBlocked: ..."`, `"TimeoutException"`. When all tiers fail, `fetch_and_cache` emits one aggregated `WARNING` line — `all tiers failed for <url> — jina=HTTP 429, rapidapi=HTTP 403` — instead of leaving reasons scattered across earlier per-tier lines. YouTube exception handling is now branched by class: `NoTranscriptFound`/`TranscriptsDisabled` log at INFO (expected dead end), `IpBlocked`/`RequestBlocked` at WARNING (systemic), unknown exceptions at ERROR with full traceback.
+- **Sub-agent LLM failures carry caller context.** `sub_agent_call` attaches `caller_name`, `session_id`, `model_label`, and payload lengths to any raised exception via `BaseException.add_note()` (PEP 678) before re-raising, so LiveKit worker logs and Langfuse exception capture show *which* sub-agent caller produced the failure without altering the original exception type or traceback.
+
+---
+
 ## [0.19.3] — 2026-05-07
 
 ### Changed
