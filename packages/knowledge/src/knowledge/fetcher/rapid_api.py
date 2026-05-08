@@ -31,7 +31,7 @@ def fetch(url: str) -> FetchResult:
     article_id = _medium_article_id(url)
     if article_id is None:
         logger.debug("Cannot extract article ID from %s — skipping Tier 2", url)
-        return FetchResult()
+        return FetchResult(error="non-Medium URL (no article ID)")
 
     endpoint = _MEDIUMAPI_URL.format(article_id=article_id)
     headers = {
@@ -49,32 +49,33 @@ def fetch(url: str) -> FetchResult:
             )
         if remaining == 0:
             logger.warning("RapidAPI quota exhausted — skipping Tier 2 for %s", url)
-            return FetchResult()
+            return FetchResult(error="quota exhausted")
 
         if resp.status_code == 429:
             logger.warning("mediumapi rate-limited (429) for %s — skipping tier", url)
-            return FetchResult()
+            return FetchResult(error="HTTP 429 (rate limited)")
         if resp.status_code >= 400:
             logger.warning(
                 "mediumapi HTTP %d for %s — skipping tier", resp.status_code, url
             )
-            return FetchResult()
+            return FetchResult(error=f"HTTP {resp.status_code}")
 
         data = resp.json()
         content: str = data.get("markdown") or ""
         if not content:
             logger.debug("mediumapi returned empty markdown for %s", url)
-            return FetchResult()
+            return FetchResult(error="empty markdown")
 
         if is_valid_content(content):
             return FetchResult(content=content)
         logger.debug(
             "mediumapi content invalid for %s (%d chars)", url, len(content.strip())
         )
-        return FetchResult()
+        return FetchResult(error=f"invalid content ({len(content.strip())} chars)")
     except httpx.TimeoutException:
         logger.warning("mediumapi timeout for %s — skipping tier", url)
-        return FetchResult()
+        return FetchResult(error="TimeoutException")
     except Exception as exc:
-        logger.warning("mediumapi error for %s: %s", url, exc)
-        return FetchResult()
+        reason = f"{type(exc).__name__}: {exc}"
+        logger.error("mediumapi error for %s — %s", url, reason, exc_info=True)
+        return FetchResult(error=reason)

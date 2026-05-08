@@ -92,6 +92,23 @@ def test_jina_skips_on_timeout(mock_get: MagicMock) -> None:
     assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
 
 
+@patch("knowledge.fetcher.jina.httpx.get")
+def test_jina_records_error_on_429(mock_get: MagicMock) -> None:
+    mock_get.return_value = MagicMock(status_code=429, text="Rate limited")
+    result = _fetch_via_jina("https://medium.com/article-abc12345678")
+    assert result.content == ""
+    assert "429" in result.error
+
+
+@patch("knowledge.fetcher.jina.httpx.get")
+def test_jina_records_error_on_exception(mock_get: MagicMock) -> None:
+    mock_get.side_effect = RuntimeError("connection reset")
+    result = _fetch_via_jina("https://medium.com/article-abc12345678")
+    assert result.content == ""
+    assert "RuntimeError" in result.error
+    assert "connection reset" in result.error
+
+
 # ---------------------------------------------------------------------------
 # _fetch_via_mediumapi — Tier 2
 # ---------------------------------------------------------------------------
@@ -224,6 +241,33 @@ def test_fetch_and_cache_all_tiers_fail(
     assert result == ""
     mock_upsert.assert_called_once()
     assert mock_upsert.call_args.kwargs["scrape_status"] == "snippet_only"
+
+
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+def test_fetch_and_cache_aggregates_per_tier_errors(
+    mock_get_cached: MagicMock,
+    mock_upsert: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When all tiers fail, the final 'all tiers failed' log includes per-tier reasons."""
+    import logging
+
+    url = "https://medium.com/article-abc12345678"
+    with _patch_tier_fetchers(
+        jina=FetchResult(error="HTTP 429 (rate limited)"),
+        rapidapi=FetchResult(error="HTTP 403"),
+    ):
+        with caplog.at_level(logging.WARNING, logger="knowledge.fetcher.orchestrator"):
+            fetch_and_cache(url, tiers=["jina", "rapidapi"])
+
+    summary_lines = [
+        r.message for r in caplog.records if "all tiers failed" in r.message
+    ]
+    assert summary_lines, "expected an 'all tiers failed' log line"
+    summary = summary_lines[0]
+    assert "jina=HTTP 429" in summary
+    assert "rapidapi=HTTP 403" in summary
 
 
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")

@@ -15,7 +15,7 @@ def fetch(url: str) -> FetchResult:
     """Fetch article via Tavily Extract. Returns FetchResult with markdown content."""
     if not settings.tavily_api_key:
         logger.debug("TAVILY_API_KEY not configured — skipping tier")
-        return FetchResult()
+        return FetchResult(error="TAVILY_API_KEY not configured")
 
     try:
         from tavily import TavilyClient
@@ -25,7 +25,7 @@ def fetch(url: str) -> FetchResult:
         results = response.get("results", [])
         if not results:
             logger.debug("Tavily returned no results for %s", url)
-            return FetchResult()
+            return FetchResult(error="no results returned")
 
         content: str = results[0].get("raw_content", "")
         if is_valid_content(content):
@@ -34,7 +34,8 @@ def fetch(url: str) -> FetchResult:
         logger.debug(
             "Tavily content invalid for %s (%d chars)", url, len(content.strip())
         )
-        return FetchResult()
+        return FetchResult(error=f"invalid content ({len(content.strip())} chars)")
     except Exception as exc:
-        logger.warning("Tavily error for %s: %s", url, exc)
-        return FetchResult()
+        reason = f"{type(exc).__name__}: {exc}"
+        logger.error("Tavily error for %s — %s", url, reason, exc_info=True)
+        return FetchResult(error=reason)

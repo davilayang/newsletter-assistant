@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Fetcher error attribution.** `FetchResult` gains an `error: str` field that each tier (Jina, Tavily, RapidAPI, YouTube) populates with a short reason on failure (e.g. `"HTTP 429 (rate limited)"`, `"IpBlocked: ..."`, `"TimeoutException"`). The orchestrator aggregates these into one summary log line when every tier fails — `fetch_and_cache: all tiers failed for <url> — jina=HTTP 429, rapidapi=HTTP 403` — instead of leaving each tier's reason scattered across earlier `WARNING` lines. YouTube fetches now branch by exception class so `NoTranscriptFound`/`TranscriptsDisabled` log at INFO (expected dead end), `IpBlocked`/`RequestBlocked` at WARNING (systemic — affects every future fetch), and unknown exceptions at ERROR with full traceback.
+
 ---
 
 ## [0.19.3] — 2026-05-07

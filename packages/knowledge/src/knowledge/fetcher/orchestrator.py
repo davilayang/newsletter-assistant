@@ -173,19 +173,22 @@ def fetch_and_cache(
     # tiers is empty (would only happen on a misconfigured routing key).
     tier_name: str | None = None
     i = -1
+    tier_errors: dict[str, str] = {}
 
     for i, (tier_name, fetcher) in enumerate(tier_specs):
         logger.info("fetch_and_cache: trying tier %s for %s", tier_name, url)
         try:
             result = fetcher(url)
         except Exception as exc:
-            logger.warning(
-                "fetch_and_cache: tier %s failed for %s: %s",
+            reason = f"{type(exc).__name__}: {exc}"
+            logger.error(
+                "fetch_and_cache: tier %s raised for %s — %s",
                 tier_name,
                 url,
-                exc,
+                reason,
+                exc_info=True,
             )
-            result = FetchResult()
+            result = FetchResult(error=reason)
 
         content = result.content
         if not title and result.title:
@@ -202,10 +205,12 @@ def fetch_and_cache(
             )
             break
         else:
+            tier_errors[tier_name] = result.error or "empty result"
             logger.warning(
-                "fetch_and_cache: tier %s returned empty for %s",
+                "fetch_and_cache: tier %s returned empty for %s (%s)",
                 tier_name,
                 url,
+                tier_errors[tier_name],
             )
 
     scrape_status = "full" if content else "snippet_only"
@@ -213,7 +218,10 @@ def fetch_and_cache(
     attempts = i + 1  # number of tiers tried
 
     if not content:
-        logger.warning("fetch_and_cache: all tiers failed for %s", url)
+        summary = (
+            ", ".join(f"{t}={r}" for t, r in tier_errors.items()) or "no tiers ran"
+        )
+        logger.warning("fetch_and_cache: all tiers failed for %s — %s", url, summary)
 
     # Persist to store (even on failure, to record the attempt with metadata)
     store.upsert_content_result(
