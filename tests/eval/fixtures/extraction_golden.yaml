@@ -12,7 +12,7 @@
 # calibrated quality lift, per the spec's note: "20 is a smoke-test / dev-iteration
 # size. A/B win-rate is the primary headline metric at this N."
 #
-# Tag vocabulary (from packages/eval/src/eval/extraction_v2/schema.py — ShapeTag):
+# Tag vocabulary (from packages/eval/src/eval/bench/extraction/schema.py — ShapeTag):
 #   has_mechanism            — source describes a method/architecture/steps
 #   has_actionable_steps     — source has things the listener could DO
 #   has_named_speakers       — multi-speaker (interview/podcast) with named speakers

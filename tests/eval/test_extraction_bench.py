@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from eval.extraction_v2.runner import _resolve_winner_variant, _summarise_ab
-from eval.extraction_v2.schema import GoldenItem, JudgeVerdict, ShapeTag
-from eval.extraction_v2.scorers import adaptive_shape_score
+from eval.bench.extraction.runner import _resolve_winner_variant, _summarise_ab
+from eval.bench.extraction.schema import GoldenItem, JudgeVerdict, ShapeTag
+from eval.bench.extraction.scorers import adaptive_shape_score
 
 
 def _golden(tags: list[ShapeTag]) -> GoldenItem:
