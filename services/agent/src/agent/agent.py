@@ -353,7 +353,7 @@ async def session(ctx: JobContext):
     @agent_session.on("function_tools_executed")
     def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
         for call, output in event.zipped():
-            result_text = output.output[:4000] if output else None
+            result_text = output.output if output else None
             session_store.append_tool_call(
                 session_id=session_id,
                 tool_name=call.name,

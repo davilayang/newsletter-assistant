@@ -6,18 +6,12 @@ structured sections. The sub-agent prompt (extraction.txt) targets four
 sections: Key Arguments, Important Quotes, Data/Examples, Author Conclusion.
 
 A result missing sections or containing degenerate content (< 100 chars after
-stripping HTML) indicates the sub-agent extraction failed or was truncated.
+stripping HTML) indicates the sub-agent extraction failed.
 
 Scoring per fetch call:
     found/4 sections  → base score
     < 100 chars       → forced 0.3 (degenerate)
     final score       → mean across all fetch calls
-
-NOTE: tool_calls.result is truncated at 4000 chars in agent.py:356. The
-2000–3000-char extraction target usually fits, but ~30% of fetch_user_content
-results currently hit the 4000 ceiling and are clipped. Lift the truncation
-(see ai-plannings/2026-05-10_subagent-extraction-redesign.md §7 step 0) before
-treating this evaluator's score as the canonical extraction-quality signal.
 """
 
 import re
