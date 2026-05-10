@@ -7,10 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+---
 
-- **`./scripts/deploy-hcloud.sh pull-data` no longer drops recent prod writes.** Renamed from `data-pull` to `pull-data` (verb-first, matches `push-creds`). Production SQLite DBs run in `journal_mode=WAL`, so the bare `.db` file is the last-checkpoint state — recent writes live in `.db-wal`. The previous bare-rsync of `.db` files silently missed them. Now snapshots each of `raw_store.db` / `sessions.db` / `research.db` via SQLite's online `Connection.backup()` API (Python stdlib, no `apt install sqlite3` needed) into `/tmp/db-snap-<id>/` on the remote, then rsyncs the clean single-file copies down. Safe with active writers, no checkpoint dance.
-- **Stale `extraction_quality.py` docstring corrected.** Note still cited the old 500-char `tool_calls.result` truncation at `agent.py:228`; actual is 4000 at `agent.py:356`. Now references the planned full-lift work.
+## [0.19.5] — 2026-05-10
+
+### Changed
+
+- **`./scripts/deploy-hcloud.sh pull-data` is WAL-safe** (renamed from `data-pull`). Snapshots SQLite DBs via `Connection.backup()` then rsyncs — previous bare-rsync of `.db` silently missed writes still in `.db-wal`. No `apt install` needed (Python stdlib).
+- **`extraction_quality.py` docstring** updated to cite the actual 4000-char `tool_calls.result` truncation at `agent.py:356` (was stale: 500 / `agent.py:228`).
 
 ---
 
