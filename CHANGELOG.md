@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.19.6] — 2026-05-10
+
+### Changed
+
+- **Sub-agent extractions persist in full** to `sessions.db.tool_calls.result` — was clipped at 4000 chars, masking ~30% of `fetch_user_content` results from eval and replay. (`agent.py:356`)
+
+---
+
 ## [0.19.5] — 2026-05-10
 
 ### Changed
