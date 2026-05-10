@@ -341,9 +341,12 @@ do_pull_data() {
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
 
-    # Sanity-check: sqlite3 must exist on the remote for .backup to work.
-    run_deploy "command -v sqlite3 >/dev/null" \
-        || error "sqlite3 not installed on ${target} — install via 'sudo apt install -y sqlite3'"
+    # Sanity-check: python3 must exist on the remote (used for .backup below).
+    # We deliberately don't depend on the `sqlite3` CLI binary — Python's
+    # stdlib `sqlite3` module exposes the same online-backup API and python3
+    # is preinstalled on every Ubuntu/Debian host, so no `apt install` step.
+    run_deploy "command -v python3 >/dev/null" \
+        || error "python3 not installed on ${target} — install via 'sudo apt install -y python3'"
 
     local id archive
     id="$(date +%Y%m%dT%H%M%S)"
@@ -360,13 +363,15 @@ do_pull_data() {
     mkdir -p data
 
     # 2. Snapshot the WAL-mode SQLite DBs on the remote into clean single-file
-    #    copies under /tmp/db-snap-<id>, then sync those down. .backup merges
-    #    .db + .db-wal into one consistent file even while writers are active.
+    #    copies under /tmp/db-snap-<id>, then sync those down. The Python
+    #    stdlib `sqlite3.Connection.backup()` is the same online-backup API
+    #    as the CLI's `.backup` command — consistent with active writers,
+    #    merges .db + .db-wal, no checkpoint needed.
     local remote_snap_dir="/tmp/db-snap-${id}"
     info "Snapshotting prod SQLite DBs → ${remote_snap_dir}"
     run_deploy "mkdir -p ${remote_snap_dir}"
     for db in raw_store.db sessions.db research.db; do
-        run_deploy "sqlite3 ~/${REMOTE_DIR}/data/${db} '.backup ${remote_snap_dir}/${db}'"
+        run_deploy "python3 -c \"import sqlite3,sys; src=sqlite3.connect(sys.argv[1]); dst=sqlite3.connect(sys.argv[2]); src.backup(dst); src.close(); dst.close()\" ~/${REMOTE_DIR}/data/${db} ${remote_snap_dir}/${db}"
         info "  ${db} ✓"
     done
 
