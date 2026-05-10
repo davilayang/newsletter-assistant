@@ -13,11 +13,11 @@ Scoring per fetch call:
     < 100 chars       → forced 0.3 (degenerate)
     final score       → mean across all fetch calls
 
-NOTE: tool_calls.result is truncated at 500 chars (agent.py:228). Only the
-first section header ("Key Arguments") is typically visible, so this score
-will reliably read ~0.25 until the truncation limit is raised to 4000 chars
-(Phase 2). This is a known measurement limitation, not a quality problem —
-the full extraction is used by the main agent for generating responses.
+NOTE: tool_calls.result is truncated at 4000 chars in agent.py:356. The
+2000–3000-char extraction target usually fits, but ~30% of fetch_user_content
+results currently hit the 4000 ceiling and are clipped. Lift the truncation
+(see ai-plannings/2026-05-10_subagent-extraction-redesign.md §7 step 0) before
+treating this evaluator's score as the canonical extraction-quality signal.
 """
 
 import re
