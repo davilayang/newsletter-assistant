@@ -368,14 +368,19 @@ do_pull_data() {
     #    as the CLI's `.backup` command — consistent with active writers,
     #    merges .db + .db-wal, no checkpoint needed.
     local remote_snap_dir="/tmp/db-snap-${id}"
-    local backup_py='
-import sqlite3, sys
-src = sqlite3.connect(sys.argv[1])
-dst = sqlite3.connect(sys.argv[2])
-src.backup(dst)
-src.close()
-dst.close()
-'
+    # `<<-` strips leading TABS (not spaces — bash quirk) so the heredoc body
+    # can be indented along with the surrounding function while Python sees
+    # column-0 statements.
+    local backup_py
+    backup_py=$(cat <<-'PY'
+	import sqlite3, sys
+	src = sqlite3.connect(sys.argv[1])
+	dst = sqlite3.connect(sys.argv[2])
+	src.backup(dst)
+	src.close()
+	dst.close()
+	PY
+    )
     info "Snapshotting prod SQLite DBs → ${remote_snap_dir}"
     run_deploy "mkdir -p ${remote_snap_dir}"
     for db in raw_store.db sessions.db research.db; do
