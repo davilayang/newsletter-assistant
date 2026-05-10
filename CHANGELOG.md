@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.19.5] — 2026-05-10
+
+### Changed
+
+- **`./scripts/deploy-hcloud.sh pull-data` is WAL-safe** (renamed from `data-pull`). Snapshots SQLite DBs via `Connection.backup()` then rsyncs — previous bare-rsync of `.db` silently missed writes still in `.db-wal`. No `apt install` needed (Python stdlib).
+- **`extraction_quality.py` docstring** updated to cite the actual 4000-char `tool_calls.result` truncation at `agent.py:356` (was stale: 500 / `agent.py:228`).
+
+---
+
 ## [0.19.4] — 2026-05-08
 
 ### Changed

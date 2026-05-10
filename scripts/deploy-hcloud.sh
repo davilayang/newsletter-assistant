@@ -12,7 +12,7 @@
 #   ./scripts/deploy-hcloud.sh deploy --branch fix/foo --no-build   # Branch deploy, restart only
 #   ./scripts/deploy-hcloud.sh push-creds                           # Push local credentials to server
 #   ./scripts/deploy-hcloud.sh serve                                # Point Tailscale Serve at Caddy router
-#   ./scripts/deploy-hcloud.sh data-pull                            # Archive local data/ + rsync prod data/ → local
+#   ./scripts/deploy-hcloud.sh pull-data                            # Archive local data/ + snapshot prod SQLite DBs (.backup) → local
 #
 # Config is loaded from .env.deploy (create from .env.deploy.example).
 # Env vars can also be set inline: HETZNER_SERVER=... ./scripts/deploy-hcloud.sh deploy
@@ -319,19 +319,34 @@ do_push_creds() {
 }
 
 # ==============================================================================
-# DATA-PULL — archive local data/, then scp prod data/ → local
+# PULL-DATA — archive local data/, snapshot prod DBs, sync to local
 # ==============================================================================
 # Refresh local Datasette dashboards against real production data.
 # Archives the existing local data/ to data-<timestamp>.tar.gz first so
 # nothing is lost.
+#
+# SQLite DBs run in journal_mode=WAL, so the .db file alone is stale between
+# checkpoints (writes live in .db-wal until merged). A bare rsync of just .db
+# would silently miss recent writes, and rsyncing all three files (.db,
+# .db-wal, .db-shm) can race with an in-flight checkpoint and land an
+# inconsistent triplet. SQLite's `.backup` API takes a consistent online
+# snapshot — safe with active writers — so we snapshot remotely first, then
+# pull the clean single-file copies.
 
-do_data_pull() {
+do_pull_data() {
     local target
     target="$(deploy_target)"
 
-    info "data-pull from ${target}"
+    info "pull-data from ${target}"
     run_deploy true 2>/dev/null \
         || error "Cannot SSH to ${target}"
+
+    # Sanity-check: python3 must exist on the remote (used for .backup below).
+    # We deliberately don't depend on the `sqlite3` CLI binary — Python's
+    # stdlib `sqlite3` module exposes the same online-backup API and python3
+    # is preinstalled on every Ubuntu/Debian host, so no `apt install` step.
+    run_deploy "command -v python3 >/dev/null" \
+        || error "python3 not installed on ${target} — install via 'sudo apt install -y python3'"
 
     local id archive
     id="$(date +%Y%m%dT%H%M%S)"
@@ -345,20 +360,49 @@ do_data_pull() {
         info "Local data/ missing or empty — skipping archive"
     fi
     rm -rf data
-
-    # 2. rsync only the dashboard-relevant subset of production data/:
-    #      - the 3 SQLite DBs the dashboards read
-    #      - notes/ and research_output/ (small, occasionally useful for
-    #        reference)
-    #    Everything else (chroma/, codebases/, *.tgz/.backup/.bak archives,
-    #    emls/, etc.) is rebuildable, server-side-only, or pure backup
-    #    weight and is excluded.
-    info "Syncing dashboard-relevant subset of data/ → local data/"
     mkdir -p data
+
+    # 2. Snapshot the WAL-mode SQLite DBs on the remote into clean single-file
+    #    copies under /tmp/db-snap-<id>, then sync those down. The Python
+    #    stdlib `sqlite3.Connection.backup()` is the same online-backup API
+    #    as the CLI's `.backup` command — consistent with active writers,
+    #    merges .db + .db-wal, no checkpoint needed.
+    local remote_snap_dir="/tmp/db-snap-${id}"
+    # `<<-` strips leading TABS (not spaces — bash quirk) so the heredoc body
+    # can be indented along with the surrounding function while Python sees
+    # column-0 statements.
+    local backup_py
+    # NOTE: Use tabs to indent in following lines for formatting (not spaces)
+    backup_py=$(cat <<-'PY'
+			import sqlite3, sys
+			src = sqlite3.connect(sys.argv[1])
+			dst = sqlite3.connect(sys.argv[2])
+			src.backup(dst)
+			src.close()
+			dst.close()
+			PY
+    )
+    info "Snapshotting prod SQLite DBs → ${remote_snap_dir}"
+    run_deploy "mkdir -p ${remote_snap_dir}"
+    for db in raw_store.db sessions.db research.db; do
+        run_deploy "python3 -c '${backup_py}' ~/${REMOTE_DIR}/data/${db} ${remote_snap_dir}/${db}"
+        info "  ${db} ✓"
+    done
+
+    info "Pulling DB snapshots → local data/"
+    rsync -avz -e "ssh $(ssh_opts)" \
+        "${target}:${remote_snap_dir}/" "data/"
+
+    info "Cleaning up remote snapshot dir"
+    run_deploy "rm -rf ${remote_snap_dir}" || warn "Could not remove ${remote_snap_dir}"
+
+    # 3. rsync auxiliary plain-file dirs (no WAL concern):
+    #      - notes/ and research_output/ (small, occasionally useful)
+    #    Everything else (chroma/, codebases/, *.tgz/.backup/.bak archives,
+    #    emls/, etc.) is rebuildable, server-side-only, or pure backup weight
+    #    and is excluded.
+    info "Syncing notes/ + research_output/ → local data/"
     rsync -avz \
-        --include='raw_store.db' \
-        --include='sessions.db' \
-        --include='research.db' \
         --include='notes/' \
         --include='notes/**' \
         --include='research_output/' \
@@ -383,6 +427,6 @@ case "${cmd}" in
     deploy)    do_deploy "$@" ;;
     serve)     do_serve ;;
     push-creds) do_push_creds ;;
-    data-pull) do_data_pull ;;
+    pull-data) do_pull_data ;;
     *)         usage ;;
 esac
