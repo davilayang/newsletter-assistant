@@ -372,14 +372,15 @@ do_pull_data() {
     # can be indented along with the surrounding function while Python sees
     # column-0 statements.
     local backup_py
+    # NOTE: Use tabs to indent in following lines for formating
     backup_py=$(cat <<-'PY'
-	import sqlite3, sys
-	src = sqlite3.connect(sys.argv[1])
-	dst = sqlite3.connect(sys.argv[2])
-	src.backup(dst)
-	src.close()
-	dst.close()
-	PY
+			import sqlite3, sys
+			src = sqlite3.connect(sys.argv[1])
+			dst = sqlite3.connect(sys.argv[2])
+			src.backup(dst)
+			src.close()
+			dst.close()
+			PY
     )
     info "Snapshotting prod SQLite DBs → ${remote_snap_dir}"
     run_deploy "mkdir -p ${remote_snap_dir}"
