@@ -372,7 +372,7 @@ do_pull_data() {
     # can be indented along with the surrounding function while Python sees
     # column-0 statements.
     local backup_py
-    # NOTE: Use tabs to indent in following lines for formating
+    # NOTE: Use tabs to indent in following lines for formatting (not spaces)
     backup_py=$(cat <<-'PY'
 			import sqlite3, sys
 			src = sqlite3.connect(sys.argv[1])
