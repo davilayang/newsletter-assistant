@@ -15,14 +15,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-# Production prompt path — single source of truth. If this moves, update here.
+
+# Production prompt path — anchored on the `packages/` folder rather than counting
+# parents (which broke once during a refactor). Walks up until it finds the repo
+# marker, then descends into services/.
+def _find_repo_root() -> Path:
+    for p in Path(__file__).resolve().parents:
+        if (p / "pyproject.toml").exists() and (p / "packages").is_dir():
+            return p
+    raise RuntimeError("could not locate repo root from prompts.py")
+
+
 _AGENT_PROMPT_DIR = (
-    Path(__file__).resolve().parents[5]
-    / "services"
-    / "agent"
-    / "src"
-    / "agent"
-    / "prompts"
+    _find_repo_root() / "services" / "agent" / "src" / "agent" / "prompts"
 )
 
 
