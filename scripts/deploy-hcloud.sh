@@ -368,10 +368,18 @@ do_pull_data() {
     #    as the CLI's `.backup` command — consistent with active writers,
     #    merges .db + .db-wal, no checkpoint needed.
     local remote_snap_dir="/tmp/db-snap-${id}"
+    local backup_py='
+import sqlite3, sys
+src = sqlite3.connect(sys.argv[1])
+dst = sqlite3.connect(sys.argv[2])
+src.backup(dst)
+src.close()
+dst.close()
+'
     info "Snapshotting prod SQLite DBs → ${remote_snap_dir}"
     run_deploy "mkdir -p ${remote_snap_dir}"
     for db in raw_store.db sessions.db research.db; do
-        run_deploy "python3 -c \"import sqlite3,sys; src=sqlite3.connect(sys.argv[1]); dst=sqlite3.connect(sys.argv[2]); src.backup(dst); src.close(); dst.close()\" ~/${REMOTE_DIR}/data/${db} ${remote_snap_dir}/${db}"
+        run_deploy "python3 -c '${backup_py}' ~/${REMOTE_DIR}/data/${db} ${remote_snap_dir}/${db}"
         info "  ${db} ✓"
     done
 
