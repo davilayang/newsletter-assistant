@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from eval.benchmark.extraction.judges.base import (
+    JUDGE_PROMPT_VERSIONS,
     build_user_message,
+    get_judge_system_prompt,
     length_normalize,
     parse_failure_verdict,
     parse_judge_response,
 )
+from eval.benchmark.extraction.prompts import PROMPT_LABELS, get_prompt
 from eval.benchmark.extraction.runner import _resolve_winner_variant, _summarise_ab
 from eval.benchmark.extraction.schema import GoldenItem, JudgeVerdict, ShapeTag
 from eval.benchmark.extraction.scorers import adaptive_shape_score
@@ -256,3 +259,63 @@ def test_parse_judge_response_without_reasoning_field_still_parses() -> None:
     v = parse_judge_response("test-judge", raw)
     assert v.winner == "Y"
     assert v.reasoning == ""
+
+
+# ---------- file-based prompt + judge prompt loaders ----------
+
+
+def test_prompt_loader_discovers_candidates_and_current() -> None:
+    """PROMPT_LABELS exposes the production prompt + every candidate file."""
+    assert "current" in PROMPT_LABELS
+    assert "candidate_v1" in PROMPT_LABELS
+    assert "candidate_v2" in PROMPT_LABELS
+    assert "candidate_v3" in PROMPT_LABELS
+
+
+def test_prompt_loader_reads_candidate_v3_with_f14_change() -> None:
+    """candidate_v3 must NOT have the 'Content type:' output echo (F14)."""
+    text = get_prompt("candidate_v3")
+    # The output schema-introducing line is now '(emit all 4)' — content_type was dropped.
+    assert "emit all 4" in text
+    # The instructional sentence describing the routing tag (which IS still used internally) survives:
+    assert "[content_type:" in text
+    # But no output section requesting the echo back as "Content type: ..."
+    assert "Content type: One word" not in text
+
+
+def test_prompt_loader_unknown_label_raises() -> None:
+    import pytest
+
+    with pytest.raises(KeyError):
+        get_prompt("candidate_v999")
+
+
+def test_judge_prompt_versions_discovers_both() -> None:
+    """JUDGE_PROMPT_VERSIONS exposes every judge_<v>.txt file under system_prompts/."""
+    assert "v2" in JUDGE_PROMPT_VERSIONS
+    assert "v3" in JUDGE_PROMPT_VERSIONS
+
+
+def test_judge_v3_has_user_value_rubric_structure() -> None:
+    """v3 must contain the user-value question structure (F15), not the v2 proxy tiebreakers."""
+    text = get_judge_system_prompt("v3")
+    assert "RECALL FITNESS" in text  # Q1 marker
+    assert "FIRST-ENCOUNTER HOOK" in text  # Q2 marker
+    assert "MULTI-TURN FITNESS" in text  # Q3 marker
+    # The v2 proxy "TIEBREAKERS" header is replaced by user-value questions in v3:
+    assert "TIEBREAKERS (rank in this order" not in text
+
+
+def test_judge_v2_unchanged_from_engine_v2_rubric() -> None:
+    """v2 file MUST preserve the 0.20.3 rubric (disqualifier + 4 tiebreakers)."""
+    text = get_judge_system_prompt("v2")
+    assert "DISQUALIFIERS" in text
+    assert "TIEBREAKERS (rank in this order" in text
+    assert "Concrete, listener-phrased follow-up questions" in text
+
+
+def test_judge_unknown_version_raises() -> None:
+    import pytest
+
+    with pytest.raises(KeyError):
+        get_judge_system_prompt("v999")

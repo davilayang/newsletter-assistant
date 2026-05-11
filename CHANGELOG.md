@@ -7,6 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`candidate_v3` extraction prompt** at `packages/eval/src/eval/benchmark/extraction/prompts/candidate_v3.txt`. Drops the redundant `Content type:` output echo (F14 — caller already supplies it via `[content_type: ...]` tag, nothing downstream reads the echo back) and softens the Key-claims-vs-Concrete-examples tiebreaker so case-study/interview/deep-dive subjects belong in `Concrete examples` even when quantified.
+- **`judge_v3` system prompt** (F15) at `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_v3.txt`. Replaces v2's four proxy tiebreakers (FuQ-quality / named entities / structure / no force-fitting) with three user-value questions: (1) Recall — judge generates two plausible weeks-later paraphrase queries and asks which extraction better answers both; (2) First-encounter — which gives the stronger spoken-aloud "I want to talk about this" hook; (3) Multi-turn fitness — which lets the agent answer 80% of follow-up turns without `ask_about_content` re-fetching. Disqualifier tier broadened from fabrication-only to fabrication + TTS-hostile syntax.
+- **`--judge-prompt {v2|v3}` flag** on `scripts/run_extraction_eval.py` for A/B-ing different judge rubrics against the same extraction pair. Result filenames carry the judge version (`<ts>_<a>_vs_<b>_judge-<v>.{json,md}`) so engine-version comparisons stay unambiguous.
+
+### Changed
+
+- **Extraction and judge prompts now live as text files** (`prompts/<label>.txt` and `judges/system_prompts/judge_<v>.txt`) instead of inline Python string constants. `PROMPT_LABELS` and `JUDGE_PROMPT_VERSIONS` discover files automatically — adding a new variant means dropping a `.txt` file, no registry edit. Reviewing prompt iterations is now a prompt diff rather than a code diff.
+
 ---
 
 ## [0.20.3] — 2026-05-11

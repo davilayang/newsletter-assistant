@@ -64,7 +64,7 @@ async def main_async(args: argparse.Namespace) -> int:
         return 1
 
     print(f"Running A/B for {len(items)} items: split={args.split} a={args.a} b={args.b}")
-    print("Judges: openai" + ("" if args.no_anthropic else " + anthropic"))
+    print("Judges: openai" + ("" if args.no_anthropic else " + anthropic") + f" (prompt {args.judge_prompt})")
     print()
 
     a_prompt = get_prompt(args.a)
@@ -96,6 +96,7 @@ async def main_async(args: argparse.Namespace) -> int:
                 b_prompt=b_prompt,
                 openai_client=openai_client,
                 anthropic_client=anthropic_client,
+                judge_prompt_version=args.judge_prompt,
             )
         except Exception as e:
             print(f"  FAILED: {e!r}")
@@ -167,21 +168,26 @@ async def main_async(args: argparse.Namespace) -> int:
         "ties": ties,
         "inconsistent": inconsistent,
     }
-    json_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}.json"
+    json_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}_judge-{args.judge_prompt}.json"
     json_path.write_text(
         json.dumps(
             {
                 "a": args.a,
                 "b": args.b,
                 "split": args.split,
+                "judge_prompt_version": args.judge_prompt,
                 "items": per_item,
                 "aggregate": aggregate,
             },
             indent=2,
         )
     )
-    md_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}.md"
-    md_path.write_text(_render_markdown_report(args.a, args.b, args.split, ts, per_item, aggregate))
+    md_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}_judge-{args.judge_prompt}.md"
+    md_path.write_text(
+        _render_markdown_report(
+            args.a, args.b, args.split, args.judge_prompt, ts, per_item, aggregate
+        )
+    )
     print(f"\nFull results: {json_path}")
     print(f"Review log:   {md_path}")
     return 0
@@ -191,6 +197,7 @@ def _render_markdown_report(
     a_label: str,
     b_label: str,
     split: str,
+    judge_prompt_version: str,
     ts: str,
     per_item: list[dict],
     aggregate: dict,
@@ -205,6 +212,7 @@ def _render_markdown_report(
     lines.append("")
     lines.append(f"- Timestamp: `{ts}`")
     lines.append(f"- Split: `{split}`")
+    lines.append(f"- Judge prompt: `{judge_prompt_version}`")
     lines.append(
         f"- Aggregate (n={aggregate['n']}): "
         f"**A={aggregate['a_consistent']}** · **B={aggregate['b_consistent']}** · "
@@ -289,6 +297,11 @@ def parse_args() -> argparse.Namespace:
         "--verbose",
         action="store_true",
         help="Print each judge's reasoning per item (CoT field) for spot-checking",
+    )
+    p.add_argument(
+        "--judge-prompt",
+        default="v2",
+        help="Judge prompt version: v2 (engine-v2 rubric, default) | v3 (F15 user-value rubric). Files under packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<v>.txt",
     )
     return p.parse_args()
 

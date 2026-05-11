@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .extract import extract
-from .judges.base import JUDGE_SYSTEM_PROMPT  # noqa: F401  re-exported for callers
+from .judges.base import DEFAULT_JUDGE_PROMPT_VERSION, get_judge_system_prompt
 from .schema import ABVerdict, ExtractionResult, GoldenItem, JudgeVerdict
 
 if TYPE_CHECKING:
@@ -62,11 +62,16 @@ async def judge_swapped_pair(
     source: str,
     a_text: str,
     b_text: str,
+    system_prompt: str,
 ) -> tuple[JudgeVerdict, JudgeVerdict]:
     """Run the judge twice with X/Y swapped. Returns (run_AB, run_BA)."""
     ab, ba = await asyncio.gather(
-        judge_fn(judge_client, source=source, x=a_text, y=b_text),
-        judge_fn(judge_client, source=source, x=b_text, y=a_text),
+        judge_fn(
+            judge_client, source=source, x=a_text, y=b_text, system_prompt=system_prompt
+        ),
+        judge_fn(
+            judge_client, source=source, x=b_text, y=a_text, system_prompt=system_prompt
+        ),
     )
     return ab, ba
 
@@ -143,11 +148,12 @@ async def run_ab_for_item(
     b_prompt: str,
     openai_client: "AsyncOpenAI",
     anthropic_client: "AsyncAnthropic | None" = None,
+    judge_prompt_version: str = DEFAULT_JUDGE_PROMPT_VERSION,
 ) -> tuple[ExtractionResult, ExtractionResult, ABVerdict]:
     """End-to-end A/B for one golden item:
     1. Load source
     2. Extract with prompt A and prompt B in parallel
-    3. Judge with all configured judges, swapped-pair each
+    3. Judge with all configured judges, swapped-pair each (using `judge_prompt_version`)
     4. Aggregate
     """
     from .judges.openai_judge import (
@@ -159,6 +165,7 @@ async def run_ab_for_item(
 
     content_md, source_key = load_source(item.content_id, db_path)
     content_type = _content_type_from_source_key(source_key)
+    judge_system_prompt = get_judge_system_prompt(judge_prompt_version)
 
     # Step 2: parallel extraction.
     a_result, b_result = await asyncio.gather(
@@ -190,6 +197,7 @@ async def run_ab_for_item(
                 source=content_md,
                 a_text=a_result.text,
                 b_text=b_result.text,
+                system_prompt=judge_system_prompt,
             ),
         )
     ]
@@ -210,6 +218,7 @@ async def run_ab_for_item(
                     source=content_md,
                     a_text=a_result.text,
                     b_text=b_result.text,
+                    system_prompt=judge_system_prompt,
                 ),
             )
         )

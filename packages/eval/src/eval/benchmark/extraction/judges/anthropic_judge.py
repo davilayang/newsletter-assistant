@@ -8,7 +8,6 @@ from anthropic import AsyncAnthropic
 
 from ..schema import JudgeVerdict
 from .base import (
-    JUDGE_SYSTEM_PROMPT,
     build_user_message,
     parse_failure_verdict,
     parse_judge_response,
@@ -36,8 +35,10 @@ async def judge_pairwise(
     source: str,
     x: str,
     y: str,
+    system_prompt: str,
 ) -> JudgeVerdict:
-    """Judge a single (X, Y) extraction pair. Caller handles position randomisation.
+    """Judge a single (X, Y) extraction pair. Caller handles position randomisation
+    and picks which judge prompt version to pass via `system_prompt`.
 
     Never raises — SDK errors and parse failures both degrade to a tie verdict
     with the error captured in `reasons_for_winner` for audit trail.
@@ -47,7 +48,7 @@ async def judge_pairwise(
             model=JUDGE_ID,
             temperature=_TEMPERATURE,
             max_tokens=_MAX_TOKENS,
-            system=JUDGE_SYSTEM_PROMPT,
+            system=system_prompt,
             messages=[{"role": "user", "content": build_user_message(source, x, y)}],
         )
     except Exception as e:  # noqa: BLE001 — eval harness should not crash on SDK errors

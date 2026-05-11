@@ -1,47 +1,51 @@
-"""Shared judge prompt + helpers."""
+"""Shared judge prompt loader + helpers.
+
+Judge prompts live as text files in `judges/system_prompts/<version>.txt`.
+The runner picks a version (default `v2` = engine-v2 rubric; `v3` = user-value
+rubric per F15). Loading is cached so the file is read at most once per process.
+"""
 
 from __future__ import annotations
 
 import json
 
+from functools import lru_cache
+from pathlib import Path
+
 from pydantic import ValidationError
 
 from ..schema import JudgeVerdict
 
-JUDGE_SYSTEM_PROMPT = """\
-You are evaluating two competing extraction summaries of the SAME source content for a voice AI
-that helps a user (1) learn new ideas from content they listen to and (2) recall the content
-weeks later via short paraphrase queries.
+_SYSTEM_PROMPTS_DIR = Path(__file__).parent / "system_prompts"
 
-Decide which extraction would better serve the learner across BOTH first-encounter learning and
-weeks-later recall. Apply the rubric below in order.
-
-DISQUALIFIERS (either extraction fails → it automatically loses; if both fail or both pass, fall through to tiebreakers):
-- Fabrication: any claim, name, number, or quote not supported by the source.
-
-TIEBREAKERS (rank in this order; stop at the first one that separates them):
-1. Concrete, listener-phrased follow-up questions over generic ones.
-2. Correct named entity coverage (especially individual humans — host, guest, author).
-3. Structure preservation when the source is structured (numbered list, layered architecture).
-4. No force-fitted / mechanical / templated sections that don't really apply.
-
-LENGTH IS NOT A QUALITY SIGNAL. Before choosing a winner, ask yourself: could a shorter extraction
-cover the same useful facts? If yes, prefer the shorter version. Reject any reasoning that uses
-"comprehensive", "thorough", or "covers more" as justification — those words usually paper over a
-length-bias verdict. (One extraction may carry a `[TRUNCATED for length parity]` marker; treat the
-surviving text on its merits and don't penalise the truncation itself.)
-
-Reply in JSON ONLY (no preamble, no fences). The `reasoning` field MUST come first so you analyse
-before committing to a verdict. Schema:
-{
-  "reasoning": "2-4 sentences grounding your verdict in specific passages from the source and the extractions. Plain string — no markdown, no nested JSON.",
-  "winner": "X" | "Y" | "tie",
-  "confidence": "high" | "medium" | "low",
-  "reasons_for_winner": ["..."],
-  "reasons_against_loser": ["..."],
-  "loser_strengths_worth_keeping": ["..."]
-}
+DEFAULT_JUDGE_PROMPT_VERSION = "v2"
+"""Default judge prompt version. `v2` is the engine-v2 rubric shipped in 0.20.3
+(disqualifier + 4 proxy tiebreakers). `v3` is the F15 user-value rubric — opt-in
+via the runner until baseline runs show it's the better ruler.
 """
+
+
+@lru_cache(maxsize=None)
+def get_judge_system_prompt(version: str = DEFAULT_JUDGE_PROMPT_VERSION) -> str:
+    """Return the judge system prompt for a version. Cached — files read once per process."""
+    path = _SYSTEM_PROMPTS_DIR / f"judge_{version}.txt"
+    if not path.exists():
+        raise KeyError(f"unknown judge prompt version: {version!r} (no file at {path})")
+    return path.read_text()
+
+
+def _discover_versions() -> tuple[str, ...]:
+    if not _SYSTEM_PROMPTS_DIR.is_dir():
+        return ()
+    return tuple(
+        sorted(
+            p.stem.removeprefix("judge_")
+            for p in _SYSTEM_PROMPTS_DIR.glob("judge_*.txt")
+        )
+    )
+
+
+JUDGE_PROMPT_VERSIONS: tuple[str, ...] = _discover_versions()
 
 
 def length_normalize(x: str, y: str) -> tuple[str, str]:

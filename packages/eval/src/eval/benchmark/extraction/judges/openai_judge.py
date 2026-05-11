@@ -6,7 +6,6 @@ from openai import AsyncOpenAI
 
 from ..schema import JudgeVerdict
 from .base import (
-    JUDGE_SYSTEM_PROMPT,
     build_user_message,
     parse_failure_verdict,
     parse_judge_response,
@@ -23,8 +22,10 @@ async def judge_pairwise(
     source: str,
     x: str,
     y: str,
+    system_prompt: str,
 ) -> JudgeVerdict:
-    """Judge a single (X, Y) extraction pair. Caller handles position randomisation.
+    """Judge a single (X, Y) extraction pair. Caller handles position randomisation
+    and picks which judge prompt version to pass via `system_prompt`.
 
     Never raises — SDK errors and parse failures both degrade to a tie verdict
     with the error captured in `reasons_for_winner` for audit trail.
@@ -36,7 +37,7 @@ async def judge_pairwise(
             max_completion_tokens=_MAX_TOKENS,
             response_format={"type": "json_object"},
             messages=[
-                {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": build_user_message(source, x, y)},
             ],
         )

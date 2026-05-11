@@ -99,33 +99,39 @@ uv run python -m scripts.run_extraction_eval \
 # Full A/B against the dev split, both judges
 uv run python -m scripts.run_extraction_eval \
     --a current --b candidate_v1 --split dev
+
+# A/B with a different judge rubric (default v2 = engine-v2 proxy rubric; v3 = F15 user-value)
+uv run python -m scripts.run_extraction_eval \
+    --a candidate_v2 --b candidate_v3 --judge-prompt v3
 ```
 
-Output: pretty-printed per-item verdicts to stdout, plus two files in `results/extraction_eval/<timestamp>_<a>_vs_<b>.{json,md}`:
+Output: pretty-printed per-item verdicts to stdout, plus two files in `results/extraction_eval/<timestamp>_<a>_vs_<b>_judge-<v>.{json,md}`:
 - `.json` — machine-readable full results for diffing across runs
 - `.md` — human-readable per-item review log (extractions + each judge's reasoning); skim this when validating a re-run
 
 Add `--verbose` to print judge reasoning fields live to stdout as well.
 
+### Where prompts live
+
+Both extraction prompts and judge system prompts are stored as text files, not inline strings, so iteration is a prompt diff rather than a code diff.
+
+| Prompt | File |
+|---|---|
+| `current` (production extraction) | `services/agent/src/agent/prompts/extraction.txt` |
+| `candidate_v1`, `candidate_v2`, `candidate_v3`, ... | `packages/eval/src/eval/benchmark/extraction/prompts/<label>.txt` |
+| Judge rubric (`v2`, `v3`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.txt` |
+
 ### Adding a new prompt variant
 
-Append to the registry in `src/eval/benchmark/extraction/prompts.py`:
+1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/prompts/candidate_vN.txt`.
+2. `PROMPT_LABELS` and `get_prompt()` discover it automatically — no registry edit needed.
+3. Run `--a current --b candidate_vN` to A/B against the live prompt.
 
-```python
-def _candidate_v3() -> str:
-    return """\
-... your new prompt ...
-"""
+### Adding a new judge rubric
 
-_REGISTRY: dict[str, Callable[[], str]] = {
-    "current": _current,
-    "candidate_v1": _candidate_v1,
-    "candidate_v2": _candidate_v2,
-    "candidate_v3": _candidate_v3,
-}
-```
-
-Then run `--a current --b candidate_v3` to A/B against the live prompt.
+1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_vN.txt`.
+2. The output schema (`reasoning`, `winner`, `confidence`, ...) must match `JudgeVerdict` in `schema.py` — Pydantic validation rejects anything else.
+3. Run with `--judge-prompt vN`.
 
 ### Adding a new benchmark suite
 
