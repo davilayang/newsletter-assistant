@@ -6,14 +6,21 @@ function with a uniform signature so the runner can invoke them via the same
 loop.
 """
 
-from .base import JUDGE_SYSTEM_PROMPT, build_user_message
+from .base import (
+    DEFAULT_JUDGE_PROMPT_VERSION,
+    JUDGE_PROMPT_VERSIONS,
+    build_user_message,
+    get_judge_system_prompt,
+)
 from .openai_judge import JUDGE_ID as OPENAI_JUDGE_ID
 from .openai_judge import judge_pairwise as openai_judge_pairwise
 
 __all__ = [
-    "JUDGE_SYSTEM_PROMPT",
+    "DEFAULT_JUDGE_PROMPT_VERSION",
+    "JUDGE_PROMPT_VERSIONS",
     "OPENAI_JUDGE_ID",
     "build_user_message",
+    "get_judge_system_prompt",
     "openai_judge_pairwise",
 ]
 

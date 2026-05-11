@@ -18,6 +18,19 @@ A personal knowledge assistant built in two phases:
 
 See [`CHANGELOG.md`](CHANGELOG.md) for release history and feature inventory. Each PR should add its entry under `[Unreleased]`.
 
+## Documentation conventions
+
+`ai-plannings/` and `ai-findings/` are **gitignored** — local-only scratch space for planning docs, field-test findings, ad-hoc investigations. They don't exist on a fresh clone, on GitHub, or for any other contributor.
+
+Anything written into a **tracked** file (code comment, docstring, README, CHANGELOG entry, prompt design-notes header, plan reference) must be self-contained without those docs. Specifically:
+
+1. **No links or path references to `ai-plannings/...` or `ai-findings/...`** in tracked content. They'll render as broken links on GitHub and dead refs in a fresh clone.
+2. **No orphan tags** like `F14` / `F8` / `§5.2` that only make sense alongside the planning doc. Describe what the thing actually is or does. `"F14 — drop the content-type echo"` → `"Drop the redundant Content-type echo (the caller already supplies the value via a routing tag, nothing downstream reads it)."`
+3. **Cite empirical evidence inline.** `"Baseline A/B at N=6 returned 3 ties + 1 inconsistent — evidence the proxy rubric flattens close pairs"` beats `"underperformed in testing"`.
+4. **CHANGELOG entries can reference release numbers and tracked files** (anything in git is fair game), just not `ai-plannings/` / `ai-findings/`.
+
+The gitignored docs are useful working memory while you draft a change — they're just not the reference of record once anything ships.
+
 ## Git Workflow
 
 Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.

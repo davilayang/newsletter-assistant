@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 from eval.benchmark.extraction.judges.base import (
+    JUDGE_PROMPT_VERSIONS,
     build_user_message,
+    get_judge_system_prompt,
     length_normalize,
     parse_failure_verdict,
     parse_judge_response,
+)
+from eval.benchmark.extraction.prompts import (
+    PROMPT_LABELS,
+    _strip_design_notes,
+    get_prompt,
 )
 from eval.benchmark.extraction.runner import _resolve_winner_variant, _summarise_ab
 from eval.benchmark.extraction.schema import GoldenItem, JudgeVerdict, ShapeTag
@@ -256,3 +263,78 @@ def test_parse_judge_response_without_reasoning_field_still_parses() -> None:
     v = parse_judge_response("test-judge", raw)
     assert v.winner == "Y"
     assert v.reasoning == ""
+
+
+# ---------- file-based prompt + judge prompt loaders ----------
+#
+# Tests below verify LOADER BEHAVIOUR (discovery, stripping, error handling).
+# They deliberately do NOT assert specific prompt content — prompts iterate,
+# loader contracts don't. Deprecating a candidate or rubric should not break
+# these tests.
+
+
+def test_strip_design_notes_keeps_only_body_after_separator() -> None:
+    text = "# Design notes\n\nBlah blah.\n\n---\n\nReal prompt body.\n"
+    assert _strip_design_notes(text) == "Real prompt body.\n"
+
+
+def test_strip_design_notes_returns_text_unchanged_when_no_separator() -> None:
+    """Production extraction.txt has no header — must be returned as-is."""
+    text = "You extract structured information from articles.\n"
+    assert _strip_design_notes(text) == text
+
+
+def test_strip_design_notes_only_splits_on_first_separator() -> None:
+    """`---` on its own line inside the prompt body must NOT be stripped further."""
+    text = "# Notes\n\n---\n\nBody line 1.\n\n---\n\nBody line 2.\n"
+    assert _strip_design_notes(text) == "Body line 1.\n\n---\n\nBody line 2.\n"
+
+
+def test_strip_design_notes_ignores_inline_triple_dashes() -> None:
+    """Only `\\n---\\n` counts as a separator — inline `---` (em-dash typography etc.) is body."""
+    text = "Some body with a stretch — like this --- mid-sentence — and no real HR.\n"
+    assert _strip_design_notes(text) == text
+
+
+def test_prompt_labels_include_current_and_at_least_one_candidate() -> None:
+    """The production prompt is always discovered; at least one candidate exists."""
+    assert "current" in PROMPT_LABELS
+    candidates = [label for label in PROMPT_LABELS if label != "current"]
+    assert len(candidates) >= 1
+
+
+def test_every_discovered_prompt_loads_with_no_separator_leakage() -> None:
+    """For every label, the loaded text is non-empty and contains no leading `---` HR."""
+    for label in PROMPT_LABELS:
+        text = get_prompt(label)
+        assert text.strip(), f"{label} loaded empty"
+        # If the file had a design-notes header, the separator must have been stripped.
+        assert not text.startswith(
+            "---\n"
+        ), f"{label} did not strip its design-notes header"
+
+
+def test_prompt_loader_unknown_label_raises() -> None:
+    import pytest
+
+    with pytest.raises(KeyError):
+        get_prompt("candidate_v999")
+
+
+def test_judge_prompt_versions_non_empty() -> None:
+    """At least one judge rubric must be discoverable."""
+    assert len(JUDGE_PROMPT_VERSIONS) >= 1
+
+
+def test_every_discovered_judge_version_loads_with_no_separator_leakage() -> None:
+    for version in JUDGE_PROMPT_VERSIONS:
+        text = get_judge_system_prompt(version)
+        assert text.strip(), f"judge_{version} loaded empty"
+        assert not text.startswith("---\n"), f"judge_{version} did not strip its header"
+
+
+def test_judge_unknown_version_raises() -> None:
+    import pytest
+
+    with pytest.raises(KeyError):
+        get_judge_system_prompt("v999")

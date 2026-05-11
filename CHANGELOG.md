@@ -9,6 +9,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.4] — 2026-05-11
+
+### Added
+
+- **`candidate_v3` extraction prompt** — drops the redundant `Content type:` output echo and softens the Key-claims/Concrete-examples routing so case-study subjects stay in Concrete examples even when quantified.
+- **`judge_v2` rubric** — replaces v1's proxy tiebreakers with three user-value questions (recall fitness, first-encounter hook, multi-turn fitness) the LLM works through before voting. Disqualifier tier broadened to include TTS-hostile syntax.
+- **`--judge-prompt {v1|v2}` flag** on `scripts/run_extraction_eval.py`; default stays `v1`. Result filenames now carry the judge version so rubric comparisons stay unambiguous.
+
+### Changed
+
+- **Extraction and judge prompts moved from inline Python strings to markdown files** under `packages/eval/src/eval/benchmark/extraction/{prompts,judges/system_prompts}/`. Each file carries a self-contained design-notes header separated from the prompt body by a `---` rule; the loader strips the header. New variants land by dropping a `.md` file — registry auto-discovers.
+
+---
+
 ## [0.20.3] — 2026-05-11
 
 ### Changed
