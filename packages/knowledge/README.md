@@ -1,0 +1,120 @@
+# newsletter-knowledge
+
+Scraping, parsing, and persistence layer for the voice-AI assistant. Pure library — no CLI of its own. Consumed by `services/agent/`, `packages/mcp/`, and `scripts/`.
+
+## What lives here
+
+| Subsystem | What it does | Outputs to |
+|---|---|---|
+| `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings | (returned as Python objects) |
+| `fetcher/`  | Tiered article + podcast + YouTube fetch with waterfall fallback | `data/raw_store.db` (auto-cached) |
+| `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters` tables) | `data/raw_store.db` |
+| `session_store.py` | Voice session transcripts + tool calls + facts | `data/sessions.db` |
+| `research_store.py` | Research panel sessions + documents | `data/research.db` |
+| `vector_store.py` | ChromaDB chunking + embedding + semantic search | `data/chroma/` |
+
+## Folder layout
+
+```
+packages/knowledge/
+├── README.md                          ← this file
+├── src/knowledge/
+│   ├── store.py                       ← raw_store.db (newsletters + contents)
+│   ├── session_store.py               ← sessions.db (turns, tool_calls, llm_events, facts)
+│   ├── research_store.py              ← research.db (research panel state)
+│   ├── vector_store.py                ← ChromaDB (chunked articles, conversations, notes)
+│   ├── parsers/                       ← newsletter / feed parsers
+│   │   ├── data_models.py             ← SubscriptionItemRef
+│   │   ├── medium.py
+│   │   ├── tldr.py
+│   │   ├── the_batch.py
+│   │   ├── boring_cashcow.py
+│   │   ├── rss_feed.py                ← podcast RSS/Atom (audio enclosures)
+│   │   └── youtube_playlist.py        ← YouTube playlist/channel Atom feed
+│   └── fetcher/
+│       ├── orchestrator.py            ← fetch_and_cache() — single entry point
+│       ├── data_models.py             ← FetchResult dataclass
+│       ├── validator.py               ← is_valid_content() — paywall/Cloudflare detection
+│       ├── jina.py                    ← Tier: Jina Reader (r.jina.ai)
+│       ├── rapid_api.py               ← Tier: mediumapi.com (Medium-only)
+│       ├── tavily.py                  ← Tier: Tavily Extract (non-Medium fallback)
+│       ├── youtube_api.py             ← Tier: youtube-transcript-api
+│       ├── podcast.py                 ← Tier: httpx download → Groq Whisper
+│       └── rss.py                     ← Utility: fetch RSS/Atom XML (no parsing)
+└── pyproject.toml
+```
+
+## Public API
+
+Top-level entry points consumers should use:
+
+```python
+# Stores
+from knowledge import store, session_store, research_store, vector_store
+
+# Fetch (single entry point, source-aware tier routing, auto-caches to raw_store)
+from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
+
+# Parsers — used by services/agent/subscriptions/
+from knowledge.parsers import tldr, medium, rss_feed, youtube_playlist, the_batch, boring_cashcow
+```
+
+Consumers:
+- **`services/agent/`** — every store, all parsers, `fetch_and_cache`
+- **`packages/mcp/`** — `vector_store.search_*`, `store.get_content_by_id`, `session_store.get_session*`
+- **`scripts/`** — `fetch_and_cache`, `store` upsert helpers (re-embed, backfill jobs)
+
+## Fetcher tiers
+
+`fetch_and_cache(url)` routes by content type and walks tiers in order, returning the first success and recording which tier won + how many attempts.
+
+| Source | Tier order |
+|---|---|
+| YouTube URLs | `youtube_captions` |
+| Podcast audio | `groq_whisper` (ffmpeg-chunked if >25 MB) |
+| Medium URLs   | `jina` → `rapidapi` |
+| Other URLs    | `jina` → `tavily` |
+
+State machine on each cached row:
+- `scrape_status`: `pending → snippet_only → partial → full` (advances only, never regresses)
+- `vector_status`: `pending → indexing → indexed → skip`
+- `fetch_tier`: which tier won
+- `fetch_attempts`: how many tries (escalation log)
+
+Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAVILY_API_KEY`, `RAPIDAPI_KEY` only for tiers you want available.
+
+## Notable quirks
+
+- **`ffmpeg` required** for podcast tier (audio chunking; without it, Groq Whisper would OOM on >25 MB MP3s).
+- **YouTube SOCKS proxy** — cloud IPs are blocked from caption API. Set `YOUTUBE_PROXY_URL=socks5://<pi>:1080` to route via a residential proxy.
+- **Content validator** rejects Cloudflare challenge pages, "member-only story" paywalls, and bodies <1000 chars — protects downstream embedding pipeline from junk.
+- **Deterministic content IDs** — `source_key::identity` format keeps re-fetches idempotent across runs.
+- **Vector chunking** — 800 tokens (~3200 chars) with 100-token overlap; embedding model `all-mpnet-base-v2` (768-dim).
+
+## How to extend
+
+**Add a new parser:**
+1. Drop a module in `src/knowledge/parsers/`, returning `list[SubscriptionItemRef]` from `data_models.py`.
+2. Mirror an existing parser's shape (`tldr.py` is the most thorough — handles shortlink resolution, dedup, nav-filtering).
+3. Wire it from `services/agent/subscriptions/` (one fetcher per source type).
+4. Add the subscription to `config/subscriptions.yaml`.
+
+**Add a new fetcher tier:**
+1. New module in `src/knowledge/fetcher/`. Return `FetchResult` (`content`, `title`, `author`, `error`).
+2. Register in `orchestrator._TIER_FETCHERS` and in `core/registry.KNOWN_TIERS`.
+3. Tag with an `error` string on failure — the orchestrator emits an aggregated `all tiers failed for <url> — t1=…, t2=…` log line for diagnosis.
+
+**Query content:**
+- By URL/ID: `store.get_content_by_id()` / `store.get_content_by_url()`
+- By semantic similarity: `vector_store.search_content()`
+
+**Track sessions:**
+- `session_store.create_session()` + `add_turn()` / `add_tool_call()` / `add_llm_event()` / `add_fact()`
+
+## Data files managed
+
+- `data/raw_store.db` — newsletters + contents (back up regularly)
+- `data/sessions.db` — voice transcripts + facts
+- `data/research.db` — research panel state
+- `data/chroma/` — ChromaDB vector indexes (rebuildable from `raw_store.db`)

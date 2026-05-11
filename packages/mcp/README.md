@@ -1,0 +1,90 @@
+# newsletter-mcp
+
+MCP server exposing the corpus, voice-session transcripts, and notes to Claude Code (or any MCP client). FastMCP-based, runs in Docker, fronted by Caddy + Tailscale Serve in production.
+
+## What's exposed to MCP clients
+
+| Surface | Item | What it returns |
+|---|---|---|
+| Resource | `corpus://stats`                          | Corpus-wide counts + last-updated timestamps |
+| Resource | `article://{source}/{id}`                 | Article metadata + 2.5k summary; `?content=full` for up to 200k |
+| Resource | `vector://neighbors/{article_id}`         | Top-10 semantic neighbours + similarity scores |
+| Resource | `session://transcript/{session_id}`       | PII-scrubbed transcript + summary + redaction count |
+| Resource | `note://daily/{date}`                     | Daily markdown notes (YYYY-MM-DD) |
+| Resource | `extract://{schema}/{article_id}`         | Cached sub-agent extractions (`claims`, `quotes`, `data`, `conclusions`) |
+| Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles + notes + sessions |
+| Prompt   | `/deep-dive {article_id}`                 | System+user messages for structured analysis |
+| Prompt   | `/extract-session-todos [{session_id}]`   | Action-item extraction from a session transcript |
+
+## Folder layout
+
+```
+packages/mcp/
+├── README.md                          ← this file
+├── src/mcp_server/
+│   ├── app.py                         ← FastMCP entry — `python -m mcp_server.app`
+│   ├── resources.py                   ← pure handler functions for the 6 resource URIs
+│   ├── tools.py                       ← search_knowledge handler
+│   ├── prompts.py                     ← /deep-dive, /extract-session-todos handlers
+│   ├── prompt_templates/              ← LLM-facing prompts (8 .txt files)
+│   │   ├── deep_dive_system.txt
+│   │   ├── deep_dive_user.txt
+│   │   ├── extract_claims.txt
+│   │   ├── extract_conclusions.txt
+│   │   ├── extract_data.txt
+│   │   ├── extract_quotes.txt
+│   │   ├── extract_session_todos_system.txt
+│   │   └── extract_session_todos_user.txt
+│   └── _internal/                     ← implementation detail — not for external consumers
+│       ├── extraction_cache.py        ← caches sub-agent extractions in raw_store.db.extractions
+│       ├── redaction.py               ← PII scrubber (reuses eval.post_session.pii regexes)
+│       └── uri.py                     ← qualifier ↔ source_key conversion (hyphen ↔ underscore)
+└── pyproject.toml
+```
+
+## Cross-package dependencies
+
+- **`core.config`** — `settings` for default DB / Chroma paths
+- **`knowledge.store`** — `get_content_by_id`, `get_content_by_url`, `count_contents`
+- **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`
+- **`knowledge.session_store`** — `get_session`, `get_session_turns`, `get_recent_sessions`
+- **`eval.post_session.pii`** — regex constants for the redaction wrapper
+- **`agent.sub_agent`** — `sub_agent_call()` for cache-miss extraction calls
+
+`resources.py` and `tools.py` are pure handlers — production paths are injected by `app.py`'s FastMCP wrappers, which is what makes them unit-testable.
+
+## Running it
+
+**Production** (Docker, behind Caddy + Tailscale):
+- `docker/mcp/Dockerfile` runs `python -m mcp_server.app`. Service `mcp_server` in `docker-compose.yml` listens on `:8082` inside the container. Caddy (port 8083) path-routes `/mcp` to it; Tailscale Serve exposes Caddy on the Tailnet at `https://<vm>/mcp`.
+
+**Dev / local:**
+```bash
+MCP_PORT=8082 MCP_ALLOWED_HOSTS=<your-tailnet-host> uv run python -m mcp_server.app
+```
+
+**Env vars:**
+- `MCP_PORT` (default 8082)
+- `MCP_HOST` (default `127.0.0.1`; container sets `0.0.0.0`)
+- `MCP_ALLOWED_HOSTS` — comma-separated; **required** for non-localhost hostnames. FastMCP's DNS-rebinding-protection middleware only allows localhost variants by default — without this you'll get `421 Invalid Host header` from Tailnet clients.
+- `DATA_DIR`, `CONFIG_DIR` — set explicitly inside the container (mounted at `/app/data`, `/app/config`).
+
+Clients add this to their `.mcp.json`:
+```json
+{ "mcpServers": { "newsletter-assistant": { "type": "http", "url": "https://<vm-tailnet-host>/mcp" } } }
+```
+
+## Notable quirks
+
+- **Extraction cache versioning** — `_internal/extraction_cache.py` keys on `(content_id, schema, prompt_version)`. Bump `EXTRACTION_PROMPT_VERSION` to force re-extraction across all articles. JSON parse failures don't poison the cache (next call retries).
+- **Source qualifier mapping** — URIs use hyphens (`the-batch`); DB uses underscores (`the_batch`). Conversion lives in `_internal/uri.py`; don't open-code it elsewhere.
+- **PII redaction** — wraps every transcript / session response. Reuses `eval.post_session.pii` regexes (single source of truth — keep them in sync). Tracks redaction count so callers know if data was scrubbed.
+- **Budget limits** — transcripts 50 KB, full article content 200 KB. Truncation flags are surfaced in the response.
+- **Auth model** — none at the application layer. Authorisation = Tailnet membership.
+
+## How to extend
+
+**New resource URI** — handler in `resources.py`, register decorator in `app.py`.
+**New tool** — handler in `tools.py`, register decorator in `app.py`.
+**New prompt** — template files in `prompt_templates/`, handler in `prompts.py`, decorator in `app.py`.
+**New extraction schema** — add `extract_{schema}.txt` template + extend `SCHEMAS` in `_internal/extraction_cache.py`. Cache table: `raw_store.db.extractions`.
