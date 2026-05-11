@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.20.3] — 2026-05-11
+
 ### Changed
 
 - **Extraction A/B judges now reason before they vote.** `JudgeVerdict` gains a `reasoning` field that comes FIRST in the JSON schema — the LLM autoregressively writes 2-4 sentences citing source passages *before* committing to a winner, making the verdict auditable and reducing position-bias entrenchment. CLI gains `--verbose` to print each judge's reasoning per item; every run also writes a companion `.md` review log alongside the existing `.json` (side-by-side extractions + per-judge reasoning) for low-friction spot-checking.

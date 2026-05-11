@@ -101,7 +101,11 @@ uv run python -m scripts.run_extraction_eval \
     --a current --b candidate_v1 --split dev
 ```
 
-Output: pretty-printed per-item verdicts to stdout, plus full JSON to `results/extraction_eval/<timestamp>_<a>_vs_<b>.json` for diffing across runs.
+Output: pretty-printed per-item verdicts to stdout, plus two files in `results/extraction_eval/<timestamp>_<a>_vs_<b>.{json,md}`:
+- `.json` — machine-readable full results for diffing across runs
+- `.md` — human-readable per-item review log (extractions + each judge's reasoning); skim this when validating a re-run
+
+Add `--verbose` to print judge reasoning fields live to stdout as well.
 
 ### Adding a new prompt variant
 
