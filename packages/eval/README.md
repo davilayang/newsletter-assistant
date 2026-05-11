@@ -44,10 +44,20 @@ packages/eval/
 │   └── benchmark/                     ← offline prompt-iteration suites
 │       └── extraction/
 │           ├── schema.py              ← GoldenItem, ExtractionResult, JudgeVerdict, ABVerdict
-│           ├── prompts.py             ← prompt registry (current, candidate_v1, candidate_v2)
+│           ├── prompts.py             ← prompt loader (current, candidate_v1/v2/v3, auto-discovers *.md)
+│           ├── prompts/               ← candidate prompt files (markdown, design-notes header + ---)
+│           │   ├── candidate_v1.md
+│           │   ├── candidate_v2.md
+│           │   └── candidate_v3.md
 │           ├── extract.py             ← runs gpt-4.1-mini extractor over fixture content
 │           ├── scorers.py             ← adaptive_shape_score (regex-anchored, shape-tag based)
 │           ├── judges/                ← LLM-as-judge (gpt-4.1 + claude-sonnet-4-6)
+│           │   ├── base.py            ← get_judge_system_prompt(), JUDGE_PROMPT_VERSIONS, length_normalize
+│           │   ├── openai_judge.py
+│           │   ├── anthropic_judge.py
+│           │   └── system_prompts/    ← judge rubric files (markdown, design-notes header + ---)
+│           │       ├── judge_v1.md
+│           │       └── judge_v2.md
 │           └── runner.py              ← swapped-pair voting + per-item orchestration
 └── pyproject.toml
 ```

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.20.4] — 2026-05-11
+
 ### Added
 
 - **`candidate_v3` extraction prompt** — drops the redundant `Content type:` output echo and softens the Key-claims/Concrete-examples routing so case-study subjects stay in Concrete examples even when quantified.
