@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Project framing in `CLAUDE.md` reorientated around the personal-knowledge-OS concept with two compounding exit ramps** — apply (research panel + codebase) and retain (wiki + notes + vector). Adds a "Where we are on the journey" section honest about what works today vs. aspirational, and a 4-point decision rubric for evaluating future work. Same framing applied in companion repo `knowledge-pipeline`.
+
 ---
 
 ## [0.20.5] — 2026-05-11
