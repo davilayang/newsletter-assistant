@@ -36,10 +36,10 @@ from openai import AsyncOpenAI
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "packages" / "eval" / "src"))
 
-from eval.bench.extraction import GoldenItem  # noqa: E402
-from eval.bench.extraction.prompts import get_prompt  # noqa: E402
-from eval.bench.extraction.runner import run_ab_for_item  # noqa: E402
-from eval.bench.extraction.scorers import adaptive_shape_score  # noqa: E402
+from eval.benchmark.extraction import GoldenItem  # noqa: E402
+from eval.benchmark.extraction.prompts import get_prompt  # noqa: E402
+from eval.benchmark.extraction.runner import run_ab_for_item  # noqa: E402
+from eval.benchmark.extraction.scorers import adaptive_shape_score  # noqa: E402
 
 DEFAULT_FIXTURE = REPO_ROOT / "tests" / "eval" / "fixtures" / "extraction_golden.yaml"
 DEFAULT_DB = REPO_ROOT / "data" / "raw_store.db"
