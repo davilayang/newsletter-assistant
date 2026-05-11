@@ -71,6 +71,24 @@ uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare m
 
 **Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`).
 
+### Prompt files — design-notes convention
+
+LLM prompts shipped in this repo live in two places:
+
+- **Production prompts** at `services/agent/src/agent/prompts/*.txt` — loaded by the live agent at runtime. Plain text, no header.
+- **Eval / candidate prompts** at `packages/eval/src/eval/benchmark/extraction/{prompts,judges/system_prompts}/*.md` — A/B-tested via the offline harness. Markdown, with a **design-notes header** at the top.
+
+**The convention for any `.md` prompt file:** a markdown header section documents WHY this version exists (what design choices it embodies, what it changed against the previous version, baseline results). A `\n---\n` horizontal rule separates the notes from the prompt body. Everything below the rule is the actual prompt sent to the LLM; everything above is stripped by the loader (`packages/eval/src/eval/benchmark/extraction/prompts.py::_strip_design_notes`).
+
+**Rules for writing design notes:**
+
+1. **Self-contained.** No references to gitignored docs (`ai-plannings/`, `ai-findings/`) — those don't exist on a fresh clone. If a design choice needs context, write it inline.
+2. **Describe the change, not its tag.** "F14" / "F8" / etc. mean nothing without the planning doc. Say what the change actually does ("drop the redundant content-type echo") and why ("the caller already supplies the value via a routing tag").
+3. **Cite empirical evidence where it exists.** "Baseline A/B at N=6 returned 3 ties + 1 inconsistent — evidence the proxy rubric flattens close pairs" is more useful than "underperformed in testing."
+4. **Notes can use full markdown.** Bold, lists, nested bullets, fenced code blocks. The file renders cleanly in any markdown viewer (IDE, GitHub, browser).
+
+See `packages/eval/README.md` for the full registry of prompts and how to add new variants.
+
 ## Entry Points (via `poe`)
 
 ```bash

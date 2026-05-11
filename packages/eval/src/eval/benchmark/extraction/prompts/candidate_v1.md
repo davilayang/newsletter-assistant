@@ -1,18 +1,18 @@
 # candidate_v1 — first redesigned extraction prompt
 
-First draft of the redesigned prompt per `ai-plannings/2026-05-10_subagent-extraction-redesign.md` §4.
+First draft of the new prompt for the voice-AI sub-agent that condenses fetched articles, podcasts, YouTube transcripts, and newsletter digests into a cached extraction.
 
-**Field decisions carried forward** (through 2026-05-10):
+**Design choices baked into v1:**
 
-- **F1** — caller-supplied content type (echoed, not inferred)
-- **F3 + F12** — humans-first attribution in `Named concepts and entities`
-- **F4** — 4–6 follow-up question cap, never exceed 6
-- **F5 / F10** — structure preservation (numbered / named lists, not flat prose)
-- **F8** — default-to-fill on instructional content (Mechanism + Actionable required)
-- **F11** — dropped "Why this matters" (main agent personalises at speak-time)
-- **F13** — adaptive sections default to filled; skip only when genuinely N/A
+- **Caller supplies the content type** via a `[content_type: article|podcast|youtube|digest]` tag prepended to the user message. The prompt echoes that value rather than inferring it — production already knows the type from the fetcher tier, and inference was wrong on YouTube transcripts (2/2 misclassified as podcast or article).
+- **Named concepts list humans first.** Creators / hosts / guests / authors must appear before companies, products, or brand names. Named humans never get dropped under output budget pressure. For interview formats, the named guest takes priority over passing side-mentions (the previous prompt sometimes omitted the actual interview subject in favour of orgs name-dropped within the conversation).
+- **Likely follow-up questions capped at 4–6 (never more than 6).** The previous prompt emitted these as a soft cap and sometimes produced 8+, padding the output without adding recall value.
+- **Structure preservation.** When the source is structured as a sequence (steps, stages, phases) or a named list (challenges, dimensions, layered architecture), the extraction preserves the structure as a numbered or named-bullet list — NOT flat prose. The previous prompt collapsed a talk's 4-step progression, an article's 5 named challenges, and a podcast's layered architecture all into single dense paragraphs.
+- **Instructional content fills Mechanism + Actionable by default.** For recipes / how-tos / tutorials the steps ARE the content; previously the prompt's "skip cleanly rather than pad" rule overshot and emitted near-empty extractions on instructional content.
+- **No "Why this matters" section.** The main voice agent personalises relevance at speak-time using ChatContext + user profile; embedding a generic learner-relevance hook in the cached extraction was redundant and risked stale framing weeks later.
+- **Adaptive sections default to fill, skip only when genuinely N/A.** Pure news roundups skip Mechanism; single-author text articles with no quotable passage skip Notable quotes. Everything else fills — the previous prompt's silent-skip behaviour produced extractions missing 3-4 sections on perfectly good source material.
 
-**Baseline A/B (2026-05-11, engine-v2 ruler):** `current` vs `candidate_v1` won 6/6 consistently across N=6 dev items.
+**Baseline A/B (2026-05-11, engine-v2 judge ruler):** `current` (production) vs `candidate_v1` — v1 won 6/6 consistently across N=6 dev items.
 
 Everything below the horizontal rule is the prompt body sent to the LLM. Everything above it is design notes — stripped before the prompt reaches the model.
 

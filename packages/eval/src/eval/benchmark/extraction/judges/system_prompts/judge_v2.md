@@ -1,19 +1,20 @@
-# judge_v2 — F15 user-value rubric
+# judge_v2 — user-value rubric (replaces proxy tiebreakers with simulated user experience)
 
-Replaces `judge_v1`'s four proxy tiebreakers with three user-value questions the LLM must reason through before voting. The disqualifier tier is also broadened.
+`judge_v1`'s four tiebreakers (listener-phrased follow-up questions, named-entity coverage, structure preservation, no force-fitting) are *proxies* for downstream user value, not user value itself. When two close extractions tie on the proxies, the verdict says "no separator on my proxies" — not "no separator on user value." Evidence: a 6-item A/B between two wording-level prompt variants under `judge_v1` returned 3 ties + 1 inconsistent.
 
-**Why:** in `judge_v1`, the four tiebreakers (FuQ-quality / named entities / structure / no force-fitting) are heuristics for downstream user value, not user value itself. Ties at v1 mean "no separator on my proxies." `judge_v2` instead asks the LLM to simulate the user experience — generate plausible recall queries and ask which extraction answers them; imagine the spoken opening summary and ask which has the stronger hook; imagine the cached context for 5+ follow-up turns and ask which lets the agent avoid `ask_about_content` re-fetches.
+`judge_v2` makes the judge simulate the actual voice-AI use cases instead of scoring proxies. The voice agent reads the cached extraction aloud as an opening summary, uses it as context for multi-turn spoken conversation, and re-uses it weeks later for recall queries. The judge is asked to predict which extraction better serves the user in each of those three scenarios before voting.
 
-**Changes against v1:**
+**Changes against `judge_v1`:**
 
-- **Disqualifier tier broadened** — was fabrication-only; now also TTS-hostile syntax (markdown surviving the strip pass).
-- **Tiebreakers replaced by user-value questions** (rank in order, stop at first separator):
-  - **Q1 Recall fitness** — judge generates two plausible weeks-later paraphrase queries; which extraction better answers BOTH?
-  - **Q2 First-encounter hook** — spoken-aloud opening summary; which gives the stronger "I want to talk about this" pull?
-  - **Q3 Multi-turn fitness** — cached context for 5+ follow-up turns; which avoids more `ask_about_content` re-fetches?
-- **Tiebreaker (only if Q1-Q3 tie)** — named-entity coverage with humans first.
+- **Disqualifier tier broadened.** Was fabrication-only. Now also includes TTS-hostile syntax — markdown (asterisks, backticks, code blocks, bracket-link syntax) that would survive the agent's markdown-strip pass and be spoken literally by the TTS. Section headers are fine; inline markdown in body text is not.
+- **Tiebreakers replaced with three user-value questions** (the judge works through them in order, stops at the first one that separates the two extractions):
+  - **Q1 Recall fitness — the weeks-later use case.** The judge generates two plausible paraphrase queries a user might have weeks later ("the GraphRAG-with-SQL piece", "the podcast where the guest argued X"). Which extraction, read alone, better answers BOTH queries? Concretely: does it preserve the named entity, the data anchor, and the contrarian framing the query would search on?
+  - **Q2 First-encounter hook — the spoken opening summary use case.** Imagine the agent reads the extraction's `Core idea` and `What's new or non-obvious` aloud as the opening 30 seconds of a conversation. Which extraction gives the stronger "I want to talk about this" pull? Stronger means: specific over generic, contrarian over consensus, sharp framing over hedged framing.
+  - **Q3 Multi-turn fitness — the cached-context use case.** Imagine the user asks 5 follow-up questions over 10 minutes of conversation. Which extraction lets the agent answer more of them WITHOUT calling the `ask_about_content` tool to re-fetch? Look at the follow-up questions section against the actual extraction body — are predictable drilldowns covered? Are named entities, key numbers, and structural breakdowns all there?
+- **Single tiebreaker** if Q1-Q3 all tie: named-entity coverage with humans first (hosts, guests, authors named explicitly — a named human the user can refer to beats company-only attribution).
+- **Rules of evidence** explicitly added. "Length is not quality" is restated as: a longer extraction that adds repetition or force-fitting loses; a shorter one that omits the recall anchor also loses. The `[TRUNCATED for length parity]` marker (added by `length_normalize()` in the runner) is to be discounted, not penalised.
 
-**Cost:** ~1.5× `judge_v1`'s output token spend because the judge generates queries before evaluating.
+**Cost.** Roughly 1.5× the output token spend of `judge_v1` because the judge generates two recall queries before evaluating, plus walks through Q1-Q3 explicitly. Worth it — the proxy rubric was hitting a ceiling on close pairs.
 
 Everything below the horizontal rule is the prompt body. Everything above it is design notes.
 
