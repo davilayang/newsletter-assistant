@@ -10,9 +10,28 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A personal knowledge assistant built in two phases:
-- **Phase 1** — LiveKit voice agent that reads Gmail Medium newsletter emails each morning, summarises articles, answers questions, and takes notes
-- **Phase 2** — Knowledge graph (separate repo: `knowledge-pipeline`) — Neo4j-based semantic search
+@docs/concept/personal-knowledge-os.md
+
+The framing above is auto-imported (via Claude Code's `@-import`) so every
+session sees it. Edit `docs/concept/personal-knowledge-os.md` to update; do
+not duplicate the content here.
+
+## Decision rubric for future work
+
+When evaluating a PR, feature, prompt change, or architectural decision, ask:
+
+1. **Does it move us toward thinking-partner depth?** (vs. polishing the
+   already-working summary/Q&A layer — bias toward closing the gap)
+2. **Does it serve at least one exit ramp?** (Application via research panel
+   OR retention via wiki/notes/vector)
+3. **Does it strengthen the second brain over time?** (Entity wikis, vector
+   store quality, structured notes, cross-content links)
+4. **Is it voice-shaped where it should be?** (Don't add screen-only features
+   when voice is the primary interface for that flow)
+
+Work that doesn't pass any of these probably isn't worth doing right now. Work
+that strengthens an underbuilt, aspirational, or in-flight piece (per the
+trajectory above) beats work that polishes the already-working layer.
 
 ## Changelog
 
@@ -20,14 +39,14 @@ See [`CHANGELOG.md`](CHANGELOG.md) for release history and feature inventory. Ea
 
 ## Documentation conventions
 
-`ai-plannings/` and `ai-findings/` are **gitignored** — local-only scratch space for planning docs, field-test findings, ad-hoc investigations. They don't exist on a fresh clone, on GitHub, or for any other contributor.
+`ai-plannings/`, `ai-findings/`, and `docs/superpowers/` are **gitignored** — local-only scratch space for planning docs, field-test findings, ad-hoc investigations, and brainstorm/spec/plan artefacts produced by the `superpowers` skills. They don't exist on a fresh clone, on GitHub, or for any other contributor.
 
 Anything written into a **tracked** file (code comment, docstring, README, CHANGELOG entry, prompt design-notes header, plan reference) must be self-contained without those docs. Specifically:
 
-1. **No links or path references to `ai-plannings/...` or `ai-findings/...`** in tracked content. They'll render as broken links on GitHub and dead refs in a fresh clone.
+1. **No links or path references to `ai-plannings/...`, `ai-findings/...`, or `docs/superpowers/...`** in tracked content. They'll render as broken links on GitHub and dead refs in a fresh clone.
 2. **No orphan tags** like `F14` / `F8` / `§5.2` that only make sense alongside the planning doc. Describe what the thing actually is or does. `"F14 — drop the content-type echo"` → `"Drop the redundant Content-type echo (the caller already supplies the value via a routing tag, nothing downstream reads it)."`
 3. **Cite empirical evidence inline.** `"Baseline A/B at N=6 returned 3 ties + 1 inconsistent — evidence the proxy rubric flattens close pairs"` beats `"underperformed in testing"`.
-4. **CHANGELOG entries can reference release numbers and tracked files** (anything in git is fair game), just not `ai-plannings/` / `ai-findings/`.
+4. **CHANGELOG entries can reference release numbers and tracked files** (anything in git is fair game), just not the gitignored doc paths above.
 
 The gitignored docs are useful working memory while you draft a change — they're just not the reference of record once anything ships.
 

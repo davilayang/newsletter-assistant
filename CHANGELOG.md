@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.6] — 2026-05-11
+
+### Changed
+
+- **Project framing reoriented around the personal-knowledge-OS concept with two compounding exit ramps** — apply (research panel + codebase) and retain (wiki + notes + vector). Vision/trajectory prose lives in `docs/concept/personal-knowledge-os.md` (auto-imported into `CLAUDE.md` via Claude Code's `@-import`). The 4-point decision rubric for evaluating future work stays inline in `CLAUDE.md` as operational guidance. Same framing applied in companion repo `knowledge-pipeline`.
+
+---
+
 ## [0.20.5] — 2026-05-11
 
 ### Changed
