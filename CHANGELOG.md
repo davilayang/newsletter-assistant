@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.0] — 2026-05-11
+
+### Added
+
+- **Extraction-prompt A/B evaluation harness** at `packages/eval/src/eval/benchmark/extraction/`. Compares two prompt candidates against a golden fixture using two LLM judges from different families (`gpt-4.1` + `claude-sonnet-4-6`) with position randomisation + swapped-pair voting — only consistent winners count, position bias falls into ties. Includes deterministic `adaptive_shape_score` (regex-anchored, correctly detects the model's "skip cleanly" pattern as empty), pydantic schemas for fixtures and verdicts, and graceful degradation on judge SDK / parse errors. Run via `uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --split dev`. Seed fixture (N=7) covers the four sources from the field-test findings plus stratification across `source_key`. LLM-graded scorers (faithfulness, coverage, hallucinated-detail) and fixture expansion to N=25 deferred to follow-up PRs.
+- **Two candidate extraction prompts** (`candidate_v1`, `candidate_v2`) registered alongside the production prompt as iteration evidence. `candidate_v1` carries every ratified field decision from the field test (F1/F3/F4/F5/F8/F10/F11/F12/F13); `candidate_v2` applies a prompt-engineer review (eight wording-only refinements, no section-name renames). Baseline A/B (N=6, both judges, swapped-pair): `candidate_v1` beats production 6/6 consistently.
+
+---
+
 ## [0.19.6] — 2026-05-10
 
 ### Changed
