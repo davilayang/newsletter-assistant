@@ -18,6 +18,19 @@ A personal knowledge assistant built in two phases:
 
 See [`CHANGELOG.md`](CHANGELOG.md) for release history and feature inventory. Each PR should add its entry under `[Unreleased]`.
 
+## Documentation conventions
+
+`ai-plannings/` and `ai-findings/` are **gitignored** — local-only scratch space for planning docs, field-test findings, ad-hoc investigations. They don't exist on a fresh clone, on GitHub, or for any other contributor.
+
+Anything written into a **tracked** file (code comment, docstring, README, CHANGELOG entry, prompt design-notes header, plan reference) must be self-contained without those docs. Specifically:
+
+1. **No links or path references to `ai-plannings/...` or `ai-findings/...`** in tracked content. They'll render as broken links on GitHub and dead refs in a fresh clone.
+2. **No orphan tags** like `F14` / `F8` / `§5.2` that only make sense alongside the planning doc. Describe what the thing actually is or does. `"F14 — drop the content-type echo"` → `"Drop the redundant Content-type echo (the caller already supplies the value via a routing tag, nothing downstream reads it)."`
+3. **Cite empirical evidence inline.** `"Baseline A/B at N=6 returned 3 ties + 1 inconsistent — evidence the proxy rubric flattens close pairs"` beats `"underperformed in testing"`.
+4. **CHANGELOG entries can reference release numbers and tracked files** (anything in git is fair game), just not `ai-plannings/` / `ai-findings/`.
+
+The gitignored docs are useful working memory while you draft a change — they're just not the reference of record once anything ships.
+
 ## Git Workflow
 
 Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.
@@ -71,21 +84,16 @@ uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare m
 
 **Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`).
 
-### Prompt files — design-notes convention
+### Prompt files — layout and loader
 
 LLM prompts shipped in this repo live in two places:
 
 - **Production prompts** at `services/agent/src/agent/prompts/*.txt` — loaded by the live agent at runtime. Plain text, no header.
 - **Eval / candidate prompts** at `packages/eval/src/eval/benchmark/extraction/{prompts,judges/system_prompts}/*.md` — A/B-tested via the offline harness. Markdown, with a **design-notes header** at the top.
 
-**The convention for any `.md` prompt file:** a markdown header section documents WHY this version exists (what design choices it embodies, what it changed against the previous version, baseline results). A `\n---\n` horizontal rule separates the notes from the prompt body. Everything below the rule is the actual prompt sent to the LLM; everything above is stripped by the loader (`packages/eval/src/eval/benchmark/extraction/prompts.py::_strip_design_notes`).
+For any `.md` prompt file: a markdown header section documents the design choices, followed by a `\n---\n` horizontal rule, followed by the actual prompt body. The loader (`packages/eval/src/eval/benchmark/extraction/prompts.py::_strip_design_notes`) strips everything up to and including the rule, so the header never reaches the LLM.
 
-**Rules for writing design notes:**
-
-1. **Self-contained.** No references to gitignored docs (`ai-plannings/`, `ai-findings/`) — those don't exist on a fresh clone. If a design choice needs context, write it inline.
-2. **Describe the change, not its tag.** "F14" / "F8" / etc. mean nothing without the planning doc. Say what the change actually does ("drop the redundant content-type echo") and why ("the caller already supplies the value via a routing tag").
-3. **Cite empirical evidence where it exists.** "Baseline A/B at N=6 returned 3 ties + 1 inconsistent — evidence the proxy rubric flattens close pairs" is more useful than "underperformed in testing."
-4. **Notes can use full markdown.** Bold, lists, nested bullets, fenced code blocks. The file renders cleanly in any markdown viewer (IDE, GitHub, browser).
+Write the header content under the **Documentation conventions** rules at the top of this file — anything referenced inside a tracked prompt file must be self-contained.
 
 See `packages/eval/README.md` for the full registry of prompts and how to add new variants.
 
