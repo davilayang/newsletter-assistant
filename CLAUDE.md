@@ -124,67 +124,35 @@ packages/
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
 
-  knowledge/src/knowledge/  # Scraping, parsing, stores
-    parsers/              # Newsletter email parsers
-      medium.py           # Medium Daily Digest HTML → list of Listing objects
-      the_batch.py        # "The Batch" (DeepLearning.AI) HTML → markdown
-      boring_cashcow.py   # "Boring Cash Cow" ConvertKit HTML → markdown
-    fetcher/              # Unified content fetcher (articles, podcasts, YouTube)
-      orchestrator.py     # fetch_and_cache() — single entry point, source-aware tier routing
-      data_models.py      # FetchResult dataclass — unified return type for all fetcher tiers
-      jina.py             # Article tier: Jina Reader (r.jina.ai)
-      rapid_api.py        # Article tier: mediumapi.com (Medium URLs only)
-      tavily.py           # Article tier: Tavily (non-Medium URLs)
-      youtube_api.py      # YouTube: captions via youtube-transcript-api (with optional SOCKS proxy)
-      podcast.py          # Podcast: httpx stream download → Groq Whisper (+ ffmpeg chunking)
-      rss.py              # Thin HTTP wrapper: fetch podcast RSS/Atom feed XML (no parsing)
-      validator.py        # Content validation (is_valid_content)
-    store.py              # SQLite: newsletters + contents tables (data/raw_store.db)
-    session_store.py      # SQLite: voice session transcripts + user preferences (data/sessions.db)
-    research_store.py     # SQLite: research panel sessions, messages, contexts, documents (data/research.db)
-    vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search (articles + conversations)
-    graph.py              # Neo4j (Phase 2+)
+  knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
+    parsers/              # Newsletter / feed / playlist parsers (medium, tldr, the_batch, boring_cashcow, rss_feed, youtube_playlist)
+    fetcher/              # fetch_and_cache() — tiered article + podcast + YouTube fetch
+    store.py              # raw_store.db — newsletters + contents
+    session_store.py      # sessions.db — voice transcripts + facts
+    research_store.py     # research.db — research panel state
+    vector_store.py       # ChromaDB — chunk → embed → upsert, semantic search
 
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
     post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
     benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
-    # post_session checks run from services/agent/evaluators/run.py (orchestrator + Langfuse)
 
-  mcp/src/mcp_server/    # MCP server exposing corpus + voice memory to Claude Code
-    app.py                # FastMCP entry — registers resources, tools, prompts (`python -m mcp_server.app`)
-    resources.py          # 6 resources: corpus://stats, article://, extract://, vector://neighbors/, session://transcript/, note://daily/
-    tools.py              # `search_knowledge` — semantic fan-out over articles + transcripts
-    prompts.py            # /deep-dive and /extract-session-todos prompt handlers
-    prompt_templates/     # LLM-facing prompt strings as .txt files (loaded by prompts.py + extraction_cache.py)
-    _internal/            # implementation detail — not part of the public package surface
-      extraction_cache.py # Sub-agent extraction cache (raw_store.db extractions table)
-      redaction.py        # PII redaction wrapper (reuses eval.post_session.pii regex detectors)
-      uri.py              # URI parsing/building helpers (article://{source}/{id}, etc.)
+  mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
+    app.py                # FastMCP entry — `python -m mcp_server.app`
+    resources.py          # 6 resource URI schemes (corpus, article, vector, session, note, extract)
+    tools.py              # `search_knowledge` tool
+    prompts.py            # /deep-dive, /extract-session-todos prompt handlers
+    _internal/            # extraction_cache, redaction, uri — private to this package
 
 services/
-  agent/src/agent/        # LiveKit voice agent
-    agent.py              # AgentServer: Groq STT → Ollama LLM (fallback: OpenAI) → Kokoro TTS (fallback: OpenAI)
-    model_factory.py      # LLM/TTS fallback chain builders from config/models.yaml
-    memory/               # Memory + lens sub-package
-      __init__.py         # Public API: build_chat_context, end_session_and_summarize
-      context.py          # build_chat_context: injects timestamp, recent session summaries
-      summarize.py        # Post-session summary generation (subprocess via `python -m agent.memory.summarize`)
-    sub_agent.py          # Standalone LLM calls for content extraction outside main ChatContext
-    subscriptions/        # Subscription source registry + per-source helpers (loads config/subscriptions.yaml)
-      registry.py         # YAML loader + resolve()
-      email_source.py     # Gmail-backed listing/content-email helpers
-      podcast_source.py   # RSS podcast helpers (list_podcast_episodes, fetch_podcast_issue)
-    speech.py             # TTS text normalization (loads config/speech_replacements.yaml)
-    tools/                # LLM function tools (one file per domain)
-      content.py         # fetch_user_content, ask_about_content — articles, podcasts, YouTube
-      subscriptions.py    # list_subscription_sources, fetch_subscription, fetch_subscription_item
-      knowledge.py        # save_note, index_content, recall
-    tracing.py            # Langfuse tracing via LiveKit native OTel integration
-    evaluators.py         # Code-based session evaluators (write-gate, markdown, response length)
-    prompts/
-      main_agent.j2       # Jinja2 system prompt template
-      extraction.txt      # Sub-agent extraction prompt for article content
-      session_summary.txt # Post-session summary generation prompt
+  agent/src/agent/        # LiveKit voice agent — see services/agent/README.md for the full layout
+    agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, lens injection)
+    model_factory.py      # LLM/TTS fallback chains from config/models.yaml
+    sub_agent.py          # Standalone LLM calls outside ChatContext (extraction, summarisation)
+    memory/               # context, lenses, summarize, connections
+    subscriptions/        # from_email, from_rss, from_youtube — per-source fetchers
+    tools/                # @function_tool registrations (content, subscriptions, knowledge, profile)
+    evaluators/run.py     # Post-session evaluator orchestrator + Langfuse posting
+    prompts/              # main_agent.md, extraction.txt, session_summary.txt
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
@@ -210,12 +178,16 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
 
 config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
-  subscriptions.yaml      # Subscription registry: name → Gmail query (email) or feed_url (RSS podcast); type ∈ {email_listing, email_content, rss_podcast}
-                          #   rss_podcast: uses feed_url instead of Gmail query; episodes grouped by publish date;
-                          #   fetch prefers YouTube captions from show notes, falls back to Groq Whisper on audio enclosure
+  subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist}
+                          #   youtube_playlist: preferred over rss_podcast when the show has a YouTube channel (captions are cheaper than Whisper)
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
+  lenses.yaml               # Lens definitions for context-injection system (loaded by agent memory/lenses.py)
+  relations.yaml            # Relation taxonomy for the facts table (loaded by core/relations.py)
+  langfuse_scores.yaml      # Score config descriptions for Langfuse dashboard (applied via scripts/setup-langfuse.sh)
+  help.yaml                 # Pre-rendered /help response read aloud by the agent (zero token cost per turn)
+  themes/                   # UI theme YAML files (e.g. doom-64.yaml) loaded by the frontend
   Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle, /dags → dagster (host)
 
 data/                     # Runtime — gitignored
@@ -237,6 +209,7 @@ creds/                    # GCP OAuth credentials — gitignored
 docker/                   # Per-service Dockerfiles
   agent/Dockerfile
   frontend/Dockerfile
+  mcp/Dockerfile          # MCP server (FastMCP) — `python -m mcp_server.app`
   datasette/Dockerfile    # Datasette web UI + JSON API for DB inspection
 
 k8s/                      # Kubernetes deployment manifests (K3s)
@@ -247,6 +220,8 @@ k8s/                      # Kubernetes deployment manifests (K3s)
   frontend/deployment.yaml, ingress.yaml, service.yaml
   cert-manager/cluster-issuer.yaml
 
+results/                  # Eval JSON output (gitignored) — written by `uv run poe test-eval`
+
 scripts/                  # Deployment & utility scripts
   bootstrap-hcloud.sh     # Hetzner Cloud server provisioning
   bootstrap-k3s.sh        # K3s cluster setup
@@ -255,7 +230,13 @@ scripts/                  # Deployment & utility scripts
   reembed.py              # Re-embed all content in ChromaDB
   headless_browser.py     # Headless browser scraping utility
   compare_eval.py         # Compare eval results across models (N-way, colored output)
+  run_extraction_eval.py  # Offline extraction benchmark runner (see packages/eval/README.md)
   setup-youtube-proxy.sh  # Install microsocks SOCKS5 proxy on Pi for YouTube transcript fetching
+  setup-langfuse.sh       # Create Langfuse score configs from config/langfuse_scores.yaml
+  setup-tailscale.sh      # Configure Tailscale on deploy target
+  generate-local-ca-cert.sh  # Generate local CA cert for HTTPS dev (Caddy)
+  migrate_content_origin.py  # One-time migration: backfill content_origin column in raw_store.db
+  migrate_research_db.py     # One-time migration: schema updates to research.db
 
 tests/                    # Tests (stay at root)
   agent/

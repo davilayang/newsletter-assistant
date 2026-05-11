@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.2] — 2026-05-11
+
+### Changed
+
+- **Per-package READMEs** added for `packages/knowledge/`, `services/agent/`, and `packages/mcp/` — single source of truth for each subsystem's layout, public API, config surface, and extension recipes. `CLAUDE.md` pruned to short pointers per subsystem. Drift fixed: `config/subscriptions.yaml` type enum now lists `youtube_playlist`, and `docker/mcp/Dockerfile` is documented in the docker tree.
+
+---
+
 ## [0.20.1] — 2026-05-11
 
 ### Changed
