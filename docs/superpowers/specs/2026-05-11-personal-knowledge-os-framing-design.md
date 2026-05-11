@@ -48,7 +48,7 @@ either becomes something you built or something you'll still know precisely
 months later.**
 
 This project (`newsletter-assistant`) is the real-time agent layer. Its sibling
-project ([`../knowledge-pipeline`](../knowledge-pipeline)) is the async
+project (`knowledge-pipeline`) is the async
 ingestion layer — owns entity-wiki synthesis from raw articles, RAG evaluation,
 and vector store maintenance. Together they form one system: consumption +
 thinking + retention + retrieval, with optional detour into applied work via
@@ -163,7 +163,7 @@ The four sections above (Section 1 — Project Overview through Section 4 — De
 - Architecture tree, common commands, eval/MCP sections, environment setup, etc. — all unchanged.
 - The OpenWolf header (`# OpenWolf` + `@.wolf/OPENWOLF.md`) stays at the top of the file, unchanged.
 - If PR #259 has not merged at implementation time, the replacement only touches the original Project Overview block (the "Two user jobs" subsection won't exist yet on main).
-- CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reorientated around the personal-knowledge-OS concept with two compounding exit ramps."
+- CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reoriented around the personal-knowledge-OS concept with two compounding exit ramps."
 
 ## knowledge-pipeline — CLAUDE.md replacement
 
@@ -179,7 +179,7 @@ either becomes something you built or something you'll still know precisely
 months later.**
 
 This project (`knowledge-pipeline`) is the async ingestion and synthesis layer.
-Its sibling project ([`../newsletter-assistant`](../newsletter-assistant)) is
+Its sibling project (`newsletter-assistant`) is
 the real-time agent layer (voice agent, MCP server, web UI). Together they
 form one system: consumption + thinking + retention + retrieval, with optional
 detour into applied work via the research panel (Claude/Gemini CLI with
@@ -290,7 +290,7 @@ Work that strengthens an underbuilt or in-flight piece (per the trajectory
 above) beats work that polishes the already-working layer.
 ```
 
-KP CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reorientated around the personal-knowledge-OS concept with two compounding exit ramps."
+KP CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reoriented around the personal-knowledge-OS concept with two compounding exit ramps."
 
 ## Out of scope (deliberate non-goals)
 

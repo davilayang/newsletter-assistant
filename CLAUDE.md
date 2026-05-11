@@ -15,7 +15,7 @@ either becomes something you built or something you'll still know precisely
 months later.**
 
 This project (`newsletter-assistant`) is the real-time agent layer. Its sibling
-project ([`../knowledge-pipeline`](../knowledge-pipeline)) is the async
+project (`knowledge-pipeline`) is the async
 ingestion layer — owns entity-wiki synthesis from raw articles, RAG evaluation,
 and vector store maintenance. Together they form one system: consumption +
 thinking + retention + retrieval, with optional detour into applied work via
