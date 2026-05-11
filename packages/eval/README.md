@@ -160,6 +160,7 @@ The `extraction/` pattern transfers: create a sibling package (e.g. `summary/`, 
 ## Future categories
 
 When the next eval need arises and doesn't fit `post_session/` or `benchmark/`, add a sibling category — don't shoehorn it. Candidates we've already named:
+- **`scenario/`** (TODO — bring the existing `tests/agent/scenarios/` DeepEval YAML scenarios into this package). They're evals masquerading as unit tests: they drive a live agent with mocked tools, use DeepEval as a library, and use post_session evaluators as success criteria. Belongs alongside the other eval categories. Migration shape: harness code lives in `packages/eval/src/eval/scenario/`; the pytest entry point stays in `tests/` and imports from it (so pytest auto-discovery keeps working); the YAML fixtures move to `packages/eval/scenarios/` (or similar). Same flavour of refactor as the `post_session/` migration in PR #254.
 - **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where post_session checks are too narrow)
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
 
