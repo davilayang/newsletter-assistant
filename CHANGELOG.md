@@ -9,13 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Added
 
-- **`candidate_v3` extraction prompt** at `packages/eval/src/eval/benchmark/extraction/prompts/candidate_v3.txt`. Drops the redundant `Content type:` output echo (F14 — caller already supplies it via `[content_type: ...]` tag, nothing downstream reads the echo back) and softens the Key-claims-vs-Concrete-examples tiebreaker so case-study/interview/deep-dive subjects belong in `Concrete examples` even when quantified.
-- **`judge_v2` system prompt** (F15) at `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_v2.txt`. Replaces v1's four proxy tiebreakers (FuQ-quality / named entities / structure / no force-fitting) with three user-value questions: (1) Recall — judge generates two plausible weeks-later paraphrase queries and asks which extraction better answers both; (2) First-encounter — which gives the stronger spoken-aloud "I want to talk about this" hook; (3) Multi-turn fitness — which lets the agent answer 80% of follow-up turns without `ask_about_content` re-fetching. Disqualifier tier broadened from fabrication-only to fabrication + TTS-hostile syntax. (`judge_v1.txt` preserves the engine-v2-era rubric shipped in 0.20.3.)
-- **`--judge-prompt {v1|v2}` flag** on `scripts/run_extraction_eval.py` for A/B-ing different judge rubrics against the same extraction pair. Default `v1` (engine-v2-era proxy rubric). Result filenames carry the judge version (`<ts>_<a>_vs_<b>_judge-<v>.{json,md}`) so rubric comparisons stay unambiguous.
+- **`candidate_v3` extraction prompt** — drops the redundant `Content type:` output echo and softens the Key-claims/Concrete-examples routing so case-study subjects stay in Concrete examples even when quantified.
+- **`judge_v2` rubric** — replaces v1's proxy tiebreakers with three user-value questions (recall fitness, first-encounter hook, multi-turn fitness) the LLM works through before voting. Disqualifier tier broadened to include TTS-hostile syntax.
+- **`--judge-prompt {v1|v2}` flag** on `scripts/run_extraction_eval.py`; default stays `v1`. Result filenames now carry the judge version so rubric comparisons stay unambiguous.
 
 ### Changed
 
-- **Extraction and judge prompts now live as markdown files** (`prompts/<label>.md` and `judges/system_prompts/judge_<v>.md`) instead of inline Python string constants. Each file carries a markdown header documenting the design rationale (which findings it implements, what changed vs the previous version), separated from the actual prompt body by a `---` horizontal rule. The loader strips the header so it never reaches the LLM. `PROMPT_LABELS` and `JUDGE_PROMPT_VERSIONS` discover files automatically — adding a new variant means dropping a `.md` file, no registry edit. Reviewing prompt iterations is now a prompt diff that renders cleanly in any markdown viewer.
+- **Extraction and judge prompts moved from inline Python strings to markdown files** under `packages/eval/src/eval/benchmark/extraction/{prompts,judges/system_prompts}/`. Each file carries a self-contained design-notes header separated from the prompt body by a `---` rule; the loader strips the header. New variants land by dropping a `.md` file — registry auto-discovers.
 
 ---
 
