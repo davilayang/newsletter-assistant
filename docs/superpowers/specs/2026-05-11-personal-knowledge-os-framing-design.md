@@ -236,25 +236,32 @@ This framing describes the destination. Reality today in this repo:
 
 - **Working today:** Backup pipelines for raw_store / sessions / research
   (date-partitioned, scheduled). Wiki synthesis pipeline (first version,
-  date-partitioned). Indexing pipeline (raw_store → Chroma). Retrieval eval
-  harness scoring `(model, dims, chunker)` configs on Recall@5 / MRR@10 /
-  nDCG@10 over a 166-pair labelled set.
+  date-partitioned, scheduled). Domain layer covering raw_store / sessions /
+  research / notes — sources are interchangeable in ingestion loops.
 - **Built but no consumer yet:** Wiki synthesis. Wiki pages accumulate in
   `data/wiki/` but newsletter-assistant doesn't read them yet — the bridge
-  from wiki synthesis to the voice agent's recall flow is the open piece.
-- **Workbench → production loop incomplete:** Retrieval eval scores configs
-  but production retrieval (the embeddings/chunker that newsletter-assistant
-  actually uses via `recall`) hasn't yet been driven by workbench wins.
-  Closing this loop is what turns "we measure RAG quality" into "RAG quality
-  improves over time."
-- **Cross-corpus retrieval still naive:** Sessions, research, and raw_store
-  sources are read at the domain layer, but ranking across them coherently
-  (weighting "what's in your reading history" vs "your past conversations"
-  vs "what you noted") is not built.
+  from wiki synthesis to the voice agent's recall flow is THE open piece on
+  this side, and arguably the highest-leverage gap in the whole system.
+- **In flight:** Index pipeline (raw_store → Chroma) — the path that turns
+  fetched articles into vectors used by newsletter-assistant's `recall` tool.
+  Retriever and generation evals — first cuts of the eval harness exist
+  (Recall@5 / MRR@10 / nDCG@10 over a 166-pair labelled set), but iteration
+  on what they measure and how the results actually drive production
+  retrieval is ongoing.
+- **Earlier design, not yet merged into the pipeline plan:** A workbench
+  surface for testing retrieval-strategy scores standalone. Worth revisiting
+  once the index pipeline and evals stabilise — the design intent (try
+  strategies → measure → promote winners) is sound but the integration with
+  production hasn't been designed yet.
+- **Cross-corpus retrieval still aspirational:** Sessions, research, and
+  raw_store sources are read at the domain layer, but ranking across them
+  coherently (weighting "what's in your reading history" vs "your past
+  conversations" vs "what you noted") is not built.
 
-PRs that close the wiki-consumer gap, drive the workbench → production loop,
-or improve cross-corpus retrieval are higher-leverage than PRs that polish
-the already-working backup or synthesis layers.
+PRs that close the wiki-consumer gap, push the index pipeline + evals toward
+driving production retrieval, or improve cross-corpus retrieval are
+higher-leverage than PRs that polish the already-working backup or synthesis
+layers.
 ```
 
 ### KP Section 4 — Decision rubric for future work
@@ -288,7 +295,7 @@ KP CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framin
 ## Out of scope (deliberate non-goals)
 
 - This spec does NOT redesign any feature, prompt, scorer, pipeline, or architecture. The framing only changes how future decisions are evaluated; existing code in both repos stays as-is.
-- This spec does NOT trigger refactor work today. Applying the rubric retroactively surfaces three growth areas worth investing in next (thinking-partner depth in newsletter-assistant; wiki-consumer bridge across both repos; cross-corpus retrieval in knowledge-pipeline) but none warrant a refactor right now. Refactors should emerge naturally if/when growth in those areas hits the limits of the current architecture.
+- This spec does NOT trigger refactor work today. Applying the rubric retroactively surfaces growth areas worth investing in next — in newsletter-assistant: thinking-partner depth, recall quality. In knowledge-pipeline: wiki-consumer bridge, completing the index pipeline + evals so they drive production retrieval, and eventually cross-corpus retrieval ranking. None warrant a refactor right now. Refactors should emerge naturally if/when growth in those areas hits the limits of the current architecture.
 - This spec does NOT update `services/agent/src/agent/prompts/main_agent.md` further. PR #259 already aligned the agent prompt with the user-job framing; no additional change needed.
 - This spec does NOT update `EVALS.md`, per-package READMEs in either repo, or KP's `documents/` reference docs. They describe their respective subsystems' mechanics, not the project's core concept. If they drift from the framing later, fix them then.
 - This spec does NOT add a "vision document" or roadmap separate from each project's CLAUDE.md. The framing belongs in CLAUDE.md so every session sees it; a separate vision doc is one more thing to keep in sync.
