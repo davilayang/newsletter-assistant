@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.20.7] — 2026-05-11
+
 ### Changed
 
-- **Main agent now uses the richer v3 extraction to serve both consume-new-knowledge and recall-past-learning user jobs.** After a fetch, it leads with what's actually new (falling back to Core idea on consensus content), anchors the summary in a specific (attributed quote, named example, or number — abstractions evaporate, specifics stick), and offers the next move as two pointed alternatives from "Likely follow-up questions" folded into one spoken choice. For later recall: names the people (guest, host, author) so future-user can ask for "the Andrej episode" not "that thing about agentic search"; reaches for Mechanism, Concrete examples, Key claims, Notable quotes already in context before calling `ask_about_content`; surfaces Actionable takeaways when the user signals intent to apply. Implementation: `services/agent/src/agent/prompts/main_agent.md`.
+- **After a fetch, the agent now leads with what's genuinely new rather than re-summarising the Core idea**, anchors its spoken response in a specific (attributed quote, named example, or figure), and offers the next move as two pointed alternatives drawn from "Likely follow-up questions" — not a generic prompt. For recall: the agent names the person (guest, host, author) so a user can ask "the Andrej episode" weeks later; it reaches for Mechanism, Concrete examples, Key claims, and Notable quotes already in context before calling `ask_about_content`; and it surfaces Actionable takeaways when the user signals intent to apply. (`services/agent/src/agent/prompts/main_agent.md`)
 
 ---
 
