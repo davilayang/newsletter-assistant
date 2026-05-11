@@ -1,3 +1,24 @@
+# judge_v2 — F15 user-value rubric
+
+Replaces `judge_v1`'s four proxy tiebreakers with three user-value questions the LLM must reason through before voting. The disqualifier tier is also broadened.
+
+**Why:** in `judge_v1`, the four tiebreakers (FuQ-quality / named entities / structure / no force-fitting) are heuristics for downstream user value, not user value itself. Ties at v1 mean "no separator on my proxies." `judge_v2` instead asks the LLM to simulate the user experience — generate plausible recall queries and ask which extraction answers them; imagine the spoken opening summary and ask which has the stronger hook; imagine the cached context for 5+ follow-up turns and ask which lets the agent avoid `ask_about_content` re-fetches.
+
+**Changes against v1:**
+
+- **Disqualifier tier broadened** — was fabrication-only; now also TTS-hostile syntax (markdown surviving the strip pass).
+- **Tiebreakers replaced by user-value questions** (rank in order, stop at first separator):
+  - **Q1 Recall fitness** — judge generates two plausible weeks-later paraphrase queries; which extraction better answers BOTH?
+  - **Q2 First-encounter hook** — spoken-aloud opening summary; which gives the stronger "I want to talk about this" pull?
+  - **Q3 Multi-turn fitness** — cached context for 5+ follow-up turns; which avoids more `ask_about_content` re-fetches?
+- **Tiebreaker (only if Q1-Q3 tie)** — named-entity coverage with humans first.
+
+**Cost:** ~1.5× `judge_v1`'s output token spend because the judge generates queries before evaluating.
+
+Everything below the horizontal rule is the prompt body. Everything above it is design notes.
+
+---
+
 You are evaluating two competing extraction summaries of the SAME source content for a voice AI
 that helps the user learn new ideas from content they consume and recall the content weeks later
 via short paraphrase queries.

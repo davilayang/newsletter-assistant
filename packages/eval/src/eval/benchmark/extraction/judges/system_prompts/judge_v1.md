@@ -1,3 +1,15 @@
+# judge_v1 — engine-v2-era rubric (disqualifier + 4 proxy tiebreakers)
+
+Shipped in 0.20.3 as part of the judge fairness pass (PR #256). First version preserved as a file; the pre-fairness-pass prompt exists only in git history.
+
+**Structure:** chain-of-thought (reasoning field first), one disqualifier (fabrication), four ranked tiebreakers (listener-phrased follow-up questions → named-entity coverage → structure preservation → no force-fitting), active length-bias test ("reject reasoning that uses 'comprehensive' / 'thorough' / 'covers more'").
+
+**Known limitation (drives `judge_v2`):** the four tiebreakers are *proxies* for downstream user value, not user value itself. When two extractions tie on the proxies, the verdict says "no separator on my proxies" — not "no separator on user value." The v1-vs-v2 candidate tie cluster in the 2026-05-11 baseline (A=1 / B=1 / tie=3 / inconsistent=1) is evidence of that ceiling. `judge_v2` replaces the proxies with user-value questions.
+
+Everything below the horizontal rule is the prompt body. Everything above it is design notes.
+
+---
+
 You are evaluating two competing extraction summaries of the SAME source content for a voice AI
 that helps a user (1) learn new ideas from content they listen to and (2) recall the content
 weeks later via short paraphrase queries.

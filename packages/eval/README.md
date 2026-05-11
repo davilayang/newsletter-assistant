@@ -113,23 +113,43 @@ Add `--verbose` to print judge reasoning fields live to stdout as well.
 
 ### Where prompts live
 
-Both extraction prompts and judge system prompts are stored as text files, not inline strings, so iteration is a prompt diff rather than a code diff.
+Extraction prompts and judge system prompts are stored as **markdown files** (not inline strings, not plain text), so iteration is a prompt diff rather than a code diff and the file renders cleanly in any markdown viewer.
 
 | Prompt | File |
 |---|---|
-| `current` (production extraction) | `services/agent/src/agent/prompts/extraction.txt` |
-| `candidate_v1`, `candidate_v2`, `candidate_v3`, ... | `packages/eval/src/eval/benchmark/extraction/prompts/<label>.txt` |
-| Judge rubric (`v1`, `v2`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.txt` |
+| `current` (production extraction) | `services/agent/src/agent/prompts/extraction.txt` — owned by the agent service, no design-notes header |
+| `candidate_v1`, `candidate_v2`, `candidate_v3`, ... | `packages/eval/src/eval/benchmark/extraction/prompts/<label>.md` |
+| Judge rubric (`v1`, `v2`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.md` |
+
+#### File format: design notes + horizontal rule + prompt body
+
+Each candidate / judge prompt file is markdown. A header section at the top documents WHY this version exists (which findings it implements, what it changed against the previous version, baseline results). A `---` horizontal rule separates the notes from the prompt body. **Only content below the rule reaches the LLM** — the loader strips everything above it.
+
+```markdown
+# candidate_v3 — F14 + tiebreaker softening
+
+Applies two changes to `candidate_v2`.
+
+**Changes against v2:**
+- **F14**: drop redundant `Content type:` output echo
+- **Tiebreaker softening**: case-study subjects → Concrete examples
+
+---
+
+You extract structured information from articles...
+```
+
+The production prompt at `services/agent/src/agent/prompts/extraction.txt` has no `---` separator and is returned as-is.
 
 ### Adding a new prompt variant
 
-1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/prompts/candidate_vN.txt`.
+1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/prompts/candidate_vN.md`. Include a design-notes header so future maintainers know why this version exists.
 2. `PROMPT_LABELS` and `get_prompt()` discover it automatically — no registry edit needed.
 3. Run `--a current --b candidate_vN` to A/B against the live prompt.
 
 ### Adding a new judge rubric
 
-1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_vN.txt`.
+1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_vN.md`. Include a design-notes header explaining what changed vs the previous version.
 2. The output schema (`reasoning`, `winner`, `confidence`, ...) must match `JudgeVerdict` in `schema.py` — Pydantic validation rejects anything else.
 3. Run with `--judge-prompt vN`.
 

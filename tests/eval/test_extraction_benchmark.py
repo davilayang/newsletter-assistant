@@ -283,6 +283,26 @@ def test_prompt_loader_reads_candidate_v3_with_f14_change() -> None:
     assert "Content type: One word" not in text
 
 
+def test_prompt_loader_strips_design_notes_header() -> None:
+    """Markdown header section before the `---` HR must NOT reach the LLM."""
+    text = get_prompt("candidate_v3")
+    # Loaded prompt body starts with "You extract...", not with the markdown header.
+    assert text.startswith("You extract structured information")
+    # No "F14" mentions — that's design notes only.
+    assert "F14" not in text
+    # No HR — that's the separator, stripped along with what's above it.
+    assert "\n---\n" not in text
+
+
+def test_judge_loader_strips_design_notes_header() -> None:
+    """Same convention for judge prompts — markdown notes never reach the LLM."""
+    text = get_judge_system_prompt("v2")
+    # Body starts with "You are evaluating", not with the markdown header
+    assert text.startswith("You are evaluating two competing extraction summaries")
+    # No "F15" mention — that's design notes only.
+    assert "F15" not in text
+
+
 def test_prompt_loader_unknown_label_raises() -> None:
     import pytest
 

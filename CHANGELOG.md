@@ -15,7 +15,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- **Extraction and judge prompts now live as text files** (`prompts/<label>.txt` and `judges/system_prompts/judge_<v>.txt`) instead of inline Python string constants. `PROMPT_LABELS` and `JUDGE_PROMPT_VERSIONS` discover files automatically — adding a new variant means dropping a `.txt` file, no registry edit. Reviewing prompt iterations is now a prompt diff rather than a code diff.
+- **Extraction and judge prompts now live as markdown files** (`prompts/<label>.md` and `judges/system_prompts/judge_<v>.md`) instead of inline Python string constants. Each file carries a markdown header documenting the design rationale (which findings it implements, what changed vs the previous version), separated from the actual prompt body by a `---` horizontal rule. The loader strips the header so it never reaches the LLM. `PROMPT_LABELS` and `JUDGE_PROMPT_VERSIONS` discover files automatically — adding a new variant means dropping a `.md` file, no registry edit. Reviewing prompt iterations is now a prompt diff that renders cleanly in any markdown viewer.
 
 ---
 

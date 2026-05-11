@@ -14,6 +14,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from ..prompts import _strip_design_notes
 from ..schema import JudgeVerdict
 
 _SYSTEM_PROMPTS_DIR = Path(__file__).parent / "system_prompts"
@@ -31,11 +32,14 @@ file — it only exists in git history.
 
 @lru_cache(maxsize=None)
 def get_judge_system_prompt(version: str = DEFAULT_JUDGE_PROMPT_VERSION) -> str:
-    """Return the judge system prompt for a version. Cached — files read once per process."""
-    path = _SYSTEM_PROMPTS_DIR / f"judge_{version}.txt"
+    """Return the judge system prompt for a version, with design-note headers stripped.
+
+    Cached — files read once per process.
+    """
+    path = _SYSTEM_PROMPTS_DIR / f"judge_{version}.md"
     if not path.exists():
         raise KeyError(f"unknown judge prompt version: {version!r} (no file at {path})")
-    return path.read_text()
+    return _strip_design_notes(path.read_text())
 
 
 def _discover_versions() -> tuple[str, ...]:
@@ -44,7 +48,7 @@ def _discover_versions() -> tuple[str, ...]:
     return tuple(
         sorted(
             p.stem.removeprefix("judge_")
-            for p in _SYSTEM_PROMPTS_DIR.glob("judge_*.txt")
+            for p in _SYSTEM_PROMPTS_DIR.glob("judge_*.md")
         )
     )
 
