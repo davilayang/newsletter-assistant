@@ -1,6 +1,6 @@
-# legacy_4section — pre-2026-05-11 production prompt
+# v0_legacy — pre-2026-05-11 production prompt
 
-The original four-section extraction prompt that ran in production until v0.20.5 (2026-05-11), when production was upgraded to the `candidate_v3` shape.
+The original four-section extraction prompt that ran in production until v0.20.5 (2026-05-11), when production was upgraded to the `v3` shape.
 
 **Why kept:** retrospective baselining. If a future candidate prompt regresses on a dimension this older format handled well, we want the option to A/B against it directly rather than reconstructing it from git history.
 
@@ -17,7 +17,7 @@ The original four-section extraction prompt that ran in production until v0.20.5
 - No Mechanism / Actionable / Concrete examples sections — case studies and how-to content lost their handles.
 - No injection guard beyond a single `Rules:` line.
 
-**Baseline A/B (2026-05-11):** lost 5/6 against `candidate_v3` under judge_v1, 0/6 wins under judge_v2.
+**Baseline A/B (2026-05-11):** lost 5/6 against `v3` under judge_v1, 0/6 wins under judge_v2.
 
 Everything below the horizontal rule is the prompt body. Everything above it is design notes.
 

@@ -123,39 +123,41 @@ Add `--verbose` to print judge reasoning fields live to stdout as well.
 
 ### Where prompts live
 
-Extraction prompts and judge system prompts are stored as **markdown files** (not inline strings, not plain text), so iteration is a prompt diff rather than a code diff and the file renders cleanly in any markdown viewer.
+Extraction prompts and judge system prompts are stored as **markdown files**, so iteration is a prompt diff rather than a code diff and the file renders cleanly in any markdown viewer.
 
 | Prompt | File |
 |---|---|
-| `current` (production extraction) | `services/agent/src/agent/prompts/extraction.txt` — owned by the agent service, no design-notes header |
-| `candidate_v1`, `candidate_v2`, `candidate_v3`, ... | `packages/eval/src/eval/benchmark/extraction/prompts/<label>.md` |
+| Extraction prompts (`v0_legacy`, `v1`, `v2`, `v3`, ...) | `packages/core/src/core/extraction_prompts/<label>.md` — single source of truth, shared with the agent runtime |
+| Production selection | `Settings.extraction_prompt_label` (env: `EXTRACTION_PROMPT_LABEL`, default `v3`) — agent loads this label at startup |
+| `current` meta-label | Resolves at call time to whatever `extraction_prompt_label` is set to — useful for the eval CLI so an A/B against "the current production prompt" doesn't need to track version bumps |
 | Judge rubric (`v1`, `v2`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.md` |
 
 #### File format: design notes + horizontal rule + prompt body
 
-Each candidate / judge prompt file is markdown. A header section at the top documents WHY this version exists (which findings it implements, what it changed against the previous version, baseline results). A `---` horizontal rule separates the notes from the prompt body. **Only content below the rule reaches the LLM** — the loader strips everything above it.
+Each prompt file is markdown. A header section at the top documents WHY this version exists (which findings it implements, what it changed against the previous version, baseline results). A `---` horizontal rule separates the notes from the prompt body. **Only content below the rule reaches the LLM** — the loader strips everything above it.
 
 ```markdown
-# candidate_v3 — F14 + tiebreaker softening
+# v3 — drop the content-type echo + soften the case-study routing
 
-Applies two changes to `candidate_v2`.
+Two changes against v2.
 
-**Changes against v2:**
-- **F14**: drop redundant `Content type:` output echo
-- **Tiebreaker softening**: case-study subjects → Concrete examples
+**Changes:**
+- Drop the `Content type:` output section ...
+- Soften the Key-claims/Concrete-examples routing ...
 
 ---
 
 You extract structured information from articles...
 ```
 
-The production prompt at `services/agent/src/agent/prompts/extraction.txt` has no `---` separator and is returned as-is.
+A header-less file (no `\n---\n` separator) is returned verbatim — useful when authoring a new prompt as plain text first.
 
 ### Adding a new prompt variant
 
-1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/prompts/candidate_vN.md`. Include a design-notes header so future maintainers know why this version exists.
+1. Drop a new file at `packages/core/src/core/extraction_prompts/<label>.md`. Include a design-notes header so future maintainers know why this version exists.
 2. `PROMPT_LABELS` and `get_prompt()` discover it automatically — no registry edit needed.
-3. Run `--a current --b candidate_vN` to A/B against the live prompt.
+3. Run `--a current --b <label>` to A/B against the live production prompt.
+4. To make it production, set `EXTRACTION_PROMPT_LABEL=<label>` (or change the default in `core/config.py`).
 
 ### Adding a new judge rubric
 

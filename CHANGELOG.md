@@ -19,7 +19,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Added
 
-- **`legacy_4section` prompt file** preserved under `packages/eval/src/eval/benchmark/extraction/prompts/` so the previous production prompt remains available as a retrospective baseline for future A/Bs. Auto-discovered by the prompt loader.
+- **Versioned extraction prompts now live in `packages/core/src/core/extraction_prompts/`** as a single source of truth for both the runtime sub-agent and the offline A/B harness. Files are labelled `v0_legacy`, `v1`, `v2`, `v3` (instead of `candidate_v*` scattered across packages). The pre-2026-05-11 production prompt is preserved as `v0_legacy.md` for retrospective baselining.
+- **`EXTRACTION_PROMPT_LABEL` env var** (default `v3`) selects which version the agent runtime loads at startup. Shipping a new prompt = bump the label, no file copying. The eval CLI's `current` meta-label resolves to whatever this is set to.
 
 ---
 

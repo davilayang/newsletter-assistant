@@ -279,7 +279,7 @@ def test_strip_design_notes_keeps_only_body_after_separator() -> None:
 
 
 def test_strip_design_notes_returns_text_unchanged_when_no_separator() -> None:
-    """Production extraction.txt has no header — must be returned as-is."""
+    """A header-less prompt body must be returned verbatim."""
     text = "You extract structured information from articles.\n"
     assert _strip_design_notes(text) == text
 

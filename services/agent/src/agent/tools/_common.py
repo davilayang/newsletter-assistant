@@ -3,18 +3,17 @@
 
 import logging
 
-from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
+from core.config import settings
+from core.extraction_prompts import get_prompt
 from core.registry import load_subscriptions
 from livekit.agents import ToolError
 
 logger = logging.getLogger(__name__)
 
-_PROMPTS_DIR = Path(__file__).parents[1] / "prompts"
-
-EXTRACTION_PROMPT = (_PROMPTS_DIR / "extraction.txt").read_text()
+EXTRACTION_PROMPT = get_prompt(settings.extraction_prompt_label)
 
 # Below this length, skip sub-agent extraction and return content directly.
 # Extraction adds a sub-agent LLM call (~4-5K tokens input); for short content
