@@ -143,21 +143,156 @@ that strengthens an underbuilt, aspirational, or in-flight piece (per the
 trajectory above) beats work that polishes the already-working layer.
 ```
 
-## Implementation notes
+## Implementation across both projects
 
-- Single file edited: `CLAUDE.md`.
-- The four new sections replace the existing `## Project Overview` block (currently 5 lines) and the `### Two user jobs` subsection (currently 11 lines, added in PR #259's `d1cd2ed`). Net delta: ~70 added lines.
+The framing applies to **both** repos in the personal-knowledge-OS system:
+
+- `newsletter-assistant/CLAUDE.md` — real-time agent layer
+- `../knowledge-pipeline/CLAUDE.md` — async ingestion + synthesis + retrieval infra layer
+
+**Why both, not just one:** the framing's value is consistent decision-making. If only newsletter-assistant has it, future Claude sessions in knowledge-pipeline will drift. The two projects ARE one system per the framing — separating their concept docs guarantees the framing decays.
+
+**Strategy: inline copy in each, not a shared canonical doc.** Sections 1–2 and 4 are nearly identical across both files (the universal framing); Section 3 is project-specific (each repo has its own working/aspirational state). Section 4 item 4 also differs slightly — newsletter-assistant gets "voice-shaped where it should be"; knowledge-pipeline gets "personal-corpus-of-one shape" since it has no voice surface.
+
+The drift cost is low because the *concept* should be stable; only the project-specific bullets evolve. A shared canonical doc was considered and rejected — neither repo is the natural home, and a third repo just for this would be over-engineering.
+
+## newsletter-assistant — CLAUDE.md replacement
+
+The four sections above (Section 1 — Project Overview through Section 4 — Decision rubric) replace the existing `## Project Overview` block (currently 5 lines) and the `### Two user jobs` subsection (currently 11 lines, added in PR #259's `d1cd2ed`). Net delta: ~70 added lines.
+
 - Architecture tree, common commands, eval/MCP sections, environment setup, etc. — all unchanged.
 - The OpenWolf header (`# OpenWolf` + `@.wolf/OPENWOLF.md`) stays at the top of the file, unchanged.
-- Should ship as a standalone PR (small, focused, easy to revert if the framing doesn't stick after a few weeks of use). Do not bundle with feature work.
-- No code changes, no test changes. CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reorientated around the personal-knowledge-OS concept with two compounding exit ramps."
+- If PR #259 has not merged at implementation time, the replacement only touches the original Project Overview block (the "Two user jobs" subsection won't exist yet on main).
+- CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reorientated around the personal-knowledge-OS concept with two compounding exit ramps."
+
+## knowledge-pipeline — CLAUDE.md replacement
+
+KP's current `## Project Overview` is one line: `Dagster-orchestrated knowledge pipeline; companion to newsletter-assistant.` Replace with the four sections below. Architecture / Common Commands / DAG Versioning / etc. all stay unchanged.
+
+### KP Section 1 — Project Overview
+
+```markdown
+## Project Overview
+
+**A personal knowledge OS — voice-first, designed so everything you consume
+either becomes something you built or something you'll still know precisely
+months later.**
+
+This project (`knowledge-pipeline`) is the async ingestion and synthesis layer.
+Its sibling project ([`../newsletter-assistant`](../newsletter-assistant)) is
+the real-time agent layer (voice agent, MCP server, web UI). Together they
+form one system: consumption + thinking + retention + retrieval, with optional
+detour into applied work via the research panel (Claude/Gemini CLI with
+codebase access — owned by newsletter-assistant).
+
+This repo's contribution: turn raw consumed content (articles, sessions,
+research output, notes) into the durable second-brain substrate — periodically
+backed up, indexed for semantic recall, and synthesised into entity wiki pages
+that accumulate across content over time.
+
+The user is a single builder who learns by doing, consumes a lot of high-signal
+content, and wants their reading life to compound into projects shipped or
+knowledge that stays.
+```
+
+### KP Section 2 — How compounding happens
+
+```markdown
+## How compounding happens — two exit ramps
+
+Every piece of consumed content should land in one of two durable forms (or both):
+
+**Ramp 1 — Apply (hands-on topics).** Read a coding pattern, an architecture
+writeup, a new tool — open the research panel (in newsletter-assistant), point
+Claude/Gemini at the relevant codebase, try the idea immediately. The artifact
+is code shipped or experiment run.
+
+**Ramp 2 — Retain (pure-interest or future-relevance topics).** Read an RNA
+biology paper, a podcast on cultural trends, a research talk on something
+tangential — the artifact is a structured note (newsletter-assistant), an
+**entity wiki page that updates over time** (synthesised in this repo by the
+`synthesize_wiki` pipeline), or a precise-enough memory that can be recalled
+with vector + entity-graph search months later.
+
+**This repo owns Ramp 2's durable substrate.** Indexing pipeline turns articles
+into Chroma vectors used by newsletter-assistant's `recall` tool. Wiki
+synthesis pipeline turns raw content into accumulating entity pages. Backup
+pipeline keeps the SQLite/Chroma sources snapshot-recoverable. Retrieval eval
+harness measures how well the substrate actually delivers recall.
+
+What gets indexed/synthesised here determines what newsletter-assistant's voice
+agent can pull back into a session weeks later. Abstractions evaporate; named
+people, specific numbers, and concrete examples persist — so the wiki
+synthesis prompt, the chunking strategy, and the embedding choice all matter
+to the final user-facing recall quality.
+```
+
+### KP Section 3 — Where we are on the journey
+
+```markdown
+## Where we are on the journey
+
+This framing describes the destination. Reality today in this repo:
+
+- **Working today:** Backup pipelines for raw_store / sessions / research
+  (date-partitioned, scheduled). Wiki synthesis pipeline (first version,
+  date-partitioned). Indexing pipeline (raw_store → Chroma). Retrieval eval
+  harness scoring `(model, dims, chunker)` configs on Recall@5 / MRR@10 /
+  nDCG@10 over a 166-pair labelled set.
+- **Built but no consumer yet:** Wiki synthesis. Wiki pages accumulate in
+  `data/wiki/` but newsletter-assistant doesn't read them yet — the bridge
+  from wiki synthesis to the voice agent's recall flow is the open piece.
+- **Workbench → production loop incomplete:** Retrieval eval scores configs
+  but production retrieval (the embeddings/chunker that newsletter-assistant
+  actually uses via `recall`) hasn't yet been driven by workbench wins.
+  Closing this loop is what turns "we measure RAG quality" into "RAG quality
+  improves over time."
+- **Cross-corpus retrieval still naive:** Sessions, research, and raw_store
+  sources are read at the domain layer, but ranking across them coherently
+  (weighting "what's in your reading history" vs "your past conversations"
+  vs "what you noted") is not built.
+
+PRs that close the wiki-consumer gap, drive the workbench → production loop,
+or improve cross-corpus retrieval are higher-leverage than PRs that polish
+the already-working backup or synthesis layers.
+```
+
+### KP Section 4 — Decision rubric for future work
+
+```markdown
+## Decision rubric for future work
+
+When evaluating a PR, feature, pipeline change, or architectural decision, ask:
+
+1. **Does it move us toward thinking-partner depth?** (Better recall quality,
+   more useful entity wiki pages, sharper cross-content connection — all feed
+   back into newsletter-assistant's ability to be a thinking partner)
+2. **Does it serve at least one exit ramp?** (Application: smoother bridges
+   from corpus to research panel. Retention: better wiki pages, better
+   indexing, better retrieval, better cross-corpus joins.)
+3. **Does it strengthen the second brain over time?** (This repo IS most of
+   the second brain — wikis, indices, retrieval evaluation. Most work here
+   will pass this test by default; the sharper question is *which* part of
+   the second brain it strengthens, and whether it closes a current gap.)
+4. **Does it serve the personal-corpus-of-one shape?** (vs. generic
+   multi-tenant pipeline patterns — this is one user's reading life, not a
+   SaaS. Don't build for hypothetical scale.)
+
+Work that doesn't pass any of these probably isn't worth doing right now.
+Work that strengthens an underbuilt or in-flight piece (per the trajectory
+above) beats work that polishes the already-working layer.
+```
+
+KP CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reorientated around the personal-knowledge-OS concept with two compounding exit ramps."
 
 ## Out of scope (deliberate non-goals)
 
-- This spec does NOT redesign any feature, prompt, scorer, or architecture. The framing only changes how future decisions are evaluated; existing code stays as-is.
+- This spec does NOT redesign any feature, prompt, scorer, pipeline, or architecture. The framing only changes how future decisions are evaluated; existing code in both repos stays as-is.
+- This spec does NOT trigger refactor work today. Applying the rubric retroactively surfaces three growth areas worth investing in next (thinking-partner depth in newsletter-assistant; wiki-consumer bridge across both repos; cross-corpus retrieval in knowledge-pipeline) but none warrant a refactor right now. Refactors should emerge naturally if/when growth in those areas hits the limits of the current architecture.
 - This spec does NOT update `services/agent/src/agent/prompts/main_agent.md` further. PR #259 already aligned the agent prompt with the user-job framing; no additional change needed.
-- This spec does NOT update `EVALS.md` or per-package READMEs. They describe their respective subsystems' mechanics, not the project's core concept. If they drift from the framing later, fix them then.
-- This spec does NOT add a "vision document" or roadmap separate from CLAUDE.md. The framing belongs in CLAUDE.md so every session sees it; a separate vision doc is one more thing to keep in sync.
+- This spec does NOT update `EVALS.md`, per-package READMEs in either repo, or KP's `documents/` reference docs. They describe their respective subsystems' mechanics, not the project's core concept. If they drift from the framing later, fix them then.
+- This spec does NOT add a "vision document" or roadmap separate from each project's CLAUDE.md. The framing belongs in CLAUDE.md so every session sees it; a separate vision doc is one more thing to keep in sync.
+- This spec does NOT introduce a shared `docs/concept/personal-knowledge-os.md` that both repos link to. Cross-project doc dependencies are fragile (rename / move issues). Inline copy in each CLAUDE.md is the chosen tradeoff.
 
 ## Decision rubric self-test
 
