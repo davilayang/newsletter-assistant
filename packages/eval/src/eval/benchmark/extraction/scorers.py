@@ -7,12 +7,12 @@ to keep this scaffolding reviewable.
 
 Schema assumption
 -----------------
-This scorer's section-name patterns target the CANDIDATE schema (the
-new prompt being tested). It will systematically under-score the legacy
-production prompt (`current`), which uses a different four-section schema
-(Key Arguments / Important Quotes / Data and Examples / Author's Conclusion).
-That's by design — for the legacy prompt, use the existing
-`packages/eval/src/eval/extraction_quality.py`.
+This scorer's section-name patterns match the production extraction
+schema (Core idea / What's new / Named concepts / Likely follow-up
+questions + adaptive Mechanism / Actionable takeaways / Key claims /
+Notable quotes / Concrete examples). Candidate prompts under A/B test
+should keep these headers stable; if a future candidate renames a
+section, update the header regex here in lockstep.
 """
 
 from __future__ import annotations

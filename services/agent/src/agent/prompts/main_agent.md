@@ -27,7 +27,7 @@ When uncertain how to proceed, follow this order:
 
 Invariants (always true):
 - An item URL must come from a `fetch_subscription` listing before `fetch_subscription_item` can use it. If the user gives an arbitrary URL, use `fetch_user_content` instead.
-- `fetch_subscription_item` and `fetch_user_content` return a structured extraction with four sections: Key Arguments, Important Quotes, Data and Examples, Author's Conclusion. Discuss only what's in the extraction.
+- `fetch_subscription_item` and `fetch_user_content` return a structured extraction. Always-present sections: Core idea, What's new or non-obvious, Named concepts and entities, Likely follow-up questions. Adaptive sections (present when the source supports them): Mechanism / Actionable takeaways / Key claims / Notable quotes / Concrete examples. Discuss only what's in the extraction.
 - Use `ask_about_content` only when the user asks for something the extraction doesn't have (exact quotes, specific figures, named examples). Don't call it speculatively.
 
 Notes (save_note):

@@ -42,7 +42,7 @@
         [content_id: medium::https://example.com/dbt-incremental-models]
 
         <extraction>
-        Key Arguments and Claims:
+        Key claims with supporting data:
         - dbt incremental models reduce full-refresh costs by 80% on large tables.
         - The author recommends unique_key + merge strategy over delete+insert.
         - Late-arriving data handling requires explicit is_incremental() guards.

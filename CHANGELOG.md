@@ -9,6 +9,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.5] — 2026-05-11
+
+### Changed
+
+- **Production extraction prompt upgraded to `candidate_v3` shape.** The sub-agent now emits four always-present sections (Core idea / What's new / Named concepts / Likely follow-up questions) plus adaptive sections (Mechanism / Actionable takeaways / Key claims / Notable quotes / Concrete examples), replacing the old four-section format (Key Arguments / Important Quotes / Data and Examples / Author's Conclusion). A/B evidence: candidate_v3 won 5/6 against the legacy prompt under judge_v1 and 2-win / 4-inconsistent under the stricter judge_v2 rubric — no regressions.
+- **`extraction_quality` post-session scorer rewritten** to anchor on the new section headers. Now scores `found/6` across the four always-present sections plus Mechanism + Key claims; violation triggered when fewer than half the sections are present.
+- **Main agent prompt + scenario YAML fixtures** updated so the agent's internal description of fetched extractions matches the new section shape.
+
+### Added
+
+- **Versioned extraction prompts now live in `packages/core/src/core/extraction_prompts/`** as a single source of truth for both the runtime sub-agent and the offline A/B harness. Files are labelled `v0_legacy`, `v1`, `v2`, `v3` (instead of `candidate_v*` scattered across packages). The pre-2026-05-11 production prompt is preserved as `v0_legacy.md` for retrospective baselining.
+- **`EXTRACTION_PROMPT_LABEL` env var** (default `v3`) selects which version the agent runtime loads at startup. Shipping a new prompt = bump the label, no file copying. The eval CLI's `current` meta-label resolves to whatever this is set to.
+
+---
+
 ## [0.20.4] — 2026-05-11
 
 ### Added
@@ -176,7 +191,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **Podcast RSS feeds as a subscription source (`rss_podcast` type).** Add `type: rss_podcast` and `feed_url` to any entry in `config/subscriptions.yaml` to surface a podcast alongside Gmail-backed newsletters. Episodes are grouped by publish date (one "issue" per day); the voice agent can list issues, fetch an episode listing, and transcribe individual episodes. Fetch strategy: if the RSS entry's show notes contain a YouTube link, captions are fetched first via the existing `youtube_captions` tier; only if that is absent or empty does the agent fall back to `groq_whisper` on the audio enclosure. The `contents` table gains a nullable `secondary_url` column that stores the complementary URL (audio URL when YouTube succeeds, YouTube URL when Whisper is used). Super Data Science is included as a starter entry in `config/subscriptions.yaml`.
 
 ### Changed
-- **Renamed `config/newsletters.yaml` → `config/subscriptions.yaml`** (and the in-memory `NEWSLETTERS` dict / `agent/newsletters/` package to `SUBSCRIPTIONS` / `agent/subscriptions/`). The file holds podcast feeds and YouTube-style sources alongside email newsletters; the new name reflects what each entry actually is — something the user subscribes to. LLM-facing tool names (`list_newsletters`, `fetch_newsletter`) and the `newsletters` SQLite table are unchanged in this release; both have TODOs flagging the future rename, which is coupled with the planned voice-prompt rewrite tracked in `ai-plannings/2026-05-04_subscription-fetch-redesign.md`.
+- **Renamed `config/newsletters.yaml` → `config/subscriptions.yaml`** (and the in-memory `NEWSLETTERS` dict / `agent/newsletters/` package to `SUBSCRIPTIONS` / `agent/subscriptions/`). The file holds podcast feeds and YouTube-style sources alongside email newsletters; the new name reflects what each entry actually is — something the user subscribes to. LLM-facing tool names (`list_newsletters`, `fetch_newsletter`) and the `newsletters` SQLite table are unchanged in this release; both have TODOs flagging the future rename, coupled with a planned voice-prompt rewrite.
 - Internal naming cleanups: parser file `podcast_rss.py` → `rss_feed.py` (RSS isn't podcast-specific), parser dataclass `Listing` → `SubscriptionItemRef` (disambiguates parser output from `ContentRow`), generic RSS `User-Agent` (drops the project-name broadcast).
 
 ### Migration
@@ -296,7 +311,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **PII redaction wrapper** at `mcp_server.redaction.redact()` — reuses `eval.pii` regex constants and applies typed `[REDACTED:*]` placeholders to outgoing transcripts.
 - **`prompt_templates/`** folder holding all LLM-facing prompt strings (deep-dive system + user, extract-session-todos system + user, four `extract_*.txt` schemas). Python files only orchestrate (load template + interpolate `{{var}}`).
 - 39 unit tests covering redaction, URI helpers, extractions cache, resource handlers, search tool, prompts, and shared fixtures. Includes regression tests for search-result dedup, extraction-cache JSON-decode failure isolation, and PII-counter consistency under transcript truncation.
-- Phase 2 implementation plan at `ai-plannings/2026-05-01_newsletter-mcp-phase-2-plan.md` covering cloud deployment, bearer-token auth, HTTP transport, and `SearchResult.session_id` extension.
+- Phase 2 implementation work covering cloud deployment, bearer-token auth, HTTP transport, and `SearchResult.session_id` extension.
 
 ### Changed
 - **BREAKING (MCP):** Replaced `mcp-gmail` server with `newsletter-assistant`. The three Gmail tools (`get_unread_emails`, `create_draft_reply`, `send_draft_message`) are removed. Anyone with the old `mcp-gmail` entry in their `.mcp.json` must replace it with the new `newsletter-assistant` entry — see CLAUDE.md.

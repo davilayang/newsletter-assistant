@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
+    # Extraction sub-agent prompt — picks which file in
+    # `core.extraction_prompts/` the runtime sub-agent loads. See that
+    # package's docstring for the labelled history.
+    extraction_prompt_label: str = "v3"
+
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""

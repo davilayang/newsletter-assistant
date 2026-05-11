@@ -5,6 +5,8 @@ import json
 
 from datetime import datetime, timezone
 
+import pytest
+
 from eval.post_session.extraction_quality import check_extraction_quality
 from eval.post_session.pii_in_tool_arguments import check_pii_in_tool_arguments
 from eval.post_session.session_completion import check_session_completion
@@ -158,10 +160,12 @@ class TestExtractionQuality:
 
     def test_all_sections_found(self):
         result = (
-            "Key Arguments: The author claims that early adoption matters. "
-            "Important Quotes: 'Infrastructure is destiny.' "
-            "Data and Examples: AWS grew 30% YoY. "
-            "Author's Conclusion: Position early or lose permanently."
+            "Core idea: Early adoption of infrastructure matters more than most teams realise. "
+            "What's new or non-obvious: Most analysts underweight the compounding moat. "
+            "Named concepts and entities: Jeff Bezos, AWS, infrastructure-as-a-service. "
+            "Likely follow-up questions: How long does the advantage compound? "
+            "Mechanism, method, or approach: Position early, reinvest aggressively. "
+            "Key claims with supporting data: AWS grew 30% YoY."
         )
         score, _ = check_extraction_quality(
             [_tc("fetch_user_content", 0, result=result)]
@@ -169,11 +173,11 @@ class TestExtractionQuality:
         assert score == 1.0
 
     def test_one_section_found(self):
-        result = "Key Arguments: The author argues that early adoption of infrastructure creates lasting advantages that cannot be replicated."
+        result = "Core idea: The author argues that early adoption of infrastructure creates lasting advantages that cannot be replicated."
         score, violations = check_extraction_quality(
             [_tc("fetch_user_content", 0, result=result)]
         )
-        assert score == 0.25
+        assert score == pytest.approx(1 / 6)
         assert len(violations) == 1
 
     def test_degenerate_content(self):

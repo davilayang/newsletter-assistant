@@ -91,7 +91,7 @@ Look at `write_gate.py` as the reference shape — it's the most-cited evaluator
 
 Currently one suite: `extraction/` — A/B harness for the sub-agent extraction prompt that condenses fetched articles before they enter the voice agent's ChatContext.
 
-**The pipeline** (see [`ai-plannings/2026-05-10_subagent-extraction-redesign.md`](../../ai-plannings/2026-05-10_subagent-extraction-redesign.md) for the design spec):
+**The pipeline:**
 
 1. **Fixture** — `tests/eval/fixtures/extraction_golden.yaml` lists `GoldenItem`s with `content_id`, `source_key`, `split` (dev/held_out/adversarial), and `expected_shape_tags` (categorical descriptors of what the source supports).
 2. **Extract** — for each item, run both prompt variants A and B against the same source content via `gpt-4.1-mini` at T=0.3 (mirrors production).
@@ -110,9 +110,10 @@ uv run python -m scripts.run_extraction_eval \
 uv run python -m scripts.run_extraction_eval \
     --a current --b candidate_v1 --split dev
 
-# A/B with a different judge rubric (default v1 = engine-v2-era proxy rubric; v2 = F15 user-value)
+# A/B with a different judge rubric (v1 = proxy tiebreakers — disqualifier + 4 proxy checks;
+# v2 = user-value rubric — recall fitness, first-encounter hook, multi-turn fitness)
 uv run python -m scripts.run_extraction_eval \
-    --a candidate_v2 --b candidate_v3 --judge-prompt v2
+    --a v2 --b v3 --judge-prompt v2
 ```
 
 Output: pretty-printed per-item verdicts to stdout, plus two files in `results/extraction_eval/<timestamp>_<a>_vs_<b>_judge-<v>.{json,md}`:
@@ -123,39 +124,41 @@ Add `--verbose` to print judge reasoning fields live to stdout as well.
 
 ### Where prompts live
 
-Extraction prompts and judge system prompts are stored as **markdown files** (not inline strings, not plain text), so iteration is a prompt diff rather than a code diff and the file renders cleanly in any markdown viewer.
+Extraction prompts and judge system prompts are stored as **markdown files**, so iteration is a prompt diff rather than a code diff and the file renders cleanly in any markdown viewer.
 
 | Prompt | File |
 |---|---|
-| `current` (production extraction) | `services/agent/src/agent/prompts/extraction.txt` — owned by the agent service, no design-notes header |
-| `candidate_v1`, `candidate_v2`, `candidate_v3`, ... | `packages/eval/src/eval/benchmark/extraction/prompts/<label>.md` |
+| Extraction prompts (`v0_legacy`, `v1`, `v2`, `v3`, ...) | `packages/core/src/core/extraction_prompts/<label>.md` — single source of truth, shared with the agent runtime |
+| Production selection | `Settings.extraction_prompt_label` (env: `EXTRACTION_PROMPT_LABEL`, default `v3`) — agent loads this label at startup |
+| `current` meta-label | Resolves at call time to whatever `extraction_prompt_label` is set to — useful for the eval CLI so an A/B against "the current production prompt" doesn't need to track version bumps |
 | Judge rubric (`v1`, `v2`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.md` |
 
 #### File format: design notes + horizontal rule + prompt body
 
-Each candidate / judge prompt file is markdown. A header section at the top documents WHY this version exists (which findings it implements, what it changed against the previous version, baseline results). A `---` horizontal rule separates the notes from the prompt body. **Only content below the rule reaches the LLM** — the loader strips everything above it.
+Each prompt file is markdown. A header section at the top documents WHY this version exists (which findings it implements, what it changed against the previous version, baseline results). A `---` horizontal rule separates the notes from the prompt body. **Only content below the rule reaches the LLM** — the loader strips everything above it.
 
 ```markdown
-# candidate_v3 — F14 + tiebreaker softening
+# v3 — drop the content-type echo + soften the case-study routing
 
-Applies two changes to `candidate_v2`.
+Two changes against v2.
 
-**Changes against v2:**
-- **F14**: drop redundant `Content type:` output echo
-- **Tiebreaker softening**: case-study subjects → Concrete examples
+**Changes:**
+- Drop the `Content type:` output section ...
+- Soften the Key-claims/Concrete-examples routing ...
 
 ---
 
 You extract structured information from articles...
 ```
 
-The production prompt at `services/agent/src/agent/prompts/extraction.txt` has no `---` separator and is returned as-is.
+A header-less file (no `\n---\n` separator) is returned verbatim — useful when authoring a new prompt as plain text first.
 
 ### Adding a new prompt variant
 
-1. Drop a new file at `packages/eval/src/eval/benchmark/extraction/prompts/candidate_vN.md`. Include a design-notes header so future maintainers know why this version exists.
+1. Drop a new file at `packages/core/src/core/extraction_prompts/<label>.md`. Include a design-notes header so future maintainers know why this version exists.
 2. `PROMPT_LABELS` and `get_prompt()` discover it automatically — no registry edit needed.
-3. Run `--a current --b candidate_vN` to A/B against the live prompt.
+3. Run `--a current --b <label>` to A/B against the live production prompt.
+4. To make it production, set `EXTRACTION_PROMPT_LABEL=<label>` (or change the default in `core/config.py`).
 
 ### Adding a new judge rubric
 
@@ -176,6 +179,5 @@ When the next eval need arises and doesn't fit `post_session/` or `benchmark/`, 
 
 ## Reference
 
-- Spec for the current extraction A/B: [`ai-plannings/2026-05-10_subagent-extraction-redesign.md`](../../ai-plannings/2026-05-10_subagent-extraction-redesign.md)
-- Empirical findings from prompt iteration: [`ai-findings/2026-05-10_extraction-prompt-tests.md`](../../ai-findings/2026-05-10_extraction-prompt-tests.md)
 - Run-time scenario tests: [`EVALS.md`](../../EVALS.md)
+- Score dictionary (formulas, healthy ranges, action triggers): `config/langfuse_scores.yaml`
