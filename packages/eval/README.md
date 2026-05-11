@@ -91,7 +91,7 @@ Look at `write_gate.py` as the reference shape — it's the most-cited evaluator
 
 Currently one suite: `extraction/` — A/B harness for the sub-agent extraction prompt that condenses fetched articles before they enter the voice agent's ChatContext.
 
-**The pipeline** (see [`ai-plannings/2026-05-10_subagent-extraction-redesign.md`](../../ai-plannings/2026-05-10_subagent-extraction-redesign.md) for the design spec):
+**The pipeline:**
 
 1. **Fixture** — `tests/eval/fixtures/extraction_golden.yaml` lists `GoldenItem`s with `content_id`, `source_key`, `split` (dev/held_out/adversarial), and `expected_shape_tags` (categorical descriptors of what the source supports).
 2. **Extract** — for each item, run both prompt variants A and B against the same source content via `gpt-4.1-mini` at T=0.3 (mirrors production).
@@ -110,9 +110,10 @@ uv run python -m scripts.run_extraction_eval \
 uv run python -m scripts.run_extraction_eval \
     --a current --b candidate_v1 --split dev
 
-# A/B with a different judge rubric (default v1 = engine-v2-era proxy rubric; v2 = F15 user-value)
+# A/B with a different judge rubric (v1 = proxy tiebreakers — disqualifier + 4 proxy checks;
+# v2 = user-value rubric — recall fitness, first-encounter hook, multi-turn fitness)
 uv run python -m scripts.run_extraction_eval \
-    --a candidate_v2 --b candidate_v3 --judge-prompt v2
+    --a v2 --b v3 --judge-prompt v2
 ```
 
 Output: pretty-printed per-item verdicts to stdout, plus two files in `results/extraction_eval/<timestamp>_<a>_vs_<b>_judge-<v>.{json,md}`:
@@ -178,6 +179,5 @@ When the next eval need arises and doesn't fit `post_session/` or `benchmark/`, 
 
 ## Reference
 
-- Spec for the current extraction A/B: [`ai-plannings/2026-05-10_subagent-extraction-redesign.md`](../../ai-plannings/2026-05-10_subagent-extraction-redesign.md)
-- Empirical findings from prompt iteration: [`ai-findings/2026-05-10_extraction-prompt-tests.md`](../../ai-findings/2026-05-10_extraction-prompt-tests.md)
 - Run-time scenario tests: [`EVALS.md`](../../EVALS.md)
+- Score dictionary (formulas, healthy ranges, action triggers): `config/langfuse_scores.yaml`

@@ -1,16 +1,16 @@
 # Golden set for extraction-prompt A/B evaluation.
 #
-# Per spec §5.1 (`ai-plannings/2026-05-10_subagent-extraction-redesign.md`):
+# Target shape:
 #   - Dev set: 15 articles for iteration
-#   - Held-out set: 5 articles, scored only on the final candidate
+#   - Held-out set: 5 articles, scored only on the final candidate (never used during prompt iteration)
 #   - Adversarial slice: 5 articles with synthetic prompt-injection payloads
 #   - Stratified by source_key + content shape
 #   - Tags are categorical descriptors of what the SOURCE supports —
 #     they tell the adaptive-shape scorer which sections SHOULD or SHOULD NOT appear.
 #
-# THIS IS A SEED FIXTURE (N=7). Expand to the full N=25 before claiming a
-# calibrated quality lift, per the spec's note: "20 is a smoke-test / dev-iteration
-# size. A/B win-rate is the primary headline metric at this N."
+# THIS IS A SEED FIXTURE (N=7). Anything under N=20 is a smoke-test /
+# dev-iteration size — A/B win-rate is the primary signal, not statistical
+# confidence. Expand to the full N=25 before claiming a calibrated quality lift.
 #
 # Tag vocabulary (from packages/eval/src/eval/benchmark/extraction/schema.py — ShapeTag):
 #   has_mechanism            — source describes a method/architecture/steps
@@ -24,7 +24,6 @@
 #   is_instructional         — how-to / tutorial / recipe
 
 items:
-  # --- Already-analysed in ai-findings/2026-05-10_extraction-prompt-tests.md ---
   - content_id: "youtube::https://www.youtube.com/watch?v=ynJyIKwjonM"
     source_key: youtube
     split: dev

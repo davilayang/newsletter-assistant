@@ -195,8 +195,6 @@ Every bug should result in a new test that prevents the same failure class from 
 
 Full score definitions with formulas, interpretation ladders, healthy ranges, and action triggers are in the single source of truth: `config/langfuse_scores.yaml`.
 
-Detailed analysis and design rationale: `ai-findings/evaluation/2026-04-23_eval-scores-final.md`.
-
 ---
 
 ## Architecture
