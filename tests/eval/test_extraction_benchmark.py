@@ -292,23 +292,23 @@ def test_prompt_loader_unknown_label_raises() -> None:
 
 def test_judge_prompt_versions_discovers_both() -> None:
     """JUDGE_PROMPT_VERSIONS exposes every judge_<v>.txt file under system_prompts/."""
+    assert "v1" in JUDGE_PROMPT_VERSIONS
     assert "v2" in JUDGE_PROMPT_VERSIONS
-    assert "v3" in JUDGE_PROMPT_VERSIONS
 
 
-def test_judge_v3_has_user_value_rubric_structure() -> None:
-    """v3 must contain the user-value question structure (F15), not the v2 proxy tiebreakers."""
-    text = get_judge_system_prompt("v3")
+def test_judge_v2_has_user_value_rubric_structure() -> None:
+    """v2 must contain the user-value question structure (F15), not the v1 proxy tiebreakers."""
+    text = get_judge_system_prompt("v2")
     assert "RECALL FITNESS" in text  # Q1 marker
     assert "FIRST-ENCOUNTER HOOK" in text  # Q2 marker
     assert "MULTI-TURN FITNESS" in text  # Q3 marker
-    # The v2 proxy "TIEBREAKERS" header is replaced by user-value questions in v3:
+    # The v1 proxy "TIEBREAKERS" header is replaced by user-value questions in v2:
     assert "TIEBREAKERS (rank in this order" not in text
 
 
-def test_judge_v2_unchanged_from_engine_v2_rubric() -> None:
-    """v2 file MUST preserve the 0.20.3 rubric (disqualifier + 4 tiebreakers)."""
-    text = get_judge_system_prompt("v2")
+def test_judge_v1_preserves_engine_v2_rubric() -> None:
+    """v1 file MUST preserve the 0.20.3 rubric (disqualifier + 4 proxy tiebreakers)."""
+    text = get_judge_system_prompt("v1")
     assert "DISQUALIFIERS" in text
     assert "TIEBREAKERS (rank in this order" in text
     assert "Concrete, listener-phrased follow-up questions" in text

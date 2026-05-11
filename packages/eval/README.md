@@ -100,9 +100,9 @@ uv run python -m scripts.run_extraction_eval \
 uv run python -m scripts.run_extraction_eval \
     --a current --b candidate_v1 --split dev
 
-# A/B with a different judge rubric (default v2 = engine-v2 proxy rubric; v3 = F15 user-value)
+# A/B with a different judge rubric (default v1 = engine-v2-era proxy rubric; v2 = F15 user-value)
 uv run python -m scripts.run_extraction_eval \
-    --a candidate_v2 --b candidate_v3 --judge-prompt v3
+    --a candidate_v2 --b candidate_v3 --judge-prompt v2
 ```
 
 Output: pretty-printed per-item verdicts to stdout, plus two files in `results/extraction_eval/<timestamp>_<a>_vs_<b>_judge-<v>.{json,md}`:
@@ -119,7 +119,7 @@ Both extraction prompts and judge system prompts are stored as text files, not i
 |---|---|
 | `current` (production extraction) | `services/agent/src/agent/prompts/extraction.txt` |
 | `candidate_v1`, `candidate_v2`, `candidate_v3`, ... | `packages/eval/src/eval/benchmark/extraction/prompts/<label>.txt` |
-| Judge rubric (`v2`, `v3`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.txt` |
+| Judge rubric (`v1`, `v2`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.txt` |
 
 ### Adding a new prompt variant
 

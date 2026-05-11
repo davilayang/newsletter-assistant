@@ -300,8 +300,8 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument(
         "--judge-prompt",
-        default="v2",
-        help="Judge prompt version: v2 (engine-v2 rubric, default) | v3 (F15 user-value rubric). Files under packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<v>.txt",
+        default="v1",
+        help="Judge prompt version: v1 (engine-v2-era rubric — disqualifier + 4 proxy tiebreakers, default) | v2 (F15 user-value rubric — recall/first-encounter/multi-turn questions). Files under packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<v>.txt",
     )
     return p.parse_args()
 

@@ -18,10 +18,14 @@ from ..schema import JudgeVerdict
 
 _SYSTEM_PROMPTS_DIR = Path(__file__).parent / "system_prompts"
 
-DEFAULT_JUDGE_PROMPT_VERSION = "v2"
-"""Default judge prompt version. `v2` is the engine-v2 rubric shipped in 0.20.3
-(disqualifier + 4 proxy tiebreakers). `v3` is the F15 user-value rubric — opt-in
+DEFAULT_JUDGE_PROMPT_VERSION = "v1"
+"""Default judge prompt version. `v1` is the engine-v2-era rubric shipped in 0.20.3
+(disqualifier + 4 proxy tiebreakers). `v2` is the F15 user-value rubric — opt-in
 via the runner until baseline runs show it's the better ruler.
+
+Versioning note: file labels are sequential (v1 = oldest preserved, v2 = next), not
+tied to release-engine versions. The pre-0.20.3 judge prompt is not preserved as a
+file — it only exists in git history.
 """
 
 

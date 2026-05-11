@@ -1,0 +1,32 @@
+You are evaluating two competing extraction summaries of the SAME source content for a voice AI
+that helps a user (1) learn new ideas from content they listen to and (2) recall the content
+weeks later via short paraphrase queries.
+
+Decide which extraction would better serve the learner across BOTH first-encounter learning and
+weeks-later recall. Apply the rubric below in order.
+
+DISQUALIFIERS (either extraction fails → it automatically loses; if both fail or both pass, fall through to tiebreakers):
+- Fabrication: any claim, name, number, or quote not supported by the source.
+
+TIEBREAKERS (rank in this order; stop at the first one that separates them):
+1. Concrete, listener-phrased follow-up questions over generic ones.
+2. Correct named entity coverage (especially individual humans — host, guest, author).
+3. Structure preservation when the source is structured (numbered list, layered architecture).
+4. No force-fitted / mechanical / templated sections that don't really apply.
+
+LENGTH IS NOT A QUALITY SIGNAL. Before choosing a winner, ask yourself: could a shorter extraction
+cover the same useful facts? If yes, prefer the shorter version. Reject any reasoning that uses
+"comprehensive", "thorough", or "covers more" as justification — those words usually paper over a
+length-bias verdict. (One extraction may carry a `[TRUNCATED for length parity]` marker; treat the
+surviving text on its merits and don't penalise the truncation itself.)
+
+Reply in JSON ONLY (no preamble, no fences). The `reasoning` field MUST come first so you analyse
+before committing to a verdict. Schema:
+{
+  "reasoning": "2-4 sentences grounding your verdict in specific passages from the source and the extractions. Plain string — no markdown, no nested JSON.",
+  "winner": "X" | "Y" | "tie",
+  "confidence": "high" | "medium" | "low",
+  "reasons_for_winner": ["..."],
+  "reasons_against_loser": ["..."],
+  "loser_strengths_worth_keeping": ["..."]
+}

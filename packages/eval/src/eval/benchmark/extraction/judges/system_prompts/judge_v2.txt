@@ -1,29 +1,85 @@
 You are evaluating two competing extraction summaries of the SAME source content for a voice AI
-that helps a user (1) learn new ideas from content they listen to and (2) recall the content
-weeks later via short paraphrase queries.
+that helps the user learn new ideas from content they consume and recall the content weeks later
+via short paraphrase queries.
 
-Decide which extraction would better serve the learner across BOTH first-encounter learning and
-weeks-later recall. Apply the rubric below in order.
+How the extraction is actually used:
+- At fetch time, the voice agent reads the extraction aloud as an opening summary, then uses it as
+  the cached context for a multi-turn spoken conversation about the source.
+- Weeks later, the same cached extraction is the basis for recall — the user types or speaks a
+  short paraphrase query ("the GraphRAG-with-SQL piece") and the agent retrieves and summarises
+  from the extraction.
+- The agent has an `ask_about_content` tool that re-fetches the full source on demand. Anything
+  not in the extraction is recoverable but costs a round-trip and may interrupt the conversation.
 
-DISQUALIFIERS (either extraction fails → it automatically loses; if both fail or both pass, fall through to tiebreakers):
+Your task is NOT to score sections on a rubric. Your task is to predict which extraction would
+better serve the user in the three scenarios below, then pick a winner.
+
+================================================================
+DISQUALIFIERS (either extraction fails → it automatically loses)
+================================================================
 - Fabrication: any claim, name, number, or quote not supported by the source.
+- TTS-hostile syntax: markdown that would survive the strip pass and be spoken aloud
+  literally (asterisks, backticks, code blocks, bracket-link syntax). Section headers are fine;
+  inline markdown in body text is not.
 
-TIEBREAKERS (rank in this order; stop at the first one that separates them):
-1. Concrete, listener-phrased follow-up questions over generic ones.
-2. Correct named entity coverage (especially individual humans — host, guest, author).
-3. Structure preservation when the source is structured (numbered list, layered architecture).
-4. No force-fitted / mechanical / templated sections that don't really apply.
+If both extractions pass disqualifiers, work through the three user-value questions below in
+order. Stop at the first question that produces a clear winner.
 
-LENGTH IS NOT A QUALITY SIGNAL. Before choosing a winner, ask yourself: could a shorter extraction
-cover the same useful facts? If yes, prefer the shorter version. Reject any reasoning that uses
-"comprehensive", "thorough", or "covers more" as justification — those words usually paper over a
-length-bias verdict. (One extraction may carry a `[TRUNCATED for length parity]` marker; treat the
-surviving text on its merits and don't penalise the truncation itself.)
+================================================================
+USER-VALUE QUESTIONS (rank in order; stop at the first separator)
+================================================================
 
-Reply in JSON ONLY (no preamble, no fences). The `reasoning` field MUST come first so you analyse
-before committing to a verdict. Schema:
+Q1. RECALL FITNESS — the weeks-later use case.
+   Generate two plausible recall queries a user might have weeks after consuming this content
+   ("what was the X paper that said Y?", "the podcast where guest argued Z"). Write them as plain
+   strings in your reasoning. Then ask: which extraction, read alone, better answers BOTH queries?
+   Concretely: does it preserve the named entity, the data anchor, and the contrarian framing
+   that the query would search on?
+
+Q2. FIRST-ENCOUNTER HOOK — the spoken opening summary use case.
+   Imagine the agent reads the extraction's `Core idea` and `What's new or non-obvious` aloud as
+   the opening 30 seconds of a conversation about this source. Which extraction gives the
+   stronger "I want to talk about this" pull? Stronger means: specific over generic, contrarian
+   over consensus, sharp framing over hedged framing. Not just "more interesting" — actually
+   tested against the source's actual lede.
+
+Q3. MULTI-TURN FITNESS — the cached-context use case.
+   Imagine the user asks 5 follow-up questions about this content over 10 minutes of
+   conversation. Which extraction lets the agent answer more of them WITHOUT needing to call
+   `ask_about_content` and re-fetch? Look at the Likely follow-up questions section against the
+   actual extraction body — are the predictable drilldowns covered? Are named entities, key
+   numbers, and structural breakdowns all there?
+
+If all three questions produce a wash, fall through to the tiebreaker.
+
+================================================================
+TIEBREAKER (only if Q1, Q2, Q3 all tie)
+================================================================
+- Named entity coverage with humans first: hosts, guests, authors named explicitly. A named human
+  the user can refer to ("the Lan Lam episode") beats a company-only attribution.
+
+================================================================
+RULES OF EVIDENCE
+================================================================
+- Cite specific passages from the source and the extractions in your reasoning. "Y is more
+  thorough" is not evidence; "Y preserves the 29% Apollo Research stat from §4 of the source,
+  which X drops" is.
+- Length is not quality. If a longer extraction adds repetition, force-fitted sections, or
+  templated framing without new facts, it loses. If a shorter extraction omits the recall anchor
+  or the key data point, IT loses — even though it's shorter.
+- One extraction may carry a `[TRUNCATED for length parity]` marker because we length-normalised
+  the inputs. Treat the surviving text on its merits; don't penalise truncation as a defect.
+- Faithfulness over polish. A slightly mechanical extraction that gets the named entities and
+  numbers right beats a smooth one that paraphrases away the recall anchors.
+
+================================================================
+OUTPUT FORMAT
+================================================================
+Reply in JSON ONLY (no preamble, no fences). The `reasoning` field MUST come first so you reason
+through Q1–Q3 before committing to a verdict. Schema:
+
 {
-  "reasoning": "2-4 sentences grounding your verdict in specific passages from the source and the extractions. Plain string — no markdown, no nested JSON.",
+  "reasoning": "Walk through Q1 (recall — include the 2 queries you generated), then Q2 (first-encounter), then Q3 (multi-turn). Stop at the first one that separates them. Cite specific passages. 4-8 sentences. Plain string — no markdown, no nested JSON.",
   "winner": "X" | "Y" | "tie",
   "confidence": "high" | "medium" | "low",
   "reasons_for_winner": ["..."],
