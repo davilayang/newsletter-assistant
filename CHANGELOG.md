@@ -9,7 +9,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- **Main agent now leverages the richer v3 extraction in spoken responses.** After a fetch, it leads the summary with Core idea, weaves "What's new or non-obvious" in as the hook when content isn't consensus, paraphrases 2–3 items from "Likely follow-up questions" as the next-move offer (instead of asking generically), verbalizes Mechanism sequence as "first… second…", attributes Notable quotes by speaker name, and leads Named concepts with the named human. Concrete examples + Key claims are recall handles reached before falling back to `ask_about_content`. Implementation: `services/agent/src/agent/prompts/main_agent.md`.
+- **Main agent now uses the richer v3 extraction to serve both consume-new-knowledge and recall-past-learning user jobs.** After a fetch, it leads with what's actually new (falling back to Core idea on consensus content), anchors the summary in a specific (attributed quote, named example, or number — abstractions evaporate, specifics stick), and offers the next move as two pointed alternatives from "Likely follow-up questions" folded into one spoken choice. For later recall: names the people (guest, host, author) so future-user can ask for "the Andrej episode" not "that thing about agentic search"; reaches for Mechanism, Concrete examples, Key claims, Notable quotes already in context before calling `ask_about_content`; surfaces Actionable takeaways when the user signals intent to apply. Implementation: `services/agent/src/agent/prompts/main_agent.md`.
 
 ---
 
