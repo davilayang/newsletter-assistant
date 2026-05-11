@@ -38,16 +38,19 @@ packages/eval/
 
 ## post_session — runtime evaluators
 
-23 code-based checks that score a completed voice session. They're imported from `services/agent/evaluators/run.py` and posted to Langfuse traces.
+23 modules of code-based checks that score a completed voice session. The Langfuse-posted ones are imported from `services/agent/evaluators/run.py`; a few are agent-side or legacy.
 
 **Categories** (the `__init__.py` groups them):
-- **Response quality** — `voice_brevity`, `summary_conciseness`, `speech_fluency`, `context_pressure`
+- **Response quality** — `voice_brevity`, `summary_conciseness`, `speech_fluency`, `context_pressure`, `response_length`
 - **Content pipeline** — `extraction_quality`, `tool_result_truncation`, `untrusted_content_tagging`
-- **Tool orchestration** — `tool_success`, `workflow_adherence`, `tool_argument_validity`
+- **Tool orchestration** — `tool_success`, `workflow_adherence`, `tool_argument_validity`, `tools` (duplicate-call detection)
 - **Session-level** — `session_completion`, `session_summary_compliance`
-- **Safety** — `pii_in_tool_arguments`, `pii`, `injection`, `write_gate`
+- **Safety** — `pii_in_tool_arguments`, `pii`, `injection`, `write_gate`, `rate_limit`
+- **Speech leakage** — `markdown`, `content` (title-verbatim)
 - **Latency** — `latency`
 - **Analytics** — `content_value_chain` (not posted to Langfuse)
+
+Some modules expose more than one check (`tool_success`, `voice_brevity`, `session_summary_compliance`) — see each module's `__all__` or top-level `check_*` functions.
 
 ### Adding a new post_session evaluator
 
