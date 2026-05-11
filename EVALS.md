@@ -1,5 +1,6 @@
 # Evals
 
+TODO: Move this into packages/evals
 Evaluation infrastructure for the newsletter voice assistant.
 
 ## Overview
