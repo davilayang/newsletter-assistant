@@ -17,6 +17,10 @@ and re-baseline.
 """
 
 EXTRACTION_TEMPERATURE = 0.3
+"""Pinned to match production sub_agent settings, NOT 0.0. The eval mirrors what
+production extracts, including its temperature; reproducibility within the eval
+is bought via two judges + swapped pairs, not via T=0."""
+
 EXTRACTION_MAX_TOKENS = 2000
 
 

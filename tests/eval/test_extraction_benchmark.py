@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from eval.benchmark.extraction.judges.base import (
+    parse_failure_verdict,
+    parse_judge_response,
+)
 from eval.benchmark.extraction.runner import _resolve_winner_variant, _summarise_ab
 from eval.benchmark.extraction.schema import GoldenItem, JudgeVerdict, ShapeTag
 from eval.benchmark.extraction.scorers import adaptive_shape_score
@@ -120,3 +124,49 @@ def test_summarise_ab_marks_disagreement_across_judges_as_inconsistent() -> None
     assert summary.consistent_winner == "inconsistent"
     assert summary.a_wins == 1
     assert summary.b_wins == 1
+
+
+# ---------- judge response parsing (graceful degradation) ----------
+
+
+def test_parse_judge_response_happy_path() -> None:
+    raw = (
+        '{"winner": "X", "confidence": "high", '
+        '"reasons_for_winner": ["concrete examples"], '
+        '"reasons_against_loser": ["thin"], '
+        '"loser_strengths_worth_keeping": ["short"]}'
+    )
+    v = parse_judge_response("test-judge", raw)
+    assert v.winner == "X"
+    assert v.confidence == "high"
+    assert v.judge_id == "test-judge"
+
+
+def test_parse_judge_response_malformed_json_returns_tie() -> None:
+    """A judge returning truncated / non-JSON output must not crash the run."""
+    v = parse_judge_response("test-judge", '{"winner": "X", trun')
+    assert v.winner == "tie"
+    assert v.confidence == "low"
+    assert any("parse_error" in r for r in v.reasons_for_winner)
+
+
+def test_parse_judge_response_missing_required_field_returns_tie() -> None:
+    """Schema-valid JSON missing required fields degrades to tie, not exception."""
+    v = parse_judge_response("test-judge", '{"confidence": "high"}')  # missing winner
+    assert v.winner == "tie"
+    assert any("parse_error" in r for r in v.reasons_for_winner)
+
+
+def test_parse_judge_response_invalid_winner_value_returns_tie() -> None:
+    """A winner outside the X/Y/tie literal degrades cleanly."""
+    v = parse_judge_response("test-judge", '{"winner": "Z", "confidence": "high"}')
+    assert v.winner == "tie"
+    assert any("parse_error" in r for r in v.reasons_for_winner)
+
+
+def test_parse_failure_verdict_preserves_judge_id() -> None:
+    """Failure verdicts still need the judge_id so audit trail is intact."""
+    v = parse_failure_verdict("gpt-4.1", "sdk_error: timeout")
+    assert v.judge_id == "gpt-4.1"
+    assert v.winner == "tie"
+    assert "sdk_error: timeout" in v.reasons_for_winner[0]

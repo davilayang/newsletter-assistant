@@ -35,8 +35,8 @@ def _content_type_from_source_key(source_key: str) -> str:
 
 
 def load_source(content_id: str, db_path: Path) -> tuple[str, str]:
-    """Returns (content_md, source_key)."""
-    conn = sqlite3.connect(db_path)
+    """Returns (content_md, source_key). Opens raw_store.db read-only."""
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         row = conn.execute(
             "SELECT content_md, source_key FROM contents WHERE content_id = ?",

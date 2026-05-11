@@ -67,9 +67,17 @@ async def main_async(args: argparse.Namespace) -> int:
     a_prompt = get_prompt(args.a)
     b_prompt = get_prompt(args.b)
 
-    openai_client = AsyncOpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    # max_retries=3 + per-call timeout=60 — guards against transient 5xx / rate-limit
+    # surfaces and stalled judge calls that would otherwise hang the run.
+    openai_client = AsyncOpenAI(
+        api_key=os.environ["OPENAI_API_KEY"], max_retries=3, timeout=60.0
+    )
     anthropic_client = (
-        None if args.no_anthropic else AsyncAnthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+        None
+        if args.no_anthropic
+        else AsyncAnthropic(
+            api_key=os.environ["ANTHROPIC_API_KEY"], max_retries=3, timeout=60.0
+        )
     )
 
     per_item: list[dict] = []
