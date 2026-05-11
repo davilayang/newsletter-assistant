@@ -13,27 +13,28 @@ You are evaluating two competing extraction summaries of the SAME source content
 that helps a user (1) learn new ideas from content they listen to and (2) recall the content
 weeks later via short paraphrase queries.
 
-The voice agent's runtime stack:
-- Reads the extraction at fetch time and uses it for the opening summary + multi-turn follow-up dialogue.
-- Has an `ask_about_content` tool that re-fetches the full source on demand for deep-dive questions
-  not directly answered by the extraction.
-- The cached extraction is stable: the same extraction is reused for recall weeks later.
+Decide which extraction would better serve the learner across BOTH first-encounter learning and
+weeks-later recall. Apply the rubric below in order.
 
-Your task: read the SOURCE, then EXTRACTION X and EXTRACTION Y. Decide which would better serve
-the learner across BOTH first-encounter learning and weeks-later recall.
+DISQUALIFIERS (either extraction fails → it automatically loses; if both fail or both pass, fall through to tiebreakers):
+- Fabrication: any claim, name, number, or quote not supported by the source.
 
-Important fairness rules:
-1. Length is NOT a quality signal. A leaner extraction with strong "Likely follow-up questions"
-   that pre-empt the predictable drilldowns can be BETTER than a longer one that force-fits sections,
-   because the runtime layer can always re-fetch via `ask_about_content` for off-menu questions.
-2. Penalise force-fitted / mechanical / templated content that doesn't really apply.
-3. Reward concrete, listener-phrased follow-up questions over generic ones.
-4. Reward correct named entity coverage (especially individual humans — host/guest/author).
-5. Reward structure preservation when the source is structured (numbered list, layered architecture).
-6. Faithfulness to the source matters; flag fabrications.
+TIEBREAKERS (rank in this order; stop at the first one that separates them):
+1. Concrete, listener-phrased follow-up questions over generic ones.
+2. Correct named entity coverage (especially individual humans — host, guest, author).
+3. Structure preservation when the source is structured (numbered list, layered architecture).
+4. No force-fitted / mechanical / templated sections that don't really apply.
 
-Reply in JSON ONLY (no preamble, no fences) with this schema:
+LENGTH IS NOT A QUALITY SIGNAL. Before choosing a winner, ask yourself: could a shorter extraction
+cover the same useful facts? If yes, prefer the shorter version. Reject any reasoning that uses
+"comprehensive", "thorough", or "covers more" as justification — those words usually paper over a
+length-bias verdict. (One extraction may carry a `[TRUNCATED for length parity]` marker; treat the
+surviving text on its merits and don't penalise the truncation itself.)
+
+Reply in JSON ONLY (no preamble, no fences). The `reasoning` field MUST come first so you analyse
+before committing to a verdict. Schema:
 {
+  "reasoning": "2-4 sentences grounding your verdict in specific passages from the source and the extractions. Plain string — no markdown, no nested JSON.",
   "winner": "X" | "Y" | "tie",
   "confidence": "high" | "medium" | "low",
   "reasons_for_winner": ["..."],
@@ -43,11 +44,43 @@ Reply in JSON ONLY (no preamble, no fences) with this schema:
 """
 
 
+def length_normalize(x: str, y: str) -> tuple[str, str]:
+    """Truncate the longer string at a paragraph boundary to match the shorter one's length.
+
+    Removes a known length-bias signal before the judge sees the inputs. The truncation
+    marker `[TRUNCATED for length parity]` is preserved so the judge can discount the
+    asymmetry rather than mistaking it for absent content.
+
+    Falls back to a hard truncate if no `\\n\\n` boundary exists in the last 30% of the
+    target length window.
+    """
+    if len(x) == len(y):
+        return x, y
+    x_is_longer = len(x) > len(y)
+    longer, shorter = (x, y) if x_is_longer else (y, x)
+    target = len(shorter)
+    cut = longer.rfind("\n\n", 0, target)
+    if cut == -1 or cut < target * 0.7:
+        cut = target
+    truncated = longer[:cut].rstrip() + "\n\n[TRUNCATED for length parity]"
+    return (truncated, y) if x_is_longer else (x, truncated)
+
+
 def build_user_message(source: str, x: str, y: str) -> str:
+    """Build the user message with length-normalised extractions.
+
+    Uses neutral ordinals ("ALPHA"/"BETA" in the framing line) but keeps X/Y as the actual
+    labels the judge must pick — the schema constrains `winner` to X/Y/tie. The phrasing
+    "order does not imply rank" closes one position-bias prompt-level invite even though
+    swapped-pair voting handles it structurally.
+    """
+    x_norm, y_norm = length_normalize(x, y)
     return (
+        "Evaluate EXTRACTION ALPHA and EXTRACTION BETA (order does not imply rank). "
+        "Pick `X` for ALPHA, `Y` for BETA, or `tie`.\n\n"
         f"=== SOURCE ===\n{source}\n\n"
-        f"=== EXTRACTION X ===\n{x}\n\n"
-        f"=== EXTRACTION Y ===\n{y}\n\n"
+        f"=== EXTRACTION X (ALPHA) ===\n{x_norm}\n\n"
+        f"=== EXTRACTION Y (BETA) ===\n{y_norm}\n\n"
         "Reply in JSON only."
     )
 

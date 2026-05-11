@@ -53,9 +53,15 @@ class ExtractionResult(BaseModel):
 
 
 class JudgeVerdict(BaseModel):
-    """One LLM-as-judge call's structured output."""
+    """One LLM-as-judge call's structured output.
+
+    `reasoning` is the chain-of-thought field; it comes FIRST in the LLM's JSON
+    schema so the model writes its analysis before committing to a verdict.
+    Optional with default "" for backward-compat with older result JSONs.
+    """
 
     judge_id: str  # e.g. "gpt-4.1", "claude-sonnet-4-6"
+    reasoning: str = ""
     winner: Literal["X", "Y", "tie"]
     confidence: Literal["high", "medium", "low"]
     reasons_for_winner: list[str] = Field(default_factory=list)

@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Extraction A/B judges now reason before they vote.** `JudgeVerdict` gains a `reasoning` field that comes FIRST in the JSON schema — the LLM autoregressively writes 2-4 sentences citing source passages *before* committing to a winner, making the verdict auditable and reducing position-bias entrenchment. CLI gains `--verbose` to print each judge's reasoning per item for spot-checking.
+- **Judge inputs are length-normalised.** The longer extraction is truncated at a paragraph boundary (with a `[TRUNCATED for length parity]` marker) to match the shorter one's length before judging. Removes a length-bias signal the previous prompt's *passive* "length is not a quality signal" rule failed to suppress in practice. Implementation: `length_normalize()` in `eval.benchmark.extraction.judges.base`.
+- **Judge system prompt restructured** into a disqualifier tier (fabrication → automatic loss) and a tiebreaker tier (listener-phrased questions → named-entity coverage → structure preservation → no force-fitting). Active length-bias test replaces the passive rule; `reasoning` field is now constrained to 2-4 sentences citing source passages (no markdown). Runtime-stack description and ordinal "then" wording removed from the user message ("Evaluate ALPHA and BETA, order does not imply rank").
+
 ---
 
 ## [0.20.2] — 2026-05-11

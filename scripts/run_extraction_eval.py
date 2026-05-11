@@ -109,6 +109,13 @@ async def main_async(args: argparse.Namespace) -> int:
             print(f"    A shape violations: {a_violations}")
         if b_violations:
             print(f"    B shape violations: {b_violations}")
+        if args.verbose:
+            for raw in verdict.raw_verdicts:
+                if raw.reasoning:
+                    print(f"    [{raw.judge_id} → {raw.winner} ({raw.confidence})] {raw.reasoning}")
+                else:
+                    short_reasons = "; ".join(raw.reasons_for_winner[:2])
+                    print(f"    [{raw.judge_id} → {raw.winner} ({raw.confidence})] {short_reasons}")
         print()
 
         per_item.append(
@@ -190,6 +197,11 @@ def parse_args() -> argparse.Namespace:
         "--no-anthropic",
         action="store_true",
         help="Skip the anthropic judge (single-judge mode for smoke tests)",
+    )
+    p.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print each judge's reasoning per item (CoT field) for spot-checking",
     )
     return p.parse_args()
 
