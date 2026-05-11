@@ -17,6 +17,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **`extraction_quality` post-session scorer rewritten** to anchor on the new section headers. Now scores `found/6` across the four always-present sections plus Mechanism + Key claims; violation triggered when fewer than half the sections are present.
 - **Main agent prompt + scenario YAML fixtures** updated so the agent's internal description of fetched extractions matches the new section shape.
 
+### Added
+
+- **`legacy_4section` prompt file** preserved under `packages/eval/src/eval/benchmark/extraction/prompts/` so the previous production prompt remains available as a retrospective baseline for future A/Bs. Auto-discovered by the prompt loader.
+
 ---
 
 ## [0.20.4] — 2026-05-11
