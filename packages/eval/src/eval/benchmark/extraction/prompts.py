@@ -9,8 +9,6 @@ eval.benchmark.extraction.prompts import get_prompt`) stable; everything is a
 passthrough.
 """
 
-from __future__ import annotations
-
 from core.extraction_prompts import (
     PROMPT_LABELS,
     _strip_design_notes,

@@ -19,8 +19,6 @@ A/B against "the current production prompt" doesn't need to track version
 bumps.
 """
 
-from __future__ import annotations
-
 from functools import lru_cache
 from pathlib import Path
 
