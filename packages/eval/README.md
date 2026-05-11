@@ -11,6 +11,22 @@ The split is structural, not just organisational: `post_session` is **fast, side
 
 For run-time scenario tests (DeepEval YAML scenarios driving the live agent), see [`EVALS.md`](../../EVALS.md) at the repo root — they live under `tests/agent/scenarios/` and use the post-session evaluators as success criteria.
 
+## Import paths
+
+The public surface is `from eval import ...` — every post_session check is re-exported at the package root. Submodule paths (`eval.post_session.X`) are also valid and used by tests, but consumers should prefer the root import.
+
+```python
+# Post-session evaluators — public surface
+from eval import check_write_gate_compliance, check_pii_leakage
+
+# Benchmark internals — import directly, no root re-export
+from eval.benchmark.extraction.scorers import adaptive_shape_score
+from eval.benchmark.extraction.runner import run_ab_for_item
+from eval.benchmark.extraction.schema import GoldenItem, ABVerdict
+```
+
+Rule of thumb: **post_session is a flat public API; benchmark is a structured library.** A new post_session check must be re-exported from `eval/__init__.py`; a new benchmark suite stays under its own subpackage and consumers import what they need.
+
 ## Folder layout
 
 ```
