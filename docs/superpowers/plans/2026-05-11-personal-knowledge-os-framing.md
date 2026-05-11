@@ -66,116 +66,51 @@ A personal knowledge assistant built in two phases:
 
 If output does not match (e.g. PR #259 has merged and there's now a `### Two user jobs` subsection), STOP. Switch to Path 2 instructions below before proceeding.
 
-- [ ] **Step 2: Replace the block using the Edit tool**
+- [ ] **Step 2: Replace the block using the Edit tool (Option 3 — @-import)**
 
-Use the Edit tool with these exact strings:
+Use the Edit tool with these exact strings. Sections 1-3 are extracted to
+`docs/concept/personal-knowledge-os.md` (Step 4); only the brief import
+header + Section 4 (Decision rubric) stay in CLAUDE.md.
 
-`old_string` (5 lines):
-```
-## Project Overview
-
-A personal knowledge assistant built in two phases:
-- **Phase 1** — LiveKit voice agent that reads Gmail Medium newsletter emails each morning, summarises articles, answers questions, and takes notes
-- **Phase 2** — Knowledge graph (separate repo: `knowledge-pipeline`) — Neo4j-based semantic search
-```
+`old_string` (the inlined Sections 1-3 + Section 4 heading as a single block):
+The 3 inlined framing sections (Project Overview, How compounding, Where we
+are) plus the Decision rubric heading — as they appear after commit `9f2ba6d`.
 
 `new_string`:
-````
+```
 ## Project Overview
 
-**A personal knowledge OS — voice-first, designed so everything you consume
-either becomes something you built or something you'll still know precisely
-months later.**
+@docs/concept/personal-knowledge-os.md
 
-This project (`newsletter-assistant`) is the real-time agent layer. Its sibling
-project (`knowledge-pipeline`) is the async
-ingestion layer — owns entity-wiki synthesis from raw articles, RAG evaluation,
-and vector store maintenance. Together they form one system: consumption +
-thinking + retention + retrieval, with optional detour into applied work via
-the research panel (Claude/Gemini CLI with codebase access).
-
-The user is a single builder who learns by doing, consumes a lot of high-signal
-content (newsletters, podcasts, YouTube talks, occasional research papers),
-and wants their reading life to compound into projects shipped or knowledge
-that stays.
-
-## How compounding happens — two exit ramps
-
-Every piece of consumed content should land in one of two durable forms (or both):
-
-**Ramp 1 — Apply (hands-on topics).** Read a coding pattern, an architecture
-writeup, a new tool — open the research panel, point Claude/Gemini at the
-relevant codebase (`data/codebases/`), try the idea immediately. The artifact
-is code shipped or experiment run. Best for content where "doing" is available
-right now.
-
-**Ramp 2 — Retain (pure-interest or future-relevance topics).** Read an RNA
-biology paper, a podcast on cultural trends, a research talk on something
-tangential — the artifact is a structured note, an entity wiki page that
-updates over time (via knowledge-pipeline), or a precise-enough memory that
-can be recalled with vector + entity-graph search months later.
-
-**The thinking-partner layer (in progress) is the front door over both ramps.**
-Today: voice + dialogue delivers summary and answers follow-up questions about
-fetched content. Direction: probing the user's understanding, connecting new
-content to prior reading, surfacing tensions worth noticing, pushing back on
-weak arguments. The richer the engagement gets over time, the better the ramp
-output.
-
-What the agent surfaces *now* during dialogue becomes what the user can apply
-or recall *later*. Abstractions evaporate; named people, attributed quotes,
-specific numbers, and concrete examples persist.
-
-## Where we are on the journey
-
-This framing describes the destination. Reality today:
-
-- **Working today:** Voice-first fetch + summary delivery + follow-up Q&A
-  within the fetched content. Sub-agent extraction shipped at v0.20.5 with
-  rich structured output. Notes capture works.
-- **Aspirational — the "thinking partner" depth:** Today the agent reads
-  and answers questions; it doesn't yet probe the user's understanding,
-  connect new content to prior reading, surface tensions worth noticing,
-  or push back on weak arguments. The upgrade from summary-reader to
-  genuine thinking partnership is on the roadmap and is what most of the
-  prompt + eval work is pulling toward.
-- **Built but underused:** Research panel (Ramp 1 application). The bridge
-  from consumption to code exists; making it a habitual move is still in
-  progress.
-- **Built but underwhelming:** Recall (Ramp 2 retrieval). Currently naive
-  vector search; needs entity-graph integration with knowledge-pipeline's
-  wikis and better cross-content linking.
-- **In-flight in knowledge-pipeline:** Entity wiki synthesis (Ramp 2
-  retention's durable form). When this lands, "what do I know about X?"
-  gets a single accumulating answer instead of a list of snippets.
-
-PRs that strengthen one of the underbuilt, aspirational, or in-flight
-pieces above are higher-leverage than PRs that polish the already-working
-summary/Q&A layer.
+The framing above is auto-imported (via Claude Code's `@-import`) so every
+session sees it. Edit `docs/concept/personal-knowledge-os.md` to update; do
+not duplicate the content here.
 
 ## Decision rubric for future work
+```
 
-When evaluating a PR, feature, prompt change, or architectural decision, ask:
-
-1. **Does it move us toward thinking-partner depth?** (vs. polishing the
-   already-working summary/Q&A layer — bias toward closing the gap)
-2. **Does it serve at least one exit ramp?** (Application via research panel
-   OR retention via wiki/notes/vector)
-3. **Does it strengthen the second brain over time?** (Entity wikis, vector
-   store quality, structured notes, cross-content links)
-4. **Is it voice-shaped where it should be?** (Don't add screen-only features
-   when voice is the primary interface for that flow)
-
-Work that doesn't pass any of these probably isn't worth doing right now. Work
-that strengthens an underbuilt, aspirational, or in-flight piece (per the
-trajectory above) beats work that polishes the already-working layer.
-````
+Then Section 4 (Decision rubric body) remains unchanged inline below.
 
 - [ ] **Step 3: Verify the edit landed cleanly**
 
-Run: `cd /Users/cyyang/GitHub/newsletter-assistant && grep -n '## Project Overview\|## How compounding\|## Where we are\|## Decision rubric\|## Documentation conventions' CLAUDE.md`
+Run: `cd /Users/cyyang/GitHub/newsletter-assistant && grep -n '## Project Overview\|## How compounding\|## Where we are\|## Decision rubric\|@docs/concept' CLAUDE.md`
 
-Expected: 5 lines of output, headings in this order: Project Overview, How compounding, Where we are, Decision rubric, Documentation conventions. The Documentation conventions section should still be in the file (we didn't accidentally delete anything below the replacement).
+Expected: Project Overview, @docs/concept/..., Decision rubric (in that order).
+NO "How compounding" or "Where we are" headings in CLAUDE.md.
+
+- [ ] **Step 4: Create `docs/concept/personal-knowledge-os.md`**
+
+Create the file at `/Users/cyyang/GitHub/newsletter-assistant/docs/concept/personal-knowledge-os.md`
+with Sections 1, 2, 3 (Project Overview / How compounding / Where we are on
+the journey) from the spec. Header note: edit here, not in CLAUDE.md; applies
+to both repos; per-repo copy, sync only on concept change.
+
+- [ ] **Step 5: Verify docs/concept file**
+
+Run: `grep -n '## Project Overview\|## How compounding\|## Where we are' docs/concept/personal-knowledge-os.md`
+
+Expected: all three headings present in the concept file.
+Also confirm: `grep -n '@docs/concept/' CLAUDE.md` returns one match.
 
 ### Task A2-bis: ONLY IF Path 2 (PR #259 already merged before you start)
 
@@ -232,7 +167,7 @@ If `[Unreleased]` already has content, the new bullet goes ABOVE the existing en
 
 ### Changed
 
-- **Project framing in `CLAUDE.md` reoriented around the personal-knowledge-OS concept with two compounding exit ramps** — apply (research panel + codebase) and retain (wiki + notes + vector). Adds a "Where we are on the journey" section honest about what works today vs. aspirational, and a 4-point decision rubric for evaluating future work. Same framing applied in companion repo `knowledge-pipeline`.
+- **Project framing reoriented around the personal-knowledge-OS concept with two compounding exit ramps** — apply (research panel + codebase) and retain (wiki + notes + vector). Vision/trajectory prose lives in `docs/concept/personal-knowledge-os.md` (auto-imported into `CLAUDE.md` via Claude Code's `@-import`). The 4-point decision rubric for evaluating future work stays inline in `CLAUDE.md` as operational guidance. Same framing applied in companion repo `knowledge-pipeline`.
 
 ---
 
@@ -318,7 +253,7 @@ Run:
 gh pr create --title "Reframe project around personal-knowledge-OS concept" --body "$(cat <<'EOF'
 ## Summary
 
-Replaces the 5-line \`Project Overview\` in \`CLAUDE.md\` with the validated "personal knowledge OS, voice-first, two compounding exit ramps" framing. Adds a "Where we are on the journey" section honest about what works today vs. aspirational, and a 4-point decision rubric for evaluating future work.
+Replaces the 5-line \`Project Overview\` block in \`CLAUDE.md\` with an \`@-import\` of \`docs/concept/personal-knowledge-os.md\` (vision + trajectory); keeps the Decision rubric inline as operational guidance. The vision/context/trajectory (Sections 1-3) lives in \`docs/concept/personal-knowledge-os.md\` so slow-churn vision content is separate from fast-churn ops content in CLAUDE.md, while still landing in every session via Claude Code's \`@-import\`.
 
 Same framing being applied to companion repo \`knowledge-pipeline\` in a separate PR.
 
@@ -334,9 +269,10 @@ The framing's own decision rubric (Section 4) was applied to this very change as
 
 ## Test plan
 
-- [x] Markdown renders cleanly (4 new sections, no stray markers)
+- [x] \`docs/concept/personal-knowledge-os.md\` created with Sections 1-3 (Project Overview / How compounding / Where we are)
+- [x] CLAUDE.md has \`@-import\` of \`docs/concept/personal-knowledge-os.md\` + Decision rubric inline; Sections 1-3 NOT duplicated in CLAUDE.md
 - [x] All other CLAUDE.md content (OpenWolf header, Documentation conventions, Git Workflow, Architecture tree, etc.) unchanged
-- [x] CHANGELOG entry added under \`[Unreleased]\` \`### Changed\`
+- [x] CHANGELOG entry updated with Option-3-aware wording (mentions \`docs/concept/\` file)
 - [ ] After merge: rebase PR #259 (\`main-agent-richer-extraction-followup\`) and drop its now-redundant \`### Two user jobs\` subsection (the new framing supersedes it)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
@@ -389,7 +325,7 @@ Dagster-orchestrated knowledge pipeline; companion to `newsletter-assistant`. Se
 
 If the output is different, STOP and inspect — KP may have changed since the spec was written.
 
-- [ ] **Step 2: Replace the block using the Edit tool**
+- [ ] **Step 2: Replace the block using the Edit tool (Option 3 — @-import)**
 
 `old_string`:
 ```
@@ -398,92 +334,15 @@ If the output is different, STOP and inspect — KP may have changed since the s
 Dagster-orchestrated knowledge pipeline; companion to `newsletter-assistant`. See [`CHANGELOG.md`](CHANGELOG.md) for release history.
 ```
 
-`new_string`:
-````
+`new_string` (brief import header + Section 4 Decision rubric inline):
+```
 ## Project Overview
 
-**A personal knowledge OS — voice-first, designed so everything you consume
-either becomes something you built or something you'll still know precisely
-months later.**
+@docs/concept/personal-knowledge-os.md
 
-This project (`knowledge-pipeline`) is the async ingestion and synthesis layer.
-Its sibling project (`newsletter-assistant`) is
-the real-time agent layer (voice agent, MCP server, web UI). Together they
-form one system: consumption + thinking + retention + retrieval, with optional
-detour into applied work via the research panel (Claude/Gemini CLI with
-codebase access — owned by newsletter-assistant).
-
-This repo's contribution: turn raw consumed content (articles, sessions,
-research output, notes) into the durable second-brain substrate — periodically
-backed up, indexed for semantic recall, and synthesised into entity wiki pages
-that accumulate across content over time.
-
-The user is a single builder who learns by doing, consumes a lot of high-signal
-content, and wants their reading life to compound into projects shipped or
-knowledge that stays.
-
-See [`CHANGELOG.md`](CHANGELOG.md) for release history.
-
-## How compounding happens — two exit ramps
-
-Every piece of consumed content should land in one of two durable forms (or both):
-
-**Ramp 1 — Apply (hands-on topics).** Read a coding pattern, an architecture
-writeup, a new tool — open the research panel (in newsletter-assistant), point
-Claude/Gemini at the relevant codebase, try the idea immediately. The artifact
-is code shipped or experiment run.
-
-**Ramp 2 — Retain (pure-interest or future-relevance topics).** Read an RNA
-biology paper, a podcast on cultural trends, a research talk on something
-tangential — the artifact is a structured note (newsletter-assistant), an
-**entity wiki page that updates over time** (synthesised in this repo by the
-`synthesize_wiki` pipeline), or a precise-enough memory that can be recalled
-with vector + entity-graph search months later.
-
-**This repo owns Ramp 2's durable substrate.** Indexing pipeline turns articles
-into Chroma vectors used by newsletter-assistant's `recall` tool. Wiki
-synthesis pipeline turns raw content into accumulating entity pages. Backup
-pipeline keeps the SQLite/Chroma sources snapshot-recoverable. Retrieval eval
-harness measures how well the substrate actually delivers recall.
-
-What gets indexed/synthesised here determines what newsletter-assistant's voice
-agent can pull back into a session weeks later. Abstractions evaporate; named
-people, specific numbers, and concrete examples persist — so the wiki
-synthesis prompt, the chunking strategy, and the embedding choice all matter
-to the final user-facing recall quality.
-
-## Where we are on the journey
-
-This framing describes the destination. Reality today in this repo:
-
-- **Working today:** Backup pipelines for raw_store / sessions / research
-  (date-partitioned, scheduled). Wiki synthesis pipeline (first version,
-  date-partitioned, scheduled). Domain layer covering raw_store / sessions /
-  research / notes — sources are interchangeable in ingestion loops.
-- **Built but no consumer yet:** Wiki synthesis. Wiki pages accumulate in
-  `data/wiki/` but newsletter-assistant doesn't read them yet — the bridge
-  from wiki synthesis to the voice agent's recall flow is THE open piece on
-  this side, and arguably the highest-leverage gap in the whole system.
-- **In flight:** Index pipeline (raw_store → Chroma) — the path that turns
-  fetched articles into vectors used by newsletter-assistant's `recall` tool.
-  Retriever and generation evals — first cuts of the eval harness exist
-  (Recall@5 / MRR@10 / nDCG@10 over a 166-pair labelled set), but iteration
-  on what they measure and how the results actually drive production
-  retrieval is ongoing.
-- **Earlier design, not yet merged into the pipeline plan:** A workbench
-  surface for testing retrieval-strategy scores standalone. Worth revisiting
-  once the index pipeline and evals stabilise — the design intent (try
-  strategies → measure → promote winners) is sound but the integration with
-  production hasn't been designed yet.
-- **Cross-corpus retrieval still aspirational:** Sessions, research, and
-  raw_store sources are read at the domain layer, but ranking across them
-  coherently (weighting "what's in your reading history" vs "your past
-  conversations" vs "what you noted") is not built.
-
-PRs that close the wiki-consumer gap, push the index pipeline + evals toward
-driving production retrieval, or improve cross-corpus retrieval are
-higher-leverage than PRs that polish the already-working backup or synthesis
-layers.
+The framing above is auto-imported (via Claude Code's `@-import`) so every
+session sees it. Edit `docs/concept/personal-knowledge-os.md` to update; do
+not duplicate the content here.
 
 ## Decision rubric for future work
 
@@ -506,13 +365,31 @@ When evaluating a PR, feature, pipeline change, or architectural decision, ask:
 Work that doesn't pass any of these probably isn't worth doing right now.
 Work that strengthens an underbuilt or in-flight piece (per the trajectory
 above) beats work that polishes the already-working layer.
-````
+```
 
 - [ ] **Step 3: Verify the edit landed cleanly**
 
-Run: `grep -n '## Project Overview\|## How compounding\|## Where we are\|## Decision rubric\|## Git Workflow' CLAUDE.md`
+Run: `grep -n '## Project Overview\|## How compounding\|## Where we are\|## Decision rubric\|@docs/concept\|## Git Workflow' CLAUDE.md`
 
-Expected: 5 lines of output, headings in order: Project Overview, How compounding, Where we are, Decision rubric, Git Workflow. Git Workflow (and everything below) is the next existing section — confirms we didn't accidentally delete anything.
+Expected: Project Overview, @docs/concept/..., Decision rubric, Git Workflow (in that order).
+NO "How compounding" or "Where we are" headings in KP's CLAUDE.md.
+
+- [ ] **Step 4: Create KP's `docs/concept/personal-knowledge-os.md`**
+
+Create the file at `/Users/cyyang/GitHub/knowledge-pipeline/docs/concept/personal-knowledge-os.md`
+with KP-specific Sections 1, 2, 3. Header note: edit here, not in CLAUDE.md;
+applies to both repos; per-repo copy. Full content in the spec's KP Sections.
+The KP file header references `knowledge-pipeline` as the async ingestion +
+synthesis layer and `newsletter-assistant` as the sibling. Section 3 is
+KP-specific (backup + wiki synthesis working; index pipeline + evals in-flight;
+wiki-to-voice bridge as the highest-leverage open gap).
+
+- [ ] **Step 5: Verify KP docs/concept file**
+
+Run: `grep -n '## Project Overview\|## How compounding\|## Where we are' docs/concept/personal-knowledge-os.md`
+
+Expected: all three headings present.
+Also confirm: `grep -n '@docs/concept/' CLAUDE.md` returns one match.
 
 ### Task B3: Add CHANGELOG entry
 
@@ -614,9 +491,9 @@ Run:
 gh pr create --title "Reframe project around personal-knowledge-OS concept" --body "$(cat <<'EOF'
 ## Summary
 
-Replaces the one-line \`Project Overview\` in \`CLAUDE.md\` with the validated "personal knowledge OS, two compounding exit ramps" framing — same shape as the companion change in \`newsletter-assistant\`.
+Replaces the one-line \`Project Overview\` in \`CLAUDE.md\` with an \`@-import\` of \`docs/concept/personal-knowledge-os.md\` (vision + trajectory — Sections 1-3); keeps the Decision rubric (Section 4) inline as operational guidance. Same Option 3 architecture as companion PR in \`newsletter-assistant\`.
 
-Sections 1, 2, 4 share text with newsletter-assistant (the universal framing). Section 3 (trajectory) is KP-specific: backups + wiki synthesis work today; index pipeline + evals are WIP; wiki-to-voice bridge is THE highest-leverage open piece; cross-corpus retrieval is aspirational. Section 4 item 4 is "personal-corpus-of-one shape" (KP has no voice surface).
+Section 3 (trajectory) and the \`docs/concept/personal-knowledge-os.md\` file are KP-specific: backups + wiki synthesis work today; index pipeline + evals are WIP; wiki-to-voice bridge is THE highest-leverage open piece; cross-corpus retrieval is aspirational. Section 4 item 4 is "personal-corpus-of-one shape" (KP has no voice surface).
 
 ## Why now
 
@@ -630,8 +507,9 @@ Framing was developed via the \`superpowers:brainstorming\` skill on the newslet
 
 ## Test plan
 
-- [x] Markdown renders cleanly (4 new sections, no stray markers)
-- [x] All other CLAUDE.md content (Git Workflow, Package Manager, Common Commands, DAG Versioning, Architecture, etc.) unchanged
+- [x] \`docs/concept/personal-knowledge-os.md\` created in KP repo with KP-specific Sections 1-3
+- [x] KP \`CLAUDE.md\` has \`@-import\` + Decision rubric inline; Sections 1-3 NOT duplicated in CLAUDE.md
+- [x] All other KP \`CLAUDE.md\` content (Git Workflow, Package Manager, Common Commands, DAG Versioning, Architecture, etc.) unchanged
 - [x] CHANGELOG entry added under \`[Unreleased]\` \`### Changed\`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

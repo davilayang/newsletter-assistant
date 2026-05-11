@@ -34,9 +34,52 @@ Brainstorm output:
 
 **What "OS" means:** Not literal operating system — it's the orienting metaphor. Like an OS, the project has multiple surfaces (voice agent, MCP server, web UI, mobile PWA, research panel, eventually entity wiki views), shared state (raw_store + sessions + ChromaDB + entity wikis), and is designed for the user specifically (single-user, their taste, their priors).
 
-## CLAUDE.md replacement — full text
+## File layout — where the framing lives
 
-The four sections below replace the current `## Project Overview` block and the `### Two user jobs (read this before designing prompts, evaluators, or features)` subsection added in PR #259.
+The framing splits across two files per repo:
+
+- **`docs/concept/personal-knowledge-os.md`** — Sections 1, 2, 3 (Project
+  Overview / How compounding happens / Where we are on the journey). The
+  vision, the trajectory. Imported into CLAUDE.md via Claude Code's
+  `@-import` syntax (same mechanism as the existing `@.wolf/OPENWOLF.md`
+  import on line 3 of the current CLAUDE.md), so every session sees it.
+- **`CLAUDE.md`** — Section 4 (Decision rubric) inline; brief import header
+  for Sections 1-3. Section 4 stays inline because it's operational
+  guidance — the direct "should I build this?" test for an active session.
+
+Per-repo: each repo has its OWN `docs/concept/personal-knowledge-os.md`
+(NOT a shared canonical doc across repos — that was rejected). Section 3
+is project-specific to begin with, so the files diverge by design. The
+universal Sections 1, 2, and the rubric reference in Section 4 stay in
+sync only when the concept fundamentally changes (rare).
+
+Why this layout:
+- CLAUDE.md is already long (~340 lines covering operations, conventions,
+  architecture). Inlining ~70 more lines of vision dilutes its operational
+  value and mixes slow-churn vision content with fast-churn ops content.
+- Vision changes rarely; operations change often. Splitting them respects
+  different maintenance cadences.
+- `@-import` keeps the framing guaranteed-visible in every session (same
+  as inline) while letting it live in its own file.
+- A plain reference (`See docs/...`) without `@-import` was rejected —
+  Claude wouldn't auto-load the file, only see the link.
+
+## newsletter-assistant — file contents
+
+Sections 1-3 go into `docs/concept/personal-knowledge-os.md`; Section 4
+goes inline into `CLAUDE.md` plus a brief import header replacing the old
+Project Overview block.
+
+**`CLAUDE.md` gets:** a brief `## Project Overview` block with the
+`@docs/concept/personal-knowledge-os.md` import directive and a 2-line
+note, then Section 4 (Decision rubric) inline, then the rest of the file
+unchanged (Changelog, Documentation conventions, Git Workflow, etc.).
+
+**`docs/concept/personal-knowledge-os.md` gets:** Sections 1, 2, 3 in
+full — the vision, the two-ramp compounding model, and the trajectory
+(honest about what works today vs. aspirational vs. in-flight).
+
+The four sections for reference:
 
 ### Section 1 — Project Overview
 
@@ -156,18 +199,18 @@ The framing applies to **both** repos in the personal-knowledge-OS system:
 
 The drift cost is low because the *concept* should be stable; only the project-specific bullets evolve. A shared canonical doc was considered and rejected — neither repo is the natural home, and a third repo just for this would be over-engineering.
 
-## newsletter-assistant — CLAUDE.md replacement
-
-The four sections above (Section 1 — Project Overview through Section 4 — Decision rubric) replace the existing `## Project Overview` block (currently 5 lines) and the `### Two user jobs` subsection (currently 11 lines, added in PR #259's `d1cd2ed`). Net delta: ~70 added lines.
+## newsletter-assistant — CLAUDE.md notes
 
 - Architecture tree, common commands, eval/MCP sections, environment setup, etc. — all unchanged.
 - The OpenWolf header (`# OpenWolf` + `@.wolf/OPENWOLF.md`) stays at the top of the file, unchanged.
-- If PR #259 has not merged at implementation time, the replacement only touches the original Project Overview block (the "Two user jobs" subsection won't exist yet on main).
-- CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framing in CLAUDE.md reoriented around the personal-knowledge-OS concept with two compounding exit ramps."
+- CHANGELOG entry under `[Unreleased]` flagged as `Changed` — see bullet wording in the implemented file.
 
-## knowledge-pipeline — CLAUDE.md replacement
+## knowledge-pipeline — file contents
 
-KP's current `## Project Overview` is one line: `Dagster-orchestrated knowledge pipeline; companion to newsletter-assistant.` Replace with the four sections below. Architecture / Common Commands / DAG Versioning / etc. all stay unchanged.
+Sections 1-3 go into KP's `docs/concept/personal-knowledge-os.md`; Section 4
+goes inline into KP's `CLAUDE.md` plus the brief import header replacing the
+old Project Overview block. Architecture / Common Commands / DAG Versioning /
+etc. all stay unchanged.
 
 ### KP Section 1 — Project Overview
 
@@ -299,7 +342,7 @@ KP CHANGELOG entry under `[Unreleased]` flagged as `Changed` — "Project framin
 - This spec does NOT update `services/agent/src/agent/prompts/main_agent.md` further. PR #259 already aligned the agent prompt with the user-job framing; no additional change needed.
 - This spec does NOT update `EVALS.md`, per-package READMEs in either repo, or KP's `documents/` reference docs. They describe their respective subsystems' mechanics, not the project's core concept. If they drift from the framing later, fix them then.
 - This spec does NOT add a "vision document" or roadmap separate from each project's CLAUDE.md. The framing belongs in CLAUDE.md so every session sees it; a separate vision doc is one more thing to keep in sync.
-- This spec does NOT introduce a shared `docs/concept/personal-knowledge-os.md` that both repos link to. Cross-project doc dependencies are fragile (rename / move issues). Inline copy in each CLAUDE.md is the chosen tradeoff.
+- This spec does NOT introduce a SHARED `docs/concept/personal-knowledge-os.md` that both repos link to (cross-project doc dependencies are fragile). Each repo has its own per-repo copy at `docs/concept/personal-knowledge-os.md`, imported into that repo's `CLAUDE.md` via `@-import`. This is Option 3 — extract + per-repo `@-import` — not a shared canonical doc.
 
 ## Decision rubric self-test
 
