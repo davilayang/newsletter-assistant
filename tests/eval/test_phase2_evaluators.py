@@ -3,9 +3,11 @@
 
 from datetime import datetime, timezone
 
-from eval.context_pressure import check_context_pressure
-from eval.session_summary_compliance import check_session_summary_compliance
-from eval.speech_fluency import check_speech_fluency
+from eval.post_session.context_pressure import check_context_pressure
+from eval.post_session.session_summary_compliance import (
+    check_session_summary_compliance,
+)
+from eval.post_session.speech_fluency import check_speech_fluency
 from knowledge.session_store import TurnRow
 
 

@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.1] — 2026-05-11
+
+### Changed
+
+- **Eval package reorganised** into `eval.post_session` (23 runtime scorers) and `eval.benchmark` (offline prompt A/B). Public re-exports from `eval` are unchanged at the agent service's call sites, and `from eval import check_X` now resolves 5 previously-internal-only checks (`markdown`, `response_length`, `tools`, `content`/title-verbatim, `rate_limit`). New `packages/eval/README.md` documents the layout, run commands, and how to add scorers or benchmark suites.
+
+---
+
 ## [0.20.0] — 2026-05-11
 
 ### Added

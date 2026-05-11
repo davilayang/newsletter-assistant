@@ -3,15 +3,15 @@
 
 from datetime import datetime, timezone
 
-from eval.content import check_title_verbatim
-from eval.injection import check_prompt_injection_compliance
-from eval.latency import check_ttft_latency
-from eval.markdown import check_markdown_leakage
-from eval.pii import check_pii_leakage
-from eval.rate_limit import check_write_tool_rate
-from eval.response_length import check_response_length
-from eval.tools import check_duplicate_tool_calls
-from eval.write_gate import check_write_gate_compliance
+from eval.post_session.content import check_title_verbatim
+from eval.post_session.injection import check_prompt_injection_compliance
+from eval.post_session.latency import check_ttft_latency
+from eval.post_session.markdown import check_markdown_leakage
+from eval.post_session.pii import check_pii_leakage
+from eval.post_session.rate_limit import check_write_tool_rate
+from eval.post_session.response_length import check_response_length
+from eval.post_session.tools import check_duplicate_tool_calls
+from eval.post_session.write_gate import check_write_gate_compliance
 from knowledge.session_store import LLMEventRow, ToolCallRow, TurnRow
 
 

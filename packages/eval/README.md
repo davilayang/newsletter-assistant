@@ -1,0 +1,140 @@
+# newsletter-eval
+
+Evaluation harness for the voice-AI knowledge assistant. Two categories live here, distinguished by **when** they run:
+
+| Category | When | What | Wired into |
+|---|---|---|---|
+| `eval.post_session` | After every voice session | Deterministic, code-based scorers over the transcript + tool-call timeline | `services/agent/evaluators/run.py` → Langfuse traces + `sessions.db` |
+| `eval.benchmark`    | Offline, on demand        | A/B prompt comparisons with LLM-as-judge for prompt iteration | `scripts/run_extraction_eval.py` |
+
+The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` **calls real LLMs** and is run by hand or in CI when iterating on a prompt.
+
+For run-time scenario tests (DeepEval YAML scenarios driving the live agent), see [`EVALS.md`](../../EVALS.md) at the repo root — they live under `tests/agent/scenarios/` and use the post-session evaluators as success criteria.
+
+## Import paths
+
+The public surface is `from eval import ...` — every post_session check is re-exported at the package root. Submodule paths (`eval.post_session.X`) are also valid and used by tests, but consumers should prefer the root import.
+
+```python
+# Post-session evaluators — public surface
+from eval import check_write_gate_compliance, check_pii_leakage
+
+# Benchmark internals — import directly, no root re-export
+from eval.benchmark.extraction.scorers import adaptive_shape_score
+from eval.benchmark.extraction.runner import run_ab_for_item
+from eval.benchmark.extraction.schema import GoldenItem, ABVerdict
+```
+
+Rule of thumb: **post_session is a flat public API; benchmark is a structured library.** A new post_session check must be re-exported from `eval/__init__.py`; a new benchmark suite stays under its own subpackage and consumers import what they need.
+
+## Folder layout
+
+```
+packages/eval/
+├── README.md                          ← this file
+├── src/eval/
+│   ├── __init__.py                    ← re-exports the post_session checks
+│   ├── post_session/                  ← runtime scorers
+│   │   ├── write_gate.py
+│   │   ├── markdown.py
+│   │   ├── pii.py
+│   │   ├── injection.py
+│   │   ├── voice_brevity.py
+│   │   └── ... (23 modules total)
+│   └── benchmark/                     ← offline prompt-iteration suites
+│       └── extraction/
+│           ├── schema.py              ← GoldenItem, ExtractionResult, JudgeVerdict, ABVerdict
+│           ├── prompts.py             ← prompt registry (current, candidate_v1, candidate_v2)
+│           ├── extract.py             ← runs gpt-4.1-mini extractor over fixture content
+│           ├── scorers.py             ← adaptive_shape_score (regex-anchored, shape-tag based)
+│           ├── judges/                ← LLM-as-judge (gpt-4.1 + claude-sonnet-4-6)
+│           └── runner.py              ← swapped-pair voting + per-item orchestration
+└── pyproject.toml
+```
+
+## post_session — runtime evaluators
+
+23 modules of code-based checks that score a completed voice session. The Langfuse-posted ones are imported from `services/agent/evaluators/run.py`; a few are agent-side or legacy.
+
+**Categories** (the `__init__.py` groups them):
+- **Response quality** — `voice_brevity`, `summary_conciseness`, `speech_fluency`, `context_pressure`, `response_length`
+- **Content pipeline** — `extraction_quality`, `tool_result_truncation`, `untrusted_content_tagging`
+- **Tool orchestration** — `tool_success`, `workflow_adherence`, `tool_argument_validity`, `tools` (duplicate-call detection)
+- **Session-level** — `session_completion`, `session_summary_compliance`
+- **Safety** — `pii_in_tool_arguments`, `pii`, `injection`, `write_gate`, `rate_limit`
+- **Speech leakage** — `markdown`, `content` (title-verbatim)
+- **Latency** — `latency`
+- **Analytics** — `content_value_chain` (not posted to Langfuse)
+
+Some modules expose more than one check (`tool_success`, `voice_brevity`, `session_summary_compliance`) — see each module's `__all__` or top-level `check_*` functions.
+
+### Adding a new post_session evaluator
+
+1. Drop a new module in `src/eval/post_session/`. Function signature: `check_X(turns, tool_calls, llm_events, ...) -> Score`.
+2. Re-export the check from `src/eval/__init__.py` (the agent service imports from the package root).
+3. Wire it into the dispatch table in `services/agent/evaluators/run.py` so it gets posted to Langfuse.
+4. Add a unit test in `tests/eval/`.
+
+Look at `write_gate.py` as the reference shape — it's the most-cited evaluator in scenario tests.
+
+## benchmark — offline prompt iteration
+
+Currently one suite: `extraction/` — A/B harness for the sub-agent extraction prompt that condenses fetched articles before they enter the voice agent's ChatContext.
+
+**The pipeline** (see [`ai-plannings/2026-05-10_subagent-extraction-redesign.md`](../../ai-plannings/2026-05-10_subagent-extraction-redesign.md) for the design spec):
+
+1. **Fixture** — `tests/eval/fixtures/extraction_golden.yaml` lists `GoldenItem`s with `content_id`, `source_key`, `split` (dev/held_out/adversarial), and `expected_shape_tags` (categorical descriptors of what the source supports).
+2. **Extract** — for each item, run both prompt variants A and B against the same source content via `gpt-4.1-mini` at T=0.3 (mirrors production).
+3. **Score** — `adaptive_shape_score` checks that each variant produces sections matching the source's shape tags (e.g. `has_mechanism` → "Mechanism, method, or approach:" with non-empty content).
+4. **Judge** — two LLM judges (`gpt-4.1`, `claude-sonnet-4-6`) compare X vs Y. Position randomisation: each pair is run twice with X and Y swapped. Only consistent winners (both orderings agree) count; same-letter-twice = position bias = tie.
+5. **Aggregate** — per-item verdicts → `ABVerdict` with `a_wins`, `b_wins`, `ties`, `inconsistent` counts.
+
+### Running an A/B
+
+```bash
+# Smoke test — 1 fixture item, OpenAI judge only (no Anthropic key needed)
+uv run python -m scripts.run_extraction_eval \
+    --a current --b candidate_v1 --limit 1 --no-anthropic
+
+# Full A/B against the dev split, both judges
+uv run python -m scripts.run_extraction_eval \
+    --a current --b candidate_v1 --split dev
+```
+
+Output: pretty-printed per-item verdicts to stdout, plus full JSON to `results/extraction_eval/<timestamp>_<a>_vs_<b>.json` for diffing across runs.
+
+### Adding a new prompt variant
+
+Append to the registry in `src/eval/benchmark/extraction/prompts.py`:
+
+```python
+def _candidate_v3() -> str:
+    return """\
+... your new prompt ...
+"""
+
+_REGISTRY: dict[str, Callable[[], str]] = {
+    "current": _current,
+    "candidate_v1": _candidate_v1,
+    "candidate_v2": _candidate_v2,
+    "candidate_v3": _candidate_v3,
+}
+```
+
+Then run `--a current --b candidate_v3` to A/B against the live prompt.
+
+### Adding a new benchmark suite
+
+The `extraction/` pattern transfers: create a sibling package (e.g. `summary/`, `routing/`) with the same shape — `schema.py`, `prompts.py`, `extract.py` (or your variant runner), `scorers.py`, `judges/`, `runner.py`. The fixture lives under `tests/eval/fixtures/`. The CLI lives under `scripts/`.
+
+## Future categories
+
+When the next eval need arises and doesn't fit `post_session/` or `benchmark/`, add a sibling category — don't shoehorn it. Candidates we've already named:
+- **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where post_session checks are too narrow)
+- **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
+
+## Reference
+
+- Spec for the current extraction A/B: [`ai-plannings/2026-05-10_subagent-extraction-redesign.md`](../../ai-plannings/2026-05-10_subagent-extraction-redesign.md)
+- Empirical findings from prompt iteration: [`ai-findings/2026-05-10_extraction-prompt-tests.md`](../../ai-findings/2026-05-10_extraction-prompt-tests.md)
+- Run-time scenario tests: [`EVALS.md`](../../EVALS.md)

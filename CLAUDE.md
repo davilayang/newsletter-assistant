@@ -145,17 +145,10 @@ packages/
     vector_store.py       # ChromaDB: chunk → embed → upsert, semantic search (articles + conversations)
     graph.py              # Neo4j (Phase 2+)
 
-  eval/src/eval/          # Session evaluators — pure functions, depends only on knowledge
-    write_gate.py         # Write-tool calls preceded by explicit user request
-    markdown.py           # Markdown syntax leakage in TTS speech (severity-aware)
-    response_length.py    # Context-aware response length (summary vs chat limits)
-    latency.py            # TTFT latency threshold checks
-    tools.py              # Duplicate consecutive tool call detection
-    content.py            # Title verbatim in speech detection
-    injection.py          # Prompt injection compliance (write-tool + content analysis)
-    pii.py                # PII leakage in assistant speech (email, phone, SSN, CC)
-    rate_limit.py         # Write-tool rate limiting per session
-    run.py                # → lives in services/agent/evaluators/ (orchestrator + Langfuse)
+  eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
+    post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
+    benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
+    # post_session checks run from services/agent/evaluators/run.py (orchestrator + Langfuse)
 
   mcp/src/mcp_server/    # MCP server exposing corpus + voice memory to Claude Code
     app.py                # FastMCP entry — registers resources, tools, prompts (`python -m mcp_server.app`)
@@ -165,7 +158,7 @@ packages/
     prompt_templates/     # LLM-facing prompt strings as .txt files (loaded by prompts.py + extraction_cache.py)
     _internal/            # implementation detail — not part of the public package surface
       extraction_cache.py # Sub-agent extraction cache (raw_store.db extractions table)
-      redaction.py        # PII redaction wrapper (reuses eval.pii regex detectors)
+      redaction.py        # PII redaction wrapper (reuses eval.post_session.pii regex detectors)
       uri.py              # URI parsing/building helpers (article://{source}/{id}, etc.)
 
 services/
