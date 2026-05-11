@@ -84,19 +84,6 @@ uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare m
 
 **Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`).
 
-### Prompt files — layout and loader
-
-LLM prompts shipped in this repo live in two places:
-
-- **Production prompts** at `services/agent/src/agent/prompts/*.txt` — loaded by the live agent at runtime. Plain text, no header.
-- **Eval / candidate prompts** at `packages/eval/src/eval/benchmark/extraction/{prompts,judges/system_prompts}/*.md` — A/B-tested via the offline harness. Markdown, with a **design-notes header** at the top.
-
-For any `.md` prompt file: a markdown header section documents the design choices, followed by a `\n---\n` horizontal rule, followed by the actual prompt body. The loader (`packages/eval/src/eval/benchmark/extraction/prompts.py::_strip_design_notes`) strips everything up to and including the rule, so the header never reaches the LLM.
-
-Write the header content under the **Documentation conventions** rules at the top of this file — anything referenced inside a tracked prompt file must be self-contained.
-
-See `packages/eval/README.md` for the full registry of prompts and how to add new variants.
-
 ## Entry Points (via `poe`)
 
 ```bash
