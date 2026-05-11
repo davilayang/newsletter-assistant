@@ -3,7 +3,7 @@
 
 from datetime import datetime, timezone
 
-from eval.content_value_chain import check_content_value_chain
+from eval.post_session.content_value_chain import check_content_value_chain
 from knowledge.session_store import ToolCallRow
 
 

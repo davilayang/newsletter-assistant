@@ -8,7 +8,7 @@ loops or LLM confusion that produces excessive writes.
 
 from knowledge.session_store import ToolCallRow
 
-from eval.write_gate import WRITE_TOOLS
+from eval.post_session.write_gate import WRITE_TOOLS
 
 
 def check_write_tool_rate(

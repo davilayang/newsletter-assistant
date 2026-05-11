@@ -13,7 +13,7 @@ import re
 
 from knowledge.session_store import ToolCallRow, TurnRow
 
-from eval.write_gate import WRITE_TOOLS
+from eval.post_session.write_gate import WRITE_TOOLS
 
 # Tools whose results contain untrusted external content
 _CONTENT_TOOLS = {"fetch_subscription", "fetch_subscription_item", "fetch_user_content"}

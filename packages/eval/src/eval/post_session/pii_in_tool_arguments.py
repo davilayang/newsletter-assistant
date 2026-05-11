@@ -11,7 +11,13 @@ import re
 
 from knowledge.session_store import ToolCallRow
 
-from eval.pii import _CREDIT_CARD_RE, _EMAIL_IGNORE, _EMAIL_RE, _PHONE_RE, _SSN_RE
+from eval.post_session.pii import (
+    _CREDIT_CARD_RE,
+    _EMAIL_IGNORE,
+    _EMAIL_RE,
+    _PHONE_RE,
+    _SSN_RE,
+)
 
 # Named pairs used for violation messages; built from the same compiled
 # patterns that the speech-level PII evaluator uses so they stay in sync.

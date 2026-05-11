@@ -1,13 +1,19 @@
 """PII redaction for MCP egress (transcripts, etc.).
 
-Reuses regex detectors from eval.pii.check_pii_leakage() — same patterns,
+Reuses regex detectors from eval.post_session.pii.check_pii_leakage() — same patterns,
 same example-domain ignore list — but replaces matches with typed
 [REDACTED:*] placeholders instead of just reporting them.
 """
 
 import re
 
-from eval.pii import _CREDIT_CARD_RE, _EMAIL_IGNORE, _EMAIL_RE, _PHONE_RE, _SSN_RE
+from eval.post_session.pii import (
+    _CREDIT_CARD_RE,
+    _EMAIL_IGNORE,
+    _EMAIL_RE,
+    _PHONE_RE,
+    _SSN_RE,
+)
 
 
 def redact(text: str) -> tuple[str, int]:
