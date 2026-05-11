@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.7] — 2026-05-11
+
+### Changed
+
+- **After a fetch, the agent now leads with what's genuinely new rather than re-summarising the Core idea**, anchors its spoken response in a specific (attributed quote, named example, or figure), and offers the next move as two pointed alternatives drawn from "Likely follow-up questions" — not a generic prompt. For recall: the agent names the person (guest, host, author) so a user can ask "the Andrej episode" weeks later; it reaches for Mechanism, Concrete examples, Key claims, and Notable quotes already in context before calling `ask_about_content`; and it surfaces Actionable takeaways when the user signals intent to apply. (`services/agent/src/agent/prompts/main_agent.md`)
+
+---
+
 ## [0.20.6] — 2026-05-11
 
 ### Changed

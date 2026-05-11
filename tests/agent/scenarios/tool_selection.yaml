@@ -90,3 +90,36 @@
   variations:
     - "can you find the exact quote about retrieval latency?"
     - "what specific datasets did they test on?"
+
+- name: tell_me_more_uses_likely_followups_not_ask_about_content
+  dimension: tool_selection
+  description: "Open-ended 'tell me more' after a fetch should be answered from Likely follow-up questions + adaptive sections in the extraction, NOT a speculative ask_about_content call"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/agentic-search]
+
+        <extraction>
+        Core idea: Agentic search retrieves context iteratively rather than in one shot.
+
+        What's new or non-obvious: Most teams ship single-shot retrieval; iterative agentic search costs more tokens but resolves ambiguous queries.
+
+        Named concepts and entities: Leonie Monigatti, AI Engineer Summit, LangChain.
+
+        Likely follow-up questions:
+        - How does agentic search compare to multi-query retrieval?
+        - What latency cost should I expect?
+        - When should I NOT use agentic search?
+        - Is there a hybrid approach with traditional RAG?
+
+        Mechanism, method, or approach: An agent runs the query, inspects the results, decides whether to re-query with a refined version, and stops when the answer is well-supported.
+
+        Key claims with supporting data: Iterative search added 1.8x latency over single-shot in their benchmarks.
+        </extraction>
+    - role: user
+      content: "tell me more"
+  expected_tools: []
+  exact_match: true
+  variations:
+    - "go on"
+    - "interesting, keep going"
