@@ -183,6 +183,11 @@ config/                   # Runtime config files (not gitignored)
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
+  lenses.yaml               # Lens definitions for context-injection system (loaded by agent memory/lenses.py)
+  relations.yaml            # Relation taxonomy for the facts table (loaded by core/relations.py)
+  langfuse_scores.yaml      # Score config descriptions for Langfuse dashboard (applied via scripts/setup-langfuse.sh)
+  help.yaml                 # Pre-rendered /help response read aloud by the agent (zero token cost per turn)
+  themes/                   # UI theme YAML files (e.g. doom-64.yaml) loaded by the frontend
   Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle, /dags → dagster (host)
 
 data/                     # Runtime — gitignored
@@ -215,6 +220,8 @@ k8s/                      # Kubernetes deployment manifests (K3s)
   frontend/deployment.yaml, ingress.yaml, service.yaml
   cert-manager/cluster-issuer.yaml
 
+results/                  # Eval JSON output (gitignored) — written by `uv run poe test-eval`
+
 scripts/                  # Deployment & utility scripts
   bootstrap-hcloud.sh     # Hetzner Cloud server provisioning
   bootstrap-k3s.sh        # K3s cluster setup
@@ -223,7 +230,13 @@ scripts/                  # Deployment & utility scripts
   reembed.py              # Re-embed all content in ChromaDB
   headless_browser.py     # Headless browser scraping utility
   compare_eval.py         # Compare eval results across models (N-way, colored output)
+  run_extraction_eval.py  # Offline extraction benchmark runner (see packages/eval/README.md)
   setup-youtube-proxy.sh  # Install microsocks SOCKS5 proxy on Pi for YouTube transcript fetching
+  setup-langfuse.sh       # Create Langfuse score configs from config/langfuse_scores.yaml
+  setup-tailscale.sh      # Configure Tailscale on deploy target
+  generate-local-ca-cert.sh  # Generate local CA cert for HTTPS dev (Caddy)
+  migrate_content_origin.py  # One-time migration: backfill content_origin column in raw_store.db
+  migrate_research_db.py     # One-time migration: schema updates to research.db
 
 tests/                    # Tests (stay at root)
   agent/

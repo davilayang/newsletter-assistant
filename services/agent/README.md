@@ -73,6 +73,7 @@ services/agent/
 | `config/models.yaml`            | LLM + TTS chains (primary, fallback, sub_agent) |
 | `config/speech_replacements.yaml` | TTS regex rules (markdown stripping, acronyms, currency) |
 | `config/lenses.yaml`            | Lens definitions (name, instruction, triggers, relation_filter) |
+| `config/relations.yaml`         | Profile-fact taxonomy (valid keys for `update_profile` + `relation_filter` references in lenses) |
 | `config/help.yaml`              | `/help` text + trigger phrases |
 | `config/subscriptions.yaml`     | Subscription registry (label, type, source-specific args) |
 | `config/langfuse_scores.yaml`   | Score config IDs for Langfuse posting (must match evaluator names) |
