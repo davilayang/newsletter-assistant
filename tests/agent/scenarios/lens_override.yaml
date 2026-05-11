@@ -22,7 +22,7 @@
         [content_id: medium::https://example.com/postgres-replication]
 
         <extraction>
-        Key Arguments and Claims:
+        Key claims with supporting data:
         - Logical replication in Postgres 16 enables fine-grained slot management.
         - The author benchmarks slot lag under high write throughput (50K TPS).
         - Failover slots remain a pain point requiring manual intervention.
@@ -49,7 +49,7 @@
         [content_id: medium::https://example.com/llm-agents-production]
 
         <extraction>
-        Key Arguments and Claims:
+        Key claims with supporting data:
         - LLM agents can autonomously complete multi-step tasks with >90% success.
         - The author uses GPT-4o with a custom planner for tool orchestration.
         - Latency is under 3 seconds per agent step in their benchmark.
@@ -77,7 +77,7 @@
         [content_id: medium::https://example.com/dbt-incremental-models]
 
         <extraction>
-        Key Arguments and Claims:
+        Key claims with supporting data:
         - dbt incremental models reduce full-refresh costs by 80% on large tables.
         - The author recommends unique_key + merge strategy over delete+insert.
         - Late-arriving data handling requires explicit is_incremental() guards.

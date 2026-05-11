@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.5] — 2026-05-11
+
+### Changed
+
+- **Production extraction prompt upgraded to `candidate_v3` shape.** The sub-agent now emits four always-present sections (Core idea / What's new / Named concepts / Likely follow-up questions) plus adaptive sections (Mechanism / Actionable takeaways / Key claims / Notable quotes / Concrete examples), replacing the old four-section format (Key Arguments / Important Quotes / Data and Examples / Author's Conclusion). A/B evidence: candidate_v3 won 5/6 against the legacy prompt under judge_v1 and 2-win / 4-inconsistent under the stricter judge_v2 rubric — no regressions.
+- **`extraction_quality` post-session scorer rewritten** to anchor on the new section headers. Now scores `found/6` across the four always-present sections plus Mechanism + Key claims; violation triggered when fewer than half the sections are present.
+- **Main agent prompt + scenario YAML fixtures** updated so the agent's internal description of fetched extractions matches the new section shape.
+
+---
+
 ## [0.20.4] — 2026-05-11
 
 ### Added

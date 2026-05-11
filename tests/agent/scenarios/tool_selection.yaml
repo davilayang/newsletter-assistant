@@ -57,7 +57,7 @@
         [content_id: medium::https://example.com/rag-article]
 
         <extraction>
-        Key Arguments and Claims:
+        Key claims with supporting data:
         - RAG improves factual accuracy by grounding LLM responses in retrieved documents.
         - Chunking strategy matters: 800-token windows with 100-token overlap performed best.
         - Hybrid search (BM25 + dense) outperforms either alone.
@@ -79,7 +79,7 @@
         [content_id: medium::https://example.com/rag-article]
 
         <extraction>
-        Key Arguments and Claims:
+        Key claims with supporting data:
         - RAG improves factual accuracy by grounding LLM responses.
         - Chunking strategy matters for retrieval quality.
         </extraction>

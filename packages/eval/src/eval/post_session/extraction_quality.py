@@ -2,14 +2,17 @@
 """Extraction quality evaluator.
 
 Checks that sub-agent extraction results from fetch tools contain the expected
-structured sections. The sub-agent prompt (extraction.txt) targets four
-sections: Key Arguments, Important Quotes, Data/Examples, Author Conclusion.
+structured sections. The sub-agent prompt (extraction.txt) emits four
+always-present sections (Core idea, What's new, Named concepts, Likely follow-up
+questions) plus adaptive sections (Mechanism, Key claims) that appear when the
+source supports them. This scorer anchors on the four always-present sections
+plus the two highest-value adaptive sections — 6 total.
 
 A result missing sections or containing degenerate content (< 100 chars after
 stripping HTML) indicates the sub-agent extraction failed.
 
 Scoring per fetch call:
-    found/4 sections  → base score
+    found/6 sections  → base score
     < 100 chars       → forced 0.3 (degenerate)
     final score       → mean across all fetch calls
 """
@@ -19,10 +22,12 @@ import re
 from knowledge.session_store import ToolCallRow
 
 _SECTIONS = [
-    re.compile(r"key arguments?", re.I),
-    re.compile(r"important quotes?", re.I),
-    re.compile(r"data (and )?examples?", re.I),
-    re.compile(r"author.{0,5}conclusion", re.I),
+    re.compile(r"core idea", re.I),
+    re.compile(r"what'?s new", re.I),
+    re.compile(r"named concepts", re.I),
+    re.compile(r"likely follow-?up questions", re.I),
+    re.compile(r"mechanism", re.I),
+    re.compile(r"key claims", re.I),
 ]
 
 
@@ -55,7 +60,9 @@ def check_extraction_quality(tool_calls: list[ToolCallRow]) -> tuple[float, list
             violations.append(
                 f"{tc.tool_name}: degenerate extraction ({len(content)} chars)"
             )
-        elif found < 3:
-            violations.append(f"{tc.tool_name}: {found}/4 sections found")
+        elif found < len(_SECTIONS) // 2:
+            violations.append(
+                f"{tc.tool_name}: {found}/{len(_SECTIONS)} sections found"
+            )
         scores.append(section_score)
     return sum(scores) / len(scores), violations
