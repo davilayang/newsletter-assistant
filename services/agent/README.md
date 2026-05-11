@@ -25,7 +25,7 @@ Configured via `config/models.yaml`; each step has a fallback chain.
 ```
 STT:  Groq Whisper (whisper-large-v3-turbo)        — hardcoded in agent.py
 LLM:  OpenAI gpt-4.1-mini (5s attempt)  → Ollama qwen3.5:cloud
-TTS:  Kokoros (localhost:3000)          → OpenAI gpt-4o-mini-tts
+TTS:  Kokoro (via Kokoros server at localhost:3000) → OpenAI gpt-4o-mini-tts
 VAD:  silero (prewarmed at process startup)
 ```
 
