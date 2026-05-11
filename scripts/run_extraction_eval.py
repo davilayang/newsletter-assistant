@@ -12,8 +12,11 @@ Full A/B against the dev split, both judges:
     uv run python -m scripts.run_extraction_eval \\
         --a current --b candidate_v1 --split dev
 
-Output: pretty-printed per-item verdicts to stdout, full JSON to
-`results/extraction_eval/<timestamp>_<a>_vs_<b>.json` for diffing across runs.
+Output (in `results/extraction_eval/<timestamp>_<a>_vs_<b>.{json,md}`):
+- `.json` — machine-readable full results for diffing across runs
+- `.md`   — human-readable per-item review log (extractions + each judge's reasoning), the file to skim when validating a re-run
+
+Plus pretty-printed per-item summary to stdout (add `--verbose` to see reasoning fields live).
 """
 
 from __future__ import annotations
@@ -109,6 +112,13 @@ async def main_async(args: argparse.Namespace) -> int:
             print(f"    A shape violations: {a_violations}")
         if b_violations:
             print(f"    B shape violations: {b_violations}")
+        if args.verbose:
+            for raw in verdict.raw_verdicts:
+                if raw.reasoning:
+                    print(f"    [{raw.judge_id} → {raw.winner} ({raw.confidence})] {raw.reasoning}")
+                else:
+                    short_reasons = "; ".join(raw.reasons_for_winner[:2])
+                    print(f"    [{raw.judge_id} → {raw.winner} ({raw.confidence})] {short_reasons}")
         print()
 
         per_item.append(
@@ -150,27 +160,111 @@ async def main_async(args: argparse.Namespace) -> int:
     # Save full results.
     DEFAULT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}.json"
-    out_path.write_text(
+    aggregate = {
+        "n": len(per_item),
+        "a_consistent": a_consistent,
+        "b_consistent": b_consistent,
+        "ties": ties,
+        "inconsistent": inconsistent,
+    }
+    json_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}.json"
+    json_path.write_text(
         json.dumps(
             {
                 "a": args.a,
                 "b": args.b,
                 "split": args.split,
                 "items": per_item,
-                "aggregate": {
-                    "n": len(per_item),
-                    "a_consistent": a_consistent,
-                    "b_consistent": b_consistent,
-                    "ties": ties,
-                    "inconsistent": inconsistent,
-                },
+                "aggregate": aggregate,
             },
             indent=2,
         )
     )
-    print(f"\nFull results: {out_path}")
+    md_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}.md"
+    md_path.write_text(_render_markdown_report(args.a, args.b, args.split, ts, per_item, aggregate))
+    print(f"\nFull results: {json_path}")
+    print(f"Review log:   {md_path}")
     return 0
+
+
+def _render_markdown_report(
+    a_label: str,
+    b_label: str,
+    split: str,
+    ts: str,
+    per_item: list[dict],
+    aggregate: dict,
+) -> str:
+    """Render a per-item review log: extractions + each judge's reasoning side-by-side.
+
+    Designed to be skimmed in any markdown viewer (IDE, browser, GitHub) rather than
+    grepped from JSON. One file per run pairs with the `.json` for the same timestamp.
+    """
+    lines: list[str] = []
+    lines.append(f"# Extraction A/B review — {a_label} vs {b_label}")
+    lines.append("")
+    lines.append(f"- Timestamp: `{ts}`")
+    lines.append(f"- Split: `{split}`")
+    lines.append(
+        f"- Aggregate (n={aggregate['n']}): "
+        f"**A={aggregate['a_consistent']}** · **B={aggregate['b_consistent']}** · "
+        f"tie={aggregate['ties']} · inconsistent={aggregate['inconsistent']}"
+    )
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+
+    for i, item in enumerate(per_item, 1):
+        if "error" in item:
+            lines.append(f"## {i}. {item['content_id']} — FAILED")
+            lines.append("")
+            lines.append(f"`{item['error']}`")
+            lines.append("")
+            continue
+        a, b = item["a"], item["b"]
+        verdict = item["verdict"]
+        lines.append(f"## {i}. `{item['content_id']}`")
+        lines.append("")
+        lines.append(
+            f"- Source: `{item['source_key']}` · "
+            f"**Consistent winner: {verdict['consistent_winner']}** "
+            f"(A={verdict['a_wins']} B={verdict['b_wins']} ties={verdict['ties']})"
+        )
+        lines.append(
+            f"- A `{a_label}`: {a['output_tokens']} tok / {a['duration_ms']:.0f}ms · "
+            f"shape={a['shape_score']:.2f}"
+            + (f" · violations: {a['shape_violations']}" if a["shape_violations"] else "")
+        )
+        lines.append(
+            f"- B `{b_label}`: {b['output_tokens']} tok / {b['duration_ms']:.0f}ms · "
+            f"shape={b['shape_score']:.2f}"
+            + (f" · violations: {b['shape_violations']}" if b["shape_violations"] else "")
+        )
+        lines.append("")
+        lines.append("### Judge reasoning")
+        lines.append("")
+        for raw in verdict["raw_verdicts"]:
+            reason = raw.get("reasoning") or "; ".join(raw.get("reasons_for_winner", [])[:2])
+            lines.append(
+                f"- **{raw['judge_id']} → {raw['winner']}** ({raw['confidence']}): {reason}"
+            )
+        lines.append("")
+        lines.append("### Extractions")
+        lines.append("")
+        lines.append(f"#### A — `{a_label}`")
+        lines.append("```")
+        lines.append(a["text"])
+        lines.append("```")
+        lines.append("")
+        lines.append(f"#### B — `{b_label}`")
+        lines.append("```")
+        lines.append(b["text"])
+        lines.append("```")
+        lines.append("")
+        lines.append("---")
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 def parse_args() -> argparse.Namespace:
@@ -190,6 +284,11 @@ def parse_args() -> argparse.Namespace:
         "--no-anthropic",
         action="store_true",
         help="Skip the anthropic judge (single-judge mode for smoke tests)",
+    )
+    p.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print each judge's reasoning per item (CoT field) for spot-checking",
     )
     return p.parse_args()
 

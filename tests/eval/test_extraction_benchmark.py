@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from eval.benchmark.extraction.judges.base import (
+    build_user_message,
+    length_normalize,
     parse_failure_verdict,
     parse_judge_response,
 )
@@ -170,3 +172,87 @@ def test_parse_failure_verdict_preserves_judge_id() -> None:
     assert v.judge_id == "gpt-4.1"
     assert v.winner == "tie"
     assert "sdk_error: timeout" in v.reasons_for_winner[0]
+
+
+# ---------- length normalization ----------
+
+
+def test_length_normalize_same_length_is_noop() -> None:
+    x = "abc\n\ndef"
+    y = "ghi\n\njkl"
+    assert length_normalize(x, y) == (x, y)
+
+
+def test_length_normalize_truncates_longer_at_paragraph_boundary() -> None:
+    """Longer extraction is cut at the nearest \\n\\n boundary within the target length."""
+    x = "para one body text.\n\npara two body text.\n\npara three body text."
+    y = "short."
+    x_out, y_out = length_normalize(x, y)
+    assert y_out == y, "shorter side must not be modified"
+    assert x_out.endswith("[TRUNCATED for length parity]")
+    # Should cut at a paragraph boundary, not mid-sentence.
+    assert "\n\n[TRUNCATED" in x_out
+
+
+def test_length_normalize_hard_truncates_when_no_boundary() -> None:
+    """If no \\n\\n exists in the last 30% of the target window, fall back to hard truncate."""
+    x = "a" * 200  # no paragraph breaks at all
+    y = "a" * 20
+    x_out, y_out = length_normalize(x, y)
+    assert y_out == y
+    assert x_out.endswith("[TRUNCATED for length parity]")
+    # Body before the marker should be ~target length (20 chars).
+    body = x_out.split("\n\n[TRUNCATED")[0]
+    assert len(body) <= 20
+
+
+def test_length_normalize_preserves_orientation_when_y_is_longer() -> None:
+    """The argument that started longer is the one that ends truncated, not the other way around."""
+    x = "short."
+    y = "para one.\n\npara two.\n\npara three body text long enough to dominate."
+    x_out, y_out = length_normalize(x, y)
+    assert x_out == x
+    assert y_out.endswith("[TRUNCATED for length parity]")
+
+
+def test_build_user_message_applies_length_normalization() -> None:
+    """build_user_message runs length_normalize internally — the longer extraction shows the marker."""
+    source = "doesn't matter"
+    x = "long extraction.\n\nwith multiple paragraphs.\n\nand more content here."
+    y = "short."
+    msg = build_user_message(source, x, y)
+    assert "[TRUNCATED for length parity]" in msg
+    assert "EXTRACTION X (ALPHA)" in msg
+    assert "EXTRACTION Y (BETA)" in msg
+    # The new framing line that breaks ordinal-position bias:
+    assert "order does not imply rank" in msg
+
+
+# ---------- reasoning field (chain-of-thought) ----------
+
+
+def test_parse_judge_response_with_reasoning_field() -> None:
+    """The new `reasoning` field round-trips through JudgeVerdict."""
+    raw = (
+        '{"reasoning": "Both extractions cover the host and guest names, '
+        'but X cites a specific 42% benchmark mentioned at minute 14 while Y does not.", '
+        '"winner": "X", "confidence": "high", '
+        '"reasons_for_winner": ["specific number"], '
+        '"reasons_against_loser": [], "loser_strengths_worth_keeping": []}'
+    )
+    v = parse_judge_response("test-judge", raw)
+    assert v.winner == "X"
+    assert "42% benchmark" in v.reasoning
+
+
+def test_parse_judge_response_without_reasoning_field_still_parses() -> None:
+    """Backward-compat: old result JSONs lack `reasoning` — must still parse with empty default."""
+    raw = (
+        '{"winner": "Y", "confidence": "medium", '
+        '"reasons_for_winner": ["leaner"], '
+        '"reasons_against_loser": ["padded"], '
+        '"loser_strengths_worth_keeping": []}'
+    )
+    v = parse_judge_response("test-judge", raw)
+    assert v.winner == "Y"
+    assert v.reasoning == ""
