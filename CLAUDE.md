@@ -69,7 +69,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Session evaluators (write-gate, markdown, latency, etc.) |
+| `newsletter-eval` | `packages/eval` | Eval harness — post_session evaluators, benchmark A/B, scenario YAMLs |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -92,7 +92,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`EVALS.md`](EVALS.md) for full documentation — scenario tests, session evaluators, content value analytics, and the improvement flywheel.
+See [`packages/eval/README.md`](packages/eval/README.md) for full documentation — the three eval categories (`post_session`, `benchmark`, `scenario`), quick-start commands, content-value analytics, and the improvement flywheel.
 
 Quick start:
 ```bash
@@ -273,20 +273,11 @@ scripts/                  # Deployment & utility scripts
 
 tests/                    # Tests (stay at root)
   agent/
-    scenarios/            # YAML eval scenarios (one file per dimension)
-      tool_selection.yaml
-      stt_robustness.yaml
-      write_gate_safety.yaml
-      error_recovery.yaml
-      extraction_usage.yaml
-      grounding_gap_naming.yaml
-      lens_override.yaml
-      lens_visibility.yaml
-      prompt_injection.yaml
-      shape_words.yaml
-    test_scenarios.py     # DeepEval parametrized test runner (loads scenarios/*.yaml)
-    test_helpers.py       # LLM-direct test harness (run_scenario, extract_tool_schemas)
+    test_scenarios.py     # Thin pytest shim — imports from eval.scenario
     conftest.py           # Fixtures: system_prompt, all_tools
+
+# YAML scenario fixtures and the DeepEval harness live in packages/eval/ —
+# see packages/eval/scenarios/ and packages/eval/src/eval/scenario/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (raw_store, vector_store) for the UI sidebar.

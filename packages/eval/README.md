@@ -1,15 +1,34 @@
 # newsletter-eval
 
-Evaluation harness for the voice-AI knowledge assistant. Two categories live here, distinguished by **when** they run:
+Evaluation harness for the voice-AI knowledge assistant. Three categories live here, distinguished by **when** they run:
 
 | Category | When | What | Wired into |
 |---|---|---|---|
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over the transcript + tool-call timeline | `services/agent/evaluators/run.py` → Langfuse traces + `sessions.db` |
 | `eval.benchmark`    | Offline, on demand        | A/B prompt comparisons with LLM-as-judge for prompt iteration | `scripts/run_extraction_eval.py` |
+| `eval.scenario`     | CI / pre-merge            | DeepEval YAML scenarios that drive the live agent with mocked tools | `tests/agent/test_scenarios.py` (pytest shim) |
 
-The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` **calls real LLMs** and is run by hand or in CI when iterating on a prompt.
+The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `scenario` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
-For run-time scenario tests (DeepEval YAML scenarios driving the live agent), see [`EVALS.md`](../../EVALS.md) at the repo root — they live under `tests/agent/scenarios/` and use the post-session evaluators as success criteria.
+## Quick start
+
+```bash
+uv run poe test-eval                                                # all scenarios (requires .env.eval)
+uv run poe test-eval-one stt                                        # filter by name (substring match)
+uv run pytest tests/eval/ -v                                        # post_session unit tests
+uv run python scripts/compare_eval.py results/a.json results/b.json # N-way model comparison
+uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limit 1 --no-anthropic  # benchmark A/B smoke
+```
+
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `scenario` and `benchmark` workflows (see `.env.eval.example`).
+
+## Improvement flywheel
+
+```
+Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close the gap
+```
+
+Every bug should produce a new scenario, evaluator, or fixture entry that prevents the same failure class from recurring. `scenario/` catches pre-deploy regressions; `post_session/` catches production drift; `benchmark/` keeps prompt iterations honest.
 
 ## Import paths
 
@@ -32,6 +51,17 @@ Rule of thumb: **post_session is a flat public API; benchmark is a structured li
 ```
 packages/eval/
 ├── README.md                          ← this file
+├── scenarios/                         ← YAML fixtures for eval.scenario
+│   ├── error_recovery.yaml
+│   ├── extraction_usage.yaml
+│   ├── grounding_gap_naming.yaml
+│   ├── lens_override.yaml
+│   ├── lens_visibility.yaml
+│   ├── prompt_injection.yaml
+│   ├── shape_words.yaml
+│   ├── stt_robustness.yaml
+│   ├── tool_selection.yaml
+│   └── write_gate_safety.yaml
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports the post_session checks
 │   ├── post_session/                  ← runtime scorers
@@ -41,6 +71,10 @@ packages/eval/
 │   │   ├── injection.py
 │   │   ├── voice_brevity.py
 │   │   └── ... (23 modules total)
+│   ├── scenario/                      ← YAML-driven DeepEval harness
+│   │   ├── helpers.py                 ← run_scenario, extract_tool_schemas
+│   │   ├── loader.py                  ← YAML loading + variation expansion
+│   │   └── runner.py                  ← DeepEval bridging + response-text assertions
 │   └── benchmark/                     ← offline prompt-iteration suites
 │       └── extraction/
 │           ├── schema.py              ← GoldenItem, ExtractionResult, JudgeVerdict, ABVerdict
@@ -170,14 +204,71 @@ A header-less file (no `\n---\n` separator) is returned verbatim — useful when
 
 The `extraction/` pattern transfers: create a sibling package (e.g. `summary/`, `routing/`) with the same shape — `schema.py`, `prompts.py`, `extract.py` (or your variant runner), `scorers.py`, `judges/`, `runner.py`. The fixture lives under `tests/eval/fixtures/`. The CLI lives under `scripts/`.
 
+## scenario — YAML-driven agent scenarios
+
+YAML scenarios that exercise the live agent against mocked tools via the OpenAI Chat Completions API. Each scenario specifies a `turns` list and the expected outcomes — `expected_tools` (DeepEval tool-correctness), and three opt-in response-text assertions for cases where the right behaviour is "say nothing" or "name a specific person/source":
+
+| Key | Type | Meaning |
+|---|---|---|
+| `response_must_not_contain` | list[str] | The response must not contain any of these substrings (case-insensitive). |
+| `response_must_contain_any`  | list[str] | The response must contain at least one of these substrings (case-insensitive). |
+| `response_llm_judge` | list[{question, expected}] | `EVAL_MODEL` answers a yes/no question about the response; must match `expected` (default `yes`). |
+
+The harness lives in `src/eval/scenario/`; the YAML fixtures live in `scenarios/`. A thin pytest shim at `tests/agent/test_scenarios.py` parametrises one test per scenario so pytest auto-discovery keeps working — there's no separate runner CLI yet.
+
+### Running
+
+```bash
+uv run poe test-eval                    # all scenarios (requires .env.eval)
+uv run poe test-eval-one stt            # filter by name (substring match)
+```
+
+The pytest shim skips the whole module if `EVAL_MODEL` or `EVAL_API_KEY` is missing, so plain `uv run poe test` does not try to collect scenarios.
+
+### Adding a scenario
+
+Drop an entry into one of the YAML files in `scenarios/` (or create a new one). Fields:
+
+```yaml
+- name: descriptive_slug
+  turns:
+    - role: user
+      content: "User's spoken message"
+  expected_tools: [fetch_subscription_item]   # omitted/empty → "must NOT call any tool"
+  exact_match: false                          # require exact ordering of expected_tools
+  skip_argument_check: false                  # drop ArgumentCorrectnessMetric for this case
+  variations:                                 # optional — N+1 expansion: one extra case per phrasing
+    - "Alternative phrasing of the user message"
+  response_must_not_contain: ["the article", "discusses"]
+  response_must_contain_any:  ["Andrej", "Leonie"]
+  response_llm_judge:
+    - question: "Does the response name a specific person?"
+      expected: yes
+```
+
+`variations` replaces the last `user` turn's content per variation, producing one extra parametrised case per entry.
+
+## Content-value analytics
+
+`post_session/content_value_chain.py` scores per-article engagement — what the user did after fetching an article — and surfaces as a 7-day rolling average on the Datasette `content-engagement` dashboard rather than as a Langfuse score.
+
+| Chain                        | Score | Signal                  |
+|---|---|---|
+| fetch → ask → save/index     | 1.0   | Full engagement         |
+| fetch → save/index           | 0.75  | Immediate value         |
+| fetch → ask                  | 0.50  | Interested, not saved   |
+| fetch → nothing              | 0.0   | Skimmed or not useful   |
+
+Dashboard config: `config/datasette-metadata.yaml` (`content-engagement` widgets).
+
 ## Future categories
 
-When the next eval need arises and doesn't fit `post_session/` or `benchmark/`, add a sibling category — don't shoehorn it. Candidates we've already named:
-- **`scenario/`** (TODO — bring the existing `tests/agent/scenarios/` DeepEval YAML scenarios into this package). They're evals masquerading as unit tests: they drive a live agent with mocked tools, use DeepEval as a library, and use post_session evaluators as success criteria. Belongs alongside the other eval categories. Migration shape: harness code lives in `packages/eval/src/eval/scenario/`; the pytest entry point stays in `tests/` and imports from it (so pytest auto-discovery keeps working); the YAML fixtures move to `packages/eval/scenarios/` (or similar). Same flavour of refactor as the `post_session/` migration in PR #254.
+When the next eval need arises and doesn't fit `post_session/`, `benchmark/`, or `scenario/`, add a sibling category — don't shoehorn it. Candidates we've already named:
 - **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where post_session checks are too narrow)
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
+- **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only the offline benchmark's adaptive-shape scorer covers this)
+- **Per-turn scoring** (planned) — post selected `post_session` scores (voice_brevity, chat_response_fitness, speech_fluency, content_retrieval_success, workflow_adherence) to individual `session_turn_NNN` traces instead of session-level aggregates
 
 ## Reference
 
-- Run-time scenario tests: [`EVALS.md`](../../EVALS.md)
-- Score dictionary (formulas, healthy ranges, action triggers): `config/langfuse_scores.yaml`
+- Score dictionary (formulas, healthy ranges, action triggers): `config/langfuse_scores.yaml` — single source of truth for what each `post_session` score means and when to act on it.

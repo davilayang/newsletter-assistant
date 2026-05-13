@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.12] — 2026-05-13
+
+### Changed
+
+- **Agent scenario eval harness moved into `packages/eval/`** — YAML fixtures now live at `packages/eval/scenarios/`, runner/loader/helpers at `packages/eval/src/eval/scenario/`. The pytest entry point (`tests/agent/test_scenarios.py`) is a thin shim that parametrises one test per scenario over `eval.scenario.run_scenario_test`, preserving pytest auto-discovery. Pure relocation — same 85 scenarios collected before and after, no prompt or assertion changes. (`packages/eval/scenarios/`, `packages/eval/src/eval/scenario/`, `tests/agent/test_scenarios.py`)
+
+### Removed
+
+- **`EVALS.md` deleted** — content folded into `packages/eval/README.md`, which is now the single source of truth for eval workflow docs (the file's own TODO header had asked for this move). The package README absorbed the quick-start commands, improvement-flywheel callout, content-value analytics summary, and the LLM-as-judge / per-turn-scoring roadmap items; the inline score tables were redundant with `config/langfuse_scores.yaml` and were dropped. `CLAUDE.md`'s evaluation pointer now targets the package README. (`EVALS.md`, `packages/eval/README.md`, `CLAUDE.md`)
+
+---
+
 ## [0.20.11] — 2026-05-13
 
 ### Added
