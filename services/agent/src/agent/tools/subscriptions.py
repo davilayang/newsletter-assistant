@@ -182,4 +182,6 @@ async def fetch_subscription_item(
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
 
-    return await extract_content(content, content_id, caller="fetch_subscription_item")
+    return await extract_content(
+        content, content_id, caller="fetch_subscription_item", context=context
+    )

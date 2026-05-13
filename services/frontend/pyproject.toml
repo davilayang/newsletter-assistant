@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-frontend"
-version = "0.20.7"
+version = "0.20.8"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-core",

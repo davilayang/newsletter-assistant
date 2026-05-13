@@ -256,6 +256,7 @@ def _build_main_content() -> (
         ui.button,
         ui.button,
         ui.row,
+        ui.row,
         ui.expansion,
         ui.select,
         ui.markdown,
@@ -350,6 +351,16 @@ def _build_main_content() -> (
                         props_str + ' title="Connect to enable quick replies"'
                     ).classes("quick-reply-chip")
 
+            # Dynamic follow-up suggestion chips — populated by the
+            # `followups` event the agent pushes after a successful
+            # extraction (see _publish_followups in agent/tools/_common.py).
+            # Hidden until the first event arrives so the row reserves
+            # no vertical space.
+            followup_row = ui.row().classes(
+                "w-full gap-1 q-mt-xs flex-wrap items-center"
+            )
+            followup_row.set_visibility(False)
+
         # Today's notes — collapsed by default
         with ui.expansion("Notes", icon="notes").classes(
             "w-full notes-expansion"
@@ -371,6 +382,7 @@ def _build_main_content() -> (
         chat_send_btn,
         mic_btn,
         quick_reply_row,
+        followup_row,
         notes_exp,
         notes_select,
         notes_md,
@@ -441,6 +453,7 @@ async def main_page() -> None:
                 chat_send_btn,
                 mic_btn,
                 quick_reply_row,
+                followup_row,
                 notes_exp,
                 notes_select,
                 notes_md,
@@ -537,6 +550,48 @@ async def main_page() -> None:
             await ui.run_javascript(f"lkSendChat({json.dumps(msg)})", timeout=5.0)
 
         chip_btn.on("click", send_newsletter_chip)
+
+    # ── Follow-up chip suggestions ─────────────────────────────────────────────
+    # The agent emits a `followups` event right after a successful fetch +
+    # extraction. Payload: { content_id, questions: list[str] }. Each
+    # question becomes a clickable chip; clicking sends the *full* question
+    # over the chat channel, regardless of how the label is truncated.
+
+    _FOLLOWUP_LABEL_MAX = 48  # chars before "…" — leaves room beside the icon on mobile
+
+    @_ui_safe
+    async def on_followups(e: events.GenericEventArguments) -> None:
+        questions = list(e.args.get("questions") or [])
+        followup_row.clear()
+        if not questions:
+            followup_row.set_visibility(False)
+            return
+        with followup_row:
+            ui.icon("help_outline").classes("followup-row-icon text-secondary").tooltip(
+                "Suggested follow-ups"
+            )
+            for q in questions:
+                label = (
+                    q
+                    if len(q) <= _FOLLOWUP_LABEL_MAX
+                    else q[: _FOLLOWUP_LABEL_MAX - 1].rstrip() + "…"
+                )
+                btn = (
+                    ui.button(label)
+                    .props("outline rounded dense size=sm color=secondary")
+                    .classes("followup-chip")
+                )
+                btn.tooltip(q)
+
+                async def send_followup(msg: str = q) -> None:
+                    await ui.run_javascript(
+                        f"lkSendChat({json.dumps(msg)})", timeout=5.0
+                    )
+
+                btn.on("click", send_followup)
+        followup_row.set_visibility(True)
+
+    ui.on("followups", on_followups)
 
     # ── Refresh callbacks ──────────────────────────────────────────────────────
 

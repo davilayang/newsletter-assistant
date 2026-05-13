@@ -1,15 +1,17 @@
 # tools/_common.py
 # Shared helpers, constants, and types for agent tools.
 
+import json
 import logging
 
 from typing import Literal
 from urllib.parse import urlparse
 
 from core.config import settings
+from core.extraction_followups import parse_followup_questions
 from core.extraction_prompts import get_prompt
 from core.registry import load_subscriptions
-from livekit.agents import ToolError
+from livekit.agents import RunContext, ToolError
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,12 @@ EXTRACTION_PROMPT = get_prompt(settings.extraction_prompt_label)
 # Extraction adds a sub-agent LLM call (~4-5K tokens input); for short content
 # the cost exceeds the savings from context compression.
 MIN_EXTRACTION_CHARS = 4_000
+
+# LiveKit data-channel topic used to push parsed follow-up questions to
+# the frontend after a successful extraction. The frontend's JS handler
+# (services/frontend/src/frontend/livekit_widget.py) filters on this
+# string — keep them in sync.
+_FOLLOWUPS_DATA_TOPIC = "extraction.followups"
 
 # Allowed URL schemes for user-provided URLs
 _ALLOWED_SCHEMES = {"http", "https"}
@@ -52,7 +60,13 @@ def validate_url(url: str) -> None:
         )
 
 
-async def extract_content(content: str, content_id: str, caller: str) -> str:
+async def extract_content(
+    content: str,
+    content_id: str,
+    caller: str,
+    *,
+    context: RunContext | None = None,
+) -> str:
     """Run extraction sub-agent on content, falling back to raw on error.
 
     Short content (< MIN_EXTRACTION_CHARS) skips extraction entirely.
@@ -63,6 +77,10 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
         caller: Logger label (e.g. "fetch_subscription_item").
+        context: Tool RunContext — when present, the parsed `Likely
+            follow-up questions` section is pushed to the frontend over
+            LiveKit's data channel as chip suggestions. Optional so
+            console/test runners that lack a room still work.
     """
     from agent.sub_agent import sub_agent_call
 
@@ -86,6 +104,8 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
             len(result.text),
             len(content),
         )
+        if context is not None:
+            await _publish_followups(context, content_id, result.text)
         # Don't append metrics_suffix() — it leaks debug text into the LLM
         # context and wastes tokens. Sub-agent metrics are already captured
         # in the Langfuse observation via add_sub_agent_observation().
@@ -97,3 +117,37 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
             exc_info=True,
         )
         return f"{prefix}\n\n{wrap_untrusted(content)}"
+
+
+async def _publish_followups(
+    context: RunContext, content_id: str, extraction_text: str
+) -> None:
+    """Push the parsed `Likely follow-up questions` to the frontend.
+
+    Fail-soft: a missing room (e.g. console mode) or a publish error
+    must never break the surrounding tool return. The frontend renders
+    the questions as clickable chips below the transcript.
+    """
+    questions = parse_followup_questions(extraction_text)
+    if not questions:
+        return
+    try:
+        room = context.session.room_io.room
+    except (AttributeError, RuntimeError):
+        # AttributeError: session/room_io not present (console mode).
+        # RuntimeError: AgentSession.room_io raises when not started with a room.
+        # Anything else is a real bug — let it propagate.
+        logger.debug("publish followups: no room available, skipping")
+        return
+    payload = json.dumps({"content_id": content_id, "questions": questions}).encode()
+    try:
+        await room.local_participant.publish_data(
+            payload, topic=_FOLLOWUPS_DATA_TOPIC, reliable=True
+        )
+        logger.info(
+            "publish followups: sent %d question(s) for content_id=%s",
+            len(questions),
+            content_id,
+        )
+    except Exception:
+        logger.warning("publish followups: publish failed", exc_info=True)

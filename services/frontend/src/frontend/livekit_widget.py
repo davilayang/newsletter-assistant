@@ -258,6 +258,20 @@ async function lkConnect(rejoinRoom) {
       }
     });
 
+    // Follow-up chip suggestions pushed by the agent right after a
+    // successful extraction (see _publish_followups in
+    // services/agent/src/agent/tools/_common.py).
+    // Payload: JSON { content_id, questions: string[] }.
+    _room.on(RoomEvent.DataReceived, (payload, _participant, _kind, topic) => {
+      if (topic !== 'extraction.followups') return;
+      try {
+        const data = JSON.parse(new TextDecoder().decode(payload));
+        emitEvent('followups', data);
+      } catch (e) {
+        console.warn('followups decode failed:', e);
+      }
+    });
+
     _room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
       const role = (participant?.kind === ParticipantKind.AGENT) ? 'assistant' : 'user';
       for (const seg of segments) {
