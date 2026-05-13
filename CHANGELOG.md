@@ -9,6 +9,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.11] — 2026-05-13
+
+### Added
+
+- **Eval scenarios asserting response text** — `shape_words.yaml`, `grounding_gap_naming.yaml`, `extraction_usage.yaml` add 6 base scenarios (+ variations) that check what the agent *says*, not just which tools it calls: substring bans on schema-words, `response_must_contain_any` anchors, and LLM-judged yes/no rubrics. Three opt-in YAML keys (`response_must_not_contain`, `response_must_contain_any`, `response_llm_judge`) wired into `test_scenarios.py`; existing tool-selection scenarios are untouched. (`tests/agent/test_scenarios.py`, `tests/agent/scenarios/`)
+
+### Changed
+
+- **Voice agent no longer defaults to shape-words when summarising content** — phrases like "the article discusses…", "the author argues…", "this content covers…" are explicitly banned; every assertion must name a person, a claim, a number, or a quote. When the extraction is sparse, the agent names the gap plainly ("the extraction doesn't have specifics on that") and offers a concrete next step rather than fabricating. The imperative 1–2–3 workflow block is removed; the Invariants section now carries its substance. (`services/agent/src/agent/prompts/main_agent.md`)
+
+### Removed
+
+- **`workflow_adherence.yaml` deleted** — its scenarios covered the imperative workflow block removed from the prompt; overlapping coverage migrated to `tool_selection.yaml` (already present) and `error_recovery.yaml` (bare-greeting gate). (`tests/agent/scenarios/workflow_adherence.yaml`, `tests/agent/scenarios/error_recovery.yaml`)
+
+---
+
 ## [0.20.10] — 2026-05-13
 
 ### Added
