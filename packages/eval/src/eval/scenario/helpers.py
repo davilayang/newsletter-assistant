@@ -1,5 +1,4 @@
-# tests/agent/test_helpers.py
-"""Test harness for LLM evaluation scenarios.
+"""LLM-direct test harness for scenario evals.
 
 Calls the LLM directly (no LiveKit session) with tool definitions extracted
 from @function_tool decorated functions. Tests tool SELECTION, not tool
