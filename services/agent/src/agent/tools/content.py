@@ -94,7 +94,9 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             "It may be paywalled, blocked by Cloudflare, or unavailable."
         )
 
-    return await extract_content(content, content_id, caller="fetch_user_content")
+    return await extract_content(
+        content, content_id, caller="fetch_user_content", context=context
+    )
 
 
 @function_tool()

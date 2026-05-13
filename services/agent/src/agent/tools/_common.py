@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 from core.config import settings
 from core.extraction_prompts import get_prompt
 from core.registry import load_subscriptions
-from livekit.agents import ToolError
+from livekit.agents import RunContext, ToolError
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,13 @@ def validate_url(url: str) -> None:
         )
 
 
-async def extract_content(content: str, content_id: str, caller: str) -> str:
+async def extract_content(
+    content: str,
+    content_id: str,
+    caller: str,
+    *,
+    context: RunContext | None = None,
+) -> str:
     """Run extraction sub-agent on content, falling back to raw on error.
 
     Short content (< MIN_EXTRACTION_CHARS) skips extraction entirely.
@@ -63,7 +69,12 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
         caller: Logger label (e.g. "fetch_subscription_item").
+        context: Tool RunContext — when present, the parsed `Likely
+            follow-up questions` section is pushed to the frontend over
+            LiveKit's data channel as chip suggestions. Optional so
+            console/test runners that lack a room still work.
     """
+    from agent.followups import publish_followups
     from agent.sub_agent import sub_agent_call
 
     prefix = f"[content_id: {content_id}]"
@@ -86,6 +97,8 @@ async def extract_content(content: str, content_id: str, caller: str) -> str:
             len(result.text),
             len(content),
         )
+        if context is not None:
+            await publish_followups(context, content_id, result.text)
         # Don't append metrics_suffix() — it leaks debug text into the LLM
         # context and wastes tokens. Sub-agent metrics are already captured
         # in the Langfuse observation via add_sub_agent_observation().
