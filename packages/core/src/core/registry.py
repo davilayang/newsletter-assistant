@@ -42,7 +42,9 @@ SOURCE_TYPES: frozenset[str] = frozenset(get_args(SourceType))
 # asserts at module load that every name has an implementation; otherwise
 # startup fails with "tier registry drift". Adding a new tier means adding a
 # name here AND a fetcher implementation there in the same commit.
-TierName = Literal["youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily"]
+TierName = Literal[
+    "youtube_captions", "groq_whisper", "jina", "rapidapi", "tavily", "arxiv"
+]
 KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
 
 

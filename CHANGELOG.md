@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **arXiv fetcher tier** — paste `arxiv.org/abs/<id>` or `arxiv.org/pdf/<id>v2.pdf` and the agent now retrieves the full paper as markdown (metadata header — title, authors, published date, categories, abstract — followed by the body extracted from the PDF via `pymupdf4llm`). Previously Jina returned only the abstract page or errored on the PDF endpoint. New tier `"arxiv"` sits ahead of `jina` for arXiv URLs in `fetch_user_content`; Jina remains as abstract-only fallback. URLs are canonicalised in `normalize_url`: PDF and abs variants of one paper share one cache entry (`arxiv::https://arxiv.org/abs/<id>`). Old-style IDs (`cs.LG/0501001`) supported. (`packages/knowledge/src/knowledge/fetcher/arxiv_fetcher.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `packages/core/src/core/registry.py`, `services/agent/src/agent/tools/content.py`, `packages/knowledge/pyproject.toml`)
+
 ---
 
 ## [0.20.13] — 2026-05-13

@@ -16,7 +16,7 @@ from core.registry import KNOWN_TIERS, load_subscriptions
 
 from knowledge import store
 
-from . import jina, podcast, rapid_api, tavily, youtube_api
+from . import arxiv_fetcher, jina, podcast, rapid_api, tavily, youtube_api
 from .data_models import FetchResult
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,20 @@ def normalize_url(url: str) -> str:
         query = urlencode({"v": v}) if v else ""
         return urlunparse(parsed._replace(query=query, fragment="")).rstrip("/")
 
+    # arXiv: canonicalise /pdf/<id>[vN][.pdf] and bare /<id> to /abs/<id> so a
+    # paper's PDF and abs URL share one cache entry. Version suffix is dropped.
+    if hostname.endswith("arxiv.org") and arxiv_fetcher.is_arxiv_url(url):
+        try:
+            arxiv_id = arxiv_fetcher._extract_arxiv_id(url)
+            new = parsed._replace(
+                path=f"/abs/{arxiv_id}",
+                query="",
+                fragment="",
+            )
+            return urlunparse(new).rstrip("/")
+        except ValueError:
+            pass  # fall through to generic normalisation
+
     return urlunparse(parsed._replace(query="", fragment="")).rstrip("/")
 
 
@@ -69,6 +83,8 @@ def source_key_for_url(url: str) -> str:
         return "youtube"
     if podcast.is_audio_url(url):
         return "podcast"
+    if arxiv_fetcher.is_arxiv_url(url):
+        return "arxiv"
     if is_medium_url(url):
         return "medium"
     return "web"
@@ -87,6 +103,7 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "jina": jina.fetch,
     "rapidapi": rapid_api.fetch,
     "tavily": tavily.fetch,
+    "arxiv": arxiv_fetcher.fetch,
 }
 
 # Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS

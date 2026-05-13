@@ -24,6 +24,7 @@ _AD_HOC_TIERS_BY_URL_KIND: dict[str, list[str]] = {
     "youtube": ["youtube_captions"],
     "podcast": ["groq_whisper"],
     "medium": ["jina", "rapidapi"],
+    "arxiv": ["arxiv", "jina"],
     "web": ["jina", "tavily"],
 }
 
@@ -64,6 +65,8 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             context.session.say("Transcribing the podcast now. This may take a moment.")
         elif src_key == "youtube":
             context.session.say("Fetching the YouTube transcript now.")
+        elif src_key == "arxiv":
+            context.session.say("Fetching the paper now. This may take a moment.")
         else:
             context.session.say("Fetching the content now.")
 
@@ -89,6 +92,11 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             return f"Could not transcribe the podcast at {url}. The download or transcription failed."
         if src_key == "youtube":
             return f"Could not get the transcript for {url}. The video may have no captions available."
+        if src_key == "arxiv":
+            return (
+                f"Could not fetch the arXiv paper at {url}. "
+                "The arXiv API or PDF download failed."
+            )
         return (
             f"Could not fetch the article at {url}. "
             "It may be paywalled, blocked by Cloudflare, or unavailable."
