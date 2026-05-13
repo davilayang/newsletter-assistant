@@ -61,8 +61,6 @@ CREATE INDEX IF NOT EXISTS idx_contents_vector_status
     ON contents(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
 CREATE INDEX IF NOT EXISTS idx_contents_origin
     ON contents(content_origin);
-CREATE INDEX IF NOT EXISTS idx_contents_entity_status
-    ON contents(entity_status) WHERE entity_status NOT IN ('indexed', 'skip');
 
 CREATE TABLE IF NOT EXISTS entities (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -132,17 +130,6 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     if db_path not in _initialised:
-        # Auto-apply additive column adds before the DDL — the DDL's
-        # CREATE INDEX statements reference columns that may not exist on
-        # older DBs. Inline ALTER is idempotent via the PRAGMA check.
-        # `scripts/migrate_entities_schema.py` is the explicit source of
-        # truth for anyone who wants to run the migration outside the app.
-        existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(contents)")}
-        if existing_cols and "entity_status" not in existing_cols:
-            conn.execute(
-                "ALTER TABLE contents "
-                "ADD COLUMN entity_status TEXT NOT NULL DEFAULT 'pending'"
-            )
         conn.executescript(_DDL)
         conn.commit()
         _initialised.add(db_path)
