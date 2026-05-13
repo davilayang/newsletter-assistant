@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS contents (
     fetch_tier       TEXT,
     fetch_attempts   INTEGER NOT NULL DEFAULT 0,
     vector_status    TEXT NOT NULL DEFAULT 'pending',
+    entity_status    TEXT NOT NULL DEFAULT 'pending',
     stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
@@ -60,6 +61,19 @@ CREATE INDEX IF NOT EXISTS idx_contents_vector_status
     ON contents(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
 CREATE INDEX IF NOT EXISTS idx_contents_origin
     ON contents(content_origin);
+CREATE INDEX IF NOT EXISTS idx_contents_entity_status
+    ON contents(entity_status) WHERE entity_status NOT IN ('indexed', 'skip');
+
+CREATE TABLE IF NOT EXISTS entities (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    content_id    TEXT NOT NULL REFERENCES contents(content_id) ON DELETE CASCADE,
+    mentioned_at  TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    UNIQUE(name, content_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entities_name    ON entities(name);
+CREATE INDEX IF NOT EXISTS idx_entities_content ON entities(content_id);
 
 """
 
@@ -93,6 +107,7 @@ class ContentRow:
     fetch_tier: str | None = None
     fetch_attempts: int = 0
     vector_status: str = "pending"
+    entity_status: str = "pending"
     stored_at: datetime | None = None
 
 
@@ -117,6 +132,17 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     if db_path not in _initialised:
+        # Auto-apply additive column adds before the DDL — the DDL's
+        # CREATE INDEX statements reference columns that may not exist on
+        # older DBs. Inline ALTER is idempotent via the PRAGMA check.
+        # `scripts/migrate_entities_schema.py` is the explicit source of
+        # truth for anyone who wants to run the migration outside the app.
+        existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(contents)")}
+        if existing_cols and "entity_status" not in existing_cols:
+            conn.execute(
+                "ALTER TABLE contents "
+                "ADD COLUMN entity_status TEXT NOT NULL DEFAULT 'pending'"
+            )
         conn.executescript(_DDL)
         conn.commit()
         _initialised.add(db_path)
@@ -164,6 +190,7 @@ def _row_to_content(r: sqlite3.Row) -> ContentRow:
         fetch_tier=r["fetch_tier"],
         fetch_attempts=r["fetch_attempts"] or 0,
         vector_status=r["vector_status"] or "pending",
+        entity_status=r["entity_status"] if "entity_status" in keys else "pending",
         stored_at=datetime.fromisoformat(r["stored_at"]) if r["stored_at"] else None,
     )
 

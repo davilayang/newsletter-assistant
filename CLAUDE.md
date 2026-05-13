@@ -159,7 +159,7 @@ packages/
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
     parsers/              # Newsletter / feed / playlist parsers (medium, tldr, the_batch, boring_cashcow, rss_feed, youtube_playlist)
     fetcher/              # fetch_and_cache() — tiered article + podcast + YouTube fetch
-    store.py              # raw_store.db — newsletters + contents
+    store.py              # raw_store.db — newsletters + contents + entities (writes owned by knowledge-pipeline; read side ships in Wave 3)
     session_store.py      # sessions.db — voice transcripts + facts
     research_store.py     # research.db — research panel state
     vector_store.py       # ChromaDB — chunk → embed → upsert, semantic search
@@ -268,6 +268,7 @@ scripts/                  # Deployment & utility scripts
   setup-tailscale.sh      # Configure Tailscale on deploy target
   generate-local-ca-cert.sh  # Generate local CA cert for HTTPS dev (Caddy)
   migrate_content_origin.py  # One-time migration: backfill content_origin column in raw_store.db
+  migrate_entities_schema.py # One-time migration: add entities table + contents.entity_status column
   migrate_research_db.py     # One-time migration: schema updates to research.db
 
 tests/                    # Tests (stay at root)
