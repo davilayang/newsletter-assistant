@@ -309,6 +309,7 @@ TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallb
 ```
 YouTube:    youtube-transcript-api (captions)
 Podcast:    httpx download → Groq Whisper (+ ffmpeg chunking if >25MB)
+arXiv:      arxiv package (metadata + PDF) → pymupdf4llm (PDF → markdown)
 Medium:     Jina Reader → mediumapi.com (RapidAPI)
 Other URLs: Jina Reader → Tavily
 ```

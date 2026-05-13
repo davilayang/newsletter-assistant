@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.21.0] — 2026-05-13
+
+### Added
+
+- **arXiv papers now fetch as full markdown** — paste `arxiv.org/abs/<id>` or any PDF variant and the agent retrieves metadata (title, authors, date, categories, abstract) plus the full paper body extracted from the PDF via `pymupdf4llm`; previously Jina returned only the abstract page or errored. PDF and abs URLs of the same paper share one cache entry; `normalize_url` canonicalises both to `/abs/<id>` and lowercases the host. Jina remains as abstract-only fallback. (`packages/knowledge/src/knowledge/fetcher/arxiv_fetcher.py`, `orchestrator.py`, `services/agent/src/agent/tools/content.py`, `packages/core/src/core/registry.py`)
+
+---
+
 ## [0.20.13] — 2026-05-13
 
 ### Changed
