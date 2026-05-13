@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The voice agent now acknowledges thinking pauses aloud** instead of going silent when a tool call or retrieval will take more than a second or two (Wave 1 of the depth roadmap, "latency-tier acknowledged pauses"). Three tier-appropriate phrasings shipped in the system prompt: a generic sub-five-second pause, a retrieval-flavoured up-to-ten-second pause ("let me check what you've read on this"), and a richer up-to-twenty-second pause for cross-content connections. The shape-words rule (name the action, not the shape of work) is now explicit. Tier 3 — async deferral with next-session digest — waits for Wave 5. Observability for pause distribution + budget violations follows in Wave 2 alongside the `Tensions / unresolved` extraction work. (`services/agent/src/agent/prompts/main_agent.md`)
+
 ---
 
 ## [0.20.8] — 2026-05-13
