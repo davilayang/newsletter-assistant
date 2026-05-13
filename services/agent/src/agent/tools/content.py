@@ -132,10 +132,6 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
             "The article may not have been fetched yet."
         )
 
-    # Verbal pre-acknowledgment so the user doesn't hear silence while the
-    # sub-agent processes the content (typically 5–15s). Spec §5.2 Tier 2
-    # — name the action, not the shape of the work. "Content" rather than
-    # "article" because this tool covers podcasts and YouTube too.
     context.session.say("Let me look that up in the content.")
 
     instruction = (

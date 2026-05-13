@@ -127,8 +127,6 @@ async def recall(context: RunContext, query: str) -> str:
     use fetch_subscription for those.
     """
     logger.info("recall: query=%r", query)
-    # Verbal pre-acknowledgment — three sequential vector searches run
-    # under here; spec §5.2 Tier 2 phrasing for retrieval-flavoured work.
     context.session.say("Let me check what you've read on this.")
     loop = asyncio.get_running_loop()
     content_results = await loop.run_in_executor(
