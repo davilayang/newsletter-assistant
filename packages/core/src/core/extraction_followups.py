@@ -1,29 +1,19 @@
-# src/agent/followups.py
-# Parse the `Likely follow-up questions` section out of a v3 extraction and
-# publish it to the frontend over LiveKit's data channel, so the UI can
-# render the questions as clickable chips below the transcript.
+# packages/core/src/core/extraction_followups.py
+# Parser for the `Likely follow-up questions` section emitted by the v3
+# extraction prompt. Lives in `core` (next to `extraction_prompts/v3.md`,
+# which defines the section structure) so any consumer — voice agent,
+# MCP server, eval harness — can read the same shape without depending
+# on the agent service.
 #
-# TODO: replace the markdown-style parser below once extraction emits
-# structured (JSON) output. Section-header parsing is brittle: a single
-# rename in `core/extraction_prompts/v3.md` silently breaks chip rendering.
-# A `followup_questions: list[str]` field on a JSON envelope removes the
-# guesswork. See Wave 2 / depth-extension work.
+# TODO: replace this markdown-section parser once extraction emits
+# structured (JSON) output. A `followup_questions: list[str]` field on
+# a JSON envelope removes the guesswork; a single rename in v3.md
+# silently breaks this parser today. See Wave 2 / depth-extension work.
 
-import json
-import logging
 import re
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from livekit.agents import RunContext
-
-logger = logging.getLogger(__name__)
-
-DATA_TOPIC = "extraction.followups"
-
 # v3 section headers — used to detect where `Likely follow-up questions`
-# ends. If the v3 prompt renames or reorders sections this list needs to
+# ends. If the v3 prompt renames or reorders sections this set needs to
 # track it (or we move to structured output, see module TODO).
 _V3_SECTION_HEADERS = frozenset(
     {
@@ -94,36 +84,3 @@ def parse_followup_questions(extraction_text: str) -> list[str]:
             questions.append(cleaned)
 
     return questions
-
-
-async def publish_followups(
-    context: "RunContext", content_id: str, extraction_text: str
-) -> None:
-    """Parse + publish follow-up questions to the frontend, fail-soft.
-
-    No-ops when the extraction has no follow-up section, when the room is
-    unavailable (e.g. console mode), or when the publish raises. The
-    main agent flow must never break because the chip channel failed.
-    """
-    questions = parse_followup_questions(extraction_text)
-    if not questions:
-        return
-
-    try:
-        room = context.session.room_io.room  # type: ignore[union-attr]
-    except Exception:
-        logger.debug("publish_followups: no room available, skipping")
-        return
-
-    payload = json.dumps({"content_id": content_id, "questions": questions}).encode()
-    try:
-        await room.local_participant.publish_data(
-            payload, topic=DATA_TOPIC, reliable=True
-        )
-        logger.info(
-            "publish_followups: sent %d question(s) for content_id=%s",
-            len(questions),
-            content_id,
-        )
-    except Exception:
-        logger.warning("publish_followups: publish failed", exc_info=True)

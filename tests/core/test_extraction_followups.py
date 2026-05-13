@@ -1,7 +1,8 @@
-# Unit tests for agent/followups.py — verifies that `parse_followup_questions`
-# survives the formatting variations the v3 prompt actually produces.
+# Unit tests for core.extraction_followups — verifies that
+# `parse_followup_questions` survives the formatting variations the v3
+# prompt actually produces.
 
-from agent.followups import parse_followup_questions
+from core.extraction_followups import parse_followup_questions
 
 _EXTRACTION_NUMBERED = """\
 Core idea: RAG pipelines benefit from query rewriting.
