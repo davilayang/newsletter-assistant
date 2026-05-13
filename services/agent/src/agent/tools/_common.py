@@ -133,7 +133,10 @@ async def _publish_followups(
         return
     try:
         room = context.session.room_io.room
-    except Exception:
+    except (AttributeError, RuntimeError):
+        # AttributeError: session/room_io not present (console mode).
+        # RuntimeError: AgentSession.room_io raises when not started with a room.
+        # Anything else is a real bug — let it propagate.
         logger.debug("publish followups: no room available, skipping")
         return
     payload = json.dumps({"content_id": content_id, "questions": questions}).encode()
