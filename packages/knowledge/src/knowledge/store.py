@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS contents (
     fetch_attempts   INTEGER NOT NULL DEFAULT 0,
     vector_status    TEXT NOT NULL DEFAULT 'pending',
     entity_status    TEXT NOT NULL DEFAULT 'pending',
+    -- Partial index on entity_status lives in scripts/migrate_entities_schema.py
+    -- (would fail here on pre-migration DBs missing the column). Mirror that
+    -- predicate (NOT IN ('indexed', 'skip')) if ever inlined.
     stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
