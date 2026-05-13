@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.9] — 2026-05-13
+
+### Changed
+
+- **Voice agent now pre-announces slow tool calls via `session.say()`** — closing the silent-latency gaps `fetch_*` already covered. `ask_about_content` → *"let me look that up in the content"*; `recall` → *"let me check what you've read on this"*. (`services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/knowledge.py`)
+
+---
+
 ## [0.20.8] — 2026-05-13
 
 ### Added

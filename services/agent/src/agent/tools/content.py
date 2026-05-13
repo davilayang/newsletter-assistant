@@ -132,6 +132,8 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
             "The article may not have been fetched yet."
         )
 
+    context.session.say("Let me look that up in the content.")
+
     instruction = (
         "Answer the following question about this article. "
         "Be specific and cite relevant parts from the text.\n\n"
