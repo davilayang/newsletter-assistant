@@ -40,6 +40,7 @@ packages/knowledge/
 │       ├── tavily.py                  ← Tier: Tavily Extract (non-Medium fallback)
 │       ├── youtube_api.py             ← Tier: youtube-transcript-api
 │       ├── podcast.py                 ← Tier: httpx download → Groq Whisper
+│       ├── arxiv_fetcher.py           ← Tier: arxiv API + pymupdf4llm PDF→markdown
 │       └── rss.py                     ← Utility: fetch RSS/Atom XML (no parsing)
 └── pyproject.toml
 ```
@@ -53,7 +54,7 @@ Top-level entry points consumers should use:
 from knowledge import store, session_store, research_store, vector_store
 
 # Fetch (single entry point, source-aware tier routing, auto-caches to raw_store)
-from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher import fetch_and_cache, is_arxiv_url
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 
 # Parsers — used by services/agent/subscriptions/
@@ -73,6 +74,7 @@ Consumers:
 |---|---|
 | YouTube URLs | `youtube_captions` |
 | Podcast audio | `groq_whisper` (ffmpeg-chunked if >25 MB) |
+| arXiv URLs    | `arxiv` → `jina` |
 | Medium URLs   | `jina` → `rapidapi` |
 | Other URLs    | `jina` → `tavily` |
 
