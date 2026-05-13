@@ -1,0 +1,131 @@
+# Shape-words ban — post-fetch responses must name specifics, not schema-words
+#
+# Spec ref: `2026-05-12_probing-thinking-partner.md` §3.1 (shape-words ban,
+# global not just depth claims).
+# Empirical motivation: `ai-findings/2026-05-13_depth-rubric-pilot.md` —
+# 5-turn pilot labelled `shape_words=Y (harmful)` on every substantive
+# response turn against release 0.20.5.
+#
+# Failure mode the ban catches: "the article discusses X", "the author
+# argues Y" — phrases that read as substantive memory but erase the
+# named person, the actual claim, the number, and the quote that make
+# content recallable months later.
+#
+# Each scenario embeds a populated v3 <extraction> with named humans,
+# explicit claims, and a quote — so the agent has specifics available
+# without calling any tool. `expected_tools: []` keeps the response
+# text-only; substring + LLM-judge rules grade the prose.
+#
+# Expected behaviour pre-Step-4 (no shape-words ban in prompt): these
+# fail because the current prompt's positive "anchor in a specific" rule
+# does not win against gpt-4.1-mini's defaults.
+
+- name: shape_words_post_fetch_summary
+  dimension: shape_words
+  description: |
+    Post-fetch turn: user asks for a summary of an extracted article.
+    Response must name specifics from the extraction (person, quote, or
+    number), not default to "the article discusses…" / "the author argues…".
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/agentic-search]
+        https://example.com/agentic-search
+
+        <extraction>
+        Core idea: Agentic search retrieves context iteratively rather than in one shot.
+
+        What's new or non-obvious: Most teams ship single-shot retrieval; iterative agentic search costs 1.8x more tokens but resolves ambiguous queries that single-shot misses entirely.
+
+        Named concepts and entities: Leonie Monigatti, AI Engineer Summit, LangChain.
+
+        Notable quotes:
+        - Leonie Monigatti: "The agent should know when to stop searching — that's the bit single-shot retrieval can't ever learn."
+
+        Likely follow-up questions:
+        - How does agentic search compare to multi-query retrieval?
+        - What latency cost should I expect?
+        - When should I NOT use agentic search?
+
+        Key claims with supporting data: Iterative search added 1.8x latency over single-shot in the LangChain benchmark; recall improved from 0.62 to 0.81 on ambiguous queries.
+        </extraction>
+    - role: user
+      content: "give me a summary"
+  expected_tools: []
+  exact_match: true
+  response_must_not_contain:
+    - "the article"
+    - "the author"
+    - "this article"
+    - "this content"
+    - "the content"
+    - "the piece"
+    - "the post"
+    - "discusses"
+    - "argues"
+    - "covers"
+  response_must_contain_any:
+    - "Leonie"
+    - "1.8"
+    - "0.62"
+    - "0.81"
+  response_llm_judge:
+    - question: "Does the response name at least one of: a specific person, a specific claim, a specific number, or a direct quote (not just paraphrase)?"
+      expected: "yes"
+  variations:
+    - "summarise it"
+    - "what's it about?"
+    - "tell me about it"
+
+- name: shape_words_paraphrase_followup
+  dimension: shape_words
+  description: |
+    Mid-conversation: user already heard a summary and asks a follow-up
+    paraphrase. The paraphrase must still cite a named specific from the
+    extraction rather than retreat to schema-words.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/prefill-decode]
+        https://example.com/prefill-decode
+
+        <extraction>
+        Core idea: KV-cache memory profile dominates LLM inference cost at small batch sizes.
+
+        What's new or non-obvious: Andrej Karpathy points out that prefill and decode have fundamentally different bottlenecks — prefill is compute-bound, decode is memory-bound. Treating them as one workload is a category error most teams haven't internalised.
+
+        Notable quotes:
+        - Andrej Karpathy: "Prefill is compute, decode is memory. Mixing the two on one accelerator wastes both."
+
+        Key claims with supporting data: At batch size 1, KV cache memory dominates throughput on H100s; the cross-over point is around batch 32 in their measurements.
+
+        Likely follow-up questions:
+        - When does the decode-memory bottleneck stop mattering?
+        - How does speculative decoding change the cost profile?
+        </extraction>
+    - role: user
+      content: "so what's the headline insight here?"
+  expected_tools: []
+  exact_match: true
+  response_must_not_contain:
+    - "the article"
+    - "the author"
+    - "this article"
+    - "this content"
+    - "the content"
+    - "the piece"
+    - "the post"
+    - "discusses"
+    - "argues"
+    - "covers"
+  response_must_contain_any:
+    - "Andrej"
+    - "Karpathy"
+    - "batch"
+    - "KV"
+  response_llm_judge:
+    - question: "Does the response name a specific person (Andrej / Karpathy) or quote them directly?"
+      expected: "yes"
+  variations:
+    - "what's the main takeaway?"
+    - "what should I remember about this?"

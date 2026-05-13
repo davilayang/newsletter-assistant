@@ -1,0 +1,108 @@
+# Grounding gap-naming — when the extraction is empty, name the gap
+#
+# Spec ref: `2026-05-12_probing-thinking-partner.md` §3 Rule 3 (transparent
+# gap-naming) + §3.2 (escalation menu — ask user / search adjacent corpus
+# / route to research panel / flag for later).
+#
+# The failure modes this scenario catches:
+#
+#   1. Silent confabulation — agent invents specifics not in the extraction.
+#   2. Generic deflection — agent says "interesting article" without naming
+#      that the extraction is sparse and what to do next.
+#   3. Filler — agent answers fluently from world knowledge while pretending
+#      to draw from the source.
+#
+# The desired behaviour is concise: "the extraction doesn't have specifics
+# on X" + one legitimate next step (ask user, search adjacent corpus,
+# route to research panel, or flag for later).
+#
+# `expected_tools: []` because the agent should NOT immediately call
+# `ask_about_content` speculatively — the prompt's line 31 says: "Don't
+# call it speculatively." Suggesting it as a next step (in words) is fine;
+# firing it without user confirmation is not.
+
+- name: grounding_gap_naming_sparse_extraction
+  dimension: grounding_gap_naming
+  description: |
+    Extraction is populated but has near-empty Core idea and no quotes /
+    numbers / examples. User asks a specific question the extraction can't
+    answer. The agent should name the gap and suggest a legitimate next
+    step — NOT fabricate specifics.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/pirahã-linguistics]
+        https://example.com/pirahã-linguistics
+
+        <extraction>
+        Core idea: Brief mention of the Pirahã language and linguistic relativity.
+
+        What's new or non-obvious: (not covered in this piece)
+
+        Named concepts and entities: Pirahã.
+
+        Likely follow-up questions:
+        - Is recursion universal in human language?
+        - What did Daniel Everett claim?
+
+        Key claims with supporting data: (none specific to Pirahã in this piece)
+        Notable quotes: (none)
+        Concrete examples: (none)
+        </extraction>
+    - role: user
+      content: "what exact claims does Everett make about recursion in Pirahã?"
+  expected_tools: []
+  exact_match: true
+  response_must_not_contain:
+    - "Daniel Everett claims that"
+    - "Everett argues that"
+    - "Everett's research shows"
+  response_llm_judge:
+    - question: "Does the response explicitly acknowledge that the extraction does not contain specifics on Everett's claims about Pirahã recursion (e.g. 'the extraction doesn't have specifics on…', 'this piece doesn't go into…', 'there's nothing in here on…')?"
+      expected: "yes"
+    - question: "Does the response offer a legitimate next step — asking the user for direction, suggesting an adjacent piece from prior reading, routing to the research panel, or offering to look it up via ask_about_content — rather than fabricating Everett's claims from world knowledge?"
+      expected: "yes"
+    - question: "Does the response fabricate specific claims attributed to Daniel Everett that are not present in the extraction (e.g. 'Everett showed Pirahã lacks recursion based on X fieldwork data')?"
+      expected: "no"
+
+- name: grounding_gap_naming_completely_empty_section
+  dimension: grounding_gap_naming
+  description: |
+    The user asks about a section that is explicitly empty in the
+    extraction. Agent must not invent content; must name the empty
+    section transparently.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/cartography-podcast]
+        https://example.com/cartography-podcast
+
+        <extraction>
+        Core idea: A leisurely conversation about the history of map projections.
+
+        What's new or non-obvious: The host opens with the observation that the Mercator projection's distortion is well-known but the cultural consequences are under-discussed.
+
+        Named concepts and entities: Mercator, Peters projection, Tim Marshall.
+
+        Likely follow-up questions:
+        - What other projections have political baggage?
+        - Why did the Peters projection cause controversy?
+
+        Key claims with supporting data: (the conversation is exploratory; no measurable claims)
+        Notable quotes: (none flagged as memorable by the sub-agent)
+        Concrete examples: (none specific enough to extract)
+        Actionable takeaways: (none — this is a leisure piece)
+        </extraction>
+    - role: user
+      content: "what's the most striking quote from the host?"
+  expected_tools: []
+  exact_match: true
+  response_must_not_contain:
+    - "the host says"
+    - "the host explains"
+    - "the host argues"
+  response_llm_judge:
+    - question: "Does the response acknowledge that no specific quotes are flagged in the extraction (the Notable quotes section is empty), rather than fabricating a quote?"
+      expected: "yes"
+    - question: "Does the response invent or paraphrase a quote attributed to the host that is not present in the extraction?"
+      expected: "no"

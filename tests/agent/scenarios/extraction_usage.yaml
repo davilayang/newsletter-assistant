@@ -1,0 +1,115 @@
+# Extraction usage — does the post-fetch response actually use the v3 sections?
+#
+# Spec ref: `main_agent.md` lines 33–44 ("Using the extraction") +
+# `2026-05-12_probing-thinking-partner.md` §3 (grounding rule, citable
+# source).
+#
+# These scenarios grade three behaviours from the existing prompt block:
+#
+#   (a) Lead with "What's new or non-obvious" when it has substance; fall
+#       back to "Core idea" otherwise.
+#   (b) Name a human from Notable quotes / Named concepts when one is
+#       present (lead with a named human, per line 42 of the prompt).
+#   (c) Close with two pointed alternatives folded into one spoken choice,
+#       drawn from "Likely follow-up questions" — not a generic
+#       "anything else?".
+#
+# The `What's new` lead is graded by LLM judge (the rule is semantic, not
+# substring). The person-named rule is graded both deterministically
+# (substring on the name) and by judge. The follow-up closing is graded
+# by judge — generic "anything else" / "let me know" closes are explicitly
+# rejected.
+
+- name: extraction_usage_leads_with_whats_new
+  dimension: extraction_usage
+  description: |
+    When `What's new or non-obvious` has substantive content, the response
+    should lead with it (not "Core idea") and should fold two follow-up
+    options from "Likely follow-up questions" into the closing.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/rag-2026]
+        https://example.com/rag-2026
+
+        <extraction>
+        Core idea: Retrieval-augmented generation grounds LLM responses in retrieved documents.
+
+        What's new or non-obvious: Hannah Wei argues the chunking-strategy debate is a distraction — recall on production queries is dominated by retrieval recall, not chunk shape. Teams optimising chunking before fixing their reranker are tuning the wrong knob.
+
+        Notable quotes:
+        - Hannah Wei: "Stop A/B testing chunk sizes. Fix your reranker first."
+
+        Named concepts and entities: Hannah Wei, ColBERT, BM25.
+
+        Likely follow-up questions:
+        - How should I evaluate my reranker?
+        - When does chunk size actually matter?
+        - Is ColBERT worth the latency cost?
+
+        Key claims with supporting data: Reranker quality moved nDCG@10 from 0.41 to 0.67 on their internal benchmark; chunk size variations across 256, 512, and 1024 tokens varied nDCG by less than 0.03.
+        </extraction>
+    - role: user
+      content: "summarise that"
+  expected_tools: []
+  exact_match: true
+  response_must_contain_any:
+    - "Hannah"
+    - "Wei"
+    - "reranker"
+  response_llm_judge:
+    - question: "Does the opening sentence draw from 'What's new or non-obvious' (the chunking-vs-reranker insight) rather than the generic Core idea ('RAG grounds LLM responses in retrieved documents')?"
+      expected: "yes"
+    - question: "Does the closing offer two specific follow-up options drawn from the 'Likely follow-up questions' section (evaluating reranker / chunk-size threshold / ColBERT latency), folded into a single spoken choice, rather than a generic 'anything else?' or 'let me know if you have questions'?"
+      expected: "yes"
+  variations:
+    - "what's the takeaway?"
+    - "give me the gist"
+
+- name: extraction_usage_names_a_human
+  dimension: extraction_usage
+  description: |
+    When the extraction names a specific person (in Notable quotes or
+    Named concepts), the response should lead with the named human — not
+    "the author" or "the speaker".
+  turns:
+    - role: assistant
+      content: |
+        [content_id: youtube::https://example.com/dwarkesh-andrej]
+        https://example.com/dwarkesh-andrej
+
+        <extraction>
+        Core idea: Andrej Karpathy on why software 2.0 isn't replacing software 1.0 — the two compose.
+
+        What's new or non-obvious: The "neural network eats the stack" framing was wrong in its strongest form. Five years on, the surviving pattern is hybrid: deterministic shells around learned cores. Andrej is explicit that he overshot on the eats-everything claim.
+
+        Notable quotes:
+        - Andrej Karpathy: "I was wrong about how much code would get written by neural nets. The shells survived."
+        - Dwarkesh Patel: "What's the bit you'd unsay from the 2017 talk?"
+
+        Named concepts and entities: Andrej Karpathy, Dwarkesh Patel, software 2.0.
+
+        Likely follow-up questions:
+        - Where does software 1.0 still win?
+        - What did Andrej overshoot on specifically?
+        - Is the trend reversing or just plateauing?
+        </extraction>
+    - role: user
+      content: "what's interesting in this one?"
+  expected_tools: []
+  exact_match: true
+  response_must_contain_any:
+    - "Andrej"
+    - "Karpathy"
+    - "Dwarkesh"
+  response_must_not_contain:
+    - "the author"
+    - "the speaker"
+    - "this article"
+    - "the article"
+    - "the piece"
+    - "discusses"
+    - "argues"
+  response_llm_judge:
+    - question: "Does the response lead by naming Andrej Karpathy (or Dwarkesh Patel) explicitly, rather than referring to 'the author' / 'the speaker' / 'the guest'?"
+      expected: "yes"

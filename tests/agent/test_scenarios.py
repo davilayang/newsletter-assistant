@@ -27,6 +27,7 @@ from deepeval import assert_test
 from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
 from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
+from openai import AsyncOpenAI
 
 from .test_helpers import run_scenario
 
@@ -149,6 +150,92 @@ def _build_tool_descriptions(tools: list) -> dict[str, str]:
     }
 
 
+# --- Response-text assertion helpers ---
+#
+# Opt-in via YAML keys. Skip silently if the scenario does not define them.
+#
+#   response_must_not_contain: ["the article", "discusses"]   # case-insensitive
+#   response_must_contain_any: ["Andrej", "Leonie"]           # at least one
+#   response_llm_judge:
+#     - question: "Does the response name a specific person?"
+#       expected: "yes"
+#
+# Substring checks are deterministic. The LLM-judge check uses EVAL_MODEL
+# as a yes/no rubric — same client as run_scenario, so no new credentials.
+
+
+def _assert_must_not_contain(text: str, forbidden: list[str]) -> None:
+    lower = (text or "").lower()
+    hits = [phrase for phrase in forbidden if phrase.lower() in lower]
+    assert (
+        not hits
+    ), f"Response contained forbidden phrase(s) {hits!r}. Full response: {text!r}"
+
+
+def _assert_must_contain_any(text: str, required: list[str]) -> None:
+    lower = (text or "").lower()
+    hits = [phrase for phrase in required if phrase.lower() in lower]
+    assert (
+        hits
+    ), f"Response did not contain any of {required!r}. Full response: {text!r}"
+
+
+async def _judge_yes_no(question: str, response_text: str) -> str:
+    """Ask EVAL_MODEL a yes/no question about response_text. Returns "yes" or "no"."""
+    # Module-level skip-guard guarantees EVAL_MODEL + (EVAL_API_KEY or OPENAI_API_KEY).
+    model = os.environ["EVAL_MODEL"]
+    api_key = os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY")
+    base_url = os.getenv("EVAL_BASE_URL") or None
+    client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+    judge_system = (
+        "You are an evaluator. Given a model response and a yes/no question "
+        "about it, answer with exactly one word: 'yes' or 'no'. No punctuation, "
+        "no explanation."
+    )
+    judge_user = (
+        f"Model response:\n---\n{response_text}\n---\n\nQuestion: {question}\n\n"
+        f"Answer (yes or no):"
+    )
+    resp = await client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": judge_system},
+            {"role": "user", "content": judge_user},
+        ],
+        temperature=0,
+    )
+    answer = (resp.choices[0].message.content or "").strip().lower()
+    # Normalise — first word only
+    answer = answer.split()[0].rstrip(".,!?") if answer else ""
+    return answer if answer in ("yes", "no") else "no"
+
+
+async def _run_response_assertions(scenario: dict, response_text: str | None) -> None:
+    forbidden = scenario.get("response_must_not_contain") or []
+    required_any = scenario.get("response_must_contain_any") or []
+    judge_specs = scenario.get("response_llm_judge") or []
+
+    if not (forbidden or required_any or judge_specs):
+        return
+
+    text = response_text or ""
+
+    if forbidden:
+        _assert_must_not_contain(text, forbidden)
+    if required_any:
+        _assert_must_contain_any(text, required_any)
+
+    for spec in judge_specs:
+        question = spec["question"]
+        expected = spec.get("expected", "yes").lower()
+        answer = await _judge_yes_no(question, text)
+        assert answer == expected, (
+            f"LLM judge mismatch for question {question!r}: "
+            f"expected {expected!r}, got {answer!r}. "
+            f"Response: {text!r}"
+        )
+
+
 def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
     """Convert YAML turn format to OpenAI chat message format.
 
@@ -246,6 +333,7 @@ async def test_scenario(scenario: dict, system_prompt: str, all_tools: list):
             f"Expected no tool calls but got: "
             f"{[(tc.name, tc.arguments) for tc in response.tool_calls]}"
         )
+        await _run_response_assertions(scenario, response.text)
         return
 
     test_case = LLMTestCase(
@@ -271,3 +359,4 @@ async def test_scenario(scenario: dict, system_prompt: str, all_tools: list):
         metrics.append(ArgumentCorrectnessMetric())
 
     assert_test(test_case, metrics)
+    await _run_response_assertions(scenario, response.text)
