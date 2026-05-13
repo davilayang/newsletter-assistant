@@ -277,8 +277,13 @@ tests/                    # Tests (stay at root)
       tool_selection.yaml
       stt_robustness.yaml
       write_gate_safety.yaml
-      workflow_adherence.yaml
       error_recovery.yaml
+      extraction_usage.yaml
+      grounding_gap_naming.yaml
+      lens_override.yaml
+      lens_visibility.yaml
+      prompt_injection.yaml
+      shape_words.yaml
     test_scenarios.py     # DeepEval parametrized test runner (loads scenarios/*.yaml)
     test_helpers.py       # LLM-direct test harness (run_scenario, extract_tool_schemas)
     conftest.py           # Fixtures: system_prompt, all_tools

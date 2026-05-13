@@ -7,17 +7,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
+---
 
-- **Voice-agent prompt now bans shape-words and names extraction gaps explicitly.** The 5-turn rubric pilot at v0.20.5 labelled `shape_words=Y (harmful)` on every substantive response turn — proof that the positive "anchor in a specific" rule alone wasn't winning. The prompt now lists the forbidden defaults (`"the article discusses…"`, `"the author argues…"`, `"this content covers…"`, `"the piece is about…"`) and the legitimate alternative (a named person, a specific claim, a number, or a quote — or admit there's nothing to say and ask for direction). Also adds a transparent gap-naming rule for sparse extractions ("the extraction doesn't have specifics on that") so the agent stops fabricating when the source is empty. The prescriptive 1-2-3 workflow block is removed — the Invariants block already covers the same ground declaratively, with one sentence added back to keep the "no source named → ask first" clarification. Net prompt change: -4 lines, with the negative rule + gap-naming rule replacing 6 lines of imperative workflow. (`services/agent/src/agent/prompts/main_agent.md`)
+## [0.20.11] — 2026-05-13
 
 ### Added
 
-- **Eval scenarios for prompt-side depth gaps** — `shape_words.yaml`, `extraction_usage.yaml`, `grounding_gap_naming.yaml` (6 base scenarios + variations) under `tests/agent/scenarios/`. These assert response **text** (not just tool selection): substring bans on schema-words, LLM-judged questions on whether the response leads from "What's new", names a human, offers concrete follow-up options, and admits gaps without fabricating. Required extending `tests/agent/test_scenarios.py` with three opt-in YAML keys (`response_must_not_contain`, `response_must_contain_any`, `response_llm_judge`) — existing tool-selection scenarios are untouched. (`tests/agent/test_scenarios.py`, `tests/agent/scenarios/shape_words.yaml`, `tests/agent/scenarios/extraction_usage.yaml`, `tests/agent/scenarios/grounding_gap_naming.yaml`)
+- **Eval scenarios asserting response text** — `shape_words.yaml`, `grounding_gap_naming.yaml`, `extraction_usage.yaml` add 6 base scenarios (+ variations) that check what the agent *says*, not just which tools it calls: substring bans on schema-words, `response_must_contain_any` anchors, and LLM-judged yes/no rubrics. Three opt-in YAML keys (`response_must_not_contain`, `response_must_contain_any`, `response_llm_judge`) wired into `test_scenarios.py`; existing tool-selection scenarios are untouched. (`tests/agent/test_scenarios.py`, `tests/agent/scenarios/`)
+
+### Changed
+
+- **Voice agent no longer defaults to shape-words when summarising content** — phrases like "the article discusses…", "the author argues…", "this content covers…" are explicitly banned; every assertion must name a person, a claim, a number, or a quote. When the extraction is sparse, the agent names the gap plainly ("the extraction doesn't have specifics on that") and offers a concrete next step rather than fabricating. The imperative 1–2–3 workflow block is removed; the Invariants section now carries its substance. (`services/agent/src/agent/prompts/main_agent.md`)
 
 ### Removed
 
-- **`tests/agent/scenarios/workflow_adherence.yaml` deleted.** The file tested the prescriptive 1-2-3 workflow block that this PR removes from `main_agent.md`. Two of its three scenarios (`happy_path_specific_newsletter`, `happy_path_generic_then_specific`) duplicated coverage already in `tool_selection.yaml::newsletter_name_routes_to_list`; the third (`new_user_greeting`) migrated into `error_recovery.yaml` so the "no tool call on bare greeting" gate doesn't regress. Lens scenarios (`lens_visibility.yaml`, `lens_override.yaml`) are intentionally untouched — owned by the in-flight Lens Phase 2.1 work. (`tests/agent/scenarios/workflow_adherence.yaml`, `tests/agent/scenarios/error_recovery.yaml`)
+- **`workflow_adherence.yaml` deleted** — its scenarios covered the imperative workflow block removed from the prompt; overlapping coverage migrated to `tool_selection.yaml` (already present) and `error_recovery.yaml` (bare-greeting gate). (`tests/agent/scenarios/workflow_adherence.yaml`, `tests/agent/scenarios/error_recovery.yaml`)
 
 ---
 
