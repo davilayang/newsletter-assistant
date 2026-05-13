@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS contents (
     fetch_tier       TEXT,
     fetch_attempts   INTEGER NOT NULL DEFAULT 0,
     vector_status    TEXT NOT NULL DEFAULT 'pending',
+    entity_status    TEXT NOT NULL DEFAULT 'pending',
+    -- Partial index on entity_status lives in scripts/migrate_entities_schema.py
+    -- (would fail here on pre-migration DBs missing the column). Mirror that
+    -- predicate (NOT IN ('indexed', 'skip')) if ever inlined.
     stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
@@ -60,6 +64,17 @@ CREATE INDEX IF NOT EXISTS idx_contents_vector_status
     ON contents(vector_status) WHERE vector_status NOT IN ('indexed', 'skip');
 CREATE INDEX IF NOT EXISTS idx_contents_origin
     ON contents(content_origin);
+
+CREATE TABLE IF NOT EXISTS entities (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    content_id    TEXT NOT NULL REFERENCES contents(content_id) ON DELETE CASCADE,
+    mentioned_at  TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    UNIQUE(name, content_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entities_name    ON entities(name);
+CREATE INDEX IF NOT EXISTS idx_entities_content ON entities(content_id);
 
 """
 
@@ -93,6 +108,7 @@ class ContentRow:
     fetch_tier: str | None = None
     fetch_attempts: int = 0
     vector_status: str = "pending"
+    entity_status: str = "pending"
     stored_at: datetime | None = None
 
 
@@ -164,6 +180,7 @@ def _row_to_content(r: sqlite3.Row) -> ContentRow:
         fetch_tier=r["fetch_tier"],
         fetch_attempts=r["fetch_attempts"] or 0,
         vector_status=r["vector_status"] or "pending",
+        entity_status=r["entity_status"] if "entity_status" in keys else "pending",
         stored_at=datetime.fromisoformat(r["stored_at"]) if r["stored_at"] else None,
     )
 

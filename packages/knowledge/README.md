@@ -8,7 +8,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 |---|---|---|
 | `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings | (returned as Python objects) |
 | `fetcher/`  | Tiered article + podcast + YouTube fetch with waterfall fallback | `data/raw_store.db` (auto-cached) |
-| `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters` tables) | `data/raw_store.db` |
+| `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/raw_store.db` |
 | `session_store.py` | Voice session transcripts + tool calls + facts | `data/sessions.db` |
 | `research_store.py` | Research panel sessions + documents | `data/research.db` |
 | `vector_store.py` | ChromaDB chunking + embedding + semantic search | `data/chroma/` |
@@ -19,7 +19,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 packages/knowledge/
 ├── README.md                          ← this file
 ├── src/knowledge/
-│   ├── store.py                       ← raw_store.db (newsletters + contents)
+│   ├── store.py                       ← raw_store.db (newsletters + contents + entities)
 │   ├── session_store.py               ← sessions.db (turns, tool_calls, llm_events, facts)
 │   ├── research_store.py              ← research.db (research panel state)
 │   ├── vector_store.py                ← ChromaDB (chunked articles, conversations, notes)
@@ -114,7 +114,7 @@ Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAV
 
 ## Data files managed
 
-- `data/raw_store.db` — newsletters + contents (back up regularly)
+- `data/raw_store.db` — newsletters + contents + entities (back up regularly)
 - `data/sessions.db` — voice transcripts + facts
 - `data/research.db` — research panel state
 - `data/chroma/` — ChromaDB vector indexes (rebuildable from `raw_store.db`)
