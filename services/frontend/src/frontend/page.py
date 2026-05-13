@@ -2,6 +2,7 @@
 # NiceGUI page layout, refresh callbacks, and timers.
 
 import functools
+import html
 import json
 import logging
 import math
@@ -579,6 +580,7 @@ async def main_page() -> None:
                 btn = (
                     ui.button(label)
                     .props("outline rounded dense size=sm color=secondary")
+                    .props(f'aria-label="{html.escape(q, quote=True)}"')
                     .classes("followup-chip")
                 )
                 btn.tooltip(q)
@@ -1249,6 +1251,8 @@ async def main_page() -> None:
                 chip_btn.props(add="disable")
                 chip_btn.props('title="Connect to enable quick replies"')
             newsletter_dropdown.props(add="disable")
+            followup_row.clear()
+            followup_row.set_visibility(False)
             # Only clear transcript on explicit user disconnect, not on page refresh.
             if e.args.get("explicit"):
                 transcript_container.clear()

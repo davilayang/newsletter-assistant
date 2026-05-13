@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.20.13] — 2026-05-13
+
+### Changed
+
+- **Follow-up chips truncate inline on mobile instead of wrapping a 1-char orphan.** Tooltip + new `aria-label` carry the full question. (`services/frontend/src/frontend/styles.css`, `page.py`)
+- **Follow-up chips clear on LiveKit disconnect** — no more dead-session clicks. (`services/frontend/src/frontend/page.py`)
+- **Quick-reply strip pared to 4: `Actionable`, `Read URL`, `Save Note`, `Enough`** — dropped `Full Summary` + `Recall About`. (`config/quick_replies.yaml`)
+
+---
+
 ## [0.20.12] — 2026-05-13
 
 ### Changed

@@ -182,8 +182,25 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .newsletter-chip .on-left { margin-right: 4px; }
 .newsletter-chip img { border-radius: 2px; }
 
-.followup-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.followup-chip {
+  text-transform: none !important;
+  font-size: 0.8rem !important;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
 .followup-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
+.followup-chip .q-btn__content {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+.followup-chip .q-btn__content > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
 .followup-row-icon { opacity: 0.65; font-size: 1.1rem; margin-right: 2px; }
 
 /* Newsletter dropdown — compact trigger, theme-aware */
