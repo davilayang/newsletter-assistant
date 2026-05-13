@@ -259,7 +259,8 @@ async function lkConnect(rejoinRoom) {
     });
 
     // Follow-up chip suggestions pushed by the agent right after a
-    // successful extraction (see services/agent/src/agent/followups.py).
+    // successful extraction (see _publish_followups in
+    // services/agent/src/agent/tools/_common.py).
     // Payload: JSON { content_id, questions: string[] }.
     _room.on(RoomEvent.DataReceived, (payload, _participant, _kind, topic) => {
       if (topic !== 'extraction.followups') return;

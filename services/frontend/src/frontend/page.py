@@ -353,8 +353,9 @@ def _build_main_content() -> (
 
             # Dynamic follow-up suggestion chips — populated by the
             # `followups` event the agent pushes after a successful
-            # fetch+extraction (see agent/followups.py). Hidden until the
-            # first event arrives so the row reserves no vertical space.
+            # extraction (see _publish_followups in agent/tools/_common.py).
+            # Hidden until the first event arrives so the row reserves
+            # no vertical space.
             followup_row = ui.row().classes(
                 "w-full gap-1 q-mt-xs flex-wrap items-center"
             )
