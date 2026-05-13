@@ -15,8 +15,6 @@ The runner performs three classes of assertion:
 All three are opt-in per scenario via YAML keys.
 """
 
-from __future__ import annotations
-
 import json
 import os
 

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.20.12] — 2026-05-13
+
 ### Changed
 
 - **Agent scenario eval harness moved into `packages/eval/`** — YAML fixtures now live at `packages/eval/scenarios/`, runner/loader/helpers at `packages/eval/src/eval/scenario/`. The pytest entry point (`tests/agent/test_scenarios.py`) is a thin shim that parametrises one test per scenario over `eval.scenario.run_scenario_test`, preserving pytest auto-discovery. Pure relocation — same 85 scenarios collected before and after, no prompt or assertion changes. (`packages/eval/scenarios/`, `packages/eval/src/eval/scenario/`, `tests/agent/test_scenarios.py`)

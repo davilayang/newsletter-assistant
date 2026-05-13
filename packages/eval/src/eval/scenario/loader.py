@@ -6,8 +6,6 @@ case; entries with a ``variations`` list expand into N+1 cases (the base
 turns plus one per variation, replacing the last user message).
 """
 
-from __future__ import annotations
-
 import copy
 
 from pathlib import Path
