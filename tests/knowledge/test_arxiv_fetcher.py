@@ -10,7 +10,7 @@ import pytest
 
 from knowledge.fetcher import arxiv_fetcher
 from knowledge.fetcher.arxiv_fetcher import (
-    _extract_arxiv_id,
+    extract_arxiv_id,
     is_arxiv_url,
 )
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
@@ -31,6 +31,14 @@ from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
         "https://export.arxiv.org/abs/2401.12345",
         "https://arxiv.org/abs/cs.LG/0501001",
         "https://arxiv.org/pdf/cs.LG/0501001v1.pdf",
+        # Trailing slash (real arXiv UI emits these)
+        "https://arxiv.org/abs/2401.12345/",
+        # Real arXiv UI link with context query string
+        "https://arxiv.org/abs/2401.12345?context=cs.LG",
+        # PDF URL without .pdf suffix (also valid on arXiv)
+        "https://arxiv.org/pdf/2401.12345",
+        # Uppercase host
+        "https://ARXIV.ORG/abs/2401.12345",
     ],
 )
 def test_is_arxiv_url_positive(url: str) -> None:
@@ -44,6 +52,7 @@ def test_is_arxiv_url_positive(url: str) -> None:
         "https://medium.com/abs/2401.12345",
         "https://arxiv.org/help",
         "https://arxiv.org/",
+        "https://arxiv.org/format/2401.12345",  # format/ page is not abs/pdf
         "https://arxiv.org/abs/not-an-id",
         "not a url",
     ],
@@ -53,7 +62,7 @@ def test_is_arxiv_url_negative(url: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# _extract_arxiv_id
+# extract_arxiv_id
 # ---------------------------------------------------------------------------
 
 
@@ -67,15 +76,18 @@ def test_is_arxiv_url_negative(url: str) -> None:
         ("https://arxiv.org/abs/cs.LG/0501001", "cs.LG/0501001"),
         ("https://arxiv.org/abs/cs.LG/0501001v2", "cs.LG/0501001"),
         ("https://arxiv.org/abs/2401.1234", "2401.1234"),  # 4-digit new-style
+        ("https://arxiv.org/abs/2401.12345/", "2401.12345"),  # trailing slash
+        ("https://arxiv.org/abs/2401.12345?context=cs.LG", "2401.12345"),
+        ("https://arxiv.org/pdf/2401.12345", "2401.12345"),  # pdf path, no .pdf
     ],
 )
 def test_extract_arxiv_id(url: str, expected: str) -> None:
-    assert _extract_arxiv_id(url) == expected
+    assert extract_arxiv_id(url) == expected
 
 
 def test_extract_arxiv_id_invalid() -> None:
     with pytest.raises(ValueError):
-        _extract_arxiv_id("https://arxiv.org/abs/not-an-id")
+        extract_arxiv_id("https://arxiv.org/abs/not-an-id")
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +105,11 @@ def test_normalize_url_folds_arxiv_pdf_to_abs() -> None:
     assert normalize_url("https://arxiv.org/pdf/2401.12345v2.pdf") == canonical
     assert normalize_url("https://arxiv.org/abs/2401.12345v2") == canonical
     assert normalize_url("https://arxiv.org/pdf/2401.12345.pdf") == canonical
+    # Trailing slashes and case variants should collapse to the same key.
+    assert normalize_url("https://arxiv.org/abs/2401.12345/") == canonical
+    assert normalize_url("https://ARXIV.ORG/abs/2401.12345") == canonical
+    # Query strings (context=...) are stripped during canonicalisation.
+    assert normalize_url("https://arxiv.org/abs/2401.12345?context=cs.LG") == canonical
 
 
 # ---------------------------------------------------------------------------

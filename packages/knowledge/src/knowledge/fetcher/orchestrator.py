@@ -62,10 +62,13 @@ def normalize_url(url: str) -> str:
 
     # arXiv: canonicalise /pdf/<id>[vN][.pdf] and bare /<id> to /abs/<id> so a
     # paper's PDF and abs URL share one cache entry. Version suffix is dropped.
+    # Netloc is lowercased — without this, "ARXIV.ORG" produces a distinct
+    # cache key from "arxiv.org" despite is_arxiv_url accepting both.
     if hostname.endswith("arxiv.org") and arxiv_fetcher.is_arxiv_url(url):
         try:
-            arxiv_id = arxiv_fetcher._extract_arxiv_id(url)
+            arxiv_id = arxiv_fetcher.extract_arxiv_id(url)
             new = parsed._replace(
+                netloc=(parsed.netloc or "").lower(),
                 path=f"/abs/{arxiv_id}",
                 query="",
                 fragment="",
