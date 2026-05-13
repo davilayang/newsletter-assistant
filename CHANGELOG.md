@@ -7,13 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.20.13] — 2026-05-13
+
 ### Changed
 
-- **Pared the quick-reply chip set down to four high-signal actions.** Dropped `Full Summary` (redundant with `Actionable` for the bulk of asks), `Recall About` (low-use fill chip — typing the topic is barely slower), and the commented-out `Save Knowledge`. Remaining: `Actionable`, `Read URL` (fill), `Save Note`, `Enough`. Fewer chips → less visual noise on the chat strip on mobile. (`config/quick_replies.yaml`)
-
-### Fixed
-
-- **Follow-up question chips no longer wrap into a single-character orphan on mobile, and clear when the LiveKit session ends.** The 48-char Python-truncated label was still wrapping inside Quasar's `q-btn` content on narrow viewports (~360-414px) because `.q-btn__content` defaults to `white-space: normal` + `text-align: center` — visually producing a centred 1-2 char second line. The `.followup-chip` rule now constrains the inner content to `flex-wrap: nowrap` with `white-space: nowrap` + `text-overflow: ellipsis` so long labels truncate inline; tooltip + new `aria-label` carry the full question for hover and screen readers. Separately, `on_lk_status` now clears `followup_row` on any disconnect, since the chip click handler calls `lkSendChat` and would silently fail against a dead session. (`services/frontend/src/frontend/styles.css`, `services/frontend/src/frontend/page.py`)
+- **Follow-up chips truncate inline on mobile instead of wrapping a 1-char orphan.** Tooltip + new `aria-label` carry the full question. (`services/frontend/src/frontend/styles.css`, `page.py`)
+- **Follow-up chips clear on LiveKit disconnect** — no more dead-session clicks. (`services/frontend/src/frontend/page.py`)
+- **Quick-reply strip pared to 4: `Actionable`, `Read URL`, `Save Note`, `Enough`** — dropped `Full Summary` + `Recall About`. (`config/quick_replies.yaml`)
 
 ---
 
