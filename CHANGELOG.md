@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.20.10] — 2026-05-13
+
 ### Added
 
-- **`entities` table + `contents.entity_status` column scaffolded in `raw_store.db`** — substrate for Wave 3's `search_entities` agent tool. Schema only; writes (extraction + normalization + upsert) are owned by the companion `knowledge-pipeline` repo. Migration script `scripts/migrate_entities_schema.py` for existing DBs; fresh DBs pick up via the DDL in `store.py`. (`packages/knowledge/src/knowledge/store.py`, `scripts/migrate_entities_schema.py`, `tests/knowledge/test_entities_schema.py`)
+- **`entities` table + `contents.entity_status` column scaffolded in `raw_store.db`** — substrate for Wave 3's `search_entities` agent tool. Schema only; writes (extraction + normalization + upsert) are owned by the companion `knowledge-pipeline` repo. **Existing DBs:** run `uv run python scripts/migrate_entities_schema.py` once. Fresh DBs pick up via the DDL. (`packages/knowledge/src/knowledge/store.py`, `scripts/migrate_entities_schema.py`, `tests/knowledge/test_entities_schema.py`)
 
 ---
 
