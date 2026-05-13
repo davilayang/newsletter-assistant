@@ -6,22 +6,12 @@
 - label: Actionable
   message: Tell me key takeaways and/or actionable insights from that content
 
-- label: Full Summary
-  message: Fetch full content and then Summarize it
-
-- label: Recall About
-  message: Help me recall about ...
-  action: fill  # populates chat input for editing before send
-
 - label: Read URL
   message: Fetch content from this URL ...
   action: fill
 
 - label: Save Note
   message: Save that as a note.
-
-# - label: Save Knowledge
-#   message: Index the content to knowledge base.
 
 - label: Enough
   message: Stop and wait for further instructions, reply 'understood' to confirm.
