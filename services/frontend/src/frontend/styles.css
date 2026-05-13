@@ -182,16 +182,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .newsletter-chip .on-left { margin-right: 4px; }
 .newsletter-chip img { border-radius: 2px; }
 
-/* Follow-up suggestion chips — dynamic, populated after each extraction.
-   `outline` Quasar variant + `color=secondary` (theme green / chart-2) so
-   they read as lighter-weight "context-derived suggestions" rather than
-   the persistent solid-filled action chips above. The leading help icon
-   matches the chip colour at reduced opacity for connective tissue
-   without competing with the chip labels for attention. */
 .followup-chip { text-transform: none !important; font-size: 0.8rem !important; }
 .followup-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
-/* Icon colour comes from Quasar's text-secondary utility class applied
-   in page.py; we only adjust intensity + scale here. */
 .followup-row-icon { opacity: 0.65; font-size: 1.1rem; margin-right: 2px; }
 
 /* Newsletter dropdown — compact trigger, theme-aware */
