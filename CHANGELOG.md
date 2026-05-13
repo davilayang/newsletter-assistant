@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.20.8] — 2026-05-13
+
 ### Added
 
 - **Follow-up question chips appear under the transcript after a successful fetch** (Wave 1 of the depth roadmap, signal "the screen becomes a thinking surface"). The voice agent already emits a `Likely follow-up questions` section in every v3 extraction; this exposes those questions as clickable chips in the NiceGUI frontend so the user can pick a deeper line without speaking it. Tapping a chip sends the full question over the chat channel — labels are truncated to ~48 chars with the full text available via long-press/hover tooltip. Transport is a new LiveKit data-channel topic (`extraction.followups`) published from the agent inside the existing `extract_content()` path; no persistence, no extra LLM calls. Markdown-section parsing is brittle by nature — there's a TODO at `packages/core/src/core/extraction_followups.py` to migrate to structured (JSON) extraction output once the prompt layer is rev'd. The parser sits in `core` next to `extraction_prompts/v3.md` (the file that *defines* the section structure); the publish-to-room helper stays under `services/agent/src/agent/tools/_common.py` since it's voice-agent transport. (`packages/core/src/core/extraction_followups.py`, `services/agent/src/agent/tools/_common.py`, `services/frontend/src/frontend/page.py`, `services/frontend/src/frontend/livekit_widget.py`, `services/frontend/src/frontend/styles.css`, `tests/core/test_extraction_followups.py`)
