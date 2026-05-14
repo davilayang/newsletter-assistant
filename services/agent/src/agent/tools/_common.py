@@ -17,10 +17,9 @@ logger = logging.getLogger(__name__)
 
 EXTRACTION_PROMPT = get_prompt(settings.extraction_prompt_label)
 
-# Below this length, skip sub-agent extraction and return content directly.
-# Extraction adds a sub-agent LLM call (~4-5K tokens input); for short content
-# the cost exceeds the savings from context compression.
-MIN_EXTRACTION_CHARS = 4_000
+# Below this length, skip extraction (also suppresses chip emission).
+# If chips go missing on content <2000 chars, add a questions-only sub-agent path.
+MIN_EXTRACTION_CHARS = 2_000
 
 # LiveKit data-channel topic used to push parsed follow-up questions to
 # the frontend after a successful extraction. The frontend's JS handler

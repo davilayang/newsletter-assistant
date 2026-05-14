@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.21.2] — 2026-05-14
+
+### Fixed
+
+- **Follow-up chips now render more reliably on shorter content and dense content.** Two changes that together close two distinct chip-miss cases observed in voice sessions:
+  - `Likely follow-up questions` is now the first always-present section in the extraction prompt (was last). Concept-dense content like arxiv papers was burning the sub-agent's compliance budget on long Named-entities lists and silently dropping the follow-ups section. Putting it first protects the high-attention window. (`packages/core/src/core/extraction_prompts/v3.md`)
+  - `MIN_EXTRACTION_CHARS` lowered from 4000 → 2000. Articles under 4K chars (e.g. ~3K-char migration checklists) previously skipped the sub-agent entirely, so `_publish_followups` never fired. Lower threshold = more content gets extracted = chips render. If the symptom returns on content just under 2000 chars, the next move is a dedicated questions-only sub-agent path — comment in `_common.py` documents it. (`services/agent/src/agent/tools/_common.py`)
+
+---
+
 ## [0.21.1] — 2026-05-14
 
 ### Fixed
