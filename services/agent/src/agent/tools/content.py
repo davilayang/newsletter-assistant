@@ -25,10 +25,6 @@ _AD_HOC_TIERS_BY_URL_KIND: dict[str, list[str]] = {
     "podcast": ["groq_whisper"],
     "medium": ["jina", "rapidapi"],
     "arxiv": ["arxiv", "jina"],
-    # Two FB scrapers in series:
-    #   facebook_scraper_api4 (200/mo, URL-keyed)   — rapidapi.com/oussemaf/api/facebook-scraper-api4
-    #   facebook_scraper3     (100/mo, pfbid-keyed) — rapidapi.com/krasnoludkolo/api/facebook-scraper3
-    # Combined ~300/mo. No jina/tavily fallback — both return truncated previews on FB.
     "facebook": ["facebook_scraper_api4", "facebook_scraper3"],
     "web": ["jina", "tavily"],
 }
