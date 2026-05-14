@@ -46,6 +46,7 @@ class TestSubAgentCall:
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
         mock_llm._label = "test/primary"
+        mock_llm._attempt_timeout = 5.0
         with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
             from agent.sub_agent import sub_agent_call
 
@@ -70,6 +71,7 @@ class TestSubAgentCall:
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
         mock_llm._label = "test/primary"
+        mock_llm._attempt_timeout = 5.0
         with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
             from agent.sub_agent import sub_agent_call
 
@@ -99,6 +101,7 @@ class TestSubAgentCall:
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
         mock_llm._label = "test/primary"
+        mock_llm._attempt_timeout = 5.0
         with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
             from agent.sub_agent import sub_agent_call
 
@@ -132,9 +135,11 @@ class TestSubAgentCall:
         mock_stream.collect = AsyncMock(return_value=mock_response)
         primary = MagicMock()
         primary._label = "ollama/gemma4:31b-cloud"
+        primary._attempt_timeout = 5.0
         primary.chat = MagicMock(return_value=mock_stream)
         fallback = MagicMock()
         fallback._label = "openai/gpt-4.1-mini"
+        fallback._attempt_timeout = 10.0
 
         with patch(
             "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
@@ -155,6 +160,7 @@ class TestSubAgentCall:
         primary_stream.collect = AsyncMock(side_effect=RuntimeError("503 from primary"))
         primary = MagicMock()
         primary._label = "ollama/gemma4:31b-cloud"
+        primary._attempt_timeout = 5.0
         primary.chat = MagicMock(return_value=primary_stream)
 
         fallback_response = MagicMock()
@@ -164,6 +170,7 @@ class TestSubAgentCall:
         fallback_stream.collect = AsyncMock(return_value=fallback_response)
         fallback = MagicMock()
         fallback._label = "openai/gpt-4.1-mini"
+        fallback._attempt_timeout = 10.0
         fallback.chat = MagicMock(return_value=fallback_stream)
 
         with patch(
@@ -187,6 +194,7 @@ class TestSubAgentCall:
         primary_stream.collect = AsyncMock(side_effect=RuntimeError("primary down"))
         primary = MagicMock()
         primary._label = "ollama/gemma4:31b-cloud"
+        primary._attempt_timeout = 5.0
         primary.chat = MagicMock(return_value=primary_stream)
 
         fallback_stream = AsyncMock()
@@ -195,6 +203,7 @@ class TestSubAgentCall:
         )
         fallback = MagicMock()
         fallback._label = "openai/gpt-4.1-mini"
+        fallback._attempt_timeout = 10.0
         fallback.chat = MagicMock(return_value=fallback_stream)
 
         with patch(
