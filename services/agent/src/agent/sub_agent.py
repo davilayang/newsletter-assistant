@@ -19,10 +19,7 @@ from .model_factory import build_sub_agent_chain
 
 _tracer = otel_trace.get_tracer("newsletter-agent")
 
-# Per-backend timeout for sub-agent calls. Extractions on long content
-# (YouTube transcripts, full arxiv papers) routinely run 30+ seconds on
-# the primary backend, so this is intentionally generous — we want a
-# timeout that catches a hung backend, not slow-but-progressing ones.
+# Generous — long extractions can run 30+ seconds.
 _SUB_AGENT_ATTEMPT_TIMEOUT_S = 60.0
 
 
@@ -99,10 +96,8 @@ async def sub_agent_call(
         chat_ctx.add_message(role="system", content=instruction)
         chat_ctx.add_message(role="user", content=content)
 
-        # Bypass LiveKit's FallbackAdapter for the sub-agent path so telemetry
-        # records the actual backend that answered (not the wrapper class
-        # name). Iterate the chain manually: try each LLM in order, fall
-        # through on timeout or exception, label with the winner.
+        # Manual chain iteration (not FallbackAdapter) so telemetry knows
+        # which backend actually answered.
         chain = build_sub_agent_chain(
             temperature=temperature, max_completion_tokens=max_completion_tokens
         )
@@ -148,12 +143,8 @@ async def sub_agent_call(
         span.set_attribute("sub_agent.model", model_label)
 
         if response is None:
-            # Every backend in the chain failed — surface the last exception
-            # with caller context attached so the original type/traceback
-            # propagate and Langfuse/logs can attribute the failure.
-            assert (
-                last_exc is not None
-            )  # chain is non-empty (validated in build_sub_agent_chain)
+            # Every backend failed; re-raise with caller context.
+            assert last_exc is not None  # build_sub_agent_chain guarantees non-empty
             note_session = session_id or tracing._session_id or "unknown"
             last_exc.add_note(
                 f"sub_agent_call: caller={caller_name} session={note_session} "

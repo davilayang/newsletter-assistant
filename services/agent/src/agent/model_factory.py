@@ -73,17 +73,10 @@ def build_sub_agent_chain(
     temperature: float = 0.3,
     max_completion_tokens: int = 1500,
 ) -> list[openai.LLM | groq.LLM]:
-    """Return the sub-agent LLM chain as a list — primary first, fallback last.
+    """Sub-agent LLM chain (primary → fallback) with `_label` attrs preserved.
 
-    Each LLM has ``_label`` set to ``"<provider>/<model>"`` so the caller can
-    record which backend produced a given result. Unlike a ``FallbackAdapter``
-    wrapper, this lets ``sub_agent_call`` orchestrate fallback manually and
-    tag telemetry (``llm_events.model_label``, Langfuse observations) with the
-    backend that actually answered — not the wrapper's class name.
-
-    Reads from ``sub_agent_primary`` / ``sub_agent_fallback`` keys in
-    models.yaml. Same temperature / max_completion_tokens applied to every
-    backend in the chain.
+    Unlike the FallbackAdapter wrapper, this lets the caller record which
+    backend actually answered.
     """
     kwargs: dict[str, Any] = dict(
         temperature=temperature, max_completion_tokens=max_completion_tokens
