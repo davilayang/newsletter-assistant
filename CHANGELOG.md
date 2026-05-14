@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.22.0] — 2026-05-14
+
 ### Changed
 
 - **Voice agent prompt tightened — internal machinery no longer leaks to voice; agent fetches arbitrary URLs (incl. arxiv, PDFs, YouTube) without asking permission; `ask_about_content` is called proactively on gap / tradeoff / absence questions.** The prompt previously instructed the agent to verbalise words like "extraction" and to ask permission before fetching arxiv URLs. A BANNED VOCABULARY block names the machinery words to suppress in spoken output ("extraction", "article", "item", "content_id", "tag", "identifier", "tool"). `ask_about_content` guidance flipped from "don't call speculatively" to "call when the user asks about absences, gaps, or tradeoffs not in the summary". `extraction` renamed to `summary` throughout the post-fetch behaviour section. (`services/agent/src/agent/prompts/main_agent.md`)
