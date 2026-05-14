@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.24.0] — 2026-05-14
+
 ### Added
 
 - **Facebook post fetcher tiers (chained: `facebook_scraper_api4` → `facebook_scraper3`).** Paste any `facebook.com` / `fb.com` / `fb.watch` URL — including subdomains like `m.facebook.com`, `mbasic.facebook.com`, `web.facebook.com`, `business.facebook.com` — and the agent now fetches the full post body via two chained RapidAPI scrapers, each tier named after its vendor:
