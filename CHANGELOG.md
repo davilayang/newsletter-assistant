@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Sub-agent telemetry now records the actual backend that answered, not the wrapper class name.** Previously every sub-agent row in `sessions.db.llm_events` showed `model_label=sub_agent/...FallbackAdapter` with `is_fallback=False` hardcoded — we couldn't tell whether the primary (`gemma4:31b-cloud`) or fallback (`gpt-4.1-mini`) produced any given extraction. Replace the `LLMFallbackAdapter`-wrapped sub-agent path with a manual chain iterator: `build_sub_agent_chain` returns the raw LLMs with their `provider/model` labels, `sub_agent_call` tries each with a per-backend `asyncio.wait_for` timeout (60s), labels telemetry with the winning backend, and flips `is_fallback=True` when a non-primary backend won. A `SELECT model_label, COUNT(*) FROM llm_events WHERE model_label LIKE 'sub_agent/%' GROUP BY 1` over a week of prod data now answers "is gemma4 dropping sections?" instead of guessing. (`services/agent/src/agent/sub_agent.py`, `services/agent/src/agent/model_factory.py`, `tests/agent/test_sub_agent_extraction.py`, `tests/agent/test_llm_fallback.py`)
+
 ---
 
 ## [0.22.0] — 2026-05-14

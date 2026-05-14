@@ -69,34 +69,32 @@ def build_agent_llm() -> LLMFallbackAdapter:
 _SUB_AGENT_CHAIN_KEYS = ("sub_agent_primary", "sub_agent_fallback")
 
 
-def build_sub_agent_llm(
+def build_sub_agent_chain(
     temperature: float = 0.3,
     max_completion_tokens: int = 1500,
-) -> LLMFallbackAdapter:
-    """Build a FallbackAdapter for sub-agent tasks (extraction, summary, etc.).
+) -> list[openai.LLM | groq.LLM]:
+    """Return the sub-agent LLM chain as a list — primary first, fallback last.
+
+    Each LLM has ``_label`` set to ``"<provider>/<model>"`` so the caller can
+    record which backend produced a given result. Unlike a ``FallbackAdapter``
+    wrapper, this lets ``sub_agent_call`` orchestrate fallback manually and
+    tag telemetry (``llm_events.model_label``, Langfuse observations) with the
+    backend that actually answered — not the wrapper's class name.
 
     Reads from ``sub_agent_primary`` / ``sub_agent_fallback`` keys in
-    models.yaml.
-
-    Args:
-        temperature: LLM sampling temperature. Lower = more factual.
-        max_completion_tokens: Max output tokens for the response.
+    models.yaml. Same temperature / max_completion_tokens applied to every
+    backend in the chain.
     """
     kwargs: dict[str, Any] = dict(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
-
-    chain = [model_config[k] for k in _SUB_AGENT_CHAIN_KEYS if k in model_config]
-    if not chain:
+    chain_cfgs = [model_config[k] for k in _SUB_AGENT_CHAIN_KEYS if k in model_config]
+    if not chain_cfgs:
         raise RuntimeError(
             "No sub-agent LLM configured. Add sub_agent_primary and/or "
             "sub_agent_fallback to config/models.yaml."
         )
-
-    return LLMFallbackAdapter(
-        llm=[_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain],
-        attempt_timeout=15.0,
-    )
+    return [_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain_cfgs]
 
 
 def build_agent_tts() -> TTSFallbackAdapter:
