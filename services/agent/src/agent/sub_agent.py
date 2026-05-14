@@ -19,8 +19,8 @@ from .model_factory import build_sub_agent_chain
 
 _tracer = otel_trace.get_tracer("newsletter-agent")
 
-# Generous — long extractions can run 30+ seconds.
-_SUB_AGENT_ATTEMPT_TIMEOUT_S = 60.0
+# Per-backend; long extractions can run 30s+, fall to fallback past this.
+_SUB_AGENT_ATTEMPT_TIMEOUT_S = 35.0
 
 
 @dataclass
