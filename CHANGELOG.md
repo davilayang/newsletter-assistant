@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.21.2] — 2026-05-14
+
 ### Fixed
 
 - **Follow-up chips now render more reliably on shorter content and dense content.** Two changes that together close two distinct chip-miss cases observed in voice sessions:
