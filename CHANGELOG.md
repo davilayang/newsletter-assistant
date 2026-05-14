@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Proximity rejoin** — when a new voice session opens with a different LiveKit room name within 10 minutes of a prior session ending (mobile background-then-foreground, page close-then-reopen, frontend session-storage cleared, etc.), the agent now replays the last 10 turns from the prior session into the new session's ChatContext and skips the fresh-session greeting. Concrete trigger case from 2026-05-14: a session ended mid-explanation at 07:36:33, a new session opened 27s later at 07:37:00 with a new room name, and the agent greeted as if it had never spoken — losing all continuity. The in-place rejoin path (same room name → `existing_turns` replay) handled only websocket-level reconnects; this closes the gap for genuine new sessions opened in quick succession. (`services/agent/src/agent/agent.py`, `packages/knowledge/src/knowledge/session_store.py` adds `get_recent_ended_session`, `tests/knowledge/test_session_store.py`)
+
 ---
 
 ## [0.21.0] — 2026-05-13

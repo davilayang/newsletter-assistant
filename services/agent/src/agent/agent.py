@@ -294,6 +294,32 @@ async def session(ctx: JobContext):
             model_config_hash=_PRIMARY_MODEL_LABEL,
         )
 
+    # Proximity rejoin: when a new room opens shortly after a prior session
+    # ended (mobile background, tab close), replay the prior tail.
+    _PROXIMITY_WINDOW_S = 10 * 60
+    _PROXIMITY_REPLAY_TURNS = 10
+    proximity_prior: session_store.SessionRow | None = None
+    proximity_turns: list[session_store.TurnRow] = []
+    if not is_rejoin:
+        proximity_prior = session_store.get_recent_ended_session(
+            within_seconds=_PROXIMITY_WINDOW_S,
+            exclude_session_id=session_id,
+        )
+        if proximity_prior is not None:
+            all_prior_turns = session_store.get_session_turns(
+                proximity_prior.session_id
+            )
+            proximity_turns = all_prior_turns[-_PROXIMITY_REPLAY_TURNS:]
+            logger.info(
+                "Proximity rejoin: prior session %s ended at %s, "
+                "replaying last %d of %d turns into new session %s",
+                proximity_prior.session_id,
+                proximity_prior.ended_at,
+                len(proximity_turns),
+                len(all_prior_turns),
+                session_id,
+            )
+
     # Build chat context and load prior turns BEFORE creating the agent,
     # so the LLM sees full conversation history from the start.
     # Qwen via Ollama drops mid-conversation system messages; inject as user instead.
@@ -310,6 +336,10 @@ async def session(ctx: JobContext):
         logger.info(
             "Rejoin session %s with %d prior turns", session_id, len(existing_turns)
         )
+    elif proximity_turns:
+        for turn in proximity_turns:
+            if turn.role in ("user", "assistant"):
+                chat_ctx.add_message(role=turn.role, content=turn.content)
 
     llm = build_agent_llm()
 
@@ -484,12 +514,13 @@ async def session(ctx: JobContext):
         ),
     )
 
-    if is_rejoin:
+    if is_rejoin or proximity_turns:
         await agent_session.generate_reply(
             instructions=dedent(
                 """\
-                The user has reconnected after a page refresh.
-                Briefly acknowledge you're still here and ready to continue.
+                The user has reconnected. Briefly acknowledge you're still
+                here and ready to continue from where you left off. Do not
+                greet as if this is a fresh session.
             """
             )
         )
