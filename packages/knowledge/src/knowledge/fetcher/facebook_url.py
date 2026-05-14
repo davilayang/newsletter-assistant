@@ -1,4 +1,4 @@
-# knowledge/fetcher/facebook.py
+# knowledge/fetcher/facebook_url.py
 # Facebook post fetcher via facebook-scraper-api4 on RapidAPI.
 
 import logging

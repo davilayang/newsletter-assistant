@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from knowledge.fetcher.facebook import _format_post_markdown, fetch, is_facebook_url
+from knowledge.fetcher.facebook_url import _format_post_markdown, fetch, is_facebook_url
 
 # --- URL classification ---------------------------------------------------
 
@@ -62,7 +62,7 @@ def test_format_post_markdown_handles_missing_fields():
 # --- fetch() ---------------------------------------------------------------
 
 
-@patch("knowledge.fetcher.facebook.settings")
+@patch("knowledge.fetcher.facebook_url.settings")
 def test_fetch_returns_error_when_key_missing(mock_settings):
     mock_settings.rapidapi_key = ""
     result = fetch("https://www.facebook.com/foo/posts/123")
@@ -70,8 +70,8 @@ def test_fetch_returns_error_when_key_missing(mock_settings):
     assert "RAPIDAPI_KEY" in result.error
 
 
-@patch("knowledge.fetcher.facebook.httpx.get")
-@patch("knowledge.fetcher.facebook.settings")
+@patch("knowledge.fetcher.facebook_url.httpx.get")
+@patch("knowledge.fetcher.facebook_url.settings")
 def test_fetch_returns_full_body_on_200(mock_settings, mock_get):
     mock_settings.rapidapi_key = "test-key"
     mock_resp = MagicMock()
@@ -100,8 +100,8 @@ def test_fetch_returns_full_body_on_200(mock_settings, mock_get):
     assert kwargs["params"] == {"link": "https://www.facebook.com/foo/posts/123"}
 
 
-@patch("knowledge.fetcher.facebook.httpx.get")
-@patch("knowledge.fetcher.facebook.settings")
+@patch("knowledge.fetcher.facebook_url.httpx.get")
+@patch("knowledge.fetcher.facebook_url.settings")
 def test_fetch_returns_error_on_429(mock_settings, mock_get):
     mock_settings.rapidapi_key = "test-key"
     mock_resp = MagicMock()
@@ -113,8 +113,8 @@ def test_fetch_returns_error_on_429(mock_settings, mock_get):
     assert "429" in result.error or "quota" in result.error
 
 
-@patch("knowledge.fetcher.facebook.httpx.get")
-@patch("knowledge.fetcher.facebook.settings")
+@patch("knowledge.fetcher.facebook_url.httpx.get")
+@patch("knowledge.fetcher.facebook_url.settings")
 def test_fetch_returns_error_on_empty_body(mock_settings, mock_get):
     """Some posts (deleted, private) return 200 with no text — surface as error."""
     mock_settings.rapidapi_key = "test-key"

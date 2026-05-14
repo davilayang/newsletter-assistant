@@ -18,8 +18,8 @@ from knowledge import store
 
 from . import (
     arxiv_fetcher,
-    facebook,
     facebook_pfbid,
+    facebook_url,
     jina,
     podcast,
     rapid_api,
@@ -100,7 +100,7 @@ def source_key_for_url(url: str) -> str:
         return "arxiv"
     if is_medium_url(url):
         return "medium"
-    if facebook.is_facebook_url(url):
+    if facebook_url.is_facebook_url(url):
         return "facebook"
     return "web"
 
@@ -119,7 +119,7 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "rapidapi": rapid_api.fetch,
     "tavily": tavily.fetch,
     "arxiv": arxiv_fetcher.fetch,
-    "facebook": facebook.fetch,
+    "facebook_url": facebook_url.fetch,
     "facebook_pfbid": facebook_pfbid.fetch,
 }
 
@@ -134,7 +134,7 @@ assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
 
 def _is_tier_available(name: str) -> bool:
     """Return False when a tier needs an API key that isn't configured."""
-    if name in ("rapidapi", "facebook", "facebook_pfbid"):
+    if name in ("rapidapi", "facebook_url", "facebook_pfbid"):
         return bool(settings.rapidapi_key)
     if name == "tavily":
         return bool(settings.tavily_api_key)
