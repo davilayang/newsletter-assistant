@@ -47,8 +47,10 @@
 	# always "http" here because `datasette serve` doesn't enable uvicorn's
 	# proxy_headers. The Datasette container sets `force_https_urls=1` to
 	# rewrite the scheme directly — see docker-compose.yml.
+	# Datasette's base_url=/db/ requires the trailing slash; rewrite bare /db.
 	@db path /db /db/*
 	handle @db {
+		rewrite /db /db/
 		reverse_proxy datasette:8081 {
 			import stream_proxy
 			header_up Host {host}
