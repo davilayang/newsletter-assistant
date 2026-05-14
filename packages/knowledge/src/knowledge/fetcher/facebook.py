@@ -16,7 +16,10 @@ logger = logging.getLogger(__name__)
 _FB_API_URL = "https://facebook-scraper-api4.p.rapidapi.com/get_facebook_post_details"
 _FB_API_HOST = "facebook-scraper-api4.p.rapidapi.com"
 
-_FB_DOMAINS = frozenset({"facebook.com", "fb.com", "m.facebook.com", "fb.watch"})
+# Bare hosts allowed; any *.facebook.com subdomain also matches via suffix.
+# Suffix match anchors on `.facebook.com` so spoofs like `facebook.example.com`
+# stay rejected.
+_FB_BARE_HOSTS = frozenset({"facebook.com", "fb.com", "fb.watch"})
 
 
 def is_facebook_url(url: str) -> bool:
@@ -24,7 +27,9 @@ def is_facebook_url(url: str) -> bool:
         host = (urlparse(url).hostname or "").removeprefix("www.")
     except Exception:
         return False
-    return host in _FB_DOMAINS
+    if host in _FB_BARE_HOSTS:
+        return True
+    return host.endswith(".facebook.com")
 
 
 def _extract_post(payload: object) -> dict | None:

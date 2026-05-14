@@ -15,10 +15,19 @@ def test_is_facebook_url_matches_canonical_domains():
     assert is_facebook_url("https://fb.watch/abc123")
 
 
+def test_is_facebook_url_matches_subdomains():
+    """Real-world variants that appear in user-pasted URLs."""
+    assert is_facebook_url("https://mbasic.facebook.com/foo/posts/123")
+    assert is_facebook_url("https://web.facebook.com/foo/posts/123")
+    assert is_facebook_url("https://l.facebook.com/redirect?u=...")
+    assert is_facebook_url("https://business.facebook.com/foo/posts/123")
+
+
 def test_is_facebook_url_rejects_non_facebook():
     assert not is_facebook_url("https://medium.com/article")
     assert not is_facebook_url("https://twitter.com/user/status/123")
-    assert not is_facebook_url("https://facebook.example.com")  # subdomain spoof
+    assert not is_facebook_url("https://facebook.example.com")  # spoof anchored
+    assert not is_facebook_url("https://notfacebook.com/foo")  # spoof bare
     assert not is_facebook_url("not a url")
 
 

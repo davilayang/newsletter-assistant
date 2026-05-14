@@ -52,8 +52,8 @@ def is_likely_truncated(md: str) -> bool:
     True when any of:
       - A known "see more" / "log in to continue" marker appears
       - Body ends with an ellipsis (``...`` or ``…``)
-      - The last 200 chars have no terminal punctuation (``.!?``) — meaning
-        content was cut off mid-flow
+      - Length ≥ 500 and the tail 200 chars have no terminal punctuation
+        (``.!?``) — meaning a substantial body was cut off mid-flow
 
     Used by the orchestrator to log a warning so future debugging can spot
     silent truncations from general-purpose fetchers (Jina, Tavily) on
@@ -67,8 +67,11 @@ def is_likely_truncated(md: str) -> bool:
     tail = md.rstrip()[-200:]
     if _ELLIPSIS_TAIL.search(tail):
         return True
-    # No terminal punctuation in the last 200 chars → mid-flow cutoff.
-    # URLs / boilerplate footers that *follow* a real sentence still leave a
-    # period somewhere in the tail (`thinks.` in the test FB body), so this
-    # avoids the URL-suffix false positive.
+    # Short bodies (e.g. image-caption posts, hot takes) may legitimately
+    # contain no terminal punctuation. Only flag the no-punctuation case
+    # when the body is long enough that a missing `.!?` really does mean
+    # a mid-flow cutoff. URLs / boilerplate footers following a real
+    # sentence still leave a period in the tail.
+    if len(md) < 500:
+        return False
     return not _TERMINAL_PUNCT.search(tail)

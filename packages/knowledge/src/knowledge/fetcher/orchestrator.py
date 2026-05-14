@@ -19,7 +19,7 @@ from knowledge import store
 from . import (
     arxiv_fetcher,
     facebook,
-    facebook2,
+    facebook_pfbid,
     jina,
     podcast,
     rapid_api,
@@ -120,7 +120,7 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "tavily": tavily.fetch,
     "arxiv": arxiv_fetcher.fetch,
     "facebook": facebook.fetch,
-    "facebook2": facebook2.fetch,
+    "facebook_pfbid": facebook_pfbid.fetch,
 }
 
 # Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
@@ -134,7 +134,7 @@ assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
 
 def _is_tier_available(name: str) -> bool:
     """Return False when a tier needs an API key that isn't configured."""
-    if name in ("rapidapi", "facebook", "facebook2"):
+    if name in ("rapidapi", "facebook", "facebook_pfbid"):
         return bool(settings.rapidapi_key)
     if name == "tavily":
         return bool(settings.tavily_api_key)

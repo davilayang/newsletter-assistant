@@ -50,7 +50,7 @@ TierName = Literal[
     "tavily",
     "arxiv",
     "facebook",
-    "facebook2",
+    "facebook_pfbid",
 ]
 KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
 

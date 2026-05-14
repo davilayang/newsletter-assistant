@@ -28,10 +28,24 @@ def test_is_likely_truncated_catches_three_dots_tail():
     assert is_likely_truncated(body)
 
 
-def test_is_likely_truncated_catches_no_terminal_punctuation():
-    """No `.!?` in the tail = mid-flow cutoff."""
-    body = "Body cut off in the middle of a thought somewhere with no end"
-    assert is_likely_truncated(body)
+def test_is_likely_truncated_catches_no_terminal_punctuation_on_long_body():
+    """No `.!?` in a long-body tail = mid-flow cutoff."""
+    long_body = "Body cut off in the middle of a thought somewhere with no end " * 10
+    assert len(long_body) > 500
+    assert is_likely_truncated(long_body)
+
+
+def test_is_likely_truncated_passes_short_body_without_punctuation():
+    """Short bodies (image captions, hot takes) may legitimately lack `.!?`
+    and the trailing Source footer adds enough chars to fill the 200-char
+    tail with no punctuation. Don't false-positive."""
+    body = (
+        "**Md Ismail Sojal**\n_2026-05-12T22:49:10Z_\n\n"
+        "new shoes\n\n"
+        "Source: https://www.facebook.com/0xSojalSec/posts/pfbid02xxBRLhGThCNxRk"
+    )
+    assert len(body) < 500
+    assert not is_likely_truncated(body)
 
 
 def test_is_likely_truncated_passes_body_ending_with_url():

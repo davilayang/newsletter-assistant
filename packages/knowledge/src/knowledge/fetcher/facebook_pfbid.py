@@ -1,4 +1,4 @@
-# knowledge/fetcher/facebook2.py
+# knowledge/fetcher/facebook_pfbid.py
 # Fallback Facebook fetcher — facebook-scraper3 on RapidAPI. Takes a pfbid
 # extracted from the URL; complements the primary facebook tier which takes
 # the full URL.
