@@ -1,7 +1,8 @@
-# knowledge/fetcher/facebook_pfbid.py
-# Fallback Facebook fetcher — facebook-scraper3 on RapidAPI. Takes a pfbid
-# extracted from the URL; complements the primary facebook tier which takes
-# the full URL.
+# knowledge/fetcher/facebook_scraper3.py
+# Facebook post fetcher — facebook-scraper3 on RapidAPI.
+# Docs: https://rapidapi.com/krasnoludkolo/api/facebook-scraper3/
+# pfbid-keyed (GET /post?post_id=<pfbid>); fallback when facebook_scraper_api4
+# fails or is quota-exhausted.
 
 import logging
 import re

@@ -49,8 +49,8 @@ TierName = Literal[
     "rapidapi",
     "tavily",
     "arxiv",
-    "facebook_url",
-    "facebook_pfbid",
+    "facebook_scraper_api4",
+    "facebook_scraper3",
 ]
 KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
 

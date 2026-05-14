@@ -1,5 +1,7 @@
-# knowledge/fetcher/facebook_url.py
-# Facebook post fetcher via facebook-scraper-api4 on RapidAPI.
+# knowledge/fetcher/facebook_scraper_api4.py
+# Facebook post fetcher — facebook-scraper-api4 on RapidAPI.
+# Docs: https://rapidapi.com/oussemaf/api/facebook-scraper-api4/
+# URL-keyed (GET /get_facebook_post_details?link=<full URL>). Primary FB tier.
 
 import logging
 

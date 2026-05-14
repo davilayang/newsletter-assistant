@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from knowledge.fetcher.facebook_pfbid import (
+from knowledge.fetcher.facebook_scraper3 import (
     _extract_pfbid,
     _format_post_markdown,
     fetch,
@@ -60,7 +60,7 @@ def test_format_post_markdown_handles_missing_fields():
 # --- fetch() -------------------------------------------------------------
 
 
-@patch("knowledge.fetcher.facebook_pfbid.settings")
+@patch("knowledge.fetcher.facebook_scraper3.settings")
 def test_fetch_returns_error_when_key_missing(mock_settings):
     mock_settings.rapidapi_key = ""
     result = fetch("https://www.facebook.com/foo/posts/pfbid02xxAAA")
@@ -68,7 +68,7 @@ def test_fetch_returns_error_when_key_missing(mock_settings):
     assert "RAPIDAPI_KEY" in result.error
 
 
-@patch("knowledge.fetcher.facebook_pfbid.settings")
+@patch("knowledge.fetcher.facebook_scraper3.settings")
 def test_fetch_returns_error_when_no_pfbid(mock_settings):
     """No pfbid in URL → tier returns error, orchestrator records skip."""
     mock_settings.rapidapi_key = "test-key"
@@ -77,8 +77,8 @@ def test_fetch_returns_error_when_no_pfbid(mock_settings):
     assert "pfbid" in result.error
 
 
-@patch("knowledge.fetcher.facebook_pfbid.httpx.get")
-@patch("knowledge.fetcher.facebook_pfbid.settings")
+@patch("knowledge.fetcher.facebook_scraper3.httpx.get")
+@patch("knowledge.fetcher.facebook_scraper3.settings")
 def test_fetch_returns_full_body_on_200(mock_settings, mock_get):
     mock_settings.rapidapi_key = "test-key"
     mock_resp = MagicMock()
@@ -106,8 +106,8 @@ def test_fetch_returns_full_body_on_200(mock_settings, mock_get):
     assert kwargs["params"] == {"post_id": "pfbid02xxAAA"}
 
 
-@patch("knowledge.fetcher.facebook_pfbid.httpx.get")
-@patch("knowledge.fetcher.facebook_pfbid.settings")
+@patch("knowledge.fetcher.facebook_scraper3.httpx.get")
+@patch("knowledge.fetcher.facebook_scraper3.settings")
 def test_fetch_returns_error_on_429(mock_settings, mock_get):
     mock_settings.rapidapi_key = "test-key"
     mock_resp = MagicMock()
@@ -119,8 +119,8 @@ def test_fetch_returns_error_on_429(mock_settings, mock_get):
     assert "429" in result.error or "quota" in result.error
 
 
-@patch("knowledge.fetcher.facebook_pfbid.httpx.get")
-@patch("knowledge.fetcher.facebook_pfbid.settings")
+@patch("knowledge.fetcher.facebook_scraper3.httpx.get")
+@patch("knowledge.fetcher.facebook_scraper3.settings")
 def test_fetch_returns_error_on_empty_body(mock_settings, mock_get):
     mock_settings.rapidapi_key = "test-key"
     mock_resp = MagicMock()
