@@ -7,9 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
+---
 
-- **Sub-agent telemetry now records the actual backend that answered, not the wrapper class name.** Previously every sub-agent row in `sessions.db.llm_events` showed `model_label=sub_agent/...FallbackAdapter` with `is_fallback=False` hardcoded — we couldn't tell whether the primary (`gemma4:31b-cloud`) or fallback (`gpt-4.1-mini`) produced any given extraction. Replace the `LLMFallbackAdapter`-wrapped sub-agent path with a manual chain iterator: `build_sub_agent_chain` returns the raw LLMs with their `provider/model` labels, `sub_agent_call` tries each with a per-backend `asyncio.wait_for` timeout (60s), labels telemetry with the winning backend, and flips `is_fallback=True` when a non-primary backend won. A `SELECT model_label, COUNT(*) FROM llm_events WHERE model_label LIKE 'sub_agent/%' GROUP BY 1` over a week of prod data now answers "is gemma4 dropping sections?" instead of guessing. (`services/agent/src/agent/sub_agent.py`, `services/agent/src/agent/model_factory.py`, `tests/agent/test_sub_agent_extraction.py`, `tests/agent/test_llm_fallback.py`)
+## [0.23.0] — 2026-05-14
+
+### Added
+- `scripts/smoke_test_sub_agent.py` — re-runnable sub-agent extraction smoke test against a real arxiv URL, useful for verifying primary/fallback behaviour and timing end-to-end.
+
+### Changed
+- Sub-agent telemetry now records which backend actually answered: `sessions.db.llm_events.model_label` is `sub_agent/<provider>/<model>` and `is_fallback` reflects reality, instead of every row being labelled with the fallback-wrapper name and `is_fallback=False`. Lets us tell gemma4 primary apart from gpt-4.1-mini fallback in extraction traces (`services/agent/src/agent/sub_agent.py`, `model_factory.py`).
+- Per-backend sub-agent timeouts moved into `config/models.yaml` as `attempt_timeout` keys: 20s for the primary, 60s for the fallback. The short primary cap reflects Ollama Cloud's bimodal latency — past 20s the backend is hung, not slow. Smoke-tested on a ~17K-token arxiv paper: primary either returns ~16s or hangs to the 20s cap and falls back to gpt-4.1-mini for ~34–36s total.
 
 ---
 
