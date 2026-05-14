@@ -9,6 +9,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.23.1] — 2026-05-14
+
+### Changed
+
+- **Sub-agent chain hardening on timeout + final failure.** Three follow-ups to the 0.23.0 telemetry refactor:
+  - Cancelled `LLMStream` is now `aclose()`'d when the primary times out, releasing the upstream connection-pool slot. Without it, a slot leaked on every primary timeout — ~2/3 of arxiv extractions in smoke runs.
+  - Chain-final failure now raises `RuntimeError("sub_agent: all backends failed")` with the original exception preserved on `__cause__`. Callers can `except RuntimeError` instead of pattern-matching against whichever upstream type (TimeoutError, httpx.HTTPError, …) the last backend produced.
+  - `CancelledError` is intentionally not caught — user-initiated cancellation aborts the chain immediately. One-line comment makes this explicit. (`services/agent/src/agent/sub_agent.py`)
+
+---
+
 ## [0.23.0] — 2026-05-14
 
 ### Added
