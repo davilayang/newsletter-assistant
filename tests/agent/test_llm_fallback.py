@@ -64,19 +64,27 @@ class TestLLMFactory:
             adapter = build_agent_llm()
         assert len(adapter._llm_instances) == 3
 
-    def test_build_sub_agent_llm_returns_fallback_adapter(self):
+    def test_build_sub_agent_chain_returns_list_of_llms(self):
+        """Sub-agent chain returns raw LLM instances, not a FallbackAdapter,
+        so sub_agent_call can label telemetry with the backend that won."""
         p1, p2 = _patches()
         with p1, p2:
-            from agent.model_factory import build_sub_agent_llm
+            from agent.model_factory import build_sub_agent_chain
 
-            adapter = build_sub_agent_llm()
-        assert isinstance(adapter, FallbackAdapter)
+            chain = build_sub_agent_chain()
+        assert isinstance(chain, list)
+        # Not wrapped in FallbackAdapter — that's the whole point.
+        assert not isinstance(chain, FallbackAdapter)
 
-    def test_build_sub_agent_llm_has_configured_chain(self):
-        """Sub-agent chain reads from models.yaml config."""
+    def test_build_sub_agent_chain_has_configured_models(self):
+        """Sub-agent chain reads from models.yaml config and labels each LLM."""
         p1, p2 = _patches()
         with p1, p2:
-            from agent.model_factory import build_sub_agent_llm
+            from agent.model_factory import build_sub_agent_chain
 
-            adapter = build_sub_agent_llm()
-        assert len(adapter._llm_instances) == 2
+            chain = build_sub_agent_chain()
+        assert len(chain) == 2
+        # Each LLM carries its own provider/model label so the caller can
+        # record which one actually answered.
+        labels = [getattr(llm, "_label", None) for llm in chain]
+        assert labels == ["openai/gpt-4.1-mini", "openai/gpt-4.1-nano"]

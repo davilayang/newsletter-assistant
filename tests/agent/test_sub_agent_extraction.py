@@ -45,7 +45,9 @@ class TestSubAgentCall:
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
-        with patch("agent.sub_agent.build_sub_agent_llm", return_value=mock_llm):
+        mock_llm._label = "test/primary"
+        mock_llm._attempt_timeout = 5.0
+        with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
             from agent.sub_agent import sub_agent_call
 
             result = await sub_agent_call(
@@ -68,7 +70,9 @@ class TestSubAgentCall:
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
-        with patch("agent.sub_agent.build_sub_agent_llm", return_value=mock_llm):
+        mock_llm._label = "test/primary"
+        mock_llm._attempt_timeout = 5.0
+        with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
             from agent.sub_agent import sub_agent_call
 
             await sub_agent_call(
@@ -96,7 +100,9 @@ class TestSubAgentCall:
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
 
-        with patch("agent.sub_agent.build_sub_agent_llm", return_value=mock_llm):
+        mock_llm._label = "test/primary"
+        mock_llm._attempt_timeout = 5.0
+        with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
             from agent.sub_agent import sub_agent_call
 
             with pytest.raises(RuntimeError, match="upstream LLM returned 503") as ei:
@@ -117,6 +123,100 @@ class TestSubAgentCall:
         assert "model=sub_agent/" in joined
         assert "content_len=12" in joined  # len("some content")
         assert "instruction_len=14" in joined  # len("extract things")
+
+    @pytest.mark.asyncio
+    async def test_records_actual_backend_label_on_primary_success(self):
+        """When primary succeeds, model_label is the primary backend's label
+        (not the FallbackAdapter wrapper name) and is_fallback is False."""
+        mock_response = MagicMock()
+        mock_response.text = "ok"
+        mock_response.usage = None
+        mock_stream = AsyncMock()
+        mock_stream.collect = AsyncMock(return_value=mock_response)
+        primary = MagicMock()
+        primary._label = "ollama/gemma4:31b-cloud"
+        primary._attempt_timeout = 5.0
+        primary.chat = MagicMock(return_value=mock_stream)
+        fallback = MagicMock()
+        fallback._label = "openai/gpt-4.1-mini"
+        fallback._attempt_timeout = 10.0
+
+        with patch(
+            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
+        ):
+            from agent.sub_agent import sub_agent_call
+
+            result = await sub_agent_call(content="x" * 100, instruction="y")
+
+        assert result.model == "sub_agent/ollama/gemma4:31b-cloud"
+        # Fallback backend must not be touched if primary won.
+        fallback.chat.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_falls_through_to_fallback_on_primary_exception(self):
+        """When primary raises, fallback runs and model_label reflects the
+        actual fallback backend that produced the result."""
+        primary_stream = AsyncMock()
+        primary_stream.collect = AsyncMock(side_effect=RuntimeError("503 from primary"))
+        primary = MagicMock()
+        primary._label = "ollama/gemma4:31b-cloud"
+        primary._attempt_timeout = 5.0
+        primary.chat = MagicMock(return_value=primary_stream)
+
+        fallback_response = MagicMock()
+        fallback_response.text = "from fallback"
+        fallback_response.usage = None
+        fallback_stream = AsyncMock()
+        fallback_stream.collect = AsyncMock(return_value=fallback_response)
+        fallback = MagicMock()
+        fallback._label = "openai/gpt-4.1-mini"
+        fallback._attempt_timeout = 10.0
+        fallback.chat = MagicMock(return_value=fallback_stream)
+
+        with patch(
+            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
+        ):
+            from agent.sub_agent import sub_agent_call
+
+            result = await sub_agent_call(content="x" * 100, instruction="y")
+
+        assert result.text == "from fallback"
+        assert result.model == "sub_agent/openai/gpt-4.1-mini"
+        primary.chat.assert_called_once()
+        fallback.chat.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_raises_when_every_backend_fails(self):
+        """If every backend in the chain fails, propagate the last exception
+        with caller-context notes attached (preserved behaviour from the
+        single-backend path)."""
+        primary_stream = AsyncMock()
+        primary_stream.collect = AsyncMock(side_effect=RuntimeError("primary down"))
+        primary = MagicMock()
+        primary._label = "ollama/gemma4:31b-cloud"
+        primary._attempt_timeout = 5.0
+        primary.chat = MagicMock(return_value=primary_stream)
+
+        fallback_stream = AsyncMock()
+        fallback_stream.collect = AsyncMock(
+            side_effect=RuntimeError("fallback also down")
+        )
+        fallback = MagicMock()
+        fallback._label = "openai/gpt-4.1-mini"
+        fallback._attempt_timeout = 10.0
+        fallback.chat = MagicMock(return_value=fallback_stream)
+
+        with patch(
+            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
+        ):
+            from agent.sub_agent import sub_agent_call
+
+            with pytest.raises(RuntimeError, match="fallback also down") as ei:
+                await sub_agent_call(content="x" * 100, instruction="y")
+
+        notes = "\n".join(getattr(ei.value, "__notes__", []))
+        assert "all backends failed" in notes
+        assert "sub_agent/openai/gpt-4.1-mini" in notes
 
 
 # ---------------------------------------------------------------------------

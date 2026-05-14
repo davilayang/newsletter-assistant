@@ -4,6 +4,7 @@
 # Owns: sub_agent_call (raw LLM call).
 # LLM events are logged to sessions.db alongside the main agent's metrics.
 
+import asyncio
 import logging
 import time
 
@@ -14,7 +15,7 @@ from livekit.agents import llm
 from opentelemetry import trace as otel_trace
 
 from . import tracing
-from .model_factory import build_sub_agent_llm
+from .model_factory import build_sub_agent_chain
 
 _tracer = otel_trace.get_tracer("newsletter-agent")
 
@@ -55,11 +56,14 @@ async def sub_agent_call(
     """Make a standalone LLM call to process content outside the main ChatContext.
 
     Creates a fresh ChatContext with the instruction as system message and
-    content as user message, then calls build_sub_agent_llm() to process it.
-    The result never enters the main agent's context.
+    content as user message, then iterates the sub-agent backend chain
+    (primary → fallback) until one succeeds. The result never enters the
+    main agent's context.
 
     LLM usage is logged to the llm_events table (sessions.db) with a
-    "sub_agent/" prefix on the model label.
+    ``sub_agent/<provider>/<model>`` label identifying the *actual* backend
+    that answered, and ``is_fallback=True`` if a non-primary backend won.
+    Same identification appears in the Langfuse observation.
 
     Args:
         content: The text to process (article, transcript, etc.).
@@ -89,32 +93,68 @@ async def sub_agent_call(
         chat_ctx.add_message(role="system", content=instruction)
         chat_ctx.add_message(role="user", content=content)
 
-        llm_instance = build_sub_agent_llm(
+        # Manual chain iteration (not FallbackAdapter) so telemetry knows
+        # which backend actually answered.
+        chain = build_sub_agent_chain(
             temperature=temperature, max_completion_tokens=max_completion_tokens
         )
 
-        # FIXME: FallbackAdapter.label returns the adapter class name, not the
-        # actual model that handled the request. Need LiveKit SDK to expose this.
-        model_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
+        response = None
+        model_label = "sub_agent/unknown"
+        is_fallback = False
+        last_exc: BaseException | None = None
+        attempt_label = "sub_agent/unknown"
+
+        for idx, llm_instance in enumerate(chain):
+            attempt_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
+            timeout_s = float(llm_instance._attempt_timeout)  # type: ignore[attr-defined]
+            try:
+                response = await asyncio.wait_for(
+                    llm_instance.chat(chat_ctx=chat_ctx).collect(),
+                    timeout=timeout_s,
+                )
+                model_label = attempt_label
+                is_fallback = idx > 0
+                if is_fallback:
+                    logger.info(
+                        "sub_agent_call: %s used after %d primary failure(s)",
+                        attempt_label,
+                        idx,
+                    )
+                break
+            except asyncio.TimeoutError as exc:
+                last_exc = exc
+                logger.warning(
+                    "sub_agent_call: %s timed out after %.0fs",
+                    attempt_label,
+                    timeout_s,
+                )
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "sub_agent_call: %s failed: %s",
+                    attempt_label,
+                    exc,
+                    exc_info=True,
+                )
+
         span.set_attribute("sub_agent.model", model_label)
 
-        try:
-            response = await llm_instance.chat(chat_ctx=chat_ctx).collect()
-        except Exception as exc:
-            # Attach call-site context so the original exception type and
-            # traceback are preserved while logs/Langfuse capture *which*
-            # caller, session, and model produced the failure.
+        if response is None:
+            # Every backend failed; re-raise with caller context.
+            assert last_exc is not None  # build_sub_agent_chain guarantees non-empty
             note_session = session_id or tracing._session_id or "unknown"
-            exc.add_note(
+            last_exc.add_note(
                 f"sub_agent_call: caller={caller_name} session={note_session} "
-                f"model={model_label}"
+                f"model={attempt_label} (last attempted; all backends failed)"
             )
-            exc.add_note(
+            last_exc.add_note(
                 f"sub_agent_call: content_len={len(content)} "
                 f"instruction_len={len(instruction)} "
                 f"max_completion_tokens={max_completion_tokens}"
             )
-            raise
+            raise last_exc
+
         result = (response.text or "").strip()
 
         duration_ms = (time.perf_counter() - start) * 1000
@@ -129,6 +169,7 @@ async def sub_agent_call(
         if output_tokens is not None:
             span.set_attribute("sub_agent.output_tokens", output_tokens)
         span.set_attribute("sub_agent.result_length", len(result))
+        span.set_attribute("sub_agent.is_fallback", is_fallback)
 
     # Log to sessions.db — prefer explicit session_id, fall back to tracing context
     resolved_session_id = session_id or tracing._session_id
@@ -137,7 +178,7 @@ async def sub_agent_call(
         session_store.append_llm_event(
             session_id=resolved_session_id,
             model_label=model_label,
-            is_fallback=False,
+            is_fallback=is_fallback,
             ttft_ms=None,
             total_ms=duration_ms,
             input_tokens=input_tokens,

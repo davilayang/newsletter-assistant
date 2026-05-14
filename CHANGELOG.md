@@ -9,6 +9,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.23.0] — 2026-05-14
+
+### Added
+- `scripts/smoke_test_sub_agent.py` — re-runnable sub-agent extraction smoke test against a real arxiv URL, useful for verifying primary/fallback behaviour and timing end-to-end.
+
+### Changed
+- Sub-agent telemetry now records which backend actually answered: `sessions.db.llm_events.model_label` is `sub_agent/<provider>/<model>` and `is_fallback` reflects reality, instead of every row being labelled with the fallback-wrapper name and `is_fallback=False`. Lets us tell gemma4 primary apart from gpt-4.1-mini fallback in extraction traces (`services/agent/src/agent/sub_agent.py`, `model_factory.py`).
+- Per-backend sub-agent timeouts moved into `config/models.yaml` as `attempt_timeout` keys: 20s for the primary, 60s for the fallback. The short primary cap reflects Ollama Cloud's bimodal latency — past 20s the backend is hung, not slow. Smoke-tested on a ~17K-token arxiv paper: primary either returns ~16s or hangs to the 20s cap and falls back to gpt-4.1-mini for ~34–36s total.
+
+---
+
 ## [0.22.0] — 2026-05-14
 
 ### Changed

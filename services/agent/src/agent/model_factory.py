@@ -48,6 +48,11 @@ def _build_llm(
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)
 
     llm._label = f"{provider}/{model}"
+    # Optional per-backend attempt timeout (seconds). Read by sub_agent_call
+    # to bound each chain attempt independently. Default falls back to the
+    # caller's choice if the backend doesn't pin one.
+    if "attempt_timeout" in cfg:
+        setattr(llm, "_attempt_timeout", float(cfg["attempt_timeout"]))
     return llm
 
 
@@ -69,34 +74,25 @@ def build_agent_llm() -> LLMFallbackAdapter:
 _SUB_AGENT_CHAIN_KEYS = ("sub_agent_primary", "sub_agent_fallback")
 
 
-def build_sub_agent_llm(
+def build_sub_agent_chain(
     temperature: float = 0.3,
     max_completion_tokens: int = 1500,
-) -> LLMFallbackAdapter:
-    """Build a FallbackAdapter for sub-agent tasks (extraction, summary, etc.).
+) -> list[openai.LLM | groq.LLM]:
+    """Sub-agent LLM chain (primary → fallback) with `_label` attrs preserved.
 
-    Reads from ``sub_agent_primary`` / ``sub_agent_fallback`` keys in
-    models.yaml.
-
-    Args:
-        temperature: LLM sampling temperature. Lower = more factual.
-        max_completion_tokens: Max output tokens for the response.
+    Unlike the FallbackAdapter wrapper, this lets the caller record which
+    backend actually answered.
     """
     kwargs: dict[str, Any] = dict(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
-
-    chain = [model_config[k] for k in _SUB_AGENT_CHAIN_KEYS if k in model_config]
-    if not chain:
+    chain_cfgs = [model_config[k] for k in _SUB_AGENT_CHAIN_KEYS if k in model_config]
+    if not chain_cfgs:
         raise RuntimeError(
             "No sub-agent LLM configured. Add sub_agent_primary and/or "
             "sub_agent_fallback to config/models.yaml."
         )
-
-    return LLMFallbackAdapter(
-        llm=[_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain],
-        attempt_timeout=15.0,
-    )
+    return [_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain_cfgs]
 
 
 def build_agent_tts() -> TTSFallbackAdapter:
