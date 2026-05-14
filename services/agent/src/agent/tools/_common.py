@@ -18,9 +18,18 @@ logger = logging.getLogger(__name__)
 EXTRACTION_PROMPT = get_prompt(settings.extraction_prompt_label)
 
 # Below this length, skip sub-agent extraction and return content directly.
-# Extraction adds a sub-agent LLM call (~4-5K tokens input); for short content
-# the cost exceeds the savings from context compression.
-MIN_EXTRACTION_CHARS = 4_000
+# Extraction adds a sub-agent LLM call (~4-5K tokens input); for very short
+# content the cost exceeds the savings from context compression.
+#
+# Threshold lowered from 4000 → 2000 to keep the follow-up chip surface
+# populated on shorter articles (e.g. ~3K-char migration checklists). With
+# the threshold at 4000 the sub-agent never ran on those, so
+# `_publish_followups` was never called and the frontend rendered no chips.
+# If we see the chip surface drop out again on content just under 2000
+# chars, the next move is a dedicated questions-only sub-agent path that
+# emits just `Likely follow-up questions:` for short content — runs cheap,
+# no full extraction needed.
+MIN_EXTRACTION_CHARS = 2_000
 
 # LiveKit data-channel topic used to push parsed follow-up questions to
 # the frontend after a successful extraction. The frontend's JS handler
