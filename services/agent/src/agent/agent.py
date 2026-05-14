@@ -496,12 +496,16 @@ async def session(ctx: JobContext):
     else:
         has_history = session_store.get_last_session_summary() is not None
         if has_history:
+            # Terse one-liner — user feedback: the long memory-recap greeting
+            # was almost always interrupted because they want to get to
+            # content fetching directly. Don't mention "remembering past
+            # sessions" — the memory is invisible plumbing, not user-facing.
             await agent_session.generate_reply(
                 instructions=dedent(
                     """\
-                    Greet the user warmly for the time of day. Mention you remember
-                    past sessions. Ask: would they like to read today's newsletter,
-                    or do they have a specific article in mind?
+                    One short line only. Greet the user for the time of day
+                    and ask what they'd like to look at. No memory-recap, no
+                    multi-clause sentence — keep it to under ten words.
                 """
                 )
             )
@@ -509,9 +513,9 @@ async def session(ctx: JobContext):
             await agent_session.generate_reply(
                 instructions=dedent(
                     """\
-                    Greet the user warmly for the time of day. Mention the available
-                    newsletters. Ask: would they like to read today's newsletter,
-                    or do they have a specific article in mind?
+                    One short line only. Greet the user for the time of day
+                    and ask which newsletter they'd like to start with. Keep
+                    it to under fifteen words.
                 """
                 )
             )
