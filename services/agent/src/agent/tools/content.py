@@ -25,7 +25,10 @@ _AD_HOC_TIERS_BY_URL_KIND: dict[str, list[str]] = {
     "podcast": ["groq_whisper"],
     "medium": ["jina", "rapidapi"],
     "arxiv": ["arxiv", "jina"],
-    "facebook": ["facebook"],  # Jina/Tavily return truncated FB; no fallback.
+    # Two FB APIs in series: scraper-api4 (200/mo, URL-keyed) → scraper3
+    # (100/mo, pfbid-keyed). Combined ~300/mo. No jina/tavily fallback —
+    # both return truncated previews on FB.
+    "facebook": ["facebook", "facebook2"],
     "web": ["jina", "tavily"],
 }
 

@@ -16,7 +16,16 @@ from core.registry import KNOWN_TIERS, load_subscriptions
 
 from knowledge import store
 
-from . import arxiv_fetcher, facebook, jina, podcast, rapid_api, tavily, youtube_api
+from . import (
+    arxiv_fetcher,
+    facebook,
+    facebook2,
+    jina,
+    podcast,
+    rapid_api,
+    tavily,
+    youtube_api,
+)
 from .data_models import FetchResult
 from .validator import is_likely_truncated
 
@@ -111,6 +120,7 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "tavily": tavily.fetch,
     "arxiv": arxiv_fetcher.fetch,
     "facebook": facebook.fetch,
+    "facebook2": facebook2.fetch,
 }
 
 # Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
@@ -124,7 +134,7 @@ assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
 
 def _is_tier_available(name: str) -> bool:
     """Return False when a tier needs an API key that isn't configured."""
-    if name in ("rapidapi", "facebook"):
+    if name in ("rapidapi", "facebook", "facebook2"):
         return bool(settings.rapidapi_key)
     if name == "tavily":
         return bool(settings.tavily_api_key)
