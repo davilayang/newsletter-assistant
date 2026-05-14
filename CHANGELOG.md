@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.21.1] — 2026-05-14
+
 ### Fixed
 
 - **Datasette `/db` 404 on the bare path.** Caddy now rewrites `/db` → `/db/` before proxying to Datasette, so both forms work. Datasette only strips its `base_url=/db/` on paths that already include the trailing slash; the bare form previously reached Datasette as a raw path and 404'd. (`config/Caddyfile`)
