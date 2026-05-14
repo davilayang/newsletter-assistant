@@ -102,17 +102,15 @@ async def sub_agent_call(
         response = None
         model_label = "sub_agent/unknown"
         is_fallback = False
-        last_exc: BaseException | None = None
+        last_exc: Exception | None = None
         attempt_label = "sub_agent/unknown"
 
         for idx, llm_instance in enumerate(chain):
             attempt_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
             timeout_s = float(llm_instance._attempt_timeout)  # type: ignore[attr-defined]
+            stream = llm_instance.chat(chat_ctx=chat_ctx)
             try:
-                response = await asyncio.wait_for(
-                    llm_instance.chat(chat_ctx=chat_ctx).collect(),
-                    timeout=timeout_s,
-                )
+                response = await asyncio.wait_for(stream.collect(), timeout=timeout_s)
                 model_label = attempt_label
                 is_fallback = idx > 0
                 if is_fallback:
@@ -129,6 +127,15 @@ async def sub_agent_call(
                     attempt_label,
                     timeout_s,
                 )
+                # Release the cancelled stream's connection — leak fires
+                # every primary timeout (≈2/3 of arxiv fetches in smoke runs).
+                try:
+                    await stream.aclose()
+                except Exception:
+                    logger.debug("aclose after timeout failed", exc_info=True)
+            # CancelledError is intentionally NOT caught — caller cancellation
+            # (e.g. user interrupts the agent mid-fetch) aborts the chain
+            # immediately rather than trying every backend.
             except Exception as exc:
                 last_exc = exc
                 logger.warning(
@@ -141,19 +148,23 @@ async def sub_agent_call(
         span.set_attribute("sub_agent.model", model_label)
 
         if response is None:
-            # Every backend failed; re-raise with caller context.
+            # Every backend failed; wrap the last failure in a stable type so
+            # callers can `except RuntimeError` instead of pattern-matching
+            # against whichever upstream type (TimeoutError, httpx.HTTPError…)
+            # the final backend produced. Original exception is on __cause__.
             assert last_exc is not None  # build_sub_agent_chain guarantees non-empty
             note_session = session_id or tracing._session_id or "unknown"
-            last_exc.add_note(
+            err = RuntimeError("sub_agent: all backends failed")
+            err.add_note(
                 f"sub_agent_call: caller={caller_name} session={note_session} "
-                f"model={attempt_label} (last attempted; all backends failed)"
+                f"last_attempted={attempt_label}"
             )
-            last_exc.add_note(
+            err.add_note(
                 f"sub_agent_call: content_len={len(content)} "
                 f"instruction_len={len(instruction)} "
                 f"max_completion_tokens={max_completion_tokens}"
             )
-            raise last_exc
+            raise err from last_exc
 
         result = (response.text or "").strip()
 
