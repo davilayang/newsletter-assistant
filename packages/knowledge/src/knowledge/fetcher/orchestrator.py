@@ -16,8 +16,18 @@ from core.registry import KNOWN_TIERS, load_subscriptions
 
 from knowledge import store
 
-from . import arxiv_fetcher, jina, podcast, rapid_api, tavily, youtube_api
+from . import (
+    arxiv_fetcher,
+    facebook_scraper3,
+    facebook_scraper_api4,
+    jina,
+    podcast,
+    rapid_api,
+    tavily,
+    youtube_api,
+)
 from .data_models import FetchResult
+from .validator import is_likely_truncated
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +100,8 @@ def source_key_for_url(url: str) -> str:
         return "arxiv"
     if is_medium_url(url):
         return "medium"
+    if facebook_scraper_api4.is_facebook_url(url):
+        return "facebook"
     return "web"
 
 
@@ -107,6 +119,8 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "rapidapi": rapid_api.fetch,
     "tavily": tavily.fetch,
     "arxiv": arxiv_fetcher.fetch,
+    "facebook_scraper_api4": facebook_scraper_api4.fetch,
+    "facebook_scraper3": facebook_scraper3.fetch,
 }
 
 # Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
@@ -120,7 +134,7 @@ assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
 
 def _is_tier_available(name: str) -> bool:
     """Return False when a tier needs an API key that isn't configured."""
-    if name == "rapidapi":
+    if name in ("rapidapi", "facebook_scraper_api4", "facebook_scraper3"):
         return bool(settings.rapidapi_key)
     if name == "tavily":
         return bool(settings.tavily_api_key)
@@ -226,6 +240,17 @@ def fetch_and_cache(
                 url,
                 len(content),
             )
+            # Surface silent truncation from general-purpose fetchers (Jina,
+            # Tavily) on sites that gate full content behind auth (Facebook,
+            # X, LinkedIn). Doesn't reject — agent still gets *something*.
+            if is_likely_truncated(content):
+                logger.warning(
+                    "fetch_and_cache: tier %s content for %s looks truncated "
+                    "(ends mid-sentence or with 'see more'). Consider a "
+                    "dedicated fetcher for this domain.",
+                    tier_name,
+                    url,
+                )
             break
         else:
             tier_errors[tier_name] = result.error or "empty result"

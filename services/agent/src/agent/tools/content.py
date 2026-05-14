@@ -25,6 +25,7 @@ _AD_HOC_TIERS_BY_URL_KIND: dict[str, list[str]] = {
     "podcast": ["groq_whisper"],
     "medium": ["jina", "rapidapi"],
     "arxiv": ["arxiv", "jina"],
+    "facebook": ["facebook_scraper_api4", "facebook_scraper3"],
     "web": ["jina", "tavily"],
 }
 
