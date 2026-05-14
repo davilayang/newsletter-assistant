@@ -496,10 +496,6 @@ async def session(ctx: JobContext):
     else:
         has_history = session_store.get_last_session_summary() is not None
         if has_history:
-            # Terse one-liner — user feedback: the long memory-recap greeting
-            # was almost always interrupted because they want to get to
-            # content fetching directly. Don't mention "remembering past
-            # sessions" — the memory is invisible plumbing, not user-facing.
             await agent_session.generate_reply(
                 instructions=dedent(
                     """\
