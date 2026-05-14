@@ -537,6 +537,55 @@ def get_session_turns(session_id: str, db_path: Path = DB_PATH) -> list[TurnRow]
     ]
 
 
+def get_recent_ended_session(
+    within_seconds: float,
+    *,
+    exclude_session_id: str | None = None,
+    db_path: Path = DB_PATH,
+) -> SessionRow | None:
+    """Return the most-recently-ended session within the proximity window.
+
+    Used by the agent's proximity-rejoin path: when a new session opens
+    with a different LiveKit room name shortly after a previous one
+    ended, this lookup finds the prior session so its tail can be
+    replayed into the new session's ChatContext for conversational
+    continuity. Single-user deployment, so no user_id filter — any
+    recent ended session belongs to this user.
+
+    Args:
+        within_seconds: How recent the prior session's ``ended_at`` must
+            be (relative to now) to qualify.
+        exclude_session_id: Skip this session (the one currently being
+            created — its row exists from ``create_session`` but it
+            isn't really "prior").
+
+    Returns:
+        The most-recently-ended qualifying session, or None.
+    """
+    cutoff = datetime.now(tz=timezone.utc).timestamp() - within_seconds
+    with _connect(db_path) as conn:
+        query = "SELECT * FROM sessions " "WHERE ended_at IS NOT NULL "
+        params: list[object] = []
+        if exclude_session_id is not None:
+            query += "AND session_id != ? "
+            params.append(exclude_session_id)
+        query += "ORDER BY ended_at DESC LIMIT 1"
+        row = conn.execute(query, params).fetchone()
+    if row is None:
+        return None
+    ended_at = datetime.fromisoformat(row["ended_at"])
+    if ended_at.timestamp() < cutoff:
+        return None
+    return SessionRow(
+        session_id=row["session_id"],
+        started_at=datetime.fromisoformat(row["started_at"]),
+        ended_at=ended_at,
+        summary=row["summary"],
+        prompt_n_docstrings_hash=row["prompt_n_docstrings_hash"],
+        model_config_hash=row["model_config_hash"],
+    )
+
+
 def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[SessionRow]:
     """Return the most recent sessions, newest first.
 

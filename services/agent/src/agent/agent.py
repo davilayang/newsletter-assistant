@@ -294,6 +294,39 @@ async def session(ctx: JobContext):
             model_config_hash=_PRIMARY_MODEL_LABEL,
         )
 
+    # Proximity rejoin: when a new session opens with a different room name
+    # shortly after a previous session ended (mobile background, page close,
+    # session-storage cleared), the previous turn-by-turn dialogue would
+    # otherwise be lost. The `is_rejoin` path above only fires when the
+    # LiveKit room name matches — i.e. an in-place reconnect. For everything
+    # else, look back for a same-user session that ended within the proximity
+    # window and replay its tail so the new session resumes coherently
+    # instead of greeting fresh. Single-user deployment, so no user_id
+    # filter is needed.
+    _PROXIMITY_WINDOW_S = 10 * 60  # 10 min
+    _PROXIMITY_REPLAY_TURNS = 10
+    proximity_prior: session_store.SessionRow | None = None
+    proximity_turns: list[session_store.TurnRow] = []
+    if not is_rejoin:
+        proximity_prior = session_store.get_recent_ended_session(
+            within_seconds=_PROXIMITY_WINDOW_S,
+            exclude_session_id=session_id,
+        )
+        if proximity_prior is not None:
+            all_prior_turns = session_store.get_session_turns(
+                proximity_prior.session_id
+            )
+            proximity_turns = all_prior_turns[-_PROXIMITY_REPLAY_TURNS:]
+            logger.info(
+                "Proximity rejoin: prior session %s ended at %s, "
+                "replaying last %d of %d turns into new session %s",
+                proximity_prior.session_id,
+                proximity_prior.ended_at,
+                len(proximity_turns),
+                len(all_prior_turns),
+                session_id,
+            )
+
     # Build chat context and load prior turns BEFORE creating the agent,
     # so the LLM sees full conversation history from the start.
     # Qwen via Ollama drops mid-conversation system messages; inject as user instead.
@@ -310,6 +343,15 @@ async def session(ctx: JobContext):
         logger.info(
             "Rejoin session %s with %d prior turns", session_id, len(existing_turns)
         )
+    elif proximity_turns:
+        # Soft rejoin: replay tail of the prior session into this session's
+        # ChatContext. Turns are still attributed to the prior session in
+        # sessions.db (no rewriting of history); the LLM just sees them in
+        # its working context so it can pick up coherently from where the
+        # user left off.
+        for turn in proximity_turns:
+            if turn.role in ("user", "assistant"):
+                chat_ctx.add_message(role=turn.role, content=turn.content)
 
     llm = build_agent_llm()
 
@@ -484,12 +526,17 @@ async def session(ctx: JobContext):
         ),
     )
 
-    if is_rejoin:
+    if is_rejoin or proximity_turns:
+        # Either an in-place rejoin (same room name) or a proximity rejoin
+        # (new room within the proximity window, prior turns replayed into
+        # ChatContext above). Both cases should skip the fresh-session
+        # greeting and acknowledge continuity instead.
         await agent_session.generate_reply(
             instructions=dedent(
                 """\
-                The user has reconnected after a page refresh.
-                Briefly acknowledge you're still here and ready to continue.
+                The user has reconnected. Briefly acknowledge you're still
+                here and ready to continue from where you left off. Do not
+                greet as if this is a fresh session.
             """
             )
         )

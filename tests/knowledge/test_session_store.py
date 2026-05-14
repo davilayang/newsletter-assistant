@@ -428,3 +428,114 @@ def test_append_lens_log_topic_optional(db: Path) -> None:
     finally:
         conn.close()
     assert topic is None
+
+
+def test_get_recent_ended_session_returns_within_window(db: Path) -> None:
+    """A session ended seconds ago is returned by get_recent_ended_session."""
+    from knowledge.session_store import (
+        create_session,
+        end_session,
+        get_recent_ended_session,
+    )
+
+    create_session("prev", db_path=db)
+    end_session("prev", db_path=db)
+
+    got = get_recent_ended_session(within_seconds=600, db_path=db)
+    assert got is not None
+    assert got.session_id == "prev"
+    assert got.ended_at is not None
+
+
+def test_get_recent_ended_session_outside_window_returns_none(db: Path) -> None:
+    """A session that ended longer ago than within_seconds is not returned."""
+    import sqlite3
+
+    from datetime import datetime, timedelta, timezone
+
+    from knowledge.session_store import (
+        create_session,
+        end_session,
+        get_recent_ended_session,
+    )
+
+    create_session("old", db_path=db)
+    end_session("old", db_path=db)
+
+    # Backdate the ended_at by 20 minutes to push it outside any short window.
+    old_ts = (datetime.now(tz=timezone.utc) - timedelta(minutes=20)).isoformat()
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(
+            "UPDATE sessions SET ended_at = ? WHERE session_id = ?", (old_ts, "old")
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    got = get_recent_ended_session(within_seconds=600, db_path=db)
+    assert got is None
+
+
+def test_get_recent_ended_session_skips_unended(db: Path) -> None:
+    """A session that hasn't ended yet (ended_at IS NULL) is not returned."""
+    from knowledge.session_store import create_session, get_recent_ended_session
+
+    create_session("in_flight", db_path=db)
+    # Note: NOT calling end_session.
+
+    got = get_recent_ended_session(within_seconds=600, db_path=db)
+    assert got is None
+
+
+def test_get_recent_ended_session_excludes_current(db: Path) -> None:
+    """The exclude_session_id is filtered out — caller's own session is not
+    treated as 'prior'."""
+    from knowledge.session_store import (
+        create_session,
+        end_session,
+        get_recent_ended_session,
+    )
+
+    create_session("a", db_path=db)
+    end_session("a", db_path=db)
+    create_session("b", db_path=db)
+    end_session("b", db_path=db)
+
+    # If we exclude "b" (the more recent one), we should get "a".
+    got = get_recent_ended_session(
+        within_seconds=600, exclude_session_id="b", db_path=db
+    )
+    assert got is not None
+    assert got.session_id == "a"
+
+
+def test_get_recent_ended_session_picks_most_recent(db: Path) -> None:
+    """When multiple sessions qualify, the most recently-ended one wins."""
+    import sqlite3
+    import time
+
+    from knowledge.session_store import (
+        create_session,
+        end_session,
+        get_recent_ended_session,
+    )
+
+    create_session("first", db_path=db)
+    end_session("first", db_path=db)
+    time.sleep(0.01)  # ensure ended_at timestamps differ
+    create_session("second", db_path=db)
+    end_session("second", db_path=db)
+
+    got = get_recent_ended_session(within_seconds=600, db_path=db)
+    assert got is not None
+    assert got.session_id == "second"
+    # Sanity: there really are two ended sessions in the table.
+    conn = sqlite3.connect(db)
+    try:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM sessions WHERE ended_at IS NOT NULL"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert count == 2
