@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.23.1] — 2026-05-14
+
 ### Changed
 
 - **Sub-agent chain hardening on timeout + final failure.** Three follow-ups to the 0.23.0 telemetry refactor:
