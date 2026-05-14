@@ -19,8 +19,10 @@ from .model_factory import build_sub_agent_chain
 
 _tracer = otel_trace.get_tracer("newsletter-agent")
 
-# Per-backend; long extractions can run 30s+, fall to fallback past this.
-_SUB_AGENT_ATTEMPT_TIMEOUT_S = 35.0
+# Per-backend timeout, indexed by chain position. Primary is short (Ollama
+# Cloud is bimodal — past 25s it's hung, not slow). Fallback is generous so
+# OpenAI gets to finish even on long content.
+_SUB_AGENT_ATTEMPT_TIMEOUTS_S = (25.0, 60.0)
 
 
 @dataclass
@@ -110,10 +112,14 @@ async def sub_agent_call(
 
         for idx, llm_instance in enumerate(chain):
             attempt_label = f"sub_agent/{getattr(llm_instance, '_label', 'unknown')}"
+            # Index past the tuple → use last value (covers chains longer than the table).
+            timeout_s = _SUB_AGENT_ATTEMPT_TIMEOUTS_S[
+                min(idx, len(_SUB_AGENT_ATTEMPT_TIMEOUTS_S) - 1)
+            ]
             try:
                 response = await asyncio.wait_for(
                     llm_instance.chat(chat_ctx=chat_ctx).collect(),
-                    timeout=_SUB_AGENT_ATTEMPT_TIMEOUT_S,
+                    timeout=timeout_s,
                 )
                 model_label = attempt_label
                 is_fallback = idx > 0
@@ -129,7 +135,7 @@ async def sub_agent_call(
                 logger.warning(
                     "sub_agent_call: %s timed out after %.0fs",
                     attempt_label,
-                    _SUB_AGENT_ATTEMPT_TIMEOUT_S,
+                    timeout_s,
                 )
             except Exception as exc:
                 last_exc = exc
