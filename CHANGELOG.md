@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Facebook post fetcher tier.** Paste any `facebook.com` / `fb.com` / `fb.watch` URL and the agent now fetches the full post body via the `facebook-scraper-api4` RapidAPI endpoint (`GET /get_facebook_post_details`) rather than getting Jina Reader's ~30%-truncated preview. Live test on a 2,317-char post: Jina returned ~700 chars ending mid-sentence at *"formatting rules, edg…"*; the new tier returns the full body including the closing line and paper link. Routed automatically via `source_key_for_url`; tier list `["facebook"]` for ad-hoc URLs — no Jina/Tavily fallback because both silently truncate. Requires `RAPIDAPI_KEY` (same key already used for the Medium `rapidapi` tier — no extra config). (`packages/knowledge/src/knowledge/fetcher/facebook.py`, `services/agent/src/agent/tools/content.py`, `packages/core/src/core/registry.py`, orchestrator)
+- **Silent-truncation detector** (`is_likely_truncated`) flags content that ends with `…` / `...`, contains a "see more" / "log in to continue" marker, or lacks any terminal punctuation in the tail 200 chars. Orchestrator logs a warning on every truncated success so future debugging can spot domains where the general-purpose fetchers (Jina, Tavily) are silently returning previews — exactly the failure mode that drove the Facebook tier. (`packages/knowledge/src/knowledge/fetcher/validator.py`, `orchestrator.py`)
+
 ---
 
 ## [0.23.1] — 2026-05-14

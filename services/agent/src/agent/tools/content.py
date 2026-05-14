@@ -25,6 +25,7 @@ _AD_HOC_TIERS_BY_URL_KIND: dict[str, list[str]] = {
     "podcast": ["groq_whisper"],
     "medium": ["jina", "rapidapi"],
     "arxiv": ["arxiv", "jina"],
+    "facebook": ["facebook"],  # Jina/Tavily return truncated FB; no fallback.
     "web": ["jina", "tavily"],
 }
 
