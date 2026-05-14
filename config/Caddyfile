@@ -47,11 +47,7 @@
 	# always "http" here because `datasette serve` doesn't enable uvicorn's
 	# proxy_headers. The Datasette container sets `force_https_urls=1` to
 	# rewrite the scheme directly — see docker-compose.yml.
-	# Datasette only strips its base_url prefix on paths that start with
-	# `/db/` (trailing slash). A bare `/db` reaches Datasette as the raw
-	# path and 404s. Rewrite the bare form to the trailing-slash form so
-	# both URLs work — matches the convention of the other path-prefixed
-	# routes (/logs, /mcp, /dags) that pass through unmodified.
+	# Datasette's base_url=/db/ requires the trailing slash; rewrite bare /db.
 	@db path /db /db/*
 	handle @db {
 		rewrite /db /db/
