@@ -543,24 +543,10 @@ def get_recent_ended_session(
     exclude_session_id: str | None = None,
     db_path: Path = DB_PATH,
 ) -> SessionRow | None:
-    """Return the most-recently-ended session within the proximity window.
+    """Most-recently-ended session within the proximity window, or None.
 
-    Used by the agent's proximity-rejoin path: when a new session opens
-    with a different LiveKit room name shortly after a previous one
-    ended, this lookup finds the prior session so its tail can be
-    replayed into the new session's ChatContext for conversational
-    continuity. Single-user deployment, so no user_id filter — any
-    recent ended session belongs to this user.
-
-    Args:
-        within_seconds: How recent the prior session's ``ended_at`` must
-            be (relative to now) to qualify.
-        exclude_session_id: Skip this session (the one currently being
-            created — its row exists from ``create_session`` but it
-            isn't really "prior").
-
-    Returns:
-        The most-recently-ended qualifying session, or None.
+    Used by the agent's proximity-rejoin path. Single-user deployment, so
+    no user_id filter.
     """
     cutoff = datetime.now(tz=timezone.utc).timestamp() - within_seconds
     with _connect(db_path) as conn:

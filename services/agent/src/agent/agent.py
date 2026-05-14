@@ -294,16 +294,9 @@ async def session(ctx: JobContext):
             model_config_hash=_PRIMARY_MODEL_LABEL,
         )
 
-    # Proximity rejoin: when a new session opens with a different room name
-    # shortly after a previous session ended (mobile background, page close,
-    # session-storage cleared), the previous turn-by-turn dialogue would
-    # otherwise be lost. The `is_rejoin` path above only fires when the
-    # LiveKit room name matches — i.e. an in-place reconnect. For everything
-    # else, look back for a same-user session that ended within the proximity
-    # window and replay its tail so the new session resumes coherently
-    # instead of greeting fresh. Single-user deployment, so no user_id
-    # filter is needed.
-    _PROXIMITY_WINDOW_S = 10 * 60  # 10 min
+    # Proximity rejoin: when a new room opens shortly after a prior session
+    # ended (mobile background, tab close), replay the prior tail.
+    _PROXIMITY_WINDOW_S = 10 * 60
     _PROXIMITY_REPLAY_TURNS = 10
     proximity_prior: session_store.SessionRow | None = None
     proximity_turns: list[session_store.TurnRow] = []
@@ -344,11 +337,6 @@ async def session(ctx: JobContext):
             "Rejoin session %s with %d prior turns", session_id, len(existing_turns)
         )
     elif proximity_turns:
-        # Soft rejoin: replay tail of the prior session into this session's
-        # ChatContext. Turns are still attributed to the prior session in
-        # sessions.db (no rewriting of history); the LLM just sees them in
-        # its working context so it can pick up coherently from where the
-        # user left off.
         for turn in proximity_turns:
             if turn.role in ("user", "assistant"):
                 chat_ctx.add_message(role=turn.role, content=turn.content)
@@ -527,10 +515,6 @@ async def session(ctx: JobContext):
     )
 
     if is_rejoin or proximity_turns:
-        # Either an in-place rejoin (same room name) or a proximity rejoin
-        # (new room within the proximity window, prior turns replayed into
-        # ChatContext above). Both cases should skip the fresh-session
-        # greeting and acknowledge continuity instead.
         await agent_session.generate_reply(
             instructions=dedent(
                 """\
