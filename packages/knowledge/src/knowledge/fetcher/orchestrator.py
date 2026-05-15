@@ -132,8 +132,8 @@ def tiers_for_url(url: str) -> list[str]:
     return list(_TIERS_BY_URL_KIND[kind])
 
 
-# Tier name → fetcher function. Subscription configs declare ordered tier
-# lists by these names in subscriptions.yaml; the orchestrator looks them up
+# Tier name → fetcher function. `_TIERS_BY_URL_KIND` (above) and ad-hoc
+# callers reference tiers by these names; the orchestrator looks them up
 # here at fetch time. The set of valid tier names lives in
 # core.registry.KNOWN_TIERS; the assert below catches drift between the
 # two at startup.
