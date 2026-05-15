@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.25.0] — 2026-05-15
+
 ### Changed
 
 - **Subscription drilldowns route by URL kind.** Aggregator subscriptions (TLDR-style digests) that link to specialised domains now pick the right tier chain per-item — `[jina, rapidapi]` for Medium, `[arxiv, jina]` for arXiv, `[youtube_captions]` for YouTube, `[groq_whisper]` for podcast audio, `[jina, tavily]` for generic web. Observed in prod 2026-05-15: a TLDR digest linking to `medium.com/data-science-at-microsoft/...` only tried jina + tavily and never the mediumapi tier. New single source of truth: `tiers_for_url()` in `knowledge.fetcher.orchestrator`. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
