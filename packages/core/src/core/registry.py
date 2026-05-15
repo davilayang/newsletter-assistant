@@ -60,7 +60,7 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     field must be set explicitly; YAML is the schema source of truth).
 
     Required-field enforcement happens here so dispatch sites can do direct
-    attribute access (``cfg["type"]``, ``cfg["type_attrs"]["feed_url"]``, ``cfg["fetch_tiers"]``)
+    attribute access (``cfg["type"]``, ``cfg["type_attrs"]["feed_url"]``)
     without defensive `.get()` defaults masking misconfiguration.
 
     Raises ValueError with a contextual message on missing or malformed fields.
@@ -134,19 +134,10 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
                 "'type_attrs.feed_url' (use 'type_attrs.playlist_id' instead)"
             )
 
-    raw_tiers = raw.get("fetch_tiers")
-    if raw_tiers is None:
+    if "fetch_tiers" in raw:
         raise _err(
-            "'fetch_tiers' is required (no implicit defaults — declare the "
-            f"tier list explicitly). Valid tiers: {sorted(KNOWN_TIERS)}"
-        )
-    if not isinstance(raw_tiers, list) or not raw_tiers:
-        raise _err("'fetch_tiers' must be a non-empty list")
-    unknown = [t for t in raw_tiers if t not in KNOWN_TIERS]
-    if unknown:
-        raise _err(
-            f"'fetch_tiers' has unknown tier(s) {unknown!r}; "
-            f"valid tiers: {sorted(KNOWN_TIERS)}"
+            "'fetch_tiers' is no longer a subscription field — fetch tier "
+            "dispatch is owned by the orchestrator via URL-kind. Remove the key."
         )
 
     domains_raw = type_attrs.get("domains")
@@ -174,8 +165,11 @@ def load_subscriptions() -> dict[str, dict[str, Any]]:
         required for ``rss_podcast``; ``playlist_id`` is required for
         ``youtube_playlist``.
       - ``label`` and ``speech_aliases`` are required.
-      - ``fetch_tiers`` is required — every entry must declare its ordered
-        tier list explicitly. Valid tier names live in ``KNOWN_TIERS``.
+
+    Fetch tier dispatch is no longer a YAML concern — the orchestrator's
+    ``_TIERS_BY_URL_KIND`` is the single source of truth. The validator
+    actively rejects a legacy ``fetch_tiers`` key so stale configs surface
+    fast instead of silently being ignored.
 
     Misconfigured entries raise ValueError at load time so the agent fails
     fast at startup rather than dispatching incorrectly later.
