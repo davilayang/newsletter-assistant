@@ -167,10 +167,15 @@ packages/
   core/src/core/          # Shared primitives — imported by all other packages
     config.py             # pydantic-settings (Settings), loads .env
     claude_cli.py         # Claude Code CLI helpers: run_claude(), run_claude_streaming(), sanitise_input()
+    gemini_cli.py         # Gemini CLI helpers: run_gemini(), run_gemini_streaming()
     gmail/
       client.py           # OAuth 2.0 auth flow + Gmail service client
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
+    extraction_followups.py  # Follow-up chip generation for extraction results
+    extraction_prompts/   # Versioned extraction prompt templates (v0_legacy, v1, v2, v3)
+    registry.py           # Subscription registry loader (reads config/subscriptions.yaml)
+    relations.py          # Relation taxonomy loader (reads config/relations.yaml)
 
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
     parsers/              # Newsletter / feed / playlist parsers (medium, tldr, the_batch, boring_cashcow, rss_feed, youtube_playlist)
@@ -189,6 +194,7 @@ packages/
     resources.py          # 6 resource URI schemes (corpus, article, vector, session, note, extract)
     tools.py              # `search_knowledge` tool
     prompts.py            # /deep-dive, /extract-session-todos prompt handlers
+    prompt_templates/     # Text templates for MCP prompts (deep_dive, extract_session_todos, extract_*)
     _internal/            # extraction_cache, redaction, uri — private to this package
 
 services/
@@ -196,11 +202,14 @@ services/
     agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, lens injection)
     model_factory.py      # LLM/TTS fallback chains from config/models.yaml
     sub_agent.py          # Standalone LLM calls outside ChatContext (extraction, summarisation)
+    help.py               # /help response loader (reads config/help.yaml)
+    speech.py             # TTS speech pipeline helpers
+    tracing.py            # Langfuse / OpenTelemetry tracing setup
     memory/               # context, lenses, summarize, connections
-    subscriptions/        # from_email, from_rss, from_youtube — per-source fetchers
-    tools/                # @function_tool registrations (content, subscriptions, knowledge, profile)
+    subscriptions/        # from_email, from_rss, from_youtube, registry — per-source fetchers
+    tools/                # @function_tool registrations (content, subscriptions, knowledge, profile, _common)
     evaluators/run.py     # Post-session evaluator orchestrator + Langfuse posting
-    prompts/              # main_agent.md, extraction.txt, session_summary.txt
+    prompts/              # main_agent.md, session_summary.txt
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()

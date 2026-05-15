@@ -129,9 +129,15 @@ async def sub_agent_call(
                 )
                 # Release the cancelled stream's connection — leak fires
                 # every primary timeout (≈2/3 of arxiv fetches in smoke runs).
+                # CancelledError is caught alongside Exception: the LiveKit
+                # stream's _metrics_task is already cancelled by our wait_for
+                # timeout, and aclose() awaits that task, re-raising
+                # CancelledError. Letting it propagate aborts the fallback
+                # chain (any caller-initiated cancel re-raises on the next
+                # await anyway).
                 try:
                     await stream.aclose()
-                except Exception:
+                except (Exception, asyncio.CancelledError):
                     logger.debug("aclose after timeout failed", exc_info=True)
             # CancelledError is intentionally NOT caught — caller cancellation
             # (e.g. user interrupts the agent mid-fetch) aborts the chain

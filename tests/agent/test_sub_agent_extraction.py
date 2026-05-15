@@ -230,6 +230,47 @@ class TestSubAgentCall:
         primary_stream.aclose.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_aclose_cancelled_error_does_not_abort_chain(self):
+        """LiveKit's stream.aclose() awaits a _metrics_task that gets
+        cancelled by our wait_for timeout, re-raising CancelledError out of
+        aclose(). The chain must still move to the fallback backend — this
+        is what makes the fallback chain useful on production arxiv timeouts.
+        """
+
+        async def _never_returns() -> object:
+            await asyncio.sleep(10)
+            raise AssertionError("should have been cancelled")
+
+        primary_stream = AsyncMock()
+        primary_stream.collect = MagicMock(side_effect=_never_returns)
+        primary_stream.aclose = AsyncMock(side_effect=asyncio.CancelledError())
+        primary = MagicMock()
+        primary._label = "ollama/gemma4:31b-cloud"
+        primary._attempt_timeout = 0.05
+        primary.chat = MagicMock(return_value=primary_stream)
+
+        fallback_response = MagicMock()
+        fallback_response.text = "from fallback"
+        fallback_response.usage = None
+        fallback_stream = AsyncMock()
+        fallback_stream.collect = AsyncMock(return_value=fallback_response)
+        fallback = MagicMock()
+        fallback._label = "openai/gpt-4.1-mini"
+        fallback._attempt_timeout = 5.0
+        fallback.chat = MagicMock(return_value=fallback_stream)
+
+        with patch(
+            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
+        ):
+            from agent.sub_agent import sub_agent_call
+
+            result = await sub_agent_call(content="x" * 100, instruction="y")
+
+        assert result.text == "from fallback"
+        assert result.model == "sub_agent/openai/gpt-4.1-mini"
+        fallback.chat.assert_called_once()
+
+    @pytest.mark.asyncio
     async def test_raises_when_every_backend_fails(self):
         """When every backend fails, raise a stable RuntimeError wrapping the
         last upstream exception on __cause__. Notes attribute the failure to

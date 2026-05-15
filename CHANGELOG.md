@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.24.1] — 2026-05-15
+
+### Changed
+
+- **Sub-agent fallback chain now completes on primary-backend timeout.** When the primary LLM times out, `stream.aclose()` could raise `asyncio.CancelledError` (LiveKit's `_metrics_task` was already cancelled by the `wait_for` timeout, and `CancelledError` is not a subclass of `Exception`), which escaped the cleanup guard and aborted the for-loop before the secondary backend was tried. Observed in prod 2026-05-15: arxiv extractions timing out on `gemma4:31b-cloud` produced a tool error with no `openai/gpt-4.1-mini` fallback attempt. Broadened the inner guard to `except (Exception, asyncio.CancelledError)`; genuine caller-initiated cancels still propagate on the next `await`. (`services/agent/src/agent/sub_agent.py`)
+
+---
+
 ## [0.24.0] — 2026-05-14
 
 ### Added
