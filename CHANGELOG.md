@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.25.1] — 2026-05-15
+
+### Changed
+
+- **Deploy script clones `newsletter-assistant` via SSH for the research-panel codebase mirror.** After flipping the repo to private on GitHub, the deploy step that populates `data/codebases/` failed with `fatal: could not read Username for 'https://github.com'`. Switched that single URL to `git@github.com:…` so it authenticates via the host's deploy key; `knowledge-pipeline` stays on HTTPS (still public). The primary repo's clone URL is `REPO_URL` from `.env.deploy` and was rotated to SSH there separately. (`scripts/deploy-hcloud.sh`)
+
+---
+
 ## [0.25.0] — 2026-05-15
 
 ### Changed
