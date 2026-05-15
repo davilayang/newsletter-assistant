@@ -3,7 +3,7 @@
 # Public API:
 #   fetch_and_cache(url, *, tiers, ...) → str
 #   source_key_for_url(url) → str
-#   tiers_for_url(url, *, web_default=None) → list[str]
+#   tiers_for_url(url) → list[str]
 #   is_medium_url(url) → bool
 
 from knowledge.fetcher.arxiv_fetcher import is_arxiv_url

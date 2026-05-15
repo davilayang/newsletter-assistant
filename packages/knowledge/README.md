@@ -54,8 +54,8 @@ Top-level entry points consumers should use:
 from knowledge import store, session_store, research_store, vector_store
 
 # Fetch (single entry point, source-aware tier routing, auto-caches to raw_store)
-from knowledge.fetcher import fetch_and_cache, is_arxiv_url
-from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
+from knowledge.fetcher import fetch_and_cache, is_arxiv_url, is_medium_url, source_key_for_url, tiers_for_url
+from knowledge.fetcher.orchestrator import normalize_url
 
 # Parsers — used by services/agent/subscriptions/
 from knowledge.parsers import tldr, medium, rss_feed, youtube_playlist, the_batch, boring_cashcow

@@ -8,11 +8,13 @@
 #     speech_aliases: list   # spoken phrases that map to this key
 #     chip_label: str        # (optional) short label for UI chip
 #     favicon_domain: str    # (optional) domain for Google favicon CDN logo on UI chip
-#     fetch_tiers: list      # required; ordered tier names. YAML is the source
-#                            # of truth for fetch policy — no implicit defaults.
-#                            # Valid names: youtube_captions, groq_whisper, jina,
-#                            # rapidapi, tavily.
 #     type_attrs: mapping    # required; source-specific config, varies by type:
+#
+# Fetch tier dispatch is owned by the orchestrator
+# (`knowledge.fetcher.orchestrator._TIERS_BY_URL_KIND`) — each URL's kind
+# selects its chain (e.g. medium.com → [jina, rapidapi], arxiv.org →
+# [arxiv, jina], .mp3 → [groq_whisper], YouTube → [youtube_captions],
+# everything else → [jina, tavily]). No per-subscription override.
 #       email_listing / email_content:
 #         query: str             # Gmail search query (required)
 #         domains: list[str]     # (optional) Medium-flavoured domains for URL routing
@@ -53,7 +55,6 @@ medium:
       - towardsdatascience.com
       - blog.stackademic.com
       - uxdesign.cc
-  fetch_tiers: [jina, rapidapi]
   speech_aliases: [Medium, Medium Daily Digest]
   chip_label: Medium
   favicon_domain: medium.com
@@ -63,7 +64,6 @@ boring_cash_cow:
   type: email_content
   type_attrs:
     query: from:hi_at_staticmaker.com_surplus-clip-chief@duck.com 'BoringCashCow'
-  fetch_tiers: [jina]
   speech_aliases: [Boring Cash Cow, Boring CashCow, BoringCashCow]
   chip_label: Boring Cash Cow
   favicon_domain: boringcashcow.com
@@ -73,7 +73,6 @@ the_batch:
   type: email_content
   type_attrs:
     query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
-  fetch_tiers: [jina]
   speech_aliases: [The Batch, deep learning AI, DeepLearning]
   chip_label: The Batch
   favicon_domain: deeplearning.ai
@@ -83,7 +82,6 @@ tldr:
   type: email_listing
   type_attrs:
     query: from:"TLDR" -from:"TLDR Data"
-  fetch_tiers: [jina, tavily]
   speech_aliases: [TLDR]
   chip_label: TLDR
   favicon_domain: tldr.tech
@@ -93,7 +91,6 @@ tldr_data:
   type: email_listing
   type_attrs:
     query: from:"TLDR Data"
-  fetch_tiers: [jina, tavily]
   speech_aliases: [TLDR data, data TLDR, TLDR Data]
   chip_label: TLDR Data
   favicon_domain: tldr.tech
@@ -105,7 +102,6 @@ super_data_science:
   type: youtube_playlist
   type_attrs:
     playlist_id: PLS3615GtilzBoe1fmujEOh8PsKUdnFZco
-  fetch_tiers: [youtube_captions]
   speech_aliases: [Super Data Science, SDS Podcast]
   chip_label: Super Data Science
   favicon_domain: superdatascience.com

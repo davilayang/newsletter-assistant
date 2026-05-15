@@ -3,7 +3,7 @@
 
 Covers:
 - For each source type, fetch_and_cache is called with the right
-  content_origin and the cfg's fetch_tiers.
+  content_origin and with tiers derived from the item's URL kind.
 - Cache hits skip the fetch entirely.
 
 Patch-target notes:
@@ -85,40 +85,35 @@ def _make_sub_agent_result(text: str):
 
 
 @pytest.mark.parametrize(
-    "src_type,type_attrs,fetch_tiers,url,expected_tiers",
+    "src_type,type_attrs,url,expected_tiers",
     [
-        # .mp3 URL → URL-kind dispatch picks groq_whisper (matches cfg here).
+        # .mp3 URL → groq_whisper.
         (
             "rss_podcast",
             {"feed_url": _FEED_URL},
-            ["groq_whisper"],
             _AUDIO_URL,
             ["groq_whisper"],
         ),
-        # YouTube URL → youtube_captions tier (cfg also declares it; matches).
+        # YouTube URL → youtube_captions.
         (
             "youtube_playlist",
             {"playlist_id": "PLabc"},
-            ["youtube_captions"],
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             ["youtube_captions"],
         ),
-        # Generic-web URL inside an email_listing → cfg's `fetch_tiers` win
-        # (URL kind is "web", so the helper passes through web_default).
+        # Generic-web URL inside an email_listing → URL-kind default [jina, tavily].
         (
             "email_listing",
             {"query": "from:medium"},
-            ["jina"],
             "https://example.com/article-1",
-            ["jina"],
+            ["jina", "tavily"],
         ),
         # Same for email_content.
         (
             "email_content",
             {"query": "from:thebatch"},
-            ["jina"],
             "https://example.com/full-issue",
-            ["jina"],
+            ["jina", "tavily"],
         ),
     ],
 )
@@ -126,14 +121,12 @@ def _make_sub_agent_result(text: str):
 async def test_fetch_subscription_item_tags_content_origin_per_source_type(
     src_type: str,
     type_attrs: dict,
-    fetch_tiers: list[str],
     url: str,
     expected_tiers: list[str],
 ) -> None:
     """fetch_and_cache is called with content_origin == cfg['type']. Tier
-    list comes from URL-kind dispatch (with cfg['fetch_tiers'] as web
-    fallback) — for these rows the URL kind either equals the cfg's tiers
-    or is generic-web (cfg passes through)."""
+    list is derived from the URL kind via tiers_for_url() — subscription cfg
+    no longer carries a tier list."""
     cached = _make_cached_row()
     fetched = "Body content. " * 200
 
@@ -152,7 +145,6 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
                 _SOURCE_KEY: {
                     "type": src_type,
                     "type_attrs": type_attrs,
-                    "fetch_tiers": fetch_tiers,
                 }
             },
         ),
@@ -179,23 +171,23 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
 
 
 # ---------------------------------------------------------------------------
-# URL-kind dispatch overrides cfg fetch_tiers
+# URL-kind dispatch in an aggregator subscription
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "url,expected_tiers",
     [
-        # Aggregator (TLDR-style) cfg with [jina, tavily] but the link points
-        # at a specialised domain — URL-kind dispatch routes it through the
-        # right specialised chain. Production case 2026-05-15: TLDR digest
-        # linked to medium.com, mediumapi tier never ran because subscription
-        # tiers were used unconditionally.
+        # Aggregator subscriptions (TLDR-style) link to many domains —
+        # URL-kind dispatch routes each item through the right specialised
+        # chain. Production case 2026-05-15: TLDR digest linked to medium.com,
+        # mediumapi tier never ran because the (then-defunct) subscription
+        # tier list shadowed the URL-kind dispatch.
         ("https://medium.com/data-science-at-microsoft/x", ["jina", "rapidapi"]),
         ("https://arxiv.org/abs/2605.08538", ["arxiv", "jina"]),
         ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ["youtube_captions"]),
         ("https://feed.example.com/episode-1.mp3", ["groq_whisper"]),
-        # Generic-web link inside the same aggregator → cfg tiers apply.
+        # Generic-web link inside the same aggregator → URL-kind web default.
         ("https://generic-blog.example/post", ["jina", "tavily"]),
     ],
 )
@@ -205,8 +197,7 @@ async def test_aggregator_subscription_routes_by_url_kind(
     expected_tiers: list[str],
 ) -> None:
     """When a subscription aggregates links from many domains (TLDR digest),
-    each item's URL kind selects the tier chain — not the subscription's
-    declared `fetch_tiers`, which only applies to generic-web URLs."""
+    each item's URL kind selects the tier chain."""
     cached = _make_cached_row()
 
     with (
@@ -224,7 +215,6 @@ async def test_aggregator_subscription_routes_by_url_kind(
                 "tldr_data": {
                     "type": "email_listing",
                     "type_attrs": {"query": "from:tldr"},
-                    "fetch_tiers": ["jina", "tavily"],
                 }
             },
         ),

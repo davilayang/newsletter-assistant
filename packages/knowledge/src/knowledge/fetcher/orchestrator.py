@@ -2,8 +2,8 @@
 # Waterfall fetch logic for article/media content.
 #
 # Single entry point: fetch_and_cache(url, *, tiers, ...) → str
-# Tier order is the caller's responsibility — subscriptions read it from
-# `cfg["fetch_tiers"]`; ad-hoc URL callers pick per URL kind.
+# Tier order is the caller's responsibility — both subscription and ad-hoc
+# callers derive it from `tiers_for_url(url)`.
 
 import logging
 
@@ -109,13 +109,9 @@ FetchTier = tuple[str, Callable[[str], FetchResult]]
 
 
 # URL kind → ordered tier list. Single source of truth for "what tiers handle
-# this URL kind" — consulted by ad-hoc callers (fetch_user_content) and by the
-# subscription path when a digest links out to a specialised domain (e.g. a
-# TLDR newsletter linking to a medium.com or arxiv.org URL).
-#
-# "web" is the catch-all for URLs with no specialised handler. The subscription
-# path overrides this with its declared cfg["fetch_tiers"] so each subscription
-# can pick its own generic-URL fallback.
+# this URL kind" — consulted by both ad-hoc callers (fetch_user_content) and
+# the subscription drilldown path (fetch_subscription_item). "web" is the
+# catch-all for URLs with no specialised handler.
 _TIERS_BY_URL_KIND: dict[str, list[str]] = {
     "youtube": ["youtube_captions"],
     "podcast": ["groq_whisper"],
@@ -126,25 +122,18 @@ _TIERS_BY_URL_KIND: dict[str, list[str]] = {
 }
 
 
-def tiers_for_url(url: str, *, web_default: list[str] | None = None) -> list[str]:
+def tiers_for_url(url: str) -> list[str]:
     """Return the ordered tier list for ``url`` based on its URL kind.
 
-    For specialised kinds (youtube/podcast/medium/arxiv/facebook) the result is
-    fixed — `_TIERS_BY_URL_KIND` is the single source of truth. For generic
-    "web" URLs the caller may pass ``web_default`` to override (e.g. a
-    subscription's declared `fetch_tiers`); if not provided, the generic
-    `[jina, tavily]` chain is used.
-
-    Always returns a fresh list — safe for callers to mutate.
+    `_TIERS_BY_URL_KIND` is the single source of truth — there is no
+    per-caller override. Always returns a fresh list so callers may mutate.
     """
     kind = source_key_for_url(normalize_url(url))
-    if kind == "web" and web_default is not None:
-        return list(web_default)
     return list(_TIERS_BY_URL_KIND[kind])
 
 
-# Tier name → fetcher function. Subscription configs declare ordered tier
-# lists by these names in subscriptions.yaml; the orchestrator looks them up
+# Tier name → fetcher function. `_TIERS_BY_URL_KIND` (above) and ad-hoc
+# callers reference tiers by these names; the orchestrator looks them up
 # here at fetch time. The set of valid tier names lives in
 # core.registry.KNOWN_TIERS; the assert below catches drift between the
 # two at startup.
@@ -216,10 +205,8 @@ def fetch_and_cache(
 ) -> str:
     """Fetch ``url`` through an ordered tier list, persist, and return content.
 
-    ``tiers`` is required — every caller must declare its tier policy
-    explicitly (no implicit URL-category fallback). For subscriptions this
-    comes from ``cfg["fetch_tiers"]``; for ad-hoc URLs (e.g. ``fetch_user_content``)
-    the caller decides per URL kind.
+    ``tiers`` is required — every caller passes its tier list explicitly
+    (normally derived from ``tiers_for_url(url)``).
 
     ``source_key`` is the value stored on the row (e.g. ``"super_data_science"``).
     """
