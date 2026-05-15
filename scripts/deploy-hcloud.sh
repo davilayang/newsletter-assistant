@@ -213,7 +213,7 @@ do_deploy() {
     run_deploy "mkdir -p ~/${REMOTE_DIR}/data/codebases"
     local cb="~/${REMOTE_DIR}/data/codebases"
     for repo in \
-        git@github.com:davilayang/newsletter-assistant.git \
+        git@github.com:davilayang/newsletter-assistant.git  \
         https://github.com/davilayang/knowledge-pipeline.git \
     ; do
         local name
