@@ -9,7 +9,7 @@ import pytest
 
 from knowledge.fetcher.data_models import FetchResult
 from knowledge.fetcher.jina import fetch as _fetch_via_jina
-from knowledge.fetcher.orchestrator import fetch_and_cache
+from knowledge.fetcher.orchestrator import fetch_and_cache, tiers_for_url
 from knowledge.fetcher.rapid_api import _medium_article_id
 from knowledge.fetcher.rapid_api import fetch as _fetch_via_mediumapi
 from knowledge.fetcher.youtube_api import _fetch_oembed
@@ -498,3 +498,52 @@ def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
     call_kwargs = mock_upsert.call_args.kwargs
     assert call_kwargs["title"] == "Custom Title"
     assert call_kwargs["author"] == "Custom Author"
+
+
+# ---------------------------------------------------------------------------
+# tiers_for_url — URL kind → ordered tier list
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://medium.com/x/y-abc123", ["jina", "rapidapi"]),
+        ("https://towardsdatascience.com/x-abc123", ["jina", "rapidapi"]),
+        ("https://arxiv.org/abs/2605.08538", ["arxiv", "jina"]),
+        ("https://arxiv.org/pdf/2605.08538v2.pdf", ["arxiv", "jina"]),
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ["youtube_captions"]),
+        ("https://youtu.be/dQw4w9WgXcQ", ["youtube_captions"]),
+        ("https://feed.example.com/episode-1.mp3", ["groq_whisper"]),
+        (
+            "https://www.facebook.com/share/p/abc",
+            ["facebook_scraper_api4", "facebook_scraper3"],
+        ),
+        # Generic web → default [jina, tavily] when no web_default given.
+        ("https://generic-blog.example/post", ["jina", "tavily"]),
+    ],
+)
+def test_tiers_for_url_dispatches_by_url_kind(url: str, expected: list[str]) -> None:
+    assert tiers_for_url(url) == expected
+
+
+def test_tiers_for_url_web_default_overrides_only_for_generic_web() -> None:
+    """web_default replaces the default `[jina, tavily]` for unknown URLs,
+    but is ignored when the URL has a specialised kind (medium/arxiv/...).
+    """
+    custom = ["jina", "rapidapi"]  # arbitrary marker
+    # Generic web URL → web_default wins.
+    assert tiers_for_url("https://blog.example/x", web_default=custom) == custom
+    # Specialised URL → tier list is fixed regardless of web_default.
+    assert tiers_for_url("https://arxiv.org/abs/2605.08538", web_default=custom) == [
+        "arxiv",
+        "jina",
+    ]
+
+
+def test_tiers_for_url_returns_fresh_list_each_call() -> None:
+    """Caller mutation must not bleed into the module-level registry."""
+    a = tiers_for_url("https://arxiv.org/abs/2605.08538")
+    a.append("mutation")
+    b = tiers_for_url("https://arxiv.org/abs/2605.08538")
+    assert "mutation" not in b

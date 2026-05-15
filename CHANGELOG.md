@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Subscription drilldowns route by URL kind, not just by subscription cfg.** When an aggregator subscription (TLDR-style digest) links out to a specialised domain — `medium.com`, `arxiv.org`, YouTube, podcast audio, Facebook — the drilldown fetcher now picks the kind-specific tier chain (e.g. `[jina, rapidapi]` for Medium, `[arxiv, jina]` for arXiv) instead of the subscription's declared `fetch_tiers`. Generic-web links continue to use the subscription's own `fetch_tiers` as the fallback, so each subscription keeps control of its catch-all chain. Observed in prod 2026-05-15: a TLDR digest pointed at `medium.com/data-science-at-microsoft/...`, only `jina` and `tavily` were attempted (both failed) — `rapidapi`/mediumapi.com never ran. Single source of truth is now `tiers_for_url()` in the orchestrator; `fetch_user_content` (ad-hoc URL caller) was already URL-kind-aware and now imports the shared helper instead of carrying its own copy of the mapping. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `packages/knowledge/src/knowledge/fetcher/__init__.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
+
 ---
 
 ## [0.24.0] — 2026-05-14

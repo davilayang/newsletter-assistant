@@ -132,7 +132,7 @@ async def fetch_subscription_item(
     validate_url(url)
     loop = asyncio.get_running_loop()
 
-    from knowledge.fetcher import fetch_and_cache
+    from knowledge.fetcher import fetch_and_cache, tiers_for_url
 
     content_id = store.make_content_id(source, url)
     cached = await loop.run_in_executor(
@@ -149,6 +149,14 @@ async def fetch_subscription_item(
         # direct lookup is safe without resolve()'s fuzzy fallback.
         cfg = subscriptions.SUBSCRIPTIONS[source]
 
+        # Dispatch tier list by URL kind so an aggregator subscription (TLDR,
+        # etc.) that links to medium.com / arxiv.org / YouTube / podcasts routes
+        # each item through the specialised tier chain — `rapidapi` for medium,
+        # `arxiv` for arxiv, `youtube_captions` for YT, `groq_whisper` for
+        # audio. Generic-web URLs fall back to the subscription's declared
+        # `fetch_tiers` so each cfg keeps control of its own catch-all chain.
+        tiers = tiers_for_url(url, web_default=cfg["fetch_tiers"])
+
         fetch_task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
@@ -159,7 +167,7 @@ async def fetch_subscription_item(
                     content_date=cached.content_date if cached else None,
                     newsletter_id=cached.newsletter_id if cached else None,
                     source_key=source,
-                    tiers=cfg["fetch_tiers"],
+                    tiers=tiers,
                     content_origin=cfg["type"],
                 ),
             )

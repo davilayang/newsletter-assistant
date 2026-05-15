@@ -107,6 +107,42 @@ def source_key_for_url(url: str) -> str:
 
 FetchTier = tuple[str, Callable[[str], FetchResult]]
 
+
+# URL kind → ordered tier list. Single source of truth for "what tiers handle
+# this URL kind" — consulted by ad-hoc callers (fetch_user_content) and by the
+# subscription path when a digest links out to a specialised domain (e.g. a
+# TLDR newsletter linking to a medium.com or arxiv.org URL).
+#
+# "web" is the catch-all for URLs with no specialised handler. The subscription
+# path overrides this with its declared cfg["fetch_tiers"] so each subscription
+# can pick its own generic-URL fallback.
+_TIERS_BY_URL_KIND: dict[str, list[str]] = {
+    "youtube": ["youtube_captions"],
+    "podcast": ["groq_whisper"],
+    "medium": ["jina", "rapidapi"],
+    "arxiv": ["arxiv", "jina"],
+    "facebook": ["facebook_scraper_api4", "facebook_scraper3"],
+    "web": ["jina", "tavily"],
+}
+
+
+def tiers_for_url(url: str, *, web_default: list[str] | None = None) -> list[str]:
+    """Return the ordered tier list for ``url`` based on its URL kind.
+
+    For specialised kinds (youtube/podcast/medium/arxiv/facebook) the result is
+    fixed — `_TIERS_BY_URL_KIND` is the single source of truth. For generic
+    "web" URLs the caller may pass ``web_default`` to override (e.g. a
+    subscription's declared `fetch_tiers`); if not provided, the generic
+    `[jina, tavily]` chain is used.
+
+    Always returns a fresh list — safe for callers to mutate.
+    """
+    kind = source_key_for_url(normalize_url(url))
+    if kind == "web" and web_default is not None:
+        return list(web_default)
+    return list(_TIERS_BY_URL_KIND[kind])
+
+
 # Tier name → fetcher function. Subscription configs declare ordered tier
 # lists by these names in subscriptions.yaml; the orchestrator looks them up
 # here at fetch time. The set of valid tier names lives in
