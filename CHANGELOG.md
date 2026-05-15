@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sub-agent fallback chain now survives cleanup-path `CancelledError`.** When the primary backend times out, `stream.aclose()` awaits LiveKit's `_metrics_task` — already cancelled by our `wait_for` — which re-raises `asyncio.CancelledError`. `CancelledError` is not a subclass of `Exception`, so the existing `except Exception` cleanup guard missed it; the unhandled cancel propagated out of the for-loop and the chain never tried the fallback backend. Observed in prod 2026-05-15 on an arxiv extraction: `gemma4:31b-cloud timed out after 20s` → tool error, with no `openai/gpt-4.1-mini` fallback attempt logged. Broadened the inner guard to `except (Exception, CancelledError)`; outer chain-abort semantics for caller-initiated cancels are unchanged — a genuine caller cancel still re-raises on the next `await` in the loop body. (`services/agent/src/agent/sub_agent.py`)
+
 ---
 
 ## [0.24.0] — 2026-05-14
