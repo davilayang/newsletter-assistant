@@ -339,6 +339,7 @@ class TestFetchToolExtraction:
                 "agent.tools.subscriptions.store.make_content_id",
                 return_value="test_id",
             ),
+            patch("agent.tools.subscriptions.store.touch_content"),
             patch(
                 "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
@@ -384,6 +385,7 @@ class TestFetchToolExtraction:
                 "agent.tools.subscriptions.store.make_content_id",
                 return_value="test_id",
             ),
+            patch("agent.tools.subscriptions.store.touch_content"),
             patch(
                 "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
@@ -428,6 +430,7 @@ class TestFetchToolExtraction:
                 "agent.tools.subscriptions.store.make_content_id",
                 return_value="test_id",
             ),
+            patch("agent.tools.subscriptions.store.touch_content"),
             patch(
                 "agent.sub_agent.sub_agent_call",
                 new_callable=AsyncMock,
@@ -469,6 +472,7 @@ class TestAskAboutArticle:
             patch(
                 "agent.tools.content.store.get_content_by_id", return_value=mock_cached
             ),
+            patch("agent.tools.content.store.touch_content"),
             patch(
                 "agent.tools.content.sub_agent_call",
                 new_callable=AsyncMock,
@@ -539,6 +543,7 @@ class TestAskAboutArticle:
             patch(
                 "agent.tools.content.store.get_content_by_id", return_value=mock_cached
             ),
+            patch("agent.tools.content.store.touch_content"),
             patch(
                 "agent.tools.content.sub_agent_call",
                 new_callable=AsyncMock,
@@ -586,6 +591,7 @@ class TestShortContentSkip:
                 "agent.tools.subscriptions.store.make_content_id",
                 return_value="test_id",
             ),
+            patch("agent.tools.subscriptions.store.touch_content"),
             patch("agent.sub_agent.sub_agent_call", new_callable=AsyncMock) as mock_sub,
         ):
             from agent.tools.subscriptions import fetch_subscription_item

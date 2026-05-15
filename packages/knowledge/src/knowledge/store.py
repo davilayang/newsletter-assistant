@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS contents (
     fetch_attempts   INTEGER NOT NULL DEFAULT 0,
     vector_status    TEXT NOT NULL DEFAULT 'pending',
     entity_status    TEXT NOT NULL DEFAULT 'pending',
+    last_accessed_at TIMESTAMP,
     -- Partial index on entity_status lives in scripts/migrate_entities_schema.py
     -- (would fail here on pre-migration DBs missing the column). Mirror that
     -- predicate (NOT IN ('indexed', 'skip')) if ever inlined.
@@ -110,6 +111,7 @@ class ContentRow:
     vector_status: str = "pending"
     entity_status: str = "pending"
     stored_at: datetime | None = None
+    last_accessed_at: datetime | None = None
 
 
 # ── Connection ────────────────────────────────────────────────────────────────
@@ -182,6 +184,9 @@ def _row_to_content(r: sqlite3.Row) -> ContentRow:
         vector_status=r["vector_status"] or "pending",
         entity_status=r["entity_status"] if "entity_status" in keys else "pending",
         stored_at=datetime.fromisoformat(r["stored_at"]) if r["stored_at"] else None,
+        last_accessed_at=datetime.fromisoformat(r["last_accessed_at"])
+        if "last_accessed_at" in keys and r["last_accessed_at"]
+        else None,
     )
 
 
@@ -350,8 +355,9 @@ def upsert_content_result(
             INSERT OR IGNORE INTO contents
                 (content_id, newsletter_id, source_key, content_origin,
                  content_date, title, author, url,
-                 content_md, scrape_status, fetch_tier, fetch_attempts, stored_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 content_md, scrape_status, fetch_tier, fetch_attempts,
+                 stored_at, last_accessed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 content_id,
@@ -366,6 +372,7 @@ def upsert_content_result(
                 scrape_status,
                 fetch_tier,
                 fetch_attempts,
+                now,
                 now,
             ),
         )
@@ -388,7 +395,8 @@ def upsert_content_result(
                 scrape_status  = CASE WHEN ? THEN ? ELSE scrape_status END,
                 fetch_tier     = COALESCE(?, fetch_tier),
                 fetch_attempts = ?,
-                stored_at      = ?
+                stored_at      = ?,
+                last_accessed_at = ?
             WHERE content_id = ?
             """,
             (
@@ -404,8 +412,19 @@ def upsert_content_result(
                 fetch_tier,
                 fetch_attempts,
                 now,
+                now,
                 content_id,
             ),
+        )
+
+
+def touch_content(content_id: str, db_path: Path = DB_PATH) -> None:
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE contents "
+            "SET last_accessed_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') "
+            "WHERE content_id = ?",
+            (content_id,),
         )
 
 
@@ -444,7 +463,7 @@ def get_contents(
         clauses.append("source_key = ?")
         params.append(source_key)
     if since is not None:
-        clauses.append("DATE(stored_at) >= ?")
+        clauses.append("DATE(COALESCE(last_accessed_at, stored_at)) >= ?")
         params.append(since.isoformat())
     if scrape_status is not None:
         clauses.append("scrape_status = ?")

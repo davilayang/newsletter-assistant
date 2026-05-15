@@ -1,7 +1,7 @@
 # tests/knowledge/test_raw_store.py
 # Tests for the unified store — content functions.
 
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -388,7 +388,7 @@ def test_fetch_result_preserves_vector_status(db: Path) -> None:
 
 
 def test_get_contents_since_filter(db: Path) -> None:
-    """since filter uses stored_at (ingestion date), not content_date."""
+    """since filter ignores content_date when engagement/ingestion is recent."""
     upsert_content_result(
         content_id=make_content_id("medium", "https://medium.com/old"),
         source_key="medium",
@@ -411,7 +411,7 @@ def test_get_contents_since_filter(db: Path) -> None:
     )
 
     # Both rows were stored "now", so since=today returns both
-    rows = get_contents(since=date.today(), db_path=db)
+    rows = get_contents(since=datetime.now(tz=timezone.utc).date(), db_path=db)
     assert len(rows) == 2
 
     # A future date filters out everything

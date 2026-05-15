@@ -7,14 +7,18 @@ import sqlite3
 
 import pytest
 
+from unittest.mock import MagicMock, patch
+
 
 @pytest.mark.asyncio
 async def test_inject_lens_for_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     """inject_lens_for_turn appends to chat_ctx, advances turn counter, logs."""
     import knowledge.session_store as store
 
-    from agent.agent import NewsletterAssistant
     from livekit.agents import ChatContext
+
+    with patch("core.gmail.client.get_gmail_service", return_value=MagicMock()):
+        from agent.agent import NewsletterAssistant
 
     db = tmp_path / "test_inject.db"
     monkeypatch.setattr(store, "DB_PATH", db)
@@ -47,8 +51,10 @@ async def test_inject_lens_for_turn_advances_counter_on_failure(
     """If inject_per_turn raises, turn_index still advances (monotonic invariant)."""
     import knowledge.session_store as store
 
-    from agent.agent import NewsletterAssistant
     from livekit.agents import ChatContext
+
+    with patch("core.gmail.client.get_gmail_service", return_value=MagicMock()):
+        from agent.agent import NewsletterAssistant
 
     db = tmp_path / "test_inject_fail.db"
     monkeypatch.setattr(store, "DB_PATH", db)
@@ -71,8 +77,10 @@ async def test_inject_lens_for_turn_advances_counter_on_failure(
 @pytest.mark.asyncio
 async def test_inject_lens_for_turn_no_session_id_is_noop(tmp_path) -> None:
     """Safety guard: agent constructed without session_id should not call into store."""
-    from agent.agent import NewsletterAssistant
     from livekit.agents import ChatContext
+
+    with patch("core.gmail.client.get_gmail_service", return_value=MagicMock()):
+        from agent.agent import NewsletterAssistant
 
     agent = NewsletterAssistant(session_id=None)
     chat_ctx = ChatContext()

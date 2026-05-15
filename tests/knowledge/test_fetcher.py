@@ -245,6 +245,32 @@ def test_fetch_and_cache_all_tiers_fail(
     assert mock_upsert.call_args.kwargs["scrape_status"] == "snippet_only"
 
 
+@patch("knowledge.fetcher.orchestrator.store.touch_content")
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_url")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id")
+def test_fetch_and_cache_cache_hit_touches_cached_row(
+    mock_get_by_id: MagicMock,
+    mock_get_by_url: MagicMock,
+    mock_upsert: MagicMock,
+    mock_touch: MagicMock,
+) -> None:
+    cached = MagicMock()
+    cached.content_id = "arxiv::https://arxiv.org/abs/2510.26854"
+    cached.content_md = "cached content"
+    mock_get_by_id.return_value = cached
+
+    result = fetch_and_cache(
+        "https://arxiv.org/abs/2510.26854",
+        tiers=["arxiv", "jina"],
+    )
+
+    assert result == "cached content"
+    mock_touch.assert_called_once_with(cached.content_id)
+    mock_get_by_url.assert_not_called()
+    mock_upsert.assert_not_called()
+
+
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
 def test_fetch_and_cache_aggregates_per_tier_errors(
@@ -300,18 +326,24 @@ def test_fetch_and_cache_attributes_tier_that_raises(
     assert "jina=RuntimeError: boom" in summary_lines[0]
 
 
+@patch("knowledge.fetcher.orchestrator.store.touch_content")
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id")
 def test_fetch_and_cache_returns_cached(
     mock_get_cached: MagicMock,
     mock_upsert: MagicMock,
+    mock_touch: MagicMock,
 ) -> None:
     url = "https://medium.com/article-abc12345678"
-    mock_get_cached.return_value = MagicMock(content_md=_VALID_CONTENT)
+    mock_get_cached.return_value = MagicMock(
+        content_md=_VALID_CONTENT,
+        content_id="medium::https://medium.com/article-abc12345678",
+    )
 
     result = fetch_and_cache(url, tiers=["jina"])
 
     assert result == _VALID_CONTENT
+    mock_touch.assert_called_once()
     mock_upsert.assert_not_called()
 
 

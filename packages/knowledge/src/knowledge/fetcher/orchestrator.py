@@ -222,6 +222,7 @@ def fetch_and_cache(
         cached = store.get_content_by_url(url)
     if cached and cached.content_md:
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
+        store.touch_content(cached.content_id)
         return cached.content_md
 
     tier_specs = _resolve_named_tiers(tiers)

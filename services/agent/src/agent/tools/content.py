@@ -46,6 +46,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 
     if cached and cached.content_md:
         logger.info("fetch_user_content: cache hit for %s", content_id)
+        await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
         content = cached.content_md
     else:
         if src_key == "podcast":
@@ -127,6 +128,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
             "The article may not have been fetched yet."
         )
 
+    await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
     context.session.say("Let me look that up in the content.")
 
     instruction = (

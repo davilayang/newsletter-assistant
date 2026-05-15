@@ -305,6 +305,7 @@ scripts/                  # Deployment & utility scripts
   generate-local-ca-cert.sh  # Generate local CA cert for HTTPS dev (Caddy)
   migrate_content_origin.py  # One-time migration: backfill content_origin column in raw_store.db
   migrate_entities_schema.py # One-time migration: add entities table + contents.entity_status column
+  migrate_last_accessed_at.py # One-time migration: add contents.last_accessed_at column
   migrate_research_db.py     # One-time migration: schema updates to research.db
 
 tests/                    # Tests (stay at root)
