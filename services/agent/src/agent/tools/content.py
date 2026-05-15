@@ -5,7 +5,7 @@ import asyncio
 import logging
 
 from knowledge import store
-from knowledge.fetcher import fetch_and_cache
+from knowledge.fetcher import fetch_and_cache, tiers_for_url
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
@@ -14,20 +14,6 @@ from agent.sub_agent import sub_agent_call
 from ._common import extract_content, validate_url
 
 logger = logging.getLogger(__name__)
-
-
-# fetch_user_content is the only ad-hoc URL caller — the user pastes a link and
-# we have no subscription cfg to consult for fetch_tiers. URL-kind dispatch is
-# the caller's job (the orchestrator no longer carries it). Keep this map close
-# to the only function that uses it.
-_AD_HOC_TIERS_BY_URL_KIND: dict[str, list[str]] = {
-    "youtube": ["youtube_captions"],
-    "podcast": ["groq_whisper"],
-    "medium": ["jina", "rapidapi"],
-    "arxiv": ["arxiv", "jina"],
-    "facebook": ["facebook_scraper_api4", "facebook_scraper3"],
-    "web": ["jina", "tavily"],
-}
 
 
 @function_tool()
@@ -71,7 +57,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
         else:
             context.session.say("Fetching the content now.")
 
-        tiers = _AD_HOC_TIERS_BY_URL_KIND[src_key]
+        tiers = tiers_for_url(normalized)
         task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
