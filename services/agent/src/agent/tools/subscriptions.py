@@ -126,7 +126,8 @@ async def fetch_subscription_item(
         url: Article URL or podcast audio URL from the fetch_subscription
             listing output.
         source: The subscription this URL came from — selects the
-            ``fetch_tiers`` and ``content_origin`` from the source's cfg.
+            ``content_origin`` from the source's cfg. (Fetch tier dispatch
+            is owned by the orchestrator and keyed off the URL itself.)
     """
     logger.info("fetch_subscription_item: url=%s source=%s", url, source)
     validate_url(url)
@@ -149,13 +150,11 @@ async def fetch_subscription_item(
         # direct lookup is safe without resolve()'s fuzzy fallback.
         cfg = subscriptions.SUBSCRIPTIONS[source]
 
-        # Dispatch tier list by URL kind so an aggregator subscription (TLDR,
-        # etc.) that links to medium.com / arxiv.org / YouTube / podcasts routes
-        # each item through the specialised tier chain — `rapidapi` for medium,
-        # `arxiv` for arxiv, `youtube_captions` for YT, `groq_whisper` for
-        # audio. Generic-web URLs fall back to the subscription's declared
-        # `fetch_tiers` so each cfg keeps control of its own catch-all chain.
-        tiers = tiers_for_url(url, web_default=cfg["fetch_tiers"])
+        # Tier dispatch is owned by the orchestrator and keyed off the URL —
+        # medium.com → [jina, rapidapi], arxiv.org → [arxiv, jina], YouTube →
+        # [youtube_captions], .mp3 → [groq_whisper], everything else →
+        # [jina, tavily]. No per-subscription override.
+        tiers = tiers_for_url(url)
 
         fetch_task = asyncio.ensure_future(
             loop.run_in_executor(

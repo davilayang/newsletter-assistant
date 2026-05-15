@@ -519,26 +519,12 @@ def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
             "https://www.facebook.com/share/p/abc",
             ["facebook_scraper_api4", "facebook_scraper3"],
         ),
-        # Generic web → default [jina, tavily] when no web_default given.
+        # Generic web → fixed [jina, tavily].
         ("https://generic-blog.example/post", ["jina", "tavily"]),
     ],
 )
 def test_tiers_for_url_dispatches_by_url_kind(url: str, expected: list[str]) -> None:
     assert tiers_for_url(url) == expected
-
-
-def test_tiers_for_url_web_default_overrides_only_for_generic_web() -> None:
-    """web_default replaces the default `[jina, tavily]` for unknown URLs,
-    but is ignored when the URL has a specialised kind (medium/arxiv/...).
-    """
-    custom = ["jina", "rapidapi"]  # arbitrary marker
-    # Generic web URL → web_default wins.
-    assert tiers_for_url("https://blog.example/x", web_default=custom) == custom
-    # Specialised URL → tier list is fixed regardless of web_default.
-    assert tiers_for_url("https://arxiv.org/abs/2605.08538", web_default=custom) == [
-        "arxiv",
-        "jina",
-    ]
 
 
 def test_tiers_for_url_returns_fresh_list_each_call() -> None:

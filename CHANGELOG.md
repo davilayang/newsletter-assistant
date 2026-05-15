@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- **Subscription drilldowns route by URL kind, not just by subscription cfg.** When an aggregator subscription (TLDR-style digest) links out to a specialised domain — `medium.com`, `arxiv.org`, YouTube, podcast audio, Facebook — the drilldown fetcher now picks the kind-specific tier chain (e.g. `[jina, rapidapi]` for Medium, `[arxiv, jina]` for arXiv) instead of the subscription's declared `fetch_tiers`. Generic-web links continue to use the subscription's own `fetch_tiers` as the fallback, so each subscription keeps control of its catch-all chain. Observed in prod 2026-05-15: a TLDR digest pointed at `medium.com/data-science-at-microsoft/...`, only `jina` and `tavily` were attempted (both failed) — `rapidapi`/mediumapi.com never ran. Single source of truth is now `tiers_for_url()` in the orchestrator; `fetch_user_content` (ad-hoc URL caller) was already URL-kind-aware and now imports the shared helper instead of carrying its own copy of the mapping. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `packages/knowledge/src/knowledge/fetcher/__init__.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
+- **Subscription drilldowns route by URL kind.** Aggregator subscriptions (TLDR-style digests) that link to specialised domains now pick the right tier chain per-item — `[jina, rapidapi]` for Medium, `[arxiv, jina]` for arXiv, `[youtube_captions]` for YouTube, `[groq_whisper]` for podcast audio, `[jina, tavily]` for generic web. Observed in prod 2026-05-15: a TLDR digest linking to `medium.com/data-science-at-microsoft/...` only tried jina + tavily and never the mediumapi tier. New single source of truth: `tiers_for_url()` in `knowledge.fetcher.orchestrator`. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
+
+### Removed
+
+- **`fetch_tiers` field removed from `config/subscriptions.yaml`.** Tier dispatch is now owned by `tiers_for_url(url)` in the orchestrator — single source of truth, no per-subscription override. The schema actively rejects the legacy key so stale configs surface fast. Aggregator subscriptions that want a non-default generic-web chain would now need a code change in `_TIERS_BY_URL_KIND["web"]` rather than a YAML edit; in practice no subscription declared anything other than the default. (`config/subscriptions.yaml`, `packages/core/src/core/registry.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/subscriptions.py`)
 
 ---
 
