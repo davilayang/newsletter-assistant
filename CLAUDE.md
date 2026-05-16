@@ -248,6 +248,7 @@ config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
   subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist}
                           #   youtube_playlist: preferred over rss_podcast when the show has a YouTube channel (captions are cheaper than Whisper)
+                          #   default_author: optional — overrides the author field when no author is found during fetch
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
@@ -307,6 +308,7 @@ scripts/                  # Deployment & utility scripts
   migrate_entities_schema.py # One-time migration: add entities table + contents.entity_status column
   migrate_last_accessed_at.py # One-time migration: add/backfill required contents.last_accessed_at column
   migrate_research_db.py     # One-time migration: schema updates to research.db
+  backfill_metadata.py       # One-off: fetch title/author/content_date for fully-fetched rows missing them
 
 tests/                    # Tests (stay at root)
   agent/

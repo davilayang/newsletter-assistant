@@ -7,11 +7,34 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-- **Fetcher metadata extraction: stop discarding title / author / date we already have.** Three independent moves: (1) Jina-fetched rows now populate `title` and `content_date` from the prelude block (`Title:` / `Published Time:`) and the stored body no longer carries the prelude boilerplate. (2) RapidAPI Medium tier reads `title`, `author` (handles both string and `{name:…}` object shapes), and `content_date` from `published_at` (ISO-8601 or Unix int) out of its existing JSON response. (3) New optional `default_author` field in `config/subscriptions.yaml` provides a publication-level author fallback for newsletter-shape sources where the publication is the author (The Batch → `"DeepLearning.AI"`, TLDR → `"TLDR Newsletter"`, TLDR Data → `"TLDR Data"`); tier-discovered authors always win. `FetchResult` gains a `content_date` field (default `None`); the orchestrator propagates it to `upsert_content_result` with the same caller-wins precedence as `title`/`author`. No schema changes, no backfill. (`packages/knowledge/src/knowledge/fetcher/data_models.py`, `packages/knowledge/src/knowledge/fetcher/jina.py`, `packages/knowledge/src/knowledge/fetcher/rapid_api.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `packages/core/src/core/registry.py`, `config/subscriptions.yaml`, `services/agent/src/agent/subscriptions/from_email.py`, `services/agent/src/agent/subscriptions/from_rss.py`, `services/agent/src/agent/subscriptions/from_youtube.py`, `services/agent/src/agent/tools/subscriptions.py`)
+---
 
-- **Generic PDF URLs are now first-class — same extractor as arxiv.** A new `pdf` tier handles any `.pdf` URL the user pastes (URLs that previously fell through `[jina, tavily]` and effectively unfetchable). PDF → markdown is centralised in `knowledge/fetcher/pdf_extract.py`, which tries LlamaParse REST first (no SDK; two `httpx` calls + polling on `/api/v2/parse`) and falls back to local `pymupdf4llm` when LlamaParse is unavailable, fails, or `LLAMA_CLOUD_API_KEY` is unset. The arxiv tier (`arxiv_fetcher`) now reuses this extractor instead of calling `pymupdf4llm.to_markdown` directly, removing its local `httpx.get` + temp-file download. Per-source LlamaParse tier defaults (`agentic_plus` for arxiv to capture experimental tables, `cost_effective` for generic PDFs) are configurable via env. Four new optional env vars: `LLAMA_CLOUD_API_KEY`, `LLAMA_CLOUD_BASE_URL` (defaults to the EU endpoint), `LLAMA_PARSE_TIER_ARXIV`, `LLAMA_PARSE_TIER_PDF`. No new package dependencies — `httpx` is already a direct dep. Voice agent says "Fetching the PDF now. This may take a moment." for generic PDFs. (`packages/knowledge/src/knowledge/fetcher/pdf_extract.py`, `packages/knowledge/src/knowledge/fetcher/pdf_fetcher.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `packages/knowledge/src/knowledge/fetcher/arxiv_fetcher.py`, `packages/core/src/core/registry.py`, `packages/core/src/core/config.py`, `services/agent/src/agent/tools/content.py`, `.env.example`, `CLAUDE.md`)
+## [0.25.4] — 2026-05-16
+
+### Added
+
+- **Fetcher metadata: title, author, and publication date now captured for Jina and Medium (RapidAPI) tiers.** Jina extracts from its prelude block and strips it from stored content; RapidAPI reads JSON fields and falls back to OG meta tags when the API returns none. New optional `default_author` in `config/subscriptions.yaml` for publication-level fallback (`the_batch`, `tldr`, `tldr_data`). `FetchResult` gains `content_date`; orchestrator propagates with caller-wins precedence. (`packages/knowledge/src/knowledge/fetcher/data_models.py`, `jina.py`, `rapid_api.py`, `orchestrator.py`, `packages/core/src/core/registry.py`, `config/subscriptions.yaml`, `services/agent/src/agent/subscriptions/`)
+- **`scripts/backfill_metadata.py` patches missing title/author/date for existing rows.** Dry-run by default; `--apply` to write, `--source` / `--limit` to scope. (`scripts/backfill_metadata.py`)
+
+### Changed
+
+- **Sub-agent timeout cleanup log raised to `warning`.** (`services/agent/src/agent/sub_agent.py`)
+
+---
+
+## [0.25.3] — 2026-05-15
+
+### Added
 
 - **Cache-hit fetches now record engagement via required `last_accessed_at`.** The frontend's "today" contents view now filters directly on `last_accessed_at`, so pulling up an already-cached item today makes it appear in today's sidebar count without overwriting the original ingestion timestamp. Fresh fetches also set `last_accessed_at`, and agent-side cache hits (`fetch_user_content`, `fetch_subscription_item`, `ask_about_content`) now bump it explicitly. **Existing DBs:** run `uv run python scripts/migrate_last_accessed_at.py` once; it backfills `last_accessed_at` from `stored_at` and enforces `NOT NULL`. (`packages/knowledge/src/knowledge/store.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/subscriptions.py`, `scripts/migrate_last_accessed_at.py`)
+
+---
+
+## [0.25.2] — 2026-05-15
+
+### Added
+
+- **Generic PDF URLs are now first-class — same extractor as arxiv.** A new `pdf` tier handles any `.pdf` URL the user pastes (URLs that previously fell through `[jina, tavily]` and effectively unfetchable). PDF → markdown is centralised in `knowledge/fetcher/pdf_extract.py`, which tries LlamaParse REST first (no SDK; two `httpx` calls + polling on `/api/v2/parse`) and falls back to local `pymupdf4llm` when LlamaParse is unavailable, fails, or `LLAMA_CLOUD_API_KEY` is unset. The arxiv tier (`arxiv_fetcher`) now reuses this extractor instead of calling `pymupdf4llm.to_markdown` directly, removing its local `httpx.get` + temp-file download. Per-source LlamaParse tier defaults (`agentic_plus` for arxiv to capture experimental tables, `cost_effective` for generic PDFs) are configurable via env. Four new optional env vars: `LLAMA_CLOUD_API_KEY`, `LLAMA_CLOUD_BASE_URL` (defaults to the EU endpoint), `LLAMA_PARSE_TIER_ARXIV`, `LLAMA_PARSE_TIER_PDF`. No new package dependencies — `httpx` is already a direct dep. Voice agent says "Fetching the PDF now. This may take a moment." for generic PDFs. (`packages/knowledge/src/knowledge/fetcher/pdf_extract.py`, `packages/knowledge/src/knowledge/fetcher/pdf_fetcher.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `packages/knowledge/src/knowledge/fetcher/arxiv_fetcher.py`, `packages/core/src/core/registry.py`, `packages/core/src/core/config.py`, `services/agent/src/agent/tools/content.py`, `.env.example`, `CLAUDE.md`)
 
 ---
 
