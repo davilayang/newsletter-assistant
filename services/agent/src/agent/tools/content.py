@@ -55,6 +55,8 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             context.session.say("Fetching the YouTube transcript now.")
         elif src_key == "arxiv":
             context.session.say("Fetching the paper now. This may take a moment.")
+        elif src_key == "pdf":
+            context.session.say("Fetching the PDF now. This may take a moment.")
         else:
             context.session.say("Fetching the content now.")
 
