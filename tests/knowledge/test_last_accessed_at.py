@@ -33,16 +33,14 @@ def _set_timestamps(
     content_id: str,
     *,
     stored_at: datetime,
-    last_accessed_at: datetime | None,
+    last_accessed_at: datetime,
 ) -> None:
     with sqlite3.connect(db) as conn:
         conn.execute(
             "UPDATE contents SET stored_at = ?, last_accessed_at = ? WHERE content_id = ?",
             (
                 stored_at.isoformat().replace("+00:00", "Z"),
-                last_accessed_at.isoformat().replace("+00:00", "Z")
-                if last_accessed_at
-                else None,
+                last_accessed_at.isoformat().replace("+00:00", "Z"),
                 content_id,
             ),
         )
@@ -59,8 +57,9 @@ def test_content_row_has_last_accessed_at_field() -> None:
         author="",
         url="https://example.com/a",
         content_md="content",
+        last_accessed_at=datetime.now(tz=timezone.utc),
     )
-    assert row.last_accessed_at is None
+    assert isinstance(row.last_accessed_at, datetime)
 
 
 def test_fresh_install_has_last_accessed_at_column(tmp_path: Path) -> None:
@@ -68,9 +67,10 @@ def test_fresh_install_has_last_accessed_at_column(tmp_path: Path) -> None:
     _seed_row(db, make_content_id("web", "https://example.com/a"))
 
     with sqlite3.connect(db) as conn:
-        cols = {row[1] for row in conn.execute("PRAGMA table_info(contents)")}
+        cols = {row[1]: row for row in conn.execute("PRAGMA table_info(contents)")}
 
     assert "last_accessed_at" in cols
+    assert cols["last_accessed_at"][3] == 1
 
 
 def test_touch_content_sets_last_accessed_at(tmp_path: Path) -> None:
@@ -80,8 +80,8 @@ def test_touch_content_sets_last_accessed_at(tmp_path: Path) -> None:
     _set_timestamps(
         db,
         content_id,
-        stored_at=datetime.now(tz=timezone.utc),
-        last_accessed_at=None,
+        stored_at=datetime.now(tz=timezone.utc) - timedelta(days=2),
+        last_accessed_at=datetime.now(tz=timezone.utc) - timedelta(days=2),
     )
 
     before = datetime.now(tz=timezone.utc)
@@ -159,7 +159,7 @@ def test_get_contents_includes_row_with_old_stored_at_but_recent_touch(
     content_id = make_content_id("web", "https://example.com/recent-touch")
     _seed_row(db, content_id, url="https://example.com/recent-touch")
     old = datetime.now(tz=timezone.utc) - timedelta(days=2)
-    _set_timestamps(db, content_id, stored_at=old, last_accessed_at=None)
+    _set_timestamps(db, content_id, stored_at=old, last_accessed_at=old)
 
     today = datetime.now(tz=timezone.utc).date()
 
@@ -178,7 +178,7 @@ def test_get_contents_excludes_row_with_old_stored_at_and_no_touch(
     content_id = make_content_id("web", "https://example.com/old-no-touch")
     _seed_row(db, content_id, url="https://example.com/old-no-touch")
     old = datetime.now(tz=timezone.utc) - timedelta(days=2)
-    _set_timestamps(db, content_id, stored_at=old, last_accessed_at=None)
+    _set_timestamps(db, content_id, stored_at=old, last_accessed_at=old)
 
     today = datetime.now(tz=timezone.utc).date()
 

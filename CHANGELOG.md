@@ -7,7 +7,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-- **Cache-hit fetches now record engagement via `last_accessed_at`.** The frontend's "today" contents view now filters on `COALESCE(last_accessed_at, stored_at)`, so pulling up an already-cached item today makes it appear in today's sidebar count without overwriting the original ingestion timestamp. Fresh fetches also set `last_accessed_at`, and agent-side cache hits (`fetch_user_content`, `fetch_subscription_item`, `ask_about_content`) now bump it explicitly. **Existing DBs:** run `uv run python scripts/migrate_last_accessed_at.py` once. (`packages/knowledge/src/knowledge/store.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/subscriptions.py`, `scripts/migrate_last_accessed_at.py`)
+- **Cache-hit fetches now record engagement via required `last_accessed_at`.** The frontend's "today" contents view now filters directly on `last_accessed_at`, so pulling up an already-cached item today makes it appear in today's sidebar count without overwriting the original ingestion timestamp. Fresh fetches also set `last_accessed_at`, and agent-side cache hits (`fetch_user_content`, `fetch_subscription_item`, `ask_about_content`) now bump it explicitly. **Existing DBs:** run `uv run python scripts/migrate_last_accessed_at.py` once; it backfills `last_accessed_at` from `stored_at` and enforces `NOT NULL`. (`packages/knowledge/src/knowledge/store.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/subscriptions.py`, `scripts/migrate_last_accessed_at.py`)
 
 ---
 
