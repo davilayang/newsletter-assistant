@@ -135,7 +135,7 @@ async def sub_agent_call(
                 try:
                     await stream.aclose()
                 except (Exception, asyncio.CancelledError) as close_exc:
-                    logger.debug(
+                    logger.warning(
                         "sub_agent_call: %s stream cleanup raised %s after %.0fs timeout (expected)",
                         attempt_label,
                         type(close_exc).__name__,
