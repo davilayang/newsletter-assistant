@@ -303,7 +303,8 @@ def upsert_content_stub(
                 content_date  = COALESCE(excluded.content_date, contents.content_date),
                 title         = CASE WHEN excluded.title != '' THEN excluded.title ELSE contents.title END,
                 author        = CASE WHEN excluded.author != '' THEN excluded.author ELSE contents.author END,
-                url           = COALESCE(excluded.url, contents.url)
+                url           = COALESCE(excluded.url, contents.url),
+                last_accessed_at = excluded.last_accessed_at
             """,
             (
                 content_id,
