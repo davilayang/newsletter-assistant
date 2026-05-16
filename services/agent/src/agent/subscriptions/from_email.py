@@ -149,9 +149,13 @@ async def fetch_email_content(
     cfg = SUBSCRIPTIONS[source_key]
 
     if cfg["type"] == "email_listing":
-        content = await _fetch_email_listing(html, source_key, newsletter_date, msg)
+        content = await _fetch_email_listing(
+            html, source_key, newsletter_date, msg, cfg
+        )
     else:
-        content = await _fetch_email_content(html, source_key, newsletter_date, msg)
+        content = await _fetch_email_content(
+            html, source_key, newsletter_date, msg, cfg
+        )
 
     return content, newsletter_date
 
@@ -168,6 +172,7 @@ async def _fetch_email_listing(
     source_key: str,
     newsletter_date: date | None,
     msg: dict[str, str],
+    cfg: dict | None = None,
 ) -> str:
     """Parse listing-based email, create content stubs, return listing."""
     loop = asyncio.get_event_loop()
@@ -206,12 +211,14 @@ async def _fetch_email_listing(
             content_id = store.make_content_id(source_key, item.url)
             _nl_id: int = newsletter_id
 
+            _default_author = (cfg or {}).get("default_author", "")
+
             def _upsert_stub(
                 _content_id: str = content_id,
                 _newsletter_id: int = _nl_id,
                 _url: str = item.url,
                 _title: str = item.title,
-                _author: str = item.author,
+                _author: str = item.author or _default_author,
                 _nd: date | None = newsletter_date,
             ) -> None:
                 store.upsert_content_stub(
@@ -245,6 +252,7 @@ async def _fetch_email_content(
     source_key: str,
     newsletter_date: date | None,
     msg: dict[str, str],
+    cfg: dict | None = None,
 ) -> str:
     """Parse content email, store, return markdown."""
     loop = asyncio.get_event_loop()
@@ -294,6 +302,7 @@ async def _fetch_email_content(
                 source_key=source_key,
                 content_date=newsletter_date,
                 title=subject,
+                author=(cfg or {}).get("default_author", ""),
                 content_md=content_md,
                 scrape_status="full",
                 url=web_url,

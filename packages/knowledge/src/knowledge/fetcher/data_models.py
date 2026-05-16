@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 
 
 @dataclass
@@ -26,3 +27,4 @@ class FetchResult:
     title: str = ""
     author: str = ""
     error: str = ""
+    content_date: date | None = None

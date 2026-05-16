@@ -83,13 +83,19 @@ async def fetch_subscription(
     match cfg["type"]:
         case "rss_podcast":
             content = await subscriptions.fetch_rss_subscription(
-                source, cfg["type_attrs"]["feed_url"], topic=topic
+                source,
+                cfg["type_attrs"]["feed_url"],
+                topic=topic,
+                default_author=cfg.get("default_author", ""),
             )
             return wrap_untrusted(content)
 
         case "youtube_playlist":
             content = await subscriptions.fetch_youtube_subscription(
-                source, cfg["type_attrs"]["playlist_id"], topic=topic
+                source,
+                cfg["type_attrs"]["playlist_id"],
+                topic=topic,
+                default_author=cfg.get("default_author", ""),
             )
             return wrap_untrusted(content)
 

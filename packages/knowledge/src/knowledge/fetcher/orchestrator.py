@@ -270,6 +270,8 @@ def fetch_and_cache(
             title = result.title
         if not author and result.author:
             author = result.author
+        if content_date is None and result.content_date:
+            content_date = result.content_date
 
         if content:
             logger.info(

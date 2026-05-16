@@ -135,6 +135,10 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
                 "'type_attrs.feed_url' (use 'type_attrs.playlist_id' instead)"
             )
 
+    default_author = raw.get("default_author")
+    if default_author is not None and not isinstance(default_author, str):
+        raise _err("'default_author' must be a string when set")
+
     if "fetch_tiers" in raw:
         raise _err(
             "'fetch_tiers' is no longer a subscription field — fetch tier "

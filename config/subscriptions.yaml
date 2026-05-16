@@ -71,6 +71,7 @@ boring_cash_cow:
 the_batch:
   label: The Batch @ DeepLearning.AI
   type: email_content
+  default_author: "DeepLearning.AI"
   type_attrs:
     query: from:thebatch_at_deeplearning.ai_duckduckyang@duck.com
   speech_aliases: [The Batch, deep learning AI, DeepLearning]
@@ -80,6 +81,7 @@ the_batch:
 tldr:
   label: TLDR
   type: email_listing
+  default_author: "TLDR Newsletter"
   type_attrs:
     query: from:"TLDR" -from:"TLDR Data"
   speech_aliases: [TLDR]
@@ -89,6 +91,7 @@ tldr:
 tldr_data:
   label: TLDR Data
   type: email_listing
+  default_author: "TLDR Data"
   type_attrs:
     query: from:"TLDR Data"
   speech_aliases: [TLDR data, data TLDR, TLDR Data]

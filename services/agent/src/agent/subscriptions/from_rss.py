@@ -31,6 +31,7 @@ async def fetch_rss_subscription(
     *,
     max_results: int = 10,
     topic: str | None = None,
+    default_author: str = "",
 ) -> str:
     """Fetch the RSS feed, persist content stubs, and return a numbered listing
     of the latest N episodes (newest first).
@@ -74,7 +75,7 @@ async def fetch_rss_subscription(
                 source_key=source_key,
                 title=item.title,
                 newsletter_id=None,
-                author=item.author,
+                author=item.author or default_author,
                 url=item.url,
                 content_origin="rss_podcast",
             ),

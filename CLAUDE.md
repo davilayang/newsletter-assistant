@@ -248,6 +248,7 @@ config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
   subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist}
                           #   youtube_playlist: preferred over rss_podcast when the show has a YouTube channel (captions are cheaper than Whisper)
+                          #   default_author: optional — overrides the author field when no author is found during fetch
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
@@ -290,23 +291,7 @@ k8s/                      # Kubernetes deployment manifests (K3s)
 
 results/                  # Eval JSON output (gitignored) — written by `uv run poe test-eval`
 
-scripts/                  # Deployment & utility scripts
-  bootstrap-hcloud.sh     # Hetzner Cloud server provisioning
-  bootstrap-k3s.sh        # K3s cluster setup
-  deploy-hcloud.sh        # Deploy to Hetzner
-  deploy-pi.sh            # Deploy to Raspberry Pi
-  reembed.py              # Re-embed all content in ChromaDB
-  headless_browser.py     # Headless browser scraping utility
-  compare_eval.py         # Compare eval results across models (N-way, colored output)
-  run_extraction_eval.py  # Offline extraction benchmark runner (see packages/eval/README.md)
-  setup-youtube-proxy.sh  # Install microsocks SOCKS5 proxy on Pi for YouTube transcript fetching
-  setup-langfuse.sh       # Create Langfuse score configs from config/langfuse_scores.yaml
-  setup-tailscale.sh      # Configure Tailscale on deploy target
-  generate-local-ca-cert.sh  # Generate local CA cert for HTTPS dev (Caddy)
-  migrate_content_origin.py  # One-time migration: backfill content_origin column in raw_store.db
-  migrate_entities_schema.py # One-time migration: add entities table + contents.entity_status column
-  migrate_last_accessed_at.py # One-time migration: add/backfill required contents.last_accessed_at column
-  migrate_research_db.py     # One-time migration: schema updates to research.db
+scripts/                  # Deployment, migration, and utility scripts — see scripts/README.md
 
 tests/                    # Tests (stay at root)
   agent/
