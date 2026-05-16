@@ -10,6 +10,7 @@ from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
 from agent.sub_agent import sub_agent_call
+from agent.subscriptions import make_subscription_content_id
 
 from ._common import extract_content, validate_url
 
@@ -35,7 +36,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
     # when fetch_and_cache returns instantly from its internal cache.
     normalized = normalize_url(url)
     src_key = source_key_for_url(normalized)
-    content_id = store.make_content_id(src_key, normalized)
+    content_id = make_subscription_content_id(src_key, normalized)
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )

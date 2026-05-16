@@ -7,6 +7,7 @@
 #   from_rss      — RSS-backed podcast sources
 #   from_youtube  — YouTube playlist sources
 
+from agent.subscriptions._identity import make_subscription_content_id
 from agent.subscriptions.from_email import fetch_email_subscription
 from agent.subscriptions.from_rss import fetch_rss_subscription
 from agent.subscriptions.from_youtube import fetch_youtube_subscription
@@ -18,4 +19,5 @@ __all__ = [
     "fetch_email_subscription",
     "fetch_rss_subscription",
     "fetch_youtube_subscription",
+    "make_subscription_content_id",
 ]

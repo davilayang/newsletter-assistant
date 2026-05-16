@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Subscription bug-fix pass: drilldown content_id, email fail-soft, Gmail calendar-day.** A new `make_subscription_content_id(source_key, url)` helper normalises the URL before hashing, fixing a class of cache-miss bugs where `ask_about_content` returned "Content not found" after a drilldown that obviously worked (raw-vs-normalised content_id drift across emission sites and `fetch_and_cache`). Threaded through every URL-keyed emission site: `fetch_subscription_item`, `fetch_user_content`, and RSS / YouTube / email listing stubs. Date-keyed identities for `email_content` rows (one canonical row per newsletter-day) are intentionally untouched. Email fetchers now fail-soft on transient failures: Gmail `HttpError` (list / fetch), HTML parse exceptions, missing HTML body, and empty parser results all return a user-facing "Couldn't read the X email right now…" message via a new `_fail_soft` helper, mirroring the RSS / YouTube convention; `ToolError` is reserved for programmer-shape errors (unknown source key). Gmail `today` / `yesterday` switch from `newer_than:1d` rolling 24h windows to calendar-day `after:` / `before:` filters in the user's local timezone (`Europe/London`, via `zoneinfo`) — at 23:30 local, "today" now means "today by the calendar," not "the last 24 hours including yesterday evening." (`services/agent/src/agent/subscriptions/_identity.py`, `__init__.py`, `from_email.py`, `from_rss.py`, `from_youtube.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
+
 ---
 
 ## [0.25.4] — 2026-05-16

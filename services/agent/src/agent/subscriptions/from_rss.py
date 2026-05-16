@@ -22,6 +22,8 @@ from knowledge.fetcher.rss import fetch_feed
 from knowledge.parsers.data_models import SubscriptionItemRef
 from knowledge.parsers.rss_feed import parse_rss_feed
 
+from agent.subscriptions._identity import make_subscription_content_id
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,7 +68,7 @@ async def fetch_rss_subscription(
     # Persist one content stub per episode. No newsletter row — RSS doesn't
     # have the email-issue concept; the listing's date range is implicit.
     for item in listings:
-        content_id = store.make_content_id(source_key, item.url)
+        content_id = make_subscription_content_id(source_key, item.url)
         await loop.run_in_executor(
             None,
             functools.partial(

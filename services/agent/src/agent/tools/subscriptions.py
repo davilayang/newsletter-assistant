@@ -12,6 +12,7 @@ from knowledge import store
 from livekit.agents import RunContext, function_tool
 
 from agent import subscriptions
+from agent.subscriptions import make_subscription_content_id
 
 from ._common import (
     SubscriptionSource,
@@ -141,7 +142,7 @@ async def fetch_subscription_item(
 
     from knowledge.fetcher import fetch_and_cache, tiers_for_url
 
-    content_id = store.make_content_id(source, url)
+    content_id = make_subscription_content_id(source, url)
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )

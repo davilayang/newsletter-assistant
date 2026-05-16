@@ -22,6 +22,33 @@ def _make_context() -> MagicMock:
 
 
 @pytest.mark.asyncio
+async def test_fetch_user_content_emits_canonical_id() -> None:
+    """fetch_user_content emits a content_id derived from the normalised URL
+    (query/fragment stripped). Pins the existing canonical behaviour so the
+    cycle-5 consistency refactor cannot regress it silently."""
+    captured: dict[str, str] = {}
+
+    async def _record_extract(content, content_id, caller, *, context=None):
+        captured["content_id"] = content_id
+        return f"[content_id: {content_id}]\n\nbody"
+
+    with (
+        patch("agent.tools.content.store.get_content_by_id", return_value=None),
+        patch("agent.tools.content.store.get_content_by_url", return_value=None),
+        patch("agent.tools.content.fetch_and_cache", return_value="body"),
+        patch("agent.tools.content.extract_content", side_effect=_record_extract),
+    ):
+        from agent.tools.content import fetch_user_content
+
+        await fetch_user_content._func(
+            _make_context(),
+            url="https://example.com/post?utm_source=x#frag",
+        )
+
+    assert captured["content_id"] == "web::https://example.com/post"
+
+
+@pytest.mark.asyncio
 async def test_fetch_user_content_cache_hit_touches_cached_row() -> None:
     cached = MagicMock()
     cached.content_id = "medium::https://example.com/article"
