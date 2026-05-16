@@ -105,6 +105,43 @@ async def test_tier_discovered_author_wins_over_default() -> None:
 
 
 # ---------------------------------------------------------------------------
+# from_email: default_author threaded to upsert_content_result (email_content path)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_from_email_content_passes_default_author_to_upsert_result() -> None:
+    """email_content path (e.g. the_batch): default_author reaches upsert_content_result."""
+    from datetime import date
+
+    from agent.subscriptions.from_email import _fetch_email_content
+
+    cfg = _make_raw({"default_author": "DeepLearning.AI", "type": "email_content"})
+
+    with (
+        patch("agent.subscriptions.from_email.extract_web_view_url", return_value=None),
+        patch(
+            "agent.subscriptions.from_email.parse_the_batch_html",
+            return_value="# The Batch\n\n" + "x" * 500,
+        ),
+        patch("agent.subscriptions.from_email.store.upsert_newsletter", return_value=1),
+        patch(
+            "agent.subscriptions.from_email.store.upsert_content_result"
+        ) as mock_result,
+    ):
+        await _fetch_email_content(
+            "<html/>",
+            "the_batch",
+            date(2026, 5, 16),
+            {"subject": "The Batch — May 16"},
+            cfg,
+        )
+
+    mock_result.assert_called_once()
+    assert mock_result.call_args.kwargs["author"] == "DeepLearning.AI"
+
+
+# ---------------------------------------------------------------------------
 # from_rss: default_author threaded to upsert_content_stub
 # ---------------------------------------------------------------------------
 

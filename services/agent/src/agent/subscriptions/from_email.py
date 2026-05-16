@@ -153,7 +153,9 @@ async def fetch_email_content(
             html, source_key, newsletter_date, msg, cfg
         )
     else:
-        content = await _fetch_email_content(html, source_key, newsletter_date, msg)
+        content = await _fetch_email_content(
+            html, source_key, newsletter_date, msg, cfg
+        )
 
     return content, newsletter_date
 
@@ -250,6 +252,7 @@ async def _fetch_email_content(
     source_key: str,
     newsletter_date: date | None,
     msg: dict[str, str],
+    cfg: dict | None = None,
 ) -> str:
     """Parse content email, store, return markdown."""
     loop = asyncio.get_event_loop()
@@ -299,6 +302,7 @@ async def _fetch_email_content(
                 source_key=source_key,
                 content_date=newsletter_date,
                 title=subject,
+                author=(cfg or {}).get("default_author", ""),
                 content_md=content_md,
                 scrape_status="full",
                 url=web_url,
