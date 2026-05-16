@@ -330,10 +330,12 @@ TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallb
 ```
 YouTube:    youtube-transcript-api (captions)
 Podcast:    httpx download → Groq Whisper (+ ffmpeg chunking if >25MB)
-arXiv:      arxiv package (metadata + PDF) → pymupdf4llm (PDF → markdown)
+arXiv:      arxiv package (metadata) + shared PDF extractor (LlamaParse agentic_plus → pymupdf4llm)
+Other PDF:  shared PDF extractor (LlamaParse cost_effective → pymupdf4llm)
 Medium:     Jina Reader → mediumapi.com (RapidAPI)
 Other URLs: Jina Reader → Tavily
 ```
+PDF rendering is centralised in `knowledge/fetcher/pdf_extract.py` (LlamaParse REST primary → pymupdf4llm fallback); the arxiv and generic-PDF tiers both call into it with their own LlamaParse credit tier. Without `LLAMA_CLOUD_API_KEY`, LlamaParse is skipped and pymupdf4llm renders locally.
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
 **Sub-agent extraction** (`agent/sub_agent.py`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) pass raw content through a cheap sub-agent LLM that extracts key arguments, quotes, data, and conclusions (~2-3K chars). Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
@@ -397,6 +399,10 @@ The server exposes:
    - `JINA_API_KEY` *(optional — higher rate limits)*
    - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
    - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
+   - `LLAMA_CLOUD_API_KEY` *(optional — LlamaParse PDF extraction; blank → pymupdf4llm-only fallback)*
+   - `LLAMA_CLOUD_BASE_URL` *(optional — default `https://api.cloud.eu.llamaindex.ai`; switch regions if your key is US)*
+   - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
+   - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, ChromaDB, notes, research output. Containers should set explicitly.)*

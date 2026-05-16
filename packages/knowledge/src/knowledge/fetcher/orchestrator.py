@@ -21,6 +21,7 @@ from . import (
     facebook_scraper3,
     facebook_scraper_api4,
     jina,
+    pdf_fetcher,
     podcast,
     rapid_api,
     tavily,
@@ -53,6 +54,15 @@ def is_medium_url(url: str) -> bool:
         return False
     hostname = hostname.removeprefix("www.")
     return hostname in _MEDIUM_DOMAINS
+
+
+def is_pdf_url(url: str) -> bool:
+    """True if the URL path ends with ``.pdf`` (case-insensitive)."""
+    try:
+        path = (urlparse(url).path or "").lower()
+    except Exception:
+        return False
+    return path.endswith(".pdf")
 
 
 def normalize_url(url: str) -> str:
@@ -98,6 +108,8 @@ def source_key_for_url(url: str) -> str:
         return "podcast"
     if arxiv_fetcher.is_arxiv_url(url):
         return "arxiv"
+    if is_pdf_url(url):
+        return "pdf"
     if is_medium_url(url):
         return "medium"
     if facebook_scraper_api4.is_facebook_url(url):
@@ -117,6 +129,7 @@ _TIERS_BY_URL_KIND: dict[str, list[str]] = {
     "podcast": ["groq_whisper"],
     "medium": ["jina", "rapidapi"],
     "arxiv": ["arxiv", "jina"],
+    "pdf": ["pdf"],
     "facebook": ["facebook_scraper_api4", "facebook_scraper3"],
     "web": ["jina", "tavily"],
 }
@@ -144,6 +157,7 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "rapidapi": rapid_api.fetch,
     "tavily": tavily.fetch,
     "arxiv": arxiv_fetcher.fetch,
+    "pdf": pdf_fetcher.fetch,
     "facebook_scraper_api4": facebook_scraper_api4.fetch,
     "facebook_scraper3": facebook_scraper3.fetch,
 }

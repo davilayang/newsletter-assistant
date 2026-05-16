@@ -5,7 +5,6 @@
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
-import httpx
 import pytest
 
 from knowledge.fetcher import arxiv_fetcher
@@ -142,10 +141,7 @@ def _mock_paper(
     return paper
 
 
-@patch("knowledge.fetcher.arxiv_fetcher.httpx.get")
-def test_fetch_happy_path(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=200, content=b"%PDF-1.4 fake pdf")
-
+def test_fetch_happy_path() -> None:
     paper = _mock_paper()
     mock_client = MagicMock()
     mock_client.results.return_value = iter([paper])
@@ -153,7 +149,8 @@ def test_fetch_happy_path(mock_get: MagicMock) -> None:
     body = "## Section 1\n\nMain body text from the PDF.\n"
 
     with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
-        "pymupdf4llm.to_markdown", return_value=body
+        "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
+        return_value=(body, "llamaparse"),
     ):
         result = arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
 
@@ -170,6 +167,25 @@ def test_fetch_happy_path(mock_get: MagicMock) -> None:
     assert result.author == "A. Vaswani, N. Shazeer"
 
 
+def test_fetch_passes_arxiv_tier_from_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(arxiv_fetcher.settings, "llama_parse_tier_arxiv", "agentic")
+
+    paper = _mock_paper()
+    mock_client = MagicMock()
+    mock_client.results.return_value = iter([paper])
+
+    spy = MagicMock(return_value=("body md", "llamaparse"))
+    with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
+        "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown", spy
+    ):
+        arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
+
+    spy.assert_called_once()
+    assert spy.call_args.kwargs["tier"] == "agentic"
+
+
 def test_fetch_no_results() -> None:
     mock_client = MagicMock()
     mock_client.results.return_value = iter([])
@@ -179,54 +195,22 @@ def test_fetch_no_results() -> None:
     assert "no arXiv record" in result.error
 
 
-@patch("knowledge.fetcher.arxiv_fetcher.httpx.get")
-def test_fetch_pdf_http_error(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=404, content=b"")
-
-    paper = _mock_paper()
-    mock_client = MagicMock()
-    mock_client.results.return_value = iter([paper])
-
-    with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"):
-        result = arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
-
-    assert result.content == ""
-    assert "HTTP 404" in result.error
-
-
-@patch("knowledge.fetcher.arxiv_fetcher.httpx.get")
-def test_fetch_timeout(mock_get: MagicMock) -> None:
-    mock_get.side_effect = httpx.TimeoutException("timed out")
-
-    paper = _mock_paper()
-    mock_client = MagicMock()
-    mock_client.results.return_value = iter([paper])
-
-    with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"):
-        result = arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
-
-    assert result.content == ""
-    assert result.error == "TimeoutException"
-
-
 def test_fetch_invalid_url() -> None:
     result = arxiv_fetcher.fetch("https://arxiv.org/abs/not-an-id")
     assert result.content == ""
     assert "not a recognisable arXiv ID" in result.error
 
 
-@patch("knowledge.fetcher.arxiv_fetcher.httpx.get")
-def test_fetch_empty_markdown(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=200, content=b"%PDF-1.4")
-
+def test_fetch_extract_all_providers_fail() -> None:
     paper = _mock_paper()
     mock_client = MagicMock()
     mock_client.results.return_value = iter([paper])
 
     with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
-        "pymupdf4llm.to_markdown", return_value=""
+        "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
+        side_effect=ValueError("no provider produced markdown"),
     ):
         result = arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
 
     assert result.content == ""
-    assert "empty markdown" in result.error
+    assert "no provider produced markdown" in result.error

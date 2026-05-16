@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
     tavily_api_key: str = ""  # optional — Tavily Extract for generic URLs
 
+    # LlamaParse (LlamaCloud) — third-party PDF extraction.
+    llama_cloud_api_key: str = ""
+    llama_cloud_base_url: str = "https://api.cloud.eu.llamaindex.ai"
+    llama_parse_tier_arxiv: str = "agentic_plus"
+    llama_parse_tier_pdf: str = "cost_effective"
+
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 

@@ -9,7 +9,11 @@ import pytest
 
 from knowledge.fetcher.data_models import FetchResult
 from knowledge.fetcher.jina import fetch as _fetch_via_jina
-from knowledge.fetcher.orchestrator import fetch_and_cache, tiers_for_url
+from knowledge.fetcher.orchestrator import (
+    fetch_and_cache,
+    is_pdf_url,
+    tiers_for_url,
+)
 from knowledge.fetcher.rapid_api import _medium_article_id
 from knowledge.fetcher.rapid_api import fetch as _fetch_via_mediumapi
 from knowledge.fetcher.youtube_api import _fetch_oembed
@@ -553,6 +557,9 @@ def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
         ),
         # Generic web → fixed [jina, tavily].
         ("https://generic-blog.example/post", ["jina", "tavily"]),
+        # Generic PDF → pdf tier
+        ("https://example.com/whitepaper.pdf", ["pdf"]),
+        ("https://EXAMPLE.com/PAPER.PDF", ["pdf"]),
     ],
 )
 def test_tiers_for_url_dispatches_by_url_kind(url: str, expected: list[str]) -> None:
@@ -565,3 +572,49 @@ def test_tiers_for_url_returns_fresh_list_each_call() -> None:
     a.append("mutation")
     b = tiers_for_url("https://arxiv.org/abs/2605.08538")
     assert "mutation" not in b
+
+
+# ---------------------------------------------------------------------------
+# fetch_and_cache — pdf tier routing
+# ---------------------------------------------------------------------------
+
+
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+def test_fetch_and_cache_pdf_routes_through_pdf_fetcher(
+    mock_get_by_id: MagicMock,
+    mock_get_by_url: MagicMock,
+    mock_upsert: MagicMock,
+) -> None:
+    url = "https://example.com/whitepaper.pdf"
+    with _patch_tier_fetchers(pdf=FetchResult(content="# md")) as patched:
+        result = fetch_and_cache(url, tiers=tiers_for_url(url))
+
+    assert result == "# md"
+    patched["pdf"].assert_called_once_with(url)
+    call_kwargs = mock_upsert.call_args.kwargs
+    assert call_kwargs["source_key"] == "pdf"
+    assert call_kwargs["fetch_tier"] == "pdf"
+    assert call_kwargs["scrape_status"] == "full"
+
+
+# ---------------------------------------------------------------------------
+# is_pdf_url
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://example.com/doc.pdf", True),
+        ("https://example.com/DOC.PDF", True),
+        ("https://example.com/doc.pdf?download=1", True),
+        ("https://example.com/doc.pdf#section", True),
+        ("https://example.com/article", False),
+        ("https://example.com/", False),
+        ("not a url", False),
+    ],
+)
+def test_is_pdf_url(url: str, expected: bool) -> None:
+    assert is_pdf_url(url) is expected

@@ -49,6 +49,7 @@ TierName = Literal[
     "rapidapi",
     "tavily",
     "arxiv",
+    "pdf",
     "facebook_scraper_api4",
     "facebook_scraper3",
 ]

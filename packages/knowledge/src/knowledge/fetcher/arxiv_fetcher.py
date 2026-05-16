@@ -1,17 +1,18 @@
 # knowledge/fetcher/arxiv_fetcher.py
-# arXiv tier — metadata via the `arxiv` PyPI client, PDF → markdown via pymupdf4llm.
+# arXiv tier — metadata via the `arxiv` PyPI client, PDF → markdown via the
+# shared extractor (LlamaParse REST → pymupdf4llm fallback).
 #
 # Module named `arxiv_fetcher` (not `arxiv`) to avoid shadowing the PyPI package.
 
 import logging
 import re
-import tempfile
 
 from urllib.parse import urlparse
 
-import httpx
+from core.config import settings
 
 from .data_models import FetchResult
+from .pdf_extract import extract_pdf_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -101,14 +102,11 @@ def fetch(url: str) -> FetchResult:
     """Fetch arXiv paper as markdown (metadata header + full PDF body).
 
     Tier function — matches the ``Callable[[str], FetchResult]`` contract used
-    by the orchestrator. Catches everything; returns ``FetchResult(error=...)``
-    on failure so the orchestrator can try the next tier.
+    by the orchestrator. PDF body is rendered by the shared
+    ``extract_pdf_markdown`` helper (LlamaParse → pymupdf4llm fallback).
     """
-    # Imports here so that environments that never fetch an arXiv URL don't pay
-    # the pymupdf import cost (PyMuPDF is heavy).
     try:
         import arxiv
-        import pymupdf4llm
     except ImportError as exc:
         reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.error("arxiv tier: missing dependency — %s", reason)
@@ -136,18 +134,14 @@ def fetch(url: str) -> FetchResult:
         if not pdf_url:
             return FetchResult(error=f"no pdf_url for {arxiv_id}")
 
-        resp = httpx.get(pdf_url, follow_redirects=True, timeout=60)
-        if resp.status_code >= 400:
-            logger.warning("arxiv tier: PDF HTTP %d for %s", resp.status_code, pdf_url)
-            return FetchResult(error=f"HTTP {resp.status_code}")
-
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=True) as tmp:
-            tmp.write(resp.content)
-            tmp.flush()
-            body_md = pymupdf4llm.to_markdown(tmp.name)
-
-        if not body_md.strip():
-            return FetchResult(error="empty markdown from pymupdf4llm")
+        body_md, provider = extract_pdf_markdown(
+            pdf_url, tier=settings.llama_parse_tier_arxiv
+        )
+        logger.info(
+            "arxiv tier: extracted PDF via %s (tier=%s)",
+            provider,
+            settings.llama_parse_tier_arxiv,
+        )
 
         content = _format_content(
             arxiv_id=arxiv_id,
@@ -165,9 +159,6 @@ def fetch(url: str) -> FetchResult:
             author=", ".join(authors),
         )
 
-    except httpx.TimeoutException:
-        logger.warning("arxiv tier: timeout for %s", url)
-        return FetchResult(error="TimeoutException")
     except Exception as exc:
         reason = f"{type(exc).__name__}: {exc}"[:300]
         logger.error("arxiv tier: error for %s — %s", url, reason, exc_info=True)
