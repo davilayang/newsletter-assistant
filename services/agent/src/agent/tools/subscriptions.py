@@ -141,6 +141,7 @@ async def fetch_subscription_item(
     )
     if cached and cached.content_md:
         logger.info("fetch_subscription_item: cache hit for %s", content_id)
+        await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
         content = cached.content_md
     else:
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)

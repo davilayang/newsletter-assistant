@@ -248,6 +248,7 @@ async def test_cache_hit_skips_fetch_entirely() -> None:
             "agent.tools.subscriptions.store.get_content_by_id",
             return_value=cached,
         ),
+        patch("agent.tools.subscriptions.store.touch_content"),
         patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
         patch(
             "agent.sub_agent.sub_agent_call",
@@ -263,4 +264,38 @@ async def test_cache_hit_skips_fetch_entirely() -> None:
             source="medium",
         )
 
+    mock_fetch.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_cache_hit_touches_cached_row() -> None:
+    cached = _make_cached_row(content_md="Cached article content. " * 10)
+    cached.content_id = "medium::https://example.com/art"
+
+    with (
+        patch(
+            "agent.tools.subscriptions.store.make_content_id",
+            return_value="medium::https://example.com/art",
+        ),
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=cached,
+        ),
+        patch("agent.tools.subscriptions.store.touch_content") as mock_touch,
+        patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
+        patch(
+            "agent.sub_agent.sub_agent_call",
+            new_callable=AsyncMock,
+            return_value=_make_sub_agent_result("Extracted."),
+        ),
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        await fetch_subscription_item._func(
+            _make_context(),
+            url="https://example.com/art",
+            source="medium",
+        )
+
+    mock_touch.assert_called_once_with(cached.content_id)
     mock_fetch.assert_not_called()
