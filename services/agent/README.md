@@ -50,7 +50,8 @@ services/agent/
 │   │   ├── from_email.py              ← Gmail → Medium, TLDR, The Batch, Boring Cash Cow
 │   │   ├── from_rss.py                ← RSS/Atom → podcast episodes
 │   │   ├── from_youtube.py            ← YouTube playlist Atom → video listings
-│   │   └── registry.py                ← snapshot of core.registry.load_subscriptions()
+│   │   ├── registry.py                ← snapshot of core.registry.load_subscriptions()
+│   │   └── _identity.py               ← make_subscription_content_id(source_key, url)
 │   ├── tools/                         ← LLM @function_tool registrations
 │   │   ├── content.py                 ← fetch_user_content, ask_about_content
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]

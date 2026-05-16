@@ -5,18 +5,37 @@
 
 import asyncio
 import functools
+import logging
 
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from core.gmail import ops as gmail_ops
+from googleapiclient.errors import HttpError
 from knowledge import store
 from knowledge.fetcher.jina import fetch as jina_fetch
 from knowledge.parsers.medium import parse_medium_newsletter
 from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
 from knowledge.parsers.tldr import parse_tldr_newsletter, resolve_shortlinks
-from livekit.agents import ToolError
 
+from agent.subscriptions._identity import make_subscription_content_id
 from agent.subscriptions.registry import SUBSCRIPTIONS
+
+logger = logging.getLogger(__name__)
+
+
+def _fail_soft(label: str, reason: str) -> str:
+    return (
+        f"Couldn't read the {label} email right now — {reason}. "
+        "Try again in a minute."
+    )
+
+
+class _EmailParseFailure(Exception):
+    """Internal: raised by the parse/extract path to signal a transient
+    parse-side failure (missing HTML body, broken parser, empty content).
+    Caught by ``fetch_email_subscription`` and converted to a user-facing
+    string via ``_fail_soft``. Never propagates out of this module."""
 
 
 def _parse_email_date(received_at: str) -> date | None:
@@ -27,6 +46,10 @@ def _parse_email_date(received_at: str) -> date | None:
     except ValueError:
         return None
 
+
+# Calendar-day boundaries are timezone-dependent — "today" only means today
+# in the user's local frame. Hardcoded for now; future: USER_TIMEZONE env var.
+_USER_TZ = ZoneInfo("Europe/London")
 
 _DATE_KEYWORDS = {"latest", "today", "yesterday"}
 
@@ -61,9 +84,13 @@ def _build_query(base_query: str, when: str, topic: str | None) -> str:
     when_lower = when.lower().strip()
     if when_lower in _DATE_KEYWORDS:
         if when_lower == "today":
-            parts.append("newer_than:1d")
+            today = datetime.now(_USER_TZ).date()
+            tomorrow = today + timedelta(days=1)
+            parts.append(f"after:{today:%Y/%m/%d} before:{tomorrow:%Y/%m/%d}")
         elif when_lower == "yesterday":
-            parts.append("newer_than:2d older_than:1d")
+            today = datetime.now(_USER_TZ).date()
+            yesterday = today - timedelta(days=1)
+            parts.append(f"after:{yesterday:%Y/%m/%d} before:{today:%Y/%m/%d}")
         # "latest" → no extra filter
     else:
         # Strict parse — reject bad date strings rather than silently dropping
@@ -107,15 +134,41 @@ async def fetch_email_subscription(
             None,
         )
 
-    emails = await loop.run_in_executor(
-        None,
-        lambda: gmail_ops.list_messages(max_results=1, query=query),
-    )
+    label = cfg.get("label", source_key)
+    try:
+        emails = await loop.run_in_executor(
+            None,
+            lambda: gmail_ops.list_messages(max_results=1, query=query),
+        )
+    except HttpError as exc:
+        logger.warning(
+            "fetch_email_subscription: list_messages failed for %s: %s",
+            source_key,
+            exc,
+        )
+        return _fail_soft(label, "Gmail is unreachable"), None
     if not emails:
-        return f"No {cfg.get('label', source_key)} email found for that query.", None
+        return f"No {label} email found for that query.", None
 
     message_id = emails[0]["id"]
-    content, newsletter_date = await fetch_email_content(message_id, source_key)
+    try:
+        content, newsletter_date = await fetch_email_content(message_id, source_key)
+    except HttpError as exc:
+        logger.warning(
+            "fetch_email_subscription: get_message failed for %s/%s: %s",
+            source_key,
+            message_id,
+            exc,
+        )
+        return _fail_soft(label, "Gmail is unreachable"), None
+    except _EmailParseFailure as exc:
+        logger.warning(
+            "fetch_email_subscription: parse failed for %s/%s: %s",
+            source_key,
+            message_id,
+            exc,
+        )
+        return _fail_soft(label, str(exc)), None
 
     content_id: str | None = None
     if cfg["type"] == "email_content" and newsletter_date is not None:
@@ -141,7 +194,7 @@ async def fetch_email_content(
 
     html = await loop.run_in_executor(None, gmail_ops.get_message_html_body, message_id)
     if not html:
-        raise ToolError(f"Message {message_id} has no HTML body.")
+        raise _EmailParseFailure("the email has no HTML body")
 
     msg = await loop.run_in_executor(None, gmail_ops.get_message_content, message_id)
     newsletter_date = _parse_email_date(msg.get("received_at", ""))
@@ -178,10 +231,15 @@ async def _fetch_email_listing(
     loop = asyncio.get_event_loop()
 
     parser = _LISTING_PARSERS.get(source_key, parse_medium_newsletter)
-    listings = parser(html)  # type: ignore[operator]
+    try:
+        listings = parser(html)  # type: ignore[operator]
+    except Exception as exc:
+        raise _EmailParseFailure(
+            "the email's HTML couldn't be parsed (format may have changed)"
+        ) from exc
     if not listings:
-        raise ToolError(
-            "Could not extract article links. The email format may have changed."
+        raise _EmailParseFailure(
+            "no article links found (the email format may have changed)"
         )
 
     # Resolve TLDR shortlinks to final destination URLs
@@ -208,7 +266,7 @@ async def _fetch_email_listing(
     # Create or update content stubs for each listing
     if newsletter_id is not None:
         for item in listings:
-            content_id = store.make_content_id(source_key, item.url)
+            content_id = make_subscription_content_id(source_key, item.url)
             _nl_id: int = newsletter_id
 
             _default_author = (cfg or {}).get("default_author", "")
@@ -276,7 +334,9 @@ async def _fetch_email_content(
             content_md = msg.get("body", "")
 
     if not content_md:
-        raise ToolError(f"Could not parse content from {source_key} email.")
+        raise _EmailParseFailure(
+            f"couldn't parse content from the {source_key} email body"
+        )
 
     # Store in both newsletters and contents tables
     if newsletter_date:

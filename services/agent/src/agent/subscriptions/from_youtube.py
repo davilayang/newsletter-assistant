@@ -17,6 +17,8 @@ from knowledge.fetcher.rss import fetch_feed
 from knowledge.parsers.data_models import SubscriptionItemRef
 from knowledge.parsers.youtube_playlist import parse_youtube_playlist_feed
 
+from agent.subscriptions._identity import make_subscription_content_id
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,7 +68,7 @@ async def fetch_youtube_subscription(
     # Persist one content stub per video. Same shape as RSS podcast: no
     # newsletter row, content_origin tags the row's origin.
     for item in listings:
-        content_id = store.make_content_id(source_key, item.url)
+        content_id = make_subscription_content_id(source_key, item.url)
         await loop.run_in_executor(
             None,
             functools.partial(
