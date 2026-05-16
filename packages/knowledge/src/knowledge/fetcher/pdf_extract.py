@@ -20,8 +20,18 @@ logger = logging.getLogger(__name__)
 
 LlamaTier = Literal["fast", "cost_effective", "agentic", "agentic_plus"]
 
+# Poll cadence: a 2s interval lands within ~1 poll of the typical 3–4s
+# completion for `cost_effective` jobs while keeping request volume cheap.
 _POLL_INTERVAL_S = 2.0
+# Empirical: a 26-page arxiv paper takes ~60s on `agentic_plus` (2026-05-16
+# probe). 180s = 3× that observation — enough headroom for larger papers or
+# transient server-side slowness without blocking the executor thread
+# indefinitely. Beyond 180s a job is almost certainly stuck; pymupdf4llm is
+# faster than waiting longer.
 _POLL_TIMEOUT_S = 180.0
+# Per-request httpx timeout for both submit (cheap, returns fast) and pymupdf
+# byte download. 60s covers slow CDNs (e.g. some government sites) while
+# failing fast on dead hosts.
 _REQUEST_TIMEOUT_S = 60.0
 
 
