@@ -9,14 +9,14 @@ from core.registry import _validate_entry
 # ---------------------------------------------------------------------------
 
 
-def _make_raw(extra: dict = {}) -> dict:
+def _make_raw(extra: dict | None = None) -> dict:
     base = {
         "type": "email_content",
         "label": "Test Newsletter",
         "speech_aliases": ["test"],
         "type_attrs": {"query": "from:test@example.com"},
     }
-    return {**base, **extra}
+    return {**base, **(extra or {})}
 
 
 def test_registry_accepts_default_author() -> None:

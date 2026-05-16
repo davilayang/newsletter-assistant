@@ -15,10 +15,13 @@ _PRELUDE_BODY = (
 
 _NO_MARKER_BODY = "# No prelude here\n\n" + ("x" * 1100)
 
+# Prelude bulk pushes total length past the 1000-char gate; body after
+# "Markdown Content:" is whitespace only — exercises the empty-body guard.
 _PRELUDE_ONLY_BODY = (
     "Title: Ghost\n\n"
     "URL Source: https://ghost.example.com\n\n"
     "Published Time: 2026-05-01T12:00:00Z\n\n"
+    "Extra-Padding: " + ("x" * 1000) + "\n\n"
     "Markdown Content:\n"
     "   \n   \n"
 )
@@ -48,4 +51,4 @@ def test_fetch_prelude_with_empty_body_returns_error(mock_get: MagicMock) -> Non
     mock_get.return_value = MagicMock(status_code=200, text=_PRELUDE_ONLY_BODY)
     result = jina_fetch("https://example.com/article")
     assert result.content == ""
-    assert result.error != ""
+    assert result.error == "prelude with empty body"
