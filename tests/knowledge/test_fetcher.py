@@ -537,6 +537,65 @@ def test_fetch_and_cache_fetch_result_preserves_caller_metadata(
 
 
 # ---------------------------------------------------------------------------
+# Cycle 0 — FetchResult.content_date + orchestrator merge
+# ---------------------------------------------------------------------------
+
+
+def test_fetch_result_has_content_date_field() -> None:
+    from datetime import date
+
+    r = FetchResult(content="x", content_date=date(2026, 5, 1))
+    assert r.content_date == date(2026, 5, 1)
+
+
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+def test_fetch_and_cache_propagates_tier_content_date(
+    mock_get_by_id: MagicMock,
+    mock_get_by_url: MagicMock,
+    mock_upsert: MagicMock,
+) -> None:
+    from datetime import date
+
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    with _patch_tier_fetchers(
+        youtube_captions=FetchResult(
+            content="transcript", content_date=date(2026, 5, 1)
+        )
+    ):
+        fetch_and_cache(url, tiers=["youtube_captions"], source_key="youtube")
+
+    assert mock_upsert.call_args.kwargs["content_date"] == date(2026, 5, 1)
+
+
+@patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
+@patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+def test_fetch_and_cache_caller_content_date_wins(
+    mock_get_by_id: MagicMock,
+    mock_get_by_url: MagicMock,
+    mock_upsert: MagicMock,
+) -> None:
+    from datetime import date
+
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    with _patch_tier_fetchers(
+        youtube_captions=FetchResult(
+            content="transcript", content_date=date(2026, 5, 1)
+        )
+    ):
+        fetch_and_cache(
+            url,
+            tiers=["youtube_captions"],
+            source_key="youtube",
+            content_date=date(2026, 4, 1),
+        )
+
+    assert mock_upsert.call_args.kwargs["content_date"] == date(2026, 4, 1)
+
+
+# ---------------------------------------------------------------------------
 # tiers_for_url — URL kind → ordered tier list
 # ---------------------------------------------------------------------------
 

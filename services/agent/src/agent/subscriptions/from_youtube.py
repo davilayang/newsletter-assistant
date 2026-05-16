@@ -30,6 +30,7 @@ async def fetch_youtube_subscription(
     *,
     max_results: int = 15,
     topic: str | None = None,
+    default_author: str = "",
 ) -> str:
     """Fetch the YouTube playlist Atom feed, persist content stubs, and
     return a numbered listing of recent videos (newest first).
@@ -74,7 +75,7 @@ async def fetch_youtube_subscription(
                 source_key=source_key,
                 title=item.title,
                 newsletter_id=None,
-                author=item.author,
+                author=item.author or default_author,
                 url=item.url,
                 content_origin="youtube_playlist",
             ),

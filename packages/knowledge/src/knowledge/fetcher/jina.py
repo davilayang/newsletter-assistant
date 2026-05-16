@@ -3,6 +3,9 @@
 
 import logging
 
+from datetime import date, datetime
+from email.utils import parsedate_to_datetime
+
 import httpx
 
 from core.config import settings
@@ -13,6 +16,41 @@ from .validator import is_valid_content
 logger = logging.getLogger(__name__)
 
 _JINA_BASE = "https://r.jina.ai/"
+
+_PRELUDE_KEYS = ("Title", "URL Source", "Published Time")
+_BODY_MARKER = "Markdown Content:"
+
+
+def _parse_prelude(raw: str) -> tuple[dict[str, str], str]:
+    """Return (parsed_fields, body_without_prelude).
+
+    Tolerant: missing keys default to absent, missing marker leaves raw unchanged.
+    """
+    marker_idx = raw.find(_BODY_MARKER)
+    if marker_idx < 0:
+        return {}, raw
+    head = raw[:marker_idx]
+    body = raw[marker_idx + len(_BODY_MARKER) :].lstrip("\n")
+    fields: dict[str, str] = {}
+    for line in head.splitlines():
+        for key in _PRELUDE_KEYS:
+            prefix = f"{key}: "
+            if line.startswith(prefix):
+                fields[key] = line[len(prefix) :].strip()
+    return fields, body
+
+
+def _parse_jina_date(raw: str) -> date | None:
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw.rstrip("Z").replace("Z", "+00:00")).date()
+    except ValueError:
+        pass
+    try:
+        return parsedate_to_datetime(raw).date()
+    except (TypeError, ValueError):
+        return None
 
 
 def fetch(url: str) -> FetchResult:
@@ -39,7 +77,14 @@ def fetch(url: str) -> FetchResult:
             return FetchResult(error=f"HTTP {resp.status_code}")
         content = resp.text
         if is_valid_content(content):
-            return FetchResult(content=content)
+            fields, body = _parse_prelude(content)
+            if not body.strip():
+                return FetchResult(error="prelude with empty body")
+            return FetchResult(
+                content=body,
+                title=fields.get("Title", ""),
+                content_date=_parse_jina_date(fields.get("Published Time", "")),
+            )
         logger.debug(
             "Jina content invalid for %s (%d chars)", url, len(content.strip())
         )

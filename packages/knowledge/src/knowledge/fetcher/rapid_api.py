@@ -4,6 +4,8 @@
 import logging
 import re
 
+from datetime import date, datetime, timezone
+
 import httpx
 
 from core.config import settings
@@ -14,6 +16,32 @@ from .validator import is_valid_content
 logger = logging.getLogger(__name__)
 
 _MEDIUMAPI_URL = "https://medium2.p.rapidapi.com/article/{article_id}/markdown"
+
+
+def _extract_medium_author(data: dict) -> str:
+    """mediumapi.com returns author as either a string or a {name: ...} object."""
+    author = data.get("author")
+    if isinstance(author, dict):
+        return author.get("name", "") or author.get("username", "")
+    if isinstance(author, str):
+        return author
+    return ""
+
+
+def _parse_medium_date(value: str | int | None) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, int):
+        try:
+            return datetime.fromtimestamp(value, tz=timezone.utc).date()
+        except (OSError, OverflowError, ValueError):
+            return None
+    try:
+        return datetime.fromisoformat(
+            str(value).rstrip("Z").replace("Z", "+00:00")
+        ).date()
+    except ValueError:
+        return None
 
 
 def _medium_article_id(url: str) -> str | None:
@@ -67,7 +95,12 @@ def fetch(url: str) -> FetchResult:
             return FetchResult(error="empty markdown")
 
         if is_valid_content(content):
-            return FetchResult(content=content)
+            return FetchResult(
+                content=content,
+                title=data.get("title", ""),
+                author=_extract_medium_author(data),
+                content_date=_parse_medium_date(data.get("published_at")),
+            )
         logger.debug(
             "mediumapi content invalid for %s (%d chars)", url, len(content.strip())
         )
