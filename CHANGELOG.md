@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Per-repo trajectory `@`-import now points at the personal-knowledge-OS hub** (`~/GitHub/data-context-builder/documents/personal-knowledge-os/trajectories/newsletter-assistant.md`) rather than the local `docs/concept/personal-knowledge-os.md`, which has been removed. Both the OS-wide framing and this repo's trajectory now live in the hub, so cross-repo sequencing is visible in one place. Trajectory updates land as hub PRs, derived from this `CHANGELOG.md`.
+
 ---
 
 ## [0.25.5] — 2026-05-16
