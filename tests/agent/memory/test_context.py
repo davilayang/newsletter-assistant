@@ -145,6 +145,101 @@ def test_compose_lens_message_empty_facts() -> None:
     assert "Relevant about you:" not in msg
 
 
+def test_inject_per_turn_prefers_profile_card_over_facts(tmp_path, monkeypatch) -> None:
+    """When profile_attrs has currently-valid rows, the system message
+    contains the canonical card (not raw facts via the lens's
+    'Relevant about you:' block)."""
+    import knowledge.session_store as store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    db = tmp_path / "test_card.db"
+    monkeypatch.setattr(store, "DB_PATH", db)
+
+    store.create_session("s1", db_path=db)
+
+    # Stub out the background scheduler so add_fact doesn't churn the LLM
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    # Add a raw fact AND a canonical profile attribute that differs from it
+    store.add_fact("role", "I am a data scientist", db_path=db)
+    store.apply_profile_diff(
+        {"role": "data scientist focused on dbt"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+
+    chat_ctx = ChatContext()
+    inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+    )
+
+    def _to_text(c) -> str:
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return "\n".join(_to_text(x) for x in c)
+        return str(c or "")
+
+    full = "\n".join(_to_text(getattr(item, "content", "")) for item in chat_ctx.items)
+    # Canonical card surfaces
+    assert "data scientist focused on dbt" in full
+    assert "User profile" in full
+    # Raw-fact phrasing must NOT appear
+    assert "I am a data scientist" not in full
+
+
+def test_inject_per_turn_falls_through_to_facts_when_card_empty(
+    tmp_path, monkeypatch
+) -> None:
+    """No currently-valid profile_attrs rows → current behaviour
+    preserved (raw facts via the lens's 'Relevant about you:' block)."""
+    import knowledge.session_store as store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    db = tmp_path / "test_fallthrough.db"
+    monkeypatch.setattr(store, "DB_PATH", db)
+
+    store.create_session("s1", db_path=db)
+
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    # Raw fact only, no profile_attrs row
+    store.add_fact("role", "data engineer", db_path=db)
+
+    chat_ctx = ChatContext()
+    inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+    )
+
+    def _to_text(c) -> str:
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return "\n".join(_to_text(x) for x in c)
+        return str(c or "")
+
+    full = "\n".join(_to_text(getattr(item, "content", "")) for item in chat_ctx.items)
+    # Raw fact reaches the lens message
+    assert "data engineer" in full
+    # No card header present
+    assert "User profile" not in full
+
+
 def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     """inject_per_turn writes to lens_log and returns the InjectResult bundle."""
     import sqlite3

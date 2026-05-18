@@ -166,6 +166,18 @@ def compose_lens_message(lens: Lens, facts: list[FactRow]) -> str:
     return "\n".join(parts)
 
 
+def compose_profile_card_message(card: dict[str, str]) -> str:
+    """Compose the canonical Profile Card as a compact system-message block.
+
+    Empty card → empty string (caller skips the injection)."""
+    if not card:
+        return ""
+    lines = ["User profile:"]
+    for attribute, value in card.items():
+        lines.append(f"- {attribute}: {value}")
+    return "\n".join(lines)
+
+
 def inject_per_turn(
     chat_ctx: ChatContext,
     user_text: str,
@@ -198,23 +210,37 @@ def inject_per_turn(
     # pick_lens to also accept a pre-filtered set, since override-trigger
     # detection ignores facts entirely.
     all_facts = session_store.list_facts(db_path=db_path)
+    profile_card = session_store.get_profile_card(db_path=db_path)
     lens, chosen_by = pick_lens(user_text, all_facts, topic)
-    selected = select_facts_for_lens(lens, all_facts)
 
-    # compose_lens_message owns the suppression filter — we still pass selected
-    # facts so touch_fact reflects what was *retrieved*, but the message will
-    # only include them if the lens permits.
-    composed = compose_lens_message(lens, selected)
-    chat_ctx.add_message(role="system", content=composed)
+    # When the canonical Profile Card has currently-valid rows, prefer it
+    # over raw facts: inject the card as its own appended system message
+    # and suppress the lens's "Relevant about you:" block (pass empty list
+    # to compose_lens_message). When the card is empty, fall through to
+    # the existing raw-facts path so behaviour is preserved end-to-end.
+    if profile_card:
+        chat_ctx.add_message(
+            role="system",
+            content=compose_profile_card_message(profile_card),
+        )
+        composed = compose_lens_message(lens, [])
+        chat_ctx.add_message(role="system", content=composed)
+        facts_in_message = 0
+    else:
+        # compose_lens_message owns the suppression filter — we still pass
+        # selected facts so touch_fact reflects what was *retrieved*, but
+        # the message will only include them if the lens permits.
+        selected = select_facts_for_lens(lens, all_facts)
+        composed = compose_lens_message(lens, selected)
+        chat_ctx.add_message(role="system", content=composed)
 
-    # facts_count reflects what's IN the message (suppressed lenses → 0),
-    # not what was retrieved. The metric people care about for "is the lens
-    # surfacing the user's profile?" is the former.
-    facts_in_message = 0 if lens.suppresses_profile else len(selected)
+        # facts_count reflects what's IN the message (suppressed lenses → 0),
+        # not what was retrieved.
+        facts_in_message = 0 if lens.suppresses_profile else len(selected)
 
-    if not lens.suppresses_profile:
-        for f in selected:
-            session_store.touch_fact(f.id, db_path=db_path)
+        if not lens.suppresses_profile:
+            for f in selected:
+                session_store.touch_fact(f.id, db_path=db_path)
 
     session_store.append_lens_log(
         session_id,

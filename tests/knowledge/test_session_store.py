@@ -428,3 +428,183 @@ def test_append_lens_log_topic_optional(db: Path) -> None:
     finally:
         conn.close()
     assert topic is None
+
+
+# ── Profile Card (profile_attrs) ────────────────────────────────────────────
+
+
+def test_profile_attrs_schema(db: Path) -> None:
+    """profile_attrs table + partial unique index on (user_subject, attribute)
+    WHERE valid_to IS NULL — many closed-out rows per attribute allowed."""
+    import sqlite3
+
+    create_session("trigger", db_path=db)
+
+    conn = sqlite3.connect(db)
+    try:
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name='profile_attrs'"
+        )
+        assert cursor.fetchone() is not None, "profile_attrs table should exist"
+
+        cursor = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' "
+            "AND name='idx_profile_attrs_current'"
+        )
+        index_row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    assert index_row is not None, "idx_profile_attrs_current should exist"
+    assert "valid_to IS NULL" in index_row[0], "must be partial index"
+
+
+def test_get_profile_card_empty(db: Path) -> None:
+    from knowledge.session_store import get_profile_card
+
+    create_session("trigger", db_path=db)
+    assert get_profile_card(db_path=db) == {}
+
+
+def test_get_profile_card_excludes_closed_rows(db: Path) -> None:
+    from knowledge.session_store import apply_profile_diff, get_profile_card
+
+    apply_profile_diff(
+        {"role": "data scientist"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    # Close it out by writing a new card without the attribute
+    apply_profile_diff(
+        {},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    assert get_profile_card(db_path=db) == {}
+
+
+def test_apply_profile_diff_first_time(db: Path) -> None:
+    from knowledge.session_store import apply_profile_diff, get_profile_card
+
+    apply_profile_diff(
+        {"role": "data scientist", "project": "voice agent"},
+        source_fact_ids=[1, 2],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    card = get_profile_card(db_path=db)
+    assert card == {"role": "data scientist", "project": "voice agent"}
+
+
+def test_apply_profile_diff_idempotent_when_unchanged(db: Path) -> None:
+    """Same inputs twice → no extra rows written, no false history churn."""
+    import sqlite3
+
+    from knowledge.session_store import apply_profile_diff
+
+    apply_profile_diff(
+        {"role": "data scientist"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    conn = sqlite3.connect(db)
+    try:
+        before = conn.execute("SELECT COUNT(*) FROM profile_attrs").fetchone()[0]
+    finally:
+        conn.close()
+
+    apply_profile_diff(
+        {"role": "data scientist"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    conn = sqlite3.connect(db)
+    try:
+        after = conn.execute("SELECT COUNT(*) FROM profile_attrs").fetchone()[0]
+    finally:
+        conn.close()
+    assert before == after
+
+
+def test_apply_profile_diff_closes_changed_attr(db: Path) -> None:
+    """Changed value → old row closed, new inserted; other attrs untouched."""
+    import sqlite3
+
+    from knowledge.session_store import apply_profile_diff, get_profile_card
+
+    apply_profile_diff(
+        {"role": "data scientist", "project": "voice agent"},
+        source_fact_ids=[1, 2],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    apply_profile_diff(
+        {"role": "ML engineer", "project": "voice agent"},
+        source_fact_ids=[1, 2],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    card = get_profile_card(db_path=db)
+    assert card == {"role": "ML engineer", "project": "voice agent"}
+
+    conn = sqlite3.connect(db)
+    try:
+        rows = conn.execute(
+            "SELECT attribute, value, valid_to FROM profile_attrs "
+            "WHERE attribute = 'role' ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert len(rows) == 2
+    assert rows[0][1] == "data scientist" and rows[0][2] is not None  # closed
+    assert rows[1][1] == "ML engineer" and rows[1][2] is None  # current
+
+
+def test_apply_profile_diff_closes_dropped_attr(db: Path) -> None:
+    """Attr present in current but absent in new → closed; no replacement."""
+    from knowledge.session_store import apply_profile_diff, get_profile_card
+
+    apply_profile_diff(
+        {"role": "data scientist", "preference": "concise"},
+        source_fact_ids=[1, 2],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    apply_profile_diff(
+        {"role": "data scientist"},  # preference dropped
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    assert get_profile_card(db_path=db) == {"role": "data scientist"}
+
+
+def test_apply_profile_diff_persists_source_fact_ids_and_version(db: Path) -> None:
+    """New rows carry source_fact_ids (JSON) and generator_version."""
+    import json
+    import sqlite3
+
+    from knowledge.session_store import apply_profile_diff
+
+    apply_profile_diff(
+        {"role": "data scientist"},
+        source_fact_ids=[7, 11, 13],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    conn = sqlite3.connect(db)
+    try:
+        row = conn.execute(
+            "SELECT source_fact_ids, generator_version FROM profile_attrs "
+            "WHERE attribute = 'role' AND valid_to IS NULL"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None
+    assert json.loads(row[0]) == [7, 11, 13]
+    assert row[1] == "v1.0"
