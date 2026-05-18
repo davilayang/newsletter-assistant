@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     # Extraction sub-agent prompt — picks which file in
     # `core.extraction_prompts/` the runtime sub-agent loads. See that
     # package's docstring for the labelled history.
-    extraction_prompt_label: str = "v3"
+    extraction_prompt_label: str = "v4"
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""

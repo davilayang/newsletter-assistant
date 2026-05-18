@@ -5,6 +5,7 @@
 #   newsletters           — One row per newsletter email (all sources)
 #   contents              — One row per indexable content item (all sources)
 
+import json
 import sqlite3
 
 from contextlib import contextmanager
@@ -76,6 +77,20 @@ CREATE TABLE IF NOT EXISTS entities (
 
 CREATE INDEX IF NOT EXISTS idx_entities_name    ON entities(name);
 CREATE INDEX IF NOT EXISTS idx_entities_content ON entities(content_id);
+
+CREATE TABLE IF NOT EXISTS topic_attrs (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    content_id        TEXT NOT NULL,
+    attribute         TEXT NOT NULL,
+    value             TEXT NOT NULL,
+    generated_at      TIMESTAMP NOT NULL,
+    generator_version TEXT NOT NULL,
+    valid_from        TIMESTAMP NOT NULL,
+    valid_to          TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_topic_attrs_current
+    ON topic_attrs(content_id, attribute) WHERE valid_to IS NULL;
 
 """
 
@@ -546,3 +561,103 @@ def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> in
     with _connect(db_path) as conn:
         row = conn.execute(f"SELECT COUNT(*) FROM contents{where}", params).fetchone()
     return row[0]
+
+
+# ── Topic Card (topic_attrs) ──────────────────────────────────────────────────
+#
+# Long-format prepared content memory for the per-turn thinking-partner front
+# door (plan: ai-plannings/2026-05-17_thinking-partner-front-door.md). One row
+# per (content_id, attribute, validity window); diff-and-close on re-extraction
+# so prompt evolution (v4 → v5 → v6) preserves history without churning
+# unchanged attributes. `candidate_tie_backs` is stored JSON-encoded and
+# decoded back to a list on read.
+
+
+_TOPIC_LIST_ATTRIBUTES: set[str] = {"candidate_tie_backs"}
+
+
+def get_topic_card(
+    content_id: str, *, db_path: Path = DB_PATH
+) -> dict[str, str | list[str]]:
+    """Return the currently-valid Topic Card for `content_id`.
+
+    JSON-encoded list-typed attributes (see `_TOPIC_LIST_ATTRIBUTES`) are
+    decoded back to Python lists. Missing content_id → empty dict.
+    """
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT attribute, value FROM topic_attrs "
+            "WHERE content_id = ? AND valid_to IS NULL",
+            (content_id,),
+        ).fetchall()
+    out: dict[str, str | list[str]] = {}
+    for r in rows:
+        if r["attribute"] in _TOPIC_LIST_ATTRIBUTES:
+            try:
+                out[r["attribute"]] = json.loads(r["value"])
+            except (ValueError, TypeError):
+                out[r["attribute"]] = []
+        else:
+            out[r["attribute"]] = r["value"]
+    return out
+
+
+def apply_topic_diff(
+    content_id: str,
+    new_card: dict[str, str | list[str]],
+    *,
+    generator_version: str,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Apply a regenerated Topic Card via diff-and-close semantics.
+
+    For each attribute in `new_card`: if value differs from currently-valid
+    row → close the old row (valid_to = now), insert new row. If unchanged
+    → no-op (idempotent — no false history churn). For each currently-valid
+    attribute *not* in `new_card`: close it out.
+
+    List-typed attributes are JSON-encoded before storage. Compared by their
+    encoded form so unchanged lists do not churn.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+
+    def _encode(attribute: str, value: object) -> str:
+        if attribute in _TOPIC_LIST_ATTRIBUTES:
+            return json.dumps(value)
+        return str(value)
+
+    with _connect(db_path) as conn:
+        current_rows = conn.execute(
+            "SELECT id, attribute, value FROM topic_attrs "
+            "WHERE content_id = ? AND valid_to IS NULL",
+            (content_id,),
+        ).fetchall()
+        current = {r["attribute"]: (r["id"], r["value"]) for r in current_rows}
+
+        for attribute, value in new_card.items():
+            encoded = _encode(attribute, value)
+            if attribute in current:
+                old_id, old_value = current[attribute]
+                if old_value == encoded:
+                    continue
+                conn.execute(
+                    "UPDATE topic_attrs SET valid_to = ? WHERE id = ?",
+                    (now, old_id),
+                )
+            # OR IGNORE so a concurrent extraction losing the race against
+            # the partial unique index `idx_topic_attrs_current` no-ops
+            # instead of raising IntegrityError. Mirrors apply_profile_diff.
+            conn.execute(
+                "INSERT OR IGNORE INTO topic_attrs "
+                "(content_id, attribute, value, generated_at, "
+                "generator_version, valid_from) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (content_id, attribute, encoded, now, generator_version, now),
+            )
+
+        for attribute, (old_id, _) in current.items():
+            if attribute not in new_card:
+                conn.execute(
+                    "UPDATE topic_attrs SET valid_to = ? WHERE id = ?",
+                    (now, old_id),
+                )
