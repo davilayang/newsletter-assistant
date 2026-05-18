@@ -644,8 +644,11 @@ def apply_topic_diff(
                     "UPDATE topic_attrs SET valid_to = ? WHERE id = ?",
                     (now, old_id),
                 )
+            # OR IGNORE so a concurrent extraction losing the race against
+            # the partial unique index `idx_topic_attrs_current` no-ops
+            # instead of raising IntegrityError. Mirrors apply_profile_diff.
             conn.execute(
-                "INSERT INTO topic_attrs "
+                "INSERT OR IGNORE INTO topic_attrs "
                 "(content_id, attribute, value, generated_at, "
                 "generator_version, valid_from) "
                 "VALUES (?, ?, ?, ?, ?, ?)",

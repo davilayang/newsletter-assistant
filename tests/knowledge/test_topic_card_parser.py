@@ -66,3 +66,29 @@ def test_parse_topic_card_accepts_bare_json_block() -> None:
 """
     card = parse_topic_card(extraction)
     assert card == {"title": "X"}
+
+
+def test_parse_topic_card_accepts_single_line_json() -> None:
+    """Bare JSON on a single line right after the heading (regression: the
+    original regex required a newline before `}`)."""
+    extraction = '## Topic Card\n{"title": "X", "core_mechanism": "Y"}\n'
+    card = parse_topic_card(extraction)
+    assert card == {"title": "X", "core_mechanism": "Y"}
+
+
+def test_parse_topic_card_accepts_single_line_json_no_trailing_newline() -> None:
+    """Bare JSON, no fence, no trailing newline — the most-stripped shape."""
+    extraction = '## Topic Card\n{"title": "X"}'
+    card = parse_topic_card(extraction)
+    assert card == {"title": "X"}
+
+
+def test_parse_topic_card_ignores_trailing_prose_after_json() -> None:
+    """Prose after the JSON object must not break the parse."""
+    extraction = """## Topic Card
+{"title": "X"}
+
+That was the topic card. Anything else?
+"""
+    card = parse_topic_card(extraction)
+    assert card == {"title": "X"}

@@ -3,6 +3,11 @@
 # Lenient on vocab violations (drop unknown keys, log them) and on malformed
 # JSON (return empty dict) — a half-good Topic Card still helps the next
 # turn; a hard failure would lose the rest of the extraction too.
+#
+# Uses `json.JSONDecoder().raw_decode()` to find where the JSON object ends
+# instead of a brace-matching regex. The real parser handles nested values,
+# braces inside strings, and single-line objects that a `\n}`-anchored regex
+# would silently miss.
 
 import json
 import logging
@@ -12,16 +17,10 @@ from knowledge.topic_vocab import TOPIC_ATTRIBUTES
 
 logger = logging.getLogger(__name__)
 
-# Matches `## Topic Card` heading followed by either a fenced ```json block
-# or a bare JSON object. Captures the JSON body.
-_TOPIC_CARD_FENCED = re.compile(
-    r"##\s*Topic Card\s*\n+```(?:json)?\s*\n(?P<body>.*?)\n```",
-    re.DOTALL | re.IGNORECASE,
-)
-_TOPIC_CARD_BARE = re.compile(
-    r"##\s*Topic Card\s*\n+(?P<body>\{.*?\n\})",
-    re.DOTALL | re.IGNORECASE,
-)
+# Locates the `## Topic Card` heading. Everything after the heading is then
+# parsed as JSON (optionally inside a ```json … ``` fence).
+_HEADING_RE = re.compile(r"##\s*Topic Card\s*\n+", re.IGNORECASE)
+_FENCE_OPEN_RE = re.compile(r"```(?:json)?\s*\n?")
 
 
 def parse_topic_card(extraction_output: str) -> dict[str, str | list[str]]:
@@ -31,15 +30,20 @@ def parse_topic_card(extraction_output: str) -> dict[str, str | list[str]]:
     `{}` (with a log line) on missing section, malformed JSON, or
     non-object root. Unknown keys are dropped + logged.
     """
-    match = _TOPIC_CARD_FENCED.search(extraction_output) or _TOPIC_CARD_BARE.search(
-        extraction_output
-    )
-    if match is None:
+    heading = _HEADING_RE.search(extraction_output)
+    if heading is None:
         return {}
 
-    body = match.group("body").strip()
+    body = extraction_output[heading.end() :].lstrip()
+    fence = _FENCE_OPEN_RE.match(body)
+    if fence is not None:
+        body = body[fence.end() :]
+    body = body.lstrip()
+    if not body.startswith("{"):
+        return {}
+
     try:
-        parsed = json.loads(body)
+        parsed, _ = json.JSONDecoder().raw_decode(body)
     except json.JSONDecodeError:
         logger.warning("Topic Card JSON parse failed; skipping")
         return {}
