@@ -17,35 +17,6 @@ logger = logging.getLogger(__name__)
 
 EXTRACTION_PROMPT = get_prompt(settings.extraction_prompt_label)
 
-
-# Per-session "active content_id" — the most recently extracted content.
-# Read by `inject_per_turn` to look up the prepared Topic Card for the
-# current voice turn (plan: thinking-partner front door, Phase 2).
-# Module-level dict keyed by session_id; small for a single user, evicted
-# when the session ends (see `clear_active_content_id`). Bypasses needing
-# to thread a content_id through Agent instance state — the fetch tool
-# sets it via `tracing._session_id`, the per-turn injection reads via the
-# Agent's `_session_id`.
-_ACTIVE_CONTENT_ID_BY_SESSION: dict[str, str] = {}
-
-
-def set_active_content_id(session_id: str | None, content_id: str) -> None:
-    if not session_id:
-        return
-    _ACTIVE_CONTENT_ID_BY_SESSION[session_id] = content_id
-
-
-def get_active_content_id(session_id: str | None) -> str | None:
-    if not session_id:
-        return None
-    return _ACTIVE_CONTENT_ID_BY_SESSION.get(session_id)
-
-
-def clear_active_content_id(session_id: str | None) -> None:
-    if session_id:
-        _ACTIVE_CONTENT_ID_BY_SESSION.pop(session_id, None)
-
-
 # Below this length, skip extraction (also suppresses chip emission).
 # If chips go missing on content <2000 chars, add a questions-only sub-agent path.
 MIN_EXTRACTION_CHARS = 2_000
@@ -132,12 +103,6 @@ async def extract_content(
             len(result.text),
             len(content),
         )
-        _persist_topic_card(content_id, result.text)
-        # Mark this content as the active topic for subsequent turns in
-        # this session — `inject_per_turn` will look up its Topic Card.
-        from agent import tracing
-
-        set_active_content_id(tracing._session_id, content_id)
         if context is not None:
             await _publish_followups(context, content_id, result.text)
         # Don't append metrics_suffix() — it leaks debug text into the LLM
@@ -151,31 +116,6 @@ async def extract_content(
             exc_info=True,
         )
         return f"{prefix}\n\n{wrap_untrusted(content)}"
-
-
-def _persist_topic_card(content_id: str, extraction_text: str) -> None:
-    """Parse the `## Topic Card` JSON block out of an extraction and persist
-    it to `topic_attrs`. Fail-soft: parse / DB errors are logged and
-    swallowed so the surrounding extraction return is never broken."""
-    try:
-        from knowledge import store as raw_store
-        from knowledge.topic_card_parser import parse_topic_card
-
-        card = parse_topic_card(extraction_text)
-        if not card:
-            return
-        # Re-read DB_PATH at call time so test monkeypatches reach this path
-        # (default-bound function args capture the value at import).
-        raw_store.apply_topic_diff(
-            content_id,
-            card,
-            generator_version=settings.extraction_prompt_label,
-            db_path=raw_store.DB_PATH,
-        )
-    except Exception:
-        logger.warning(
-            "persist topic card failed for content_id=%s", content_id, exc_info=True
-        )
 
 
 async def _publish_followups(

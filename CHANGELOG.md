@@ -7,10 +7,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Added
-
-- **Topic Card (`topic_attrs`) extraction + per-turn injection (Phase 2 of the thinking-partner front door).** A new `## Topic Card` JSON block in extraction prompt `v4` carries prepared content memory (`title`, `core_mechanism`, `best_example`, `second_example`, `main_tension`, `transferable_pattern`, `candidate_tie_backs`) for the live voice turn. The sub-agent extraction pipeline parses + persists this card via `apply_topic_diff` into a long-format table keyed by `(content_id, attribute, validity window)`, with diff-and-close semantics so re-extraction under newer prompts preserves history without churning unchanged attrs. On each turn, `inject_per_turn` looks up the active content's Topic Card and injects it as a system message BEFORE the Profile Card (higher live-turn leverage per the experiments). Fail-soft: malformed JSON or unknown vocab keys are logged + skipped — the extraction itself never fails on Topic Card issues. (`packages/knowledge/src/knowledge/topic_vocab.py`, `packages/knowledge/src/knowledge/topic_card_parser.py`, `packages/knowledge/src/knowledge/store.py`, `packages/core/src/core/extraction_prompts/v4.md`, `services/agent/src/agent/tools/_common.py`, `services/agent/src/agent/agent.py`, `services/agent/src/agent/memory/context.py`)
-
 ---
 
 ## [0.26.0] — 2026-05-18
