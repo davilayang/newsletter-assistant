@@ -6,6 +6,7 @@
 # caching — only add a session-scoped cache if latency budget blows.
 
 import logging
+import textwrap
 
 from collections.abc import Awaitable, Callable
 
@@ -22,15 +23,17 @@ INTENTS: tuple[str, ...] = (
 
 _FALLBACK_INTENT = "mechanism"  # safest default — clear explanation
 
-_CLASSIFIER_INSTRUCTION = (
-    "Classify the user's voice-agent turn into EXACTLY one of these intents:\n"
-    "- mechanism: asking how something works / what it is\n"
-    "- applicability: asking how to use / apply / try it in their own context\n"
-    "- focus: asking to drill in, prioritise, or narrow scope\n"
-    "- comparison: asking to compare alternatives / weigh trade-offs\n"
-    "- critique: pushing back, questioning the claim, looking for weaknesses\n"
-    "- connection: asking how this relates to other content / prior reading\n"
-    "Output ONLY the lowercase label. No prose, no punctuation."
+_CLASSIFIER_INSTRUCTION = textwrap.dedent(
+    """\
+    Classify the user's voice-agent turn into EXACTLY one of these intents:
+    - mechanism: asking how something works / what it is
+    - applicability: asking how to use / apply / try it in their own context
+    - focus: asking to drill in, prioritise, or narrow scope
+    - comparison: asking to compare alternatives / weigh trade-offs
+    - critique: pushing back, questioning the claim, looking for weaknesses
+    - connection: asking how this relates to other content / prior reading
+    Output ONLY the lowercase label. No prose, no punctuation.\
+    """
 )
 
 
