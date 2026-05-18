@@ -1,6 +1,7 @@
 # src/knowledge/session_store.py
 # SQLite store for voice session transcripts and user facts.
 
+import json
 import sqlite3
 
 from contextlib import contextmanager
@@ -96,6 +97,22 @@ CREATE TABLE IF NOT EXISTS facts_history (
     changed_by    TEXT NOT NULL DEFAULT 'user'
 );
 CREATE INDEX IF NOT EXISTS idx_facts_history_fact ON facts_history(fact_id);
+"""
+
+_CREATE_PROFILE_ATTRS = """
+CREATE TABLE IF NOT EXISTS profile_attrs (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_subject      TEXT NOT NULL DEFAULT 'user',
+    attribute         TEXT NOT NULL,
+    value             TEXT NOT NULL,
+    generated_at      TIMESTAMP NOT NULL,
+    generator_version TEXT NOT NULL,
+    source_fact_ids   TEXT NOT NULL,
+    valid_from        TIMESTAMP NOT NULL,
+    valid_to          TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profile_attrs_current
+    ON profile_attrs(user_subject, attribute) WHERE valid_to IS NULL;
 """
 
 _CREATE_LENS_LOG = """
@@ -432,6 +449,7 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
             + _CREATE_LLM_EVENTS
             + _CREATE_FACTS
             + _CREATE_FACTS_HISTORY
+            + _CREATE_PROFILE_ATTRS
             + _CREATE_LENS_LOG
         )
         # Additive column migrations (idempotent)
@@ -716,6 +734,19 @@ def append_lens_log(
 # ── Facts CRUD with history audit hooks ─────────────────────────────────────
 
 
+def _schedule_profile_regen(db_path: Path) -> None:
+    """Fire-and-forget trigger for canonical Profile Card regeneration.
+
+    Lazy-imports `knowledge.profile_processor` to avoid a module-load cycle
+    (profile_processor itself imports session_store). The dispatch lives
+    in the data layer so every caller (voice agent, frontend, MCP, scripts)
+    fires the same hook automatically.
+    """
+    from knowledge import profile_processor
+
+    profile_processor.schedule_regeneration(db_path)
+
+
 def _row_to_fact(r: sqlite3.Row) -> FactRow:
     return FactRow(
         id=r["id"],
@@ -773,6 +804,7 @@ def add_fact(
             "VALUES (?, 'add', ?, ?, ?, ?)",
             (fact_id, subject, relation, object, now),
         )
+    _schedule_profile_regen(db_path)
     return fact_id
 
 
@@ -863,6 +895,7 @@ def update_fact(
                 now,
             ),
         )
+    _schedule_profile_regen(db_path)
 
 
 def remove_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
@@ -894,6 +927,7 @@ def remove_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
                 now,
             ),
         )
+    _schedule_profile_regen(db_path)
 
 
 def touch_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
@@ -912,3 +946,86 @@ def touch_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
             "UPDATE facts SET last_used_at = ? WHERE id = ?",
             (now, fact_id),
         )
+
+
+# ── Canonical Profile Card (profile_attrs) ──────────────────────────────────
+
+
+def get_profile_card(
+    *, user_subject: str = "user", db_path: Path = DB_PATH
+) -> dict[str, str]:
+    """Return the currently-valid Profile Card as {attribute: value}.
+
+    Reads only rows where valid_to IS NULL — the partial unique index
+    `idx_profile_attrs_current` guarantees at most one current row per
+    (user_subject, attribute).
+    """
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT attribute, value FROM profile_attrs "
+            "WHERE user_subject = ? AND valid_to IS NULL",
+            (user_subject,),
+        ).fetchall()
+    return {r["attribute"]: r["value"] for r in rows}
+
+
+def apply_profile_diff(
+    new_card: dict[str, str],
+    *,
+    source_fact_ids: list[int],
+    generator_version: str,
+    user_subject: str = "user",
+    db_path: Path = DB_PATH,
+) -> None:
+    """Apply a regenerated Profile Card via diff-and-close semantics.
+
+    For each attribute in `new_card`: if value differs from currently-valid
+    row → close the old row (valid_to = now), insert new row. If unchanged
+    → no-op (idempotent regen, no false history churn). For each
+    currently-valid attribute *not* in `new_card`: close it out.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    source_fact_ids_json = json.dumps(source_fact_ids)
+    with _connect(db_path) as conn:
+        current_rows = conn.execute(
+            "SELECT id, attribute, value FROM profile_attrs "
+            "WHERE user_subject = ? AND valid_to IS NULL",
+            (user_subject,),
+        ).fetchall()
+        current = {r["attribute"]: (r["id"], r["value"]) for r in current_rows}
+
+        for attribute, value in new_card.items():
+            if attribute in current:
+                old_id, old_value = current[attribute]
+                if old_value == value:
+                    continue  # unchanged → no-op
+                conn.execute(
+                    "UPDATE profile_attrs SET valid_to = ? WHERE id = ?",
+                    (now, old_id),
+                )
+            # OR IGNORE so a concurrent regen losing the race against the
+            # partial unique index `idx_profile_attrs_current` no-ops
+            # instead of raising IntegrityError (winner's row stays
+            # canonical; loser's hypothesis discarded).
+            conn.execute(
+                "INSERT OR IGNORE INTO profile_attrs "
+                "(user_subject, attribute, value, generated_at, "
+                "generator_version, source_fact_ids, valid_from) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    user_subject,
+                    attribute,
+                    value,
+                    now,
+                    generator_version,
+                    source_fact_ids_json,
+                    now,
+                ),
+            )
+
+        for attribute, (old_id, _) in current.items():
+            if attribute not in new_card:
+                conn.execute(
+                    "UPDATE profile_attrs SET valid_to = ? WHERE id = ?",
+                    (now, old_id),
+                )

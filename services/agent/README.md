@@ -42,7 +42,7 @@ services/agent/
 │   ├── tracing.py                     ← Langfuse OTel (module-level session state)
 │   ├── help.py                        ← /help LLM bypass
 │   ├── memory/
-│   │   ├── context.py                 ← build_chat_context, inject_per_turn, end_session
+│   │   ├── context.py                 ← build_chat_context, inject_per_turn, end_session, compose_profile_card_message
 │   │   ├── lenses.py                  ← Lens loader (config/lenses.yaml)
 │   │   ├── summarize.py               ← python -m agent.memory.summarize <session_id>
 │   │   └── connections.py             ← content-to-content retrieval (Phase 1.5)
@@ -109,7 +109,8 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 
 ## Notable quirks
 
-- **Prompt-caching contract** — `build_chat_context()` runs once per session; `inject_per_turn()` only *appends* a system message so OpenAI's prompt-prefix cache stays warm.
+- **Prompt-caching contract** — `build_chat_context()` runs once per session; `inject_per_turn()` only *appends* system messages so OpenAI's prompt-prefix cache stays warm.
+- **Profile Card injection** — `inject_per_turn` reads `session_store.get_profile_card()` each turn. When the canonical card is populated it injects a "User profile:" block ahead of the lens message and skips raw-fact lookup. When the card is empty (new users, first session) it falls back to raw-facts lens injection. The card is maintained automatically by `profile_processor.schedule_regeneration()`, fired from every `add/update/remove_fact` write.
 - **Module-level state in `tracing.py`** — session-scoped but global. Not safe if a single worker is ever asked to multiplex sessions.
 - **Lens injection fail-soft** — memory bugs never break conversation; turn counter advances in a `finally` block.
 - **`/help` bypass** — pre-rendered outside the LLM. Must `raise StopResponse()` from `on_user_turn_completed` to actually skip generation.

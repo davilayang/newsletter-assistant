@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.0] — 2026-05-18
+
+### Added
+
+- **Canonical Profile Card replaces raw-facts injection in the live turn.** A processor-normalised "User profile:" block (built by `regenerate_profile_card` calling a cheap LLM, written to a long-format `profile_attrs` table with diff-and-close semantics) is now injected ahead of the lens system message; raw-facts fallback stays for users without a card yet and is marked deprecated. A data-layer hook fires `schedule_regeneration` from `session_store.add_fact / update_fact / remove_fact`, so voice-agent, frontend, MCP, and scripts all trigger the same background regen. (`packages/knowledge/src/knowledge/profile_vocab.py`, `profile_processor.py`, `session_store.py`, `services/agent/src/agent/memory/context.py`)
+
+---
+
 ## [0.25.6] — 2026-05-17
 
 ### Changed
