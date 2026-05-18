@@ -1,6 +1,7 @@
 # src/agent/model_factory.py
 # Factory functions for building LLM and TTS fallback chains.
 
+import logging
 import os
 
 from typing import Any
@@ -11,6 +12,8 @@ from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
+
+logger = logging.getLogger(__name__)
 
 model_config = load_models()
 
@@ -117,7 +120,16 @@ def build_intent_classifier_chain(
     ]
     if not chain_cfgs:
         # Backward-compat: fall through to sub-agent chain if classifier
-        # block missing from models.yaml.
+        # block missing from models.yaml. Loud warning at startup so an
+        # upgrade-code-but-forgot-config user sees the latency regression
+        # before it bleeds into every voice turn — sub-agent timeouts
+        # are sized for article extraction (20s/60s), not per-turn
+        # classification.
+        logger.warning(
+            "intent_classifier_primary/fallback missing from models.yaml; "
+            "falling back to sub-agent chain (20s/60s timeouts). Add the "
+            "`intent_classifier_*` block to restore the 3s budget."
+        )
         return build_sub_agent_chain(
             temperature=temperature, max_completion_tokens=max_completion_tokens
         )

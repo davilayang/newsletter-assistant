@@ -162,3 +162,88 @@ async def test_inject_response_policy_for_turn_no_session_id_is_noop(
     chat_ctx = ChatContext()
     await agent.inject_response_policy_for_turn(chat_ctx, "anything")
     assert len(chat_ctx.items) == 0
+
+
+@pytest.mark.asyncio
+async def test_lens_and_policy_log_share_turn_index(tmp_path, monkeypatch) -> None:
+    """Regression for the off-by-one bug: when both inject methods are
+    called with the same explicit `turn_index=N`, `lens_log.turn_index`
+    and `policy_log.turn_index` MUST both record N. This is the
+    load-bearing invariant for the Roadmap 5 dual-log join."""
+    import asyncio
+
+    import knowledge.session_store as sstore
+
+    from livekit.agents import ChatContext
+
+    with patch("core.gmail.client.get_gmail_service", return_value=MagicMock()):
+        from agent.agent import NewsletterAssistant
+
+    db = tmp_path / "sessions.db"
+    monkeypatch.setattr(sstore, "DB_PATH", db)
+    sstore.create_session("s1", db_path=db)
+
+    async def _stub(text: str) -> str:
+        return "mechanism"
+
+    monkeypatch.setattr("agent.memory.intent_classifier._default_llm_classify", _stub)
+
+    agent = NewsletterAssistant(session_id="s1")
+    chat_ctx = ChatContext()
+    # Drive the same gather pattern the production callers use.
+    await asyncio.gather(
+        agent.inject_lens_for_turn(chat_ctx, "hello", turn_index=7),
+        agent.inject_response_policy_for_turn(chat_ctx, "hello", turn_index=7),
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        lens_idx = conn.execute(
+            "SELECT turn_index FROM lens_log WHERE session_id='s1'"
+        ).fetchone()[0]
+        policy_idx = conn.execute(
+            "SELECT turn_index FROM policy_log WHERE session_id='s1'"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert lens_idx == 7
+    assert policy_idx == 7
+    # And `_turn_index` did NOT auto-advance — the caller owns the counter
+    # under explicit-turn_index mode (asyncio.gather requires this so both
+    # methods read a stable value).
+    assert agent._turn_index == 0
+
+
+@pytest.mark.asyncio
+async def test_default_llm_classify_routes_through_classifier_chain(
+    monkeypatch,
+) -> None:
+    """Real-path test: `_default_llm_classify` is the production code
+    that goes through `sub_agent_call`. Phase 3 tests inject a fake
+    `llm_fn` and bypass this — same gap that hid Phase 1's fence-decode
+    and Phase 2's dormant-v4. Verify the wiring routes through the
+    dedicated `build_intent_classifier_chain` (not the default
+    sub-agent chain) and returns the LLM's text payload."""
+    from agent.sub_agent import SubAgentResult
+
+    captured: dict[str, object] = {}
+
+    async def _fake_sub_agent_call(**kwargs):
+        captured.update(kwargs)
+        return SubAgentResult(
+            text="applicability",
+            model="stub/model",
+            input_tokens=10,
+            output_tokens=2,
+            duration_ms=42.0,
+        )
+
+    monkeypatch.setattr("agent.sub_agent.sub_agent_call", _fake_sub_agent_call)
+
+    from agent.memory.intent_classifier import _default_llm_classify
+    from agent.model_factory import build_intent_classifier_chain
+
+    out = await _default_llm_classify("how do I apply this to my work?")
+    assert out == "applicability"
+    assert captured["caller_name"] == "intent_classifier"
+    assert captured["chain_builder"] is build_intent_classifier_chain

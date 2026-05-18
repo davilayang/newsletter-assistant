@@ -65,19 +65,48 @@ def test_select_response_policy_no_profile() -> None:
     assert policy.hook_anchor == "smallest_transferable_loop"
 
 
-def test_select_response_policy_topic_missing_attribute() -> None:
-    """Topic dict lacks the key the rule wants → hook_anchor='', policy
-    still valid."""
+def test_select_response_policy_topic_missing_primary_falls_back() -> None:
+    """When the rule's primary attribute is missing/empty but the Topic
+    Card has other content, `hook_anchor` falls back through
+    `core_mechanism` → `best_example` → `title` instead of degrading
+    to a context-free `''`."""
+    from agent.memory.response_policy import select_response_policy
+
+    # `applicability` wants `transferable_pattern`; missing here.
+    # `core_mechanism` is the next fallback → picked.
+    policy = select_response_policy(
+        "applicability",
+        topic_card={"title": "Article X", "core_mechanism": "the X mechanism"},
+        profile_card={},
+    )
+    assert policy.opening_angle == "apply"
+    assert policy.hook_anchor == "the X mechanism"
+    assert policy.next_move_type == "guided_reading"
+
+
+def test_select_response_policy_topic_falls_back_to_title_only() -> None:
+    """All higher-priority fallbacks empty → `title` is the final
+    non-empty anchor before giving up to `''`."""
     from agent.memory.response_policy import select_response_policy
 
     policy = select_response_policy(
         "applicability",
-        topic_card={"title": "X"},  # no transferable_pattern
+        topic_card={"title": "X"},  # ONLY title — no mechanism, no example
         profile_card={},
     )
-    assert policy.opening_angle == "apply"
+    assert policy.hook_anchor == "X"
+
+
+def test_select_response_policy_topic_all_attrs_empty_returns_empty() -> None:
+    """Topic Card present but every attribute empty → `''`."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "applicability",
+        topic_card={"title": "", "core_mechanism": "", "best_example": ""},
+        profile_card={},
+    )
     assert policy.hook_anchor == ""
-    assert policy.next_move_type == "guided_reading"
 
 
 def test_select_response_policy_connection_handles_empty_tie_backs() -> None:
