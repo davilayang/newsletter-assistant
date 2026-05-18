@@ -169,9 +169,10 @@ def compose_lens_message(lens: Lens, facts: list[FactRow]) -> str:
 def compose_profile_card_message(card: dict[str, str]) -> str:
     """Compose the canonical Profile Card as a compact system-message block.
 
-    Empty card → empty string (caller skips the injection)."""
-    if not card:
-        return ""
+    Caller is expected to gate on `bool(card)` and not call this with an
+    empty dict — the function still handles it for safety but the result
+    would be a bare "User profile:" header.
+    """
     lines = ["User profile:"]
     for attribute, value in card.items():
         lines.append(f"- {attribute}: {value}")

@@ -75,6 +75,57 @@ async def test_regenerate_persists_valid_card(db: Path) -> None:
     }
 
 
+def test_parse_card_json_bare_object() -> None:
+    from knowledge.profile_processor import _parse_card_json
+
+    assert _parse_card_json('{"role": "x"}') == {"role": "x"}
+
+
+def test_parse_card_json_fenced_with_lang_tag() -> None:
+    """LLMs ignore 'JSON only' and wrap output in ```json fences. Patched
+    in 79c0e34 + this test stops the regression coming back."""
+    from knowledge.profile_processor import _parse_card_json
+
+    text = '```json\n{"role": "data engineer"}\n```'
+    assert _parse_card_json(text) == {"role": "data engineer"}
+
+
+def test_parse_card_json_fenced_without_lang_tag() -> None:
+    from knowledge.profile_processor import _parse_card_json
+
+    text = '```\n{"role": "x"}\n```'
+    assert _parse_card_json(text) == {"role": "x"}
+
+
+@pytest.mark.asyncio
+async def test_default_llm_canonicalise_handles_fenced_response(
+    db: Path, monkeypatch
+) -> None:
+    """End-to-end: stub `sub_agent_call` to return a fenced JSON string and
+    verify the real `_default_llm_canonicalise` (not a faked `llm_fn`)
+    round-trips it. The Phase 1 unit tests injected fake `llm_fn`s
+    returning dicts directly, bypassing this path entirely — which is
+    how the live-session fence-decode regression slipped through."""
+    from agent.sub_agent import SubAgentResult
+    from knowledge.profile_processor import _default_llm_canonicalise
+
+    fake = SubAgentResult(
+        text='```json\n{"role": "data engineer", "project": "voice agent"}\n```',
+        model="stub/model",
+        input_tokens=10,
+        output_tokens=20,
+        duration_ms=1.0,
+    )
+
+    async def _stub(**kwargs):
+        return fake
+
+    monkeypatch.setattr("agent.sub_agent.sub_agent_call", _stub)
+
+    out = await _default_llm_canonicalise("- role: I am a data engineer", {})
+    assert out == {"role": "data engineer", "project": "voice agent"}
+
+
 # ── Data-layer hook tests ──────────────────────────────────────────────────
 
 
@@ -119,12 +170,23 @@ def test_remove_fact_fires_regeneration(db: Path, monkeypatch) -> None:
     assert calls == [db]
 
 
-def test_add_fact_from_frontend_path_fires_regeneration(db: Path, monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_add_fact_from_frontend_path_fires_regeneration(
+    db: Path, monkeypatch
+) -> None:
     """Regression: the data-layer hook fires regardless of caller.
 
-    Frontend's `data.py:add_fact` calls `session_store.add_fact` directly
-    (no agent tool layer); the hook must still fire.
+    Frontend's `data.py:add_fact` is `async` and dispatches via
+    `run.io_bound` to `session_store.add_fact` — no agent tool layer
+    sits in between. This test invokes the real frontend wrapper end-
+    to-end and verifies the hook fires from that dispatch path. Closing
+    the dispatch-matrix gap was the explicit motivation for moving the
+    hook to the data layer; if anyone later refactors `frontend.data.
+    add_fact` to bypass `session_store.add_fact`, this test catches it.
     """
+    import knowledge.session_store as store
+
+    from frontend import data as frontend_data
     from knowledge import profile_processor
 
     calls: list[Path] = []
@@ -132,22 +194,16 @@ def test_add_fact_from_frontend_path_fires_regeneration(db: Path, monkeypatch) -
         profile_processor, "schedule_regeneration", lambda p: calls.append(p)
     )
 
-    # Import and call the frontend-side wrapper. It dispatches to
-    # session_store.add_fact via run.io_bound in production, but the test
-    # invokes the underlying knowledge call to verify the data-layer hook.
-    # frontend.data.add_fact is async (wraps run.io_bound); we patch DB_PATH
-    # and call the sync session_store path it dispatches to.
-    import knowledge.session_store as store
+    # `session_store.add_fact`'s `db_path` default is bound at definition
+    # time, so monkeypatching `store.DB_PATH` doesn't reach it. Wrap the
+    # function instead so the frontend dispatch lands on the tmp DB.
+    real_add_fact = store.add_fact
+    monkeypatch.setattr(
+        store, "add_fact", lambda *a, **kw: real_add_fact(*a, db_path=db, **kw)
+    )
 
-    from frontend import data as frontend_data
+    await frontend_data.add_fact("project", "voice agent")
 
-    monkeypatch.setattr(store, "DB_PATH", db)
-    # The frontend path ultimately calls store.add_fact — exercising the
-    # SAME data-layer hook, which is the test's actual claim.
-    store.add_fact("project", "voice agent", db_path=db)
-
-    # Sanity: the frontend module imported cleanly and exposes add_fact
-    assert hasattr(frontend_data, "add_fact")
     assert calls == [db]
 
 

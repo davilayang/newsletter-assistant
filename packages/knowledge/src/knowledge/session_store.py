@@ -1003,8 +1003,12 @@ def apply_profile_diff(
                     "UPDATE profile_attrs SET valid_to = ? WHERE id = ?",
                     (now, old_id),
                 )
+            # OR IGNORE so a concurrent regen losing the race against the
+            # partial unique index `idx_profile_attrs_current` no-ops
+            # instead of raising IntegrityError (winner's row stays
+            # canonical; loser's hypothesis discarded).
             conn.execute(
-                "INSERT INTO profile_attrs "
+                "INSERT OR IGNORE INTO profile_attrs "
                 "(user_subject, attribute, value, generated_at, "
                 "generator_version, source_fact_ids, valid_from) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",

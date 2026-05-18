@@ -58,7 +58,43 @@ async def _default_llm_canonicalise(
         temperature=0.1,
         max_completion_tokens=500,
     )
-    return json.loads(result.text)
+    return _parse_card_json(result.text)
+
+
+def _parse_card_json(text: str) -> dict[str, str]:
+    """Parse the sub-agent's JSON response into a Profile Card dict.
+
+    Tries `json.loads` directly first; on failure, strips a single leading
+    ```json (or plain ```) prefix and trailing ``` suffix and retries. This
+    is a stopgap for models that ignore "output JSON only" and wrap the body
+    in a markdown fence — the principled fix is provider-native structured
+    output (see memory: project_structured_output_subagent).
+    """
+    stripped = text.strip()
+    try:
+        return json.loads(stripped)
+    except json.JSONDecodeError:
+        pass
+    unfenced = stripped.removeprefix("```json").removeprefix("```").strip()
+    unfenced = unfenced.removesuffix("```").strip()
+    return json.loads(unfenced)
+
+
+# Per-db_path lock to serialise concurrent regenerations. Two simultaneous
+# regens would each read the same `current` snapshot, each call the LLM,
+# and both write — racing on the partial unique index and risking thrashing
+# values (the LLM is non-deterministic). The lock keeps the second regen
+# waiting until the first commits; the second then reads the just-updated
+# state and usually no-ops via `apply_profile_diff`'s idempotency check.
+_regen_locks: dict[Path, asyncio.Lock] = {}
+
+
+def _regen_lock_for(path: Path) -> asyncio.Lock:
+    lock = _regen_locks.get(path)
+    if lock is None:
+        lock = asyncio.Lock()
+        _regen_locks[path] = lock
+    return lock
 
 
 async def regenerate_profile_card(
@@ -72,35 +108,44 @@ async def regenerate_profile_card(
 ) -> dict[str, str]:
     """Regenerate the canonical Profile Card from currently-valid facts.
 
-    Returns the new card. Raises ValueError if the LLM emits a key outside
-    PROFILE_ATTRIBUTES (all-or-nothing — corruption of canonical profile is
-    high-cost).
+    Serialised per `db_path` so bursts of fact writes don't race in the
+    sub-agent + DB layer. Returns the new card. Raises ValueError if the
+    LLM emits a key outside PROFILE_ATTRIBUTES (all-or-nothing — corruption
+    of canonical profile is high-cost).
     """
     path = db_path or session_store.DB_PATH
 
-    facts = session_store.list_facts(subject=user_subject, db_path=path)
-    current = session_store.get_profile_card(user_subject=user_subject, db_path=path)
-
-    if not facts and not current:
-        return {}
-
-    facts_text = "\n".join(f"- {f.relation}: {f.object}" for f in facts)
-    new_card = await llm_fn(facts_text, current)
-
-    unknown = set(new_card.keys()) - PROFILE_ATTRIBUTES
-    if unknown:
-        raise ValueError(
-            f"profile processor emitted unknown attribute(s): {sorted(unknown)}"
+    async with _regen_lock_for(path):
+        facts = session_store.list_facts(subject=user_subject, db_path=path)
+        current = session_store.get_profile_card(
+            user_subject=user_subject, db_path=path
         )
 
-    session_store.apply_profile_diff(
-        new_card,
-        source_fact_ids=[f.id for f in facts],
-        generator_version=generator_version,
-        user_subject=user_subject,
-        db_path=path,
-    )
-    return new_card
+        if not facts and not current:
+            return {}
+
+        facts_text = "\n".join(f"- {f.relation}: {f.object}" for f in facts)
+        new_card = await llm_fn(facts_text, current)
+
+        unknown = set(new_card.keys()) - PROFILE_ATTRIBUTES
+        if unknown:
+            raise ValueError(
+                f"profile processor emitted unknown attribute(s): {sorted(unknown)}"
+            )
+
+        session_store.apply_profile_diff(
+            new_card,
+            source_fact_ids=[f.id for f in facts],
+            generator_version=generator_version,
+            user_subject=user_subject,
+            db_path=path,
+        )
+        return new_card
+
+
+# Strong refs to in-flight fire-and-forget tasks — Python 3.13 GCs
+# unreferenced tasks before they complete, dropping the work silently.
+_inflight_regen_tasks: set[asyncio.Task] = set()
 
 
 def schedule_regeneration(db_path: Path | None = None) -> None:
@@ -109,7 +154,10 @@ def schedule_regeneration(db_path: Path | None = None) -> None:
     Called from the session_store fact-write hooks so the user-facing
     write returns immediately (no voice-turn latency cost). Tolerates
     being called from sync code with no running event loop — in that
-    case it runs the coroutine in a background thread.
+    case it runs the coroutine in a daemon thread. Note: the daemon
+    thread dies with the parent process, so short-lived callers (one-
+    shot CLI scripts) won't see regen complete; call
+    `regenerate_profile_card` synchronously in that case.
     """
     path = db_path or session_store.DB_PATH
 
@@ -125,7 +173,9 @@ def schedule_regeneration(db_path: Path | None = None) -> None:
         loop = None
 
     if loop is not None:
-        loop.create_task(_run())
+        task = loop.create_task(_run())
+        _inflight_regen_tasks.add(task)
+        task.add_done_callback(_inflight_regen_tasks.discard)
         return
 
     import threading
