@@ -531,6 +531,7 @@ async def session(ctx: JobContext):
         if isinstance(agent, NewsletterAssistant):
             new_ctx = agent.chat_ctx.copy()
             await agent.inject_lens_for_turn(new_ctx, ev.text)
+            await agent.inject_response_policy_for_turn(new_ctx, ev.text)
             await agent.update_chat_ctx(new_ctx)
 
         sess.generate_reply(user_input=ev.text)

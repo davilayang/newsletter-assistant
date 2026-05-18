@@ -72,6 +72,10 @@ def build_agent_llm() -> LLMFallbackAdapter:
 
 
 _SUB_AGENT_CHAIN_KEYS = ("sub_agent_primary", "sub_agent_fallback")
+_INTENT_CLASSIFIER_CHAIN_KEYS = (
+    "intent_classifier_primary",
+    "intent_classifier_fallback",
+)
 
 
 def build_sub_agent_chain(
@@ -91,6 +95,31 @@ def build_sub_agent_chain(
         raise RuntimeError(
             "No sub-agent LLM configured. Add sub_agent_primary and/or "
             "sub_agent_fallback to config/models.yaml."
+        )
+    return [_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain_cfgs]
+
+
+def build_intent_classifier_chain(
+    temperature: float = 0.0,
+    max_completion_tokens: int = 10,
+) -> list[openai.LLM | groq.LLM]:
+    """Intent-classifier chain (primary → fallback). Fires per voice turn,
+    so the primary is sized for low latency (short timeout, small output).
+
+    Falls back to the sub-agent chain when no classifier-specific config
+    is present — keeps older `config/models.yaml` files working.
+    """
+    kwargs: dict[str, Any] = dict(
+        temperature=temperature, max_completion_tokens=max_completion_tokens
+    )
+    chain_cfgs = [
+        model_config[k] for k in _INTENT_CLASSIFIER_CHAIN_KEYS if k in model_config
+    ]
+    if not chain_cfgs:
+        # Backward-compat: fall through to sub-agent chain if classifier
+        # block missing from models.yaml.
+        return build_sub_agent_chain(
+            temperature=temperature, max_completion_tokens=max_completion_tokens
         )
     return [_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain_cfgs]
 

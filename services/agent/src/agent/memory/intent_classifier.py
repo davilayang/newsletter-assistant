@@ -35,8 +35,15 @@ _CLASSIFIER_INSTRUCTION = (
 
 
 async def _default_llm_classify(user_text: str) -> str:
-    """Default LLM call — lazily imports the sub-agent so this module does
-    not depend on `agent.sub_agent` at import time."""
+    """Default LLM call — routed through `sub_agent_call` but using the
+    dedicated `intent_classifier_*` chain from `config/models.yaml`
+    (OpenAI primary with a tight timeout, Ollama fallback). Per-turn
+    latency budget is tight; the sub-agent chain (long timeouts sized
+    for article extraction) would bleed into user-felt response time.
+
+    Lazily imports `agent.sub_agent` so this module stays import-cycle
+    free."""
+    from agent.model_factory import build_intent_classifier_chain
     from agent.sub_agent import sub_agent_call
 
     result = await sub_agent_call(
@@ -45,6 +52,7 @@ async def _default_llm_classify(user_text: str) -> str:
         caller_name="intent_classifier",
         temperature=0.0,
         max_completion_tokens=10,
+        chain_builder=build_intent_classifier_chain,
     )
     return result.text
 

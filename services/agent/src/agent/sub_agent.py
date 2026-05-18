@@ -8,7 +8,9 @@ import asyncio
 import logging
 import time
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from knowledge import session_store
 from livekit.agents import llm
@@ -52,6 +54,7 @@ async def sub_agent_call(
     temperature: float = 0.3,
     max_completion_tokens: int = 1500,
     session_id: str | None = None,
+    chain_builder: Callable[..., list[Any]] | None = None,
 ) -> SubAgentResult:
     """Make a standalone LLM call to process content outside the main ChatContext.
 
@@ -94,8 +97,11 @@ async def sub_agent_call(
         chat_ctx.add_message(role="user", content=content)
 
         # Manual chain iteration (not FallbackAdapter) so telemetry knows
-        # which backend actually answered.
-        chain = build_sub_agent_chain(
+        # which backend actually answered. Callers can substitute a
+        # different chain (e.g. the intent classifier uses a smaller-model,
+        # tight-timeout chain to keep per-turn latency low).
+        builder = chain_builder or build_sub_agent_chain
+        chain = builder(
             temperature=temperature, max_completion_tokens=max_completion_tokens
         )
 
