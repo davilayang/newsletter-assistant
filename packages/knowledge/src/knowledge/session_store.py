@@ -129,6 +129,23 @@ CREATE INDEX IF NOT EXISTS idx_lens_log_session ON lens_log(session_id);
 CREATE INDEX IF NOT EXISTS idx_lens_log_lens ON lens_log(lens);
 """
 
+_CREATE_POLICY_LOG = """
+CREATE TABLE IF NOT EXISTS policy_log (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id         TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    turn_index         INTEGER NOT NULL,
+    intent             TEXT NOT NULL,
+    opening_angle      TEXT NOT NULL,
+    hook_anchor        TEXT,
+    next_move_type     TEXT NOT NULL,
+    topic_content_id   TEXT,
+    profile_attr_count INTEGER NOT NULL,
+    timestamp          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_policy_log_session ON policy_log(session_id);
+CREATE INDEX IF NOT EXISTS idx_policy_log_intent ON policy_log(intent);
+"""
+
 _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
@@ -424,6 +441,91 @@ class LensLogRow:
     )
 
 
+@dataclass
+class PolicyLogRow:
+    """One row from the `policy_log` table — per-turn response-policy
+    selection. Parallel to `lens_log` while both selectors run; joining
+    on `(session_id, turn_index)` gives a side-by-side comparison that
+    drives the eventual lens-demotion decision (plan §Roadmap 5)."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    turn_index: int = field(
+        metadata={
+            "description": (
+                "Monotonic per-session turn counter. Same value as the "
+                "matching `lens_log.turn_index` — join the two tables on "
+                "(session_id, turn_index) for side-by-side comparison."
+            )
+        }
+    )
+    intent: str = field(
+        metadata={
+            "description": (
+                "Classifier output: mechanism | applicability | focus | "
+                "comparison | critique | connection. Vocab-drift / "
+                "hallucination falls back to 'mechanism' (safest default)."
+            )
+        }
+    )
+    opening_angle: str = field(
+        metadata={
+            "description": (
+                "The angle the agent was told to take this turn, derived "
+                "from `intent` via a pure mapping: "
+                "apply | reduce | explain | compare | critique | tie_back."
+            )
+        }
+    )
+    hook_anchor: str | None = field(
+        metadata={
+            "description": (
+                "Topic Card attribute value the policy pinned the answer "
+                "to — e.g. the `transferable_pattern` for an applicability "
+                "turn, or the first `candidate_tie_backs` entry for a "
+                "connection turn. NULL when no Topic Card is active or "
+                "the rule's source attribute is missing."
+            )
+        }
+    )
+    next_move_type: str = field(
+        metadata={
+            "description": (
+                "Follow-up move the agent was steered toward: "
+                "guided_reading | paraphrase_check | drill_down | tie_back. "
+                "Records intent, not outcome — useful for retroactively "
+                "scoring whether the user-felt experience matched."
+            )
+        }
+    )
+    topic_content_id: str | None = field(
+        metadata={
+            "description": (
+                "Active content's `content_id` at policy-selection time "
+                "(from the session-keyed registry in `tools/_common.py`). "
+                "NULL when no content is in scope — e.g. first turn "
+                "before any fetch, or sessions that never open an item."
+            )
+        }
+    )
+    profile_attr_count: int = field(
+        metadata={
+            "description": (
+                "Number of currently-valid `profile_attrs` rows when the "
+                "policy fired. 0 = canonical Profile Card empty (agent "
+                "still on the Phase 1 raw-facts fallback). Climbing away "
+                "from 0 is the coverage signal as users accumulate "
+                "canonical profiles."
+            )
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the policy was selected."}
+    )
+
+
 _initialised: set[Path] = set()
 
 
@@ -451,6 +553,7 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
             + _CREATE_FACTS_HISTORY
             + _CREATE_PROFILE_ATTRS
             + _CREATE_LENS_LOG
+            + _CREATE_POLICY_LOG
         )
         # Additive column migrations (idempotent)
         for stmt in _MIGRATE_SESSIONS_V2:
@@ -728,6 +831,50 @@ def append_lens_log(
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             (session_id, turn_index, lens, chosen_by, topic, now),
+        )
+
+
+# ── Policy log ───────────────────────────────────────────────────────────────
+
+
+def append_policy_log(
+    session_id: str,
+    *,
+    turn_index: int,
+    intent: str,
+    opening_angle: str,
+    hook_anchor: str | None,
+    next_move_type: str,
+    topic_content_id: str | None,
+    profile_attr_count: int,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Record a per-turn response-policy selection.
+
+    Write-only audit log. Parallel to `lens_log` while the response-policy
+    path is under evaluation; the comparison drives the eventual lens
+    demotion (Roadmap 5 in the plan).
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO policy_log
+              (session_id, turn_index, intent, opening_angle, hook_anchor,
+               next_move_type, topic_content_id, profile_attr_count, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                turn_index,
+                intent,
+                opening_angle,
+                hook_anchor,
+                next_move_type,
+                topic_content_id,
+                profile_attr_count,
+                now,
+            ),
         )
 
 

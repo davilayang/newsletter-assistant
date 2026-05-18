@@ -176,19 +176,102 @@ class NewsletterAssistant(Agent):
         # falls through to default lens unless a trigger phrase fires.
         self._current_topic: str | None = None
 
-    async def inject_lens_for_turn(self, chat_ctx: ChatContext, user_text: str) -> None:
-        """Pick lens, inject system message, log activation, advance turn counter.
+    async def inject_response_policy_for_turn(
+        self,
+        chat_ctx: ChatContext,
+        user_text: str,
+        *,
+        turn_index: int | None = None,
+    ) -> None:
+        """Classify intent → select policy → inject system note → log.
+
+        Runs in parallel with the lens path during the comparison phase
+        (see plan §"Roadmap 5 — Lens demotion"). Both methods are called
+        by the turn-entry paths so `lens_log` and `policy_log` accumulate
+        side-by-side; the comparison decides whether to demote the lens
+        path. Fail-soft: a classifier / DB failure must never break the
+        conversation.
+
+        `turn_index` is passed by the caller so both lens and policy
+        write the SAME value for the same turn — the dual-log join on
+        (session_id, turn_index) is load-bearing for Roadmap 5. If
+        omitted, falls back to `self._turn_index` for back-compat.
+        """
+        if self._session_id is None:
+            return
+        # Lazy imports lifted out of the try-block so packaging
+        # regressions (ImportError) surface instead of being swallowed.
+        from knowledge import session_store
+        from knowledge import store as raw_store
+        from knowledge.session_store import append_policy_log, get_profile_card
+
+        from .memory.intent_classifier import classify_turn_intent
+        from .memory.response_policy import (
+            compose_policy_message,
+            select_response_policy,
+        )
+        from .tools._common import get_active_content_id
+
+        effective_turn = turn_index if turn_index is not None else self._turn_index
+        try:
+            intent = await classify_turn_intent(user_text)
+            content_id = get_active_content_id(self._session_id)
+            topic_card = (
+                raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
+                if content_id
+                else {}
+            )
+            profile_card = get_profile_card(db_path=session_store.DB_PATH)
+            policy = select_response_policy(
+                intent, topic_card=topic_card, profile_card=profile_card
+            )
+            chat_ctx.add_message(role="system", content=compose_policy_message(policy))
+            append_policy_log(
+                self._session_id,
+                turn_index=effective_turn,
+                intent=intent,
+                opening_angle=policy.opening_angle,
+                hook_anchor=policy.hook_anchor or None,
+                next_move_type=policy.next_move_type,
+                topic_content_id=content_id,
+                profile_attr_count=len(profile_card),
+                db_path=session_store.DB_PATH,
+            )
+        except Exception:
+            logger.warning(
+                "inject_response_policy_for_turn failed for session %s turn %d",
+                self._session_id,
+                effective_turn,
+                exc_info=True,
+            )
+
+    async def inject_lens_for_turn(
+        self,
+        chat_ctx: ChatContext,
+        user_text: str,
+        *,
+        turn_index: int | None = None,
+    ) -> None:
+        """Pick lens, inject system message, log activation.
 
         Shared by both turn-entry paths since LiveKit doesn't unify them:
           - voice (STT): on_user_turn_completed → this method
           - text (chat box): _safe_text_input_cb → this method
 
-        Fail-soft: a memory bug must never break the conversation. The turn
-        counter is advanced in `finally` so lens_log.turn_index stays
-        monotonic per session even when injection fails mid-write.
+        Fail-soft: a memory bug must never break the conversation.
+
+        Turn counter management: when called via `inject_*_for_turn`
+        directly (legacy / test path), the method advances
+        `self._turn_index` itself in `finally`. When the caller supplies
+        an explicit `turn_index`, the caller owns the counter and we
+        skip the bump — required so lens+policy paired with
+        `asyncio.gather` write the SAME turn_index. Callers should
+        bump `_turn_index` themselves after gathering.
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
+        caller_owns_counter = turn_index is not None
+        effective_turn = turn_index if turn_index is not None else self._turn_index
         try:
             from .tools._common import get_active_content_id
 
@@ -196,7 +279,7 @@ class NewsletterAssistant(Agent):
                 chat_ctx,
                 user_text=user_text,
                 session_id=self._session_id,
-                turn_index=self._turn_index,
+                turn_index=effective_turn,
                 topic=self._current_topic,
                 content_id=get_active_content_id(self._session_id),
             )
@@ -212,11 +295,12 @@ class NewsletterAssistant(Agent):
             logger.warning(
                 "inject_per_turn failed for session %s turn %d",
                 self._session_id,
-                self._turn_index,
+                effective_turn,
                 exc_info=True,
             )
         finally:
-            self._turn_index += 1
+            if not caller_owns_counter:
+                self._turn_index += 1
 
     @override
     async def on_user_turn_completed(
@@ -241,7 +325,20 @@ class NewsletterAssistant(Agent):
             self._turn_index += 1  # keep counter monotonic across all turn types
             raise StopResponse()
 
-        await self.inject_lens_for_turn(turn_ctx, user_text)
+        # Snapshot turn_index so lens + policy write the SAME value to
+        # their respective logs (load-bearing for the Roadmap 5 dual-log
+        # join). Gather concurrently — neither mutates shared state
+        # incompatibly (each appends one system message; ordering between
+        # the two appends is semantically irrelevant), and the classifier
+        # latency overlaps with the lens path's tracing IO.
+        current_turn = self._turn_index
+        await asyncio.gather(
+            self.inject_lens_for_turn(turn_ctx, user_text, turn_index=current_turn),
+            self.inject_response_policy_for_turn(
+                turn_ctx, user_text, turn_index=current_turn
+            ),
+        )
+        self._turn_index += 1
 
     @override
     async def tts_node(
@@ -468,7 +565,16 @@ async def session(ctx: JobContext):
         agent = sess.current_agent
         if isinstance(agent, NewsletterAssistant):
             new_ctx = agent.chat_ctx.copy()
-            await agent.inject_lens_for_turn(new_ctx, ev.text)
+            # Same gather + shared turn_index pattern as the voice path
+            # (see on_user_turn_completed for rationale).
+            current_turn = agent._turn_index
+            await asyncio.gather(
+                agent.inject_lens_for_turn(new_ctx, ev.text, turn_index=current_turn),
+                agent.inject_response_policy_for_turn(
+                    new_ctx, ev.text, turn_index=current_turn
+                ),
+            )
+            agent._turn_index += 1
             await agent.update_chat_ctx(new_ctx)
 
         sess.generate_reply(user_input=ev.text)

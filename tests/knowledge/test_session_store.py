@@ -608,3 +608,89 @@ def test_apply_profile_diff_persists_source_fact_ids_and_version(db: Path) -> No
     assert row is not None
     assert json.loads(row[0]) == [7, 11, 13]
     assert row[1] == "v1.0"
+
+
+# ── Policy log (per-turn response policy audit) ─────────────────────────────
+
+
+def test_policy_log_schema(db: Path) -> None:
+    import sqlite3
+
+    create_session("trigger", db_path=db)
+
+    conn = sqlite3.connect(db)
+    try:
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='policy_log'"
+        )
+        assert cursor.fetchone() is not None, "policy_log table should exist"
+    finally:
+        conn.close()
+
+
+def test_append_policy_log(db: Path) -> None:
+    import sqlite3
+
+    from knowledge.session_store import append_policy_log, create_session
+
+    create_session("s1", db_path=db)
+    append_policy_log(
+        "s1",
+        turn_index=0,
+        intent="applicability",
+        opening_angle="apply",
+        hook_anchor="smallest_transferable_loop",
+        next_move_type="guided_reading",
+        topic_content_id="c1",
+        profile_attr_count=4,
+        db_path=db,
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        row = conn.execute(
+            "SELECT session_id, turn_index, intent, opening_angle, hook_anchor, "
+            "next_move_type, topic_content_id, profile_attr_count "
+            "FROM policy_log"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == (
+        "s1",
+        0,
+        "applicability",
+        "apply",
+        "smallest_transferable_loop",
+        "guided_reading",
+        "c1",
+        4,
+    )
+
+
+def test_append_policy_log_optional_fields(db: Path) -> None:
+    """topic_content_id and hook_anchor are optional."""
+    import sqlite3
+
+    from knowledge.session_store import append_policy_log, create_session
+
+    create_session("s1", db_path=db)
+    append_policy_log(
+        "s1",
+        turn_index=0,
+        intent="explain",
+        opening_angle="explain",
+        hook_anchor=None,
+        next_move_type="paraphrase_check",
+        topic_content_id=None,
+        profile_attr_count=0,
+        db_path=db,
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        row = conn.execute(
+            "SELECT topic_content_id, hook_anchor FROM policy_log"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == (None, None)
