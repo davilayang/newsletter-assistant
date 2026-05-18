@@ -237,6 +237,16 @@ class NewsletterAssistant(Agent):
                 profile_attr_count=len(profile_card),
                 db_path=session_store.DB_PATH,
             )
+            # Phase 3.5 — mirror policy selection into Langfuse turn metadata.
+            # Buffered now, attached to the assistant turn when emit_turn_trace
+            # fires (same shape as buffer_lens).
+            tracing.buffer_policy(
+                intent=intent,
+                opening_angle=policy.opening_angle,
+                hook_anchor=policy.hook_anchor or None,
+                next_move_type=policy.next_move_type,
+                content_id=content_id,
+            )
         except Exception:
             logger.warning(
                 "inject_response_policy_for_turn failed for session %s turn %d",
@@ -290,6 +300,17 @@ class NewsletterAssistant(Agent):
                 chosen_by=result.chosen_by,
                 facts_count=result.facts_count,
                 composed_message=result.composed_message,
+            )
+            # Phase 3.5 — mirror Topic Card + Profile Card injection state too.
+            # `inject_per_turn` already loaded both cards; re-using its result
+            # avoids a second round-trip to raw_store / session_store.
+            tracing.buffer_topic_card(
+                content_id=result.topic_content_id,
+                attrs_count=result.topic_attrs_count,
+            )
+            tracing.buffer_profile_card(
+                attrs_count=result.profile_attrs_count,
+                source=result.profile_source,
             )
         except Exception:
             logger.warning(

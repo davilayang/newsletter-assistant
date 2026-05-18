@@ -302,6 +302,139 @@ class TestLensBuffer:
 
 
 # ---------------------------------------------------------------------------
+# Phase 3.5 — Topic Card / Profile Card / Response Policy metadata buffers
+# ---------------------------------------------------------------------------
+
+
+class TestPolicyBuffer:
+    def test_policy_meta_attached_to_assistant_turn(self, _setup_tracing):
+        tracing.buffer_policy(
+            intent="applicability",
+            opening_angle="apply",
+            hook_anchor="vector store",
+            next_move_type="suggest_action",
+            content_id="medium-abc123",
+        )
+        tracing.emit_turn_trace(role="user", content="how do I use this?")
+        tracing.emit_turn_trace(role="assistant", content="Try wiring it to…")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta = traces[0]["metadata"]
+        assert meta["policy_intent"] == "applicability"
+        assert meta["policy_opening_angle"] == "apply"
+        assert meta["policy_hook_anchor"] == "vector store"
+        assert meta["policy_next_move_type"] == "suggest_action"
+        assert meta["policy_content_id"] == "medium-abc123"
+
+    def test_policy_hook_anchor_none_serialises_cleanly(self, _setup_tracing):
+        """Policy.hook_anchor can be None (no Topic Card → no anchor)."""
+        tracing.buffer_policy(
+            intent="mechanism",
+            opening_angle="explain",
+            hook_anchor=None,
+            next_move_type="explain_more",
+            content_id=None,
+        )
+        tracing.emit_turn_trace(role="assistant", content="…")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta = traces[0]["metadata"]
+        assert meta["policy_hook_anchor"] is None
+        assert meta["policy_content_id"] is None
+
+    def test_policy_buffer_cleared_after_use(self, _setup_tracing):
+        tracing.buffer_policy(
+            intent="comparison",
+            opening_angle="compare",
+            hook_anchor="A vs B",
+            next_move_type="contrast",
+            content_id="x",
+        )
+        tracing.emit_turn_trace(role="assistant", content="Turn 1")
+        tracing.emit_turn_trace(role="assistant", content="Turn 2")
+
+        traces = _get_batch_calls(_setup_tracing)
+        # Second turn must not re-attach stale policy metadata.
+        meta2 = traces[1]["metadata"] or {}
+        assert "policy_intent" not in meta2
+
+
+class TestTopicCardBuffer:
+    def test_topic_meta_attached_to_assistant_turn(self, _setup_tracing):
+        tracing.buffer_topic_card(content_id="medium-xyz", attrs_count=5)
+        tracing.emit_turn_trace(role="user", content="what's the core idea?")
+        tracing.emit_turn_trace(role="assistant", content="…")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta = traces[0]["metadata"]
+        assert meta["topic_content_id"] == "medium-xyz"
+        assert meta["topic_attrs_count"] == 5
+
+    def test_topic_buffer_cleared_after_use(self, _setup_tracing):
+        tracing.buffer_topic_card(content_id="x", attrs_count=3)
+        tracing.emit_turn_trace(role="assistant", content="Turn 1")
+        tracing.emit_turn_trace(role="assistant", content="Turn 2")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta2 = traces[1]["metadata"] or {}
+        assert "topic_content_id" not in meta2
+        assert "topic_attrs_count" not in meta2
+
+
+class TestProfileCardBuffer:
+    def test_profile_meta_attached_to_assistant_turn(self, _setup_tracing):
+        tracing.buffer_profile_card(attrs_count=4, source="card")
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(role="assistant", content="hi")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta = traces[0]["metadata"]
+        assert meta["profile_attrs_count"] == 4
+        assert meta["profile_source"] == "card"
+
+    def test_profile_buffer_raw_facts_fallback(self, _setup_tracing):
+        """source='raw_facts' marks turns served by the deprecated path."""
+        tracing.buffer_profile_card(attrs_count=2, source="raw_facts")
+        tracing.emit_turn_trace(role="assistant", content="…")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta = traces[0]["metadata"]
+        assert meta["profile_source"] == "raw_facts"
+
+    def test_profile_buffer_cleared_after_use(self, _setup_tracing):
+        tracing.buffer_profile_card(attrs_count=4, source="card")
+        tracing.emit_turn_trace(role="assistant", content="Turn 1")
+        tracing.emit_turn_trace(role="assistant", content="Turn 2")
+
+        traces = _get_batch_calls(_setup_tracing)
+        meta2 = traces[1]["metadata"] or {}
+        assert "profile_attrs_count" not in meta2
+        assert "profile_source" not in meta2
+
+
+class TestPhase35BuffersResetOnNewSession:
+    def test_set_session_id_clears_phase35_buffers(self, _setup_tracing):
+        tracing.buffer_policy(
+            intent="x",
+            opening_angle="x",
+            hook_anchor="x",
+            next_move_type="x",
+            content_id="x",
+        )
+        tracing.buffer_topic_card(content_id="x", attrs_count=1)
+        tracing.buffer_profile_card(attrs_count=1, source="card")
+        tracing.set_session_id("fresh")
+        tracing.emit_turn_trace(role="assistant", content="hi")
+
+        traces = _get_batch_calls(_setup_tracing)
+        # Fresh session → no Phase 3.5 metadata should bleed through.
+        meta = traces[0]["metadata"] or {}
+        assert "policy_intent" not in meta
+        assert "topic_content_id" not in meta
+        assert "profile_attrs_count" not in meta
+
+
+# ---------------------------------------------------------------------------
 # ChatMessage metadata (interrupted, transcript_confidence)
 # ---------------------------------------------------------------------------
 

@@ -44,6 +44,13 @@ _pending_transcript_confidence: float | None = None  # Buffered from user ChatMe
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
 _pending_lens_meta: dict | None = None  # Buffered from inject_per_turn
 _pending_lens_message: str | None = None  # Composed system message text
+# Phase 3.5 — three more per-turn metadata buffers (Topic Card, Profile Card,
+# Response Policy). All three follow the same lifecycle as `_pending_lens_meta`:
+# set by an inject_*_for_turn caller, merged into the assistant turn's
+# metadata dict, cleared on emit and on session reset.
+_pending_policy_meta: dict | None = None
+_pending_topic_meta: dict | None = None
+_pending_profile_meta: dict | None = None
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
@@ -64,6 +71,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _session_id, _trace_id, _turn_counter
     global _pending_user_message, _pending_transcript_confidence
     global _pending_llm_metrics, _pending_lens_meta, _pending_lens_message
+    global _pending_policy_meta, _pending_topic_meta, _pending_profile_meta
     global _last_turn_trace_id
     _session_id = session_id
     _trace_id = None
@@ -73,6 +81,9 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_llm_metrics = None
     _pending_lens_meta = None
     _pending_lens_message = None
+    _pending_policy_meta = None
+    _pending_topic_meta = None
+    _pending_profile_meta = None
     _last_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
@@ -148,6 +159,60 @@ def buffer_lens(
     _pending_lens_message = composed_message
 
 
+def buffer_policy(
+    *,
+    intent: str,
+    opening_angle: str,
+    hook_anchor: str | None,
+    next_move_type: str,
+    content_id: str | None,
+) -> None:
+    """Buffer Response Policy fields (Phase 3) for the next assistant turn.
+
+    Mirrors `buffer_lens`: the policy is selected BEFORE the assistant turn
+    emits, so we stash the fields here and merge into the turn's metadata
+    when emit_turn_trace fires. Enables Langfuse filter-by-tag for
+    `policy_intent` / `policy_opening_angle` / `policy_next_move_type`.
+    """
+    global _pending_policy_meta
+    _pending_policy_meta = {
+        "policy_intent": intent,
+        "policy_opening_angle": opening_angle,
+        "policy_hook_anchor": hook_anchor,
+        "policy_next_move_type": next_move_type,
+        "policy_content_id": content_id,
+    }
+
+
+def buffer_topic_card(*, content_id: str | None, attrs_count: int) -> None:
+    """Buffer Topic Card injection fields (Phase 2) for the next assistant turn.
+
+    `attrs_count == 0` is a valid signal — it means a Topic Card lookup ran
+    but the card was empty (no content_id or no extracted attrs yet).
+    """
+    global _pending_topic_meta
+    _pending_topic_meta = {
+        "topic_content_id": content_id,
+        "topic_attrs_count": attrs_count,
+    }
+
+
+def buffer_profile_card(*, attrs_count: int, source: str) -> None:
+    """Buffer Profile Card injection fields (Phase 1) for the next assistant turn.
+
+    `source` is either `"card"` (canonical `profile_attrs`) or
+    `"raw_facts"` (deprecated fallback when the card is empty). Tracking
+    this in Langfuse metadata lets the operator confirm at-a-glance which
+    branch served the turn — critical while the raw-facts fallback is
+    still live.
+    """
+    global _pending_profile_meta
+    _pending_profile_meta = {
+        "profile_attrs_count": attrs_count,
+        "profile_source": source,
+    }
+
+
 def emit_turn_trace(
     *,
     role: str,
@@ -208,12 +273,19 @@ def emit_turn_trace(
 
     if role == "assistant":
         global _pending_lens_meta, _pending_lens_message
+        global _pending_policy_meta, _pending_topic_meta, _pending_profile_meta
         _turn_counter += 1
         metadata = _format_metrics(metrics) if metrics else {}
         if _pending_llm_metrics:
             metadata.update(_pending_llm_metrics)
         if _pending_lens_meta:
             metadata.update(_pending_lens_meta)
+        if _pending_topic_meta:
+            metadata.update(_pending_topic_meta)
+        if _pending_profile_meta:
+            metadata.update(_pending_profile_meta)
+        if _pending_policy_meta:
+            metadata.update(_pending_policy_meta)
         if interrupted:
             metadata["interrupted"] = True
         if _pending_transcript_confidence is not None:
@@ -251,6 +323,9 @@ def emit_turn_trace(
         _pending_llm_metrics = None
         _pending_lens_meta = None
         _pending_lens_message = None
+        _pending_policy_meta = None
+        _pending_topic_meta = None
+        _pending_profile_meta = None
 
 
 def add_sub_agent_observation(
