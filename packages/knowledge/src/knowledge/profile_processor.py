@@ -40,9 +40,18 @@ _CANONICALISE_INSTRUCTION = (
 
 
 async def _default_llm_canonicalise(
-    facts_text: str, current_card: dict[str, str]
+    facts_text: str,
+    current_card: dict[str, str],
+    triggering_trace_id: str | None = None,
 ) -> dict[str, str]:
-    """Call the sub-agent LLM to canonicalise facts → Profile Card dict."""
+    """Call the sub-agent LLM to canonicalise facts → Profile Card dict.
+
+    `triggering_trace_id` (Phase 3.5): when set, the Langfuse
+    `sub_agent:profile_processor` observation pins to that turn trace
+    instead of whatever turn happens to be active when the regen
+    completes. Daemon-thread regens must pass this; live in-loop calls
+    can omit and rely on the legacy `_last_turn_trace_id` fallback.
+    """
     from agent.sub_agent import sub_agent_call
 
     payload = (
@@ -57,6 +66,7 @@ async def _default_llm_canonicalise(
         caller_name="profile_processor",
         temperature=0.1,
         max_completion_tokens=500,
+        trace_id=triggering_trace_id,
     )
     return _parse_card_json(result.text)
 
@@ -102,9 +112,8 @@ async def regenerate_profile_card(
     db_path: Path | None = None,
     user_subject: str = "user",
     generator_version: str = GENERATOR_VERSION,
-    llm_fn: Callable[
-        [str, dict[str, str]], Awaitable[dict[str, str]]
-    ] = _default_llm_canonicalise,
+    llm_fn: Callable[..., Awaitable[dict[str, str]]] = _default_llm_canonicalise,
+    triggering_trace_id: str | None = None,
 ) -> dict[str, str]:
     """Regenerate the canonical Profile Card from currently-valid facts.
 
@@ -112,6 +121,10 @@ async def regenerate_profile_card(
     sub-agent + DB layer. Returns the new card. Raises ValueError if the
     LLM emits a key outside PROFILE_ATTRIBUTES (all-or-nothing — corruption
     of canonical profile is high-cost).
+
+    `triggering_trace_id` is forwarded to the LLM call site so the
+    Langfuse observation pins to the turn that scheduled this regen
+    (Phase 3.5).
     """
     path = db_path or session_store.DB_PATH
 
@@ -125,7 +138,9 @@ async def regenerate_profile_card(
             return {}
 
         facts_text = "\n".join(f"- {f.relation}: {f.object}" for f in facts)
-        new_card = await llm_fn(facts_text, current)
+        new_card = await llm_fn(
+            facts_text, current, triggering_trace_id=triggering_trace_id
+        )
 
         unknown = set(new_card.keys()) - PROFILE_ATTRIBUTES
         if unknown:
@@ -147,6 +162,27 @@ async def regenerate_profile_card(
 # unreferenced tasks before they complete, dropping the work silently.
 _inflight_regen_tasks: set[asyncio.Task] = set()
 
+# Phase 3.5 — observability indirection. The agent layer registers a
+# callable here so `schedule_regeneration` can snapshot the triggering
+# turn's Langfuse trace_id at scheduling time (sync caller context),
+# then forward it through the daemon thread / asyncio task to the
+# sub-agent observation. Keeps `knowledge/` free of any direct
+# dependency on `agent/tracing` while still letting the regen attribute
+# its work to the turn that caused it.
+_trace_id_provider: Callable[[], str | None] | None = None
+
+
+def register_trace_id_provider(fn: Callable[[], str | None] | None) -> None:
+    """Wire a trace_id provider for background regens (Phase 3.5).
+
+    The provider is called synchronously inside `schedule_regeneration`
+    so the returned value reflects the caller's turn, NOT whatever turn
+    becomes active by the time the regen completes. Pass `None` to
+    clear (used in tests). Idempotent — last writer wins.
+    """
+    global _trace_id_provider
+    _trace_id_provider = fn
+
 
 def schedule_regeneration(db_path: Path | None = None) -> None:
     """Fire-and-forget wrapper around regenerate_profile_card.
@@ -158,12 +194,22 @@ def schedule_regeneration(db_path: Path | None = None) -> None:
     thread dies with the parent process, so short-lived callers (one-
     shot CLI scripts) won't see regen complete; call
     `regenerate_profile_card` synchronously in that case.
+
+    If a trace_id provider was registered (via
+    `register_trace_id_provider`), the triggering turn's trace_id is
+    snapshotted here — BEFORE the task / thread is scheduled — and
+    forwarded into the regen so the Langfuse observation attaches to
+    the correct turn (Phase 3.5).
     """
     path = db_path or session_store.DB_PATH
+    snapshot_trace_id = _trace_id_provider() if _trace_id_provider else None
 
     async def _run() -> None:
         try:
-            await regenerate_profile_card(db_path=path)
+            await regenerate_profile_card(
+                db_path=path,
+                triggering_trace_id=snapshot_trace_id,
+            )
         except Exception:
             logger.warning("profile card regeneration failed", exc_info=True)
 

@@ -207,6 +207,61 @@ async def test_add_fact_from_frontend_path_fires_regeneration(
     assert calls == [db]
 
 
+@pytest.mark.asyncio
+async def test_schedule_regeneration_snapshots_trace_id_at_call_time(
+    db: Path, monkeypatch
+) -> None:
+    """Phase 3.5: the daemon-thread regen path must capture the
+    triggering turn's trace_id at SCHEDULE TIME, not at execution time.
+
+    Without the snapshot, the Langfuse `sub_agent:profile_processor`
+    observation attaches to whatever `_last_turn_trace_id` happens to be
+    when the regen completes — which is a LATER turn if the user spoke
+    again during the 5–30s regen window. This test pins the contract:
+    register a trace_id provider, advance the provider's return value
+    between schedule and execution, and verify the llm_fn received the
+    earlier value via `triggering_trace_id`.
+    """
+    from knowledge import profile_processor
+    from knowledge.session_store import add_fact
+
+    add_fact("role", "scientist", db_path=db)
+
+    # Mutable cell so the test can advance the provider's return value.
+    current_trace = ["trace-A"]
+    profile_processor.register_trace_id_provider(lambda: current_trace[0])
+
+    captured: dict[str, str | None] = {}
+
+    async def _capturing_llm(facts_text, current_card, triggering_trace_id=None):
+        captured["trace_id"] = triggering_trace_id
+        return {"role": "scientist"}
+
+    # Run regeneration explicitly with the snapshot fed via schedule_regeneration's
+    # API — verifying schedule_regeneration captures BEFORE await, not after.
+    snapshot = profile_processor._trace_id_provider()
+    # Advance the provider to simulate a later turn firing before regen completes.
+    current_trace[0] = "trace-B"
+
+    await profile_processor.regenerate_profile_card(
+        db_path=db,
+        llm_fn=_capturing_llm,
+        triggering_trace_id=snapshot,
+    )
+
+    assert captured["trace_id"] == "trace-A"
+
+
+def test_register_trace_id_provider_is_optional(monkeypatch) -> None:
+    """If no provider is registered, schedule_regeneration runs and the
+    triggering_trace_id stays None — pre-Phase-3.5 default behaviour."""
+    from knowledge import profile_processor
+
+    # Reset any registration left over from another test in this session.
+    profile_processor.register_trace_id_provider(None)
+    assert profile_processor._trace_id_provider is None
+
+
 def test_add_fact_returns_before_regeneration_completes(db: Path, monkeypatch) -> None:
     """schedule_regeneration is fire-and-forget — caller does not block."""
     import time

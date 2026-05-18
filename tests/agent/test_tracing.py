@@ -302,6 +302,74 @@ class TestLensBuffer:
 
 
 # ---------------------------------------------------------------------------
+# Phase 3.5 — explicit trace_id override on add_sub_agent_observation
+# ---------------------------------------------------------------------------
+
+
+class TestSubAgentObservationTraceIdOverride:
+    """The Phase 3.5 fix for the daemon-thread regen attribution problem:
+    `add_sub_agent_observation` accepts an explicit `trace_id` so the
+    caller can pin the observation to the turn that triggered it, even
+    when `_last_turn_trace_id` has advanced by the time the regen
+    completes."""
+
+    def _last_observation_trace_id(self, mock_client) -> str | None:
+        """Pull the trace_id off the most recent SpanCreate body."""
+        last = None
+        for call in mock_client.api.ingestion.batch.call_args_list:
+            for event in call.kwargs.get("batch", call.args[0] if call.args else []):
+                body = event.body
+                if hasattr(body, "trace_id"):
+                    last = body.trace_id
+        return last
+
+    def test_explicit_trace_id_overrides_last_turn(self, _setup_tracing):
+        """When `trace_id` is supplied, the SpanCreate uses it regardless
+        of the current `_last_turn_trace_id`."""
+        # Establish a "current turn" so _last_turn_trace_id is populated.
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(role="assistant", content="hi back")
+        current = tracing._last_turn_trace_id
+        assert current is not None
+
+        # Now post a sub-agent observation pinned to a DIFFERENT trace.
+        triggering_trace = "trace-snapshot-from-earlier-turn"
+        tracing.add_sub_agent_observation(
+            name="sub_agent:profile_processor",
+            instruction="Canonicalise.",
+            content="role: scientist",
+            output="{}",
+            model="sub_agent/test",
+            input_tokens=1,
+            output_tokens=1,
+            duration_ms=10.0,
+            trace_id=triggering_trace,
+        )
+
+        # The most recent observation attaches to the SNAPSHOT trace,
+        # not whatever `_last_turn_trace_id` is at execution time.
+        assert self._last_observation_trace_id(_setup_tracing) == triggering_trace
+
+    def test_no_trace_id_falls_back_to_last_turn(self, _setup_tracing):
+        """Default behaviour preserved: omit the kwarg → uses
+        `_last_turn_trace_id` (the pre-Phase-3.5 behaviour)."""
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(role="assistant", content="hi back")
+        current = tracing._last_turn_trace_id
+
+        tracing.add_sub_agent_observation(
+            name="sub_agent:intent_classifier",
+            instruction="Classify.",
+            content="What can you do?",
+            output="mechanism",
+            model="sub_agent/test",
+            duration_ms=5.0,
+        )
+
+        assert self._last_observation_trace_id(_setup_tracing) == current
+
+
+# ---------------------------------------------------------------------------
 # Phase 3.5 — Topic Card / Profile Card / Response Policy metadata buffers
 # ---------------------------------------------------------------------------
 

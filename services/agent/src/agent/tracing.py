@@ -338,11 +338,20 @@ def add_sub_agent_observation(
     input_tokens: int | None = None,
     output_tokens: int | None = None,
     duration_ms: float = 0,
+    trace_id: str | None = None,
 ) -> None:
-    """Add a sub-agent LLM call as an observation on the last turn trace.
+    """Add a sub-agent LLM call as an observation on a turn trace.
 
     Called from sub_agent.py after any sub-agent LLM call completes.
     Shows as a nested span under the turn that triggered it.
+
+    `trace_id` (Phase 3.5): pin the observation to a SPECIFIC turn
+    trace, snapshotted at the moment the sub-agent was scheduled. When
+    omitted, falls back to `_last_turn_trace_id` (whatever turn is
+    "current" at execution time) — the legacy behaviour. Background
+    regen paths (profile_processor in a daemon thread) MUST pass an
+    explicit trace_id; otherwise the observation may land on a later
+    turn that happened to be active when the regen completed.
 
     Input is structured as the LLM message array (system + user) so
     Langfuse shows exactly what was sent to the model.
@@ -361,6 +370,7 @@ def add_sub_agent_observation(
         ],
         output_val=output,
         metadata=metadata,
+        trace_id=trace_id,
     )
 
 
@@ -493,9 +503,15 @@ def _add_observation_to_last_turn(
     input_val: object,
     output_val: object,
     metadata: dict | None = None,
+    trace_id: str | None = None,
 ) -> None:
-    """Add an observation to the most recent turn trace."""
-    if not _last_turn_trace_id or not _langfuse_client:
+    """Add an observation to a turn trace.
+
+    `trace_id` pins the observation to a specific turn; when omitted,
+    falls back to `_last_turn_trace_id`.
+    """
+    target_trace_id = trace_id or _last_turn_trace_id
+    if not target_trace_id or not _langfuse_client:
         return
     try:
         import uuid
@@ -515,7 +531,7 @@ def _add_observation_to_last_turn(
                     timestamp=now,
                     body=CreateSpanBody(
                         id=uuid.uuid4().hex,
-                        trace_id=_last_turn_trace_id,
+                        trace_id=target_trace_id,
                         name=name,
                         input=input_val,
                         output=output_val,
@@ -539,7 +555,6 @@ _EXPORT_SPAN_NAMES = frozenset(
         "stt_node",
         "stt_request",
         "tts_node",
-        "sub_agent_extraction",
     }
 )
 
@@ -561,6 +576,11 @@ def _should_export_span(span) -> bool:
       llm_request_run, llm_fallback_adapter
       agent_speaking, drain_agent_activity, start_agent_activity, on_exit
       silero (VAD), turn_detector
+      sub_agent_extraction — dropped 2026-05-18 (Phase 3.5): the
+        Langfuse-SDK observation in `add_sub_agent_observation`
+        carries the full input/output payload and is parameterized by
+        caller (`sub_agent:<caller_name>`), so the bare-attributes OTel
+        twin was duplicating cost without adding signal.
     """
     name = span.name or ""
     return name in _EXPORT_SPAN_NAMES or "gen_ai" in name
@@ -614,10 +634,18 @@ def init() -> None:
         set_tracer_provider(_trace_provider)
 
         # Also set as the global OTel TracerProvider so manual tracers
-        # (e.g. sub_agent.py's get_tracer()) use the same provider.
+        # use the same provider.
         from opentelemetry import trace as otel_trace
 
         otel_trace.set_tracer_provider(_trace_provider)
+
+        # Phase 3.5 — let background regens (profile_processor in a
+        # daemon thread) snapshot the triggering turn's trace_id at
+        # schedule time. Wired here so `knowledge/` stays free of any
+        # direct `agent/tracing` import.
+        from knowledge import profile_processor
+
+        profile_processor.register_trace_id_provider(lambda: _last_turn_trace_id)
 
         logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
     except Exception:
