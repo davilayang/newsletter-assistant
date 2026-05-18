@@ -227,6 +227,13 @@ def inject_per_turn(
         chat_ctx.add_message(role="system", content=composed)
         facts_in_message = 0
     else:
+        # DEPRECATED: raw-facts fallback. Kept only until every active user
+        # has at least one currently-valid `profile_attrs` row (background
+        # regen on the first fact write produces one). Remove once
+        # `profile_card` is empirically always populated; the `if` branch
+        # above becomes unconditional and `select_facts_for_lens`,
+        # `touch_fact` calls can drop out of the per-turn hot path.
+        #
         # compose_lens_message owns the suppression filter — we still pass
         # selected facts so touch_fact reflects what was *retrieved*, but
         # the message will only include them if the lens permits.
