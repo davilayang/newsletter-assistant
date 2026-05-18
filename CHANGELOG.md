@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.0] — 2026-05-18
+
 ### Added
 
-- **Canonical Profile Card (`profile_attrs`) with diff-and-close history and a data-layer regeneration hook.** Live turns now prefer the processor-normalised card over raw facts; when the card is empty, the existing raw-facts path is preserved unchanged. `session_store.add_fact / update_fact / remove_fact` fire `schedule_regeneration` from the data layer, so voice-agent, frontend, MCP, and script writes all trigger the same background regen. Long-format schema (one row per `(user_subject, attribute, validity window)`) with a partial unique index on currently-valid rows; controlled `PROFILE_ATTRIBUTES` vocab (`role`, `project`, `expertise`, `curiosity`, `preference`). All-or-nothing on unknown attributes — corruption of the canonical profile is high-cost. (`packages/knowledge/src/knowledge/profile_vocab.py`, `packages/knowledge/src/knowledge/profile_processor.py`, `packages/knowledge/src/knowledge/session_store.py`, `services/agent/src/agent/memory/context.py`)
+- **Canonical Profile Card replaces raw-facts injection in the live turn.** A processor-normalised "User profile:" block (built by `regenerate_profile_card` calling a cheap LLM, written to a long-format `profile_attrs` table with diff-and-close semantics) is now injected ahead of the lens system message; raw-facts fallback stays for users without a card yet and is marked deprecated. A data-layer hook fires `schedule_regeneration` from `session_store.add_fact / update_fact / remove_fact`, so voice-agent, frontend, MCP, and scripts all trigger the same background regen. (`packages/knowledge/src/knowledge/profile_vocab.py`, `profile_processor.py`, `session_store.py`, `services/agent/src/agent/memory/context.py`)
 
 ---
 
