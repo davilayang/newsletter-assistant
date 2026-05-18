@@ -441,6 +441,91 @@ class LensLogRow:
     )
 
 
+@dataclass
+class PolicyLogRow:
+    """One row from the `policy_log` table — per-turn response-policy
+    selection. Parallel to `lens_log` while both selectors run; joining
+    on `(session_id, turn_index)` gives a side-by-side comparison that
+    drives the eventual lens-demotion decision (plan §Roadmap 5)."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    turn_index: int = field(
+        metadata={
+            "description": (
+                "Monotonic per-session turn counter. Same value as the "
+                "matching `lens_log.turn_index` — join the two tables on "
+                "(session_id, turn_index) for side-by-side comparison."
+            )
+        }
+    )
+    intent: str = field(
+        metadata={
+            "description": (
+                "Classifier output: mechanism | applicability | focus | "
+                "comparison | critique | connection. Vocab-drift / "
+                "hallucination falls back to 'mechanism' (safest default)."
+            )
+        }
+    )
+    opening_angle: str = field(
+        metadata={
+            "description": (
+                "The angle the agent was told to take this turn, derived "
+                "from `intent` via a pure mapping: "
+                "apply | reduce | explain | compare | critique | tie_back."
+            )
+        }
+    )
+    hook_anchor: str | None = field(
+        metadata={
+            "description": (
+                "Topic Card attribute value the policy pinned the answer "
+                "to — e.g. the `transferable_pattern` for an applicability "
+                "turn, or the first `candidate_tie_backs` entry for a "
+                "connection turn. NULL when no Topic Card is active or "
+                "the rule's source attribute is missing."
+            )
+        }
+    )
+    next_move_type: str = field(
+        metadata={
+            "description": (
+                "Follow-up move the agent was steered toward: "
+                "guided_reading | paraphrase_check | drill_down | tie_back. "
+                "Records intent, not outcome — useful for retroactively "
+                "scoring whether the user-felt experience matched."
+            )
+        }
+    )
+    topic_content_id: str | None = field(
+        metadata={
+            "description": (
+                "Active content's `content_id` at policy-selection time "
+                "(from the session-keyed registry in `tools/_common.py`). "
+                "NULL when no content is in scope — e.g. first turn "
+                "before any fetch, or sessions that never open an item."
+            )
+        }
+    )
+    profile_attr_count: int = field(
+        metadata={
+            "description": (
+                "Number of currently-valid `profile_attrs` rows when the "
+                "policy fired. 0 = canonical Profile Card empty (agent "
+                "still on the Phase 1 raw-facts fallback). Climbing away "
+                "from 0 is the coverage signal as users accumulate "
+                "canonical profiles."
+            )
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the policy was selected."}
+    )
+
+
 _initialised: set[Path] = set()
 
 
