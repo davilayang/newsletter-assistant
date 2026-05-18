@@ -7,6 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Phase 3.5 tracing hardening — Topic Card / Profile Card / Response Policy now filterable in Langfuse.** Mirrors the existing lens-buffer pattern with three new per-turn metadata buffers (`buffer_policy`, `buffer_topic_card`, `buffer_profile_card`) so `session_turn_NNN` traces carry `policy_intent`, `policy_opening_angle`, `policy_hook_anchor`, `policy_next_move_type`, `policy_content_id`, `topic_content_id`, `topic_attrs_count`, `profile_attrs_count`, `profile_source` (`card` vs `raw_facts`). Closes the gap surfaced in the 0.26.0 tracing review where only lens metadata was queryable. `InjectResult` gains `topic_content_id`, `topic_attrs_count`, `profile_attrs_count`, `profile_source` so the caller mirrors the same data without paying a second DB read. (`services/agent/src/agent/tracing.py`, `services/agent/src/agent/agent.py`, `services/agent/src/agent/memory/context.py`)
+
+### Changed
+
+- **Sub-agent observability: drop the OTel `sub_agent_extraction` twin; keep the Langfuse-SDK `sub_agent:<caller>` observation.** Every sub-agent call was creating two observations on two traces — an attribute-only OTel span on the parent root trace and a full-payload Langfuse-SDK observation on the per-turn trace. The SDK side already parameterizes by caller and carries the full input/output; the OTel side only had bare attributes. Removing it halves Langfuse quota cost per sub-agent call and removes the "which trace did this end up on" disambiguation step. (`services/agent/src/agent/sub_agent.py`, `services/agent/src/agent/tracing.py`)
+- **Background profile-regen observations now pin to the triggering turn, not whatever turn is current when the regen completes.** Daemon-thread regens (frontend write path: `session_store.add_fact` → `_schedule_profile_regen` → asyncio.run in a new thread) used to attach their `sub_agent:profile_processor` observation to whichever turn `_last_turn_trace_id` happened to point at when the LLM finally answered — typically a later turn, since the regen takes 5–30s and the user often speaks again in that window. `schedule_regeneration` now snapshots the Langfuse trace_id synchronously (via a `register_trace_id_provider` indirection so `knowledge/` keeps its zero dependency on `agent/`), forwards through `regenerate_profile_card` → `_default_llm_canonicalise` → `sub_agent_call` → `add_sub_agent_observation` as an explicit `trace_id` kwarg, and the observation attaches to the turn that actually triggered the work. (`packages/knowledge/src/knowledge/profile_processor.py`, `services/agent/src/agent/sub_agent.py`, `services/agent/src/agent/tracing.py`)
+
 ---
 
 ## [0.26.0] — 2026-05-18
