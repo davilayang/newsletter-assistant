@@ -37,7 +37,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from knowledge import session_store
-from knowledge import store as raw_store
 from knowledge.session_store import FactRow
 from livekit.agents import ChatContext
 
@@ -180,24 +179,6 @@ def compose_profile_card_message(card: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
-def compose_topic_card_message(card: dict[str, str | list[str]]) -> str:
-    """Compose the per-content Topic Card as a compact system-message block.
-
-    Empty card → empty string (caller skips the injection). List-valued
-    attributes (e.g. `candidate_tie_backs`) are joined as ` | ` to keep
-    the block scannable in the LLM's system message."""
-    if not card:
-        return ""
-    lines = ["Topic card:"]
-    for attribute, value in card.items():
-        if isinstance(value, list):
-            shown = " | ".join(str(v) for v in value)
-        else:
-            shown = str(value)
-        lines.append(f"- {attribute}: {shown}")
-    return "\n".join(lines)
-
-
 def inject_per_turn(
     chat_ctx: ChatContext,
     user_text: str,
@@ -205,7 +186,6 @@ def inject_per_turn(
     session_id: str,
     turn_index: int,
     topic: str | None = None,
-    content_id: str | None = None,
 ) -> InjectResult:
     """Pick a lens, inject lens-aware context, log the activation.
 
@@ -232,11 +212,6 @@ def inject_per_turn(
     # detection ignores facts entirely.
     all_facts = session_store.list_facts(db_path=db_path)
     profile_card = session_store.get_profile_card(db_path=db_path)
-    topic_card: dict[str, str | list[str]] = (
-        raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
-        if content_id
-        else {}
-    )
     lens, chosen_by = pick_lens(user_text, all_facts, topic)
 
     # When the canonical Profile Card has currently-valid rows, prefer it
@@ -244,16 +219,6 @@ def inject_per_turn(
     # and suppress the lens's "Relevant about you:" block (pass empty list
     # to compose_lens_message). When the card is empty, fall through to
     # the existing raw-facts path so behaviour is preserved end-to-end.
-    #
-    # Topic Card (when present) goes BEFORE Profile Card — higher live-turn
-    # leverage per the experiments (see plan §"Ordering in system message").
-    # Both are appended as new system messages, preserving the prompt-prefix
-    # cache contract documented at the top of this module.
-    if topic_card:
-        chat_ctx.add_message(
-            role="system", content=compose_topic_card_message(topic_card)
-        )
-
     if profile_card:
         chat_ctx.add_message(
             role="system",
