@@ -1,0 +1,66 @@
+# src/agent/memory/intent_classifier.py
+# Cheap LLM call that maps a user turn into one of six intent labels.
+# Drives the response-policy router (memory/response_policy.py).
+#
+# v1: one classifier call per turn (~50 input tokens, ~5 output). No
+# caching — only add a session-scoped cache if latency budget blows.
+
+import logging
+
+from collections.abc import Awaitable, Callable
+
+logger = logging.getLogger(__name__)
+
+INTENTS: tuple[str, ...] = (
+    "mechanism",
+    "applicability",
+    "focus",
+    "comparison",
+    "critique",
+    "connection",
+)
+
+_FALLBACK_INTENT = "mechanism"  # safest default — clear explanation
+
+_CLASSIFIER_INSTRUCTION = (
+    "Classify the user's voice-agent turn into EXACTLY one of these intents:\n"
+    "- mechanism: asking how something works / what it is\n"
+    "- applicability: asking how to use / apply / try it in their own context\n"
+    "- focus: asking to drill in, prioritise, or narrow scope\n"
+    "- comparison: asking to compare alternatives / weigh trade-offs\n"
+    "- critique: pushing back, questioning the claim, looking for weaknesses\n"
+    "- connection: asking how this relates to other content / prior reading\n"
+    "Output ONLY the lowercase label. No prose, no punctuation."
+)
+
+
+async def _default_llm_classify(user_text: str) -> str:
+    """Default LLM call — lazily imports the sub-agent so this module does
+    not depend on `agent.sub_agent` at import time."""
+    from agent.sub_agent import sub_agent_call
+
+    result = await sub_agent_call(
+        content=user_text,
+        instruction=_CLASSIFIER_INSTRUCTION,
+        caller_name="intent_classifier",
+        temperature=0.0,
+        max_completion_tokens=10,
+    )
+    return result.text
+
+
+async def classify_turn_intent(
+    user_text: str,
+    *,
+    llm_fn: Callable[[str], Awaitable[str]] = _default_llm_classify,
+) -> str:
+    """Return one of INTENTS for the given user turn.
+
+    Falls back to `_FALLBACK_INTENT` when the LLM returns a label outside
+    the vocabulary (drift, hallucination, malformed output)."""
+    raw = await llm_fn(user_text)
+    label = raw.strip().lower()
+    if label not in INTENTS:
+        logger.info("intent classifier produced %r; falling back", raw)
+        return _FALLBACK_INTENT
+    return label

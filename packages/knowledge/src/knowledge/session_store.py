@@ -129,6 +129,23 @@ CREATE INDEX IF NOT EXISTS idx_lens_log_session ON lens_log(session_id);
 CREATE INDEX IF NOT EXISTS idx_lens_log_lens ON lens_log(lens);
 """
 
+_CREATE_POLICY_LOG = """
+CREATE TABLE IF NOT EXISTS policy_log (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id         TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    turn_index         INTEGER NOT NULL,
+    intent             TEXT NOT NULL,
+    opening_angle      TEXT NOT NULL,
+    hook_anchor        TEXT,
+    next_move_type     TEXT NOT NULL,
+    topic_content_id   TEXT,
+    profile_attr_count INTEGER NOT NULL,
+    timestamp          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_policy_log_session ON policy_log(session_id);
+CREATE INDEX IF NOT EXISTS idx_policy_log_intent ON policy_log(intent);
+"""
+
 _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
@@ -451,6 +468,7 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
             + _CREATE_FACTS_HISTORY
             + _CREATE_PROFILE_ATTRS
             + _CREATE_LENS_LOG
+            + _CREATE_POLICY_LOG
         )
         # Additive column migrations (idempotent)
         for stmt in _MIGRATE_SESSIONS_V2:
@@ -728,6 +746,50 @@ def append_lens_log(
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             (session_id, turn_index, lens, chosen_by, topic, now),
+        )
+
+
+# ── Policy log ───────────────────────────────────────────────────────────────
+
+
+def append_policy_log(
+    session_id: str,
+    *,
+    turn_index: int,
+    intent: str,
+    opening_angle: str,
+    hook_anchor: str | None,
+    next_move_type: str,
+    topic_content_id: str | None,
+    profile_attr_count: int,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Record a per-turn response-policy selection.
+
+    Write-only audit log. Parallel to `lens_log` while the response-policy
+    path is under evaluation; the comparison drives the eventual lens
+    demotion (Roadmap 5 in the plan).
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO policy_log
+              (session_id, turn_index, intent, opening_angle, hook_anchor,
+               next_move_type, topic_content_id, profile_attr_count, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                turn_index,
+                intent,
+                opening_angle,
+                hook_anchor,
+                next_move_type,
+                topic_content_id,
+                profile_attr_count,
+                now,
+            ),
         )
 
 

@@ -1,0 +1,116 @@
+# tests/agent/memory/test_response_policy.py
+
+import pytest
+
+_FULL_TOPIC = {
+    "title": "Article X",
+    "core_mechanism": "the X mechanism",
+    "best_example": "best ex",
+    "second_example": "second ex",
+    "main_tension": "the central tension",
+    "transferable_pattern": "smallest_transferable_loop",
+    "candidate_tie_backs": ["tie-back A", "tie-back B"],
+}
+
+
+@pytest.mark.parametrize(
+    "intent, expected_angle, expected_anchor, expected_move",
+    [
+        (
+            "applicability",
+            "apply",
+            "smallest_transferable_loop",
+            "guided_reading",
+        ),
+        ("focus", "reduce", "the X mechanism", "drill_down"),
+        ("mechanism", "explain", "the X mechanism", "paraphrase_check"),
+        ("comparison", "compare", "the central tension", "drill_down"),
+        ("critique", "critique", "the central tension", "drill_down"),
+        ("connection", "tie_back", "tie-back A", "tie_back"),
+    ],
+)
+def test_select_response_policy_full_topic(
+    intent: str,
+    expected_angle: str,
+    expected_anchor: str,
+    expected_move: str,
+) -> None:
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(intent, topic_card=_FULL_TOPIC, profile_card={})
+    assert policy.opening_angle == expected_angle
+    assert policy.hook_anchor == expected_anchor
+    assert policy.next_move_type == expected_move
+
+
+def test_select_response_policy_no_topic() -> None:
+    """Empty topic → opening_angle from intent, hook_anchor = ''."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "applicability", topic_card={}, profile_card={"role": "x"}
+    )
+    assert policy.opening_angle == "apply"
+    assert policy.hook_anchor == ""
+
+
+def test_select_response_policy_no_profile() -> None:
+    """Empty profile does not gate policy selection."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "applicability", topic_card=_FULL_TOPIC, profile_card={}
+    )
+    assert policy.opening_angle == "apply"
+    assert policy.hook_anchor == "smallest_transferable_loop"
+
+
+def test_select_response_policy_topic_missing_attribute() -> None:
+    """Topic dict lacks the key the rule wants → hook_anchor='', policy
+    still valid."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "applicability",
+        topic_card={"title": "X"},  # no transferable_pattern
+        profile_card={},
+    )
+    assert policy.opening_angle == "apply"
+    assert policy.hook_anchor == ""
+    assert policy.next_move_type == "guided_reading"
+
+
+def test_select_response_policy_connection_handles_empty_tie_backs() -> None:
+    """`candidate_tie_backs` absent or empty → hook_anchor=''."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "connection",
+        topic_card={"candidate_tie_backs": []},
+        profile_card={},
+    )
+    assert policy.opening_angle == "tie_back"
+    assert policy.hook_anchor == ""
+
+
+def test_select_response_policy_connection_picks_first_tie_back() -> None:
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "connection",
+        topic_card={"candidate_tie_backs": ["first", "second"]},
+        profile_card={},
+    )
+    assert policy.hook_anchor == "first"
+
+
+def test_select_response_policy_unknown_intent_falls_back_to_explain() -> None:
+    """Defensive: an unexpected intent label gets a sane default
+    (matches the intent classifier's own fallback)."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "??? unknown ???", topic_card=_FULL_TOPIC, profile_card={}
+    )
+    assert policy.opening_angle == "explain"
+    assert policy.next_move_type == "paraphrase_check"

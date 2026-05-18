@@ -176,6 +176,63 @@ class NewsletterAssistant(Agent):
         # falls through to default lens unless a trigger phrase fires.
         self._current_topic: str | None = None
 
+    async def inject_response_policy_for_turn(
+        self, chat_ctx: ChatContext, user_text: str
+    ) -> None:
+        """Classify intent → select policy → inject system note → log.
+
+        Runs in parallel with the lens path during the comparison phase
+        (see plan §"Roadmap 5 — Lens demotion"). Both methods are called
+        by the turn-entry paths so `lens_log` and `policy_log` accumulate
+        side-by-side; the comparison decides whether to demote the lens
+        path. Fail-soft: a classifier / DB failure must never break the
+        conversation.
+        """
+        if self._session_id is None:
+            return
+        try:
+            from knowledge import session_store
+            from knowledge import store as raw_store
+            from knowledge.session_store import append_policy_log, get_profile_card
+
+            from .memory.intent_classifier import classify_turn_intent
+            from .memory.response_policy import (
+                compose_policy_message,
+                select_response_policy,
+            )
+            from .tools._common import get_active_content_id
+
+            intent = await classify_turn_intent(user_text)
+            content_id = get_active_content_id(self._session_id)
+            topic_card = (
+                raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
+                if content_id
+                else {}
+            )
+            profile_card = get_profile_card(db_path=session_store.DB_PATH)
+            policy = select_response_policy(
+                intent, topic_card=topic_card, profile_card=profile_card
+            )
+            chat_ctx.add_message(role="system", content=compose_policy_message(policy))
+            append_policy_log(
+                self._session_id,
+                turn_index=self._turn_index,
+                intent=intent,
+                opening_angle=policy.opening_angle,
+                hook_anchor=policy.hook_anchor or None,
+                next_move_type=policy.next_move_type,
+                topic_content_id=content_id,
+                profile_attr_count=len(profile_card),
+                db_path=session_store.DB_PATH,
+            )
+        except Exception:
+            logger.warning(
+                "inject_response_policy_for_turn failed for session %s turn %d",
+                self._session_id,
+                self._turn_index,
+                exc_info=True,
+            )
+
     async def inject_lens_for_turn(self, chat_ctx: ChatContext, user_text: str) -> None:
         """Pick lens, inject system message, log activation, advance turn counter.
 
@@ -242,6 +299,11 @@ class NewsletterAssistant(Agent):
             raise StopResponse()
 
         await self.inject_lens_for_turn(turn_ctx, user_text)
+        # Parallel-running policy path — accumulates `policy_log` rows for
+        # comparison against `lens_log` while the migration matures
+        # (see plan §"Roadmap 5 — Lens demotion"). Once response-policy
+        # answers prove consistently better, demote the lens path.
+        await self.inject_response_policy_for_turn(turn_ctx, user_text)
 
     @override
     async def tts_node(
