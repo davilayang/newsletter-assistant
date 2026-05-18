@@ -54,6 +54,15 @@ _pending_profile_meta: dict | None = None
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
+# Phase 3.5 — trace_id pre-allocation for the IN-FLIGHT turn.
+# LiveKit emits `function_tools_executed` AFTER the tool body runs, so a
+# tool that triggers `schedule_regeneration` (e.g. `update_profile`) reads
+# `_last_turn_trace_id` BEFORE the tool_call's `_emit_turn` advances it —
+# pinning the resulting regen observation to the previous turn. Fix: when
+# the user emit fires (which DOES run before the tool body), pre-allocate
+# the upcoming turn's trace_id. `_emit_turn` reuses it, and the snapshot
+# helper exposed to background regens reads it first.
+_pending_turn_trace_id: str | None = None
 
 
 def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
@@ -72,7 +81,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _pending_user_message, _pending_transcript_confidence
     global _pending_llm_metrics, _pending_lens_meta, _pending_lens_message
     global _pending_policy_meta, _pending_topic_meta, _pending_profile_meta
-    global _last_turn_trace_id
+    global _last_turn_trace_id, _pending_turn_trace_id
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
@@ -85,12 +94,26 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_topic_meta = None
     _pending_profile_meta = None
     _last_turn_trace_id = None
+    _pending_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
 def get_trace_id() -> str | None:
     """Return the OTel trace ID captured from the first root span, or None."""
     return _trace_id
+
+
+def snapshot_current_turn_trace_id() -> str | None:
+    """Return the trace_id of the IN-FLIGHT user turn, if any.
+
+    Prefers the pre-allocated `_pending_turn_trace_id` (set when the user
+    emit fires, BEFORE LiveKit runs tool bodies) so a tool that triggers a
+    background regen reads the upcoming turn's id, not the previous turn's
+    `_last_turn_trace_id`. Falls back to `_last_turn_trace_id` between
+    turns. See `_pending_turn_trace_id` for the LiveKit event-ordering
+    rationale.
+    """
+    return _pending_turn_trace_id or _last_turn_trace_id
 
 
 def get_langfuse_client():
@@ -245,11 +268,18 @@ def emit_turn_trace(
         return
 
     if role == "user":
+        global _pending_turn_trace_id
         # Append, don't overwrite — user may speak twice before assistant responds
         if _pending_user_message:
             _pending_user_message += f"\n{content}"
         else:
             _pending_user_message = content
+            # First user message of this turn — pre-allocate the trace_id
+            # so in-flight tool snapshots (Phase 3.5) read the upcoming
+            # turn's value, not the previous turn's `_last_turn_trace_id`.
+            import uuid as _uuid
+
+            _pending_turn_trace_id = _uuid.uuid4().hex
         # Buffer STT confidence — attached to the next assistant turn
         if transcript_confidence is not None:
             _pending_transcript_confidence = transcript_confidence
@@ -456,7 +486,7 @@ def _emit_turn(
     """
     # TODO: Replace run_in_executor with a background queue that batches
     # multiple events into a single api.ingestion.batch() call for efficiency.
-    global _last_turn_trace_id
+    global _last_turn_trace_id, _pending_turn_trace_id
     try:
         import uuid
 
@@ -469,7 +499,10 @@ def _emit_turn(
 
         if not _langfuse_client:
             return False
-        trace_id = uuid.uuid4().hex
+        # Reuse the pre-allocated trace_id when the user emit fired ahead
+        # of this _emit_turn (Phase 3.5). Otherwise allocate fresh.
+        trace_id = _pending_turn_trace_id or uuid.uuid4().hex
+        _pending_turn_trace_id = None
         now = datetime.now(tz=timezone.utc).isoformat()
         batch = [
             IngestionEvent_TraceCreate(
@@ -641,11 +674,15 @@ def init() -> None:
 
         # Phase 3.5 — let background regens (profile_processor in a
         # daemon thread) snapshot the triggering turn's trace_id at
-        # schedule time. Wired here so `knowledge/` stays free of any
-        # direct `agent/tracing` import.
+        # schedule time. Uses `snapshot_current_turn_trace_id` so the
+        # pre-allocated in-flight trace_id is preferred (LiveKit fires
+        # `function_tools_executed` after the tool body, so reading
+        # `_last_turn_trace_id` directly returns the previous turn).
+        # Wired here so `knowledge/` stays free of any direct
+        # `agent/tracing` import.
         from knowledge import profile_processor
 
-        profile_processor.register_trace_id_provider(lambda: _last_turn_trace_id)
+        profile_processor.register_trace_id_provider(snapshot_current_turn_trace_id)
 
         logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
     except Exception:

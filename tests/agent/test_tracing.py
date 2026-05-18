@@ -350,6 +350,45 @@ class TestSubAgentObservationTraceIdOverride:
         # not whatever `_last_turn_trace_id` is at execution time.
         assert self._last_observation_trace_id(_setup_tracing) == triggering_trace
 
+    def test_user_emit_pre_allocates_turn_trace_id_for_in_flight_tools(
+        self, _setup_tracing
+    ):
+        """LiveKit fires `function_tools_executed` AFTER the tool body runs.
+        That means a tool that triggers `schedule_regeneration` (e.g.
+        `update_profile`) runs BEFORE the tool_call's `_emit_turn` advances
+        `_last_turn_trace_id`. Without pre-allocation, the snapshot lands
+        on the PREVIOUS turn's trace_id — verified empirically in
+        2026-05-19 live-session review of PR #292.
+
+        Fix: when the user emit fires, pre-allocate the upcoming turn's
+        trace_id so a tool-time snapshot reads the correct value. The
+        eventual `_emit_turn` reuses the pre-allocated id.
+        """
+        # Emit a previous assistant turn so _last_turn_trace_id has a value.
+        tracing.emit_turn_trace(role="user", content="prior")
+        tracing.emit_turn_trace(role="assistant", content="reply")
+        previous_turn = tracing._last_turn_trace_id
+
+        # New user turn arrives. The pre-allocated trace_id is NOT yet
+        # _last_turn_trace_id (the trace hasn't been emitted yet), but the
+        # snapshot helper should already see it.
+        tracing.emit_turn_trace(role="user", content="trigger a tool")
+        snapshot = tracing.snapshot_current_turn_trace_id()
+        assert snapshot is not None
+        assert snapshot != previous_turn  # NOT the previous turn
+
+        # When the tool_call emit eventually fires, _emit_turn reuses the
+        # pre-allocated id — observations from the user-input phase and the
+        # tool-call emission converge on the same turn trace.
+        tracing.emit_turn_trace(
+            role="tool_call",
+            content="",
+            tool_name="update_profile",
+            tool_args="{}",
+            tool_result="ok",
+        )
+        assert tracing._last_turn_trace_id == snapshot
+
     def test_no_trace_id_falls_back_to_last_turn(self, _setup_tracing):
         """Default behaviour preserved: omit the kwarg → uses
         `_last_turn_trace_id` (the pre-Phase-3.5 behaviour)."""
