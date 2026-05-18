@@ -240,6 +240,107 @@ def test_inject_per_turn_falls_through_to_facts_when_card_empty(
     assert "User profile" not in full
 
 
+def test_inject_per_turn_includes_topic_card_when_present(
+    tmp_path, monkeypatch
+) -> None:
+    """When a content_id with a Topic Card is active, inject_per_turn
+    inserts a 'Topic card:' block BEFORE the Profile Card block."""
+    import knowledge.session_store as sstore
+    import knowledge.store as raw_store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+
+    sstore.create_session("s1", db_path=sdb)
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    sstore.apply_profile_diff(
+        {"role": "data scientist focused on dbt"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=sdb,
+    )
+    raw_store.apply_topic_diff(
+        "c1",
+        {
+            "title": "Article about X",
+            "core_mechanism": "The X mechanism",
+            "transferable_pattern": "Apply X",
+        },
+        generator_version="v4",
+        db_path=rdb,
+    )
+
+    chat_ctx = ChatContext()
+    inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+        content_id="c1",
+    )
+
+    def _to_text(c) -> str:
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return "\n".join(_to_text(x) for x in c)
+        return str(c or "")
+
+    full = "\n".join(_to_text(getattr(item, "content", "")) for item in chat_ctx.items)
+    assert "Topic card" in full
+    assert "Article about X" in full
+    assert "The X mechanism" in full
+    # Topic Card appears BEFORE Profile Card
+    assert full.index("Topic card") < full.index("User profile")
+
+
+def test_inject_per_turn_omits_topic_card_when_absent(tmp_path, monkeypatch) -> None:
+    """No content_id, or content_id with no rows → no Topic Card block;
+    existing behaviour preserved."""
+    import knowledge.session_store as sstore
+    import knowledge.store as raw_store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+
+    sstore.create_session("s1", db_path=sdb)
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    chat_ctx = ChatContext()
+    inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+        # content_id not supplied — no topic card
+    )
+
+    def _to_text(c) -> str:
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return "\n".join(_to_text(x) for x in c)
+        return str(c or "")
+
+    full = "\n".join(_to_text(getattr(item, "content", "")) for item in chat_ctx.items)
+    assert "Topic card" not in full
+
+
 def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     """inject_per_turn writes to lens_log and returns the InjectResult bundle."""
     import sqlite3
