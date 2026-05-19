@@ -427,6 +427,10 @@ server = AgentServer(
     setup_fnc=prewarm,
     job_memory_warn_mb=1500,  # default 500; baseline ~1 GB with VAD + STT + TTS
     job_memory_limit_mb=2500,  # hard kill if leak; Docker mem_limit=3g is the last resort
+    # Cap idle workers. livekit defaults to one per vCPU (8 on Hetzner
+    # 16gb). Each worker re-imports langchain post-fork (~250 MB × N).
+    # Scale past 2: drop langchain for openai.AsyncOpenAI (see PR #295).
+    num_idle_processes=2,
 )  # type: ignore[call-arg]
 
 

@@ -13,6 +13,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.5] — 2026-05-19
+
+### Changed
+
+- **Agent container's idle worker pool capped at 2 (was 8 on the prod host).** PR #295's Phase 2 langchain migration tripped per-worker langchain imports — each of livekit-agents' 8 default worker processes re-imports langchain after forking (the forkserver only preloads `livekit.plugins.*`, not langchain), so per-worker langchain duplication × 8 took idle RSS from ~1 GB to ~2.7 GB. Capping `num_idle_processes=2` restores the ~1 GB baseline (validated on prod); single-user workload doesn't need 8 concurrent voice sessions. In-file comment names the architectural alternative (drop langchain for `openai.AsyncOpenAI` direct, which is already shared via the forkserver) for when scaling past 2 becomes needed. (`services/agent/src/agent/agent.py`)
+
+---
+
 ## [0.26.4] — 2026-05-19
 
 ### Changed
