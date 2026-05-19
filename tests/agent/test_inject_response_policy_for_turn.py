@@ -219,26 +219,29 @@ async def test_default_llm_classify_routes_through_classifier_chain(
     monkeypatch,
 ) -> None:
     """Real-path test: `_default_llm_classify` is the production code
-    that goes through `core.llm.call`. Phase 3 tests inject a fake
-    `llm_fn` and bypass this — same gap that hid Phase 1's fence-decode
-    and Phase 2's dormant-v4. Verify the wiring routes through the
-    dedicated `build_intent_classifier_chain` (not the default
-    sub-agent chain) and returns the LLM's text payload."""
+    that goes through `core.llm.call_structured`. Phase 3 tests inject
+    a fake `llm_fn` and bypass this — same gap that hid Phase 1's
+    fence-decode and Phase 2's dormant-v4. Verify the wiring routes
+    through the dedicated `build_intent_classifier_chain` (not the
+    default sub-agent chain) and returns the parsed intent label."""
+    from agent.memory.intent_classifier import IntentLabel
     from core.llm import LLMCallResult
 
     captured: dict[str, object] = {}
 
-    async def _fake_llm_call(**kwargs):
+    async def _fake_call_structured(**kwargs):
         captured.update(kwargs)
-        return LLMCallResult(
-            text="applicability",
+        label = IntentLabel(intent="applicability")
+        metrics = LLMCallResult(
+            text='{"intent": "applicability"}',
             model="stub/model",
             input_tokens=10,
             output_tokens=2,
             duration_ms=42.0,
         )
+        return label, metrics
 
-    monkeypatch.setattr("core.llm.call", _fake_llm_call)
+    monkeypatch.setattr("core.llm.call_structured", _fake_call_structured)
 
     from agent.memory.intent_classifier import _default_llm_classify
     from core.llm import build_intent_classifier_chain
@@ -247,3 +250,4 @@ async def test_default_llm_classify_routes_through_classifier_chain(
     assert out == "applicability"
     assert captured["caller_name"] == "intent_classifier"
     assert captured["chain_builder"] is build_intent_classifier_chain
+    assert captured["schema"] is IntentLabel
