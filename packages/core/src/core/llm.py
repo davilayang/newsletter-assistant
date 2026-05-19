@@ -5,19 +5,28 @@
 # iteration and telemetry. Used by content extraction, classifiers, and
 # background regeneration jobs across agent/, knowledge/, and mcp/.
 #
-# Stays free of any direct agent/ dependency. Three injection points let
-# `agent.tracing.init()` wire the Langfuse observation sink, session-id
-# provider, and default chain builder at boot.
+# Stays free of any direct agent/ or knowledge/ dependency. Three
+# injection points let `agent.tracing.init()` wire the Langfuse
+# observation sink, session-id provider, and llm-event sink at boot.
+# Chain construction lives here directly (no register_chain_builder
+# indirection — that pattern was Phase-1-only scaffolding for the
+# livekit-shaped chain factories that lived in agent.model_factory).
 
 import asyncio
 import logging
 import time
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from livekit.agents import llm
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
+from pydantic import SecretStr
+
+from core.config import settings
+from core.registry import load_models
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +52,23 @@ class LLMCallResult:
         return f"[llm: {', '.join(parts)}]"
 
 
+@dataclass
+class ChainEntry:
+    """One backend in a primary→fallback chain.
+
+    Wraps a langchain `BaseChatModel` with the two attributes the call
+    loop needs: a label (for telemetry — `<provider>/<model>`) and an
+    attempt timeout (seconds). Avoids monkey-patching attributes onto
+    the pydantic-based ChatOpenAI class.
+    """
+
+    model: BaseChatModel
+    label: str
+    attempt_timeout: float
+
+
 _observation_sink: Callable[..., None] | None = None
 _session_id_provider: Callable[[], str | None] | None = None
-_chain_builder: Callable[..., list[Any]] | None = None
 _llm_event_sink: Callable[..., None] | None = None
 
 
@@ -66,17 +89,6 @@ def register_session_id_provider(fn: Callable[[], str | None] | None) -> None:
     _session_id_provider = fn
 
 
-def register_chain_builder(fn: Callable[..., list[Any]] | None) -> None:
-    """Register the default LLM-chain factory. Each entry in the returned
-    list must expose a livekit `.chat()` interface plus `_label` and
-    `_attempt_timeout` attributes (today this means objects produced by
-    `agent.model_factory.build_sub_agent_chain`).
-    Callers can still override per-call via the `chain_builder` kwarg.
-    """
-    global _chain_builder
-    _chain_builder = fn
-
-
 def register_llm_event_sink(fn: Callable[..., None] | None) -> None:
     """Register a function that persists an LLM-usage event (typically
     `knowledge.session_store.append_llm_event`). Decoupled via injection
@@ -88,6 +100,122 @@ def register_llm_event_sink(fn: Callable[..., None] | None) -> None:
     _llm_event_sink = fn
 
 
+# ---------------------------------------------------------------------------
+# Chain factory — reads config/models.yaml directly via core.registry.
+# Lives in core (not agent.model_factory) so callers from any package
+# (knowledge.profile_processor, mcp_server.extraction_cache,
+# agent.tools.*) share one source of truth.
+# ---------------------------------------------------------------------------
+
+_SUB_AGENT_CHAIN_KEYS = ("sub_agent_primary", "sub_agent_fallback")
+_INTENT_CLASSIFIER_CHAIN_KEYS = (
+    "intent_classifier_primary",
+    "intent_classifier_fallback",
+)
+
+
+def _resolve_api_key(provider: str) -> str:
+    """Pick the right env-backed API key for a provider."""
+    return {
+        "openai": settings.openai_api_key,
+        "ollama": settings.ollama_api_key,
+        "groq": settings.groq_api_key,
+    }.get(provider, "")
+
+
+def _build_chat_model(
+    cfg: dict[str, Any],
+    *,
+    temperature: float,
+    max_tokens: int,
+) -> ChainEntry:
+    """Build one ChainEntry from a YAML config dict.
+
+    Today every provider in `models.yaml` (OpenAI, Ollama Cloud) speaks
+    the OpenAI-compatible API, so `ChatOpenAI(base_url=…)` covers both.
+    If a Groq backend appears, add `langchain-groq` and branch here.
+    """
+    provider = cfg["provider"]
+    model = cfg["model"]
+    base_url = cfg.get("base_url") or None  # empty string → None
+    api_key = _resolve_api_key(provider)
+
+    chat = ChatOpenAI(
+        model=model,
+        api_key=SecretStr(api_key) if api_key else None,
+        base_url=base_url,
+        temperature=temperature,
+        max_completion_tokens=max_tokens,
+    )
+    return ChainEntry(
+        model=chat,
+        label=f"{provider}/{model}",
+        attempt_timeout=float(cfg.get("attempt_timeout", 60.0)),
+    )
+
+
+def _build_chain(
+    keys: Sequence[str],
+    *,
+    temperature: float,
+    max_tokens: int,
+) -> list[ChainEntry]:
+    cfg = load_models()
+    chain_cfgs = [cfg[k] for k in keys if k in cfg]
+    if not chain_cfgs:
+        raise RuntimeError(
+            f"No LLM configured for {tuple(keys)} in config/models.yaml."
+        )
+    return [
+        _build_chat_model(c, temperature=temperature, max_tokens=max_tokens)
+        for c in chain_cfgs
+    ]
+
+
+def build_sub_agent_chain(
+    temperature: float = 0.3,
+    max_completion_tokens: int = 1500,
+) -> list[ChainEntry]:
+    """Default chain for content extraction, ask_about_content, and
+    background regen — long timeouts sized for article-length inputs."""
+    return _build_chain(
+        _SUB_AGENT_CHAIN_KEYS,
+        temperature=temperature,
+        max_tokens=max_completion_tokens,
+    )
+
+
+def build_intent_classifier_chain(
+    temperature: float = 0.0,
+    max_completion_tokens: int = 10,
+) -> list[ChainEntry]:
+    """Per-turn classifier chain. Primary timeout is tight (~3s) so
+    Ollama Cloud tail latency doesn't bleed into user-felt response
+    time. Falls back to the sub-agent chain when no classifier-specific
+    config is present — keeps older `config/models.yaml` files working.
+    """
+    cfg = load_models()
+    if not any(k in cfg for k in _INTENT_CLASSIFIER_CHAIN_KEYS):
+        logger.warning(
+            "intent_classifier_primary/fallback missing from models.yaml; "
+            "falling back to sub-agent chain (20s/60s timeouts). Add the "
+            "`intent_classifier_*` block to restore the 3s budget."
+        )
+        return build_sub_agent_chain(
+            temperature=temperature, max_completion_tokens=max_completion_tokens
+        )
+    return _build_chain(
+        _INTENT_CLASSIFIER_CHAIN_KEYS,
+        temperature=temperature,
+        max_tokens=max_completion_tokens,
+    )
+
+
+# ---------------------------------------------------------------------------
+# call() — the main entry point.
+# ---------------------------------------------------------------------------
+
+
 async def call(
     content: str,
     instruction: str,
@@ -96,16 +224,16 @@ async def call(
     temperature: float = 0.3,
     max_completion_tokens: int = 1500,
     session_id: str | None = None,
-    chain_builder: Callable[..., list[Any]] | None = None,
+    chain_builder: Callable[..., list[ChainEntry]] | None = None,
     trace_id: str | None = None,
 ) -> LLMCallResult:
     """Make a single-turn LLM call outside the main voice ChatContext.
 
-    Builds a fresh ChatContext with `instruction` as system message and
-    `content` as user message, iterates the configured backend chain
-    (primary → fallback) until one succeeds. The result never enters
-    the main agent's context — this is for ad-hoc tasks (extraction,
-    classification, background regen, summarisation).
+    Builds a [SystemMessage, HumanMessage] pair and iterates the
+    configured backend chain (primary → fallback) until one succeeds.
+    The result never enters the main agent's context — this is for
+    ad-hoc tasks (extraction, classification, background regen,
+    summarisation).
 
     LLM usage is logged to the llm_events table (sessions.db) with a
     ``llm/<provider>/<model>`` label identifying the *actual* backend
@@ -118,8 +246,9 @@ async def call(
         max_completion_tokens: Max output tokens for the response.
         session_id: Session to log LLM event against. Falls back to the
             registered session-id provider, then to "unknown".
-        chain_builder: Override the registered default chain factory
-            for this call (used by intent_classifier's tighter chain).
+        chain_builder: Override the default chain factory (used by
+            `intent_classifier` to swap in its tighter chain). Defaults
+            to `build_sub_agent_chain`.
         trace_id: Pin the observation to a specific turn trace.
             Background regen callers (e.g. profile_processor in a daemon
             thread) should snapshot the triggering turn's trace_id at
@@ -130,8 +259,7 @@ async def call(
         LLMCallResult with the response text and metrics.
 
     Raises:
-        RuntimeError: if no chain builder has been registered AND no
-            `chain_builder` kwarg was provided.
+        RuntimeError: if every backend in the chain fails.
     """
     logger.info(
         "llm.call: starting — %d chars content, %d chars instruction",
@@ -140,21 +268,21 @@ async def call(
     )
     start = time.perf_counter()
 
-    chat_ctx = llm.ChatContext()
-    chat_ctx.add_message(role="system", content=instruction)
-    chat_ctx.add_message(role="user", content=content)
-
-    builder = chain_builder or _chain_builder
-    if builder is None:
-        raise RuntimeError(
-            "llm.call: no chain builder registered. Call "
-            "core.llm.register_chain_builder(...) at boot (typically "
-            "from agent.tracing.init()) or pass `chain_builder=` "
-            "explicitly."
-        )
+    builder = chain_builder or build_sub_agent_chain
     chain = builder(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
+    if not chain:
+        raise RuntimeError(
+            "llm.call: chain builder returned an empty chain — no backends "
+            "to try. Check config/models.yaml has the relevant *_primary "
+            "or *_fallback keys."
+        )
+
+    messages = [
+        SystemMessage(content=instruction),
+        HumanMessage(content=content),
+    ]
 
     response = None
     model_label = "llm/unknown"
@@ -162,12 +290,12 @@ async def call(
     last_exc: Exception | None = None
     attempt_label = "llm/unknown"
 
-    for idx, llm_instance in enumerate(chain):
-        attempt_label = f"llm/{getattr(llm_instance, '_label', 'unknown')}"
-        timeout_s = float(llm_instance._attempt_timeout)  # type: ignore[attr-defined]
-        stream = llm_instance.chat(chat_ctx=chat_ctx)
+    for idx, entry in enumerate(chain):
+        attempt_label = f"llm/{entry.label}"
         try:
-            response = await asyncio.wait_for(stream.collect(), timeout=timeout_s)
+            response = await asyncio.wait_for(
+                entry.model.ainvoke(messages), timeout=entry.attempt_timeout
+            )
             model_label = attempt_label
             is_fallback = idx > 0
             if is_fallback:
@@ -182,22 +310,8 @@ async def call(
             logger.warning(
                 "llm.call: %s timed out after %.0fs",
                 attempt_label,
-                timeout_s,
+                entry.attempt_timeout,
             )
-            # Release the cancelled stream's connection.
-            # wait_for cancels the task internally (CancelledError), then
-            # re-raises TimeoutError to us. aclose() awaits _metrics_task,
-            # which is already in a cancelled state, so it always raises
-            # CancelledError here — not TimeoutError. Expected; swallow it.
-            try:
-                await stream.aclose()
-            except (Exception, asyncio.CancelledError) as close_exc:
-                logger.warning(
-                    "llm.call: %s stream cleanup raised %s after %.0fs timeout (expected)",
-                    attempt_label,
-                    type(close_exc).__name__,
-                    timeout_s,
-                )
         # CancelledError is intentionally NOT caught — caller cancellation
         # (e.g. user interrupts the agent mid-fetch) aborts the chain
         # immediately rather than trying every backend.
@@ -232,13 +346,23 @@ async def call(
         )
         raise err from last_exc
 
-    result = (response.text or "").strip()
+    # langchain AIMessage.content is str for chat-style models (could be a
+    # list of content blocks for multimodal — not a concern for these
+    # callers which always send plain text instructions).
+    text_content = (
+        response.content if isinstance(response.content, str) else str(response.content)
+    )
+    result = text_content.strip()
 
     duration_ms = (time.perf_counter() - start) * 1000
 
-    usage = response.usage
-    input_tokens = usage.prompt_tokens if usage else None
-    output_tokens = usage.completion_tokens if usage else None
+    # langchain exposes token usage via `AIMessage.usage_metadata`, a
+    # dict like {"input_tokens": N, "output_tokens": N, "total_tokens": N}.
+    # Some backends don't populate it (older Ollama models, certain
+    # proxies) — log None rather than fail.
+    usage = getattr(response, "usage_metadata", None) or {}
+    input_tokens = usage.get("input_tokens")
+    output_tokens = usage.get("output_tokens")
 
     # Log to sessions.db — prefer explicit session_id, fall back to the
     # registered session-id provider.

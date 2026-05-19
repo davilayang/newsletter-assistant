@@ -241,7 +241,7 @@ async def test_default_llm_classify_routes_through_classifier_chain(
     monkeypatch.setattr("core.llm.call", _fake_llm_call)
 
     from agent.memory.intent_classifier import _default_llm_classify
-    from agent.model_factory import build_intent_classifier_chain
+    from core.llm import build_intent_classifier_chain
 
     out = await _default_llm_classify("how do I apply this to my work?")
     assert out == "applicability"

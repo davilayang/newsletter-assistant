@@ -42,13 +42,9 @@ async def _default_llm_classify(user_text: str) -> str:
     dedicated `intent_classifier_*` chain from `config/models.yaml`
     (OpenAI primary with a tight timeout, Ollama fallback). Per-turn
     latency budget is tight; the sub-agent chain (long timeouts sized
-    for article extraction) would bleed into user-felt response time.
-
-    Lazily imports `agent.model_factory` so this module stays
-    import-cycle free."""
+    for article extraction) would bleed into user-felt response time."""
+    from core.llm import build_intent_classifier_chain
     from core.llm import call as llm_call
-
-    from agent.model_factory import build_intent_classifier_chain
 
     result = await llm_call(
         content=user_text,

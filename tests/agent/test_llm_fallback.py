@@ -1,4 +1,9 @@
-"""Tests for the LLM fallback factory."""
+"""Tests for the main-agent LLM fallback factory.
+
+Sub-agent / intent-classifier chain-factory tests moved to
+`tests/core/test_llm_chain_factory.py` when the chain factories
+relocated from `agent.model_factory` to `core.llm`.
+"""
 
 from unittest.mock import MagicMock, patch
 
@@ -20,14 +25,6 @@ _MOCK_MODEL_CONFIG = {
         "provider": "openai",
     },
     "attempt_timeout": 10.0,
-    "sub_agent_primary": {
-        "model": "gpt-4.1-mini",
-        "provider": "openai",
-    },
-    "sub_agent_fallback": {
-        "model": "gpt-4.1-nano",
-        "provider": "openai",
-    },
 }
 
 
@@ -47,7 +44,7 @@ def _patches():
     )
 
 
-class TestLLMFactory:
+class TestAgentLLMFactory:
     def test_build_agent_llm_returns_fallback_adapter(self):
         p1, p2 = _patches()
         with p1, p2:
@@ -63,28 +60,3 @@ class TestLLMFactory:
 
             adapter = build_agent_llm()
         assert len(adapter._llm_instances) == 3
-
-    def test_build_sub_agent_chain_returns_list_of_llms(self):
-        """Sub-agent chain returns raw LLM instances, not a FallbackAdapter,
-        so core.llm.call can label telemetry with the backend that won."""
-        p1, p2 = _patches()
-        with p1, p2:
-            from agent.model_factory import build_sub_agent_chain
-
-            chain = build_sub_agent_chain()
-        assert isinstance(chain, list)
-        # Not wrapped in FallbackAdapter — that's the whole point.
-        assert not isinstance(chain, FallbackAdapter)
-
-    def test_build_sub_agent_chain_has_configured_models(self):
-        """Sub-agent chain reads from models.yaml config and labels each LLM."""
-        p1, p2 = _patches()
-        with p1, p2:
-            from agent.model_factory import build_sub_agent_chain
-
-            chain = build_sub_agent_chain()
-        assert len(chain) == 2
-        # Each LLM carries its own provider/model label so the caller can
-        # record which one actually answered.
-        labels = [getattr(llm, "_label", None) for llm in chain]
-        assert labels == ["openai/gpt-4.1-mini", "openai/gpt-4.1-nano"]
