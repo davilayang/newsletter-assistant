@@ -4,9 +4,18 @@
 import os
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
+
+from agent.tools import (
+    ask_about_content,
+    fetch_subscription,
+    fetch_subscription_item,
+    fetch_user_content,
+    index_content,
+    recall,
+    save_note,
+)
 
 # --- Load system prompt (plain text — no Jinja templating) ---
 _PROMPT_PATH = (
@@ -29,24 +38,9 @@ def system_prompt() -> str:
 
 @pytest.fixture
 def all_tools() -> list:
-    """All agent tools, imported with mocked-out heavy dependencies.
-
-    We mock Gmail auth (which runs at import time in agent.py) and
-    other I/O dependencies that aren't needed for schema extraction.
+    """All agent tools (no Gmail mock needed — `agent.tools` doesn't call
+    Gmail at import time; only at runtime inside the subscription fetchers).
     """
-    # Mock Gmail auth to prevent import-time credential check
-    mock_service = MagicMock()
-    with patch("core.gmail.client.get_gmail_service", return_value=mock_service):
-        from agent.tools import (
-            ask_about_content,
-            fetch_subscription,
-            fetch_subscription_item,
-            fetch_user_content,
-            index_content,
-            recall,
-            save_note,
-        )
-
     return [
         fetch_subscription,
         fetch_subscription,

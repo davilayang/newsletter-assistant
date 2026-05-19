@@ -50,12 +50,6 @@ from .tools import (
     update_profile,
 )
 
-# Validate Gmail auth at import time so the agent fails fast before any session starts.
-# Pass interactive=False so a missing/expired token raises RuntimeError instead of
-# blocking the process trying to open a browser.
-get_gmail_service(interactive=False)
-
-
 _MAIN_AGENT_PROMPT_PATH = Path(__file__).parent / "prompts" / "main_agent.md"
 _MAIN_AGENT_PROMPT_SOURCE = _MAIN_AGENT_PROMPT_PATH.read_text()
 
@@ -401,11 +395,15 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
 # Prewarm VAD + EOU detector once at process startup so the first session has no load lag.
 # MultilingualModel.__init__ reads languages.json from disk eagerly; the ONNX model
 # (~400MB) loads on first inference. Both belong in prewarm, not session().
+# Gmail auth also validated here (interactive=False → missing/expired token raises
+# RuntimeError instead of opening a browser), so the worker fails fast before any
+# session if creds are gone.
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
     proc.userdata["turn_detector"] = MultilingualModel()
     tracing.init()
+    get_gmail_service(interactive=False)
 
 
 def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
@@ -496,6 +494,47 @@ async def session(ctx: JobContext):
         turn_detection=ctx.proc.userdata["turn_detector"],  # type: ignore[attr-defined]
         max_endpointing_delay=4.0,
     )
+
+    # Log the first transcript's language per session and warn if the turn
+    # detector won't support it — when supports_language() returns False, the
+    # detector is silently skipped (audio_recognition.py:543-544) and pure-VAD
+    # endpointing takes over, reintroducing the fragmentation bug invisibly.
+    # Groq STT defaults to language="en" so this should always log "en" in
+    # the current config; surfaces drift if STT config changes.
+    _language_logged = False
+
+    @agent_session.on("user_input_transcribed")
+    def on_user_input_transcribed(event) -> None:  # type: ignore[no-untyped-def]
+        nonlocal _language_logged
+        if _language_logged or not getattr(event, "is_final", False):
+            return
+        _language_logged = True
+        lang = getattr(event, "language", None)
+        detector = ctx.proc.userdata["turn_detector"]  # type: ignore[attr-defined]
+
+        async def _check_and_log() -> None:
+            try:
+                supported = await detector.supports_language(lang)
+            except (
+                Exception
+            ):  # noqa: BLE001 — observability path, must not break the session
+                logger.exception("supports_language check failed for lang=%r", lang)
+                return
+            logger.info(
+                "STT language=%r turn_detector_supports=%s (session=%s)",
+                lang,
+                supported,
+                session_id,
+            )
+            if not supported:
+                logger.warning(
+                    "Turn detector does not support language %r — falling back to "
+                    "pure-VAD endpointing. Voice fragmentation bug may reappear "
+                    "invisibly. Check STT config (Groq STT defaults to 'en').",
+                    lang,
+                )
+
+        asyncio.create_task(_check_and_log())
 
     # Capture transcript turns from the agent session
     @agent_session.on("conversation_item_added")

@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Gmail auth check moved from module-level to `prewarm(proc)`.** Previously fired at `agent.agent` import time, which blocked `python -m agent.agent download-files` from running without creds (Dockerfile had to use a hacky direct-plugin invocation in 0.26.6). Now the check runs at worker boot alongside VAD + EOU prewarming — same fail-fast guarantee, but `download-files` and any other CLI subcommand can import the module without creds present. Dockerfile reverts to the standard `python -m agent.agent download-files` recipe; `tests/agent/conftest.py` drops its now-vestigial `core.gmail.client.get_gmail_service` patch. (`services/agent/src/agent/agent.py`, `docker/agent/Dockerfile`, `tests/agent/conftest.py`)
+- **Voice agent now logs the STT transcript language once per session and warns if the turn detector won't support it.** If `event.language` from `user_input_transcribed` isn't in `livekit-plugins-turn-detector`'s `languages.json`, the detector is silently skipped (`audio_recognition.py:543-544`) and pure-VAD endpointing takes over — reintroducing the 0.26.6-era fragmentation bug invisibly. Logged at INFO with the resolved support status; a WARNING fires when unsupported. Groq STT defaults to `language="en"` so this should consistently log `'en'` in the current config — surfaces drift if STT config changes. (`services/agent/src/agent/agent.py`)
+
 ---
 
 ## [0.26.6] — 2026-05-19
