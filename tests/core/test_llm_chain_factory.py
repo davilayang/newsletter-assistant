@@ -59,8 +59,8 @@ def _patches():
 
     registry.load_models.cache_clear()
     return (
-        patch("core.llm._chains.settings", _make_mock_settings()),
-        patch("core.llm._chains.load_models", return_value=_MOCK_MODEL_CONFIG),
+        patch("core.llm.chains.settings", _make_mock_settings()),
+        patch("core.llm.chains.load_models", return_value=_MOCK_MODEL_CONFIG),
     )
 
 
@@ -106,8 +106,8 @@ class TestIntentClassifierChain:
             if not k.startswith("intent_classifier_")
         }
         with (
-            patch("core.llm._chains.settings", _make_mock_settings()),
-            patch("core.llm._chains.load_models", return_value=cfg),
+            patch("core.llm.chains.settings", _make_mock_settings()),
+            patch("core.llm.chains.load_models", return_value=cfg),
         ):
             chain = build_intent_classifier_chain()
         # Same as sub-agent chain.
@@ -118,8 +118,8 @@ class TestIntentClassifierChain:
 class TestNoChainConfigured:
     def test_sub_agent_chain_raises_when_no_keys(self):
         with (
-            patch("core.llm._chains.settings", _make_mock_settings()),
-            patch("core.llm._chains.load_models", return_value={}),
+            patch("core.llm.chains.settings", _make_mock_settings()),
+            patch("core.llm.chains.load_models", return_value={}),
         ):
             with pytest.raises(RuntimeError, match="No LLM configured"):
                 build_sub_agent_chain()

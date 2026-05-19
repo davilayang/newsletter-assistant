@@ -1,7 +1,7 @@
-# src/core/llm/_invoke.py
+# src/core/llm/invoke.py
 # Internal helpers shared by call() and call_structured(): the chain
 # iteration loop, the all-backends-failed wrap, and the telemetry sink
-# dispatch. Reads injection-point sinks from `_state` so live agent
+# dispatch. Reads injection-point sinks from `state` so live agent
 # wiring (observation sink, llm-event sink) flows through automatically.
 
 import asyncio
@@ -13,8 +13,8 @@ from typing import Any
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 
-from . import _state
-from ._types import ChainEntry
+from . import state
+from .types import ChainEntry
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +92,7 @@ def _raise_all_backends_failed(
 ) -> None:
     """Wrap the final backend's failure as RuntimeError with PEP-678 notes."""
     resolved_for_note = session_id or (
-        _state._session_id_provider() if _state._session_id_provider else None
+        state._session_id_provider() if state._session_id_provider else None
     )
     note_session = resolved_for_note or "unknown"
     err = RuntimeError("llm.call: all backends failed")
@@ -129,11 +129,11 @@ def _emit_telemetry(
     output_tokens = usage.get("output_tokens")
 
     resolved_session_id = session_id or (
-        _state._session_id_provider() if _state._session_id_provider else None
+        state._session_id_provider() if state._session_id_provider else None
     )
 
-    if resolved_session_id and _state._llm_event_sink is not None:
-        _state._llm_event_sink(
+    if resolved_session_id and state._llm_event_sink is not None:
+        state._llm_event_sink(
             session_id=resolved_session_id,
             model_label=model_label,
             is_fallback=is_fallback,
@@ -143,8 +143,8 @@ def _emit_telemetry(
             output_tokens=output_tokens,
         )
 
-    if _state._observation_sink is not None:
-        _state._observation_sink(
+    if state._observation_sink is not None:
+        state._observation_sink(
             name=f"llm:{caller_name}",
             instruction=instruction,
             content=content,

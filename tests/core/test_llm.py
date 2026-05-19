@@ -8,11 +8,11 @@ import pytest
 from core.llm import (
     ChainEntry,
     LLMCallResult,
-    _state,
     call,
     call_structured,
     register_llm_event_sink,
     register_observation_sink,
+    state,
 )
 from pydantic import BaseModel
 
@@ -46,20 +46,20 @@ def _reset_registrations():
     """Snapshot+restore the three injection-point module globals so each
     test runs against a clean slate without leaking state across cases."""
     saved = (
-        _state._observation_sink,
-        _state._session_id_provider,
-        _state._llm_event_sink,
+        state._observation_sink,
+        state._session_id_provider,
+        state._llm_event_sink,
     )
-    _state._observation_sink = None
-    _state._session_id_provider = None
-    _state._llm_event_sink = None
+    state._observation_sink = None
+    state._session_id_provider = None
+    state._llm_event_sink = None
     try:
         yield
     finally:
         (
-            _state._observation_sink,
-            _state._session_id_provider,
-            _state._llm_event_sink,
+            state._observation_sink,
+            state._session_id_provider,
+            state._llm_event_sink,
         ) = saved
 
 

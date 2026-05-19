@@ -1,4 +1,4 @@
-# src/core/llm/_types.py
+# src/core/llm/types.py
 
 from dataclasses import dataclass
 

@@ -1,4 +1,4 @@
-# src/core/llm/_call.py
+# src/core/llm/call.py
 # Public entry points for single-turn LLM calls.
 
 import logging
@@ -11,9 +11,9 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel
 
-from ._chains import build_sub_agent_chain
-from ._invoke import _emit_telemetry, _invoke_chain, _raise_all_backends_failed
-from ._types import ChainEntry, LLMCallResult
+from .chains import build_sub_agent_chain
+from .invoke import _emit_telemetry, _invoke_chain, _raise_all_backends_failed
+from .types import ChainEntry, LLMCallResult
 
 logger = logging.getLogger(__name__)
 

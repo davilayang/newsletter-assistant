@@ -1,4 +1,4 @@
-# src/core/llm/_chains.py
+# src/core/llm/chains.py
 # Chain factories reading config/models.yaml. Live in core (not
 # agent.model_factory) so callers from any package share one source
 # of truth. Today every provider in models.yaml speaks OpenAI-compat,
@@ -15,7 +15,7 @@ from pydantic import SecretStr
 from core.config import settings
 from core.registry import load_models
 
-from ._types import ChainEntry
+from .types import ChainEntry
 
 logger = logging.getLogger(__name__)
 

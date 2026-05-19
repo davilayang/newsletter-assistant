@@ -3,14 +3,14 @@
 # or knowledge/ dependency — those wire in via `_state`'s register_*
 # functions at boot (typically `agent.tracing.init()`).
 
-from ._call import call, call_structured
-from ._chains import build_intent_classifier_chain, build_sub_agent_chain
-from ._state import (
+from .call import call, call_structured
+from .chains import build_intent_classifier_chain, build_sub_agent_chain
+from .state import (
     register_llm_event_sink,
     register_observation_sink,
     register_session_id_provider,
 )
-from ._types import ChainEntry, LLMCallResult
+from .types import ChainEntry, LLMCallResult
 
 __all__ = [
     "ChainEntry",

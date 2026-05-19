@@ -1,4 +1,4 @@
-# src/core/llm/_state.py
+# src/core/llm/state.py
 # Module-level injection points wired by `agent.tracing.init()` at boot.
 # Lives here (not `__init__.py`) so internal helpers can mutate the
 # canonical bindings rather than stale re-exports.
