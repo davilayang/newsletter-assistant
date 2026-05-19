@@ -118,12 +118,27 @@ _INTENT_CLASSIFIER_CHAIN_KEYS = (
 
 
 def _resolve_api_key(provider: str) -> str:
-    """Pick the right env-backed API key for a provider."""
-    return {
+    """Pick the right env-backed API key for a provider.
+
+    Returns "" when the provider is unknown OR when the env var is unset
+    — in that case `_build_chat_model` passes `api_key=None` to
+    `ChatOpenAI`, which falls through to reading `OPENAI_API_KEY` from
+    the process environment. Loud-log at info level so the env-fallback
+    is observable; without this, a misconfigured `.env` that wipes the
+    key still appears to work locally because the shell has it exported.
+    """
+    key = {
         "openai": settings.openai_api_key,
         "ollama": settings.ollama_api_key,
         "groq": settings.groq_api_key,
     }.get(provider, "")
+    if not key:
+        logger.info(
+            "llm: no api_key in settings for provider=%s; ChatOpenAI will "
+            "fall through to env (OPENAI_API_KEY)",
+            provider,
+        )
+    return key
 
 
 def _build_chat_model(

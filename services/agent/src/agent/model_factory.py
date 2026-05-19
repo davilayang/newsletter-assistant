@@ -51,9 +51,10 @@ def _build_llm(
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)
 
     llm._label = f"{provider}/{model}"
-    # Optional per-backend attempt timeout (seconds). Read by core.llm.call
-    # to bound each chain attempt independently. Default falls back to the
-    # caller's choice if the backend doesn't pin one.
+    # Optional per-backend attempt timeout (seconds). Read by the livekit
+    # FallbackAdapter used by `build_agent_llm` for the main voice loop —
+    # NOT by `core.llm.call`, which has its own `ChainEntry.attempt_timeout`
+    # field on the langchain-shaped chain it builds directly from models.yaml.
     if "attempt_timeout" in cfg:
         setattr(llm, "_attempt_timeout", float(cfg["attempt_timeout"]))
     return llm
