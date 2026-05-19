@@ -10,10 +10,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from core.llm import call as llm_call
 from core.notes import NOTES_DIR
 from knowledge import session_store, vector_store
-
-from ..sub_agent import sub_agent_call
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -38,7 +37,7 @@ async def summarize(session_id: str) -> None:
 
     # Higher temperature for natural variation in summaries.
     # 500 tokens sufficient for 80-150 word summaries.
-    result = await sub_agent_call(
+    result = await llm_call(
         content=transcript,
         instruction=_SUMMARY_PROMPT,
         caller_name="summarize",

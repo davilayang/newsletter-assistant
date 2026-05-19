@@ -412,12 +412,12 @@ class TestLensBuffer:
 
 
 # ---------------------------------------------------------------------------
-# Explicit trace_id override on add_sub_agent_observation
+# Explicit trace_id override on add_llm_call_observation
 # ---------------------------------------------------------------------------
 
 
-class TestSubAgentObservationTraceIdOverride:
-    """`add_sub_agent_observation` accepts an explicit `trace_id` so the
+class TestLLMCallObservationTraceIdOverride:
+    """`add_llm_call_observation` accepts an explicit `trace_id` so the
     caller can pin the observation to the turn that triggered it, even
     when `_last_turn_trace_id` has advanced by the time the regen
     completes. Required by daemon-thread regens (profile_processor) where
@@ -444,12 +444,12 @@ class TestSubAgentObservationTraceIdOverride:
 
         # Now post a sub-agent observation pinned to a DIFFERENT trace.
         triggering_trace = "trace-snapshot-from-earlier-turn"
-        tracing.add_sub_agent_observation(
-            name="sub_agent:profile_processor",
+        tracing.add_llm_call_observation(
+            name="llm:profile_processor",
             instruction="Canonicalise.",
             content="role: scientist",
             output="{}",
-            model="sub_agent/test",
+            model="llm/test",
             input_tokens=1,
             output_tokens=1,
             duration_ms=10.0,
@@ -467,7 +467,7 @@ class TestSubAgentObservationTraceIdOverride:
         in those cases attributes the observation to the PREVIOUS turn.
 
         Observed empirically in session newsletter-76f9d29d5a30 — the
-        `sub_agent:intent_classifier` for the "What is the Hardware Graph
+        `llm:intent_classifier` for the "What is the Hardware Graph
         Engine" question landed on session_turn_006 (prior assistant
         emit) instead of session_turn_007 (the question's own turn).
 
@@ -488,12 +488,12 @@ class TestSubAgentObservationTraceIdOverride:
         # classifier) runs BEFORE any assistant/tool_call emit. With the
         # fallback fix, the observation should attach to the IN-FLIGHT
         # turn, not the previous one.
-        tracing.add_sub_agent_observation(
-            name="sub_agent:intent_classifier",
+        tracing.add_llm_call_observation(
+            name="llm:intent_classifier",
             instruction="Classify.",
             content="new question",
             output="mechanism",
-            model="sub_agent/test",
+            model="llm/test",
             duration_ms=5.0,
         )
 
@@ -545,12 +545,12 @@ class TestSubAgentObservationTraceIdOverride:
         tracing.emit_turn_trace(role="assistant", content="hi back")
         current = tracing._last_turn_trace_id
 
-        tracing.add_sub_agent_observation(
-            name="sub_agent:intent_classifier",
+        tracing.add_llm_call_observation(
+            name="llm:intent_classifier",
             instruction="Classify.",
             content="What can you do?",
             output="mechanism",
-            model="sub_agent/test",
+            model="llm/test",
             duration_ms=5.0,
         )
 

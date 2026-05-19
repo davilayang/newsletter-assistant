@@ -68,11 +68,11 @@ def _make_context() -> MagicMock:
 
 
 def _make_sub_agent_result(text: str):
-    from agent.sub_agent import SubAgentResult
+    from core.llm import LLMCallResult
 
-    return SubAgentResult(
+    return LLMCallResult(
         text=text,
-        model="sub_agent/test",
+        model="llm/test",
         input_tokens=100,
         output_tokens=50,
         duration_ms=100.0,
@@ -150,7 +150,7 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
         ),
         patch(_FETCH_AND_CACHE_PATCH, return_value=fetched) as mock_fetch,
         patch(
-            "agent.sub_agent.sub_agent_call",
+            "core.llm.call",
             new_callable=AsyncMock,
             return_value=_make_sub_agent_result("Key points."),
         ),
@@ -220,7 +220,7 @@ async def test_aggregator_subscription_routes_by_url_kind(
         ),
         patch(_FETCH_AND_CACHE_PATCH, return_value="body") as mock_fetch,
         patch(
-            "agent.sub_agent.sub_agent_call",
+            "core.llm.call",
             new_callable=AsyncMock,
             return_value=_make_sub_agent_result("Extracted."),
         ),
@@ -251,7 +251,7 @@ async def test_cache_hit_skips_fetch_entirely() -> None:
         patch("agent.tools.subscriptions.store.touch_content"),
         patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
         patch(
-            "agent.sub_agent.sub_agent_call",
+            "core.llm.call",
             new_callable=AsyncMock,
             return_value=_make_sub_agent_result("Extracted."),
         ),
@@ -284,7 +284,7 @@ async def test_cache_hit_touches_cached_row() -> None:
         patch("agent.tools.subscriptions.store.touch_content") as mock_touch,
         patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
         patch(
-            "agent.sub_agent.sub_agent_call",
+            "core.llm.call",
             new_callable=AsyncMock,
             return_value=_make_sub_agent_result("Extracted."),
         ),

@@ -51,7 +51,7 @@ def _build_llm(
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)
 
     llm._label = f"{provider}/{model}"
-    # Optional per-backend attempt timeout (seconds). Read by sub_agent_call
+    # Optional per-backend attempt timeout (seconds). Read by core.llm.call
     # to bound each chain attempt independently. Default falls back to the
     # caller's choice if the backend doesn't pin one.
     if "attempt_timeout" in cfg:

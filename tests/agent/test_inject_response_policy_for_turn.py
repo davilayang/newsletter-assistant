@@ -219,18 +219,18 @@ async def test_default_llm_classify_routes_through_classifier_chain(
     monkeypatch,
 ) -> None:
     """Real-path test: `_default_llm_classify` is the production code
-    that goes through `sub_agent_call`. Phase 3 tests inject a fake
+    that goes through `core.llm.call`. Phase 3 tests inject a fake
     `llm_fn` and bypass this — same gap that hid Phase 1's fence-decode
     and Phase 2's dormant-v4. Verify the wiring routes through the
     dedicated `build_intent_classifier_chain` (not the default
     sub-agent chain) and returns the LLM's text payload."""
-    from agent.sub_agent import SubAgentResult
+    from core.llm import LLMCallResult
 
     captured: dict[str, object] = {}
 
-    async def _fake_sub_agent_call(**kwargs):
+    async def _fake_llm_call(**kwargs):
         captured.update(kwargs)
-        return SubAgentResult(
+        return LLMCallResult(
             text="applicability",
             model="stub/model",
             input_tokens=10,
@@ -238,7 +238,7 @@ async def test_default_llm_classify_routes_through_classifier_chain(
             duration_ms=42.0,
         )
 
-    monkeypatch.setattr("agent.sub_agent.sub_agent_call", _fake_sub_agent_call)
+    monkeypatch.setattr("core.llm.call", _fake_llm_call)
 
     from agent.memory.intent_classifier import _default_llm_classify
     from agent.model_factory import build_intent_classifier_chain

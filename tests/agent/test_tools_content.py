@@ -87,7 +87,7 @@ async def test_ask_about_content_touches_cached_row() -> None:
         patch("agent.tools.content.store.get_content_by_id", return_value=cached),
         patch("agent.tools.content.store.touch_content") as mock_touch,
         patch(
-            "agent.tools.content.sub_agent_call",
+            "agent.tools.content.llm_call",
             new_callable=AsyncMock,
             return_value=MagicMock(text="answer"),
         ),

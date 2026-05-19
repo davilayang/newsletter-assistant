@@ -1,6 +1,6 @@
 """Extractions cache.
 
-Runs ``sub_agent_call()`` once per ``(content_id, schema, prompt_version)``
+Runs ``core.llm.call()`` once per ``(content_id, schema, prompt_version)``
 combination, persists the result in ``raw_store.db``, replays from cache on
 subsequent reads. Used by the ``extract://`` MCP resource so we never re-pay
 LLM cost for an article we've already extracted.
@@ -14,7 +14,31 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from agent.sub_agent import sub_agent_call
+import core.llm as _core_llm
+
+from core.llm import call as llm_call
+
+
+def _ensure_chain_builder() -> None:
+    """Wire `core.llm`'s chain builder for MCP-standalone usage.
+
+    When the MCP server is invoked inside the agent process (extractions
+    triggered from agent code), `agent.tracing.init()` has already
+    registered the chain builder. Standalone MCP (e.g. the FastMCP
+    docker container that serves the `extract://` resource) has no such
+    init, so we register the default lazily on first extraction call.
+
+    The chain factory still lives in `agent/` (the layering rule that
+    `mcp/` should not import `agent/` is unresolved at this layer —
+    pyproject already declares the dep — but the import is at least
+    isolated to this entry point and never touched by hot-path code.)
+    """
+    if _core_llm._chain_builder is not None:
+        return
+    from agent.model_factory import build_sub_agent_chain
+
+    _core_llm.register_chain_builder(build_sub_agent_chain)
+
 
 EXTRACTION_PROMPT_VERSION = "v1"
 
@@ -110,7 +134,7 @@ async def get_or_compute_extraction(
     db_path: Path,
     prompt_version: str = EXTRACTION_PROMPT_VERSION,
 ) -> dict:
-    """Return cached extraction or compute one via ``sub_agent_call``.
+    """Return cached extraction or compute one via ``core.llm.call``.
 
     Args:
         content_id: Composite content id (e.g. ``medium::aaa``).
@@ -131,9 +155,11 @@ async def get_or_compute_extraction(
     if cached is not None:
         return cached
 
+    _ensure_chain_builder()
+
     instruction = _load_schema_instruction(schema)
 
-    result = await sub_agent_call(
+    result = await llm_call(
         content=content_md,
         instruction=instruction,
         caller_name=f"extract:{schema}",

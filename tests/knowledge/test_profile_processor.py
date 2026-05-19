@@ -1,8 +1,48 @@
 # tests/knowledge/test_profile_processor.py
 
+import subprocess
+import sys
+
 from pathlib import Path
 
 import pytest
+
+
+def test_profile_processor_does_not_import_agent_module() -> None:
+    """Layering regression: `knowledge.profile_processor` must not
+    transitively import `agent`. Pre-PR-#293 this module reached into
+    `agent.sub_agent` for the LLM call, which blew up when the frontend
+    container (no agent deps installed) loaded the module at startup.
+
+    Run in a fresh subprocess so a tainted parent process — pytest may
+    already have `agent` loaded via other test modules — doesn't
+    false-pass."""
+    cmd = (
+        "import sys; "
+        "import knowledge.profile_processor; "
+        "assert 'agent' not in sys.modules, "
+        "    f'profile_processor pulled in agent: '"
+        "    f'{sorted(k for k in sys.modules if k.startswith(\"agent\"))}'"
+    )
+    subprocess.run([sys.executable, "-c", cmd], check=True)
+
+
+def test_mcp_extraction_cache_does_not_import_agent_at_module_load() -> None:
+    """`mcp_server._internal.extraction_cache` historically imported
+    `agent.sub_agent` at the top of the module — so any code that
+    `from mcp_server._internal import extraction_cache`'d ate the full
+    agent stack (livekit, kokoro, etc.) even when it only wanted the
+    cache reader. Phase 1 of the sub_agent → core.llm relocation moves
+    the agent dep into a lazy `_ensure_chain_builder()` helper that only
+    fires on a real extraction call. Module load must stay agent-free."""
+    cmd = (
+        "import sys; "
+        "import mcp_server._internal.extraction_cache; "
+        "assert 'agent' not in sys.modules, "
+        "    f'extraction_cache eager-imported agent at module load: '"
+        "    f'{sorted(k for k in sys.modules if k.startswith(\"agent\"))}'"
+    )
+    subprocess.run([sys.executable, "-c", cmd], check=True)
 
 
 @pytest.fixture()
@@ -101,15 +141,15 @@ def test_parse_card_json_fenced_without_lang_tag() -> None:
 async def test_default_llm_canonicalise_handles_fenced_response(
     db: Path, monkeypatch
 ) -> None:
-    """End-to-end: stub `sub_agent_call` to return a fenced JSON string and
+    """End-to-end: stub `core.llm.call` to return a fenced JSON string and
     verify the real `_default_llm_canonicalise` (not a faked `llm_fn`)
     round-trips it. The Phase 1 unit tests injected fake `llm_fn`s
     returning dicts directly, bypassing this path entirely — which is
     how the live-session fence-decode regression slipped through."""
-    from agent.sub_agent import SubAgentResult
+    from core.llm import LLMCallResult
     from knowledge.profile_processor import _default_llm_canonicalise
 
-    fake = SubAgentResult(
+    fake = LLMCallResult(
         text='```json\n{"role": "data engineer", "project": "voice agent"}\n```',
         model="stub/model",
         input_tokens=10,
@@ -120,7 +160,7 @@ async def test_default_llm_canonicalise_handles_fenced_response(
     async def _stub(**kwargs):
         return fake
 
-    monkeypatch.setattr("agent.sub_agent.sub_agent_call", _stub)
+    monkeypatch.setattr("core.llm.call", _stub)
 
     out = await _default_llm_canonicalise("- role: I am a data engineer", {})
     assert out == {"role": "data engineer", "project": "voice agent"}
@@ -214,7 +254,7 @@ async def test_schedule_regeneration_snapshots_trace_id_at_call_time(
     """The daemon-thread regen path must capture the triggering turn's
     trace_id at SCHEDULE TIME, not at execution time.
 
-    Without the snapshot, the Langfuse `sub_agent:profile_processor`
+    Without the snapshot, the Langfuse `llm:profile_processor`
     observation attaches to whatever `_last_turn_trace_id` happens to be
     when the regen completes — which is a LATER turn if the user spoke
     again during the 5–30s regen window. This test pins the contract:

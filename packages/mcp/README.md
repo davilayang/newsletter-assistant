@@ -49,7 +49,7 @@ packages/mcp/
 - **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`
 - **`knowledge.session_store`** — `get_session`, `get_session_turns`, `get_recent_sessions`
 - **`eval.post_session.pii`** — regex constants for the redaction wrapper
-- **`agent.sub_agent`** — `sub_agent_call()` for cache-miss extraction calls
+- **`core.llm`** — `call()` for cache-miss extraction calls (chain builder is registered lazily from `agent.model_factory.build_sub_agent_chain` on first MCP standalone extraction)
 
 `resources.py` and `tools.py` are pure handlers — production paths are injected by `app.py`'s FastMCP wrappers, which is what makes them unit-testable.
 

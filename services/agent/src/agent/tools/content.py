@@ -4,12 +4,12 @@
 import asyncio
 import logging
 
+from core.llm import call as llm_call
 from knowledge import store
 from knowledge.fetcher import fetch_and_cache, tiers_for_url
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent.sub_agent import sub_agent_call
 from agent.subscriptions import make_subscription_content_id
 
 from ._common import extract_content, validate_url
@@ -140,7 +140,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         f"Question: {question}"
     )
     try:
-        result = await sub_agent_call(
+        result = await llm_call(
             content=cached.content_md,
             instruction=instruction,
             caller_name="ask_about_content",
