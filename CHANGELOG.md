@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.6] — 2026-05-19
+
+### Changed
+
+- **Semantic turn detection enabled; voice utterances no longer fragment into micro-turns.** Pure-VAD endpointing was splitting a single continuous thought into 6+ separate `on_user_turn_completed` invocations (observed in session `newsletter-c3b9aaca7ff7`: one 12s utterance → 6 micro-turns), causing `classify_turn_intent` and `inject_response_policy_for_turn` to fire on 3-word fragments — 91% of `policy_log.intent` rows collapsed to "unsure" defaults. LiveKit's `MultilingualModel` semantic end-of-utterance detector is now wired into `AgentSession` with `max_endpointing_delay` raised from 3.0s to 4.0s (gap-distribution analysis showed the dominant fragmentation bucket sat at 2.0–3.0s, right at the old ceiling). `MultilingualModel()` is constructed in `prewarm(proc)` alongside Silero VAD — its `__init__` reads `languages.json` eagerly and the ONNX model (~400MB) loads on first inference, both belonging at worker boot rather than per-session. The Docker image pre-downloads model and tokenizer at build time; no new runtime dependency. (`services/agent/src/agent/agent.py`, `docker/agent/Dockerfile`)
+
+---
+
 ## [0.26.5] — 2026-05-19
 
 ### Changed
