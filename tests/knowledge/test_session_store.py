@@ -694,3 +694,74 @@ def test_append_policy_log_optional_fields(db: Path) -> None:
     finally:
         conn.close()
     assert row == (None, None)
+
+
+# ── is_profile_stale ────────────────────────────────────────────────────────
+#
+# Background: the frontend container has no LLM stack, so the daemon-thread
+# regen fired from session_store.add_fact silently fails on UI writes. The
+# fix is a session-start re-check in the agent (which DOES have the LLM
+# stack): if facts have changed since the last profile_attrs regen, fire
+# regeneration fresh. is_profile_stale is the cheap predicate that gates it.
+
+
+def test_is_profile_stale_no_facts(db: Path) -> None:
+    """No facts, no profile_attrs → not stale (nothing to regenerate)."""
+    from knowledge.session_store import is_profile_stale
+
+    assert is_profile_stale(db_path=db) is False
+
+
+def test_is_profile_stale_facts_no_profile(db: Path) -> None:
+    """Facts exist, profile_attrs empty → stale (UI added facts, no regen ran)."""
+    from knowledge.session_store import add_fact, is_profile_stale
+
+    add_fact("role", "data scientist", db_path=db)
+
+    assert is_profile_stale(db_path=db) is True
+
+
+def test_is_profile_stale_fact_newer_than_profile(db: Path) -> None:
+    """Fact added after the last regen → stale."""
+    import time
+
+    from knowledge.session_store import (
+        add_fact,
+        apply_profile_diff,
+        is_profile_stale,
+    )
+
+    apply_profile_diff(
+        {"role": "engineer"},
+        source_fact_ids=[],
+        generator_version="v1.0",
+        db_path=db,
+    )
+    # ISO timestamps are second-precision in this DB; sleep one second so
+    # the new fact's created_at exceeds the profile's generated_at.
+    time.sleep(1.1)
+    add_fact("project", "voice agent", db_path=db)
+
+    assert is_profile_stale(db_path=db) is True
+
+
+def test_is_profile_stale_profile_newer_than_fact(db: Path) -> None:
+    """Last regen happened after the last fact change → not stale."""
+    import time
+
+    from knowledge.session_store import (
+        add_fact,
+        apply_profile_diff,
+        is_profile_stale,
+    )
+
+    add_fact("role", "data scientist", db_path=db)
+    time.sleep(1.1)
+    apply_profile_diff(
+        {"role": "data scientist"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+
+    assert is_profile_stale(db_path=db) is False

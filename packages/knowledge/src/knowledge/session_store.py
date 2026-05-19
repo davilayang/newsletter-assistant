@@ -1116,6 +1116,40 @@ def get_profile_card(
     return {r["attribute"]: r["value"] for r in rows}
 
 
+def is_profile_stale(*, user_subject: str = "user", db_path: Path = DB_PATH) -> bool:
+    """True if facts have changed since the last Profile Card regeneration.
+
+    Cheap predicate (two MAX queries, no LLM) used at agent session start
+    to gate `profile_processor.schedule_regeneration`. Required because the
+    frontend container has no LLM stack — its fact-write daemon-thread
+    regen silently fails, and the agent picks up the slack at next session.
+
+    Returns True when: facts exist AND (profile_attrs empty OR newest fact
+    created after newest profile_attrs row). Returns False when no facts
+    exist at all (nothing to regenerate against).
+    """
+    with _connect(db_path) as conn:
+        facts_max = conn.execute(
+            "SELECT MAX(created_at) FROM facts "
+            "WHERE subject = ? AND valid_to IS NULL",
+            (user_subject,),
+        ).fetchone()[0]
+        attrs_max = conn.execute(
+            "SELECT MAX(generated_at) FROM profile_attrs "
+            "WHERE user_subject = ? AND valid_to IS NULL",
+            (user_subject,),
+        ).fetchone()[0]
+    if facts_max is None:
+        return False
+    if attrs_max is None:
+        return True
+    # Strict >: timestamps are second-precision ISO strings, so a write and
+    # a regen landing in the same second compare equal → not stale. Real
+    # frontend-write staleness is minutes-to-days, so the tie window never
+    # matters in practice.
+    return facts_max > attrs_max
+
+
 def apply_profile_diff(
     new_card: dict[str, str],
     *,

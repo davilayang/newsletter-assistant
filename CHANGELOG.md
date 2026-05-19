@@ -9,11 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.3] — 2026-05-19
+
+### Changed
+
+- **Telemetry rename: Langfuse spans are now `llm:<caller>` (was `sub_agent:<caller>`); `sessions.db.llm_events.model_label` rows are now `llm/<provider>/<model>` (was `sub_agent/<provider>/<model>`).** Historic traces keep the old prefix — dashboards filtering by either should OR both during the bridge period. (Primitive moved: `agent.sub_agent.sub_agent_call` → `core.llm.call`. Files: `packages/core/src/core/llm.py`, `packages/knowledge/src/knowledge/profile_processor.py`, `packages/mcp/src/mcp_server/_internal/extraction_cache.py`, `services/agent/src/agent/tracing.py`.) Complements 0.26.2's session-start regen workaround: that fix kept the layering violation but made the agent re-fire what the frontend container couldn't; this release removes the violation itself.
+
+---
+
 ## [0.26.2] — 2026-05-19
 
 ### Changed
 
-- **Telemetry rename: Langfuse spans are now `llm:<caller>` (was `sub_agent:<caller>`); `sessions.db.llm_events.model_label` rows are now `llm/<provider>/<model>` (was `sub_agent/<provider>/<model>`).** Historic traces keep the old prefix — dashboards filtering by either should OR both during the bridge period. (Primitive moved: `agent.sub_agent.sub_agent_call` → `core.llm.call`. Files: `packages/core/src/core/llm.py`, `packages/knowledge/src/knowledge/profile_processor.py`, `packages/mcp/src/mcp_server/_internal/extraction_cache.py`, `services/agent/src/agent/tracing.py`.)
+- **UI-written facts now reliably regenerate the Profile Card on the next voice session.** `session_store.add_fact`'s data-layer regen hook was silently no-oping in the frontend container — the hook calls into `agent.sub_agent`, which is not installed there, so `ModuleNotFoundError` was swallowed by `schedule_regeneration`'s `except Exception` guard and logged at warning only, leaving `profile_attrs` stale after every UI fact write. Fix moves the trigger to the layer that already has the LLM stack: `agent.session()` calls a new `is_profile_stale()` predicate (two `MAX` timestamp queries) at boot and fires `schedule_regeneration` fire-and-forget if facts have changed since the last regen. First turn of the post-write session may still inject a stale card; subsequent turns pick up the refreshed one. No LLM deps added to the frontend container. (`packages/knowledge/src/knowledge/session_store.py`, `services/agent/src/agent/agent.py`)
 
 ---
 
