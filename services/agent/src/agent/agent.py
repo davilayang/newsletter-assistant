@@ -491,7 +491,12 @@ async def session(ctx: JobContext):
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
+        # Semantic EOU detector — without it, VAD acoustic silence (~0.55s)
+        # alone fires per-turn callbacks mid-utterance, fragmenting one user
+        # thought into 6+ micro-turns.
         turn_detection=ctx.proc.userdata["turn_detector"],  # type: ignore[attr-defined]
+        # 4.0s ceiling for the EOU wait; covers the dominant 2-3s mid-sentence
+        # pause cluster in production speech (default 3.0s was at the edge).
         max_endpointing_delay=4.0,
     )
 
