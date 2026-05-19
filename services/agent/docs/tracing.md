@@ -69,12 +69,17 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_transcript_confidence   — STT confidence; attaches to the next assistant turn
 ├─ _pending_llm_metrics             — from metrics_collected event (model, tokens, ttft, is_fallback)
 ├─ _pending_lens_meta               — lens, lens_chosen_by, lens_facts_count
-├─ _pending_lens_message            — composed lens text; becomes trace.input chat array when present
+├─ _pending_lens_message            — composed lens text; becomes trace.input chat array entry
 ├─ _pending_policy_meta             — policy_intent, opening_angle, hook_anchor, next_move_type, content_id
+├─ _pending_policy_message          — composed policy directive ("Shape this turn as: X. Anchor on: Y…")
 ├─ _pending_topic_meta              — topic_content_id, topic_attrs_count
+├─ _pending_topic_card_message      — composed "Topic card:\n- attribute: value" block
 ├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"raw_facts")
+├─ _pending_profile_card_message    — composed "User profile:\n- attribute: value" block
 ├─ _pending_turn_trace_id           — UUID pre-allocated at turn entry; reused by _emit_turn
 └─ _last_turn_trace_id              — trace_id of the most recently emitted session_turn_*
+
+The four `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → Lens → Policy → user). Empty buffers are skipped. The four `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
 ```
 
 `_pending_turn_trace_id` is the trickiest. It exists because **`conversation_item_added` for the user message fires LATER than the inject phase** — see "Event-ordering gotchas" below. `begin_user_turn()` pre-allocates the id at turn entry so any sub-agent fired during the inject phase pins to the correct upcoming turn.
@@ -307,31 +312,58 @@ the provider in `tracing.init()` so `knowledge/` keeps zero dependency on
 
 ## How to add a new per-turn metadata field
 
-E.g. a new "what generated this turn?" classification that should be filterable in the Langfuse UI.
+E.g. a new "what generated this turn?" classification that should be filterable in the Langfuse UI. If the new layer ALSO injects a system message into the LLM's chat_ctx (e.g. an additional card), do both halves — the metadata fields AND the composed message — in one pass so they stay in lockstep.
 
-1. **Add a buffer** in `tracing.py`, mirroring `buffer_lens` / `buffer_policy`:
+1. **Add a buffer pair** in `tracing.py`, mirroring `buffer_policy` / `buffer_topic_card`:
    ```python
    _pending_yourthing_meta: dict | None = None
+   _pending_yourthing_message: str | None = None
 
-   def buffer_yourthing(*, field_a: str, field_b: int) -> None:
-       global _pending_yourthing_meta
+   def buffer_yourthing(
+       *,
+       field_a: str,
+       field_b: int,
+       composed_message: str | None = None,
+   ) -> None:
+       global _pending_yourthing_meta, _pending_yourthing_message
        _pending_yourthing_meta = {
            "yourthing_field_a": field_a,
            "yourthing_field_b": field_b,
        }
+       _pending_yourthing_message = composed_message or None
    ```
 
-2. **Merge it in `emit_turn_trace`'s assistant branch** alongside the existing meta buffers:
+   Skip the `_message` buffer if your layer doesn't inject anything into chat_ctx (i.e. it's pure metadata for filtering, with no LLM-visible side effect).
+
+2. **Merge meta in `emit_turn_trace`'s assistant branch** alongside the existing meta buffers:
    ```python
    if _pending_yourthing_meta:
        metadata.update(_pending_yourthing_meta)
    ```
 
-3. **Clear it after emit + in `set_session_id`** — both sites already clear the existing buffers, just add the global to those lists.
+3. **Add the composed message to the chat-array assembly** in the same branch — slot it in the priority order that matches what the LLM saw on the LiveKit side:
+   ```python
+   injected_system_messages: list[str] = [
+       msg for msg in (
+           _pending_topic_card_message,
+           _pending_profile_card_message,
+           _pending_lens_message,
+           _pending_policy_message,
+           _pending_yourthing_message,  # ← position matters: where did your layer
+                                          #    append to chat_ctx relative to the others?
+       ) if msg
+   ]
+   ```
 
-4. **Call `buffer_yourthing` at the point your data is ready**, BEFORE the assistant emit. The natural place is inside the inject methods in `agent.py` or wherever the data is computed.
+4. **Clear BOTH buffers after emit + in `set_session_id`** — both sites already clear the existing buffers, just add the two new globals to those lists. Forgetting either side is the most common bug in this dance.
 
-5. **Add tests** mirroring `TestPolicyBuffer` / `TestTopicCardBuffer` in `tests/agent/test_tracing.py`: meta-attached-to-assistant-turn + cleared-after-use + session-reset-clears-it.
+5. **Call `buffer_yourthing(..., composed_message=msg)` at the point your data is ready**, BEFORE the assistant emit. The natural place is inside the inject methods in `agent.py` (or `inject_per_turn` in `memory/context.py`) right next to where the message gets appended to chat_ctx. Pass the EXACT SAME string to both — never re-compose or paraphrase.
+
+6. **Add tests** in `tests/agent/test_tracing.py`:
+   - meta-attached-to-assistant-turn (mirrors `TestPolicyBuffer`)
+   - cleared-after-use
+   - session-reset-clears-it
+   - composed message appears in trace.input chat array in the right position (mirrors `test_all_injected_system_messages_appear_in_chat_array`)
 
 Field naming convention: prefix with your subsystem name (e.g. `policy_*`, `topic_*`, `profile_*`) so Langfuse UI filters group cleanly.
 
