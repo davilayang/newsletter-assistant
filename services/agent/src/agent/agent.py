@@ -392,16 +392,17 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
         return "no request_id provided for TTS" not in record.getMessage()
 
 
-# Prewarm VAD + EOU detector once at process startup so the first session has no load lag.
-# MultilingualModel.__init__ reads languages.json from disk eagerly; the ONNX model
-# (~400MB) loads on first inference. Both belong in prewarm, not session().
-# Gmail auth also validated here (interactive=False → missing/expired token raises
-# RuntimeError instead of opening a browser), so the worker fails fast before any
-# session if creds are gone.
+# Prewarm VAD once at process startup so the first session has no load lag.
+# MultilingualModel CANNOT be prewarmed — its __init__ calls
+# get_job_context().inference_executor (turn_detector/base.py:211), which only
+# resolves inside an entrypoint. The Dockerfile pre-downloads the HF files so
+# inline construction in session() is cheap.
+# Gmail auth is validated here (interactive=False → missing/expired token raises
+# RuntimeError instead of opening a browser), so the worker fails fast before
+# any session if creds are gone.
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
-    proc.userdata["turn_detector"] = MultilingualModel()
     tracing.init()
     get_gmail_service(interactive=False)
 
@@ -486,15 +487,21 @@ async def session(ctx: JobContext):
             "available" if event.available else "unavailable",
         )
 
+    # Semantic EOU detector — without it, VAD acoustic silence (~0.55s) alone
+    # fires per-turn callbacks mid-utterance, fragmenting one user thought into
+    # 6+ micro-turns. Constructed inline (not prewarmed) because __init__
+    # requires a JobContext (turn_detector/base.py:211). Matches the canonical
+    # livekit/agents basic_agent.py pattern. Cheap because the Dockerfile
+    # pre-downloads the HF files. Hold the ref so the per-session language
+    # logger below can call supports_language() on the same instance.
+    turn_detector = MultilingualModel()
+
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3-turbo"),
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
-        # Semantic EOU detector — without it, VAD acoustic silence (~0.55s)
-        # alone fires per-turn callbacks mid-utterance, fragmenting one user
-        # thought into 6+ micro-turns.
-        turn_detection=ctx.proc.userdata["turn_detector"],  # type: ignore[attr-defined]
+        turn_detection=turn_detector,
         # 4.0s ceiling for the EOU wait; covers the dominant 2-3s mid-sentence
         # pause cluster in production speech (default 3.0s was at the edge).
         max_endpointing_delay=4.0,
@@ -515,11 +522,10 @@ async def session(ctx: JobContext):
             return
         _language_logged = True
         lang = getattr(event, "language", None)
-        detector = ctx.proc.userdata["turn_detector"]  # type: ignore[attr-defined]
 
         async def _check_and_log() -> None:
             try:
-                supported = await detector.supports_language(lang)
+                supported = await turn_detector.supports_language(lang)
             except (
                 Exception
             ):  # noqa: BLE001 — observability path, must not break the session
