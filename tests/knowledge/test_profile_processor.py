@@ -211,8 +211,8 @@ async def test_add_fact_from_frontend_path_fires_regeneration(
 async def test_schedule_regeneration_snapshots_trace_id_at_call_time(
     db: Path, monkeypatch
 ) -> None:
-    """Phase 3.5: the daemon-thread regen path must capture the
-    triggering turn's trace_id at SCHEDULE TIME, not at execution time.
+    """The daemon-thread regen path must capture the triggering turn's
+    trace_id at SCHEDULE TIME, not at execution time.
 
     Without the snapshot, the Langfuse `sub_agent:profile_processor`
     observation attaches to whatever `_last_turn_trace_id` happens to be

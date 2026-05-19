@@ -238,9 +238,9 @@ class NewsletterAssistant(Agent):
                 profile_attr_count=len(profile_card),
                 db_path=session_store.DB_PATH,
             )
-            # Phase 3.5 — mirror policy selection into Langfuse turn metadata
-            # AND the composed directive into the per-turn trace's chat-array
-            # input (so operators see the exact shaping the LLM received).
+            # Mirror policy selection into Langfuse turn metadata AND the
+            # composed directive into the per-turn trace's chat-array input
+            # (so operators see the exact shaping the LLM received).
             tracing.buffer_policy(
                 intent=intent,
                 opening_angle=policy.opening_angle,
@@ -303,11 +303,11 @@ class NewsletterAssistant(Agent):
                 facts_count=result.facts_count,
                 composed_message=result.composed_message,
             )
-            # Phase 3.5 — mirror Topic Card + Profile Card injection state too.
-            # `inject_per_turn` already loaded both cards; re-using its result
-            # avoids a second round-trip to raw_store / session_store. The
-            # composed messages are passed through so the per-turn trace's
-            # `input` chat array shows the literal text the LLM saw.
+            # Mirror Topic Card + Profile Card injection state. `inject_per_turn`
+            # already loaded both cards; re-using its result avoids a second
+            # round-trip to raw_store / session_store. The composed messages
+            # are passed through so the per-turn trace's `input` chat array
+            # shows the literal text the LLM saw.
             tracing.buffer_topic_card(
                 content_id=result.topic_content_id,
                 attrs_count=result.topic_attrs_count,

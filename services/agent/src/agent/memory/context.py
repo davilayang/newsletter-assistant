@@ -54,8 +54,8 @@ class InjectResult:
     chosen_by: str
     facts_count: int  # number of facts actually included in the message
     composed_message: str  # exact text appended to ChatContext as system role
-    # Phase 3.5 — fields surfaced so the agent caller can mirror them into
-    # Langfuse turn-trace metadata via the buffer_topic_card / buffer_profile_card
+    # Fields surfaced so the agent caller can mirror them into Langfuse
+    # turn-trace metadata via the buffer_topic_card / buffer_profile_card
     # helpers. Kept on InjectResult (vs re-fetching) because inject_per_turn
     # already loaded both cards; the caller should not pay the cost twice.
     topic_content_id: str | None = None

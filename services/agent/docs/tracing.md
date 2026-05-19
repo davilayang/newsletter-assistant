@@ -405,7 +405,7 @@ Caveat: OTel-side spans land on the `voice_session` parent trace. They do NOT la
 | `services/agent/src/agent/tracing.py` | All Langfuse SDK custom code: buffers, `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_sub_agent_observation`, OTel setup, span allow-list, score posting |
 | `services/agent/src/agent/agent.py` (turn-entry hooks) | `on_user_turn_completed` (voice) and `_safe_text_input_cb` (text) — both call `begin_user_turn` then the inject methods |
 | `services/agent/src/agent/agent.py` (event handlers) | `conversation_item_added`, `function_tools_executed`, `metrics_collected` → drive `emit_turn_trace` and `buffer_llm_metrics` |
-| `services/agent/src/agent/sub_agent.py` | `sub_agent_call` → posts `add_sub_agent_observation` after every sub-agent LLM call. Accepts a `trace_id` kwarg for explicit pinning (Phase 3.5). |
+| `services/agent/src/agent/sub_agent.py` | `sub_agent_call` → posts `add_sub_agent_observation` after every sub-agent LLM call. Accepts a `trace_id` kwarg for explicit pinning to a specific turn trace. |
 | `packages/knowledge/src/knowledge/profile_processor.py` | Provider-registration pattern for daemon-thread regens (`register_trace_id_provider`) — the agent layer wires it in `tracing.init()`. Reusable for other background regens that need turn-attribution. |
 
 ---

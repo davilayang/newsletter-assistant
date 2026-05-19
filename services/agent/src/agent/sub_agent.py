@@ -73,12 +73,12 @@ async def sub_agent_call(
         max_completion_tokens: Max output tokens for the response.
         session_id: Session to log LLM event against. Falls back to
             the active tracing session if not provided.
-        trace_id: Pin the Langfuse observation to a specific turn trace
-            (Phase 3.5). Background regen callers (profile_processor in
-            a daemon thread) should snapshot the triggering turn's
+        trace_id: Pin the Langfuse observation to a specific turn
+            trace. Background regen callers (profile_processor in a
+            daemon thread) should snapshot the triggering turn's
             trace_id at schedule time and pass it here. Omit for live
-            in-loop callers — defaults to whatever turn is current at
-            execution time.
+            in-loop callers — defaults to the in-flight pre-allocated
+            id, then to `_last_turn_trace_id`.
 
     Returns:
         SubAgentResult with the LLM response text and metrics.
@@ -199,8 +199,9 @@ async def sub_agent_call(
         )
 
     # Add as observation on the current turn trace in Langfuse. When the
-    # caller supplied an explicit `trace_id`, pin to that turn instead
-    # (Phase 3.5 — fixes daemon-thread regen mis-attribution).
+    # caller supplied an explicit `trace_id`, pin to that turn instead —
+    # required for daemon-thread regens where `_last_turn_trace_id` has
+    # advanced past the triggering turn by the time the regen completes.
     tracing.add_sub_agent_observation(
         name=f"sub_agent:{caller_name}",
         instruction=instruction,

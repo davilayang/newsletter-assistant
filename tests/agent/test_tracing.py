@@ -301,7 +301,7 @@ class TestLensBuffer:
         assert traces[0]["input"] == "hi"  # not a list
 
     def test_all_injected_system_messages_appear_in_chat_array(self, _setup_tracing):
-        """Phase 3.5: `session_turn_NNN.input` mirrors the per-turn
+        """`session_turn_NNN.input` mirrors the per-turn
         shaping the LLM saw — Topic Card + Profile Card + lens + policy
         directive, in the same order the agent appended them to chat_ctx,
         followed by the user message. The goal is the per-turn trace
@@ -386,7 +386,7 @@ class TestLensBuffer:
         assert chat[3]["role"] == "user"
 
     def test_all_buffered_messages_cleared_after_use(self, _setup_tracing):
-        """Phase 3.5 buffers all reset alongside the lens buffer after
+        """Topic Card / Profile Card / Policy buffers all reset alongside the lens buffer after
         the assistant turn emits."""
         tracing.buffer_topic_card(
             content_id="x", attrs_count=1, composed_message="Topic card: x"
@@ -412,16 +412,16 @@ class TestLensBuffer:
 
 
 # ---------------------------------------------------------------------------
-# Phase 3.5 — explicit trace_id override on add_sub_agent_observation
+# Explicit trace_id override on add_sub_agent_observation
 # ---------------------------------------------------------------------------
 
 
 class TestSubAgentObservationTraceIdOverride:
-    """The Phase 3.5 fix for the daemon-thread regen attribution problem:
-    `add_sub_agent_observation` accepts an explicit `trace_id` so the
+    """`add_sub_agent_observation` accepts an explicit `trace_id` so the
     caller can pin the observation to the turn that triggered it, even
     when `_last_turn_trace_id` has advanced by the time the regen
-    completes."""
+    completes. Required by daemon-thread regens (profile_processor) where
+    the LLM call may complete 5–30s after the originating turn."""
 
     def _last_observation_trace_id(self, mock_client) -> str | None:
         """Pull the trace_id off the most recent SpanCreate body."""
@@ -558,7 +558,7 @@ class TestSubAgentObservationTraceIdOverride:
 
 
 # ---------------------------------------------------------------------------
-# Phase 3.5 — Topic Card / Profile Card / Response Policy metadata buffers
+# Topic Card / Profile Card / Response Policy metadata buffers
 # ---------------------------------------------------------------------------
 
 
@@ -683,7 +683,7 @@ class TestPhase35BuffersResetOnNewSession:
         tracing.emit_turn_trace(role="assistant", content="hi")
 
         traces = _get_batch_calls(_setup_tracing)
-        # Fresh session → no Phase 3.5 metadata should bleed through.
+        # Fresh session → no policy/topic/profile metadata should bleed through.
         meta = traces[0]["metadata"] or {}
         assert "policy_intent" not in meta
         assert "topic_content_id" not in meta

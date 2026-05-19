@@ -46,11 +46,12 @@ async def _default_llm_canonicalise(
 ) -> dict[str, str]:
     """Call the sub-agent LLM to canonicalise facts → Profile Card dict.
 
-    `triggering_trace_id` (Phase 3.5): when set, the Langfuse
+    `triggering_trace_id`: when set, the Langfuse
     `sub_agent:profile_processor` observation pins to that turn trace
     instead of whatever turn happens to be active when the regen
     completes. Daemon-thread regens must pass this; live in-loop calls
-    can omit and rely on the legacy `_last_turn_trace_id` fallback.
+    can omit and rely on the `_last_turn_trace_id` fallback in
+    `add_sub_agent_observation`.
     """
     from agent.sub_agent import sub_agent_call
 
@@ -124,7 +125,7 @@ async def regenerate_profile_card(
 
     `triggering_trace_id` is forwarded to the LLM call site so the
     Langfuse observation pins to the turn that scheduled this regen
-    (Phase 3.5).
+    rather than whichever turn is current when the regen completes.
     """
     path = db_path or session_store.DB_PATH
 
@@ -162,18 +163,18 @@ async def regenerate_profile_card(
 # unreferenced tasks before they complete, dropping the work silently.
 _inflight_regen_tasks: set[asyncio.Task] = set()
 
-# Phase 3.5 — observability indirection. The agent layer registers a
-# callable here so `schedule_regeneration` can snapshot the triggering
-# turn's Langfuse trace_id at scheduling time (sync caller context),
-# then forward it through the daemon thread / asyncio task to the
-# sub-agent observation. Keeps `knowledge/` free of any direct
-# dependency on `agent/tracing` while still letting the regen attribute
-# its work to the turn that caused it.
+# Observability indirection: the agent layer registers a callable here so
+# `schedule_regeneration` can snapshot the triggering turn's Langfuse
+# trace_id at scheduling time (sync caller context), then forward it
+# through the daemon thread / asyncio task to the sub-agent observation.
+# Keeps `knowledge/` free of any direct dependency on `agent/tracing`
+# while still letting the regen attribute its work to the turn that
+# caused it.
 _trace_id_provider: Callable[[], str | None] | None = None
 
 
 def register_trace_id_provider(fn: Callable[[], str | None] | None) -> None:
-    """Wire a trace_id provider for background regens (Phase 3.5).
+    """Wire a trace_id provider for background regens.
 
     The provider is called synchronously inside `schedule_regeneration`
     so the returned value reflects the caller's turn, NOT whatever turn
@@ -199,7 +200,7 @@ def schedule_regeneration(db_path: Path | None = None) -> None:
     `register_trace_id_provider`), the triggering turn's trace_id is
     snapshotted here — BEFORE the task / thread is scheduled — and
     forwarded into the regen so the Langfuse observation attaches to
-    the correct turn (Phase 3.5).
+    the correct turn.
     """
     path = db_path or session_store.DB_PATH
     snapshot_trace_id = _trace_id_provider() if _trace_id_provider else None

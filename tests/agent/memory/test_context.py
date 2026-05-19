@@ -345,7 +345,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     tmp_path, monkeypatch
 ) -> None:
     """The InjectResult carries the counts the caller needs to mirror into
-    Langfuse via buffer_topic_card / buffer_profile_card (Phase 3.5)."""
+    Langfuse via buffer_topic_card / buffer_profile_card."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
 

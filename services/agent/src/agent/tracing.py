@@ -44,31 +44,31 @@ _pending_transcript_confidence: float | None = None  # Buffered from user ChatMe
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
 _pending_lens_meta: dict | None = None  # Buffered from inject_per_turn
 _pending_lens_message: str | None = None  # Composed system message text
-# Phase 3.5 — three more per-turn metadata buffers (Topic Card, Profile Card,
-# Response Policy). All three follow the same lifecycle as `_pending_lens_meta`:
-# set by an inject_*_for_turn caller, merged into the assistant turn's
-# metadata dict, cleared on emit and on session reset.
+# Additional per-turn metadata buffers mirroring `_pending_lens_meta` for the
+# Response Policy + Topic Card + Profile Card injection layers. All follow
+# the same lifecycle: set by an `inject_*_for_turn` caller, merged into the
+# assistant turn's metadata dict, cleared on emit + on session reset.
 _pending_policy_meta: dict | None = None
 _pending_topic_meta: dict | None = None
 _pending_profile_meta: dict | None = None
-# Phase 3.5 — composed system message text for each per-turn injection.
-# Mirrors `_pending_lens_message`. Concatenated into `session_turn_NNN.input`
-# at assistant emit so the per-turn trace view shows what shaped the response
-# without drilling into the parent `voice_session > llm_node > llm_request`.
+# Composed system-message text for each per-turn injection. Concatenated into
+# `session_turn_NNN.input` at assistant emit so the per-turn trace view shows
+# what shaped the response without drilling into the parent
+# `voice_session > llm_node > llm_request` observation.
 _pending_topic_card_message: str | None = None
 _pending_profile_card_message: str | None = None
 _pending_policy_message: str | None = None
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
-# Phase 3.5 — trace_id pre-allocation for the IN-FLIGHT turn.
-# LiveKit emits `function_tools_executed` AFTER the tool body runs, so a
-# tool that triggers `schedule_regeneration` (e.g. `update_profile`) reads
-# `_last_turn_trace_id` BEFORE the tool_call's `_emit_turn` advances it —
-# pinning the resulting regen observation to the previous turn. Fix: when
-# the user emit fires (which DOES run before the tool body), pre-allocate
-# the upcoming turn's trace_id. `_emit_turn` reuses it, and the snapshot
-# helper exposed to background regens reads it first.
+# Trace_id pre-allocation for the IN-FLIGHT turn. LiveKit emits
+# `function_tools_executed` AFTER the tool body runs, so a tool that triggers
+# `schedule_regeneration` (e.g. `update_profile`) reads `_last_turn_trace_id`
+# BEFORE the tool_call's `_emit_turn` advances it — pinning the resulting
+# regen observation to the previous turn. Fix: when the user emit fires
+# (which DOES run before the tool body), pre-allocate the upcoming turn's
+# trace_id. `_emit_turn` reuses it, and the snapshot helper exposed to
+# background regens reads it first.
 _pending_turn_trace_id: str | None = None
 
 
@@ -226,16 +226,16 @@ def buffer_policy(
     content_id: str | None,
     composed_message: str | None = None,
 ) -> None:
-    """Buffer Response Policy fields (Phase 3) for the next assistant turn.
+    """Buffer Response Policy fields for the next assistant turn.
 
     Mirrors `buffer_lens`: the policy is selected BEFORE the assistant turn
     emits, so we stash the fields here and merge into the turn's metadata
     when emit_turn_trace fires. Enables Langfuse filter-by-tag for
     `policy_intent` / `policy_opening_angle` / `policy_next_move_type`.
 
-    `composed_message` (Phase 3.5 polish): the literal text appended to
-    the LiveKit ChatContext. Mirrored into `session_turn_NNN.input` so
-    the per-turn trace view shows exactly what shaped the response.
+    `composed_message`: the literal text appended to the LiveKit
+    ChatContext. Mirrored into `session_turn_NNN.input` so the per-turn
+    trace view shows exactly what shaped the response.
     """
     global _pending_policy_meta, _pending_policy_message
     _pending_policy_meta = {
@@ -254,7 +254,7 @@ def buffer_topic_card(
     attrs_count: int,
     composed_message: str | None = None,
 ) -> None:
-    """Buffer Topic Card injection fields (Phase 2) for the next assistant turn.
+    """Buffer Topic Card injection fields for the next assistant turn.
 
     `attrs_count == 0` is a valid signal — it means a Topic Card lookup ran
     but the card was empty (no content_id or no extracted attrs yet).
@@ -277,7 +277,7 @@ def buffer_profile_card(
     source: str,
     composed_message: str | None = None,
 ) -> None:
-    """Buffer Profile Card injection fields (Phase 1) for the next assistant turn.
+    """Buffer Profile Card injection fields for the next assistant turn.
 
     `source` is either `"card"` (canonical `profile_attrs`) or
     `"raw_facts"` (deprecated fallback when the card is empty). Tracking
@@ -286,7 +286,7 @@ def buffer_profile_card(
     still live.
 
     `composed_message` mirrors the system message into the per-turn
-    trace's chat-array input (Phase 3.5).
+    trace's chat-array input.
     """
     global _pending_profile_meta, _pending_profile_card_message
     _pending_profile_meta = {
@@ -459,13 +459,13 @@ def add_sub_agent_observation(
     Called from sub_agent.py after any sub-agent LLM call completes.
     Shows as a nested span under the turn that triggered it.
 
-    `trace_id` (Phase 3.5): pin the observation to a SPECIFIC turn
-    trace, snapshotted at the moment the sub-agent was scheduled. When
-    omitted, falls back to `_last_turn_trace_id` (whatever turn is
-    "current" at execution time) — the legacy behaviour. Background
-    regen paths (profile_processor in a daemon thread) MUST pass an
-    explicit trace_id; otherwise the observation may land on a later
-    turn that happened to be active when the regen completed.
+    `trace_id`: pin the observation to a SPECIFIC turn trace,
+    snapshotted at the moment the sub-agent was scheduled. When omitted,
+    falls back to `_pending_turn_trace_id` (the in-flight user turn) then
+    to `_last_turn_trace_id` (whatever turn was most recently emitted).
+    Background regen paths (profile_processor in a daemon thread) MUST
+    pass an explicit trace_id; otherwise the observation may land on a
+    later turn that happened to be active when the regen completed.
 
     Input is structured as the LLM message array (system + user) so
     Langfuse shows exactly what was sent to the model.
@@ -583,8 +583,8 @@ def _emit_turn(
 
         if not _langfuse_client:
             return False
-        # Reuse the pre-allocated trace_id when the user emit fired ahead
-        # of this _emit_turn (Phase 3.5). Otherwise allocate fresh.
+        # Reuse the pre-allocated trace_id when `begin_user_turn` or the
+        # user emit fired ahead of this _emit_turn. Otherwise allocate fresh.
         trace_id = _pending_turn_trace_id or uuid.uuid4().hex
         _pending_turn_trace_id = None
         now = datetime.now(tz=timezone.utc).isoformat()
@@ -699,11 +699,11 @@ def _should_export_span(span) -> bool:
       llm_request_run, llm_fallback_adapter
       agent_speaking, drain_agent_activity, start_agent_activity, on_exit
       silero (VAD), turn_detector
-      sub_agent_extraction — dropped 2026-05-18 (Phase 3.5): the
-        Langfuse-SDK observation in `add_sub_agent_observation`
-        carries the full input/output payload and is parameterized by
-        caller (`sub_agent:<caller_name>`), so the bare-attributes OTel
-        twin was duplicating cost without adding signal.
+      sub_agent_extraction — dropped: the Langfuse-SDK observation in
+        `add_sub_agent_observation` carries the full input/output payload
+        and is parameterized by caller (`sub_agent:<caller_name>`), so
+        the bare-attributes OTel twin was duplicating cost without adding
+        signal.
     """
     name = span.name or ""
     return name in _EXPORT_SPAN_NAMES or "gen_ai" in name
@@ -762,14 +762,13 @@ def init() -> None:
 
         otel_trace.set_tracer_provider(_trace_provider)
 
-        # Phase 3.5 — let background regens (profile_processor in a
-        # daemon thread) snapshot the triggering turn's trace_id at
-        # schedule time. Uses `snapshot_current_turn_trace_id` so the
-        # pre-allocated in-flight trace_id is preferred (LiveKit fires
-        # `function_tools_executed` after the tool body, so reading
-        # `_last_turn_trace_id` directly returns the previous turn).
-        # Wired here so `knowledge/` stays free of any direct
-        # `agent/tracing` import.
+        # Let background regens (profile_processor in a daemon thread)
+        # snapshot the triggering turn's trace_id at schedule time. Uses
+        # `snapshot_current_turn_trace_id` so the pre-allocated in-flight
+        # trace_id is preferred (LiveKit fires `function_tools_executed`
+        # AFTER the tool body, so reading `_last_turn_trace_id` directly
+        # returns the previous turn). Wired here so `knowledge/` stays
+        # free of any direct `agent/tracing` import.
         from knowledge import profile_processor
 
         profile_processor.register_trace_id_provider(snapshot_current_turn_trace_id)
