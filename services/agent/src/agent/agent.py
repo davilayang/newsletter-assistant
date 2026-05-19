@@ -398,10 +398,13 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
         return "no request_id provided for TTS" not in record.getMessage()
 
 
-# Prewarm VAD once at process startup so the first session has no load lag.
+# Prewarm VAD + EOU detector once at process startup so the first session has no load lag.
+# MultilingualModel.__init__ reads languages.json from disk eagerly; the ONNX model
+# (~400MB) loads on first inference. Both belong in prewarm, not session().
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
+    proc.userdata["turn_detector"] = MultilingualModel()
     tracing.init()
 
 
@@ -486,7 +489,7 @@ async def session(ctx: JobContext):
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
-        turn_detection=MultilingualModel(),
+        turn_detection=ctx.proc.userdata["turn_detector"],  # type: ignore[attr-defined]
         max_endpointing_delay=4.0,
     )
 
