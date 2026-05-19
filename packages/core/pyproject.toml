@@ -9,12 +9,10 @@ dependencies = [
     "google-auth-oauthlib==1.2.4",
     "google-api-python-client==2.188.0",
     "pyyaml>=6.0.3",
-    # core.llm uses langchain for chain construction + invocation.
-    # langchain-openai covers both OpenAI and Ollama-Cloud (OpenAI-compat
-    # endpoint) configs in models.yaml. Add langchain-groq if a Groq
-    # backend appears in sub_agent_* or intent_classifier_*.
-    "langchain-core>=0.3,<1.0",
-    "langchain-openai>=0.2,<1.0",
+    # langchain-openai covers both OpenAI and Ollama-Cloud (OpenAI-compat).
+    # Add langchain-groq if a Groq backend appears in chain configs.
+    "langchain-core>=0.3",
+    "langchain-openai>=0.3",
 ]
 
 [build-system]
