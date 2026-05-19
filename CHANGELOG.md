@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+---
 
-- **Voice turn detection** — enable LiveKit's `MultilingualModel` semantic end-of-utterance detector on `AgentSession`, prewarm it alongside Silero VAD, and raise `max_endpointing_delay` from the 3.0s default to 4.0s. Pure-VAD endpointing was splitting one user thought into 6+ micro-turns (one continuous 12s utterance fragmented into 6 separate `on_user_turn_completed` invocations in session `newsletter-c3b9aaca7ff7`), each firing `classify_turn_intent` + `inject_lens_for_turn` + `inject_response_policy_for_turn` independently. Result: 91% of `policy_log.intent` rows collapsed to the three "unsure" defaults because the classifier saw 3-word fragments. Gap-distribution analysis showed the dominant fragmentation bucket sat at 2.0–3.0s — right at the old endpointing ceiling. The semantic detector now extends past the `min_endpointing_delay` floor (0.5s, gated by Silero VAD's 0.55s acoustic silence) when it judges the user has more to say, with 4.0s as the hard ceiling. `MultilingualModel()` is constructed inside `prewarm(proc)` (mirroring Silero VAD) because its `__init__` reads `languages.json` from disk eagerly and the ONNX inference runner loads ~400MB on first use — both belong at worker boot, not per session. The Docker image pre-downloads the model + tokenizer at build time (`livekit-plugins-turn-detector` was already declared and locked; no new dependency).
+## [0.26.6] — 2026-05-19
+
+### Changed
+
+- **Semantic turn detection enabled; voice utterances no longer fragment into micro-turns.** Pure-VAD endpointing was splitting a single continuous thought into 6+ separate `on_user_turn_completed` invocations (observed in session `newsletter-c3b9aaca7ff7`: one 12s utterance → 6 micro-turns), causing `classify_turn_intent` and `inject_response_policy_for_turn` to fire on 3-word fragments — 91% of `policy_log.intent` rows collapsed to "unsure" defaults. LiveKit's `MultilingualModel` semantic end-of-utterance detector is now wired into `AgentSession` with `max_endpointing_delay` raised from 3.0s to 4.0s (gap-distribution analysis showed the dominant fragmentation bucket sat at 2.0–3.0s, right at the old ceiling). `MultilingualModel()` is constructed in `prewarm(proc)` alongside Silero VAD — its `__init__` reads `languages.json` eagerly and the ONNX model (~400MB) loads on first inference, both belonging at worker boot rather than per-session. The Docker image pre-downloads model and tokenizer at build time; no new runtime dependency. (`services/agent/src/agent/agent.py`, `docker/agent/Dockerfile`)
 
 ---
 
