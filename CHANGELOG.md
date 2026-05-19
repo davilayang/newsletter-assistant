@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.2] — 2026-05-19
+
 ### Changed
 
-- **Renamed and relocated the sub-agent LLM primitive: `agent.sub_agent.sub_agent_call` → `core.llm.call`.** The "sub-agent" label was misleading — these are single-turn chat completions (system + user → response), not agents. They also crossed a layering boundary: `knowledge.profile_processor` was lazy-importing from `agent.sub_agent`, violating the dependency rule (`mcp/`, `agent/`, `knowledge/` never import from each other) and breaking the frontend container at startup whenever the canonical Profile Card regen path touched the module (the frontend container has no agent deps installed). The function now lives in `packages/core/src/core/llm.py` as `call(...)`, returning `LLMCallResult` (was `SubAgentResult`). Telemetry strings update in sync — Langfuse observations are named `llm:<caller>` (was `sub_agent:<caller>`) and sessions.db `llm_events.model_label` rows are `llm/<provider>/<model>` (was `sub_agent/<provider>/<model>`); historic traces retain old names — dashboards filtering by either prefix should OR the two during the bridge period. `agent.tracing.init()` registers four injection points on `core.llm` at boot (`observation_sink`, `session_id_provider`, `chain_builder`, `llm_event_sink`) so `core` stays free of any direct `agent/` or `knowledge/` dependency. `mcp_server._internal.extraction_cache` keeps its agent import (Phase 1 doesn't relocate the chain factory) but moves it into a lazy `_ensure_chain_builder()` so module-load stays agent-free — covered by `tests/knowledge/test_profile_processor.py::test_profile_processor_does_not_import_agent_module` and `::test_mcp_extraction_cache_does_not_import_agent_at_module_load`. No behaviour change for end users. (`packages/core/src/core/llm.py`, `services/agent/src/agent/tracing.py`, `packages/knowledge/src/knowledge/profile_processor.py`, `packages/mcp/src/mcp_server/_internal/extraction_cache.py`, `services/agent/src/agent/tools/_common.py`, `services/agent/src/agent/tools/content.py`, `services/agent/src/agent/memory/summarize.py`, `services/agent/src/agent/memory/intent_classifier.py`)
+- **Telemetry rename: Langfuse spans are now `llm:<caller>` (was `sub_agent:<caller>`); `sessions.db.llm_events.model_label` rows are now `llm/<provider>/<model>` (was `sub_agent/<provider>/<model>`).** Historic traces keep the old prefix — dashboards filtering by either should OR both during the bridge period. (Primitive moved: `agent.sub_agent.sub_agent_call` → `core.llm.call`. Files: `packages/core/src/core/llm.py`, `packages/knowledge/src/knowledge/profile_processor.py`, `packages/mcp/src/mcp_server/_internal/extraction_cache.py`, `services/agent/src/agent/tracing.py`.)
 
 ---
 
