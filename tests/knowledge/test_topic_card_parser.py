@@ -92,3 +92,53 @@ That was the topic card. Anything else?
 """
     card = parse_topic_card(extraction)
     assert card == {"title": "X"}
+
+
+# Pydantic post-validation (TopicCard schema) — drift-catch for the
+# `string-where-list` / `list-where-string` class the prior parser
+# silently passed through to `topic_attrs` rows.
+
+
+def test_parse_topic_card_rejects_string_for_list_field() -> None:
+    """`candidate_tie_backs` must be a list of strings. An LLM that
+    emits a single string instead used to round-trip into `topic_attrs`
+    as the raw value (where downstream consumers tripped over it).
+    Pydantic validation now catches this — fail-soft: return {} so the
+    rest of the extraction still lands."""
+    extraction = """## Topic Card
+{"title": "X", "candidate_tie_backs": "a single string instead of a list"}
+"""
+    assert parse_topic_card(extraction) == {}
+
+
+def test_parse_topic_card_rejects_list_for_string_field() -> None:
+    """`core_mechanism` is a string; rejection catches the inverse
+    drift (LLM emits a list when it should emit a phrase)."""
+    extraction = """## Topic Card
+{"title": "X", "core_mechanism": ["first thing", "second thing"]}
+"""
+    assert parse_topic_card(extraction) == {}
+
+
+def test_parse_topic_card_accepts_empty_list_for_tie_backs() -> None:
+    """The LLM is allowed to emit `candidate_tie_backs: []` when no
+    tie-backs apply — that's a valid populated card, not a drift."""
+    extraction = """## Topic Card
+{"title": "X", "candidate_tie_backs": []}
+"""
+    card = parse_topic_card(extraction)
+    assert card == {"title": "X", "candidate_tie_backs": []}
+
+
+def test_parse_topic_card_omits_keys_the_llm_left_unset() -> None:
+    """Per the v4 prompt's "omit any key you cannot fill" instruction,
+    `exclude_none=True` keeps the dict shape clean — downstream
+    `apply_topic_diff` treats "key absent" as "no evidence" and writes
+    no row, vs explicit None which would force a None-check."""
+    extraction = """## Topic Card
+{"title": "X"}
+"""
+    card = parse_topic_card(extraction)
+    assert card == {"title": "X"}
+    assert "core_mechanism" not in card
+    assert "candidate_tie_backs" not in card
