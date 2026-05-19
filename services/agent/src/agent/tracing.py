@@ -453,6 +453,7 @@ def add_llm_call_observation(
     output_tokens: int | None = None,
     duration_ms: float = 0,
     trace_id: str | None = None,
+    metadata: dict | None = None,
 ) -> None:
     """Add a single-turn LLM call as an observation on a turn trace.
 
@@ -467,14 +468,20 @@ def add_llm_call_observation(
     pass an explicit trace_id; otherwise the observation may land on a
     later turn that happened to be active when the regen completed.
 
+    `metadata`: extra key-value pairs to merge into the span's metadata
+    (e.g. `{"schema": "ProfileCardModel"}` from `call_structured`). Keys
+    here can override the built-in ones if needed.
+
     Input is structured as the LLM message array (system + user) so
     Langfuse shows exactly what was sent to the model.
     """
-    metadata: dict = {"model": model, "duration_ms": round(duration_ms)}
+    span_metadata: dict = {"model": model, "duration_ms": round(duration_ms)}
     if input_tokens is not None:
-        metadata["input_tokens"] = input_tokens
+        span_metadata["input_tokens"] = input_tokens
     if output_tokens is not None:
-        metadata["output_tokens"] = output_tokens
+        span_metadata["output_tokens"] = output_tokens
+    if metadata:
+        span_metadata.update(metadata)
 
     _add_observation_to_last_turn(
         name=name,
@@ -483,7 +490,7 @@ def add_llm_call_observation(
             {"role": "user", "content": content},
         ],
         output_val=output,
-        metadata=metadata,
+        metadata=span_metadata,
         trace_id=trace_id,
     )
 

@@ -18,15 +18,18 @@ import time
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 
 from core.config import settings
 from core.registry import load_models
+
+T = TypeVar("T", bound=BaseModel)
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +215,160 @@ def build_intent_classifier_chain(
 
 
 # ---------------------------------------------------------------------------
+# Internal helpers shared by call() and call_structured().
+# ---------------------------------------------------------------------------
+
+
+async def _invoke_chain(
+    chain: list[ChainEntry],
+    messages: list,
+    *,
+    runnable_factory: Callable[[ChainEntry], Runnable],
+) -> tuple[Any, str, bool, Exception | None, str]:
+    """Iterate primary→fallback chain until one succeeds.
+
+    `runnable_factory` builds the per-entry runnable. For plain `call`
+    it's `lambda e: e.model`. For `call_structured` it wraps in
+    `.with_structured_output(schema, include_raw=True)` so the response
+    is a dict with `parsed` and `raw` keys.
+
+    Returns: (response, model_label, is_fallback, last_exc, attempt_label).
+    response is None when every backend failed.
+    """
+    if not chain:
+        raise RuntimeError(
+            "llm.call: chain builder returned an empty chain — no backends "
+            "to try. Check config/models.yaml has the relevant *_primary "
+            "or *_fallback keys."
+        )
+
+    response: Any = None
+    model_label = "llm/unknown"
+    is_fallback = False
+    last_exc: Exception | None = None
+    attempt_label = "llm/unknown"
+
+    for idx, entry in enumerate(chain):
+        attempt_label = f"llm/{entry.label}"
+        try:
+            runnable = runnable_factory(entry)
+            response = await asyncio.wait_for(
+                runnable.ainvoke(messages), timeout=entry.attempt_timeout
+            )
+            model_label = attempt_label
+            is_fallback = idx > 0
+            if is_fallback:
+                logger.info(
+                    "llm.call: %s used after %d primary failure(s)",
+                    attempt_label,
+                    idx,
+                )
+            break
+        except asyncio.TimeoutError as exc:
+            last_exc = exc
+            logger.warning(
+                "llm.call: %s timed out after %.0fs",
+                attempt_label,
+                entry.attempt_timeout,
+            )
+        # CancelledError is intentionally NOT caught — caller cancellation
+        # (e.g. user interrupts the agent mid-fetch) aborts the chain
+        # immediately rather than trying every backend.
+        except Exception as exc:
+            last_exc = exc
+            logger.warning(
+                "llm.call: %s failed: %s",
+                attempt_label,
+                exc,
+                exc_info=True,
+            )
+
+    return response, model_label, is_fallback, last_exc, attempt_label
+
+
+def _raise_all_backends_failed(
+    *,
+    last_exc: Exception,
+    attempt_label: str,
+    caller_name: str,
+    session_id: str | None,
+    content_len: int,
+    instruction_len: int,
+    max_completion_tokens: int,
+) -> None:
+    """Wrap the final backend's failure as RuntimeError with PEP-678 notes."""
+    resolved_for_note = session_id or (
+        _session_id_provider() if _session_id_provider else None
+    )
+    note_session = resolved_for_note or "unknown"
+    err = RuntimeError("llm.call: all backends failed")
+    err.add_note(
+        f"llm.call: caller={caller_name} session={note_session} "
+        f"last_attempted={attempt_label}"
+    )
+    err.add_note(
+        f"llm.call: content_len={content_len} "
+        f"instruction_len={instruction_len} "
+        f"max_completion_tokens={max_completion_tokens}"
+    )
+    raise err from last_exc
+
+
+def _emit_telemetry(
+    *,
+    caller_name: str,
+    instruction: str,
+    content: str,
+    output_text: str,
+    model_label: str,
+    is_fallback: bool,
+    duration_ms: float,
+    raw_message: AIMessage | None,
+    session_id: str | None,
+    trace_id: str | None,
+    extra_observation_metadata: dict | None = None,
+) -> tuple[int | None, int | None]:
+    """Side-effect block shared by call() and call_structured():
+    extract usage, write llm_event row, emit observation. Returns the
+    (input_tokens, output_tokens) pair so the caller can put them on
+    the returned LLMCallResult."""
+    usage = getattr(raw_message, "usage_metadata", None) or {}
+    input_tokens = usage.get("input_tokens")
+    output_tokens = usage.get("output_tokens")
+
+    resolved_session_id = session_id or (
+        _session_id_provider() if _session_id_provider else None
+    )
+
+    if resolved_session_id and _llm_event_sink is not None:
+        _llm_event_sink(
+            session_id=resolved_session_id,
+            model_label=model_label,
+            is_fallback=is_fallback,
+            ttft_ms=None,
+            total_ms=duration_ms,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
+
+    if _observation_sink is not None:
+        _observation_sink(
+            name=f"llm:{caller_name}",
+            instruction=instruction,
+            content=content,
+            output=output_text,
+            model=model_label,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            duration_ms=duration_ms,
+            trace_id=trace_id,
+            metadata=extra_observation_metadata,
+        )
+
+    return input_tokens, output_tokens
+
+
+# ---------------------------------------------------------------------------
 # call() — the main entry point.
 # ---------------------------------------------------------------------------
 
@@ -272,83 +429,33 @@ async def call(
     chain = builder(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
-    if not chain:
-        raise RuntimeError(
-            "llm.call: chain builder returned an empty chain — no backends "
-            "to try. Check config/models.yaml has the relevant *_primary "
-            "or *_fallback keys."
-        )
 
     messages = [
         SystemMessage(content=instruction),
         HumanMessage(content=content),
     ]
 
-    response = None
-    model_label = "llm/unknown"
-    is_fallback = False
-    last_exc: Exception | None = None
-    attempt_label = "llm/unknown"
-
-    for idx, entry in enumerate(chain):
-        attempt_label = f"llm/{entry.label}"
-        try:
-            response = await asyncio.wait_for(
-                entry.model.ainvoke(messages), timeout=entry.attempt_timeout
-            )
-            model_label = attempt_label
-            is_fallback = idx > 0
-            if is_fallback:
-                logger.info(
-                    "llm.call: %s used after %d primary failure(s)",
-                    attempt_label,
-                    idx,
-                )
-            break
-        except asyncio.TimeoutError as exc:
-            last_exc = exc
-            logger.warning(
-                "llm.call: %s timed out after %.0fs",
-                attempt_label,
-                entry.attempt_timeout,
-            )
-        # CancelledError is intentionally NOT caught — caller cancellation
-        # (e.g. user interrupts the agent mid-fetch) aborts the chain
-        # immediately rather than trying every backend.
-        except Exception as exc:
-            last_exc = exc
-            logger.warning(
-                "llm.call: %s failed: %s",
-                attempt_label,
-                exc,
-                exc_info=True,
-            )
+    response, model_label, is_fallback, last_exc, attempt_label = await _invoke_chain(
+        chain,
+        messages,
+        runnable_factory=lambda entry: entry.model,
+    )
 
     if response is None:
-        # Every backend failed; wrap the last failure in a stable type so
-        # callers can `except RuntimeError` instead of pattern-matching
-        # against whichever upstream type (TimeoutError, httpx.HTTPError…)
-        # the final backend produced. Original exception is on __cause__.
         assert last_exc is not None  # chain builder guarantees non-empty
-        resolved_for_note = session_id or (
-            _session_id_provider() if _session_id_provider else None
+        _raise_all_backends_failed(
+            last_exc=last_exc,
+            attempt_label=attempt_label,
+            caller_name=caller_name,
+            session_id=session_id,
+            content_len=len(content),
+            instruction_len=len(instruction),
+            max_completion_tokens=max_completion_tokens,
         )
-        note_session = resolved_for_note or "unknown"
-        err = RuntimeError("llm.call: all backends failed")
-        err.add_note(
-            f"llm.call: caller={caller_name} session={note_session} "
-            f"last_attempted={attempt_label}"
-        )
-        err.add_note(
-            f"llm.call: content_len={len(content)} "
-            f"instruction_len={len(instruction)} "
-            f"max_completion_tokens={max_completion_tokens}"
-        )
-        raise err from last_exc
 
-    # langchain AIMessage.content is str for chat-style models (could be a
-    # list of content blocks for multimodal — not a concern for these
-    # callers which always send plain text instructions).
+    # langchain AIMessage.content is str for chat-style models (a list
+    # of content blocks for multimodal — not a concern for these callers
+    # which always send plain text instructions).
     text_content = (
         response.content if isinstance(response.content, str) else str(response.content)
     )
@@ -356,47 +463,18 @@ async def call(
 
     duration_ms = (time.perf_counter() - start) * 1000
 
-    # langchain exposes token usage via `AIMessage.usage_metadata`, a
-    # dict like {"input_tokens": N, "output_tokens": N, "total_tokens": N}.
-    # Some backends don't populate it (older Ollama models, certain
-    # proxies) — log None rather than fail.
-    usage = getattr(response, "usage_metadata", None) or {}
-    input_tokens = usage.get("input_tokens")
-    output_tokens = usage.get("output_tokens")
-
-    # Log to sessions.db — prefer explicit session_id, fall back to the
-    # registered session-id provider.
-    resolved_session_id = session_id or (
-        _session_id_provider() if _session_id_provider else None
+    input_tokens, output_tokens = _emit_telemetry(
+        caller_name=caller_name,
+        instruction=instruction,
+        content=content,
+        output_text=result,
+        model_label=model_label,
+        is_fallback=is_fallback,
+        duration_ms=duration_ms,
+        raw_message=response,
+        session_id=session_id,
+        trace_id=trace_id,
     )
-
-    if resolved_session_id and _llm_event_sink is not None:
-        _llm_event_sink(
-            session_id=resolved_session_id,
-            model_label=model_label,
-            is_fallback=is_fallback,
-            ttft_ms=None,
-            total_ms=duration_ms,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-        )
-
-    # Emit observation on the current turn trace. When the caller
-    # supplied an explicit `trace_id`, pin to that turn instead —
-    # required for daemon-thread regens where `_last_turn_trace_id` has
-    # advanced past the triggering turn by the time the regen completes.
-    if _observation_sink is not None:
-        _observation_sink(
-            name=f"llm:{caller_name}",
-            instruction=instruction,
-            content=content,
-            output=result,
-            model=model_label,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            duration_ms=duration_ms,
-            trace_id=trace_id,
-        )
 
     logger.info(
         "llm.call: done — %d chars in, %d chars out, "
@@ -414,3 +492,150 @@ async def call(
         output_tokens=output_tokens,
         duration_ms=duration_ms,
     )
+
+
+# ---------------------------------------------------------------------------
+# call_structured() — pydantic-typed result via langchain structured output.
+# ---------------------------------------------------------------------------
+
+
+async def call_structured(
+    content: str,
+    instruction: str,
+    *,
+    schema: type[T],
+    caller_name: str = "unknown",
+    temperature: float = 0.1,
+    max_completion_tokens: int = 1500,
+    session_id: str | None = None,
+    chain_builder: Callable[..., list[ChainEntry]] | None = None,
+    trace_id: str | None = None,
+) -> tuple[T, LLMCallResult]:
+    """Single-turn LLM call returning a parsed pydantic model.
+
+    Same fallback + telemetry shape as `call()`, but uses langchain's
+    `with_structured_output(schema, include_raw=True)` to coerce the
+    model's response into the supplied pydantic schema. Eliminates the
+    "model returned JSON wrapped in ```json …``` fences" class of bugs
+    that ad-hoc `json.loads(result.text)` callers used to hit.
+
+    Args:
+        schema: A `pydantic.BaseModel` subclass. The provider's native
+            structured-output mechanism is used when available (OpenAI:
+            tool-calling); other backends may fall back to JSON mode +
+            internal parsing — langchain handles the dispatch.
+        temperature: Default 0.1 (lower than `call`'s 0.3) since
+            structured output benefits from determinism.
+
+    Returns:
+        ``(parsed_model, LLMCallResult)``. The result's `text` field
+        carries the raw JSON the underlying AIMessage returned, useful
+        for debugging when the parsed value looks wrong.
+
+    Raises:
+        RuntimeError: if every backend fails, or if the parsed value is
+            missing (provider returned no structured payload).
+    """
+    logger.info(
+        "llm.call_structured: starting — %d chars content, schema=%s",
+        len(content),
+        schema.__name__,
+    )
+    start = time.perf_counter()
+
+    builder = chain_builder or build_sub_agent_chain
+    chain = builder(
+        temperature=temperature, max_completion_tokens=max_completion_tokens
+    )
+
+    messages = [
+        SystemMessage(content=instruction),
+        HumanMessage(content=content),
+    ]
+
+    # include_raw=True asks langchain to return {"raw": AIMessage,
+    # "parsed": ModelInstance | None, "parsing_error": Exception | None}
+    # — gives us both the parsed result AND the AIMessage we need for
+    # token-usage telemetry.
+    def _factory(entry: ChainEntry) -> Runnable:
+        return entry.model.with_structured_output(schema, include_raw=True)
+
+    response, model_label, is_fallback, last_exc, attempt_label = await _invoke_chain(
+        chain, messages, runnable_factory=_factory
+    )
+
+    if response is None:
+        assert last_exc is not None
+        _raise_all_backends_failed(
+            last_exc=last_exc,
+            attempt_label=attempt_label,
+            caller_name=caller_name,
+            session_id=session_id,
+            content_len=len(content),
+            instruction_len=len(instruction),
+            max_completion_tokens=max_completion_tokens,
+        )
+
+    # langchain's structured-output wrapper returns a dict. The parsed
+    # value can be None when the model refused structured output entirely
+    # (provider doesn't support it / safety-blocked / bug). Surface that
+    # as a RuntimeError rather than handing back `None` and forcing every
+    # caller to None-check.
+    parsed: T | None = response.get("parsed")
+    raw_message: AIMessage | None = response.get("raw")
+    parsing_error = response.get("parsing_error")
+    if parsed is None:
+        err = RuntimeError(
+            f"llm.call_structured: backend returned no parsed payload for "
+            f"schema {schema.__name__}"
+        )
+        err.add_note(
+            f"llm.call_structured: caller={caller_name} "
+            f"last_attempted={attempt_label}"
+        )
+        if parsing_error is not None:
+            raise err from parsing_error
+        raise err
+
+    raw_text = ""
+    if raw_message is not None:
+        raw_text = (
+            raw_message.content
+            if isinstance(raw_message.content, str)
+            else str(raw_message.content)
+        )
+    raw_text = raw_text.strip()
+
+    duration_ms = (time.perf_counter() - start) * 1000
+
+    input_tokens, output_tokens = _emit_telemetry(
+        caller_name=caller_name,
+        instruction=instruction,
+        content=content,
+        output_text=raw_text or parsed.model_dump_json(),
+        model_label=model_label,
+        is_fallback=is_fallback,
+        duration_ms=duration_ms,
+        raw_message=raw_message,
+        session_id=session_id,
+        trace_id=trace_id,
+        extra_observation_metadata={"schema": schema.__name__},
+    )
+
+    logger.info(
+        "llm.call_structured: done — schema=%s, input_tokens=%s, "
+        "output_tokens=%s, %.0fms",
+        schema.__name__,
+        input_tokens,
+        output_tokens,
+        duration_ms,
+    )
+
+    result = LLMCallResult(
+        text=raw_text,
+        model=model_label,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        duration_ms=duration_ms,
+    )
+    return parsed, result

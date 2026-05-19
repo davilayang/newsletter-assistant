@@ -1,12 +1,13 @@
 # tests/core/test_llm.py
-# Contract tests for the `core.llm` injection points and call() behaviour.
+# Contract tests for the `core.llm` injection points + call() / call_structured.
 
 from unittest.mock import AsyncMock, MagicMock
 
 import core.llm as core_llm
 import pytest
 
-from core.llm import ChainEntry, LLMCallResult, call
+from core.llm import ChainEntry, LLMCallResult, call, call_structured
+from pydantic import BaseModel
 
 
 def _mock_entry(
@@ -193,6 +194,107 @@ async def test_llm_event_sink_called_when_session_id_provided():
     assert event_calls[0]["session_id"] == "sess-123"
     assert event_calls[0]["is_fallback"] is False
     assert event_calls[0]["model_label"].startswith("llm/")
+
+
+# ---------------------------------------------------------------------------
+# call_structured()
+# ---------------------------------------------------------------------------
+
+
+class _ToyCard(BaseModel):
+    role: str | None = None
+    project: str | None = None
+
+
+def _mock_structured_entry(
+    *,
+    label: str = "openai/structured",
+    timeout: float = 5.0,
+    parsed: BaseModel | None = None,
+    raw_content: str = '{"role": "data engineer"}',
+    parsing_error: Exception | None = None,
+) -> ChainEntry:
+    """Build a ChainEntry whose `.with_structured_output(...).ainvoke(...)`
+    returns the langchain include_raw=True dict shape:
+    `{"raw": AIMessage-like, "parsed": Model | None, "parsing_error": Exception | None}`.
+    """
+    raw_message = MagicMock()
+    raw_message.content = raw_content
+    raw_message.usage_metadata = {"input_tokens": 25, "output_tokens": 5}
+
+    runnable = MagicMock()
+    runnable.ainvoke = AsyncMock(
+        return_value={
+            "raw": raw_message,
+            "parsed": parsed,
+            "parsing_error": parsing_error,
+        }
+    )
+
+    model = MagicMock()
+    model.with_structured_output = MagicMock(return_value=runnable)
+    return ChainEntry(model=model, label=label, attempt_timeout=timeout)
+
+
+@pytest.mark.asyncio
+async def test_call_structured_returns_parsed_model_and_result():
+    """Happy path: provider returns a parsed schema instance + usage."""
+    parsed = _ToyCard(role="data engineer", project="voice agent")
+    entry = _mock_structured_entry(parsed=parsed)
+
+    out, metrics = await call_structured(
+        content="raw fact text",
+        instruction="extract role + project",
+        schema=_ToyCard,
+        chain_builder=lambda **_: [entry],
+    )
+
+    assert isinstance(out, _ToyCard)
+    assert out.role == "data engineer"
+    assert out.project == "voice agent"
+    assert isinstance(metrics, LLMCallResult)
+    assert metrics.input_tokens == 25
+    assert metrics.output_tokens == 5
+    # The model is wrapped via with_structured_output(schema, include_raw=True).
+    entry.model.with_structured_output.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_call_structured_raises_when_parsed_is_none():
+    """Provider returned no structured payload — surface as RuntimeError
+    rather than handing back None."""
+    entry = _mock_structured_entry(parsed=None)
+
+    with pytest.raises(RuntimeError, match="no parsed payload"):
+        await call_structured(
+            content="x",
+            instruction="y",
+            schema=_ToyCard,
+            chain_builder=lambda **_: [entry],
+        )
+
+
+@pytest.mark.asyncio
+async def test_call_structured_observation_carries_schema_name():
+    """The Langfuse observation metadata should include the schema name
+    so different structured callers are distinguishable in the UI."""
+    parsed = _ToyCard(role="x")
+    entry = _mock_structured_entry(parsed=parsed)
+    sink_calls: list[dict] = []
+
+    core_llm.register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+
+    await call_structured(
+        content="c",
+        instruction="i",
+        schema=_ToyCard,
+        caller_name="profile_processor",
+        chain_builder=lambda **_: [entry],
+    )
+
+    assert len(sink_calls) == 1
+    assert sink_calls[0]["name"] == "llm:profile_processor"
+    assert sink_calls[0]["metadata"] == {"schema": "_ToyCard"}
 
 
 @pytest.mark.asyncio
