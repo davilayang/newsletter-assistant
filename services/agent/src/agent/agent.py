@@ -404,6 +404,21 @@ def prewarm(proc: JobProcess):
     tracing.init()
 
 
+def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
+    """Fire Profile Card regen if facts have changed since the last regen.
+
+    The frontend container has no LLM stack, so the data-layer regen hook
+    in `session_store.add_fact` silently no-ops on UI writes. The agent
+    (which DOES have the LLM stack) picks up the slack at session start:
+    cheap staleness check, fire-and-forget schedule if stale.
+    """
+    if not session_store.is_profile_stale(db_path=db_path or session_store.DB_PATH):
+        return
+    from knowledge import profile_processor
+
+    profile_processor.schedule_regeneration(db_path)
+
+
 server = AgentServer(
     setup_fnc=prewarm,
     job_memory_warn_mb=1500,  # default 500; baseline ~1 GB with VAD + STT + TTS
@@ -424,6 +439,13 @@ async def session(ctx: JobContext):
     # Tag OTel spans with session_id so Langfuse groups traces by session.
     # On rejoin, continue turn numbering from where the previous connection left off.
     tracing.set_session_id(session_id, initial_turn_count=len(existing_turns))
+
+    # Pick up any facts written from a no-LLM caller (frontend container).
+    # Fire-and-forget; the regen completes in 5–30s while session start
+    # continues. First turn may inject a stale Profile Card; subsequent
+    # turns pick up the fresh one.
+    _schedule_regen_if_stale()
+
     if not is_rejoin:
         session_store.create_session(
             session_id,

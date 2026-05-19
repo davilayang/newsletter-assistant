@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **UI-written facts now regenerate the Profile Card on next voice session.** `session_store.add_fact` fires `profile_processor.schedule_regeneration` as a data-layer hook, but `regenerate_profile_card` resolves an LLM call via `from agent.sub_agent import sub_agent_call` — which fails in the frontend container (no `services/agent/` installed, no `livekit-agents` / `livekit-plugins-*` deps). The exception was caught by `schedule_regeneration._run`'s `except Exception` and logged at warning, so users who added profile facts through the UI saw their facts written but `profile_attrs` stayed empty. Fix lands in the layer that already has the LLM stack: agent's `session()` now calls a new `is_profile_stale()` predicate (cheap two-MAX-query timestamp comparison) and fires `schedule_regeneration` fire-and-forget at session start if facts have changed since the last regen. First turn of the post-write session may still inject a stale card; subsequent turns pick up the fresh one. No infrastructure inversion (frontend doesn't gain LLM deps), no new RPC. (`packages/knowledge/src/knowledge/session_store.py`, `services/agent/src/agent/agent.py`)
+
 ---
 
 ## [0.26.1] — 2026-05-19
