@@ -54,6 +54,19 @@ class InjectResult:
     chosen_by: str
     facts_count: int  # number of facts actually included in the message
     composed_message: str  # exact text appended to ChatContext as system role
+    # Fields surfaced so the agent caller can mirror them into Langfuse
+    # turn-trace metadata via the buffer_topic_card / buffer_profile_card
+    # helpers. Kept on InjectResult (vs re-fetching) because inject_per_turn
+    # already loaded both cards; the caller should not pay the cost twice.
+    topic_content_id: str | None = None
+    topic_attrs_count: int = 0
+    profile_attrs_count: int = 0
+    profile_source: str = "card"  # "card" (canonical) or "raw_facts" (fallback)
+    # Composed system message text for each card — empty string when the
+    # card wasn't injected. Mirrored into the per-turn trace's chat-array
+    # input so the operator sees what shaped the response.
+    topic_card_message: str = ""
+    profile_card_message: str = ""
 
 
 def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
@@ -249,19 +262,19 @@ def inject_per_turn(
     # leverage per the experiments (see plan §"Ordering in system message").
     # Both are appended as new system messages, preserving the prompt-prefix
     # cache contract documented at the top of this module.
+    topic_card_message = ""
     if topic_card:
-        chat_ctx.add_message(
-            role="system", content=compose_topic_card_message(topic_card)
-        )
+        topic_card_message = compose_topic_card_message(topic_card)
+        chat_ctx.add_message(role="system", content=topic_card_message)
 
+    profile_card_message = ""
     if profile_card:
-        chat_ctx.add_message(
-            role="system",
-            content=compose_profile_card_message(profile_card),
-        )
+        profile_card_message = compose_profile_card_message(profile_card)
+        chat_ctx.add_message(role="system", content=profile_card_message)
         composed = compose_lens_message(lens, [])
         chat_ctx.add_message(role="system", content=composed)
         facts_in_message = 0
+        profile_source = "card"
     else:
         # DEPRECATED: raw-facts fallback. Kept only until every active user
         # has at least one currently-valid `profile_attrs` row (background
@@ -284,6 +297,7 @@ def inject_per_turn(
         if not lens.suppresses_profile:
             for f in selected:
                 session_store.touch_fact(f.id, db_path=db_path)
+        profile_source = "raw_facts"
 
     session_store.append_lens_log(
         session_id,
@@ -304,6 +318,12 @@ def inject_per_turn(
         chosen_by=chosen_by,
         facts_count=facts_in_message,
         composed_message=composed,
+        topic_content_id=content_id if topic_card else None,
+        topic_attrs_count=len(topic_card),
+        profile_attrs_count=len(profile_card),
+        profile_source=profile_source,
+        topic_card_message=topic_card_message,
+        profile_card_message=profile_card_message,
     )
 
 

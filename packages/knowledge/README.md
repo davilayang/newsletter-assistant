@@ -59,7 +59,7 @@ from knowledge import store, session_store, research_store, vector_store
 
 # Profile Card (canonical per-user memory, derived from facts)
 from knowledge.session_store import get_profile_card, apply_profile_diff
-from knowledge.profile_processor import regenerate_profile_card, schedule_regeneration
+from knowledge.profile_processor import regenerate_profile_card, schedule_regeneration, register_trace_id_provider
 from knowledge.profile_vocab import PROFILE_ATTRIBUTES
 
 # Fetch (single entry point, source-aware tier routing, auto-caches to raw_store)

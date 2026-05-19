@@ -341,6 +341,87 @@ def test_inject_per_turn_omits_topic_card_when_absent(tmp_path, monkeypatch) -> 
     assert "Topic card" not in full
 
 
+def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
+    tmp_path, monkeypatch
+) -> None:
+    """The InjectResult carries the counts the caller needs to mirror into
+    Langfuse via buffer_topic_card / buffer_profile_card."""
+    import knowledge.session_store as sstore
+    import knowledge.store as raw_store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+
+    sstore.create_session("s1", db_path=sdb)
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    sstore.apply_profile_diff(
+        {"role": "scientist", "project": "newsletter-os"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=sdb,
+    )
+    raw_store.apply_topic_diff(
+        "c1",
+        {
+            "title": "T",
+            "core_mechanism": "M",
+            "transferable_pattern": "P",
+        },
+        generator_version="v4",
+        db_path=rdb,
+    )
+
+    result = inject_per_turn(
+        ChatContext(),
+        user_text="apply this to my work",
+        session_id="s1",
+        turn_index=0,
+        content_id="c1",
+    )
+
+    assert result.topic_content_id == "c1"
+    assert result.topic_attrs_count == 3
+    assert result.profile_attrs_count == 2
+    assert result.profile_source == "card"
+
+
+def test_inject_per_turn_result_marks_raw_facts_fallback(tmp_path, monkeypatch) -> None:
+    """When the canonical Profile Card is empty, the deprecated raw-facts
+    fallback runs and profile_source = 'raw_facts'."""
+    import knowledge.session_store as sstore
+    import knowledge.store as raw_store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+
+    sstore.create_session("s1", db_path=sdb)
+
+    result = inject_per_turn(
+        ChatContext(),
+        user_text="hi",
+        session_id="s1",
+        turn_index=0,
+    )
+
+    assert result.profile_attrs_count == 0
+    assert result.profile_source == "raw_facts"
+    assert result.topic_content_id is None
+    assert result.topic_attrs_count == 0
+
+
 def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     """inject_per_turn writes to lens_log and returns the InjectResult bundle."""
     import sqlite3
