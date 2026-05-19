@@ -30,10 +30,11 @@ COPY config/ ./config/
 # Install workspace packages (editable) after source is copied
 RUN uv sync --frozen --no-dev --package newsletter-agent
 
-# Pre-download LiveKit turn-detector model + tokenizer (~400MB) so the first
-# session doesn't pay the HF download cost. MultilingualModel.__init__ requires
-# languages.json present locally (local_files_only=True).
-RUN .venv/bin/python -m agent.agent download-files
+# NOTE: The LiveKit turn-detector model (~400MB) is downloaded at DEPLOY time,
+# not here, because docker-compose mounts a named `model-cache` volume at
+# /root/.cache which shadows any HF-cache content baked into the image. The
+# deploy script runs `docker compose run --rm --no-deps agent agent.agent
+# download-files` after `build`, which populates the volume idempotently.
 
 ENTRYPOINT [".venv/bin/python", "-m"]
 CMD ["agent.agent", "start"]

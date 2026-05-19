@@ -233,6 +233,13 @@ do_deploy() {
         info "Skipping image build (--no-build)"
     fi
 
+    # Populate the model-cache volume with HF models the agent needs at startup
+    # (LiveKit turn-detector languages.json/ONNX/tokenizer). Idempotent — HF
+    # download_from_hub no-ops when already cached. Required because the named
+    # volume shadows any HF cache baked into the image.
+    info "Ensuring model cache is populated..."
+    run_deploy "cd ~/${REMOTE_DIR} && ${compose} run --rm --no-deps agent agent.agent download-files"
+
     info "Restarting services..."
     run_deploy "cd ~/${REMOTE_DIR} && ${compose} up -d --force-recreate"
 
