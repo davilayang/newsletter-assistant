@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.2] — 2026-05-19
+
+### Changed
+
+- **UI-written facts now reliably regenerate the Profile Card on the next voice session.** `session_store.add_fact`'s data-layer regen hook was silently no-oping in the frontend container — the hook calls into `agent.sub_agent`, which is not installed there, so `ModuleNotFoundError` was swallowed by `schedule_regeneration`'s `except Exception` guard and logged at warning only, leaving `profile_attrs` stale after every UI fact write. Fix moves the trigger to the layer that already has the LLM stack: `agent.session()` calls a new `is_profile_stale()` predicate (two `MAX` timestamp queries) at boot and fires `schedule_regeneration` fire-and-forget if facts have changed since the last regen. First turn of the post-write session may still inject a stale card; subsequent turns pick up the refreshed one. No LLM deps added to the frontend container. (`packages/knowledge/src/knowledge/session_store.py`, `services/agent/src/agent/agent.py`)
+
+---
+
 ## [0.26.1] — 2026-05-19
 
 ### Added
