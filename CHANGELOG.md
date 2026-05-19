@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.4] — 2026-05-19
+
+### Changed
+
+- **Sub-agent chain swaps to OpenAI-primary; per-call latency drops 3–8s on the typical path.** Live-session sampling showed `gemma4:31b-cloud` failing `langchain-openai`'s `with_structured_output` at 100% rate via the OpenAI-compat shim; demoted Ollama stays as a degradation backstop. Track recovery via `is_fallback=1` on `sessions.db.llm_events`. (`config/models.yaml`)
+- **`core.llm` migrated to langchain primitives; new `call_structured(schema=)` returns parsed pydantic models.** Same external signature, telemetry strings, and `LLMCallResult` shape. Profile Card regen and intent classifier migrate to `call_structured` — their fence-stripping kludges removed. (`packages/core/src/core/llm/`, `packages/knowledge/src/knowledge/profile_processor.py`, `services/agent/src/agent/memory/intent_classifier.py`)
+- **Topic Card parser gains pydantic validation.** New `TopicCard` model catches string-where-list / list-where-string drift before rows reach `topic_attrs`. Fail-soft unchanged. (`packages/knowledge/src/knowledge/topic_vocab.py`, `packages/knowledge/src/knowledge/topic_card_parser.py`)
+
+---
+
 ## [0.26.3] — 2026-05-19
 
 ### Changed

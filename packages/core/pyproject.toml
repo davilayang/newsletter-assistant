@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-core"
-version = "0.26.3"
+version = "0.26.4"
 requires-python = ">=3.13"
 dependencies = [
     "pydantic-settings>=2.13.1,<3.0.0",
@@ -9,9 +9,10 @@ dependencies = [
     "google-auth-oauthlib==1.2.4",
     "google-api-python-client==2.188.0",
     "pyyaml>=6.0.3",
-    # Used by core.llm for ChatContext + chain iteration. Phase-2 of the
-    # sub_agent → langchain migration drops this dep again.
-    "livekit-agents~=1.3",
+    # langchain-openai covers both OpenAI and Ollama-Cloud (OpenAI-compat).
+    # Add langchain-groq if a Groq backend appears in chain configs.
+    "langchain-core>=1.0,<2.0",
+    "langchain-openai>=1.0,<2.0",
 ]
 
 [build-system]

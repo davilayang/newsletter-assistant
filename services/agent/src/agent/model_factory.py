@@ -51,9 +51,10 @@ def _build_llm(
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)
 
     llm._label = f"{provider}/{model}"
-    # Optional per-backend attempt timeout (seconds). Read by core.llm.call
-    # to bound each chain attempt independently. Default falls back to the
-    # caller's choice if the backend doesn't pin one.
+    # Optional per-backend attempt timeout (seconds). Read by the livekit
+    # FallbackAdapter used by `build_agent_llm` for the main voice loop —
+    # NOT by `core.llm.call`, which has its own `ChainEntry.attempt_timeout`
+    # field on the langchain-shaped chain it builds directly from models.yaml.
     if "attempt_timeout" in cfg:
         setattr(llm, "_attempt_timeout", float(cfg["attempt_timeout"]))
     return llm
@@ -74,66 +75,11 @@ def build_agent_llm() -> LLMFallbackAdapter:
     )
 
 
-_SUB_AGENT_CHAIN_KEYS = ("sub_agent_primary", "sub_agent_fallback")
-_INTENT_CLASSIFIER_CHAIN_KEYS = (
-    "intent_classifier_primary",
-    "intent_classifier_fallback",
-)
-
-
-def build_sub_agent_chain(
-    temperature: float = 0.3,
-    max_completion_tokens: int = 1500,
-) -> list[openai.LLM | groq.LLM]:
-    """Sub-agent LLM chain (primary → fallback) with `_label` attrs preserved.
-
-    Unlike the FallbackAdapter wrapper, this lets the caller record which
-    backend actually answered.
-    """
-    kwargs: dict[str, Any] = dict(
-        temperature=temperature, max_completion_tokens=max_completion_tokens
-    )
-    chain_cfgs = [model_config[k] for k in _SUB_AGENT_CHAIN_KEYS if k in model_config]
-    if not chain_cfgs:
-        raise RuntimeError(
-            "No sub-agent LLM configured. Add sub_agent_primary and/or "
-            "sub_agent_fallback to config/models.yaml."
-        )
-    return [_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain_cfgs]
-
-
-def build_intent_classifier_chain(
-    temperature: float = 0.0,
-    max_completion_tokens: int = 10,
-) -> list[openai.LLM | groq.LLM]:
-    """Intent-classifier chain (primary → fallback). Fires per voice turn,
-    so the primary is sized for low latency (short timeout, small output).
-
-    Falls back to the sub-agent chain when no classifier-specific config
-    is present — keeps older `config/models.yaml` files working.
-    """
-    kwargs: dict[str, Any] = dict(
-        temperature=temperature, max_completion_tokens=max_completion_tokens
-    )
-    chain_cfgs = [
-        model_config[k] for k in _INTENT_CLASSIFIER_CHAIN_KEYS if k in model_config
-    ]
-    if not chain_cfgs:
-        # Backward-compat: fall through to sub-agent chain if classifier
-        # block missing from models.yaml. Loud warning at startup so an
-        # upgrade-code-but-forgot-config user sees the latency regression
-        # before it bleeds into every voice turn — sub-agent timeouts
-        # are sized for article extraction (20s/60s), not per-turn
-        # classification.
-        logger.warning(
-            "intent_classifier_primary/fallback missing from models.yaml; "
-            "falling back to sub-agent chain (20s/60s timeouts). Add the "
-            "`intent_classifier_*` block to restore the 3s budget."
-        )
-        return build_sub_agent_chain(
-            temperature=temperature, max_completion_tokens=max_completion_tokens
-        )
-    return [_build_llm(cfg, extra_kwargs=kwargs) for cfg in chain_cfgs]
+# `build_sub_agent_chain` and `build_intent_classifier_chain` used to
+# live here. They moved into `packages/core/src/core/llm.py` when the
+# single-turn primitive swapped from livekit-shaped to langchain-shaped
+# chains — `core` is the right home now that it doesn't have to depend
+# on livekit's chat protocol.
 
 
 def build_agent_tts() -> TTSFallbackAdapter:

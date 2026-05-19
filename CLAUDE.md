@@ -185,7 +185,8 @@ packages/
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
     extraction_followups.py  # Follow-up chip generation for extraction results
-    extraction_prompts/   # Versioned extraction prompt templates (v0_legacy, v1, v2, v3)
+    extraction_prompts/   # Versioned extraction prompt templates (v0_legacy, v1, v2, v3, v4)
+    llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     registry.py           # Subscription registry loader (reads config/subscriptions.yaml)
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
 
@@ -212,8 +213,7 @@ packages/
 services/
   agent/src/agent/        # LiveKit voice agent — see services/agent/README.md for the full layout
     agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, lens injection)
-    model_factory.py      # LLM/TTS fallback chains from config/models.yaml
-    sub_agent.py          # Standalone LLM calls outside ChatContext (extraction, summarisation)
+    model_factory.py      # Voice-loop LLM/TTS FallbackAdapter chains from config/models.yaml (single-turn chains moved to core.llm)
     help.py               # /help response loader (reads config/help.yaml)
     speech.py             # TTS speech pipeline helpers
     tracing.py            # Langfuse / OpenTelemetry tracing setup
@@ -324,7 +324,7 @@ Other URLs: Jina Reader → Tavily
 PDF rendering is centralised in `knowledge/fetcher/pdf_extract.py` (LlamaParse REST primary → pymupdf4llm fallback); the arxiv and generic-PDF tiers both call into it with their own LlamaParse credit tier. Without `LLAMA_CLOUD_API_KEY`, LlamaParse is skipped and pymupdf4llm renders locally.
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
-**Sub-agent extraction** (`agent/sub_agent.py`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) pass raw content through a cheap sub-agent LLM that extracts key arguments, quotes, data, and conclusions (~2-3K chars). Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
+**Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) pass raw content through a cheap LLM that extracts multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections) plus a structured Topic Card JSON block — typically ~2-3K chars. Raw content never enters the main agent's ChatContext. Topic Card persists to `topic_attrs` via post-parse pydantic validation. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
 
 **YouTube proxy** *(cloud deployments only)*: YouTube blocks caption requests from cloud IPs. Run `scripts/setup-youtube-proxy.sh` on the Pi to set up a SOCKS proxy, then set `YOUTUBE_PROXY_URL` in the server's `.env`.
 

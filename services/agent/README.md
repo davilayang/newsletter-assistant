@@ -14,7 +14,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 | `evaluators/run.py` | Post-session evaluator orchestrator → posts to Langfuse |
 | `prompts/` | Jinja2 + plain-text prompts for main agent, single-turn callers, summary |
 | `speech.py` | TTS text normalisation (loads `config/speech_replacements.yaml`) |
-| `tracing.py` | Langfuse OTel integration — see [`docs/tracing.md`](docs/tracing.md) before editing or adding new LLM-call / per-turn observations. Registers `core.llm` injection points (observation sink, session-id provider, chain builder, llm-event sink) at `init()`. |
+| `tracing.py` | Langfuse OTel integration — see [`docs/tracing.md`](docs/tracing.md) before editing or adding new LLM-call / per-turn observations. Registers `core.llm` injection points (observation sink, session-id provider, llm-event sink) at `init()`. |
 | `help.py` | Pre-rendered `/help` bypass — short-circuits the LLM |
 
 ## Voice stack
@@ -35,7 +35,7 @@ services/agent/
 ├── README.md                          ← this file
 ├── src/agent/
 │   ├── agent.py                       ← NewsletterAssistant + AgentServer
-│   ├── model_factory.py               ← build_sub_agent_chain (registered into core.llm at boot)
+│   ├── model_factory.py               ← build_agent_llm, build_agent_tts (LiveKit-shaped chains; sub-agent/classifier chains moved to core.llm)
 │   ├── speech.py                      ← TTS text normaliser
 │   ├── tracing.py                     ← Langfuse OTel (module-level session state)
 │   ├── help.py                        ← /help LLM bypass
@@ -113,4 +113,4 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 - **Lens injection fail-soft** — memory bugs never break conversation; turn counter advances in a `finally` block.
 - **`/help` bypass** — pre-rendered outside the LLM. Must `raise StopResponse()` from `on_user_turn_completed` to actually skip generation.
 - **Typed-text path is separate from voice** — both share `inject_lens_for_turn()` but reach it through different LiveKit callbacks; both respect `/help` bypass.
-- **Sub-call isolation** — `core.llm.call()` never touches the main ChatContext. Used by `tools/content.py` (extraction), `tools/_common.py` (extract_content), `memory/summarize.py` (post-session summary), `memory/intent_classifier.py` (per-turn intent), and `knowledge.profile_processor` (canonical Profile Card regen).
+- **Sub-call isolation** — `core.llm.call()` / `core.llm.call_structured()` never touch the main ChatContext. Used by `tools/content.py` (extraction), `tools/_common.py` (extract_content), `memory/summarize.py` (post-session summary), `memory/intent_classifier.py` (per-turn intent, via `call_structured` with `IntentLabel` schema), and `knowledge.profile_processor` (canonical Profile Card regen).

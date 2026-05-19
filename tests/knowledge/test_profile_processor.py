@@ -115,42 +115,20 @@ async def test_regenerate_persists_valid_card(db: Path) -> None:
     }
 
 
-def test_parse_card_json_bare_object() -> None:
-    from knowledge.profile_processor import _parse_card_json
-
-    assert _parse_card_json('{"role": "x"}') == {"role": "x"}
-
-
-def test_parse_card_json_fenced_with_lang_tag() -> None:
-    """LLMs ignore 'JSON only' and wrap output in ```json fences. Patched
-    in 79c0e34 + this test stops the regression coming back."""
-    from knowledge.profile_processor import _parse_card_json
-
-    text = '```json\n{"role": "data engineer"}\n```'
-    assert _parse_card_json(text) == {"role": "data engineer"}
-
-
-def test_parse_card_json_fenced_without_lang_tag() -> None:
-    from knowledge.profile_processor import _parse_card_json
-
-    text = '```\n{"role": "x"}\n```'
-    assert _parse_card_json(text) == {"role": "x"}
-
-
 @pytest.mark.asyncio
-async def test_default_llm_canonicalise_handles_fenced_response(
+async def test_default_llm_canonicalise_returns_dump_of_parsed_card(
     db: Path, monkeypatch
 ) -> None:
-    """End-to-end: stub `core.llm.call` to return a fenced JSON string and
-    verify the real `_default_llm_canonicalise` (not a faked `llm_fn`)
-    round-trips it. The Phase 1 unit tests injected fake `llm_fn`s
-    returning dicts directly, bypassing this path entirely — which is
-    how the live-session fence-decode regression slipped through."""
+    """End-to-end: stub `core.llm.call_structured` to return a parsed
+    `ProfileCard` and verify `_default_llm_canonicalise` returns its
+    `model_dump(exclude_none=True)`. The Phase 1 fence-stripping path
+    is gone — structured output enforces the schema at the provider."""
     from core.llm import LLMCallResult
-    from knowledge.profile_processor import _default_llm_canonicalise
+    from knowledge.profile_processor import ProfileCard, _default_llm_canonicalise
 
-    fake = LLMCallResult(
-        text='```json\n{"role": "data engineer", "project": "voice agent"}\n```',
+    parsed = ProfileCard(role="data engineer", project="voice agent")
+    metrics = LLMCallResult(
+        text='{"role": "data engineer", "project": "voice agent"}',
         model="stub/model",
         input_tokens=10,
         output_tokens=20,
@@ -158,12 +136,38 @@ async def test_default_llm_canonicalise_handles_fenced_response(
     )
 
     async def _stub(**kwargs):
-        return fake
+        return parsed, metrics
 
-    monkeypatch.setattr("core.llm.call", _stub)
+    monkeypatch.setattr("core.llm.call_structured", _stub)
 
     out = await _default_llm_canonicalise("- role: I am a data engineer", {})
     assert out == {"role": "data engineer", "project": "voice agent"}
+
+
+@pytest.mark.asyncio
+async def test_default_llm_canonicalise_drops_omitted_fields(
+    db: Path, monkeypatch
+) -> None:
+    """`exclude_none=True` means the returned dict only carries fields
+    the LLM populated — important because `apply_profile_diff` reads
+    "missing key" as "no evidence" rather than "evidence absent"."""
+    from core.llm import LLMCallResult
+    from knowledge.profile_processor import ProfileCard, _default_llm_canonicalise
+
+    # Only `role` populated; the others stay None → must be excluded.
+    parsed = ProfileCard(role="data engineer")
+    metrics = LLMCallResult(
+        text="{}", model="stub/model", input_tokens=0, output_tokens=0, duration_ms=1.0
+    )
+
+    async def _stub(**kwargs):
+        return parsed, metrics
+
+    monkeypatch.setattr("core.llm.call_structured", _stub)
+
+    out = await _default_llm_canonicalise("- role: I am a data engineer", {})
+    assert out == {"role": "data engineer"}
+    assert "project" not in out
 
 
 # ── Data-layer hook tests ──────────────────────────────────────────────────

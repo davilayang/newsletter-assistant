@@ -3,14 +3,13 @@
 #
 # Triggered (fire-and-forget) from session_store fact-write paths
 # (add_fact / update_fact / remove_fact). Reads raw facts + the current
-# canonical card, calls `core.llm.call` to normalise into the controlled
-# vocabulary (PROFILE_ATTRIBUTES), and persists via apply_profile_diff.
+# canonical card, calls `core.llm.call_structured` to normalise into the
+# controlled vocabulary (PROFILE_ATTRIBUTES), and persists via
+# apply_profile_diff.
 #
 # Lives in `knowledge/` so the data-layer hook in session_store can call
 # it without crossing package boundaries (knowledge is the only shared
-# data package; agent and frontend both import it). LLM-call resolution
-# is injected: `core.llm.call` reads the chain builder registered by
-# `agent.tracing.init()`, so this module does NOT depend on `agent`.
+# data package; agent and frontend both import it).
 #
 # Promote to `knowledge-pipeline` once that repo's async memory layer
 # matures — canonical home for processor-derived memory products.
@@ -22,6 +21,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from pydantic import BaseModel, Field
+
 from knowledge import session_store
 from knowledge.profile_vocab import PROFILE_ATTRIBUTES
 
@@ -30,13 +31,35 @@ logger = logging.getLogger(__name__)
 GENERATOR_VERSION = "v1.0"
 
 _CANONICALISE_INSTRUCTION = (
-    "You normalise a list of raw user-stated facts into a compact canonical "
-    "profile card. Output ONLY a JSON object whose keys are drawn from this "
-    "controlled vocabulary: " + ", ".join(sorted(PROFILE_ATTRIBUTES)) + ". "
-    "Each value is a short human-readable phrase summarising the user across "
-    "all facts for that attribute. Omit attributes you have no evidence for. "
-    "No prose, no explanation — JSON object only."
+    "Normalise the user's raw facts into a compact canonical profile card. "
+    "The output schema's keys mirror the controlled vocabulary: "
+    + ", ".join(sorted(PROFILE_ATTRIBUTES))
+    + ". Each value is a short human-readable phrase summarising the user "
+    "across all facts for that attribute. Omit any attribute you have no "
+    "evidence for (leave the field unset)."
 )
+
+
+class ProfileCard(BaseModel):
+    """The canonical Profile Card schema.
+
+    Mirrors `PROFILE_ATTRIBUTES`. All fields optional so the LLM can
+    omit attributes it has no evidence for. Stays inside this module
+    because it's a knowledge-internal serialisation contract — no
+    other package should reach in.
+    """
+
+    role: str | None = Field(default=None, description="User's profession / job role")
+    project: str | None = Field(default=None, description="User's current main project")
+    expertise: str | None = Field(
+        default=None, description="Domains the user has deep expertise in"
+    )
+    curiosity: str | None = Field(
+        default=None, description="Topics the user is actively exploring"
+    )
+    preference: str | None = Field(
+        default=None, description="Working / communication preferences"
+    )
 
 
 async def _default_llm_canonicalise(
@@ -46,6 +69,11 @@ async def _default_llm_canonicalise(
 ) -> dict[str, str]:
     """Call the LLM to canonicalise facts → Profile Card dict.
 
+    Uses `core.llm.call_structured` so the response is a parsed
+    `ProfileCard` pydantic instance — no manual JSON fence stripping
+    needed. The provider's native structured-output mechanism enforces
+    the schema before the response reaches us.
+
     `triggering_trace_id`: when set, the Langfuse
     `llm:profile_processor` observation pins to that turn trace
     instead of whatever turn happens to be active when the regen
@@ -53,7 +81,7 @@ async def _default_llm_canonicalise(
     can omit and rely on the `_last_turn_trace_id` fallback in
     `add_llm_call_observation`.
     """
-    from core.llm import call as llm_call
+    from core.llm import call_structured
 
     payload = (
         "Current canonical card (may be empty):\n"
@@ -61,34 +89,16 @@ async def _default_llm_canonicalise(
         "Raw user-stated facts:\n"
         f"{facts_text}"
     )
-    result = await llm_call(
+    card, _metrics = await call_structured(
         content=payload,
         instruction=_CANONICALISE_INSTRUCTION,
+        schema=ProfileCard,
         caller_name="profile_processor",
         temperature=0.1,
         max_completion_tokens=500,
         trace_id=triggering_trace_id,
     )
-    return _parse_card_json(result.text)
-
-
-def _parse_card_json(text: str) -> dict[str, str]:
-    """Parse the sub-agent's JSON response into a Profile Card dict.
-
-    Tries `json.loads` directly first; on failure, strips a single leading
-    ```json (or plain ```) prefix and trailing ``` suffix and retries. This
-    is a stopgap for models that ignore "output JSON only" and wrap the body
-    in a markdown fence — the principled fix is provider-native structured
-    output (see memory: project_structured_output_subagent).
-    """
-    stripped = text.strip()
-    try:
-        return json.loads(stripped)
-    except json.JSONDecodeError:
-        pass
-    unfenced = stripped.removeprefix("```json").removeprefix("```").strip()
-    unfenced = unfenced.removesuffix("```").strip()
-    return json.loads(unfenced)
+    return card.model_dump(exclude_none=True)
 
 
 # Per-db_path lock to serialise concurrent regenerations. Two simultaneous
