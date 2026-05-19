@@ -3,10 +3,17 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
-import core.llm as core_llm
 import pytest
 
-from core.llm import ChainEntry, LLMCallResult, call, call_structured
+from core.llm import (
+    ChainEntry,
+    LLMCallResult,
+    _state,
+    call,
+    call_structured,
+    register_llm_event_sink,
+    register_observation_sink,
+)
 from pydantic import BaseModel
 
 
@@ -39,20 +46,20 @@ def _reset_registrations():
     """Snapshot+restore the three injection-point module globals so each
     test runs against a clean slate without leaking state across cases."""
     saved = (
-        core_llm._observation_sink,
-        core_llm._session_id_provider,
-        core_llm._llm_event_sink,
+        _state._observation_sink,
+        _state._session_id_provider,
+        _state._llm_event_sink,
     )
-    core_llm._observation_sink = None
-    core_llm._session_id_provider = None
-    core_llm._llm_event_sink = None
+    _state._observation_sink = None
+    _state._session_id_provider = None
+    _state._llm_event_sink = None
     try:
         yield
     finally:
         (
-            core_llm._observation_sink,
-            core_llm._session_id_provider,
-            core_llm._llm_event_sink,
+            _state._observation_sink,
+            _state._session_id_provider,
+            _state._llm_event_sink,
         ) = saved
 
 
@@ -155,7 +162,7 @@ async def test_observation_sink_receives_llm_prefixed_name():
     def _sink(**kwargs):
         sink_calls.append(kwargs)
 
-    core_llm.register_observation_sink(_sink)
+    register_observation_sink(_sink)
 
     await call(
         content="x",
@@ -181,7 +188,7 @@ async def test_llm_event_sink_called_when_session_id_provided():
     def _event_sink(**kwargs):
         event_calls.append(kwargs)
 
-    core_llm.register_llm_event_sink(_event_sink)
+    register_llm_event_sink(_event_sink)
 
     await call(
         content="x",
@@ -282,7 +289,7 @@ async def test_call_structured_observation_carries_schema_name():
     entry = _mock_structured_entry(parsed=parsed)
     sink_calls: list[dict] = []
 
-    core_llm.register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+    register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
 
     await call_structured(
         content="c",

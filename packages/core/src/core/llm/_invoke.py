@@ -1,0 +1,160 @@
+# src/core/llm/_invoke.py
+# Internal helpers shared by call() and call_structured(): the chain
+# iteration loop, the all-backends-failed wrap, and the telemetry sink
+# dispatch. Reads injection-point sinks from `_state` so live agent
+# wiring (observation sink, llm-event sink) flows through automatically.
+
+import asyncio
+import logging
+
+from collections.abc import Callable
+from typing import Any
+
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import Runnable
+
+from . import _state
+from ._types import ChainEntry
+
+logger = logging.getLogger(__name__)
+
+
+async def _invoke_chain(
+    chain: list[ChainEntry],
+    messages: list,
+    *,
+    runnable_factory: Callable[[ChainEntry], Runnable],
+) -> tuple[Any, str, bool, Exception | None, str]:
+    """Iterate primary→fallback chain until one succeeds.
+
+    `runnable_factory` is `lambda e: e.model` for plain `call`, or wraps
+    in `.with_structured_output(schema, include_raw=True)` for
+    `call_structured` (returns a dict with `parsed` / `raw` / `parsing_error`).
+
+    Returns (response, model_label, is_fallback, last_exc, attempt_label).
+    `response` is None when every backend failed.
+    """
+    if not chain:
+        raise RuntimeError(
+            "llm.call: chain builder returned an empty chain — no backends "
+            "to try. Check config/models.yaml has the relevant *_primary "
+            "or *_fallback keys."
+        )
+
+    response: Any = None
+    model_label = "llm/unknown"
+    is_fallback = False
+    last_exc: Exception | None = None
+    attempt_label = "llm/unknown"
+
+    for idx, entry in enumerate(chain):
+        attempt_label = f"llm/{entry.label}"
+        try:
+            runnable = runnable_factory(entry)
+            response = await asyncio.wait_for(
+                runnable.ainvoke(messages), timeout=entry.attempt_timeout
+            )
+            model_label = attempt_label
+            is_fallback = idx > 0
+            if is_fallback:
+                logger.info(
+                    "llm.call: %s used after %d primary failure(s)",
+                    attempt_label,
+                    idx,
+                )
+            break
+        except asyncio.TimeoutError as exc:
+            last_exc = exc
+            logger.warning(
+                "llm.call: %s timed out after %.0fs",
+                attempt_label,
+                entry.attempt_timeout,
+            )
+        # CancelledError is intentionally NOT caught — caller cancellation
+        # (e.g. user interrupts the agent mid-fetch) aborts the chain
+        # immediately rather than trying every backend.
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("llm.call: %s failed: %s", attempt_label, exc, exc_info=True)
+
+    return response, model_label, is_fallback, last_exc, attempt_label
+
+
+def _raise_all_backends_failed(
+    *,
+    last_exc: Exception,
+    attempt_label: str,
+    caller_name: str,
+    session_id: str | None,
+    content_len: int,
+    instruction_len: int,
+    max_completion_tokens: int,
+) -> None:
+    """Wrap the final backend's failure as RuntimeError with PEP-678 notes."""
+    resolved_for_note = session_id or (
+        _state._session_id_provider() if _state._session_id_provider else None
+    )
+    note_session = resolved_for_note or "unknown"
+    err = RuntimeError("llm.call: all backends failed")
+    err.add_note(
+        f"llm.call: caller={caller_name} session={note_session} "
+        f"last_attempted={attempt_label}"
+    )
+    err.add_note(
+        f"llm.call: content_len={content_len} "
+        f"instruction_len={instruction_len} "
+        f"max_completion_tokens={max_completion_tokens}"
+    )
+    raise err from last_exc
+
+
+def _emit_telemetry(
+    *,
+    caller_name: str,
+    instruction: str,
+    content: str,
+    output_text: str,
+    model_label: str,
+    is_fallback: bool,
+    duration_ms: float,
+    raw_message: AIMessage | None,
+    session_id: str | None,
+    trace_id: str | None,
+    extra_observation_metadata: dict | None = None,
+) -> tuple[int | None, int | None]:
+    """Extract usage, write llm_event row, emit observation. Returns
+    `(input_tokens, output_tokens)` for the caller's LLMCallResult."""
+    usage = getattr(raw_message, "usage_metadata", None) or {}
+    input_tokens = usage.get("input_tokens")
+    output_tokens = usage.get("output_tokens")
+
+    resolved_session_id = session_id or (
+        _state._session_id_provider() if _state._session_id_provider else None
+    )
+
+    if resolved_session_id and _state._llm_event_sink is not None:
+        _state._llm_event_sink(
+            session_id=resolved_session_id,
+            model_label=model_label,
+            is_fallback=is_fallback,
+            ttft_ms=None,
+            total_ms=duration_ms,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
+
+    if _state._observation_sink is not None:
+        _state._observation_sink(
+            name=f"llm:{caller_name}",
+            instruction=instruction,
+            content=content,
+            output=output_text,
+            model=model_label,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            duration_ms=duration_ms,
+            trace_id=trace_id,
+            metadata=extra_observation_metadata,
+        )
+
+    return input_tokens, output_tokens
