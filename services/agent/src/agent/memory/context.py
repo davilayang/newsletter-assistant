@@ -62,6 +62,11 @@ class InjectResult:
     topic_attrs_count: int = 0
     profile_attrs_count: int = 0
     profile_source: str = "card"  # "card" (canonical) or "raw_facts" (fallback)
+    # Composed system message text for each card — empty string when the
+    # card wasn't injected. Mirrored into the per-turn trace's chat-array
+    # input so the operator sees what shaped the response.
+    topic_card_message: str = ""
+    profile_card_message: str = ""
 
 
 def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
@@ -257,16 +262,15 @@ def inject_per_turn(
     # leverage per the experiments (see plan §"Ordering in system message").
     # Both are appended as new system messages, preserving the prompt-prefix
     # cache contract documented at the top of this module.
+    topic_card_message = ""
     if topic_card:
-        chat_ctx.add_message(
-            role="system", content=compose_topic_card_message(topic_card)
-        )
+        topic_card_message = compose_topic_card_message(topic_card)
+        chat_ctx.add_message(role="system", content=topic_card_message)
 
+    profile_card_message = ""
     if profile_card:
-        chat_ctx.add_message(
-            role="system",
-            content=compose_profile_card_message(profile_card),
-        )
+        profile_card_message = compose_profile_card_message(profile_card)
+        chat_ctx.add_message(role="system", content=profile_card_message)
         composed = compose_lens_message(lens, [])
         chat_ctx.add_message(role="system", content=composed)
         facts_in_message = 0
@@ -318,6 +322,8 @@ def inject_per_turn(
         topic_attrs_count=len(topic_card),
         profile_attrs_count=len(profile_card),
         profile_source=profile_source,
+        topic_card_message=topic_card_message,
+        profile_card_message=profile_card_message,
     )
 
 

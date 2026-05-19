@@ -300,6 +300,116 @@ class TestLensBuffer:
         traces = _get_batch_calls(_setup_tracing)
         assert traces[0]["input"] == "hi"  # not a list
 
+    def test_all_injected_system_messages_appear_in_chat_array(self, _setup_tracing):
+        """Phase 3.5: `session_turn_NNN.input` mirrors the per-turn
+        shaping the LLM saw — Topic Card + Profile Card + lens + policy
+        directive, in the same order the agent appended them to chat_ctx,
+        followed by the user message. The goal is the per-turn trace
+        view tells you what produced the response without drilling into
+        the parent `voice_session > llm_node > llm_request` observation.
+        """
+        tracing.buffer_topic_card(
+            content_id="medium-xyz",
+            attrs_count=5,
+            composed_message="Topic card:\n- core_mechanism: lock weights once",
+        )
+        tracing.buffer_profile_card(
+            attrs_count=4,
+            source="card",
+            composed_message="User profile:\n- curiosity: RAG retrieval quality",
+        )
+        tracing.buffer_lens(
+            lens_name="applicability",
+            chosen_by="default",
+            facts_count=0,
+            composed_message="When you are answering a substantive question…",
+        )
+        tracing.buffer_policy(
+            intent="mechanism",
+            opening_angle="explain",
+            hook_anchor="lock weights once",
+            next_move_type="paraphrase_check",
+            content_id="medium-xyz",
+            composed_message="Shape this turn as: explain. Anchor on: lock weights once. Next move: paraphrase_check.",
+        )
+        tracing.emit_turn_trace(role="user", content="how does this work?")
+        tracing.emit_turn_trace(role="assistant", content="It works by…")
+
+        traces = _get_batch_calls(_setup_tracing)
+        chat = traces[0]["input"]
+        assert isinstance(chat, list)
+        # Order matches what the LLM actually saw on the LiveKit side:
+        # Topic Card → Profile Card → lens → policy directive → user.
+        assert chat[0]["role"] == "system"
+        assert "Topic card" in chat[0]["content"]
+        assert chat[1]["role"] == "system"
+        assert "User profile" in chat[1]["content"]
+        assert chat[2]["role"] == "system"
+        assert "When you are answering" in chat[2]["content"]
+        assert chat[3]["role"] == "system"
+        assert "Shape this turn as" in chat[3]["content"]
+        assert chat[4] == {"role": "user", "content": "how does this work?"}
+
+    def test_partial_injection_only_includes_buffered_messages(self, _setup_tracing):
+        """When Topic Card is empty (e.g. arxiv content with no extracted
+        Topic Card) the input array skips that slot — the operator sees
+        only what was actually injected this turn, not phantom empty rows.
+        """
+        # Topic Card omitted. Profile + lens + policy injected.
+        tracing.buffer_profile_card(
+            attrs_count=4, source="card", composed_message="User profile:\n- role: x"
+        )
+        tracing.buffer_lens(
+            lens_name="applicability",
+            chosen_by="default",
+            facts_count=0,
+            composed_message="Lens instruction here",
+        )
+        tracing.buffer_policy(
+            intent="mechanism",
+            opening_angle="explain",
+            hook_anchor=None,
+            next_move_type="paraphrase_check",
+            content_id=None,
+            composed_message="Shape this turn as: explain. Next move: paraphrase_check.",
+        )
+        tracing.emit_turn_trace(role="user", content="why?")
+        tracing.emit_turn_trace(role="assistant", content="because…")
+
+        traces = _get_batch_calls(_setup_tracing)
+        chat = traces[0]["input"]
+        assert isinstance(chat, list)
+        assert len(chat) == 4  # profile + lens + policy + user, no topic
+        assert "User profile" in chat[0]["content"]
+        assert "Lens instruction" in chat[1]["content"]
+        assert "Shape this turn" in chat[2]["content"]
+        assert chat[3]["role"] == "user"
+
+    def test_all_buffered_messages_cleared_after_use(self, _setup_tracing):
+        """Phase 3.5 buffers all reset alongside the lens buffer after
+        the assistant turn emits."""
+        tracing.buffer_topic_card(
+            content_id="x", attrs_count=1, composed_message="Topic card: x"
+        )
+        tracing.buffer_profile_card(
+            attrs_count=1, source="card", composed_message="User profile: y"
+        )
+        tracing.buffer_policy(
+            intent="mechanism",
+            opening_angle="explain",
+            hook_anchor=None,
+            next_move_type="paraphrase_check",
+            content_id=None,
+            composed_message="Shape this turn as: explain.",
+        )
+        tracing.emit_turn_trace(role="assistant", content="turn 1")
+        tracing.emit_turn_trace(role="assistant", content="turn 2")
+
+        traces = _get_batch_calls(_setup_tracing)
+        # Second turn must not re-attach stale chat-array entries.
+        second = traces[1]["input"]
+        assert second is None or isinstance(second, str)
+
 
 # ---------------------------------------------------------------------------
 # Phase 3.5 — explicit trace_id override on add_sub_agent_observation
@@ -349,6 +459,45 @@ class TestSubAgentObservationTraceIdOverride:
         # The most recent observation attaches to the SNAPSHOT trace,
         # not whatever `_last_turn_trace_id` is at execution time.
         assert self._last_observation_trace_id(_setup_tracing) == triggering_trace
+
+    def test_default_fallback_prefers_pending_over_last_turn(self, _setup_tracing):
+        """Sub-agent calls from inside `on_user_turn_completed` (e.g. the
+        intent classifier) fire BEFORE the assistant emit advances
+        `_last_turn_trace_id` to the new turn. Reading the bare global
+        in those cases attributes the observation to the PREVIOUS turn.
+
+        Observed empirically in session newsletter-76f9d29d5a30 — the
+        `sub_agent:intent_classifier` for the "What is the Hardware Graph
+        Engine" question landed on session_turn_006 (prior assistant
+        emit) instead of session_turn_007 (the question's own turn).
+
+        Fix: the trace_id fallback inside `_add_observation_to_last_turn`
+        prefers `_pending_turn_trace_id` when present.
+        """
+        # Establish a previous turn so _last_turn_trace_id is populated.
+        tracing.emit_turn_trace(role="user", content="prior")
+        tracing.emit_turn_trace(role="assistant", content="reply")
+        previous_turn = tracing._last_turn_trace_id
+
+        # New user turn arrives — pre-allocation fires.
+        tracing.emit_turn_trace(role="user", content="new question")
+        in_flight = tracing._pending_turn_trace_id
+        assert in_flight is not None and in_flight != previous_turn
+
+        # Sub-agent call from inside on_user_turn_completed (intent
+        # classifier) runs BEFORE any assistant/tool_call emit. With the
+        # fallback fix, the observation should attach to the IN-FLIGHT
+        # turn, not the previous one.
+        tracing.add_sub_agent_observation(
+            name="sub_agent:intent_classifier",
+            instruction="Classify.",
+            content="new question",
+            output="mechanism",
+            model="sub_agent/test",
+            duration_ms=5.0,
+        )
+
+        assert self._last_observation_trace_id(_setup_tracing) == in_flight
 
     def test_user_emit_pre_allocates_turn_trace_id_for_in_flight_tools(
         self, _setup_tracing

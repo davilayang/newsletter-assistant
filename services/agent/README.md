@@ -15,7 +15,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 | `prompts/` | Jinja2 + plain-text prompts for main agent, sub-agent, summary |
 | `sub_agent.py` | Standalone LLM calls outside ChatContext (extraction, summarisation) |
 | `speech.py` | TTS text normalisation (loads `config/speech_replacements.yaml`) |
-| `tracing.py` | Langfuse OTel integration |
+| `tracing.py` | Langfuse OTel integration — see [`docs/tracing.md`](docs/tracing.md) before editing or adding new sub-agent / per-turn observations |
 | `help.py` | Pre-rendered `/help` bypass — short-circuits the LLM |
 
 ## Voice stack

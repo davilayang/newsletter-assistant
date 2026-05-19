@@ -225,7 +225,8 @@ class NewsletterAssistant(Agent):
             policy = select_response_policy(
                 intent, topic_card=topic_card, profile_card=profile_card
             )
-            chat_ctx.add_message(role="system", content=compose_policy_message(policy))
+            policy_message = compose_policy_message(policy)
+            chat_ctx.add_message(role="system", content=policy_message)
             append_policy_log(
                 self._session_id,
                 turn_index=effective_turn,
@@ -237,15 +238,16 @@ class NewsletterAssistant(Agent):
                 profile_attr_count=len(profile_card),
                 db_path=session_store.DB_PATH,
             )
-            # Phase 3.5 — mirror policy selection into Langfuse turn metadata.
-            # Buffered now, attached to the assistant turn when emit_turn_trace
-            # fires (same shape as buffer_lens).
+            # Phase 3.5 — mirror policy selection into Langfuse turn metadata
+            # AND the composed directive into the per-turn trace's chat-array
+            # input (so operators see the exact shaping the LLM received).
             tracing.buffer_policy(
                 intent=intent,
                 opening_angle=policy.opening_angle,
                 hook_anchor=policy.hook_anchor or None,
                 next_move_type=policy.next_move_type,
                 content_id=content_id,
+                composed_message=policy_message,
             )
         except Exception:
             logger.warning(
@@ -303,14 +305,18 @@ class NewsletterAssistant(Agent):
             )
             # Phase 3.5 — mirror Topic Card + Profile Card injection state too.
             # `inject_per_turn` already loaded both cards; re-using its result
-            # avoids a second round-trip to raw_store / session_store.
+            # avoids a second round-trip to raw_store / session_store. The
+            # composed messages are passed through so the per-turn trace's
+            # `input` chat array shows the literal text the LLM saw.
             tracing.buffer_topic_card(
                 content_id=result.topic_content_id,
                 attrs_count=result.topic_attrs_count,
+                composed_message=result.topic_card_message,
             )
             tracing.buffer_profile_card(
                 attrs_count=result.profile_attrs_count,
                 source=result.profile_source,
+                composed_message=result.profile_card_message,
             )
         except Exception:
             logger.warning(
@@ -345,6 +351,16 @@ class NewsletterAssistant(Agent):
         if await _try_help_bypass(self.session, user_text, source="voice"):
             self._turn_index += 1  # keep counter monotonic across all turn types
             raise StopResponse()
+
+        # Pre-allocate the upcoming turn's Langfuse trace_id BEFORE the
+        # inject methods fire any per-turn sub-agent calls. LiveKit's
+        # `conversation_item_added` event for the user message arrives
+        # AFTER this hook returns (framework commits the message
+        # internally during generate_reply), so without this call the
+        # intent_classifier observation would attribute to the previous
+        # turn's trace_id. See `tracing.begin_user_turn` for the
+        # event-ordering rationale.
+        tracing.begin_user_turn()
 
         # Snapshot turn_index so lens + policy write the SAME value to
         # their respective logs (load-bearing for the Roadmap 5 dual-log
@@ -578,6 +594,12 @@ async def session(ctx: JobContext):
 
         if await _try_help_bypass(sess, ev.text, source="text"):
             return
+
+        # Same pre-allocation reason as on_user_turn_completed: the user
+        # message gets committed to history by sess.generate_reply()
+        # below, AFTER inject_response_policy_for_turn has already
+        # fired its intent_classifier sub-agent call.
+        tracing.begin_user_turn()
 
         # Voice path mutates the writable turn_ctx given by LiveKit; for the
         # text path we copy the read-only Agent.chat_ctx, mutate the copy,

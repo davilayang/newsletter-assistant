@@ -51,6 +51,13 @@ _pending_lens_message: str | None = None  # Composed system message text
 _pending_policy_meta: dict | None = None
 _pending_topic_meta: dict | None = None
 _pending_profile_meta: dict | None = None
+# Phase 3.5 — composed system message text for each per-turn injection.
+# Mirrors `_pending_lens_message`. Concatenated into `session_turn_NNN.input`
+# at assistant emit so the per-turn trace view shows what shaped the response
+# without drilling into the parent `voice_session > llm_node > llm_request`.
+_pending_topic_card_message: str | None = None
+_pending_profile_card_message: str | None = None
+_pending_policy_message: str | None = None
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
@@ -81,6 +88,8 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _pending_user_message, _pending_transcript_confidence
     global _pending_llm_metrics, _pending_lens_meta, _pending_lens_message
     global _pending_policy_meta, _pending_topic_meta, _pending_profile_meta
+    global _pending_topic_card_message, _pending_profile_card_message
+    global _pending_policy_message
     global _last_turn_trace_id, _pending_turn_trace_id
     _session_id = session_id
     _trace_id = None
@@ -93,6 +102,9 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_policy_meta = None
     _pending_topic_meta = None
     _pending_profile_meta = None
+    _pending_topic_card_message = None
+    _pending_profile_card_message = None
+    _pending_policy_message = None
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
@@ -114,6 +126,29 @@ def snapshot_current_turn_trace_id() -> str | None:
     rationale.
     """
     return _pending_turn_trace_id or _last_turn_trace_id
+
+
+def begin_user_turn() -> None:
+    """Pre-allocate the upcoming turn's trace_id at turn entry.
+
+    `emit_turn_trace(role="user")` also pre-allocates, but it fires LATE
+    in the LiveKit flow: `conversation_item_added` for the user message
+    is triggered by `sess.generate_reply(user_input=…)` (text path) /
+    framework-internal commit (voice path) AFTER `inject_*_for_turn`
+    has already run. By that time the per-turn `intent_classifier`
+    sub-agent has fired and read `_last_turn_trace_id` — the previous
+    turn's id.
+
+    Call this at the very top of `on_user_turn_completed` /
+    `_safe_text_input_cb` (after the /help bypass) so any per-turn
+    sub-agent fired during the inject phase pins to the correct turn.
+    Idempotent — second call within the same turn is a no-op.
+    """
+    global _pending_turn_trace_id
+    if _pending_turn_trace_id is None:
+        import uuid as _uuid
+
+        _pending_turn_trace_id = _uuid.uuid4().hex
 
 
 def get_langfuse_client():
@@ -189,6 +224,7 @@ def buffer_policy(
     hook_anchor: str | None,
     next_move_type: str,
     content_id: str | None,
+    composed_message: str | None = None,
 ) -> None:
     """Buffer Response Policy fields (Phase 3) for the next assistant turn.
 
@@ -196,8 +232,12 @@ def buffer_policy(
     emits, so we stash the fields here and merge into the turn's metadata
     when emit_turn_trace fires. Enables Langfuse filter-by-tag for
     `policy_intent` / `policy_opening_angle` / `policy_next_move_type`.
+
+    `composed_message` (Phase 3.5 polish): the literal text appended to
+    the LiveKit ChatContext. Mirrored into `session_turn_NNN.input` so
+    the per-turn trace view shows exactly what shaped the response.
     """
-    global _pending_policy_meta
+    global _pending_policy_meta, _pending_policy_message
     _pending_policy_meta = {
         "policy_intent": intent,
         "policy_opening_angle": opening_angle,
@@ -205,22 +245,38 @@ def buffer_policy(
         "policy_next_move_type": next_move_type,
         "policy_content_id": content_id,
     }
+    _pending_policy_message = composed_message
 
 
-def buffer_topic_card(*, content_id: str | None, attrs_count: int) -> None:
+def buffer_topic_card(
+    *,
+    content_id: str | None,
+    attrs_count: int,
+    composed_message: str | None = None,
+) -> None:
     """Buffer Topic Card injection fields (Phase 2) for the next assistant turn.
 
     `attrs_count == 0` is a valid signal — it means a Topic Card lookup ran
     but the card was empty (no content_id or no extracted attrs yet).
+
+    `composed_message` mirrors the system message appended to the agent's
+    ChatContext into `session_turn_NNN.input` so the per-turn trace view
+    is a faithful summary of what shaped the response.
     """
-    global _pending_topic_meta
+    global _pending_topic_meta, _pending_topic_card_message
     _pending_topic_meta = {
         "topic_content_id": content_id,
         "topic_attrs_count": attrs_count,
     }
+    _pending_topic_card_message = composed_message or None
 
 
-def buffer_profile_card(*, attrs_count: int, source: str) -> None:
+def buffer_profile_card(
+    *,
+    attrs_count: int,
+    source: str,
+    composed_message: str | None = None,
+) -> None:
     """Buffer Profile Card injection fields (Phase 1) for the next assistant turn.
 
     `source` is either `"card"` (canonical `profile_attrs`) or
@@ -228,12 +284,16 @@ def buffer_profile_card(*, attrs_count: int, source: str) -> None:
     this in Langfuse metadata lets the operator confirm at-a-glance which
     branch served the turn — critical while the raw-facts fallback is
     still live.
+
+    `composed_message` mirrors the system message into the per-turn
+    trace's chat-array input (Phase 3.5).
     """
-    global _pending_profile_meta
+    global _pending_profile_meta, _pending_profile_card_message
     _pending_profile_meta = {
         "profile_attrs_count": attrs_count,
         "profile_source": source,
     }
+    _pending_profile_card_message = composed_message or None
 
 
 def emit_turn_trace(
@@ -275,11 +335,15 @@ def emit_turn_trace(
         else:
             _pending_user_message = content
             # First user message of this turn — pre-allocate the trace_id
-            # so in-flight tool snapshots (Phase 3.5) read the upcoming
-            # turn's value, not the previous turn's `_last_turn_trace_id`.
-            import uuid as _uuid
+            # if `begin_user_turn` hasn't already (in-callback entry paths
+            # call it first to ensure per-turn sub-agents fired during
+            # the inject phase share this id). Reusing an existing id is
+            # critical: overwriting would orphan observations posted by
+            # the inject phase to the pre-allocated id.
+            if _pending_turn_trace_id is None:
+                import uuid as _uuid
 
-            _pending_turn_trace_id = _uuid.uuid4().hex
+                _pending_turn_trace_id = _uuid.uuid4().hex
         # Buffer STT confidence — attached to the next assistant turn
         if transcript_confidence is not None:
             _pending_transcript_confidence = transcript_confidence
@@ -304,6 +368,8 @@ def emit_turn_trace(
     if role == "assistant":
         global _pending_lens_meta, _pending_lens_message
         global _pending_policy_meta, _pending_topic_meta, _pending_profile_meta
+        global _pending_topic_card_message, _pending_profile_card_message
+        global _pending_policy_message
         _turn_counter += 1
         metadata = _format_metrics(metrics) if metrics else {}
         if _pending_llm_metrics:
@@ -321,20 +387,35 @@ def emit_turn_trace(
         if _pending_transcript_confidence is not None:
             metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
 
-        # Build the trace input as a chat-message array when the lens system
-        # message is present — Langfuse renders [{role, content}, ...] as a
-        # native conversation block, so system + user are visible at a glance
-        # without clicking into a child span. Falls back to a bare user-text
-        # string when no lens fired (preserves rendering for non-injected turns).
+        # Build the trace input as a chat-message array when ANY per-turn
+        # system message was injected — Topic Card / Profile Card / lens /
+        # Policy directive. Order mirrors what the LLM actually saw on the
+        # LiveKit side (`memory/context.py` injects Topic Card before
+        # Profile Card before the lens; `inject_response_policy_for_turn`
+        # appends the policy directive last). The goal: `session_turn_NNN.
+        # input` is a faithful summary of what shaped this response, so
+        # the operator doesn't have to drill into the parent
+        # `voice_session > llm_node > llm_request` observation to see it.
+        # Falls back to a bare user-text string only when NOTHING was
+        # injected (preserves rendering for non-injected turns).
+        injected_system_messages: list[str] = [
+            msg
+            for msg in (
+                _pending_topic_card_message,
+                _pending_profile_card_message,
+                _pending_lens_message,
+                _pending_policy_message,
+            )
+            if msg
+        ]
         input_val: object
-        if _pending_lens_message:
-            input_val = [
-                {"role": "system", "content": _pending_lens_message},
+        if injected_system_messages:
+            chat_array: list[dict] = [
+                {"role": "system", "content": msg} for msg in injected_system_messages
             ]
             if _pending_user_message is not None:
-                input_val.append(  # type: ignore[union-attr]
-                    {"role": "user", "content": _pending_user_message}
-                )
+                chat_array.append({"role": "user", "content": _pending_user_message})
+            input_val = chat_array
         else:
             input_val = _pending_user_message
 
@@ -356,6 +437,9 @@ def emit_turn_trace(
         _pending_policy_meta = None
         _pending_topic_meta = None
         _pending_profile_meta = None
+        _pending_topic_card_message = None
+        _pending_profile_card_message = None
+        _pending_policy_message = None
 
 
 def add_sub_agent_observation(
@@ -541,9 +625,15 @@ def _add_observation_to_last_turn(
     """Add an observation to a turn trace.
 
     `trace_id` pins the observation to a specific turn; when omitted,
-    falls back to `_last_turn_trace_id`.
+    prefers `_pending_turn_trace_id` (the IN-FLIGHT user turn, set by
+    `emit_turn_trace(role="user")` before any assistant/tool_call emit
+    advances `_last_turn_trace_id`), then falls back to
+    `_last_turn_trace_id`. This is critical for sub-agent calls fired
+    from inside `on_user_turn_completed` / `_safe_text_input_cb` (e.g.
+    `intent_classifier`): those run BEFORE the assistant emit, so
+    reading `_last_turn_trace_id` directly returns the PREVIOUS turn.
     """
-    target_trace_id = trace_id or _last_turn_trace_id
+    target_trace_id = trace_id or _pending_turn_trace_id or _last_turn_trace_id
     if not target_trace_id or not _langfuse_client:
         return
     try:
