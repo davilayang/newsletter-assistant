@@ -43,7 +43,6 @@ def all_tools() -> list:
     """
     return [
         fetch_subscription,
-        fetch_subscription,
         fetch_subscription_item,
         fetch_user_content,
         ask_about_content,
