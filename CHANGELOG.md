@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.1] — 2026-05-19
+
 ### Added
 
 - **Topic Card / Profile Card / Response Policy now filterable in Langfuse.** Mirrors the existing lens-buffer pattern with three new per-turn metadata buffers (`buffer_policy`, `buffer_topic_card`, `buffer_profile_card`) so `session_turn_NNN` traces carry `policy_intent`, `policy_opening_angle`, `policy_hook_anchor`, `policy_next_move_type`, `policy_content_id`, `topic_content_id`, `topic_attrs_count`, `profile_attrs_count`, `profile_source` (`card` vs `raw_facts`). Closes the gap surfaced in the 0.26.0 tracing review where only lens metadata was queryable. `InjectResult` gains `topic_content_id`, `topic_attrs_count`, `profile_attrs_count`, `profile_source` so the caller mirrors the same data without paying a second DB read. (`services/agent/src/agent/tracing.py`, `services/agent/src/agent/agent.py`, `services/agent/src/agent/memory/context.py`)
