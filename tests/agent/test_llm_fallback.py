@@ -66,7 +66,7 @@ class TestLLMFactory:
 
     def test_build_sub_agent_chain_returns_list_of_llms(self):
         """Sub-agent chain returns raw LLM instances, not a FallbackAdapter,
-        so sub_agent_call can label telemetry with the backend that won."""
+        so core.llm.call can label telemetry with the backend that won."""
         p1, p2 = _patches()
         with p1, p2:
             from agent.model_factory import build_sub_agent_chain

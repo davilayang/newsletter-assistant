@@ -110,7 +110,7 @@ async def extract_content(
             LiveKit's data channel as chip suggestions. Optional so
             console/test runners that lack a room still work.
     """
-    from agent.sub_agent import sub_agent_call
+    from core.llm import call as llm_call
 
     prefix = f"[content_id: {content_id}]"
 
@@ -121,7 +121,7 @@ async def extract_content(
         return f"{prefix}\n\n{wrap_untrusted(content)}"
 
     try:
-        result = await sub_agent_call(
+        result = await llm_call(
             content=content,
             instruction=EXTRACTION_PROMPT,
             caller_name="extract_content",
@@ -142,7 +142,7 @@ async def extract_content(
             await _publish_followups(context, content_id, result.text)
         # Don't append metrics_suffix() — it leaks debug text into the LLM
         # context and wastes tokens. Sub-agent metrics are already captured
-        # in the Langfuse observation via add_sub_agent_observation().
+        # in the Langfuse observation via add_llm_call_observation().
         return f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
     except Exception:
         logger.warning(

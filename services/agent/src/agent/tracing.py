@@ -442,7 +442,7 @@ def emit_turn_trace(
         _pending_policy_message = None
 
 
-def add_sub_agent_observation(
+def add_llm_call_observation(
     *,
     name: str,
     instruction: str,
@@ -454,10 +454,10 @@ def add_sub_agent_observation(
     duration_ms: float = 0,
     trace_id: str | None = None,
 ) -> None:
-    """Add a sub-agent LLM call as an observation on a turn trace.
+    """Add a single-turn LLM call as an observation on a turn trace.
 
-    Called from sub_agent.py after any sub-agent LLM call completes.
-    Shows as a nested span under the turn that triggered it.
+    Wired into `core.llm.call()` via `register_observation_sink` at
+    `init()`. Shows as a nested span under the turn that triggered it.
 
     `trace_id`: pin the observation to a SPECIFIC turn trace,
     snapshotted at the moment the sub-agent was scheduled. When omitted,
@@ -700,9 +700,9 @@ def _should_export_span(span) -> bool:
       agent_speaking, drain_agent_activity, start_agent_activity, on_exit
       silero (VAD), turn_detector
       sub_agent_extraction — dropped: the Langfuse-SDK observation in
-        `add_sub_agent_observation` carries the full input/output payload
-        and is parameterized by caller (`sub_agent:<caller_name>`), so
-        the bare-attributes OTel twin was duplicating cost without adding
+        `add_llm_call_observation` carries the full input/output payload
+        and is parameterized by caller (`llm:<caller_name>`), so the
+        bare-attributes OTel twin was duplicating cost without adding
         signal.
     """
     name = span.name or ""
@@ -769,9 +769,21 @@ def init() -> None:
         # AFTER the tool body, so reading `_last_turn_trace_id` directly
         # returns the previous turn). Wired here so `knowledge/` stays
         # free of any direct `agent/tracing` import.
-        from knowledge import profile_processor
+        from knowledge import profile_processor, session_store
 
         profile_processor.register_trace_id_provider(snapshot_current_turn_trace_id)
+
+        # Wire core.llm injection points so packages outside `agent/`
+        # (knowledge.profile_processor, mcp_server.extraction_cache) can
+        # invoke the same LLM primitive without importing `agent/`.
+        from core import llm as core_llm
+
+        from .model_factory import build_sub_agent_chain
+
+        core_llm.register_observation_sink(add_llm_call_observation)
+        core_llm.register_session_id_provider(lambda: _session_id)
+        core_llm.register_chain_builder(build_sub_agent_chain)
+        core_llm.register_llm_event_sink(session_store.append_llm_event)
 
         logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
     except Exception:

@@ -24,11 +24,11 @@ def _make_context() -> MagicMock:
 
 
 def _make_sub_agent_result(text: str):
-    from agent.sub_agent import SubAgentResult
+    from core.llm import LLMCallResult
 
-    return SubAgentResult(
+    return LLMCallResult(
         text=text,
-        model="sub_agent/test",
+        model="llm/test",
         input_tokens=10,
         output_tokens=5,
         duration_ms=10.0,
@@ -62,7 +62,7 @@ async def test_drilldown_content_id_matches_stored_row() -> None:
             side_effect=fake_fetch,
         ),
         patch(
-            "agent.sub_agent.sub_agent_call",
+            "core.llm.call",
             new_callable=AsyncMock,
             return_value=_make_sub_agent_result("Extracted."),
         ),

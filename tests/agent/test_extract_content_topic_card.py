@@ -19,8 +19,8 @@ async def test_extraction_persists_topic_card_end_to_end(
 ) -> None:
     """A stubbed sub-agent returns extraction-with-Topic-Card; after
     extract_content runs, topic_attrs has currently-valid rows."""
-    from agent.sub_agent import SubAgentResult
     from agent.tools import _common as common_mod
+    from core.llm import LLMCallResult
     from knowledge import store
     from knowledge.store import get_topic_card
 
@@ -43,7 +43,7 @@ Named concepts and entities: A, B, C
 ```
 """
 
-    fake_result = SubAgentResult(
+    fake_result = LLMCallResult(
         text=extraction_text,
         model="stub/model",
         input_tokens=10,
@@ -52,7 +52,7 @@ Named concepts and entities: A, B, C
     )
 
     with patch(
-        "agent.sub_agent.sub_agent_call",
+        "core.llm.call",
         new=AsyncMock(return_value=fake_result),
     ):
         result = await common_mod.extract_content(
@@ -75,14 +75,14 @@ async def test_extraction_does_not_fail_when_topic_card_missing(
 ) -> None:
     """Old-style (v3) extraction without Topic Card → extraction still
     returns; topic_attrs simply gets no rows."""
-    from agent.sub_agent import SubAgentResult
     from agent.tools import _common as common_mod
+    from core.llm import LLMCallResult
     from knowledge import store
     from knowledge.store import get_topic_card
 
     monkeypatch.setattr(store, "DB_PATH", raw_db)
 
-    fake_result = SubAgentResult(
+    fake_result = LLMCallResult(
         text="Core idea: X.\nNamed concepts and entities: A.",
         model="stub/model",
         input_tokens=10,
@@ -91,7 +91,7 @@ async def test_extraction_does_not_fail_when_topic_card_missing(
     )
 
     with patch(
-        "agent.sub_agent.sub_agent_call",
+        "core.llm.call",
         new=AsyncMock(return_value=fake_result),
     ):
         result = await common_mod.extract_content(

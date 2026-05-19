@@ -1,8 +1,8 @@
 # Tracing reference
 
-How Langfuse tracing works in the voice agent — read this before editing `services/agent/src/agent/tracing.py` or adding a new sub-agent / tool / per-turn observation.
+How Langfuse tracing works in the voice agent — read this before editing `services/agent/src/agent/tracing.py` or adding a new LLM-call / tool / per-turn observation.
 
-Companion code: [`tracing.py`](../src/agent/tracing.py), [`sub_agent.py`](../src/agent/sub_agent.py), and the event handlers near the bottom of [`agent.py`](../src/agent/agent.py).
+Companion code: [`tracing.py`](../src/agent/tracing.py), [`core/llm.py`](../../../packages/core/src/core/llm.py), and the event handlers near the bottom of [`agent.py`](../src/agent/agent.py).
 
 ---
 
@@ -13,7 +13,7 @@ Both write to the same Langfuse session (grouped by `session.id` = LiveKit room 
 | System | What it covers | Code | Path to Langfuse |
 |---|---|---|---|
 | **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `stt_node`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id` | Langfuse SDK v4 registers as an OTel span exporter; `_should_export_span` allow-lists the names worth keeping (`_EXPORT_SPAN_NAMES`) |
-| **Langfuse SDK (custom)** | Per-turn traces (`session_turn_NNN`) and observations nested under them: `tool:<name>`, `sub_agent:<caller>` | Hand-rolled in `tracing.py` — `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_sub_agent_observation` | Direct `_langfuse_client.api.ingestion.batch(...)` via `_run_ingestion` (off-thread to avoid blocking the asyncio loop) |
+| **Langfuse SDK (custom)** | Per-turn traces (`session_turn_NNN`) and observations nested under them: `tool:<name>`, `llm:<caller>` | Hand-rolled in `tracing.py` — `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation` | Direct `_langfuse_client.api.ingestion.batch(...)` via `_run_ingestion` (off-thread to avoid blocking the asyncio loop) |
 
 The reason for two systems: the OTel side gives us LiveKit's pipeline view essentially for free, but it groups everything under ONE parent trace per voice session — not friendly for per-turn analysis. The custom side emits one trace per user-assistant pair, which is what the Langfuse UI's session view organises around.
 
@@ -46,7 +46,7 @@ session = pr-review-XXXXXXXX  (or newsletter-<short-id> for the frontend)
 │  │  Atomic: emitted once and not updated
 │  │
 │  ├─ tool:<name>                         ← from emit_turn_trace(role="tool_call")
-│  └─ sub_agent:<caller>                  ← from add_sub_agent_observation
+│  └─ llm:<caller>                  ← from add_llm_call_observation
 │
 ├─ session_turn_002 trace
 └─ session_turn_NNN trace
@@ -112,10 +112,10 @@ T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
            → tracing.buffer_lens / buffer_topic_card / buffer_profile_card
 
          inject_response_policy_for_turn:
-           classify_turn_intent → sub_agent_call(intent_classifier)
-             └─ add_sub_agent_observation (trace_id=None)
+           classify_turn_intent → core.llm.call(intent_classifier)
+             └─ add_llm_call_observation (trace_id=None)
                 falls back to _pending_turn_trace_id
-                → sub_agent:intent_classifier SPAN nested under the in-flight turn
+                → llm:intent_classifier SPAN nested under the in-flight turn
            select_response_policy → compose_policy_message →
              inject system msg into chat_ctx,
              write sessions.db.policy_log
@@ -136,7 +136,7 @@ T3  conversation_item_added for the user message arrives LATE
 T4  IF the LLM emitted a function_call:
     │
     ├─ Tool body runs inside the asyncio loop
-    │  May call sub_agent_call (e.g. extract_content):
+    │  May call core.llm.call (e.g. extract_content):
     │  - if no filler assistant message preceded the tool, falls back
     │    to _pending_turn_trace_id (the in-flight id)
     │  - if a filler message preceded it, _last_turn_trace_id has already
@@ -146,7 +146,7 @@ T4  IF the LLM emitted a function_call:
     │  session_store.add_fact via _schedule_profile_regen):
     │  schedule_regeneration snapshots _pending_turn_trace_id at
     │  SCHEDULE time and forwards it as the trace_id param to
-    │  sub_agent_call.
+    │  core.llm.call.
     │
     ├─ OTel: function_tool span on voice_session trace
     │
@@ -228,7 +228,7 @@ LiveKit's `function_tools_executed` event fires once tool bodies have returned. 
 
 Python's contextvars are per-thread. When `schedule_regeneration` spawns a daemon thread that calls `asyncio.run(_run())`, the fresh event loop has no inherited OTel context.
 
-**Implication:** sub-agent calls from daemon threads cannot rely on OTel context propagation. The Langfuse-SDK side works because it reads module-level state (GIL-safe), but the trace_id must be passed in explicitly via the `trace_id` kwarg on `sub_agent_call`. The OTel side was dropped entirely (#292) — kept too little signal to be worth the complexity.
+**Implication:** sub-agent calls from daemon threads cannot rely on OTel context propagation. The Langfuse-SDK side works because it reads module-level state (GIL-safe), but the trace_id must be passed in explicitly via the `trace_id` kwarg on `core.llm.call`. The OTel side was dropped entirely (#292) — kept too little signal to be worth the complexity.
 
 ### `_pending_turn_trace_id` overwrite hazard
 
@@ -247,8 +247,8 @@ E.g. an intent classifier or any pre-LLM analysis.
 ```python
 # Caller (inside on_user_turn_completed or _safe_text_input_cb):
 #   tracing.begin_user_turn() has already been called.
-#   Just call sub_agent_call with trace_id=None.
-result = await sub_agent_call(
+#   Just call core.llm.call with trace_id=None.
+result = await core.llm.call(
     content=user_text,
     instruction=YOUR_INSTRUCTION,
     caller_name="your_caller",
@@ -256,7 +256,7 @@ result = await sub_agent_call(
 )
 ```
 
-Verify in Langfuse: the `sub_agent:your_caller` SPAN should land on `session_turn_NNN` matching the user's input.
+Verify in Langfuse: the `llm:your_caller` SPAN should land on `session_turn_NNN` matching the user's input.
 
 ### B. In-loop, fired from inside a function_tool body
 
@@ -267,7 +267,7 @@ E.g. extraction during a fetch.
 # If your tool emits a filler assistant message before doing work,
 # _last_turn_trace_id is already correct. If not, the fallback to
 # _pending_turn_trace_id handles it.
-result = await sub_agent_call(
+result = await core.llm.call(
     content=article_md,
     instruction=YOUR_INSTRUCTION,
     caller_name="your_caller",
@@ -295,7 +295,7 @@ async def _run():
 
 ```python
 # In your async work, pass it through:
-result = await sub_agent_call(
+result = await core.llm.call(
     content=...,
     instruction=...,
     caller_name="your_caller",
@@ -394,7 +394,7 @@ with _tracer.start_as_current_span("your_new_span_name") as span:
     ...
 ```
 
-Caveat: OTel-side spans land on the `voice_session` parent trace. They do NOT land on per-turn `session_turn_NNN` traces — for that, use `add_sub_agent_observation` or `_add_observation_to_last_turn` directly.
+Caveat: OTel-side spans land on the `voice_session` parent trace. They do NOT land on per-turn `session_turn_NNN` traces — for that, use `add_llm_call_observation` or `_add_observation_to_last_turn` directly.
 
 ---
 
@@ -402,10 +402,10 @@ Caveat: OTel-side spans land on the `voice_session` parent trace. They do NOT la
 
 | File | Role |
 |---|---|
-| `services/agent/src/agent/tracing.py` | All Langfuse SDK custom code: buffers, `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_sub_agent_observation`, OTel setup, span allow-list, score posting |
+| `services/agent/src/agent/tracing.py` | All Langfuse SDK custom code: buffers, `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation`, OTel setup, span allow-list, score posting |
 | `services/agent/src/agent/agent.py` (turn-entry hooks) | `on_user_turn_completed` (voice) and `_safe_text_input_cb` (text) — both call `begin_user_turn` then the inject methods |
 | `services/agent/src/agent/agent.py` (event handlers) | `conversation_item_added`, `function_tools_executed`, `metrics_collected` → drive `emit_turn_trace` and `buffer_llm_metrics` |
-| `services/agent/src/agent/sub_agent.py` | `sub_agent_call` → posts `add_sub_agent_observation` after every sub-agent LLM call. Accepts a `trace_id` kwarg for explicit pinning to a specific turn trace. |
+| `packages/core/src/core/llm.py` | `call()` → posts `add_llm_call_observation` after every single-turn LLM call. Accepts a `trace_id` kwarg for explicit pinning to a specific turn trace. `agent.tracing.init()` registers four injection points on this module at boot (`observation_sink`, `session_id_provider`, `chain_builder`, `llm_event_sink`) so the call stays free of any `agent/` import. |
 | `packages/knowledge/src/knowledge/profile_processor.py` | Provider-registration pattern for daemon-thread regens (`register_trace_id_provider`) — the agent layer wires it in `tracing.init()`. Reusable for other background regens that need turn-attribution. |
 
 ---

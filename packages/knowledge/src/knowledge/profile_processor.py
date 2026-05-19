@@ -3,14 +3,14 @@
 #
 # Triggered (fire-and-forget) from session_store fact-write paths
 # (add_fact / update_fact / remove_fact). Reads raw facts + the current
-# canonical card, calls a cheap sub-agent to normalise into the controlled
+# canonical card, calls `core.llm.call` to normalise into the controlled
 # vocabulary (PROFILE_ATTRIBUTES), and persists via apply_profile_diff.
 #
 # Lives in `knowledge/` so the data-layer hook in session_store can call
 # it without crossing package boundaries (knowledge is the only shared
-# data package; agent and frontend both import it). The LLM-call is
-# injected at runtime — the default lazily imports agent.sub_agent so
-# this module does NOT depend on `agent` at import time.
+# data package; agent and frontend both import it). LLM-call resolution
+# is injected: `core.llm.call` reads the chain builder registered by
+# `agent.tracing.init()`, so this module does NOT depend on `agent`.
 #
 # Promote to `knowledge-pipeline` once that repo's async memory layer
 # matures — canonical home for processor-derived memory products.
@@ -44,16 +44,16 @@ async def _default_llm_canonicalise(
     current_card: dict[str, str],
     triggering_trace_id: str | None = None,
 ) -> dict[str, str]:
-    """Call the sub-agent LLM to canonicalise facts → Profile Card dict.
+    """Call the LLM to canonicalise facts → Profile Card dict.
 
     `triggering_trace_id`: when set, the Langfuse
-    `sub_agent:profile_processor` observation pins to that turn trace
+    `llm:profile_processor` observation pins to that turn trace
     instead of whatever turn happens to be active when the regen
     completes. Daemon-thread regens must pass this; live in-loop calls
     can omit and rely on the `_last_turn_trace_id` fallback in
-    `add_sub_agent_observation`.
+    `add_llm_call_observation`.
     """
-    from agent.sub_agent import sub_agent_call
+    from core.llm import call as llm_call
 
     payload = (
         "Current canonical card (may be empty):\n"
@@ -61,7 +61,7 @@ async def _default_llm_canonicalise(
         "Raw user-stated facts:\n"
         f"{facts_text}"
     )
-    result = await sub_agent_call(
+    result = await llm_call(
         content=payload,
         instruction=_CANONICALISE_INSTRUCTION,
         caller_name="profile_processor",

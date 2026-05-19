@@ -28,7 +28,7 @@ def test_schemas_constant_includes_all_four():
 
 
 @pytest.mark.asyncio
-async def test_get_or_compute_extraction_calls_sub_agent_first_time(
+async def test_get_or_compute_extraction_calls_llm_first_time(
     raw_store_path: Path,
 ):
     ensure_table(db_path=raw_store_path)
@@ -45,7 +45,7 @@ async def test_get_or_compute_extraction_calls_sub_agent_first_time(
     )()
 
     with patch(
-        "mcp_server._internal.extraction_cache.sub_agent_call",
+        "mcp_server._internal.extraction_cache.llm_call",
         new=AsyncMock(return_value=fake_result),
     ) as mock_call:
         result = await get_or_compute_extraction(
@@ -80,7 +80,7 @@ async def test_get_or_compute_extraction_uses_cache_second_time(
     )()
 
     with patch(
-        "mcp_server._internal.extraction_cache.sub_agent_call",
+        "mcp_server._internal.extraction_cache.llm_call",
         new=AsyncMock(return_value=fake_result),
     ) as mock_call:
         await get_or_compute_extraction(
@@ -103,7 +103,7 @@ async def test_get_or_compute_extraction_uses_cache_second_time(
 async def test_get_or_compute_extraction_does_not_cache_on_json_decode_failure(
     raw_store_path: Path,
 ):
-    """A non-JSON sub_agent response must NOT be cached — otherwise the next
+    """A non-JSON LLM response must NOT be cached — otherwise the next
     call replays the bad response from cache and never retries."""
     ensure_table(db_path=raw_store_path)
 
@@ -129,7 +129,7 @@ async def test_get_or_compute_extraction_does_not_cache_on_json_decode_failure(
     )()
 
     mock = AsyncMock(side_effect=[bad_result, good_result])
-    with patch("mcp_server._internal.extraction_cache.sub_agent_call", new=mock):
+    with patch("mcp_server._internal.extraction_cache.llm_call", new=mock):
         first = await get_or_compute_extraction(
             content_id="medium::aaa",
             schema="claims",

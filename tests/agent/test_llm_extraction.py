@@ -1,8 +1,8 @@
-# tests/agent/test_sub_agent_extraction.py
-"""Tests for Phase B: sub-agent rich extraction.
+# tests/agent/test_llm_extraction.py
+"""Tests for the single-turn LLM primitive + extraction integrations.
 
 Covers:
-- B1: sub_agent_call() helper
+- B1: core.llm.call() helper
 - B2: Fetch tools return extraction instead of raw content
 - B3: ask_about_content tool
 """
@@ -13,31 +13,40 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agent.sub_agent import SubAgentResult
+from core.llm import LLMCallResult
 
 
-def _make_result(text: str) -> SubAgentResult:
-    """Create a SubAgentResult with dummy metrics for test mocks."""
-    return SubAgentResult(
+def _make_result(text: str) -> LLMCallResult:
+    """Create an LLMCallResult with dummy metrics for test mocks."""
+    return LLMCallResult(
         text=text,
-        model="sub_agent/test",
+        model="llm/test",
         input_tokens=100,
         output_tokens=50,
         duration_ms=150.0,
     )
 
 
+def _chain_builder_returning(*backends):
+    """Helper: return a chain_builder kwarg suitable for `core.llm.call`."""
+
+    def _build(**_kwargs):
+        return list(backends)
+
+    return _build
+
+
 # ---------------------------------------------------------------------------
-# B1: sub_agent_call() helper
+# B1: core.llm.call() helper
 # ---------------------------------------------------------------------------
 
 
-class TestSubAgentCall:
-    """Verify the sub_agent_call standalone LLM helper."""
+class TestLLMCall:
+    """Verify the core.llm.call standalone LLM helper."""
 
     @pytest.mark.asyncio
     async def test_returns_stripped_response_text(self):
-        """sub_agent_call should return stripped response text."""
+        """core.llm.call should return stripped response text."""
         mock_response = MagicMock()
         mock_response.text = "  Extracted key points.  "
 
@@ -46,41 +55,41 @@ class TestSubAgentCall:
 
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
-
         mock_llm._label = "test/primary"
         mock_llm._attempt_timeout = 5.0
-        with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
-            from agent.sub_agent import sub_agent_call
 
-            result = await sub_agent_call(
-                content="Some article content",
-                instruction="Extract key points.",
-            )
+        from core.llm import call as llm_call
 
-        assert isinstance(result, SubAgentResult)
+        result = await llm_call(
+            content="Some article content",
+            instruction="Extract key points.",
+            chain_builder=_chain_builder_returning(mock_llm),
+        )
+
+        assert isinstance(result, LLMCallResult)
         assert result.text == "Extracted key points."
-        assert result.model.startswith("sub_agent/")
+        assert result.model.startswith("llm/")
         mock_llm.chat.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_passes_instruction_as_system_message(self):
-        """sub_agent_call should set instruction as system and content as user."""
+        """core.llm.call should set instruction as system and content as user."""
         mock_response = MagicMock()
         mock_response.text = "result"
         mock_stream = AsyncMock()
         mock_stream.collect = AsyncMock(return_value=mock_response)
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
-
         mock_llm._label = "test/primary"
         mock_llm._attempt_timeout = 5.0
-        with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
-            from agent.sub_agent import sub_agent_call
 
-            await sub_agent_call(
-                content="article text here",
-                instruction="You are an extractor.",
-            )
+        from core.llm import call as llm_call
+
+        await llm_call(
+            content="article text here",
+            instruction="You are an extractor.",
+            chain_builder=_chain_builder_returning(mock_llm),
+        )
 
         call_kwargs = mock_llm.chat.call_args
         chat_ctx = call_kwargs.kwargs.get("chat_ctx") or call_kwargs[1].get("chat_ctx")
@@ -103,19 +112,19 @@ class TestSubAgentCall:
         mock_stream.collect = AsyncMock(side_effect=original)
         mock_llm = MagicMock()
         mock_llm.chat = MagicMock(return_value=mock_stream)
-
         mock_llm._label = "test/primary"
         mock_llm._attempt_timeout = 5.0
-        with patch("agent.sub_agent.build_sub_agent_chain", return_value=[mock_llm]):
-            from agent.sub_agent import sub_agent_call
 
-            with pytest.raises(RuntimeError, match="all backends failed") as ei:
-                await sub_agent_call(
-                    content="some content",
-                    instruction="extract things",
-                    caller_name="ask_about_content",
-                    session_id="sess-abc-123",
-                )
+        from core.llm import call as llm_call
+
+        with pytest.raises(RuntimeError, match="all backends failed") as ei:
+            await llm_call(
+                content="some content",
+                instruction="extract things",
+                caller_name="ask_about_content",
+                session_id="sess-abc-123",
+                chain_builder=_chain_builder_returning(mock_llm),
+            )
 
         # Wrapper raised; original on __cause__ so callers + Langfuse keep the
         # diagnostic trail.
@@ -124,7 +133,7 @@ class TestSubAgentCall:
         notes = "\n".join(getattr(ei.value, "__notes__", []))
         assert "caller=ask_about_content" in notes
         assert "session=sess-abc-123" in notes
-        assert "last_attempted=sub_agent/" in notes
+        assert "last_attempted=llm/" in notes
         assert "content_len=12" in notes  # len("some content")
         assert "instruction_len=14" in notes  # len("extract things")
 
@@ -145,14 +154,15 @@ class TestSubAgentCall:
         fallback._label = "openai/gpt-4.1-mini"
         fallback._attempt_timeout = 10.0
 
-        with patch(
-            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
-        ):
-            from agent.sub_agent import sub_agent_call
+        from core.llm import call as llm_call
 
-            result = await sub_agent_call(content="x" * 100, instruction="y")
+        result = await llm_call(
+            content="x" * 100,
+            instruction="y",
+            chain_builder=_chain_builder_returning(primary, fallback),
+        )
 
-        assert result.model == "sub_agent/ollama/gemma4:31b-cloud"
+        assert result.model == "llm/ollama/gemma4:31b-cloud"
         # Fallback backend must not be touched if primary won.
         fallback.chat.assert_not_called()
 
@@ -177,21 +187,22 @@ class TestSubAgentCall:
         fallback._attempt_timeout = 10.0
         fallback.chat = MagicMock(return_value=fallback_stream)
 
-        with patch(
-            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
-        ):
-            from agent.sub_agent import sub_agent_call
+        from core.llm import call as llm_call
 
-            result = await sub_agent_call(content="x" * 100, instruction="y")
+        result = await llm_call(
+            content="x" * 100,
+            instruction="y",
+            chain_builder=_chain_builder_returning(primary, fallback),
+        )
 
         assert result.text == "from fallback"
-        assert result.model == "sub_agent/openai/gpt-4.1-mini"
+        assert result.model == "llm/openai/gpt-4.1-mini"
         primary.chat.assert_called_once()
         fallback.chat.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_primary_timeout_closes_stream_before_falling_through(self):
-        """When primary times out, sub_agent_call must aclose() the cancelled
+        """When primary times out, core.llm.call must aclose() the cancelled
         stream so its connection-pool slot releases. Leak fires on every
         primary timeout (~2/3 of arxiv fetches), so the close path is
         load-bearing in production even though tests can't observe leakage
@@ -219,12 +230,13 @@ class TestSubAgentCall:
         fallback._attempt_timeout = 5.0
         fallback.chat = MagicMock(return_value=fallback_stream)
 
-        with patch(
-            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
-        ):
-            from agent.sub_agent import sub_agent_call
+        from core.llm import call as llm_call
 
-            result = await sub_agent_call(content="x" * 100, instruction="y")
+        result = await llm_call(
+            content="x" * 100,
+            instruction="y",
+            chain_builder=_chain_builder_returning(primary, fallback),
+        )
 
         assert result.text == "from fallback"
         primary_stream.aclose.assert_awaited_once()
@@ -259,15 +271,16 @@ class TestSubAgentCall:
         fallback._attempt_timeout = 5.0
         fallback.chat = MagicMock(return_value=fallback_stream)
 
-        with patch(
-            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
-        ):
-            from agent.sub_agent import sub_agent_call
+        from core.llm import call as llm_call
 
-            result = await sub_agent_call(content="x" * 100, instruction="y")
+        result = await llm_call(
+            content="x" * 100,
+            instruction="y",
+            chain_builder=_chain_builder_returning(primary, fallback),
+        )
 
         assert result.text == "from fallback"
-        assert result.model == "sub_agent/openai/gpt-4.1-mini"
+        assert result.model == "llm/openai/gpt-4.1-mini"
         fallback.chat.assert_called_once()
 
     @pytest.mark.asyncio
@@ -290,17 +303,18 @@ class TestSubAgentCall:
         fallback._attempt_timeout = 10.0
         fallback.chat = MagicMock(return_value=fallback_stream)
 
-        with patch(
-            "agent.sub_agent.build_sub_agent_chain", return_value=[primary, fallback]
-        ):
-            from agent.sub_agent import sub_agent_call
+        from core.llm import call as llm_call
 
-            with pytest.raises(RuntimeError, match="all backends failed") as ei:
-                await sub_agent_call(content="x" * 100, instruction="y")
+        with pytest.raises(RuntimeError, match="all backends failed") as ei:
+            await llm_call(
+                content="x" * 100,
+                instruction="y",
+                chain_builder=_chain_builder_returning(primary, fallback),
+            )
 
         assert ei.value.__cause__ is fallback_last
         notes = "\n".join(getattr(ei.value, "__notes__", []))
-        assert "last_attempted=sub_agent/openai/gpt-4.1-mini" in notes
+        assert "last_attempted=llm/openai/gpt-4.1-mini" in notes
 
 
 # ---------------------------------------------------------------------------
@@ -309,11 +323,11 @@ class TestSubAgentCall:
 
 
 class TestFetchToolExtraction:
-    """Verify fetch tools call sub-agent for extraction."""
+    """Verify fetch tools call core.llm for extraction."""
 
     @pytest.mark.asyncio
     async def test_fetch_listing_article_returns_extraction_not_raw(self):
-        """fetch_subscription_item should return sub-agent extraction, not raw content."""
+        """fetch_subscription_item should return llm extraction, not raw content."""
         raw_content = "x" * 20_000  # large article
         extraction = "Key points: 1. AI is evolving. 2. RAG is important."
 
@@ -341,7 +355,7 @@ class TestFetchToolExtraction:
             ),
             patch("agent.tools.subscriptions.store.touch_content"),
             patch(
-                "agent.sub_agent.sub_agent_call",
+                "core.llm.call",
                 new_callable=AsyncMock,
                 return_value=_make_result(extraction),
             ) as mock_sub,
@@ -361,7 +375,7 @@ class TestFetchToolExtraction:
 
     @pytest.mark.asyncio
     async def test_fetch_falls_back_to_raw_on_extraction_failure(self):
-        """If sub-agent fails, fetch should fall back to truncated raw content."""
+        """If LLM fails, fetch should fall back to truncated raw content."""
         raw_content = "x" * 20_000
         mock_cached = MagicMock()
         mock_cached.content_md = raw_content
@@ -387,7 +401,7 @@ class TestFetchToolExtraction:
             ),
             patch("agent.tools.subscriptions.store.touch_content"),
             patch(
-                "agent.sub_agent.sub_agent_call",
+                "core.llm.call",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("LLM timeout"),
             ),
@@ -404,7 +418,7 @@ class TestFetchToolExtraction:
 
     @pytest.mark.asyncio
     async def test_full_content_passed_to_sub_agent(self):
-        """Full article content (not truncated) should be passed to sub-agent."""
+        """Full article content (not truncated) should be passed to the LLM."""
         raw_content = "x" * 20_000
         extraction = "Full extraction of all points."
 
@@ -432,7 +446,7 @@ class TestFetchToolExtraction:
             ),
             patch("agent.tools.subscriptions.store.touch_content"),
             patch(
-                "agent.sub_agent.sub_agent_call",
+                "core.llm.call",
                 new_callable=AsyncMock,
                 return_value=_make_result(extraction),
             ) as mock_sub,
@@ -446,7 +460,7 @@ class TestFetchToolExtraction:
             )
 
         mock_sub.assert_called_once()
-        # Full content should have been passed to sub-agent (no truncation)
+        # Full content should have been passed to llm (no truncation)
         call_args = mock_sub.call_args
         content_arg = call_args.kwargs.get("content") or call_args[0][0]
         assert len(content_arg) == len(raw_content)
@@ -461,8 +475,8 @@ class TestAskAboutArticle:
     """Verify the ask_about_content deep-dive tool."""
 
     @pytest.mark.asyncio
-    async def test_loads_content_and_answers_via_sub_agent(self):
-        """ask_about_content should load full content from DB and answer via sub-agent."""
+    async def test_loads_content_and_answers_via_llm(self):
+        """ask_about_content should load full content from DB and answer via the LLM."""
         mock_cached = MagicMock()
         mock_cached.content_md = "Full article about RAG chunking strategies..."
 
@@ -474,7 +488,7 @@ class TestAskAboutArticle:
             ),
             patch("agent.tools.content.store.touch_content"),
             patch(
-                "agent.tools.content.sub_agent_call",
+                "agent.tools.content.llm_call",
                 new_callable=AsyncMock,
                 return_value=_make_result(
                     "RAG chunking uses 800-token windows with 100-token overlap."
@@ -491,7 +505,7 @@ class TestAskAboutArticle:
 
         mock_sub.assert_called_once()
         assert "800-token" in result
-        # Verify question was passed to sub-agent
+        # Verify question was passed to the LLM
         call_args = mock_sub.call_args
         instruction = call_args.kwargs.get("instruction") or call_args[0][1]
         assert "What chunking strategy" in instruction
@@ -533,8 +547,8 @@ class TestAskAboutArticle:
         assert "not found" in result.lower() or "not in" in result.lower()
 
     @pytest.mark.asyncio
-    async def test_returns_fallback_on_sub_agent_failure(self):
-        """ask_about_content should return friendly error if sub-agent fails."""
+    async def test_returns_fallback_on_llm_failure(self):
+        """ask_about_content should return friendly error if the LLM fails."""
         mock_cached = MagicMock()
         mock_cached.content_md = "Some article content."
         mock_context = MagicMock()
@@ -545,7 +559,7 @@ class TestAskAboutArticle:
             ),
             patch("agent.tools.content.store.touch_content"),
             patch(
-                "agent.tools.content.sub_agent_call",
+                "agent.tools.content.llm_call",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("LLM timeout"),
             ),
@@ -592,7 +606,7 @@ class TestShortContentSkip:
                 return_value="test_id",
             ),
             patch("agent.tools.subscriptions.store.touch_content"),
-            patch("agent.sub_agent.sub_agent_call", new_callable=AsyncMock) as mock_sub,
+            patch("core.llm.call", new_callable=AsyncMock) as mock_sub,
         ):
             from agent.tools.subscriptions import fetch_subscription_item
 

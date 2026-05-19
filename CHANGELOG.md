@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.3] — 2026-05-19
+
+### Changed
+
+- **Telemetry rename: Langfuse spans are now `llm:<caller>` (was `sub_agent:<caller>`); `sessions.db.llm_events.model_label` rows are now `llm/<provider>/<model>` (was `sub_agent/<provider>/<model>`).** Historic traces keep the old prefix — dashboards filtering by either should OR both during the bridge period. (Primitive moved: `agent.sub_agent.sub_agent_call` → `core.llm.call`. Files: `packages/core/src/core/llm.py`, `packages/knowledge/src/knowledge/profile_processor.py`, `packages/mcp/src/mcp_server/_internal/extraction_cache.py`, `services/agent/src/agent/tracing.py`.) Complements 0.26.2's session-start regen workaround: that fix kept the layering violation but made the agent re-fire what the frontend container couldn't; this release removes the violation itself.
+
+---
+
 ## [0.26.2] — 2026-05-19
 
 ### Changed
