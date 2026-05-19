@@ -11,7 +11,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/raw_store.db` |
 | `session_store.py` | Voice session transcripts + tool calls + facts + canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
-| `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call`, persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
+| `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
 | `research_store.py` | Research panel sessions + documents | `data/research.db` |
 | `vector_store.py` | ChromaDB chunking + embedding + semantic search | `data/chroma/` |
 
@@ -24,7 +24,7 @@ packages/knowledge/
 │   ├── store.py                       ← raw_store.db (newsletters + contents + entities)
 │   ├── session_store.py               ← sessions.db (turns, tool_calls, llm_events, facts, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
-│   ├── profile_processor.py           ← background Profile Card regen (core.llm.call → apply_profile_diff)
+│   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
 │   ├── research_store.py              ← research.db (research panel state)
 │   ├── vector_store.py                ← ChromaDB (chunked articles, conversations, notes)
 │   ├── parsers/                       ← newsletter / feed parsers
