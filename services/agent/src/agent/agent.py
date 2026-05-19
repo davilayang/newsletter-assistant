@@ -24,6 +24,7 @@ from livekit.agents import (
     room_io,
 )
 from livekit.plugins import groq, silero
+from livekit.plugins.turn_detector.multilingual import MultilingualModel
 from livekit.rtc import AudioFrame
 
 from . import tracing
@@ -485,6 +486,8 @@ async def session(ctx: JobContext):
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
+        turn_detection=MultilingualModel(),
+        max_endpointing_delay=4.0,
     )
 
     # Capture transcript turns from the agent session

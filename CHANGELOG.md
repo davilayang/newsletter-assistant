@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Voice turn detection** — enable LiveKit's `MultilingualModel` semantic end-of-utterance detector on `AgentSession` and raise `max_endpointing_delay` from the 3.0s default to 4.0s. Pure-VAD endpointing was splitting one user thought into 6+ micro-turns (one continuous 12s utterance fragmented into 6 separate `on_user_turn_completed` invocations in session `newsletter-c3b9aaca7ff7`), each firing `classify_turn_intent` + `inject_lens_for_turn` + `inject_response_policy_for_turn` independently. Result: 91% of `policy_log.intent` rows collapsed to the three "unsure" defaults because the classifier saw 3-word fragments. Gap-distribution analysis showed the dominant fragmentation bucket sat at 2.0–3.0s — right at the old endpointing ceiling. The semantic detector now extends past 0.55s acoustic silence when it judges the user has more to say, with 4.0s as the hard ceiling. No new dependency: `livekit-plugins-turn-detector` was already declared and locked.
+
 ---
 
 ## [0.26.4] — 2026-05-19
