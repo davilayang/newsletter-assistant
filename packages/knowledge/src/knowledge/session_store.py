@@ -1143,6 +1143,10 @@ def is_profile_stale(*, user_subject: str = "user", db_path: Path = DB_PATH) -> 
         return False
     if attrs_max is None:
         return True
+    # Strict >: timestamps are second-precision ISO strings, so a write and
+    # a regen landing in the same second compare equal → not stale. Real
+    # frontend-write staleness is minutes-to-days, so the tie window never
+    # matters in practice.
     return facts_max > attrs_max
 
 
