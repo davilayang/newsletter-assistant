@@ -50,12 +50,6 @@ from .tools import (
     update_profile,
 )
 
-# Validate Gmail auth at import time so the agent fails fast before any session starts.
-# Pass interactive=False so a missing/expired token raises RuntimeError instead of
-# blocking the process trying to open a browser.
-get_gmail_service(interactive=False)
-
-
 _MAIN_AGENT_PROMPT_PATH = Path(__file__).parent / "prompts" / "main_agent.md"
 _MAIN_AGENT_PROMPT_SOURCE = _MAIN_AGENT_PROMPT_PATH.read_text()
 
@@ -398,14 +392,19 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
         return "no request_id provided for TTS" not in record.getMessage()
 
 
-# Prewarm VAD + EOU detector once at process startup so the first session has no load lag.
-# MultilingualModel.__init__ reads languages.json from disk eagerly; the ONNX model
-# (~400MB) loads on first inference. Both belong in prewarm, not session().
+# Prewarm VAD once at process startup so the first session has no load lag.
+# MultilingualModel CANNOT be prewarmed — its __init__ calls
+# get_job_context().inference_executor (turn_detector/base.py:211), which only
+# resolves inside an entrypoint. The Dockerfile pre-downloads the HF files so
+# inline construction in session() is cheap.
+# Gmail auth is validated here (interactive=False → missing/expired token raises
+# RuntimeError instead of opening a browser), so the worker fails fast before
+# any session if creds are gone.
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()
-    proc.userdata["turn_detector"] = MultilingualModel()
     tracing.init()
+    get_gmail_service(interactive=False)
 
 
 def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
@@ -488,14 +487,65 @@ async def session(ctx: JobContext):
             "available" if event.available else "unavailable",
         )
 
+    # Semantic EOU detector — without it, VAD acoustic silence (~0.55s) alone
+    # fires per-turn callbacks mid-utterance, fragmenting one user thought into
+    # 6+ micro-turns. Constructed inline (not prewarmed) because __init__
+    # requires a JobContext (turn_detector/base.py:211). Matches the canonical
+    # livekit/agents basic_agent.py pattern. Cheap because the Dockerfile
+    # pre-downloads the HF files. Hold the ref so the per-session language
+    # logger below can call supports_language() on the same instance.
+    turn_detector = MultilingualModel()
+
     agent_session: AgentSession = AgentSession(
         stt=groq.STT(model="whisper-large-v3-turbo"),
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
-        turn_detection=ctx.proc.userdata["turn_detector"],  # type: ignore[attr-defined]
+        turn_detection=turn_detector,
+        # 4.0s ceiling for the EOU wait; covers the dominant 2-3s mid-sentence
+        # pause cluster in production speech (default 3.0s was at the edge).
         max_endpointing_delay=4.0,
     )
+
+    # Log the first transcript's language per session and warn if the turn
+    # detector won't support it — when supports_language() returns False, the
+    # detector is silently skipped (audio_recognition.py:543-544) and pure-VAD
+    # endpointing takes over, reintroducing the fragmentation bug invisibly.
+    # Groq STT defaults to language="en" so this should always log "en" in
+    # the current config; surfaces drift if STT config changes.
+    _language_logged = False
+
+    @agent_session.on("user_input_transcribed")
+    def on_user_input_transcribed(event) -> None:  # type: ignore[no-untyped-def]
+        nonlocal _language_logged
+        if _language_logged or not getattr(event, "is_final", False):
+            return
+        _language_logged = True
+        lang = getattr(event, "language", None)
+
+        async def _check_and_log() -> None:
+            try:
+                supported = await turn_detector.supports_language(lang)
+            except (
+                Exception
+            ):  # noqa: BLE001 — observability path, must not break the session
+                logger.exception("supports_language check failed for lang=%r", lang)
+                return
+            logger.info(
+                "STT language=%r turn_detector_supports=%s (session=%s)",
+                lang,
+                supported,
+                session_id,
+            )
+            if not supported:
+                logger.warning(
+                    "Turn detector does not support language %r — falling back to "
+                    "pure-VAD endpointing. Voice fragmentation bug may reappear "
+                    "invisibly. Check STT config (Groq STT defaults to 'en').",
+                    lang,
+                )
+
+        asyncio.create_task(_check_and_log())
 
     # Capture transcript turns from the agent session
     @agent_session.on("conversation_item_added")

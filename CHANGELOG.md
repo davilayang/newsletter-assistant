@@ -9,6 +9,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.7] — 2026-05-20
+
+### Changed
+
+- **Voice agent worker no longer crashes at startup with `no job context found`.** PR #296 (`0.26.6`) moved `MultilingualModel()` construction into `prewarm(proc)` on the assumption that it should be loaded once per worker like Silero VAD. But `EOUModelBase.__init__` at `turn_detector/base.py:211` calls `get_job_context().inference_executor` — which only resolves inside an entrypoint, never in prewarm. The worker crashed with `RuntimeError: process initialization failed: no job context found, are you running this code inside a job entrypoint?` on every prewarm attempt. Reverted to inline construction in `session(ctx)` (matches the canonical `livekit/agents` `examples/voice_agents/basic_agent.py` pattern). (`services/agent/src/agent/agent.py`)
+- **Turn-detector model files (~400 MB) are now downloaded at deploy time, not at image build time.** PR #296's Dockerfile recipe (`RUN .venv/bin/python -m agent.agent download-files`) was silently useless: docker-compose mounts a named `model-cache` volume at `/root/.cache`, which shadows any HF-cache content baked into the image. The volume — already populated from prior deployments with ChromaDB's `all-mpnet-base-v2` (~420 MB) — never received the turn-detector files, causing `RuntimeError: livekit-plugins-turn-detector initialization failed. Could not find file "languages.json"` on first session. `scripts/deploy-hcloud.sh` now runs `docker compose run --rm --no-deps agent agent.agent download-files` between `build` and `up -d`, which populates the volume directly (idempotent — HF's `download_from_hub` no-ops when cached). The Dockerfile drops the wasted `RUN` step. (`docker/agent/Dockerfile`, `scripts/deploy-hcloud.sh`)
+- **Gmail auth check moved from module-level to `prewarm(proc)`.** Previously fired at `agent.agent` import time, which blocked `python -m agent.agent download-files` from running without creds. Now the check runs at worker boot alongside VAD prewarming — same fail-fast guarantee, but `download-files` and any other CLI subcommand can import the module without creds present (load-bearing for the new deploy-time download step above). `tests/agent/conftest.py` drops its now-vestigial `core.gmail.client.get_gmail_service` patch. (`services/agent/src/agent/agent.py`, `tests/agent/conftest.py`)
+- **Voice agent now logs the STT transcript language once per session and warns if the turn detector won't support it.** If `event.language` from `user_input_transcribed` isn't in `livekit-plugins-turn-detector`'s `languages.json`, the detector is silently skipped (`audio_recognition.py:543-544`) and pure-VAD endpointing takes over — reintroducing the 0.26.6-era fragmentation bug invisibly. Logged at INFO with the resolved support status; a WARNING fires when unsupported. Groq STT defaults to `language="en"` so this should consistently log `'en'` in the current config — surfaces drift if STT config changes. (`services/agent/src/agent/agent.py`)
+
+---
+
 ## [0.26.6] — 2026-05-19
 
 ### Changed

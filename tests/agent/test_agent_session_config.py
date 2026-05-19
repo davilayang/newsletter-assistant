@@ -13,16 +13,20 @@ def test_agent_session_turn_detection_wired() -> None:
     with open(src) as f:
         body = f.read()
 
-    assert 'turn_detection=ctx.proc.userdata["turn_detector"]' in body, (
-        "AgentSession must wire turn_detection from prewarmed userdata. "
-        "Inline MultilingualModel() in session() pays ~400MB model-load "
-        "cost per cold session and reads languages.json at __init__ — "
-        "both must happen in prewarm()."
+    assert "turn_detector = MultilingualModel()" in body, (
+        "MultilingualModel must be constructed inline in session(ctx), not "
+        "in prewarm(proc). Its __init__ calls get_job_context().inference_"
+        "executor (turn_detector/base.py:211) which only resolves inside an "
+        "entrypoint — prewarming it crashes the worker with 'no job context "
+        "found'. Matches the canonical livekit/agents basic_agent.py pattern."
     )
-    assert 'proc.userdata["turn_detector"] = MultilingualModel()' in body, (
-        "prewarm(proc) must instantiate MultilingualModel into "
-        'proc.userdata["turn_detector"] so the model loads once at worker '
-        "boot, not on every cold session."
+    assert "turn_detection=turn_detector" in body, (
+        "AgentSession must wire turn_detection=turn_detector (the locally-"
+        "constructed instance held for the language-logging handler)."
+    )
+    assert 'proc.userdata["turn_detector"] = MultilingualModel()' not in body, (
+        "MultilingualModel must NOT be prewarmed — see the regression that "
+        "shipped in 0.26.6 / 0.26.7 ('no job context found' crash)."
     )
     assert (
         "max_endpointing_delay=4.0" in body
