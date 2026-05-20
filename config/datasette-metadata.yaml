@@ -791,27 +791,12 @@ plugins:
       title: Front-door Health
       description: Substrate-health monitor for the live front-door primitives — Topic Card and Response Policy. Each chart mirrors a check in `uv run poe check-frontdoor-health`; red here means the same metric is breaching there.
       layout:
-        - [policy-log-note,        policy-log-silent-pct]
-        - [topic-coverage-note,    topic-coverage-pct]
-        - [topic-by-source-note,   topic-by-source-note]
+        - [policy-log-silent-pct, topic-coverage-pct]
         - [topic-coverage-by-source, topic-coverage-by-source]
-        - [topic-empty-note,       topic-card-empty-pct]
-        - [intent-mix-note,        policy-intent-bar]
+        - [topic-card-empty-pct, policy-intent-bar]
       charts:
-        policy-log-note:
-          library: markdown
-          display: |-
-            ### Policy-log silent sessions (7d)
-
-            **What:** share of last-7d sessions with no `policy_log` row.
-            **Breach:** &gt; 10%.
-            **Catches:** response-policy classifier path silently drops out
-            (exception swallowed, DB write fails). Without this check, the
-            intent-diversity tile below would happily read a frozen row
-            window from prior weeks as OK forever.
-
         policy-log-silent-pct:
-          title: Policy-log silent sessions (7d)
+          title: Policy-log silent sessions (7d) — share of last-7d sessions with no policy_log row; breach > 10% (catches the response-policy classifier path silently dropping out)
           db: sessions
           query: >
             WITH recent AS (
@@ -829,22 +814,8 @@ plugins:
             field: silent_pct
             suffix: "% silent"
 
-        topic-coverage-note:
-          library: markdown
-          display: |-
-            ### Topic Card coverage (7d, in-era)
-
-            **What:** % of last-7d-accessed contents stored within the
-            pipeline era (≤ 90 d) that have at least one *active*
-            `topic_attrs` row.
-            **Breach:** &lt; 75%.
-            **Catches:** extraction-pipeline regressions. The pipeline-era
-            guard excludes pre-v0.26.0 content the user re-reads (no
-            Topic Card existed for them); `valid_to IS NULL` excludes
-            soft-deleted cards.
-
         topic-coverage-pct:
-          title: Topic Card coverage (7d, in-era)
+          title: Topic Card coverage (7d, in-era) — % of last-7d-accessed contents stored within 90d that have an active topic_attrs row; breach < 75% (catches extraction-pipeline regressions)
           db: raw_store
           query: >
             SELECT CASE WHEN COUNT(*) = 0 THEN 100
@@ -862,19 +833,8 @@ plugins:
             field: coverage_pct
             suffix: "% covered"
 
-        topic-by-source-note:
-          library: markdown
-          display: |-
-            ### Topic coverage by source
-
-            **What:** the coverage KPI above, broken down per source.
-            **Why look:** when coverage breaches, this chart says *which*
-            source(s) are dragging it down — so the fix lands on the right
-            fetcher (e.g. `tldr_data` extractor regressed, vs `medium`
-            extractor regressed).
-
         topic-coverage-by-source:
-          title: Topic coverage by source — diagnose where the gap is
+          title: Topic coverage by source — the coverage KPI above, broken down per source; tells you which fetcher to fix when the KPI breaches
           db: raw_store
           query: >
             SELECT
@@ -897,22 +857,8 @@ plugins:
               x: { field: contents, type: quantitative, stack: zero }
               color: { field: state, type: nominal }
 
-        topic-empty-note:
-          library: markdown
-          display: |-
-            ### Topic Card empty-value share
-
-            **What:** % of active `topic_attrs` rows whose `TRIM(value)`
-            is shorter than 10 chars.
-            **Breach:** &gt; 5%.
-            **Catches:** the worst silent-failure mode the coverage tile
-            misses — `extract_content` runs and writes a row, but the
-            value is `""` / `"N/A"` / whitespace. Syntactically valid
-            Topic Card, semantically empty payload injected at the front
-            door.
-
         topic-card-empty-pct:
-          title: Topic Card empty-value share (active rows)
+          title: Topic Card empty-value share — % of active topic_attrs rows with TRIM(value) shorter than 10 chars; breach > 5% (catches "" / "N/A" / whitespace injection that the coverage tile counts as covered)
           db: raw_store
           query: >
             SELECT CASE WHEN COUNT(*) = 0 THEN 0
@@ -925,27 +871,8 @@ plugins:
             field: empty_pct
             suffix: "% short-value"
 
-        intent-mix-note:
-          library: markdown
-          display: |-
-            ### Policy intent mix — last 100 turns (≤30d)
-
-            **What:** distribution of `policy_log.intent` over the most
-            recent (within 30d) 100 turns.
-            **Breach:** dominant intent &gt; 60%.
-            **Catches:** intent-classifier collapse (the policy-side
-            equivalent of the legacy Bug-#1 lens default). The 30-day
-            time-bound stops a vacation-stale window from masking a
-            fresh collapse on this week's turns.
-
-            **Out of scope** for the whole dashboard: Profile Card regen
-            lag (voice loop catches a missed regen instantly), and
-            generator-version currency (tautological with the deploy
-            log). Lens-side metrics are also deferred while
-            `MEMORY_LENS_ENABLED` is under evaluation.
-
         policy-intent-bar:
-          title: Policy intent mix — last 100 turns (≤30d)
+          title: Policy intent mix — distribution over last 100 recent (≤30d) policy_log rows; breach if any single intent > 60% (catches intent-classifier collapse)
           db: sessions
           query: >
             SELECT intent, COUNT(*) AS turns FROM (
