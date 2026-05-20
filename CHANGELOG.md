@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.11] — 2026-05-20
+
 ### Added
 
-- **`MEMORY_LENS_ENABLED` env-var feature flag — gates the per-turn lens system message so the lens layer can be flipped off in seconds without redeploy.** When `MEMORY_LENS_ENABLED=false`, `pick_lens` short-circuits to a passthrough sentinel (`name='disabled'`, empty instruction), no lens system message is appended to `ChatContext`, and the deprecated raw-facts fallback (`select_facts_for_lens` + `touch_fact`) is skipped entirely. Profile Card and Topic Card injection are unaffected — they flow through both states. `lens_log` rows are still written so observability is preserved: `(lens='disabled', chosen_by='disabled')` is queryable to confirm the flag took effect. Default `true` (current behaviour preserved); the env-var is read per-call so flipping it in a running container takes effect on the next turn. Unblocks the measurement experiment that decides whether the lens layer should deprecate or get fixed in place — the lens default has been firing on ~100% of turns and contaminates every assessment of whether Profile + Topic + Policy actually help. Lens scenario tests (`lens_visibility`, `lens_override`, `lens_*_no_refetch`) pass 12/12 in both states; production measurement follows. (`services/agent/src/agent/memory/lenses.py`, `services/agent/src/agent/memory/context.py`)
+- **`MEMORY_LENS_ENABLED` env-var flag — flips the per-turn lens layer off without redeploy.** When `false`: `pick_lens` returns a passthrough sentinel (`name='disabled'`), no lens system message is appended to `ChatContext`, and the deprecated raw-facts fallback is skipped. Profile Card / Topic Card injection unchanged. `lens_log` still records `(disabled, disabled)` for observability. Default `true`; per-call env read so flipping inside a running container takes effect on the next turn. Unblocks the measurement experiment that decides whether the lens layer deprecates or gets fixed in place. 12/12 lens scenarios pass in both states. (`services/agent/src/agent/memory/lenses.py`, `services/agent/src/agent/memory/context.py`)
 
 ---
 
