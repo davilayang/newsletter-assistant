@@ -203,6 +203,10 @@ help = "Run type checking with mypy"
 sequence = ["fmt", "lint", "mypy", "test"]
 help = "Run all checks: formatting, linting, type checking, and tests"
 
+[tool.poe.tasks.schema-check]
+shell = "bash scripts/check_schema.sh"
+help = "Verify docs/schema.dbml hasn't drifted from live data/*.db (table-level)"
+
 ## Dependency Configurations ##
 
 [tool.mypy]

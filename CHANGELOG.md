@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Canonical SQLite schema documentation at `docs/schema.dbml`** covering all three local DBs (`sessions.db`, `raw_store.db`, `research.db`) — 21 tables grouped by role (audit / user memory / content / derived / orphaned). Renders at [dbdiagram.io](https://dbdiagram.io/d) as an interactive ER diagram. The DBML cites each table's source-of-truth Python file (e.g. `session_store.py:103`) and notes cross-DB joins (`policy_log.topic_content_id → contents.content_id`) that SQLite can't enforce. Three orphan tables (`preferences`, `pipeline_runs`, `processing_log`) — all 0-row, all with no `CREATE TABLE` statement in `packages/` or `services/` as of 2026-05-20 — are documented for honesty and flagged for follow-up deletion. (`docs/schema.dbml`, `docs/schema.md`)
+- **`uv run poe schema-check` task** runs `scripts/check_schema.sh`, which diffs live `sqlite3 .schema` dumps against the table list declared in `docs/schema.dbml`. Direction is *live DB ⊆ DBML*: tables declared in DBML but absent from the live DB are tolerated, which handles lazy-created tables like `raw_store.db.extractions` (created on first MCP `extract://` resource access via `extraction_cache.py:128`). The script reads `// ALIAS …` comments from the DBML to resolve the `research.db.sessions` ↔ `research_sessions` rename used to avoid the cross-DB name collision with `sessions.db.sessions`. Not yet wired into `uv run poe check` — layer in once drift events warrant a hard gate. (`pyproject.toml`, `scripts/check_schema.sh`)
+
 ---
 
 ## [0.26.7] — 2026-05-20

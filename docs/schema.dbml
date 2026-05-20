@@ -1,0 +1,516 @@
+// newsletter-assistant — SQLite schema (3 DBs)
+//
+// Source-of-truth for this file:
+//   sessions.db   → packages/knowledge/src/knowledge/session_store.py
+//   raw_store.db  → packages/knowledge/src/knowledge/store.py
+//                   + packages/mcp/src/mcp_server/_internal/extraction_cache.py (extractions)
+//   research.db   → packages/knowledge/src/knowledge/research_store.py
+//
+// Render at https://dbdiagram.io/d — paste this file in. dbdiagram.io is the
+// canonical visualisation; the file itself is the canonical schema doc.
+//
+// Drift check: `uv run poe schema-check` compares live `.schema` dumps to the
+// table names declared below. See docs/schema.md and scripts/check_schema.sh.
+//
+// DBML limitation: cross-DB `Ref:` lines aren't supported. Application-level
+// cross-DB joins (e.g. policy_log.topic_content_id → contents.content_id)
+// are documented in column notes only.
+
+Project newsletter_assistant {
+  database_type: 'SQLite'
+  Note: '''
+    Three local SQLite DBs under data/. All managed via plain DDL in Python
+    (no migrations framework). Tables grouped below by DB.
+  '''
+}
+
+// ===========================================================================
+// sessions.db — voice/text session transcripts + user-level memory + audit
+// ===========================================================================
+
+Table sessions {
+  session_id TEXT [pk]
+  started_at TIMESTAMP [not null]
+  ended_at TIMESTAMP
+  summary TEXT
+  prompt_n_docstrings_hash TEXT
+  model_config_hash TEXT
+
+  Note: '''
+    session_store.py:17 — voice/text session metadata.
+    Last two columns added via migration (session_store.py:149) — used to
+    invalidate post-session evaluators when the prompt or model config changes.
+  '''
+}
+
+Table turns {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id]
+  role TEXT [not null]
+  content TEXT [not null]
+  timestamp TIMESTAMP [not null]
+
+  Indexes {
+    session_id [name: 'idx_turns_session']
+  }
+
+  Note: 'session_store.py:26 — per-turn user/assistant transcript rows.'
+}
+
+Table tool_calls {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  tool_name TEXT [not null]
+  arguments TEXT
+  result TEXT
+  is_error INTEGER [not null, default: 0]
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_tool_calls_session']
+  }
+
+  Note: 'session_store.py:37 — tool-invocation audit.'
+}
+
+Table llm_events {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  model_label TEXT [not null]
+  is_fallback INTEGER [not null, default: 0]
+  ttft_ms REAL
+  total_ms REAL
+  input_tokens INTEGER
+  output_tokens INTEGER
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_llm_events_session']
+  }
+
+  Note: 'session_store.py:50 — per-LLM-call metrics (label, ttft, tokens, is_fallback).'
+}
+
+Table facts {
+  id INTEGER [pk, increment]
+  subject TEXT [not null, default: 'user']
+  relation TEXT [not null]
+  object TEXT [not null]
+  weight REAL [not null, default: 1.0]
+  source TEXT [not null, default: 'user']
+  created_at TEXT [not null]
+  last_used_at TEXT
+  valid_from TEXT [not null]
+  valid_to TEXT
+
+  Indexes {
+    relation [name: 'idx_facts_relation']
+    subject [name: 'idx_facts_subject']
+    last_used_at [name: 'idx_facts_last_used']
+    valid_to [name: 'idx_facts_valid_to']
+    (subject, relation, object) [unique, name: 'uq_facts_current', note: 'WHERE valid_to IS NULL']
+  }
+
+  Note: '''
+    session_store.py:65 — user-level atomic facts (subject/relation/object).
+    Append-only via versioning: a "change" closes the current row by setting
+    valid_to, then inserts a fresh row with new valid_from. Partial unique
+    index uq_facts_current enforces "one current row per (subject, relation,
+    object)".
+  '''
+}
+
+Table facts_history {
+  id INTEGER [pk, increment]
+  fact_id INTEGER
+  action TEXT [not null]
+  old_subject TEXT
+  old_relation TEXT
+  old_object TEXT
+  new_subject TEXT
+  new_relation TEXT
+  new_object TEXT
+  changed_at TEXT [not null]
+  changed_by TEXT [not null, default: 'user']
+
+  Indexes {
+    fact_id [name: 'idx_facts_history_fact']
+  }
+
+  Note: 'session_store.py:86 — append-only fact change log.'
+}
+
+Table profile_attrs {
+  id INTEGER [pk, increment]
+  user_subject TEXT [not null, default: 'user']
+  attribute TEXT [not null]
+  value TEXT [not null]
+  generated_at TIMESTAMP [not null]
+  generator_version TEXT [not null]
+  source_fact_ids TEXT [not null]
+  valid_from TIMESTAMP [not null]
+  valid_to TIMESTAMP
+
+  Indexes {
+    (user_subject, attribute) [unique, name: 'idx_profile_attrs_current', note: 'WHERE valid_to IS NULL']
+  }
+
+  Note: '''
+    session_store.py:103 — Canonical Profile Card (front-door Phase 1, v0.26.0).
+    Long-format EAV: one row per (user_subject, attribute, valid_from).
+    source_fact_ids is a JSON array of facts.id values that produced this
+    attribute, so a profile attribute is always traceable back to the raw facts
+    it derived from.
+  '''
+}
+
+Table lens_log {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  turn_index INTEGER [not null]
+  lens TEXT [not null]
+  chosen_by TEXT [not null]
+  topic TEXT
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_lens_log_session']
+    lens [name: 'idx_lens_log_lens']
+  }
+
+  Note: '''
+    session_store.py:119 — per-turn lens pick audit. Legacy from the lens-first
+    steering era; kept as a dual-log alongside policy_log during the Phase 3
+    transition to the three-part front door.
+  '''
+}
+
+Table policy_log {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  turn_index INTEGER [not null]
+  intent TEXT [not null]
+  opening_angle TEXT [not null]
+  hook_anchor TEXT
+  next_move_type TEXT [not null]
+  topic_content_id TEXT [note: 'CROSS-DB → raw_store.contents.content_id (no FK)']
+  profile_attr_count INTEGER [not null]
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_policy_log_session']
+    intent [name: 'idx_policy_log_intent']
+  }
+
+  Note: '''
+    session_store.py:133 — response-policy audit (front-door Phase 3, v0.26.0).
+    Per-turn record of the Response Policy: intent classification +
+    opening_angle / hook_anchor / next_move_type, plus pointers back to the
+    Topic Card (topic_content_id) and the Profile Card population
+    (profile_attr_count).
+  '''
+}
+
+Table preferences {
+  id INTEGER [pk, increment]
+  instruction TEXT [not null, unique]
+  created_at TIMESTAMP [not null]
+
+  Note: '''
+    ORPHANED. Exists in live sessions.db with 0 rows. No CREATE TABLE
+    statement in packages/ or services/ as of 2026-05-20. Likely legacy
+    from a since-removed preferences feature. Pending deletion decision —
+    see ai-plannings/2026-05-20_schema-visualisation-tooling.md "Findings to
+    resolve in follow-up".
+  '''
+}
+
+TableGroup sessions_db__audit [color: #888] {
+  sessions
+  turns
+  tool_calls
+  llm_events
+  lens_log
+  policy_log
+}
+
+TableGroup sessions_db__user_memory [color: #4a7] {
+  facts
+  facts_history
+  profile_attrs
+}
+
+TableGroup sessions_db__orphaned [color: #c33] {
+  preferences
+}
+
+// ===========================================================================
+// raw_store.db — fetched content + entity index + Topic Card + MCP cache
+// ===========================================================================
+
+Table newsletters {
+  id INTEGER [pk, increment]
+  gmail_message_id TEXT
+  source_key TEXT [not null]
+  newsletter_date DATE
+  subject TEXT [not null, default: '']
+  content_md TEXT [not null, default: '']
+  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+
+  Indexes {
+    (source_key, newsletter_date) [unique]
+    (source_key, newsletter_date) [name: 'idx_newsletters_source_date']
+  }
+
+  Note: 'store.py:25 — newsletter publication metadata (one row per source × date).'
+}
+
+Table contents {
+  content_id TEXT [pk, note: 'composite e.g. medium::abc — joined across DBs']
+  newsletter_id INTEGER [ref: > newsletters.id]
+  source_key TEXT [not null]
+  content_origin TEXT [not null, default: 'newsletter']
+  content_date DATE
+  title TEXT [not null, default: '']
+  author TEXT [not null, default: '']
+  url TEXT
+  content_md TEXT [not null, default: '']
+  scrape_status TEXT [not null, default: 'full']
+  fetch_tier TEXT
+  fetch_attempts INTEGER [not null, default: 0]
+  vector_status TEXT [not null, default: 'pending']
+  entity_status TEXT [not null, default: 'pending']
+  last_accessed_at TIMESTAMP [not null]
+  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+
+  Indexes {
+    newsletter_id [name: 'idx_contents_newsletter_id']
+    (source_key, content_date) [name: 'idx_contents_source_date']
+    vector_status [name: 'idx_contents_vector_status', note: "WHERE vector_status NOT IN ('indexed', 'skip')"]
+    content_origin [name: 'idx_contents_origin']
+  }
+
+  Note: '''
+    store.py:39 — fetched-content rows. content_id is the canonical join key
+    used across this DB (entities, topic_attrs, extractions) and across DBs
+    (policy_log.topic_content_id in sessions.db points here, application-level
+    only — no cross-DB FK).
+  '''
+}
+
+Table entities {
+  id INTEGER [pk, increment]
+  name TEXT [not null]
+  content_id TEXT [not null, ref: > contents.content_id, note: 'ON DELETE CASCADE']
+  mentioned_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+
+  Indexes {
+    name [name: 'idx_entities_name']
+    content_id [name: 'idx_entities_content']
+    (name, content_id) [unique]
+  }
+
+  Note: 'store.py:70 — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
+}
+
+Table topic_attrs {
+  id INTEGER [pk, increment]
+  content_id TEXT [not null, note: 'logical FK → contents.content_id (no enforced REFERENCES in DDL)']
+  attribute TEXT [not null]
+  value TEXT [not null]
+  generated_at TIMESTAMP [not null]
+  generator_version TEXT [not null]
+  valid_from TIMESTAMP [not null]
+  valid_to TIMESTAMP
+
+  Indexes {
+    (content_id, attribute) [unique, name: 'idx_topic_attrs_current', note: 'WHERE valid_to IS NULL']
+  }
+
+  Note: '''
+    store.py:81 — Topic Card (front-door Phase 2, v0.26.0). Long-format EAV
+    mirror of profile_attrs shape, keyed on content_id instead of user_subject.
+    Sub-agent extraction writes here as part of content fetch — see
+    agent/tools/_common.py:extract_content.
+  '''
+}
+
+Table extractions {
+  content_id TEXT [not null]
+  schema TEXT [not null]
+  prompt_version TEXT [not null]
+  payload TEXT [not null]
+  created_at TIMESTAMP [default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (content_id, schema, prompt_version) [pk]
+  }
+
+  Note: '''
+    extraction_cache.py:29 — MCP extraction cache. Lives in raw_store.db (NOT a
+    separate DB file) but is OWNED by mcp_server, not the knowledge package.
+
+    LAZY: ensure_table() runs on first MCP extract:// resource access
+    (extraction_cache.py:128), so a fresh raw_store.db legitimately won't
+    have this table. The drift checker tolerates absence (see check_schema.sh).
+  '''
+}
+
+Table pipeline_runs {
+  id INTEGER [pk, increment]
+  started_at TIMESTAMP [not null]
+  finished_at TIMESTAMP
+  run_date DATE [not null]
+  status TEXT [not null, default: 'running']
+  sources_run TEXT
+  articles_new INTEGER [default: 0]
+  articles_updated INTEGER [default: 0]
+  newsletters_new INTEGER [default: 0]
+  error TEXT
+
+  Note: '''
+    ORPHANED. Exists in live raw_store.db with 0 rows. No CREATE TABLE in
+    packages/ or services/. Column shapes match the ingestion pipeline that
+    moved to the sibling knowledge-pipeline repo, so this is almost certainly
+    a stale artefact left behind by that split. Pending deletion decision.
+  '''
+}
+
+Table processing_log {
+  gmail_message_id TEXT [not null]
+  source_key TEXT [not null]
+  processed_at TIMESTAMP [not null]
+  item_count INTEGER
+  error TEXT
+
+  Indexes {
+    (gmail_message_id, source_key) [pk]
+  }
+
+  Note: '''
+    ORPHANED. Exists in live raw_store.db with 0 rows. No CREATE TABLE in
+    packages/ or services/. Same origin hypothesis as pipeline_runs — the
+    ingestion code that owned this moved to knowledge-pipeline.
+  '''
+}
+
+TableGroup raw_store_db__content [color: #47a] {
+  newsletters
+  contents
+  entities
+}
+
+TableGroup raw_store_db__derived [color: #a74] {
+  topic_attrs
+  extractions
+}
+
+TableGroup raw_store_db__orphaned [color: #c33] {
+  pipeline_runs
+  processing_log
+}
+
+// ===========================================================================
+// research.db — research-panel sessions, messages, contexts, documents
+// ===========================================================================
+//
+// IMPORTANT name-collision: research.db.sessions is a SEPARATE table from
+// sessions.db.sessions. DBML can't tell them apart; the grouping below and
+// the `research_*` prefix on the join column (research_session_id) are the
+// only disambiguation. Rendered diagrams put them in different table groups —
+// rely on group colour, not table name.
+
+Table research_sessions {
+  research_session_id TEXT [pk, note: 'UUID, generated on first message']
+  claude_session TEXT [note: 'CLI --resume session_id (any provider)']
+  provider TEXT [not null, default: 'gemini', note: "'gemini' or 'claude'"]
+  created_at TIMESTAMP [not null]
+  updated_at TIMESTAMP [not null, note: 'bumped on every message or update']
+
+  Note: '''
+    research_store.py:21 — research-panel sessions.
+    LIVE TABLE NAME IS `sessions` (renamed in DBML to research_sessions to
+    avoid collision with sessions.db.sessions; the drift checker is aware
+    via the alias map at the bottom of this file).
+  '''
+}
+
+Table messages {
+  id INTEGER [pk, increment]
+  research_session_id TEXT [not null, ref: > research_sessions.research_session_id, note: 'ON DELETE CASCADE']
+  role TEXT [not null, note: "CHECK (role IN ('user', 'assistant', 'error'))"]
+  content TEXT [not null]
+  document_id INTEGER [ref: > documents.id]
+  created_at TIMESTAMP [not null]
+
+  Indexes {
+    research_session_id [name: 'idx_msg_session']
+  }
+
+  Note: 'research_store.py:33 — research-panel conversation messages.'
+}
+
+Table contexts {
+  id INTEGER [pk, increment]
+  research_session_id TEXT [not null, ref: > research_sessions.research_session_id, note: 'ON DELETE CASCADE']
+  context_type TEXT [not null, note: "CHECK (context_type IN ('article', 'codebase', 'text'))"]
+  source_id TEXT [note: 'article content_id or codebase path (NULL for text)']
+  title TEXT [not null]
+  url TEXT
+  content_preview TEXT [note: 'first ~200 chars for card display']
+  created_at TIMESTAMP [not null]
+
+  Indexes {
+    research_session_id [name: 'idx_ctx_session']
+  }
+
+  Note: '''
+    research_store.py:47 — research-panel context references.
+    context_type='article' implies source_id is a content_id from
+    raw_store.contents (application-level cross-DB join).
+  '''
+}
+
+Table documents {
+  id INTEGER [pk, increment]
+  research_session_id TEXT [not null, ref: > research_sessions.research_session_id, note: 'ON DELETE CASCADE']
+  title TEXT [note: 'extracted from first heading or filename']
+  file_path TEXT [not null, note: 'data/research_output/xxx.md']
+  content TEXT [not null]
+  created_at TIMESTAMP [not null]
+
+  Indexes {
+    research_session_id [name: 'idx_doc_session']
+  }
+
+  Note: 'research_store.py:63 — research-panel document store.'
+}
+
+TableGroup research_db [color: #74a] {
+  research_sessions
+  messages
+  contexts
+  documents
+}
+
+// ===========================================================================
+// Cross-DB join hints — for human readers only (DBML can't enforce these)
+// ===========================================================================
+//
+// sessions.db.policy_log.topic_content_id   → raw_store.db.contents.content_id
+// sessions.db.facts.subject = 'user'        ↔ sessions.db.profile_attrs.user_subject = 'user'
+// research.db.contexts.source_id (type=article) → raw_store.db.contents.content_id
+//
+// No FOREIGN KEY enforcement for any of the above — SQLite doesn't support
+// cross-database constraints. Joins live in application code only.
+
+// ===========================================================================
+// Drift-check name aliases
+// ===========================================================================
+//
+// The DBML name `research_sessions` corresponds to live table `sessions` in
+// research.db. scripts/check_schema.sh reads the alias map below to know that
+// `sessions` in research.db is satisfied by the `research_sessions` DBML
+// declaration. Format:  ALIAS db.live_table = dbml_table
+//
+// ALIAS research.sessions = research_sessions
