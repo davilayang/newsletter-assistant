@@ -1,10 +1,6 @@
-# src/knowledge/session_store.py
-# SQLite store for voice session audit: sessions, turns, tool_calls, llm_events,
-# lens_log, policy_log. User-level facts + profile live in `user_store.py`
-# against the same DB file.
-
 import sqlite3
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -96,10 +92,6 @@ _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
 ]
-
-
-# Column documentation lives in `field(metadata={"description": ...})`.
-# Access programmatically via `dataclasses.fields(SessionRow)[i].metadata["description"]`.
 
 
 @dataclass
@@ -354,19 +346,22 @@ class PolicyLogRow:
     )
 
 
-_initialised: set[Path] = set()
+_session_tables_initialised: set[Path] = set()
 
 
 @contextmanager
-def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
+def _connect(
+    db_path: Path | None = None,
+) -> Generator[sqlite3.Connection, None, None]:
     """Wrap `_db._connect` with per-DB-file session-side DDL initialisation.
 
     Tables managed here are session-audit only. The shared user-store DDL
     runs independently when `user_store._connect` is called against the
     same DB file.
     """
-    with _open_connection(db_path) as conn:
-        if db_path not in _initialised:
+    path = db_path if db_path is not None else DB_PATH
+    with _open_connection(path) as conn:
+        if path not in _session_tables_initialised:
             conn.executescript(
                 _CREATE_SESSIONS
                 + _CREATE_TURNS
@@ -375,13 +370,12 @@ def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
                 + _CREATE_LENS_LOG
                 + _CREATE_POLICY_LOG
             )
-            # Additive column migrations (idempotent)
             for stmt in _MIGRATE_SESSIONS_V2:
                 try:
                     conn.execute(stmt)
                 except sqlite3.OperationalError:
                     pass  # column already exists
-            _initialised.add(db_path)
+            _session_tables_initialised.add(path)
         yield conn
 
 
@@ -390,7 +384,7 @@ def create_session(
     *,
     prompt_n_docstrings_hash: str | None = None,
     model_config_hash: str | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Create a new session record."""
     now = datetime.now(tz=timezone.utc).isoformat()
@@ -404,7 +398,7 @@ def create_session(
 
 
 def end_session(
-    session_id: str, summary: str | None = None, db_path: Path = DB_PATH
+    session_id: str, summary: str | None = None, db_path: Path | None = None
 ) -> None:
     """Mark a session as ended and optionally store a summary.
 
@@ -425,7 +419,7 @@ def end_session(
 
 
 def append_turn(
-    session_id: str, role: str, content: str, db_path: Path = DB_PATH
+    session_id: str, role: str, content: str, db_path: Path | None = None
 ) -> None:
     """Append a transcript turn to a session."""
     now = datetime.now(tz=timezone.utc).isoformat()
@@ -436,7 +430,7 @@ def append_turn(
         )
 
 
-def get_session(session_id: str, db_path: Path = DB_PATH) -> SessionRow | None:
+def get_session(session_id: str, db_path: Path | None = None) -> SessionRow | None:
     """Return a single session by ID, or None if not found."""
     with _connect(db_path) as conn:
         row = conn.execute(
@@ -454,7 +448,7 @@ def get_session(session_id: str, db_path: Path = DB_PATH) -> SessionRow | None:
     )
 
 
-def get_session_turns(session_id: str, db_path: Path = DB_PATH) -> list[TurnRow]:
+def get_session_turns(session_id: str, db_path: Path | None = None) -> list[TurnRow]:
     """Return all turns for a session, ordered chronologically."""
     with _connect(db_path) as conn:
         rows = conn.execute(
@@ -473,7 +467,9 @@ def get_session_turns(session_id: str, db_path: Path = DB_PATH) -> list[TurnRow]
     ]
 
 
-def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[SessionRow]:
+def get_recent_sessions(
+    limit: int = 10, db_path: Path | None = None
+) -> list[SessionRow]:
     """Return the most recent sessions, newest first.
 
     Includes sessions without ended_at (orphaned due to crash) so they
@@ -497,7 +493,7 @@ def get_recent_sessions(limit: int = 10, db_path: Path = DB_PATH) -> list[Sessio
     ]
 
 
-def get_last_session_summary(db_path: Path = DB_PATH) -> str | None:
+def get_last_session_summary(db_path: Path | None = None) -> str | None:
     """Return the summary of the most recent ended session, or None."""
     with _connect(db_path) as conn:
         row = conn.execute(
@@ -509,7 +505,7 @@ def get_last_session_summary(db_path: Path = DB_PATH) -> str | None:
     return row["summary"]
 
 
-def delete_session(session_id: str, db_path: Path = DB_PATH) -> None:
+def delete_session(session_id: str, db_path: Path | None = None) -> None:
     """Delete a session and all related data (turns, tool_calls, llm_events).
 
     The turns table predates ON DELETE CASCADE, so we delete explicitly.
@@ -529,7 +525,7 @@ def append_tool_call(
     arguments: str | None = None,
     result: str | None = None,
     is_error: bool = False,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Record a tool call made during a session."""
     now = datetime.now(tz=timezone.utc).isoformat()
@@ -542,7 +538,7 @@ def append_tool_call(
         )
 
 
-def get_tool_calls(session_id: str, db_path: Path = DB_PATH) -> list[ToolCallRow]:
+def get_tool_calls(session_id: str, db_path: Path | None = None) -> list[ToolCallRow]:
     """Return all tool calls for a session, ordered chronologically."""
     with _connect(db_path) as conn:
         rows = conn.execute(
@@ -574,7 +570,7 @@ def append_llm_event(
     total_ms: float | None = None,
     input_tokens: int | None = None,
     output_tokens: int | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Record an LLM call event during a session."""
     now = datetime.now(tz=timezone.utc).isoformat()
@@ -597,7 +593,7 @@ def append_llm_event(
         )
 
 
-def get_llm_events(session_id: str, db_path: Path = DB_PATH) -> list[LLMEventRow]:
+def get_llm_events(session_id: str, db_path: Path | None = None) -> list[LLMEventRow]:
     """Return all LLM events for a session, ordered chronologically."""
     with _connect(db_path) as conn:
         rows = conn.execute(
@@ -630,7 +626,7 @@ def append_lens_log(
     lens: str,
     chosen_by: str,
     topic: str | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Record a lens activation event.
 
@@ -662,7 +658,7 @@ def append_policy_log(
     next_move_type: str,
     topic_content_id: str | None,
     profile_attr_count: int,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Record a per-turn response-policy selection.
 

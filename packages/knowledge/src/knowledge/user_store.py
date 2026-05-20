@@ -1,11 +1,7 @@
-# src/knowledge/user_store.py
-# SQLite store for user-level data: facts triplets, facts_history audit,
-# canonical profile_attrs. Shares `data/sessions.db` with `session_store.py`
-# (per-session audit) — same file, separate concerns.
-
 import json
 import sqlite3
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -187,30 +183,33 @@ class FactHistoryRow:
     )
 
 
-_initialised: set[Path] = set()
+_user_tables_initialised: set[Path] = set()
 
 
 @contextmanager
-def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
+def _connect(
+    db_path: Path | None = None,
+) -> Generator[sqlite3.Connection, None, None]:
     """Wrap `_db._connect` with per-DB-file user-store DDL initialisation.
 
     Tables managed here cover user-level data (facts/facts_history/profile_attrs)
     against the same DB file as `session_store`. Each side's `_connect` lazily
     runs its own DDL the first time it's called against a given path.
     """
-    with _open_connection(db_path) as conn:
-        if db_path not in _initialised:
+    path = db_path if db_path is not None else DB_PATH
+    with _open_connection(path) as conn:
+        if path not in _user_tables_initialised:
             conn.executescript(
                 _CREATE_FACTS + _CREATE_FACTS_HISTORY + _CREATE_PROFILE_ATTRS
             )
-            _initialised.add(db_path)
+            _user_tables_initialised.add(path)
         yield conn
 
 
 # ── Facts CRUD with history audit hooks ─────────────────────────────────────
 
 
-def _schedule_profile_regen(db_path: Path) -> None:
+def _schedule_profile_regen(db_path: Path | None) -> None:
     """Fire-and-forget trigger for canonical Profile Card regeneration.
 
     Lazy-imports `knowledge.profile_processor` to avoid a module-load cycle
@@ -247,7 +246,7 @@ def add_fact(
     subject: str = "user",
     source: str = "user",
     weight: float = 1.0,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> int:
     """Add a fact triplet. Returns the new fact_id.
 
@@ -288,7 +287,7 @@ def list_facts(
     *,
     relations: list[str] | None = None,
     subject: str = "user",
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> list[FactRow]:
     """Return facts for the given subject, optionally filtered by relation types.
 
@@ -306,7 +305,7 @@ def list_facts(
     return [_row_to_fact(r) for r in rows]
 
 
-def get_facts_by_ids(ids: list[int], *, db_path: Path = DB_PATH) -> list[FactRow]:
+def get_facts_by_ids(ids: list[int], *, db_path: Path | None = None) -> list[FactRow]:
     """Look up facts by id list. Returns rows in the order ids were given.
     Missing ids are silently skipped."""
     if not ids:
@@ -326,7 +325,7 @@ def update_fact(
     *,
     relation: str | None = None,
     object: str | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Update relation and/or object of an existing fact.
 
@@ -374,7 +373,7 @@ def update_fact(
     _schedule_profile_regen(db_path)
 
 
-def remove_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
+def remove_fact(fact_id: int, *, db_path: Path | None = None) -> None:
     """Hard-delete a fact. Phase 1 semantics.
 
     Silent no-op if the fact_id doesn't exist.
@@ -406,11 +405,12 @@ def remove_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
     _schedule_profile_regen(db_path)
 
 
-def touch_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
-    """Update last_used_at to now. Called when a fact is injected into context.
+def touch_fact(fact_id: int, *, db_path: Path | None = None) -> None:
+    """Update `last_used_at` to now; called when a fact is injected into context.
 
-    Silent no-op if fact_id doesn't exist. Intentionally does NOT append a
-    `facts_history` row — touches are recency hints, not audited mutations."""
+    Silent no-op if `fact_id` doesn't exist. Intentionally does NOT append a
+    `facts_history` row — touches are recency hints, not audited mutations.
+    """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         existing = conn.execute(
@@ -428,7 +428,7 @@ def touch_fact(fact_id: int, *, db_path: Path = DB_PATH) -> None:
 
 
 def get_profile_card(
-    *, user_subject: str = "user", db_path: Path = DB_PATH
+    *, user_subject: str = "user", db_path: Path | None = None
 ) -> dict[str, str]:
     """Return the currently-valid Profile Card as {attribute: value}.
 
@@ -445,7 +445,9 @@ def get_profile_card(
     return {r["attribute"]: r["value"] for r in rows}
 
 
-def is_profile_stale(*, user_subject: str = "user", db_path: Path = DB_PATH) -> bool:
+def is_profile_stale(
+    *, user_subject: str = "user", db_path: Path | None = None
+) -> bool:
     """True if facts have changed since the last Profile Card regeneration.
 
     Cheap predicate (two MAX queries, no LLM) used at agent session start
@@ -485,7 +487,7 @@ def apply_profile_diff(
     source_fact_ids: list[int],
     generator_version: str,
     user_subject: str = "user",
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Apply a regenerated Profile Card via diff-and-close semantics.
 

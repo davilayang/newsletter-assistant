@@ -414,10 +414,8 @@ def test_is_profile_stale_profile_newer_than_fact(db: Path) -> None:
 
 
 def test_user_store_module_import_smoke() -> None:
-    """Guard against accidental re-export drift — `user_store` is the canonical home
-    for facts + profile_attrs. Importing the symbols directly here lets a future
-    re-export shim from `session_store` slip past unnoticed if this assertion is
-    ever weakened."""
+    """Guard against accidental re-export drift — facts + profile_attrs live in
+    `user_store`, not `session_store`."""
     from knowledge import user_store
 
     assert hasattr(user_store, "add_fact")
