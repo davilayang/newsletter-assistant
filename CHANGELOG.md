@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`session_store` split into `session_store` + `user_store`.** Same `data/sessions.db` file, separate module ownership: `session_store` keeps per-session audit (sessions / turns / tool_calls / llm_events / lens_log / policy_log); the new `user_store` owns user-level data (facts / facts_history / profile_attrs) plus the canonical Profile Card helpers (`get_profile_card`, `is_profile_stale`, `apply_profile_diff`) and the staleness predicate. A new `knowledge._db` module exposes the shared `_connect()` connection primitive so neither side imports the other. DDL, function signatures, SQL, and on-disk schema unchanged — pure module-ownership refactor. Consumers across `services/agent`, `services/frontend`, `packages/knowledge`, scripts, and tests updated to call `user_store.<fn>` for facts + profile operations. DBML `Note:` line citations in `docs/schema/sessions.dbml` re-pointed at the new files. (`packages/knowledge/src/knowledge/_db.py`, `packages/knowledge/src/knowledge/session_store.py`, `packages/knowledge/src/knowledge/user_store.py`, `docs/schema/sessions.dbml`, `tests/knowledge/test_user_store.py`)
+
 ---
 
 ## [0.26.11] — 2026-05-20

@@ -2,7 +2,7 @@
 # Pure mapping from (intent, topic_card, profile_card) → ResponsePolicy.
 # No I/O, no LLM. The intent comes from `intent_classifier`; the cards
 # come from `knowledge.store.get_topic_card` and
-# `knowledge.session_store.get_profile_card`. The policy shapes the
+# `knowledge.user_store.get_profile_card`. The policy shapes the
 # per-turn injection (opening_angle + hook_anchor) and the agent's
 # downstream move (next_move_type).
 

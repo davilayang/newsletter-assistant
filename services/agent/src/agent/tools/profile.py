@@ -7,7 +7,7 @@ import logging
 from typing import Literal
 
 from core.relations import valid_keys
-from knowledge import session_store
+from knowledge import user_store
 from livekit.agents import RunContext, ToolError, function_tool
 
 logger = logging.getLogger(__name__)
@@ -29,12 +29,12 @@ def _update_profile_impl(
     if relation not in allowed:
         raise ToolError(f"Unknown relation '{relation}'. Valid: {sorted(allowed)}")
 
-    db_path = session_store.DB_PATH  # read at call time so monkeypatch works in tests
+    db_path = user_store.DB_PATH  # read at call time so monkeypatch works in tests
 
     if action == "add":
         if not text:
             raise ToolError("text is required for action='add'")
-        new_id = session_store.add_fact(relation=relation, object=text, db_path=db_path)
+        new_id = user_store.add_fact(relation=relation, object=text, db_path=db_path)
         logger.info("update_profile add: id=%d relation=%s", new_id, relation)
         return f"Added to your profile: {relation} = {text}"
 
@@ -43,16 +43,14 @@ def _update_profile_impl(
             raise ToolError("fact_id is required for action='update'")
         if not text:
             raise ToolError("text is required for action='update'")
-        session_store.update_fact(
-            fact_id, relation=relation, object=text, db_path=db_path
-        )
+        user_store.update_fact(fact_id, relation=relation, object=text, db_path=db_path)
         logger.info("update_profile update: id=%d", fact_id)
         return f"Updated your profile: {relation} = {text}"
 
     if action == "remove":
         if fact_id is None:
             raise ToolError("fact_id is required for action='remove'")
-        session_store.remove_fact(fact_id, db_path=db_path)
+        user_store.remove_fact(fact_id, db_path=db_path)
         logger.info("update_profile remove: id=%d", fact_id)
         return "Removed from your profile."
 

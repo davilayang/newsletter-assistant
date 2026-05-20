@@ -36,9 +36,9 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from knowledge import session_store
+from knowledge import session_store, user_store
 from knowledge import store as raw_store
-from knowledge.session_store import FactRow
+from knowledge.user_store import FactRow
 from livekit.agents import ChatContext
 
 from agent.memory.lenses import Lens, pick_lens
@@ -235,7 +235,7 @@ def inject_per_turn(
     Langfuse tracing without re-deriving it (lens picking + fact selection
     is idempotent but not free).
     """
-    db_path = session_store.DB_PATH
+    db_path = user_store.DB_PATH
     # Phase 1 reads all currently-valid facts every turn. Acceptable at
     # ≤ ~100 facts (single-user manual entry); the SELECT is sub-millisecond
     # against the partial index. If the LLM judge in Phase 2 grows the
@@ -243,8 +243,8 @@ def inject_per_turn(
     # list_facts(relations=lens.relation_filter) — but that requires
     # pick_lens to also accept a pre-filtered set, since override-trigger
     # detection ignores facts entirely.
-    all_facts = session_store.list_facts(db_path=db_path)
-    profile_card = session_store.get_profile_card(db_path=db_path)
+    all_facts = user_store.list_facts(db_path=db_path)
+    profile_card = user_store.get_profile_card(db_path=db_path)
     topic_card: dict[str, str | list[str]] = (
         raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
         if content_id
@@ -303,7 +303,7 @@ def inject_per_turn(
 
         if not lens.suppresses_profile:
             for f in selected:
-                session_store.touch_fact(f.id, db_path=db_path)
+                user_store.touch_fact(f.id, db_path=db_path)
         profile_source = "raw_facts"
 
     session_store.append_lens_log(

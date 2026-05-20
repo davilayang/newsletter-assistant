@@ -1,13 +1,13 @@
 # src/knowledge/profile_processor.py
 # Background processor for the canonical Profile Card.
 #
-# Triggered (fire-and-forget) from session_store fact-write paths
+# Triggered (fire-and-forget) from user_store fact-write paths
 # (add_fact / update_fact / remove_fact). Reads raw facts + the current
 # canonical card, calls `core.llm.call_structured` to normalise into the
 # controlled vocabulary (PROFILE_ATTRIBUTES), and persists via
 # apply_profile_diff.
 #
-# Lives in `knowledge/` so the data-layer hook in session_store can call
+# Lives in `knowledge/` so the data-layer hook in user_store can call
 # it without crossing package boundaries (knowledge is the only shared
 # data package; agent and frontend both import it).
 #
@@ -23,7 +23,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from knowledge import session_store
+from knowledge import user_store
 from knowledge.profile_vocab import PROFILE_ATTRIBUTES
 
 logger = logging.getLogger(__name__)
@@ -137,13 +137,11 @@ async def regenerate_profile_card(
     Langfuse observation pins to the turn that scheduled this regen
     rather than whichever turn is current when the regen completes.
     """
-    path = db_path or session_store.DB_PATH
+    path = db_path or user_store.DB_PATH
 
     async with _regen_lock_for(path):
-        facts = session_store.list_facts(subject=user_subject, db_path=path)
-        current = session_store.get_profile_card(
-            user_subject=user_subject, db_path=path
-        )
+        facts = user_store.list_facts(subject=user_subject, db_path=path)
+        current = user_store.get_profile_card(user_subject=user_subject, db_path=path)
 
         if not facts and not current:
             return {}
@@ -159,7 +157,7 @@ async def regenerate_profile_card(
                 f"profile processor emitted unknown attribute(s): {sorted(unknown)}"
             )
 
-        session_store.apply_profile_diff(
+        user_store.apply_profile_diff(
             new_card,
             source_fact_ids=[f.id for f in facts],
             generator_version=generator_version,
@@ -198,7 +196,7 @@ def register_trace_id_provider(fn: Callable[[], str | None] | None) -> None:
 def schedule_regeneration(db_path: Path | None = None) -> None:
     """Fire-and-forget wrapper around regenerate_profile_card.
 
-    Called from the session_store fact-write hooks so the user-facing
+    Called from the user_store fact-write hooks so the user-facing
     write returns immediately (no voice-turn latency cost). Tolerates
     being called from sync code with no running event loop — in that
     case it runs the coroutine in a daemon thread. Note: the daemon
@@ -212,7 +210,7 @@ def schedule_regeneration(db_path: Path | None = None) -> None:
     forwarded into the regen so the Langfuse observation attaches to
     the correct turn.
     """
-    path = db_path or session_store.DB_PATH
+    path = db_path or user_store.DB_PATH
     snapshot_trace_id = _trace_id_provider() if _trace_id_provider else None
 
     async def _run() -> None:

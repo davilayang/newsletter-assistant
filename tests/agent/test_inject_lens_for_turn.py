@@ -14,6 +14,7 @@ import pytest
 async def test_inject_lens_for_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     """inject_lens_for_turn appends to chat_ctx, advances turn counter, logs."""
     import knowledge.session_store as store
+    import knowledge.user_store as ustore
 
     from livekit.agents import ChatContext
 
@@ -22,6 +23,7 @@ async def test_inject_lens_for_turn_writes_lens_log(tmp_path, monkeypatch) -> No
 
     db = tmp_path / "test_inject.db"
     monkeypatch.setattr(store, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
     store.create_session("text-session", db_path=db)
 
     agent = NewsletterAssistant(session_id="text-session")
@@ -50,6 +52,7 @@ async def test_inject_lens_for_turn_advances_counter_on_failure(
 ) -> None:
     """If inject_per_turn raises, turn_index still advances (monotonic invariant)."""
     import knowledge.session_store as store
+    import knowledge.user_store as ustore
 
     from livekit.agents import ChatContext
 
@@ -58,6 +61,7 @@ async def test_inject_lens_for_turn_advances_counter_on_failure(
 
     db = tmp_path / "test_inject_fail.db"
     monkeypatch.setattr(store, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
     store.create_session("fail-session", db_path=db)
 
     def _boom(*args, **kwargs):
