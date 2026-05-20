@@ -6,6 +6,7 @@ description_html: |
     <a href="-/dashboards/product-review">Product Review</a> ·
     <a href="-/dashboards/content-health">Content Health</a> ·
     <a href="-/dashboards/content-engagement">Content Engagement</a> ·
+    <a href="-/dashboards/frontdoor-health">Front-door Health</a> ·
     <a href="-/dashboards/lens-system">Lens System</a>
   </p>
 
@@ -785,6 +786,97 @@ plugins:
             encoding:
               y: { field: source, type: nominal, sort: '-x', title: null }
               x: { field: saves, type: quantitative }
+
+    frontdoor-health:
+      title: Front-door Health
+      description: >
+        Substrate-health monitor for the three live front-door primitives —
+        Profile Card, Topic Card, Response Policy. Mirrors the threshold
+        checks in `uv run poe check-frontdoor-health`; a red number here
+        means the same metric is breaching there. Lens metrics are
+        deliberately out of scope while MEMORY_LENS_ENABLED is under
+        evaluation (re-add after the lens-deprecation decision).
+      layout:
+        - [profile-regen-lag, topic-coverage-pct]
+        - [topic-vocab-mix,   policy-intent-mix]
+      charts:
+        profile-regen-lag:
+          title: Profile Card regen lag — p95 (7d)
+          db: sessions
+          query: >
+            WITH lags AS (
+              SELECT
+                (julianday(COALESCE(
+                    (SELECT MIN(generated_at) FROM profile_attrs p
+                       WHERE p.generated_at >= h.changed_at),
+                    datetime('now')
+                )) - julianday(h.changed_at)) * 86400.0 AS lag_seconds
+              FROM facts_history h
+              WHERE h.changed_at >= datetime('now', '-7 days')
+            )
+            SELECT CAST(COALESCE((
+              SELECT lag_seconds FROM lags
+              ORDER BY lag_seconds ASC
+              LIMIT 1 OFFSET MAX(0, CAST(0.95 * ((SELECT COUNT(*) FROM lags) - 1) AS INTEGER))
+            ), 0) AS INTEGER) AS p95_seconds
+          library: metric
+          display:
+            field: p95_seconds
+            suffix: "s p95"
+
+        topic-coverage-pct:
+          title: Topic Card coverage (7d)
+          db: raw_store
+          query: >
+            SELECT CASE WHEN COUNT(*) = 0 THEN 100
+                        ELSE ROUND(100.0 * SUM(CASE WHEN EXISTS (
+                                SELECT 1 FROM topic_attrs t WHERE t.content_id = c.content_id
+                              ) THEN 1 ELSE 0 END) / COUNT(*), 1)
+                   END AS coverage_pct
+            FROM contents c
+            WHERE c.last_accessed_at >= datetime('now', '-7 days')
+          library: metric
+          display:
+            field: coverage_pct
+            suffix: "% covered"
+
+        topic-vocab-mix:
+          title: Topic Card vocab mix — active rows for last-7d content
+          db: raw_store
+          query: >
+            SELECT t.generator_version AS version, COUNT(*) AS rows
+            FROM topic_attrs t
+            WHERE t.valid_to IS NULL
+              AND EXISTS (
+                SELECT 1 FROM contents c
+                WHERE c.content_id = t.content_id
+                  AND c.last_accessed_at >= datetime('now', '-7 days')
+              )
+            GROUP BY t.generator_version
+            ORDER BY rows DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              x: { field: rows, type: quantitative, title: "rows" }
+              y: { field: version, type: nominal, sort: "-x" }
+              color: { field: version, type: nominal, legend: null }
+
+        policy-intent-mix:
+          title: Policy intent mix — last 100 turns
+          db: sessions
+          query: >
+            SELECT intent, COUNT(*) AS turns FROM (
+              SELECT intent FROM policy_log ORDER BY id DESC LIMIT 100
+            )
+            GROUP BY intent
+            ORDER BY turns DESC
+          library: vega-lite
+          display:
+            mark: { type: arc, tooltip: true, innerRadius: 50 }
+            encoding:
+              theta: { field: turns, type: quantitative }
+              color: { field: intent, type: nominal }
 
 # Per-DB schema diagram link. Source-of-truth DBML files live at docs/schema/*.dbml.
 # Update the dbdiagram.io URL below when the diagram is republished.

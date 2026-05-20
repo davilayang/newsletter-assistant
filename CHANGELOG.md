@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Front-door substrate-health monitor — `uv run poe check-frontdoor-health` + a Datasette `frontdoor-health` dashboard.** Four threshold checks over the three live front-door primitives that the OS now runs on every voice turn (Profile Card / Topic Card / Response Policy). All four metrics derive from existing SQLite columns — no new instrumentation. Baseline run against the live worktree DBs flagged two real failures on first invocation: Profile Card regen lag p95 ≈ 57k seconds (29 fact changes with no regen since) and Topic Card coverage at 7 % (only 8 of 108 last-week-accessed contents have any `topic_attrs` row). Script exits `0` clean / `2` on any breach, so it slots into the weekly review or a future automation. Lens-side metrics deliberately deferred until after the `MEMORY_LENS_ENABLED` measurement decision. (`scripts/check_frontdoor_health.py`, `config/datasette-metadata.yaml`, `pyproject.toml`, `tests/test_frontdoor_health.py`)
+
 ---
 
 ## [0.26.11] — 2026-05-20

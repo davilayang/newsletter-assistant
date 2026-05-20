@@ -207,6 +207,11 @@ help = "Run all checks: formatting, linting, type checking, and tests"
 shell = "bash scripts/check_schema.sh"
 help = "Verify docs/schema/*.dbml hasn't drifted from live data/*.db (table-level)"
 
+[tool.poe.tasks.check-frontdoor-health]
+cmd = "python scripts/check_frontdoor_health.py"
+envfile = ".env"
+help = "Front-door substrate health — Profile/Topic/Policy threshold checks (exit 0 clean / 2 breach)"
+
 ## Dependency Configurations ##
 
 [tool.mypy]
