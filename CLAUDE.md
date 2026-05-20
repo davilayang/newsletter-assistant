@@ -105,12 +105,13 @@ uv run <command>     # Run a command in the project virtualenv
 ## Common Commands (via `poe`)
 
 ```bash
-uv run poe check      # Run all checks: fmt, lint, mypy, tests
-uv run poe test       # Run tests (pytest -v)
-uv run poe fmt-fix    # Auto-fix formatting with black
-uv run poe lint-fix   # Auto-fix linting with ruff
-uv run poe fix        # Auto-fix formatting + linting
-uv run poe mypy       # Type-check with mypy
+uv run poe check         # Run all checks: fmt, lint, mypy, tests
+uv run poe test          # Run tests (pytest -v)
+uv run poe fmt-fix       # Auto-fix formatting with black
+uv run poe lint-fix      # Auto-fix linting with ruff
+uv run poe fix           # Auto-fix formatting + linting
+uv run poe mypy          # Type-check with mypy
+uv run poe schema-check  # Verify docs/schema/*.dbml hasn't drifted from live data/*.db
 ```
 
 Run a single test file:

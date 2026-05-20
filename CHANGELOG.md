@@ -7,11 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.8] — 2026-05-20
+
 ### Added
 
-- **Canonical SQLite schema documentation under `docs/schema/`** — one DBML file per DB (`sessions.dbml`, `raw_store.dbml`, `research.dbml`) covering 21 tables grouped by role (audit / user memory / content / derived / orphaned). Each file renders independently at [dbdiagram.io](https://dbdiagram.io/d) as an interactive ER diagram. Each table cites its source-of-truth Python file (e.g. `session_store.py:103`) and notes cross-DB joins (`policy_log.topic_content_id → contents.content_id`) that SQLite can't enforce. The per-DB split means `sessions.db.sessions` and `research.db.sessions` no longer need a rename to coexist — they live in separate files. Three orphan tables (`preferences`, `pipeline_runs`, `processing_log`) — all 0-row, all with no `CREATE TABLE` statement in `packages/` or `services/` as of 2026-05-20 — are documented for honesty and flagged for follow-up deletion. (`docs/schema/`)
-- **`uv run poe schema-check` task** runs `scripts/check_schema.sh`, which diffs each live `sqlite3 .schema` dump against its own `docs/schema/<db>.dbml`. Direction is *live DB ⊆ DBML*: tables declared in DBML but absent from the live DB are tolerated, which handles lazy-created tables like `raw_store.db.extractions` (created on first MCP `extract://` resource access via `extraction_cache.py:128`). The DB ↔ DBML pairing is explicit so same-named tables across DBs (`sessions.db.sessions`, `research.db.sessions`) don't collide. Not yet wired into `uv run poe check` — layer in once drift events warrant a hard gate. (`pyproject.toml`, `scripts/check_schema.sh`)
-- **Datasette per-DB pages now link to their dbdiagram.io rendered schema.** Each of `sessions.db`, `raw_store.db`, and `research.db` gets a `description_html` entry surfacing a "view diagram" link to the dbdiagram.io render and the `docs/schema/<db>.dbml` source-of-truth path. One click from any DB browse page to the ER diagram. (`config/datasette-metadata.yaml`)
+- **SQLite schemas as DBML under `docs/schema/`** — one file per DB (`sessions.dbml`, `raw_store.dbml`, `research.dbml`), 21 tables citing source `CREATE TABLE` locations. Each renders independently at [dbdiagram.io](https://dbdiagram.io/d). (`docs/schema/`)
+- **`uv run poe schema-check` task** diffs each live `.db` against its DBML — drift fails fast, tolerates lazy-created tables (`raw_store.db.extractions`). Not yet in `poe check`. (`scripts/check_schema.sh`, `pyproject.toml`)
+- **Datasette DB pages link to dbdiagram.io renders.** Each DB's `description_html` shows a "view diagram" link and the source `docs/schema/<db>.dbml` path. (`config/datasette-metadata.yaml`)
 
 ---
 
