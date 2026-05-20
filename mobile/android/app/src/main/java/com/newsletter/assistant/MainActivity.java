@@ -101,7 +101,8 @@ public class MainActivity extends BridgeActivity {
         WebView wv = activeWebViewRef != null ? activeWebViewRef.get() : null;
         if (wv == null) return;
         String js = "lkSetMuted(" + (muted ? "true" : "false") + ")";
-        wv.post(() -> wv.evaluateJavascript(js, null));
+        wv.post(() -> wv.evaluateJavascript(js, result ->
+                Log.i(TAG, "lkSetMuted(" + muted + ") -> " + result)));
     }
 
     // JS shim injected on every page load.

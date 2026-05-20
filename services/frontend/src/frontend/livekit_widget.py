@@ -431,15 +431,42 @@ async function lkResumeAudio() {
   }
 }
 
-// Mute / unmute every remote <audio> element (the agent's TTS playback).
+// Mute / unmute the agent's TTS playback.
 // Called by the Android shell on AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK so that
 // Google Maps nav prompts, alarms, etc. aren't drowned out by overlapping
 // TTS. The LiveKit connection stays open and the mic publication is
 // unaffected — only output playback is suppressed.
+//
+// Uses RemoteAudioTrack.setVolume() — the documented livekit-client API.
+// Important: setting `<audio>.muted` / `.volume = 0` on the HTML element is
+// NOT sufficient when livekit-client uses its AudioContext path (which it
+// does on mobile WebViews and any context with Web Audio routing). In that
+// mode the SDK's own `attach()` forces `element.volume = 0` and routes
+// playback through a GainNode that only `setVolume()` mutates — bypassing
+// any direct element manipulation. Confirmed against client-sdk-js
+// src/room/track/RemoteAudioTrack.ts.
+//
+// Returns a diagnostic string that the Android reverse-bridge logs to
+// logcat so we don't need chrome://inspect to confirm it fired.
 function lkSetMuted(muted) {
-  const audios = document.querySelectorAll('audio');
-  for (const a of audios) a.muted = !!muted;
-  console.log('[Glean] lkSetMuted(' + muted + ') applied to ' + audios.length + ' audio element(s)');
+  let lkTracks = 0;
+  if (typeof _room !== 'undefined' && _room && _room.remoteParticipants) {
+    for (const participant of _room.remoteParticipants.values()) {
+      for (const pub of participant.trackPublications.values()) {
+        if (pub.track && pub.track.kind === 'audio' && typeof pub.track.setVolume === 'function') {
+          try {
+            pub.track.setVolume(muted ? 0 : 1);
+            lkTracks++;
+          } catch (e) {
+            console.warn('[Glean] setVolume failed:', e);
+          }
+        }
+      }
+    }
+  }
+  const diag = lkTracks + ' LK audio track(s) setVolume(' + (muted ? 0 : 1) + ')';
+  console.log('[Glean] lkSetMuted(' + muted + '): ' + diag);
+  return diag;
 }
 
 async function lkDisconnect() {
