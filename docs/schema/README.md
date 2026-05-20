@@ -83,23 +83,12 @@ allows multi-user).
 that share a name. Per-DB DBML files keep them unambiguous — each
 renders in its own diagram with no rename needed.
 
-## Orphan tables
+## Historical: orphan-table drop (2026-05-20)
 
-Three tables exist in live DBs with no corresponding `CREATE TABLE` in
-`packages/` or `services/`, and zero rows as of 2026-05-20:
-
-- `sessions.db.preferences`
-- `raw_store.db.pipeline_runs`
-- `raw_store.db.processing_log`
-
-`pipeline_runs` and `processing_log` carry column shapes
-(`articles_new`, `gmail_message_id`, `source_key`) that match the
-ingestion code which moved to the sibling `knowledge-pipeline` repo —
-almost certainly stale artefacts from that split. `preferences` is most
-likely legacy from a since-removed feature.
-
-They're documented in their respective DBML files for honesty, flagged
-`ORPHANED` in their table-level `Note`, and grouped into a red
-`orphaned` table group. Pending deletion in a separate PR — the
-deletion itself is cheap (0 rows, no source references), but confirming
-no live consumer reads from them is the prerequisite.
+Three tables previously sat in the live DBs with no corresponding
+`CREATE TABLE` in `packages/` or `services/` and zero rows:
+`sessions.db.preferences`, `raw_store.db.pipeline_runs`, and
+`raw_store.db.processing_log`. The latter two were stale artefacts
+left behind when the ingestion pipeline moved to the sibling
+`knowledge-pipeline` repo; `preferences` was legacy from a removed
+feature. Dropped via `scripts/migrate_drop_orphan_tables.py`.
