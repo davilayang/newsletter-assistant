@@ -290,6 +290,9 @@ k8s/                      # Kubernetes deployment manifests (K3s)
   frontend/deployment.yaml, ingress.yaml, service.yaml
   cert-manager/cluster-issuer.yaml
 
+docs/                     # Tracked reference docs — see docs/README.md
+  schema/                 # SQLite DBML source-of-truth + dbdiagram.io render links
+
 results/                  # Eval JSON output (gitignored) — written by `uv run poe test-eval`
 
 scripts/                  # Deployment, migration, and utility scripts — see scripts/README.md
