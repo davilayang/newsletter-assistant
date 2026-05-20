@@ -23,6 +23,8 @@ import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.BridgeActivity;
 
+import java.lang.ref.WeakReference;
+
 /**
  * Main activity — Capacitor WebView host.
  *
@@ -68,6 +70,44 @@ public class MainActivity extends BridgeActivity {
     private com.getcapacitor.WebViewListener webViewListener;
     private Button reloadButton;
     private Runnable pendingChecker;
+
+    // WeakReference so a stale entry doesn't leak the Activity if onDestroy
+    // ordering gets quirky across rotation/recreation. AudioForegroundService
+    // dereferences this from its audio-focus listener to ask the WebView to
+    // tear the LiveKit session down on permanent focus loss.
+    //
+    // volatile because the AudioManager focus-change listener publishes its
+    // own happens-before via the message-pump, but making the publication
+    // explicit removes any "trust me, it's always main thread" guesswork.
+    private static volatile WeakReference<WebView> activeWebViewRef;
+
+    /**
+     * Called by AudioForegroundService when Android signals permanent audio
+     * focus loss (phone call, another app permanently takes the audio
+     * surface). Invokes the existing JS global lkDisconnect() which already
+     * tears down the LiveKit session and stops this service via its own
+     * _nativeAudio.stop() call.
+     */
+    static void requestSessionDisconnect() {
+        WebView wv = activeWebViewRef != null ? activeWebViewRef.get() : null;
+        if (wv == null) return;
+        wv.post(() -> wv.evaluateJavascript("lkDisconnect()", null));
+    }
+
+    /**
+     * Called by AudioForegroundService on transient duckable focus loss
+     * (Maps nav prompt, alarms — AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) and
+     * again on AUDIOFOCUS_GAIN to restore. The JS global lkSetMuted()
+     * mutes / unmutes the LiveKit <audio> elements so the agent's TTS
+     * doesn't drown out the interrupting app. Mic publication is untouched.
+     */
+    static void requestSessionMute(boolean muted) {
+        WebView wv = activeWebViewRef != null ? activeWebViewRef.get() : null;
+        if (wv == null) return;
+        String js = "lkSetMuted(" + (muted ? "true" : "false") + ")";
+        wv.post(() -> wv.evaluateJavascript(js, result ->
+                Log.i(TAG, "lkSetMuted(" + muted + ") -> " + result)));
+    }
 
     // JS shim injected on every page load.
     // Creates window.NativeAudio with start/stop that post a message Android can hear.
@@ -168,6 +208,10 @@ public class MainActivity extends BridgeActivity {
         if (reloadButton == null) {
             addReloadButton(webView);
         }
+
+        // Publish the WebView so AudioForegroundService can call back into JS
+        // (lkDisconnect) on permanent audio focus loss.
+        activeWebViewRef = new WeakReference<>(webView);
 
         // Step 1 — Register a WebMessageListener.
         // This is additive; it does not replace Capacitor's WebViewClient.
@@ -275,6 +319,7 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && webViewListener != null) {
             getBridge().removeWebViewListener(webViewListener);
         }
+        activeWebViewRef = null;
         super.onDestroy();
     }
 
