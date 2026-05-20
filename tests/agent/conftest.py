@@ -30,6 +30,21 @@ _PROMPT_PATH = (
 _PROMPT_TEXT = _PROMPT_PATH.read_text()
 
 
+@pytest.fixture(autouse=True)
+def _default_memory_lens_enabled(monkeypatch):
+    """Default `MEMORY_LENS_ENABLED=true` for every agent test.
+
+    `services/agent/src/agent/memory/lenses._lens_enabled` reads the flag
+    via `os.getenv` per call; a developer `.env` with the flag flipped
+    off would otherwise leak into tests that don't isolate it explicitly.
+    Tests that need to exercise the flag-off path call
+    `monkeypatch.setenv("MEMORY_LENS_ENABLED", "false")` themselves — that
+    `setenv` is layered on top of this one and undone first at teardown,
+    so the override is observed during the test body.
+    """
+    monkeypatch.setenv("MEMORY_LENS_ENABLED", "true")
+
+
 @pytest.fixture
 def system_prompt() -> str:
     """System prompt as it ships in production."""
