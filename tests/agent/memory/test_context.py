@@ -506,6 +506,7 @@ def test_inject_per_turn_skips_lens_message_when_flag_off(
     of which profile path runs. Topic / Profile Card still flow through."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -515,6 +516,7 @@ def test_inject_per_turn_skips_lens_message_when_flag_off(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
@@ -522,7 +524,7 @@ def test_inject_per_turn_skips_lens_message_when_flag_off(
 
     monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
 
-    sstore.apply_profile_diff(
+    ustore.apply_profile_diff(
         {"role": "data scientist"},
         source_fact_ids=[1],
         generator_version="v1.0",
@@ -553,6 +555,7 @@ def test_inject_per_turn_skips_raw_facts_path_when_flag_off(
     short-circuited too. No 'Relevant about you:' block; no touch_fact."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -562,12 +565,13 @@ def test_inject_per_turn_skips_raw_facts_path_when_flag_off(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
 
     # Raw fact only, no profile_attrs row → would normally hit raw-facts fallback
-    sstore.add_fact("role", "data engineer", db_path=sdb)
+    ustore.add_fact("role", "data engineer", db_path=sdb)
 
     chat_ctx = ChatContext()
     result = inject_per_turn(
@@ -593,6 +597,7 @@ def test_inject_per_turn_writes_disabled_to_lens_log_when_flag_off(
 
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -602,6 +607,7 @@ def test_inject_per_turn_writes_disabled_to_lens_log_when_flag_off(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
