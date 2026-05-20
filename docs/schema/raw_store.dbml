@@ -3,8 +3,10 @@
 // Source-of-truth: packages/knowledge/src/knowledge/store.py
 //                  + packages/mcp/src/mcp_server/_internal/extraction_cache.py (extractions)
 // Live path:       data/raw_store.db
+// Rendered:        https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96
 //
-// Render at https://dbdiagram.io/d — paste this file in.
+// After editing this file, re-paste the contents into the rendered URL above
+// so the dbdiagram.io snapshot stays in sync (manual step — no auto-sync).
 // Drift check: `uv run poe schema-check` (see docs/schema/README.md).
 
 Project raw_store_db {

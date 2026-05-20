@@ -791,10 +791,22 @@ plugins:
 databases:
   sessions:
     description_html: |
-      <p>📄 Schema: <a href="https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301" target="_blank" rel="noopener">view diagram ↗</a> (source: <code>docs/schema/sessions.dbml</code>)</p>
+      <p>📄 Schema:
+        <a href="https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301"
+           target="_blank" rel="noopener">view diagram ↗</a>
+        (source: <code>docs/schema/sessions.dbml</code>)
+      </p>
   raw_store:
     description_html: |
-      <p>📄 Schema: <a href="https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96" target="_blank" rel="noopener">view diagram ↗</a> (source: <code>docs/schema/raw_store.dbml</code>)</p>
+      <p>📄 Schema:
+        <a href="https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96"
+           target="_blank" rel="noopener">view diagram ↗</a>
+        (source: <code>docs/schema/raw_store.dbml</code>)
+      </p>
   research:
     description_html: |
-      <p>📄 Schema: <a href="https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282" target="_blank" rel="noopener">view diagram ↗</a> (source: <code>docs/schema/research.dbml</code>)</p>
+      <p>📄 Schema:
+        <a href="https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282"
+           target="_blank" rel="noopener">view diagram ↗</a>
+        (source: <code>docs/schema/research.dbml</code>)
+      </p>

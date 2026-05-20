@@ -4,22 +4,28 @@ Canonical schema documentation for the three SQLite databases used by
 `newsletter-assistant`. One DBML file per DB so each renders to its own
 [dbdiagram.io](https://dbdiagram.io/d) view without inter-DB clutter.
 
-| DB | DBML | Source-of-truth | Live path |
-|---|---|---|---|
-| `sessions.db` | [`sessions.dbml`](sessions.dbml) | `packages/knowledge/src/knowledge/session_store.py` | `data/sessions.db` |
-| `raw_store.db` | [`raw_store.dbml`](raw_store.dbml) | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/raw_store.db` |
-| `research.db` | [`research.dbml`](research.dbml) | `packages/knowledge/src/knowledge/research_store.py` | `data/research.db` |
+| DB | DBML | Rendered | Source-of-truth | Live path |
+|---|---|---|---|---|
+| `sessions.db` | [`sessions.dbml`](sessions.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301) | `packages/knowledge/src/knowledge/session_store.py` | `data/sessions.db` |
+| `raw_store.db` | [`raw_store.dbml`](raw_store.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/raw_store.db` |
+| `research.db` | [`research.dbml`](research.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282) | `packages/knowledge/src/knowledge/research_store.py` | `data/research.db` |
 
 ## Rendering
 
-Each file uses [DBML](https://dbml.dbdiagram.io/home/). To view a diagram:
+Each DB has a published dbdiagram.io render — see the **Rendered** column
+in the table above for the direct URL. These are also linked from each
+DB's page in Datasette (`/db/<db>` → "📄 Schema: view diagram ↗").
 
-1. Open [dbdiagram.io/d](https://dbdiagram.io/d).
-2. Paste one of the `.dbml` files into the editor — the ER diagram renders
-   on the right with table groupings, foreign keys, and column-level notes.
+The rendered URLs are **manually-uploaded snapshots** of the DBML — they
+do not auto-sync. After editing a `.dbml` file, paste the new contents
+into the same rendered URL (dbdiagram.io → File → Replace) so the
+snapshot reflects HEAD. The rendered URL itself is stable (the `/d/<id>`
+suffix persists across edits, so the link in Datasette doesn't need
+updating each time).
 
-VS Code in-editor preview: install the **DBML Live Preview** extension.
-Local PNG/SVG render:
+To render a `.dbml` without uploading, you can paste it into a fresh
+[dbdiagram.io/d](https://dbdiagram.io/d) editor, install the **DBML
+Live Preview** VS Code extension, or render locally:
 
 ```bash
 npx -y @softwaretechnik/dbml-renderer -i docs/schema/sessions.dbml -o /tmp/sessions.svg
@@ -39,6 +45,12 @@ files below must update the corresponding DBML **in the same PR**:
 
 For columns added via `ALTER TABLE`, update the column list in the
 relevant `Table` block.
+
+After editing a `.dbml` file, also re-paste it into the matching
+dbdiagram.io URL (see the **Rendered** column in the table above) so
+the published snapshot stays in sync. `uv run poe schema-check` only
+catches drift between source `CREATE TABLE` and the in-repo dbml — it
+cannot detect dbml-vs-dbdiagram.io drift.
 
 ## Drift detection
 

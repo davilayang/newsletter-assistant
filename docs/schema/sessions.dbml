@@ -2,8 +2,10 @@
 //
 // Source-of-truth: packages/knowledge/src/knowledge/session_store.py
 // Live path:       data/sessions.db
+// Rendered:        https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301
 //
-// Render at https://dbdiagram.io/d — paste this file in.
+// After editing this file, re-paste the contents into the rendered URL above
+// so the dbdiagram.io snapshot stays in sync (manual step — no auto-sync).
 // Drift check: `uv run poe schema-check` (see docs/schema/README.md).
 
 Project sessions_db {
