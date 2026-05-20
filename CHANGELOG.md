@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Mobile audio focus — agent no longer talks over Spotify, podcasts, or phone calls.** The Capacitor shell now claims Android `AUDIOFOCUS_GAIN` with `USAGE_VOICE_COMMUNICATION` + `CONTENT_TYPE_SPEECH` while a voice session is active, and releases it on session end. Spotify auto-pauses on connect and resumes on disconnect; phone calls send `AUDIOFOCUS_LOSS` which posts `lkDisconnect()` back into the WebView via a new static reverse-bridge on `MainActivity`, tearing the LiveKit session down cleanly. Transient losses (Maps nav, alarms) are explicitly no-op'd so brief OS interruptions don't kill a driving session. API 23–25 devices use the legacy `requestAudioFocus(listener, STREAM_VOICE_CALL, GAIN)` path under a `Build.VERSION_CODES.O` guard. (`mobile/android/app/src/main/java/com/newsletter/assistant/AudioForegroundService.java`, `mobile/android/app/src/main/java/com/newsletter/assistant/MainActivity.java`, `mobile/android/app/src/test/java/com/newsletter/assistant/AudioFocusWiringTest.java`)
+
 ---
 
 ## [0.26.9] — 2026-05-20

@@ -23,6 +23,8 @@ import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.BridgeActivity;
 
+import java.lang.ref.WeakReference;
+
 /**
  * Main activity — Capacitor WebView host.
  *
@@ -68,6 +70,25 @@ public class MainActivity extends BridgeActivity {
     private com.getcapacitor.WebViewListener webViewListener;
     private Button reloadButton;
     private Runnable pendingChecker;
+
+    // WeakReference so a stale entry doesn't leak the Activity if onDestroy
+    // ordering gets quirky across rotation/recreation. AudioForegroundService
+    // dereferences this from its audio-focus listener to ask the WebView to
+    // tear the LiveKit session down on permanent focus loss.
+    private static WeakReference<WebView> activeWebViewRef;
+
+    /**
+     * Called by AudioForegroundService when Android signals permanent audio
+     * focus loss (phone call, another app permanently takes the audio
+     * surface). Invokes the existing JS global lkDisconnect() which already
+     * tears down the LiveKit session and stops this service via its own
+     * _nativeAudio.stop() call.
+     */
+    static void requestSessionDisconnect() {
+        WebView wv = activeWebViewRef != null ? activeWebViewRef.get() : null;
+        if (wv == null) return;
+        wv.post(() -> wv.evaluateJavascript("lkDisconnect()", null));
+    }
 
     // JS shim injected on every page load.
     // Creates window.NativeAudio with start/stop that post a message Android can hear.
@@ -168,6 +189,10 @@ public class MainActivity extends BridgeActivity {
         if (reloadButton == null) {
             addReloadButton(webView);
         }
+
+        // Publish the WebView so AudioForegroundService can call back into JS
+        // (lkDisconnect) on permanent audio focus loss.
+        activeWebViewRef = new WeakReference<>(webView);
 
         // Step 1 — Register a WebMessageListener.
         // This is additive; it does not replace Capacitor's WebViewClient.
@@ -275,6 +300,7 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && webViewListener != null) {
             getBridge().removeWebViewListener(webViewListener);
         }
+        activeWebViewRef = null;
         super.onDestroy();
     }
 

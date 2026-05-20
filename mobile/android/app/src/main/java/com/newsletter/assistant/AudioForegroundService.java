@@ -5,11 +5,17 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.AudioManager.OnAudioFocusChangeListener;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -26,8 +32,15 @@ public class AudioForegroundService extends Service {
     private static final String CHANNEL_ID = "voice_session";
     private static final int NOTIFICATION_ID = 1;
     private static final long WAKE_LOCK_TIMEOUT_MS = 4 * 60 * 60 * 1000L; // 4 hours
+    private static final String TAG = "AudioForegroundService";
 
     private PowerManager.WakeLock wakeLock;
+
+    // API 26+ path.
+    private AudioFocusRequest audioFocusRequest;
+    // API 23–25 legacy path — field-store so abandonAudioFocus() can pass the
+    // same listener reference back to AudioManager.
+    private OnAudioFocusChangeListener legacyFocusListener;
 
     @Override
     public void onCreate() {
@@ -71,12 +84,14 @@ public class AudioForegroundService extends Service {
             startForeground(NOTIFICATION_ID, notification);
         }
         acquireWakeLock();
+        requestAudioFocus();
 
         return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        abandonAudioFocus();
         releaseWakeLock();
         super.onDestroy();
     }
@@ -121,6 +136,76 @@ public class AudioForegroundService extends Service {
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
             wakeLock = null;
+        }
+    }
+
+    // Shared listener for both the API 26+ AudioFocusRequest path and the
+    // legacy requestAudioFocus(listener, stream, gain) path.
+    //
+    // LOSS (permanent — phone call, user opened YouTube): tear the session
+    // down by asking JS to call lkDisconnect(), which in turn calls
+    // _nativeAudio.stop() and triggers our own onDestroy.
+    //
+    // LOSS_TRANSIENT (Maps nav, system alarm, Assistant trigger): v1 keeps
+    // the session alive and logs only. Pause/resume wiring is v2 and needs
+    // new reverse-bridge calls (lkPause / lkResume) that don't exist yet.
+    private final OnAudioFocusChangeListener focusChangeListener = focusChange -> {
+        switch (focusChange) {
+            case AudioManager.AUDIOFOCUS_LOSS:
+                Log.i(TAG, "AUDIOFOCUS_LOSS — requesting session disconnect");
+                MainActivity.requestSessionDisconnect();
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                Log.i(TAG, "AUDIOFOCUS_LOSS_TRANSIENT (no-op in v1): " + focusChange);
+                break;
+            case AudioManager.AUDIOFOCUS_GAIN:
+                Log.i(TAG, "AUDIOFOCUS_GAIN");
+                break;
+        }
+    };
+
+    private void requestAudioFocus() {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (audioFocusRequest != null) return; // already held
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(focusChangeListener)
+                    .build();
+            int result = am.requestAudioFocus(audioFocusRequest);
+            Log.i(TAG, "requestAudioFocus (API 26+) result=" + result);
+        } else {
+            if (legacyFocusListener != null) return; // already held
+            legacyFocusListener = focusChangeListener;
+            @SuppressWarnings("deprecation")
+            int result = am.requestAudioFocus(
+                    legacyFocusListener,
+                    AudioManager.STREAM_VOICE_CALL,
+                    AudioManager.AUDIOFOCUS_GAIN);
+            Log.i(TAG, "requestAudioFocus (legacy) result=" + result);
+        }
+    }
+
+    private void abandonAudioFocus() {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (audioFocusRequest == null) return;
+            am.abandonAudioFocusRequest(audioFocusRequest);
+            audioFocusRequest = null;
+        } else {
+            if (legacyFocusListener == null) return;
+            @SuppressWarnings("deprecation")
+            int unused = am.abandonAudioFocus(legacyFocusListener);
+            legacyFocusListener = null;
         }
     }
 }
