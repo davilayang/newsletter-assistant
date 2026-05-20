@@ -19,6 +19,7 @@ async def test_inject_response_policy_for_turn_writes_policy_log(
     row with the classifier's intent and selected policy."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from livekit.agents import ChatContext
 
@@ -28,6 +29,7 @@ async def test_inject_response_policy_for_turn_writes_policy_log(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
     sstore.create_session("s1", db_path=sdb)
     raw_store.apply_topic_diff(
@@ -81,6 +83,7 @@ async def test_inject_response_policy_for_turn_still_writes_lens_log(
     """During the parallel-running phase, calling the policy path does NOT
     break the lens path. The Agent runs both via inject_lens_for_turn first."""
     import knowledge.session_store as sstore
+    import knowledge.user_store as ustore
 
     from livekit.agents import ChatContext
 
@@ -89,6 +92,7 @@ async def test_inject_response_policy_for_turn_still_writes_lens_log(
 
     db = tmp_path / "sessions.db"
     monkeypatch.setattr(sstore, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
     sstore.create_session("s1", db_path=db)
 
     async def _stub(text: str) -> str:
@@ -118,6 +122,7 @@ async def test_inject_response_policy_for_turn_system_message_contains_policy_no
     """The injected system message contains the opening_angle and next_move
     (the agent reads these to shape its reply)."""
     import knowledge.session_store as sstore
+    import knowledge.user_store as ustore
 
     from livekit.agents import ChatContext
 
@@ -126,6 +131,7 @@ async def test_inject_response_policy_for_turn_system_message_contains_policy_no
 
     db = tmp_path / "sessions.db"
     monkeypatch.setattr(sstore, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
     sstore.create_session("s1", db_path=db)
 
     async def _stub(text: str) -> str:
@@ -173,6 +179,7 @@ async def test_lens_and_policy_log_share_turn_index(tmp_path, monkeypatch) -> No
     import asyncio
 
     import knowledge.session_store as sstore
+    import knowledge.user_store as ustore
 
     from livekit.agents import ChatContext
 
@@ -181,6 +188,7 @@ async def test_lens_and_policy_log_share_turn_index(tmp_path, monkeypatch) -> No
 
     db = tmp_path / "sessions.db"
     monkeypatch.setattr(sstore, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
     sstore.create_session("s1", db_path=db)
 
     async def _stub(text: str) -> str:

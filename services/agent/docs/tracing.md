@@ -143,7 +143,7 @@ T4  IF the LLM emitted a function_call:
     │    advanced via _emit_turn → falls back correctly there
     │
     │  For profile_processor (daemon-thread regen, fires from
-    │  session_store.add_fact via _schedule_profile_regen):
+    │  user_store.add_fact via _schedule_profile_regen):
     │  schedule_regeneration snapshots _pending_turn_trace_id at
     │  SCHEDULE time and forwards it as the trace_id param to
     │  core.llm.call.

@@ -67,7 +67,7 @@ async def test_regenerate_rejects_unknown_attribute(db: Path) -> None:
     """Sub-agent returns an unknown key → raises; no partial writes
     (all-or-nothing on canonical profile)."""
     from knowledge.profile_processor import regenerate_profile_card
-    from knowledge.session_store import add_fact, get_profile_card
+    from knowledge.user_store import add_fact, get_profile_card
 
     add_fact("role", "I am a data scientist", db_path=db)
 
@@ -102,7 +102,7 @@ async def test_regenerate_empty_facts_empty_card(db: Path) -> None:
 @pytest.mark.asyncio
 async def test_regenerate_persists_valid_card(db: Path) -> None:
     from knowledge.profile_processor import regenerate_profile_card
-    from knowledge.session_store import add_fact, get_profile_card
+    from knowledge.user_store import add_fact, get_profile_card
 
     add_fact("role", "I am a data scientist", db_path=db)
     add_fact("project", "voice agent", db_path=db)
@@ -174,43 +174,43 @@ async def test_default_llm_canonicalise_drops_omitted_fields(
 
 
 def test_add_fact_fires_regeneration(db: Path, monkeypatch) -> None:
-    """session_store.add_fact triggers schedule_regeneration (mocked)."""
-    from knowledge import profile_processor, session_store
+    """user_store.add_fact triggers schedule_regeneration (mocked)."""
+    from knowledge import profile_processor, user_store
 
     calls: list[Path] = []
     monkeypatch.setattr(
         profile_processor, "schedule_regeneration", lambda p: calls.append(p)
     )
 
-    session_store.add_fact("role", "data scientist", db_path=db)
+    user_store.add_fact("role", "data scientist", db_path=db)
     assert calls == [db]
 
 
 def test_update_fact_fires_regeneration(db: Path, monkeypatch) -> None:
-    from knowledge import profile_processor, session_store
+    from knowledge import profile_processor, user_store
 
-    fact_id = session_store.add_fact("role", "data scientist", db_path=db)
+    fact_id = user_store.add_fact("role", "data scientist", db_path=db)
 
     calls: list[Path] = []
     monkeypatch.setattr(
         profile_processor, "schedule_regeneration", lambda p: calls.append(p)
     )
 
-    session_store.update_fact(fact_id, object="ML engineer", db_path=db)
+    user_store.update_fact(fact_id, object="ML engineer", db_path=db)
     assert calls == [db]
 
 
 def test_remove_fact_fires_regeneration(db: Path, monkeypatch) -> None:
-    from knowledge import profile_processor, session_store
+    from knowledge import profile_processor, user_store
 
-    fact_id = session_store.add_fact("role", "data scientist", db_path=db)
+    fact_id = user_store.add_fact("role", "data scientist", db_path=db)
 
     calls: list[Path] = []
     monkeypatch.setattr(
         profile_processor, "schedule_regeneration", lambda p: calls.append(p)
     )
 
-    session_store.remove_fact(fact_id, db_path=db)
+    user_store.remove_fact(fact_id, db_path=db)
     assert calls == [db]
 
 
@@ -221,14 +221,14 @@ async def test_add_fact_from_frontend_path_fires_regeneration(
     """Regression: the data-layer hook fires regardless of caller.
 
     Frontend's `data.py:add_fact` is `async` and dispatches via
-    `run.io_bound` to `session_store.add_fact` — no agent tool layer
+    `run.io_bound` to `user_store.add_fact` — no agent tool layer
     sits in between. This test invokes the real frontend wrapper end-
     to-end and verifies the hook fires from that dispatch path. Closing
     the dispatch-matrix gap was the explicit motivation for moving the
     hook to the data layer; if anyone later refactors `frontend.data.
-    add_fact` to bypass `session_store.add_fact`, this test catches it.
+    add_fact` to bypass `user_store.add_fact`, this test catches it.
     """
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     from frontend import data as frontend_data
     from knowledge import profile_processor
@@ -238,7 +238,7 @@ async def test_add_fact_from_frontend_path_fires_regeneration(
         profile_processor, "schedule_regeneration", lambda p: calls.append(p)
     )
 
-    # `session_store.add_fact`'s `db_path` default is bound at definition
+    # `user_store.add_fact`'s `db_path` default is bound at definition
     # time, so monkeypatching `store.DB_PATH` doesn't reach it. Wrap the
     # function instead so the frontend dispatch lands on the tmp DB.
     real_add_fact = store.add_fact
@@ -267,7 +267,7 @@ async def test_schedule_regeneration_snapshots_trace_id_at_call_time(
     earlier value via `triggering_trace_id`.
     """
     from knowledge import profile_processor
-    from knowledge.session_store import add_fact
+    from knowledge.user_store import add_fact
 
     add_fact("role", "scientist", db_path=db)
 
@@ -310,7 +310,7 @@ def test_add_fact_returns_before_regeneration_completes(db: Path, monkeypatch) -
     """schedule_regeneration is fire-and-forget — caller does not block."""
     import time
 
-    from knowledge import profile_processor, session_store
+    from knowledge import profile_processor, user_store
 
     call_times: list[float] = []
 
@@ -322,7 +322,7 @@ def test_add_fact_returns_before_regeneration_completes(db: Path, monkeypatch) -
     monkeypatch.setattr(profile_processor, "schedule_regeneration", _slow_schedule)
 
     start = time.perf_counter()
-    session_store.add_fact("role", "x", db_path=db)
+    user_store.add_fact("role", "x", db_path=db)
     write_returned = time.perf_counter()
 
     # The call happened during add_fact (so add_fact reaches it),

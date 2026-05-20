@@ -1,6 +1,8 @@
 // sessions.db — voice/text session transcripts + user-level memory + audit
 //
-// Source-of-truth: packages/knowledge/src/knowledge/session_store.py
+// Source-of-truth: packages/knowledge/src/knowledge/{session_store,user_store}.py
+//                   (session-audit tables vs. user-level facts + profile_attrs;
+//                    same DB file, distinct module ownership)
 // Live path:       data/sessions.db
 // Rendered:        https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301
 //
@@ -22,8 +24,8 @@ Table sessions {
   model_config_hash TEXT
 
   Note: '''
-    session_store.py:17 — voice/text session metadata.
-    Last two columns added via migration (session_store.py:149) — used to
+    session_store.py:13 — voice/text session metadata.
+    Last two columns added via migration (session_store.py:92) — used to
     invalidate post-session evaluators when the prompt or model config changes.
   '''
 }
@@ -39,7 +41,7 @@ Table turns {
     session_id [name: 'idx_turns_session']
   }
 
-  Note: 'session_store.py:26 — per-turn user/assistant transcript rows.'
+  Note: 'session_store.py:22 — per-turn user/assistant transcript rows.'
 }
 
 Table tool_calls {
@@ -55,7 +57,7 @@ Table tool_calls {
     session_id [name: 'idx_tool_calls_session']
   }
 
-  Note: 'session_store.py:37 — tool-invocation audit.'
+  Note: 'session_store.py:33 — tool-invocation audit.'
 }
 
 Table llm_events {
@@ -73,7 +75,7 @@ Table llm_events {
     session_id [name: 'idx_llm_events_session']
   }
 
-  Note: 'session_store.py:50 — per-LLM-call metrics (label, ttft, tokens, is_fallback).'
+  Note: 'session_store.py:46 — per-LLM-call metrics (label, ttft, tokens, is_fallback).'
 }
 
 Table facts {
@@ -97,7 +99,7 @@ Table facts {
   }
 
   Note: '''
-    session_store.py:65 — user-level atomic facts (subject/relation/object).
+    user_store.py:14 — user-level atomic facts (subject/relation/object).
     Append-only via versioning: a "change" closes the current row by setting
     valid_to, then inserts a fresh row with new valid_from. Partial unique
     index uq_facts_current enforces "one current row per (subject, relation,
@@ -122,7 +124,7 @@ Table facts_history {
     fact_id [name: 'idx_facts_history_fact']
   }
 
-  Note: 'session_store.py:86 — append-only fact change log.'
+  Note: 'user_store.py:35 — append-only fact change log.'
 }
 
 Table profile_attrs {
@@ -141,7 +143,7 @@ Table profile_attrs {
   }
 
   Note: '''
-    session_store.py:103 — Canonical Profile Card (front-door Phase 1, v0.26.0).
+    user_store.py:52 — Canonical Profile Card (front-door Phase 1, v0.26.0).
     Long-format EAV: one row per (user_subject, attribute, valid_from).
     source_fact_ids is a JSON array of facts.id values that produced this
     attribute, so a profile attribute is always traceable back to the raw facts
@@ -164,7 +166,7 @@ Table lens_log {
   }
 
   Note: '''
-    session_store.py:119 — per-turn lens pick audit. Legacy from the lens-first
+    session_store.py:61 — per-turn lens pick audit. Legacy from the lens-first
     steering era; kept as a dual-log alongside policy_log during the Phase 3
     transition to the three-part front door.
   '''
@@ -188,7 +190,7 @@ Table policy_log {
   }
 
   Note: '''
-    session_store.py:133 — response-policy audit (front-door Phase 3, v0.26.0).
+    session_store.py:75 — response-policy audit (front-door Phase 3, v0.26.0).
     Per-turn record of the Response Policy: intent classification +
     opening_angle / hook_anchor / next_move_type, plus pointers back to the
     Topic Card (topic_content_id) and the Profile Card population

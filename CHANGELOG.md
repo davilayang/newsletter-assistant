@@ -13,6 +13,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.12] — 2026-05-21
+
+### Changed
+
+- **`session_store` split into `session_store` (per-session transcript + audit) and new `user_store` (facts / facts_history / profile_attrs + Profile Card helpers + `is_profile_stale`).** The original 1212-line module owned two unrelated concerns — per-session records and cross-session user-identity state — now separated into two focused modules sharing a bare `knowledge._db._connect()` primitive. The same `data/sessions.db` file is used throughout; no schema change and no data migration required. Consumer imports across `services/agent`, `services/frontend`, `packages/knowledge`, scripts, and tests have been updated to call `user_store.<fn>` for all facts and profile operations. The DDL initialisation in each store is now `threading.Lock`-guarded, closing a race that could fire under `run.io_bound`'s `ThreadPoolExecutor` before the fix; `db_path` defaults also switch to runtime-resolved `None` so `monkeypatch.setattr` in tests actually reaches the lookup site rather than the import-time copy. The unused public `FactHistoryRow` dataclass was removed — zero consumers; the underlying audit table is unchanged. (`packages/knowledge/src/knowledge/_db.py`, `packages/knowledge/src/knowledge/session_store.py`, `packages/knowledge/src/knowledge/user_store.py`, `tests/knowledge/test_user_store.py`, `docs/schema/sessions.dbml`)
+
+---
+
 ## [0.26.11] — 2026-05-20
 
 ### Added

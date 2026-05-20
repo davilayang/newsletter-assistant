@@ -10,7 +10,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
 
-from knowledge import session_store
+from knowledge import session_store, user_store
 from livekit import agents
 from livekit.agents import (
     Agent,
@@ -194,11 +194,9 @@ class NewsletterAssistant(Agent):
         """
         if self._session_id is None:
             return
-        # Lazy imports lifted out of the try-block so packaging
-        # regressions (ImportError) surface instead of being swallowed.
-        from knowledge import session_store
         from knowledge import store as raw_store
-        from knowledge.session_store import append_policy_log, get_profile_card
+        from knowledge.session_store import append_policy_log
+        from knowledge.user_store import get_profile_card
 
         from .memory.intent_classifier import classify_turn_intent
         from .memory.response_policy import (
@@ -208,6 +206,10 @@ class NewsletterAssistant(Agent):
         from .tools._common import get_active_content_id
 
         effective_turn = turn_index if turn_index is not None else self._turn_index
+        # Single resolved path so a test monkeypatching just one of
+        # session_store.DB_PATH / user_store.DB_PATH can't silently split the
+        # writes — both calls below land on the same target.
+        db_path = session_store.DB_PATH
         try:
             intent = await classify_turn_intent(user_text)
             content_id = get_active_content_id(self._session_id)
@@ -216,7 +218,7 @@ class NewsletterAssistant(Agent):
                 if content_id
                 else {}
             )
-            profile_card = get_profile_card(db_path=session_store.DB_PATH)
+            profile_card = get_profile_card(db_path=db_path)
             policy = select_response_policy(
                 intent, topic_card=topic_card, profile_card=profile_card
             )
@@ -231,7 +233,7 @@ class NewsletterAssistant(Agent):
                 next_move_type=policy.next_move_type,
                 topic_content_id=content_id,
                 profile_attr_count=len(profile_card),
-                db_path=session_store.DB_PATH,
+                db_path=db_path,
             )
             # Mirror policy selection into Langfuse turn metadata AND the
             # composed directive into the per-turn trace's chat-array input
@@ -411,11 +413,11 @@ def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
     """Fire Profile Card regen if facts have changed since the last regen.
 
     The frontend container has no LLM stack, so the data-layer regen hook
-    in `session_store.add_fact` silently no-ops on UI writes. The agent
+    in `user_store.add_fact` silently no-ops on UI writes. The agent
     (which DOES have the LLM stack) picks up the slack at session start:
     cheap staleness check, fire-and-forget schedule if stale.
     """
-    if not session_store.is_profile_stale(db_path=db_path or session_store.DB_PATH):
+    if not user_store.is_profile_stale(db_path=db_path or user_store.DB_PATH):
         return
     from knowledge import profile_processor
 
