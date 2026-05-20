@@ -38,6 +38,11 @@ public class AudioFocusWiringTest {
         assertTrue("LOSS listener missing",
                 src.contains("AUDIOFOCUS_LOSS") &&
                 src.contains("requestSessionDisconnect"));
+        assertTrue("CAN_DUCK → requestSessionMute(true) wiring missing",
+                src.contains("AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK") &&
+                src.contains("requestSessionMute(true)"));
+        assertTrue("GAIN → requestSessionMute(false) wiring missing",
+                src.contains("requestSessionMute(false)"));
     }
 
     @Test
@@ -48,7 +53,21 @@ public class AudioFocusWiringTest {
                 src.contains("requestSessionDisconnect"));
         assertTrue("evaluateJavascript(\"lkDisconnect()\") missing",
                 src.contains("lkDisconnect()"));
+        assertTrue("static requestSessionMute missing",
+                src.contains("requestSessionMute"));
+        assertTrue("evaluateJavascript(\"lkSetMuted(...)\") missing",
+                src.contains("lkSetMuted("));
         assertTrue("WeakReference<WebView> missing — risks leaking Activity",
                 src.contains("WeakReference<WebView>"));
+    }
+
+    @Test
+    public void livekitWidgetExposesLkSetMuted() throws IOException {
+        // livekit_widget.py lives outside the android/ module — walk up to
+        // the repo root from where gradle runs the test (mobile/android/app/).
+        String src = new String(Files.readAllBytes(
+                Paths.get("../../../services/frontend/src/frontend/livekit_widget.py")));
+        assertTrue("lkSetMuted JS global missing — Android reverse-bridge will no-op",
+                src.contains("function lkSetMuted"));
     }
 }

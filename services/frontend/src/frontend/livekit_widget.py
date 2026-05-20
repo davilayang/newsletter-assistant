@@ -431,6 +431,17 @@ async function lkResumeAudio() {
   }
 }
 
+// Mute / unmute every remote <audio> element (the agent's TTS playback).
+// Called by the Android shell on AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK so that
+// Google Maps nav prompts, alarms, etc. aren't drowned out by overlapping
+// TTS. The LiveKit connection stays open and the mic publication is
+// unaffected — only output playback is suppressed.
+function lkSetMuted(muted) {
+  const audios = document.querySelectorAll('audio');
+  for (const a of audios) a.muted = !!muted;
+  console.log('[Glean] lkSetMuted(' + muted + ') applied to ' + audios.length + ' audio element(s)');
+}
+
 async function lkDisconnect() {
   _releaseWakeLock();
   _disableBackgroundAudio();

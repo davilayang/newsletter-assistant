@@ -90,6 +90,20 @@ public class MainActivity extends BridgeActivity {
         wv.post(() -> wv.evaluateJavascript("lkDisconnect()", null));
     }
 
+    /**
+     * Called by AudioForegroundService on transient duckable focus loss
+     * (Maps nav prompt, alarms — AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) and
+     * again on AUDIOFOCUS_GAIN to restore. The JS global lkSetMuted()
+     * mutes / unmutes the LiveKit <audio> elements so the agent's TTS
+     * doesn't drown out the interrupting app. Mic publication is untouched.
+     */
+    static void requestSessionMute(boolean muted) {
+        WebView wv = activeWebViewRef != null ? activeWebViewRef.get() : null;
+        if (wv == null) return;
+        String js = "lkSetMuted(" + (muted ? "true" : "false") + ")";
+        wv.post(() -> wv.evaluateJavascript(js, null));
+    }
+
     // JS shim injected on every page load.
     // Creates window.NativeAudio with start/stop that post a message Android can hear.
     // Uses a polling fallback (window._gleanCmd) in case postMessage is not yet wired.

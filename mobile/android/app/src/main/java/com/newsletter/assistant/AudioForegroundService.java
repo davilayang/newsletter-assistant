@@ -146,21 +146,31 @@ public class AudioForegroundService extends Service {
     // down by asking JS to call lkDisconnect(), which in turn calls
     // _nativeAudio.stop() and triggers our own onDestroy.
     //
-    // LOSS_TRANSIENT (Maps nav, system alarm, Assistant trigger): v1 keeps
-    // the session alive and logs only. Pause/resume wiring is v2 and needs
-    // new reverse-bridge calls (lkPause / lkResume) that don't exist yet.
+    // LOSS_TRANSIENT_CAN_DUCK (Maps nav prompt, alarms): mute the LiveKit
+    // <audio> elements via lkSetMuted(true) so the interrupting app plays
+    // cleanly. Mic publication and the LiveKit room stay open. GAIN
+    // unmutes.
+    //
+    // LOSS_TRANSIENT (no-duck — Assistant trigger, voice command): keep
+    // the session alive and log only. Treating it like CAN_DUCK would also
+    // be defensible; v1 keeps the conservative split until a real case
+    // shows up where mute-on-LOSS_TRANSIENT is wrong.
     private final OnAudioFocusChangeListener focusChangeListener = focusChange -> {
         switch (focusChange) {
             case AudioManager.AUDIOFOCUS_LOSS:
                 Log.i(TAG, "AUDIOFOCUS_LOSS — requesting session disconnect");
                 MainActivity.requestSessionDisconnect();
                 break;
-            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-                Log.i(TAG, "AUDIOFOCUS_LOSS_TRANSIENT (no-op in v1): " + focusChange);
+                Log.i(TAG, "AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK — muting TTS");
+                MainActivity.requestSessionMute(true);
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                Log.i(TAG, "AUDIOFOCUS_LOSS_TRANSIENT (no-op in v1)");
                 break;
             case AudioManager.AUDIOFOCUS_GAIN:
-                Log.i(TAG, "AUDIOFOCUS_GAIN");
+                Log.i(TAG, "AUDIOFOCUS_GAIN — unmuting TTS");
+                MainActivity.requestSessionMute(false);
                 break;
         }
     };
