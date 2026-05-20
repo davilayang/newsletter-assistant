@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.9] — 2026-05-20
+
 ### Removed
 
-- **Three orphan tables dropped from the live SQLite DBs** — `sessions.db.preferences`, `raw_store.db.pipeline_runs`, and `raw_store.db.processing_log`. All three had 0 rows and no `CREATE TABLE` statement in `packages/` or `services/`; the latter two were stale artefacts from when the ingestion pipeline moved to the sibling `knowledge-pipeline` repo. Dropped via `scripts/migrate_drop_orphan_tables.py` (idempotent, backs up DBs first, refuses to drop if rows are present). **After pulling: run `uv run python scripts/migrate_drop_orphan_tables.py` locally and on the prod Hetzner VM** — the in-repo DBML drops these tables, so `poe schema-check` will fail against any live DB that still has them. (`scripts/migrate_drop_orphan_tables.py`, `docs/schema/sessions.dbml`, `docs/schema/raw_store.dbml`)
+- **Three orphan SQLite tables dropped** — `sessions.db.preferences`, `raw_store.db.pipeline_runs`, `raw_store.db.processing_log`. All were 0-row with no source `CREATE TABLE`. **Run `uv run python scripts/migrate_drop_orphan_tables.py`** locally and on prod after pulling. (`scripts/migrate_drop_orphan_tables.py`, `docs/schema/`)
 
 ---
 
