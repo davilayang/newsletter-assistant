@@ -11,7 +11,7 @@ def _fact(
     last_used: datetime | None = None,
 ):
     """Build a FactRow with sensible defaults for tests."""
-    from knowledge.session_store import FactRow
+    from knowledge.user_store import FactRow
 
     now = datetime.now(tz=timezone.utc)
     return FactRow(
@@ -149,15 +149,17 @@ def test_inject_per_turn_prefers_profile_card_over_facts(tmp_path, monkeypatch) 
     """When profile_attrs has currently-valid rows, the system message
     contains the canonical card (not raw facts via the lens's
     'Relevant about you:' block)."""
-    import knowledge.session_store as store
+    import knowledge.session_store as sstore
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
 
     db = tmp_path / "test_card.db"
-    monkeypatch.setattr(store, "DB_PATH", db)
+    monkeypatch.setattr(sstore, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
 
-    store.create_session("s1", db_path=db)
+    sstore.create_session("s1", db_path=db)
 
     # Stub out the background scheduler so add_fact doesn't churn the LLM
     from knowledge import profile_processor
@@ -165,8 +167,8 @@ def test_inject_per_turn_prefers_profile_card_over_facts(tmp_path, monkeypatch) 
     monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
 
     # Add a raw fact AND a canonical profile attribute that differs from it
-    store.add_fact("role", "I am a data scientist", db_path=db)
-    store.apply_profile_diff(
+    ustore.add_fact("role", "I am a data scientist", db_path=db)
+    ustore.apply_profile_diff(
         {"role": "data scientist focused on dbt"},
         source_fact_ids=[1],
         generator_version="v1.0",
@@ -201,22 +203,24 @@ def test_inject_per_turn_falls_through_to_facts_when_card_empty(
 ) -> None:
     """No currently-valid profile_attrs rows → current behaviour
     preserved (raw facts via the lens's 'Relevant about you:' block)."""
-    import knowledge.session_store as store
+    import knowledge.session_store as sstore
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
 
     db = tmp_path / "test_fallthrough.db"
-    monkeypatch.setattr(store, "DB_PATH", db)
+    monkeypatch.setattr(sstore, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
 
-    store.create_session("s1", db_path=db)
+    sstore.create_session("s1", db_path=db)
 
     from knowledge import profile_processor
 
     monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
 
     # Raw fact only, no profile_attrs row
-    store.add_fact("role", "data engineer", db_path=db)
+    ustore.add_fact("role", "data engineer", db_path=db)
 
     chat_ctx = ChatContext()
     inject_per_turn(
@@ -247,6 +251,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
     inserts a 'Topic card:' block BEFORE the Profile Card block."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -254,6 +259,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
@@ -261,7 +267,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
 
     monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
 
-    sstore.apply_profile_diff(
+    ustore.apply_profile_diff(
         {"role": "data scientist focused on dbt"},
         source_fact_ids=[1],
         generator_version="v1.0",
@@ -307,6 +313,7 @@ def test_inject_per_turn_omits_topic_card_when_absent(tmp_path, monkeypatch) -> 
     existing behaviour preserved."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -314,6 +321,7 @@ def test_inject_per_turn_omits_topic_card_when_absent(tmp_path, monkeypatch) -> 
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
@@ -348,6 +356,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     Langfuse via buffer_topic_card / buffer_profile_card."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -355,6 +364,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
@@ -362,7 +372,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
 
     monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
 
-    sstore.apply_profile_diff(
+    ustore.apply_profile_diff(
         {"role": "scientist", "project": "newsletter-os"},
         source_fact_ids=[1],
         generator_version="v1.0",
@@ -398,6 +408,7 @@ def test_inject_per_turn_result_marks_raw_facts_fallback(tmp_path, monkeypatch) 
     fallback runs and profile_source = 'raw_facts'."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -405,6 +416,7 @@ def test_inject_per_turn_result_marks_raw_facts_fallback(tmp_path, monkeypatch) 
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
@@ -427,12 +439,14 @@ def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     import sqlite3
 
     import knowledge.session_store as store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
 
     db = tmp_path / "test_inject.db"
     monkeypatch.setattr(store, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
 
     store.create_session("s1", db_path=db)
 
@@ -492,6 +506,7 @@ def test_inject_per_turn_skips_lens_message_when_flag_off(
     of which profile path runs. Topic / Profile Card still flow through."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -501,6 +516,7 @@ def test_inject_per_turn_skips_lens_message_when_flag_off(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
@@ -508,7 +524,7 @@ def test_inject_per_turn_skips_lens_message_when_flag_off(
 
     monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
 
-    sstore.apply_profile_diff(
+    ustore.apply_profile_diff(
         {"role": "data scientist"},
         source_fact_ids=[1],
         generator_version="v1.0",
@@ -539,6 +555,7 @@ def test_inject_per_turn_skips_raw_facts_path_when_flag_off(
     short-circuited too. No 'Relevant about you:' block; no touch_fact."""
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -548,12 +565,13 @@ def test_inject_per_turn_skips_raw_facts_path_when_flag_off(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
 
     # Raw fact only, no profile_attrs row → would normally hit raw-facts fallback
-    sstore.add_fact("role", "data engineer", db_path=sdb)
+    ustore.add_fact("role", "data engineer", db_path=sdb)
 
     chat_ctx = ChatContext()
     result = inject_per_turn(
@@ -579,6 +597,7 @@ def test_inject_per_turn_writes_disabled_to_lens_log_when_flag_off(
 
     import knowledge.session_store as sstore
     import knowledge.store as raw_store
+    import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
     from livekit.agents import ChatContext
@@ -588,6 +607,7 @@ def test_inject_per_turn_writes_disabled_to_lens_log_when_flag_off(
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(raw_store, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)

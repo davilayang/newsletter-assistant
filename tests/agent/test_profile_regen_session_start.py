@@ -17,9 +17,9 @@ def db(tmp_path: Path) -> Path:
 
 def test_schedule_regen_if_stale_fires_when_facts_newer(db: Path, monkeypatch) -> None:
     from agent.agent import _schedule_regen_if_stale
-    from knowledge import profile_processor, session_store
+    from knowledge import profile_processor, user_store
 
-    session_store.add_fact("role", "data scientist", db_path=db)
+    user_store.add_fact("role", "data scientist", db_path=db)
 
     calls: list[Path] = []
     monkeypatch.setattr(
@@ -40,11 +40,11 @@ def test_schedule_regen_if_stale_skips_when_fresh(db: Path, monkeypatch) -> None
     import time
 
     from agent.agent import _schedule_regen_if_stale
-    from knowledge import profile_processor, session_store
+    from knowledge import profile_processor, user_store
 
-    session_store.add_fact("role", "data scientist", db_path=db)
+    user_store.add_fact("role", "data scientist", db_path=db)
     time.sleep(1.1)
-    session_store.apply_profile_diff(
+    user_store.apply_profile_diff(
         {"role": "data scientist"},
         source_fact_ids=[1],
         generator_version="v1.0",

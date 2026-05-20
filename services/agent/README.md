@@ -83,7 +83,7 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 ## Cross-package dependencies
 
 - **`core`** — `registry` (load_models, load_subscriptions, load_speech_replacements), `config.settings`, `gmail.client`, `notes`, `relations`
-- **`knowledge`** — `session_store`, `vector_store`, `store`, all parsers, `fetcher.fetch_and_cache`
+- **`knowledge`** — `session_store`, `user_store`, `vector_store`, `store`, all parsers, `fetcher.fetch_and_cache`
 - **`eval`** — all post-session evaluator functions (imported via `from eval import …` in `evaluators/run.py`)
 - **`livekit.agents`** — Agent, AgentSession, function_tool decorator, ChatContext
 
@@ -108,7 +108,7 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 ## Notable quirks
 
 - **Prompt-caching contract** — `build_chat_context()` runs once per session; `inject_per_turn()` only *appends* system messages so OpenAI's prompt-prefix cache stays warm.
-- **Profile Card injection** — `inject_per_turn` reads `session_store.get_profile_card()` each turn. When the canonical card is populated it injects a "User profile:" block ahead of the lens message and skips raw-fact lookup. When the card is empty (new users, first session) it falls back to raw-facts lens injection. The card is maintained automatically by `profile_processor.schedule_regeneration()`, fired from every `add/update/remove_fact` write.
+- **Profile Card injection** — `inject_per_turn` reads `user_store.get_profile_card()` each turn. When the canonical card is populated it injects a "User profile:" block ahead of the lens message and skips raw-fact lookup. When the card is empty (new users, first session) it falls back to raw-facts lens injection. The card is maintained automatically by `profile_processor.schedule_regeneration()`, fired from every `user_store.add/update/remove_fact` write.
 - **Module-level state in `tracing.py`** — session-scoped but global. Not safe if a single worker is ever asked to multiplex sessions.
 - **Lens injection fail-soft** — memory bugs never break conversation; turn counter advances in a `finally` block.
 - **`/help` bypass** — pre-rendered outside the LLM. Must `raise StopResponse()` from `on_user_turn_completed` to actually skip generation.

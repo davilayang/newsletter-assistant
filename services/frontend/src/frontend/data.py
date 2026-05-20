@@ -12,7 +12,7 @@ import logging
 
 from datetime import date
 
-from knowledge import research_store, session_store, store, vector_store
+from knowledge import research_store, session_store, store, user_store, vector_store
 from nicegui import run
 
 log = logging.getLogger(__name__)
@@ -108,9 +108,9 @@ async def delete_session(session_id: str) -> None:
 # ── Facts / Profile (sessions.db) ───────────────────────────────────────────
 
 
-async def list_facts(relations: list[str] | None = None) -> list[session_store.FactRow]:
+async def list_facts(relations: list[str] | None = None) -> list[user_store.FactRow]:
     """Return facts (currently-valid only) optionally filtered by relation list."""
-    return await run.io_bound(session_store.list_facts, relations=relations)
+    return await run.io_bound(user_store.list_facts, relations=relations)
 
 
 async def add_fact(relation: str, text: str) -> int:
@@ -119,17 +119,17 @@ async def add_fact(relation: str, text: str) -> int:
     `text` is the triplet's `object` field at the storage layer. Renamed
     here to avoid shadowing Python's `object` builtin in the facade.
     """
-    return await run.io_bound(session_store.add_fact, relation=relation, object=text)
+    return await run.io_bound(user_store.add_fact, relation=relation, object=text)
 
 
 async def update_fact(fact_id: int, *, text: str) -> None:
     """Update a fact's display text."""
-    await run.io_bound(session_store.update_fact, fact_id, object=text)
+    await run.io_bound(user_store.update_fact, fact_id, object=text)
 
 
 async def remove_fact(fact_id: int) -> None:
     """Hard-delete a fact."""
-    await run.io_bound(session_store.remove_fact, fact_id)
+    await run.io_bound(user_store.remove_fact, fact_id)
 
 
 # ── Research sessions (research.db) ─────────────────────────────────────────

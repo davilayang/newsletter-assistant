@@ -14,7 +14,7 @@ import yaml
 from core.config import settings
 
 if TYPE_CHECKING:
-    from knowledge.session_store import FactRow
+    from knowledge.user_store import FactRow
 
 logger = logging.getLogger(__name__)
 

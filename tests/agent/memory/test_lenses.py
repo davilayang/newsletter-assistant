@@ -104,7 +104,7 @@ def _make_fact(relation: str, obj: str):
     """Test helper — builds a FactRow with sensible defaults."""
     from datetime import datetime, timezone
 
-    from knowledge.session_store import FactRow
+    from knowledge.user_store import FactRow
 
     now = datetime.now(tz=timezone.utc)
     return FactRow(

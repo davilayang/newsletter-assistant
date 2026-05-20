@@ -7,7 +7,7 @@ import pytest
 
 def test_update_profile_add(tmp_path: Path, monkeypatch) -> None:
     """update_profile(action='add', ...) inserts a fact."""
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     db = tmp_path / "test_update_profile.db"
     monkeypatch.setattr(store, "DB_PATH", db)
@@ -28,7 +28,7 @@ def test_update_profile_add(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_update_profile_update(tmp_path: Path, monkeypatch) -> None:
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     db = tmp_path / "test_update.db"
     monkeypatch.setattr(store, "DB_PATH", db)
@@ -50,7 +50,7 @@ def test_update_profile_update(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_update_profile_remove(tmp_path: Path, monkeypatch) -> None:
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     db = tmp_path / "test_remove.db"
     monkeypatch.setattr(store, "DB_PATH", db)
@@ -72,7 +72,7 @@ def test_update_profile_remove(tmp_path: Path, monkeypatch) -> None:
 
 def test_update_profile_unknown_relation_raises(tmp_path: Path, monkeypatch) -> None:
     """Invalid relation raises ToolError (caller-friendly)."""
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     from livekit.agents import ToolError
 
@@ -87,7 +87,7 @@ def test_update_profile_unknown_relation_raises(tmp_path: Path, monkeypatch) -> 
 
 def test_update_profile_unknown_action_raises(tmp_path: Path, monkeypatch) -> None:
     """Unknown action raises ToolError."""
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     from livekit.agents import ToolError
 
@@ -101,7 +101,7 @@ def test_update_profile_unknown_action_raises(tmp_path: Path, monkeypatch) -> No
 
 
 def test_update_profile_add_requires_text(tmp_path: Path, monkeypatch) -> None:
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     from livekit.agents import ToolError
 
@@ -115,7 +115,7 @@ def test_update_profile_add_requires_text(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_update_profile_update_requires_fact_id(tmp_path: Path, monkeypatch) -> None:
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     from livekit.agents import ToolError
 
@@ -132,7 +132,7 @@ def test_update_profile_remove_nonexistent_returns_success(
     tmp_path: Path, monkeypatch
 ) -> None:
     """remove of a fact_id that doesn't exist is a silent no-op (idempotent)."""
-    import knowledge.session_store as store
+    import knowledge.user_store as store
 
     db = tmp_path / "test_remove_noop.db"
     monkeypatch.setattr(store, "DB_PATH", db)

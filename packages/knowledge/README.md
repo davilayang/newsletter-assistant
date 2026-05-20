@@ -9,7 +9,9 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings | (returned as Python objects) |
 | `fetcher/`  | Tiered article + podcast + YouTube fetch with waterfall fallback | `data/raw_store.db` (auto-cached) |
 | `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/raw_store.db` |
-| `session_store.py` | Voice session transcripts + tool calls + facts + canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
+| `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, lens/policy log | `data/sessions.db` |
+| `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
+| `_db.py` | Shared sqlite3 connection helper (WAL + FK pragmas) for `session_store` and `user_store` against `data/sessions.db` | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
 | `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
 | `research_store.py` | Research panel sessions + documents | `data/research.db` |
@@ -22,7 +24,9 @@ packages/knowledge/
 ├── README.md                          ← this file
 ├── src/knowledge/
 │   ├── store.py                       ← raw_store.db (newsletters + contents + entities)
-│   ├── session_store.py               ← sessions.db (turns, tool_calls, llm_events, facts, profile_attrs)
+│   ├── _db.py                         ← shared sqlite3 connection primitive for sessions.db
+│   ├── session_store.py               ← sessions.db audit side (sessions, turns, tool_calls, llm_events, lens_log, policy_log)
+│   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
 │   ├── research_store.py              ← research.db (research panel state)
@@ -55,10 +59,10 @@ Top-level entry points consumers should use:
 
 ```python
 # Stores
-from knowledge import store, session_store, research_store, vector_store
+from knowledge import store, session_store, user_store, research_store, vector_store
 
 # Profile Card (canonical per-user memory, derived from facts)
-from knowledge.session_store import get_profile_card, apply_profile_diff
+from knowledge.user_store import get_profile_card, apply_profile_diff
 from knowledge.profile_processor import regenerate_profile_card, schedule_regeneration, register_trace_id_provider
 from knowledge.profile_vocab import PROFILE_ATTRIBUTES
 
@@ -120,10 +124,13 @@ Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAV
 - By URL/ID: `store.get_content_by_id()` / `store.get_content_by_url()`
 - By semantic similarity: `vector_store.search_content()`
 
-**Track sessions:**
-- `session_store.create_session()` + `add_turn()` / `add_tool_call()` / `add_llm_event()` / `add_fact()`
-- `add_fact()` / `update_fact()` / `remove_fact()` automatically fire `schedule_regeneration()` — no explicit call needed
-- `session_store.get_profile_card()` — read the currently-valid Profile Card as `{attribute: value}`
+**Track sessions (audit):**
+- `session_store.create_session()` + `append_turn()` / `append_tool_call()` / `append_llm_event()` / `append_lens_log()` / `append_policy_log()`
+
+**User memory (facts + canonical profile):**
+- `user_store.add_fact()` / `update_fact()` / `remove_fact()` — automatically fire `schedule_regeneration()` so the canonical Profile Card stays in sync
+- `user_store.get_profile_card()` — read the currently-valid Profile Card as `{attribute: value}`
+- `user_store.is_profile_stale()` — cheap predicate the agent uses at session start to re-fire regen for UI-written facts the frontend can't regen on its own
 
 ## Data files managed
 
