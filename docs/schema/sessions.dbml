@@ -1,0 +1,228 @@
+// sessions.db — voice/text session transcripts + user-level memory + audit
+//
+// Source-of-truth: packages/knowledge/src/knowledge/session_store.py
+// Live path:       data/sessions.db
+//
+// Render at https://dbdiagram.io/d — paste this file in.
+// Drift check: `uv run poe schema-check` (see docs/schema.md).
+
+Project sessions_db {
+  database_type: 'SQLite'
+  Note: 'Voice/text session transcripts, user-level memory, per-turn audit.'
+}
+
+Table sessions {
+  session_id TEXT [pk]
+  started_at TIMESTAMP [not null]
+  ended_at TIMESTAMP
+  summary TEXT
+  prompt_n_docstrings_hash TEXT
+  model_config_hash TEXT
+
+  Note: '''
+    session_store.py:17 — voice/text session metadata.
+    Last two columns added via migration (session_store.py:149) — used to
+    invalidate post-session evaluators when the prompt or model config changes.
+  '''
+}
+
+Table turns {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id]
+  role TEXT [not null]
+  content TEXT [not null]
+  timestamp TIMESTAMP [not null]
+
+  Indexes {
+    session_id [name: 'idx_turns_session']
+  }
+
+  Note: 'session_store.py:26 — per-turn user/assistant transcript rows.'
+}
+
+Table tool_calls {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  tool_name TEXT [not null]
+  arguments TEXT
+  result TEXT
+  is_error INTEGER [not null, default: 0]
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_tool_calls_session']
+  }
+
+  Note: 'session_store.py:37 — tool-invocation audit.'
+}
+
+Table llm_events {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  model_label TEXT [not null]
+  is_fallback INTEGER [not null, default: 0]
+  ttft_ms REAL
+  total_ms REAL
+  input_tokens INTEGER
+  output_tokens INTEGER
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_llm_events_session']
+  }
+
+  Note: 'session_store.py:50 — per-LLM-call metrics (label, ttft, tokens, is_fallback).'
+}
+
+Table facts {
+  id INTEGER [pk, increment]
+  subject TEXT [not null, default: 'user']
+  relation TEXT [not null]
+  object TEXT [not null]
+  weight REAL [not null, default: 1.0]
+  source TEXT [not null, default: 'user']
+  created_at TEXT [not null]
+  last_used_at TEXT
+  valid_from TEXT [not null]
+  valid_to TEXT
+
+  Indexes {
+    relation [name: 'idx_facts_relation']
+    subject [name: 'idx_facts_subject']
+    last_used_at [name: 'idx_facts_last_used']
+    valid_to [name: 'idx_facts_valid_to']
+    (subject, relation, object) [unique, name: 'uq_facts_current', note: 'WHERE valid_to IS NULL']
+  }
+
+  Note: '''
+    session_store.py:65 — user-level atomic facts (subject/relation/object).
+    Append-only via versioning: a "change" closes the current row by setting
+    valid_to, then inserts a fresh row with new valid_from. Partial unique
+    index uq_facts_current enforces "one current row per (subject, relation,
+    object)".
+  '''
+}
+
+Table facts_history {
+  id INTEGER [pk, increment]
+  fact_id INTEGER
+  action TEXT [not null]
+  old_subject TEXT
+  old_relation TEXT
+  old_object TEXT
+  new_subject TEXT
+  new_relation TEXT
+  new_object TEXT
+  changed_at TEXT [not null]
+  changed_by TEXT [not null, default: 'user']
+
+  Indexes {
+    fact_id [name: 'idx_facts_history_fact']
+  }
+
+  Note: 'session_store.py:86 — append-only fact change log.'
+}
+
+Table profile_attrs {
+  id INTEGER [pk, increment]
+  user_subject TEXT [not null, default: 'user']
+  attribute TEXT [not null]
+  value TEXT [not null]
+  generated_at TIMESTAMP [not null]
+  generator_version TEXT [not null]
+  source_fact_ids TEXT [not null]
+  valid_from TIMESTAMP [not null]
+  valid_to TIMESTAMP
+
+  Indexes {
+    (user_subject, attribute) [unique, name: 'idx_profile_attrs_current', note: 'WHERE valid_to IS NULL']
+  }
+
+  Note: '''
+    session_store.py:103 — Canonical Profile Card (front-door Phase 1, v0.26.0).
+    Long-format EAV: one row per (user_subject, attribute, valid_from).
+    source_fact_ids is a JSON array of facts.id values that produced this
+    attribute, so a profile attribute is always traceable back to the raw facts
+    it derived from.
+  '''
+}
+
+Table lens_log {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  turn_index INTEGER [not null]
+  lens TEXT [not null]
+  chosen_by TEXT [not null]
+  topic TEXT
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_lens_log_session']
+    lens [name: 'idx_lens_log_lens']
+  }
+
+  Note: '''
+    session_store.py:119 — per-turn lens pick audit. Legacy from the lens-first
+    steering era; kept as a dual-log alongside policy_log during the Phase 3
+    transition to the three-part front door.
+  '''
+}
+
+Table policy_log {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  turn_index INTEGER [not null]
+  intent TEXT [not null]
+  opening_angle TEXT [not null]
+  hook_anchor TEXT
+  next_move_type TEXT [not null]
+  topic_content_id TEXT [note: 'CROSS-DB → raw_store.contents.content_id (no FK)']
+  profile_attr_count INTEGER [not null]
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_policy_log_session']
+    intent [name: 'idx_policy_log_intent']
+  }
+
+  Note: '''
+    session_store.py:133 — response-policy audit (front-door Phase 3, v0.26.0).
+    Per-turn record of the Response Policy: intent classification +
+    opening_angle / hook_anchor / next_move_type, plus pointers back to the
+    Topic Card (topic_content_id) and the Profile Card population
+    (profile_attr_count).
+  '''
+}
+
+Table preferences {
+  id INTEGER [pk, increment]
+  instruction TEXT [not null, unique]
+  created_at TIMESTAMP [not null]
+
+  Note: '''
+    ORPHANED. Exists in live sessions.db with 0 rows. No CREATE TABLE
+    statement in packages/ or services/ as of 2026-05-20. Likely legacy
+    from a since-removed preferences feature. Pending deletion decision —
+    see ai-plannings/2026-05-20_schema-visualisation-tooling.md "Findings to
+    resolve in follow-up".
+  '''
+}
+
+TableGroup audit [color: #888] {
+  sessions
+  turns
+  tool_calls
+  llm_events
+  lens_log
+  policy_log
+}
+
+TableGroup user_memory [color: #4a7] {
+  facts
+  facts_history
+  profile_attrs
+}
+
+TableGroup orphaned [color: #c33] {
+  preferences
+}

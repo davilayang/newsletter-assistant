@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Drift-check: live SQLite schemas vs docs/schema.dbml table declarations.
+# Drift-check: live SQLite schemas vs per-DB DBML files under docs/schema/.
 #
 # Direction: live DB ⊆ DBML.
-#   - Tables in the live DB that aren't in DBML → drift (fails).
+#   - Tables in the live DB that aren't in its DBML → drift (fails).
 #   - Tables in DBML that aren't in the live DB → tolerated.
 #
 # Why one-way: some tables are lazy-created (e.g. raw_store.db.extractions is
@@ -12,26 +12,26 @@
 #
 # Scope: table-level only. Column-level drift is out of scope for v1.
 #
-# Aliases: the DBML can rename a table (used to disambiguate
-# sessions.db.sessions vs research.db.sessions). Aliases are declared in
-# docs/schema.dbml as comment lines of the form:
-#   // ALIAS <db_basename>.<live_table_name> = <dbml_table_name>
-# This script reads those lines and treats the live table as satisfied by
-# the DBML name.
+# Layout: one DBML file per DB under docs/schema/. The DB ↔ DBML pairing is
+# explicit in PAIRS below — same-named tables across DBs don't collide
+# (e.g. sessions.db.sessions and research.db.sessions both render fine in
+# their own files).
 
 set -euo pipefail
 
-DBML="${DBML:-docs/schema.dbml}"
+SCHEMA_DIR="${SCHEMA_DIR:-docs/schema}"
 DATA_DIR="${DATA_DIR:-data}"
 
-if [ ! -f "$DBML" ]; then
-  echo "ERROR: $DBML not found. Run from repo root."
-  exit 2
-fi
+# db_basename : dbml_filename
+PAIRS=(
+  "sessions:sessions.dbml"
+  "raw_store:raw_store.dbml"
+  "research:research.dbml"
+)
 
 extract_dbml_tables() {
   # Lines like `Table foo {` → `foo`.
-  grep -E '^Table[[:space:]]+' "$DBML" | awk '{print $2}' | sort -u
+  grep -E '^Table[[:space:]]+' "$1" | awk '{print $2}' | sort -u
 }
 
 extract_db_tables() {
@@ -46,41 +46,28 @@ extract_db_tables() {
     | sort -u
 }
 
-# Apply aliases: for the given DB basename (e.g. "research"), rewrite live
-# table names to their DBML equivalents using ALIAS lines in the DBML.
-apply_aliases() {
-  local db_basename="$1"
-  local input
-  input=$(cat)
-  # ALIAS lines look like: // ALIAS research.sessions = research_sessions
-  while IFS= read -r alias_line; do
-    local live="${alias_line%% = *}"
-    local dbml="${alias_line##* = }"
-    local live_db="${live%%.*}"
-    local live_table="${live##*.}"
-    if [ "$live_db" = "$db_basename" ]; then
-      input=$(echo "$input" | sed "s/^${live_table}$/${dbml}/")
-    fi
-  done < <(grep -E '^//[[:space:]]+ALIAS[[:space:]]+' "$DBML" \
-             | sed -E 's|^//[[:space:]]+ALIAS[[:space:]]+||')
-  echo "$input" | sort -u
-}
-
-dbml_tables=$(extract_dbml_tables)
 fail=0
 
-for db_path in "$DATA_DIR/sessions.db" "$DATA_DIR/raw_store.db" "$DATA_DIR/research.db"; do
-  db_basename=$(basename "$db_path" .db)
-  live_tables=$(extract_db_tables "$db_path" | apply_aliases "$db_basename")
+for pair in "${PAIRS[@]}"; do
+  db_basename="${pair%%:*}"
+  dbml_filename="${pair##*:}"
+  db_path="$DATA_DIR/${db_basename}.db"
+  dbml_path="$SCHEMA_DIR/$dbml_filename"
 
+  if [ ! -f "$dbml_path" ]; then
+    echo "ERROR: $dbml_path not found. Run from repo root."
+    exit 2
+  fi
+
+  live_tables=$(extract_db_tables "$db_path")
   if [ -z "$live_tables" ]; then
     continue  # No DB file or no tables — fresh clone.
   fi
 
-  # missing = live tables that aren't in DBML
+  dbml_tables=$(extract_dbml_tables "$dbml_path")
   missing=$(comm -23 <(echo "$live_tables") <(echo "$dbml_tables"))
   if [ -n "$missing" ]; then
-    echo "DRIFT: $db_path has tables not declared in $DBML:"
+    echo "DRIFT: $db_path has tables not declared in $dbml_path:"
     echo "$missing" | sed 's/^/  - /'
     fail=1
   fi
@@ -90,7 +77,8 @@ if [ "$fail" -eq 0 ]; then
   echo "Schema check OK."
 else
   echo
-  echo "Fix by adding the listed tables to $DBML, or by dropping them from"
-  echo "the live DB if they're stale. See docs/schema.md for the edit protocol."
+  echo "Fix by adding the listed tables to the relevant docs/schema/*.dbml file,"
+  echo "or by dropping them from the live DB if they're stale. See docs/schema.md"
+  echo "for the edit protocol."
   exit 1
 fi

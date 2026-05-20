@@ -1,49 +1,55 @@
-# Database schema — `docs/schema.dbml`
+# Database schemas — `docs/schema/`
 
 Canonical schema documentation for the three SQLite databases used by
-`newsletter-assistant`:
+`newsletter-assistant`, split one DBML file per DB so each renders to its
+own dbdiagram.io view without inter-DB clutter.
 
-| DB | Source-of-truth Python file | Path |
-|---|---|---|
-| `sessions.db` | `packages/knowledge/src/knowledge/session_store.py` | `data/sessions.db` |
-| `raw_store.db` | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/raw_store.db` |
-| `research.db` | `packages/knowledge/src/knowledge/research_store.py` | `data/research.db` |
+| DB | DBML | Source-of-truth Python file | Live path |
+|---|---|---|---|
+| `sessions.db` | [`docs/schema/sessions.dbml`](schema/sessions.dbml) | `packages/knowledge/src/knowledge/session_store.py` | `data/sessions.db` |
+| `raw_store.db` | [`docs/schema/raw_store.dbml`](schema/raw_store.dbml) | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/raw_store.db` |
+| `research.db` | [`docs/schema/research.dbml`](schema/research.dbml) | `packages/knowledge/src/knowledge/research_store.py` | `data/research.db` |
 
-## Rendering the diagram
+## Rendering the diagrams
 
-[`schema.dbml`](schema.dbml) uses [DBML](https://dbml.dbdiagram.io/home/)
-(Database Markup Language). To see the ER diagram:
+Each `.dbml` file uses [DBML](https://dbml.dbdiagram.io/home/) (Database
+Markup Language). To see an ER diagram:
 
 1. Open [https://dbdiagram.io/d](https://dbdiagram.io/d)
-2. Paste the contents of `docs/schema.dbml` into the editor
+2. Paste the contents of one `docs/schema/*.dbml` file into the editor
 3. The diagram renders on the right with table groupings, foreign keys,
    and column-level notes
 
-Use the colour-coded `TableGroup` blocks to navigate — the diagram groups
-tables by role (audit / user memory / content / derived / orphaned) rather
-than alphabetically.
+For VS Code in-editor preview, install the **DBML Live Preview**
+extension. For a local PNG/SVG render:
 
-## When to update this file
+```bash
+npx -y @softwaretechnik/dbml-renderer -i docs/schema/sessions.dbml -o /tmp/sessions.svg
+```
+
+## When to update these files
 
 Any PR that adds, removes, or modifies a `CREATE TABLE` statement in:
 
-- `packages/knowledge/src/knowledge/session_store.py`
-- `packages/knowledge/src/knowledge/store.py`
-- `packages/knowledge/src/knowledge/research_store.py`
-- `packages/mcp/src/mcp_server/_internal/extraction_cache.py`
+| Touched file | DBML to update |
+|---|---|
+| `packages/knowledge/src/knowledge/session_store.py` | `docs/schema/sessions.dbml` |
+| `packages/knowledge/src/knowledge/store.py` | `docs/schema/raw_store.dbml` |
+| `packages/mcp/src/mcp_server/_internal/extraction_cache.py` | `docs/schema/raw_store.dbml` |
+| `packages/knowledge/src/knowledge/research_store.py` | `docs/schema/research.dbml` |
 
-…must update `docs/schema.dbml` **in the same PR**.
+…must update the corresponding DBML **in the same PR**.
 
-For new columns added via `ALTER TABLE` migrations, update the column list
-in the relevant `Table` block.
+For new columns added via `ALTER TABLE` migrations, update the column
+list in the relevant `Table` block.
 
 ## Drift detection
 
-Run `uv run poe schema-check` to verify the DBML hasn't drifted from the
-live `.schema` of `data/*.db`. The check is **table-level only** (v1) — it
-catches new/dropped tables but not column-level changes. Direction is
-*live DB ⊆ DBML*: tables declared in DBML but absent from the live DB are
-tolerated (handles lazy-created tables like `extractions`).
+Run `uv run poe schema-check` to verify each DBML matches the live
+`.schema` of its DB. The check is **table-level only** (v1) — it catches
+new/dropped tables but not column-level changes. Direction is *live DB ⊆
+DBML*: tables declared in DBML but absent from the live DB are tolerated
+(handles lazy-created tables like `raw_store.db.extractions`).
 
 The script lives at `scripts/check_schema.sh`. It is not yet wired into
 `uv run poe check` — layer in once the team is comfortable with the
@@ -57,13 +63,17 @@ application-level joins only (documented in DBML column notes):
 - `sessions.db.policy_log.topic_content_id` → `raw_store.db.contents.content_id`
 - `research.db.contexts.source_id` (when `context_type='article'`) → `raw_store.db.contents.content_id`
 
+A field shared by `sessions.db.facts` and `sessions.db.profile_attrs` —
+`facts.subject = 'user'` and `profile_attrs.user_subject = 'user'` — is
+the user-level identity slot. Currently single-user; the schema allows
+multi-user.
+
 ## Name collision
 
 `sessions.db.sessions` and `research.db.sessions` are **different tables**
-that happen to share a name. The DBML file renames the latter to
-`research_sessions` so dbdiagram.io can resolve foreign-key arrows
-correctly; `scripts/check_schema.sh` reads the `ALIAS` map at the bottom
-of the DBML file to know they're equivalent.
+that share a name. They live in separate DBML files, so each renders
+unambiguously in dbdiagram.io. Inside `research.dbml` the table is just
+called `sessions`; treat the DB name as the disambiguator.
 
 ## Orphan tables
 
@@ -74,8 +84,8 @@ statement (all 0 rows as of 2026-05-20):
 - `raw_store.db.pipeline_runs`
 - `raw_store.db.processing_log`
 
-They are documented in `schema.dbml` for honesty, flagged `ORPHANED` in
-their table-level `Note`, and grouped into a red `*_db__orphaned` table
-group. Deletion is pending a separate ticket — see the "Findings to
+They are documented in their respective DBML files for honesty, flagged
+`ORPHANED` in their table-level `Note`, and grouped into a red `orphaned`
+table group. Deletion is pending a separate ticket — see the "Findings to
 resolve in follow-up" section of
 `ai-plannings/2026-05-20_schema-visualisation-tooling.md`.
