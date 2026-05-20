@@ -789,14 +789,55 @@ plugins:
 
     frontdoor-health:
       title: Front-door Health
-      description: >
-        Substrate-health monitor for the live front-door primitives —
-        Topic Card and Response Policy. Each chart mirrors a check in
-        `uv run poe check-frontdoor-health`; red on the dashboard means
-        the same metric is breaching there. Profile Card regen lag is
-        deliberately not here (voice loop catches a missed regen faster
-        than any threshold). Lens metrics are also out of scope while
-        MEMORY_LENS_ENABLED is under evaluation.
+      description: |
+        Substrate-health monitor for the live front-door primitives
+        (Topic Card, Response Policy). Each chart mirrors a check in
+        `uv run poe check-frontdoor-health` — red on the dashboard means
+        the same metric is breaching there.
+
+        **What each metric catches:**
+
+        - **Policy-log silent sessions (7d)** — share of recent sessions
+          that completed without writing any `policy_log` row. *Breach >
+          10%.* Detects the failure where the response-policy
+          classifier path silently drops out (exception swallowed, DB
+          write fails); without this check, the intent-diversity metric
+          below would happily read a stale row window from prior weeks
+          and report OK forever.
+
+        - **Topic Card coverage (7d, in-era)** — % of last-7d-accessed
+          contents stored within the pipeline era (≤ 90 d) that have at
+          least one *active* `topic_attrs` row. *Breach < 75%.* The
+          pipeline-era guard excludes pre-v0.26.0 content the user
+          re-reads (which would never have had a Topic Card to begin
+          with); the `valid_to IS NULL` filter prevents soft-deleted
+          cards from counting as covered.
+
+        - **Topic coverage by source** — diagnostic companion to the
+          coverage KPI. When the KPI breaches, this chart says *which*
+          source(s) are dragging it down so the fix lands on the right
+          fetcher.
+
+        - **Topic Card empty-value share** — % of active `topic_attrs`
+          rows whose `TRIM(value)` is shorter than 10 chars. *Breach >
+          5%.* Catches the worst silent-failure mode the coverage check
+          misses: `extract_content` runs, the row writes, but the value
+          is `""` / `"N/A"` / whitespace — syntactically valid Topic
+          Card, semantically empty payload at the front door.
+
+        - **Policy intent mix — last 100 turns (≤30 d)** — distribution
+          of `policy_log.intent` over the most recent (within 30 d) 100
+          turns. *Breach if the dominant intent > 60%.* Detects
+          intent-classifier collapse (the policy-side equivalent of the
+          legacy Bug-#1 lens default); the 30-day time-bound keeps a
+          vacation-stale window from masking a fresh collapse on this
+          week's turns.
+
+        *Out of scope:* Profile Card regen lag (voice loop catches a
+        missed regen faster than any threshold — "the agent forgot what
+        I just told it" is its own canary); generator-version currency
+        (tautological with the deploy log). Lens-side metrics are also
+        deferred while `MEMORY_LENS_ENABLED` is under evaluation.
       layout:
         - [policy-log-silent-pct, topic-coverage-pct]
         - [topic-coverage-by-source, topic-coverage-by-source]

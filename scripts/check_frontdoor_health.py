@@ -258,8 +258,39 @@ def metric_policy_intent_diversity(conn: sqlite3.Connection) -> MetricResult:
 # ── main ─────────────────────────────────────────────────────────────────────
 
 
-def _format_line(r: MetricResult) -> str:
-    return f"{r.status.value:6} {r.name:28} {r.message}"
+# One-line "what this metric catches" prefix shown alongside each result so
+# the report is self-explanatory without consulting docs.
+_METRIC_BLURB: dict[str, str] = {
+    "policy_log_freshness": (
+        "% of last-7d sessions with no policy_log row written — catches a "
+        "silent response-policy classifier drop-out"
+    ),
+    "topic_freshness": (
+        "% of last-7d-accessed in-pipeline-era contents that have an active "
+        "Topic Card — catches extraction-pipeline regressions"
+    ),
+    "topic_card_quality": (
+        "% of active topic_attrs rows with TRIM(value) < 10 chars — catches "
+        "semantically-empty Topic Cards injected at the front door"
+    ),
+    "policy_intent_diversity": (
+        "dominant-intent share over the last 100 recent (≤30d) policy_log "
+        "rows — catches intent-classifier collapse"
+    ),
+}
+
+_METRIC_ORDER: dict[str, int] = {
+    "policy_log_freshness": 0,
+    "topic_freshness": 1,
+    "topic_card_quality": 2,
+    "policy_intent_diversity": 3,
+}
+
+
+def _format_block(r: MetricResult) -> str:
+    blurb = _METRIC_BLURB.get(r.name, "")
+    header = f"{r.status.value:6} {r.name}"
+    return f"{header}\n  what: {blurb}\n  read: {r.message}"
 
 
 def main() -> int:
@@ -274,20 +305,15 @@ def main() -> int:
         results.append(metric_topic_freshness(rconn))
         results.append(metric_topic_card_quality(rconn))
 
-    order = {
-        "policy_log_freshness": 0,
-        "topic_freshness": 1,
-        "topic_card_quality": 2,
-        "policy_intent_diversity": 3,
-    }
-    results.sort(key=lambda r: order[r.name])
+    results.sort(key=lambda r: _METRIC_ORDER[r.name])
 
     print("Front-door substrate health")
     print(f"  sessions.db:  {sessions_db}")
     print(f"  raw_store.db: {raw_store_db}")
     print()
     for r in results:
-        print(_format_line(r))
+        print(_format_block(r))
+        print()
 
     if any(r.status == Status.BREACH for r in results):
         return 2
