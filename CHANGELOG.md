@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.11] — 2026-05-20
+
+### Added
+
+- **`MEMORY_LENS_ENABLED` env-var flag — flips the per-turn lens layer off without redeploy.** When `false`: `pick_lens` returns a passthrough sentinel (`name='disabled'`), no lens system message is appended to `ChatContext`, and the deprecated raw-facts fallback is skipped. Profile Card / Topic Card injection unchanged. `lens_log` still records `(disabled, disabled)` for observability. Default `true`; per-call env read so flipping inside a running container takes effect on the next turn. Unblocks the measurement experiment that decides whether the lens layer deprecates or gets fixed in place. 12/12 lens scenarios pass in both states. (`services/agent/src/agent/memory/lenses.py`, `services/agent/src/agent/memory/context.py`)
+
+---
+
 ## [0.26.10] — 2026-05-20
 
 ### Changed

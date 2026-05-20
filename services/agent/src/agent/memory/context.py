@@ -267,14 +267,21 @@ def inject_per_turn(
         topic_card_message = compose_topic_card_message(topic_card)
         chat_ctx.add_message(role="system", content=topic_card_message)
 
+    composed = ""
     profile_card_message = ""
     if profile_card:
         profile_card_message = compose_profile_card_message(profile_card)
         chat_ctx.add_message(role="system", content=profile_card_message)
-        composed = compose_lens_message(lens, [])
-        chat_ctx.add_message(role="system", content=composed)
+        if lens.name != "disabled":
+            composed = compose_lens_message(lens, [])
+            chat_ctx.add_message(role="system", content=composed)
         facts_in_message = 0
         profile_source = "card"
+    elif lens.name == "disabled":
+        # MEMORY_LENS_ENABLED=false + empty Profile Card: skip the deprecated
+        # raw-facts fallback entirely. No lens message, no touch_fact.
+        facts_in_message = 0
+        profile_source = "none"
     else:
         # DEPRECATED: raw-facts fallback. Kept only until every active user
         # has at least one currently-valid `profile_attrs` row (background

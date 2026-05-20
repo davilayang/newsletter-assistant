@@ -74,7 +74,7 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_policy_message          — composed policy directive ("Shape this turn as: X. Anchor on: Y…")
 ├─ _pending_topic_meta              — topic_content_id, topic_attrs_count
 ├─ _pending_topic_card_message      — composed "Topic card:\n- attribute: value" block
-├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"raw_facts")
+├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"raw_facts"|"none")
 ├─ _pending_profile_card_message    — composed "User profile:\n- attribute: value" block
 ├─ _pending_turn_trace_id           — UUID pre-allocated at turn entry; reused by _emit_turn
 └─ _last_turn_trace_id              — trace_id of the most recently emitted session_turn_*
