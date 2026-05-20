@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.14] — 2026-05-20
+
+### Added
+
+- **Front-door substrate-health monitor — `uv run poe check-frontdoor-health` + a Datasette `frontdoor-health` dashboard.** Four threshold checks over Topic Card and Response Policy — the live front-door primitives that run on every voice turn — each shaped to catch a *silent* failure mode the voice loop wouldn't surface on its own: `policy_log_freshness` (classifier path stopped logging), `topic_freshness` (pipeline-era coverage of recently-accessed content), `topic_card_quality` (semantically-empty `""` / `"N/A"` cards passing coverage), `policy_intent_diversity` (classifier collapse). Live baseline surfaced two real gaps: 18/24 last-7d sessions silent on `policy_log`; in-era Topic Card coverage at 7%. Lens-side metrics deferred until the `MEMORY_LENS_ENABLED` measurement decision resolves. (`scripts/check_frontdoor_health.py`, `config/datasette-metadata.yaml`, `tests/test_frontdoor_health.py`)
+
+---
+
 ## [0.26.13] — 2026-05-21
 
 ### Changed

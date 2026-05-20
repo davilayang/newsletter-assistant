@@ -6,6 +6,7 @@ description_html: |
     <a href="-/dashboards/product-review">Product Review</a> ·
     <a href="-/dashboards/content-health">Content Health</a> ·
     <a href="-/dashboards/content-engagement">Content Engagement</a> ·
+    <a href="-/dashboards/frontdoor-health">Front-door Health</a> ·
     <a href="-/dashboards/lens-system">Lens System</a>
   </p>
 
@@ -785,6 +786,109 @@ plugins:
             encoding:
               y: { field: source, type: nominal, sort: '-x', title: null }
               x: { field: saves, type: quantitative }
+
+    frontdoor-health:
+      title: Front-door Health
+      description: Substrate-health monitor for the live front-door primitives — Topic Card and Response Policy. Each chart mirrors a check in `uv run poe check-frontdoor-health`; red here means the same metric is breaching there.
+      layout:
+        - [policy-log-silent-pct, topic-coverage-pct]
+        - [topic-coverage-by-source, topic-coverage-by-source]
+        - [topic-card-empty-pct, policy-intent-bar]
+      charts:
+        policy-log-silent-pct:
+          title: Policy-log silent sessions (7d) — share of last-7d sessions with no policy_log row; breach > 10% (catches the response-policy classifier path silently dropping out)
+          db: sessions
+          query: >
+            WITH recent AS (
+              SELECT session_id FROM sessions
+              WHERE started_at >= datetime('now', '-7 days')
+            )
+            SELECT CASE WHEN COUNT(*) = 0 THEN 0
+                   ELSE ROUND(100.0 * SUM(CASE WHEN NOT EXISTS (
+                       SELECT 1 FROM policy_log p WHERE p.session_id = r.session_id
+                     ) THEN 1 ELSE 0 END) / COUNT(*), 1)
+                   END AS silent_pct
+            FROM recent r
+          library: metric
+          display:
+            field: silent_pct
+            suffix: "% silent"
+
+        topic-coverage-pct:
+          title: Topic Card coverage (7d, in-era) — % of last-7d-accessed contents stored within 90d that have an active topic_attrs row; breach < 75% (catches extraction-pipeline regressions)
+          db: raw_store
+          query: >
+            SELECT CASE WHEN COUNT(*) = 0 THEN 100
+                   ELSE ROUND(100.0 * SUM(CASE WHEN EXISTS (
+                       SELECT 1 FROM topic_attrs t
+                       WHERE t.content_id = c.content_id
+                         AND t.valid_to IS NULL
+                     ) THEN 1 ELSE 0 END) / COUNT(*), 1)
+                   END AS coverage_pct
+            FROM contents c
+            WHERE c.last_accessed_at >= datetime('now', '-7 days')
+              AND c.stored_at        >= datetime('now', '-90 days')
+          library: metric
+          display:
+            field: coverage_pct
+            suffix: "% covered"
+
+        topic-coverage-by-source:
+          title: Topic coverage by source — the coverage KPI above, broken down per source; tells you which fetcher to fix when the KPI breaches
+          db: raw_store
+          query: >
+            SELECT
+              c.source_key AS source,
+              CASE WHEN EXISTS (
+                  SELECT 1 FROM topic_attrs t
+                  WHERE t.content_id = c.content_id AND t.valid_to IS NULL
+                ) THEN 'covered' ELSE 'uncovered' END AS state,
+              COUNT(*) AS contents
+            FROM contents c
+            WHERE c.last_accessed_at >= datetime('now', '-7 days')
+              AND c.stored_at        >= datetime('now', '-90 days')
+            GROUP BY c.source_key, state
+            ORDER BY c.source_key
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: source, type: nominal, title: null }
+              x: { field: contents, type: quantitative, stack: zero }
+              color: { field: state, type: nominal }
+
+        topic-card-empty-pct:
+          title: Topic Card empty-value share — % of active topic_attrs rows with TRIM(value) shorter than 10 chars; breach > 5% (catches "" / "N/A" / whitespace injection that the coverage tile counts as covered)
+          db: raw_store
+          query: >
+            SELECT CASE WHEN COUNT(*) = 0 THEN 0
+                   ELSE ROUND(100.0 * SUM(CASE WHEN LENGTH(TRIM(value)) < 10 THEN 1 ELSE 0 END) / COUNT(*), 1)
+                   END AS empty_pct
+            FROM topic_attrs
+            WHERE valid_to IS NULL
+          library: metric
+          display:
+            field: empty_pct
+            suffix: "% short-value"
+
+        policy-intent-bar:
+          title: Policy intent mix — distribution over last 100 recent (≤30d) policy_log rows; breach if any single intent > 60% (catches intent-classifier collapse)
+          db: sessions
+          query: >
+            SELECT intent, COUNT(*) AS turns FROM (
+              SELECT intent FROM policy_log
+              WHERE timestamp >= datetime('now', '-30 days')
+              ORDER BY id DESC LIMIT 100
+            )
+            GROUP BY intent
+            ORDER BY turns DESC
+          library: vega-lite
+          display:
+            mark: { type: bar, tooltip: true }
+            encoding:
+              y: { field: intent, type: nominal, sort: "-x", title: null }
+              x: { field: turns, type: quantitative }
+              color: { field: intent, type: nominal, legend: null }
 
 # Per-DB schema diagram link. Source-of-truth DBML files live at docs/schema/*.dbml.
 # Update the dbdiagram.io URL below when the diagram is republished.
