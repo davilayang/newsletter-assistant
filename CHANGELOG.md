@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.14] — 2026-05-20
+
 ### Added
 
-- **Front-door substrate-health monitor — `uv run poe check-frontdoor-health` + a Datasette `frontdoor-health` dashboard.** Four threshold checks over the live front-door primitives the OS now runs on every voice turn (Topic Card and Response Policy). All metrics derive from existing SQLite columns — no new instrumentation. Each is shaped to catch a *silent* failure mode (one the voice loop wouldn't surface itself): policy-log write silence (classifier path stopped logging), Topic Card coverage of recently-accessed in-pipeline-era content, empty-value Topic Card injection (structurally-valid rows with `""` / `"N/A"` / whitespace values), policy intent-classifier collapse over the last 100 turns. The first revision included a Profile Card regen-lag check and a generator-version-currency check; data-scientist + analyst review concluded those failure modes were either already caught by the voice loop or tautological with the deploy log, and replaced them with the policy-log-freshness and Topic-Card-quality checks. Baseline run against the live worktree DBs flagged two real silent gaps the v1 had missed under historic-data noise: 18 of 24 last-7d sessions completed with no policy_log row written (75 % silent), and Topic Card coverage of in-pipeline-era recent reads is 7 % (only 8 of 108 contents). Script exits `0` clean / `2` on any breach, so it slots into the weekly review or a future automation. Lens-side metrics deliberately deferred until after the `MEMORY_LENS_ENABLED` measurement decision. (`scripts/check_frontdoor_health.py`, `config/datasette-metadata.yaml`, `pyproject.toml`, `tests/test_frontdoor_health.py`)
+- **Front-door substrate-health monitor — `uv run poe check-frontdoor-health` + a Datasette `frontdoor-health` dashboard.** Four threshold checks over Topic Card and Response Policy — the live front-door primitives that run on every voice turn — each shaped to catch a *silent* failure mode the voice loop wouldn't surface on its own: `policy_log_freshness` (classifier path stopped logging), `topic_freshness` (pipeline-era coverage of recently-accessed content), `topic_card_quality` (semantically-empty `""` / `"N/A"` cards passing coverage), `policy_intent_diversity` (classifier collapse). Live baseline surfaced two real gaps: 18/24 last-7d sessions silent on `policy_log`; in-era Topic Card coverage at 7%. Lens-side metrics deferred until the `MEMORY_LENS_ENABLED` measurement decision resolves. (`scripts/check_frontdoor_health.py`, `config/datasette-metadata.yaml`, `tests/test_frontdoor_health.py`)
 
 ---
 
