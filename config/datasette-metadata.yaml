@@ -785,3 +785,28 @@ plugins:
             encoding:
               y: { field: source, type: nominal, sort: '-x', title: null }
               x: { field: saves, type: quantitative }
+
+# Per-DB schema diagram link. Source-of-truth DBML files live at docs/schema/*.dbml.
+# Update the dbdiagram.io URL below when the diagram is republished.
+databases:
+  sessions:
+    description_html: |
+      <p>📄 Schema:
+        <a href="https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301"
+           target="_blank" rel="noopener">view diagram ↗</a>
+        (source: <code>docs/schema/sessions.dbml</code>)
+      </p>
+  raw_store:
+    description_html: |
+      <p>📄 Schema:
+        <a href="https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96"
+           target="_blank" rel="noopener">view diagram ↗</a>
+        (source: <code>docs/schema/raw_store.dbml</code>)
+      </p>
+  research:
+    description_html: |
+      <p>📄 Schema:
+        <a href="https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282"
+           target="_blank" rel="noopener">view diagram ↗</a>
+        (source: <code>docs/schema/research.dbml</code>)
+      </p>

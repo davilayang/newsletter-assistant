@@ -1,0 +1,83 @@
+// research.db — research-panel sessions, messages, contexts, documents
+//
+// Source-of-truth: packages/knowledge/src/knowledge/research_store.py
+// Live path:       data/research.db
+// Rendered:        https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282
+//
+// After editing this file, re-paste the contents into the rendered URL above
+// so the dbdiagram.io snapshot stays in sync (manual step — no auto-sync).
+// Drift check: `uv run poe schema-check` (see docs/schema/README.md).
+//
+// Note: this `sessions` table is DIFFERENT from sessions.db's `sessions` table —
+// they happen to share a name. The DBs are physically separate; joins between
+// them are application-level only.
+
+Project research_db {
+  database_type: 'SQLite'
+  Note: 'Research-panel (Claude/Gemini CLI) sessions, messages, context refs, generated documents.'
+}
+
+Table sessions {
+  research_session_id TEXT [pk, note: 'UUID, generated on first message']
+  claude_session TEXT [note: 'CLI --resume session_id (any provider)']
+  provider TEXT [not null, default: 'gemini', note: "'gemini' or 'claude'"]
+  created_at TIMESTAMP [not null]
+  updated_at TIMESTAMP [not null, note: 'bumped on every message or update']
+
+  Note: '''
+    research_store.py:21 — research-panel sessions.
+    Distinct from sessions.db.sessions despite the shared table name; the DBs
+    are physically separate files.
+  '''
+}
+
+Table messages {
+  id INTEGER [pk, increment]
+  research_session_id TEXT [not null, ref: > sessions.research_session_id, note: 'ON DELETE CASCADE']
+  role TEXT [not null, note: "CHECK (role IN ('user', 'assistant', 'error'))"]
+  content TEXT [not null]
+  document_id INTEGER [ref: > documents.id]
+  created_at TIMESTAMP [not null]
+
+  Indexes {
+    research_session_id [name: 'idx_msg_session']
+  }
+
+  Note: 'research_store.py:33 — research-panel conversation messages.'
+}
+
+Table contexts {
+  id INTEGER [pk, increment]
+  research_session_id TEXT [not null, ref: > sessions.research_session_id, note: 'ON DELETE CASCADE']
+  context_type TEXT [not null, note: "CHECK (context_type IN ('article', 'codebase', 'text'))"]
+  source_id TEXT [note: 'article content_id or codebase path (NULL for text)']
+  title TEXT [not null]
+  url TEXT
+  content_preview TEXT [note: 'first ~200 chars for card display']
+  created_at TIMESTAMP [not null]
+
+  Indexes {
+    research_session_id [name: 'idx_ctx_session']
+  }
+
+  Note: '''
+    research_store.py:47 — research-panel context references.
+    context_type='article' implies source_id is a content_id from
+    raw_store.contents (application-level cross-DB join).
+  '''
+}
+
+Table documents {
+  id INTEGER [pk, increment]
+  research_session_id TEXT [not null, ref: > sessions.research_session_id, note: 'ON DELETE CASCADE']
+  title TEXT [note: 'extracted from first heading or filename']
+  file_path TEXT [not null, note: 'data/research_output/xxx.md']
+  content TEXT [not null]
+  created_at TIMESTAMP [not null]
+
+  Indexes {
+    research_session_id [name: 'idx_doc_session']
+  }
+
+  Note: 'research_store.py:63 — research-panel document store.'
+}

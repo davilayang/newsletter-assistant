@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.8] — 2026-05-20
+
+### Added
+
+- **SQLite schemas as DBML under `docs/schema/`** — one file per DB (`sessions.dbml`, `raw_store.dbml`, `research.dbml`), 21 tables citing source `CREATE TABLE` locations. Each renders independently at [dbdiagram.io](https://dbdiagram.io/d). (`docs/schema/`)
+- **`uv run poe schema-check` task** diffs each live `.db` against its DBML — drift fails fast, tolerates lazy-created tables (`raw_store.db.extractions`). Not yet in `poe check`. (`scripts/check_schema.sh`, `pyproject.toml`)
+- **Datasette DB pages link to dbdiagram.io renders.** Each DB's `description_html` shows a "view diagram" link and the source `docs/schema/<db>.dbml` path. (`config/datasette-metadata.yaml`)
+
+---
+
 ## [0.26.7] — 2026-05-20
 
 ### Changed

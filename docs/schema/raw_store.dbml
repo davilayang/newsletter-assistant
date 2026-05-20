@@ -1,0 +1,177 @@
+// raw_store.db — fetched content + entity index + Topic Card + MCP cache
+//
+// Source-of-truth: packages/knowledge/src/knowledge/store.py
+//                  + packages/mcp/src/mcp_server/_internal/extraction_cache.py (extractions)
+// Live path:       data/raw_store.db
+// Rendered:        https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96
+//
+// After editing this file, re-paste the contents into the rendered URL above
+// so the dbdiagram.io snapshot stays in sync (manual step — no auto-sync).
+// Drift check: `uv run poe schema-check` (see docs/schema/README.md).
+
+Project raw_store_db {
+  database_type: 'SQLite'
+  Note: 'Newsletter publication metadata, fetched content rows, derived (entities, Topic Card, MCP extraction cache).'
+}
+
+Table newsletters {
+  id INTEGER [pk, increment]
+  gmail_message_id TEXT
+  source_key TEXT [not null]
+  newsletter_date DATE
+  subject TEXT [not null, default: '']
+  content_md TEXT [not null, default: '']
+  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+
+  Indexes {
+    (source_key, newsletter_date) [unique]
+    (source_key, newsletter_date) [name: 'idx_newsletters_source_date']
+  }
+
+  Note: 'store.py:25 — newsletter publication metadata (one row per source × date).'
+}
+
+Table contents {
+  content_id TEXT [pk, note: 'composite e.g. medium::abc — joined across DBs']
+  newsletter_id INTEGER [ref: > newsletters.id]
+  source_key TEXT [not null]
+  content_origin TEXT [not null, default: 'newsletter']
+  content_date DATE
+  title TEXT [not null, default: '']
+  author TEXT [not null, default: '']
+  url TEXT
+  content_md TEXT [not null, default: '']
+  scrape_status TEXT [not null, default: 'full']
+  fetch_tier TEXT
+  fetch_attempts INTEGER [not null, default: 0]
+  vector_status TEXT [not null, default: 'pending']
+  entity_status TEXT [not null, default: 'pending']
+  last_accessed_at TIMESTAMP [not null]
+  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+
+  Indexes {
+    newsletter_id [name: 'idx_contents_newsletter_id']
+    (source_key, content_date) [name: 'idx_contents_source_date']
+    vector_status [name: 'idx_contents_vector_status', note: "WHERE vector_status NOT IN ('indexed', 'skip')"]
+    content_origin [name: 'idx_contents_origin']
+  }
+
+  Note: '''
+    store.py:39 — fetched-content rows. content_id is the canonical join key
+    used across this DB (entities, topic_attrs, extractions) and across DBs
+    (sessions.policy_log.topic_content_id and research.contexts.source_id
+    point here — application-level only, no cross-DB FK).
+  '''
+}
+
+Table entities {
+  id INTEGER [pk, increment]
+  name TEXT [not null]
+  content_id TEXT [not null, ref: > contents.content_id, note: 'ON DELETE CASCADE']
+  mentioned_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+
+  Indexes {
+    name [name: 'idx_entities_name']
+    content_id [name: 'idx_entities_content']
+    (name, content_id) [unique]
+  }
+
+  Note: 'store.py:70 — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
+}
+
+Table topic_attrs {
+  id INTEGER [pk, increment]
+  content_id TEXT [not null, note: 'logical FK → contents.content_id (no enforced REFERENCES in DDL)']
+  attribute TEXT [not null]
+  value TEXT [not null]
+  generated_at TIMESTAMP [not null]
+  generator_version TEXT [not null]
+  valid_from TIMESTAMP [not null]
+  valid_to TIMESTAMP
+
+  Indexes {
+    (content_id, attribute) [unique, name: 'idx_topic_attrs_current', note: 'WHERE valid_to IS NULL']
+  }
+
+  Note: '''
+    store.py:81 — Topic Card (front-door Phase 2, v0.26.0). Long-format EAV
+    mirror of profile_attrs shape, keyed on content_id instead of user_subject.
+    Sub-agent extraction writes here as part of content fetch — see
+    agent/tools/_common.py:extract_content.
+  '''
+}
+
+Table extractions {
+  content_id TEXT [not null]
+  schema TEXT [not null]
+  prompt_version TEXT [not null]
+  payload TEXT [not null]
+  created_at TIMESTAMP [default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (content_id, schema, prompt_version) [pk]
+  }
+
+  Note: '''
+    extraction_cache.py:29 — MCP extraction cache. Lives in raw_store.db (NOT a
+    separate DB file) but is OWNED by mcp_server, not the knowledge package.
+
+    LAZY: ensure_table() runs on first MCP extract:// resource access
+    (extraction_cache.py:128), so a fresh raw_store.db legitimately won't
+    have this table. The drift checker tolerates absence (see check_schema.sh).
+  '''
+}
+
+Table pipeline_runs {
+  id INTEGER [pk, increment]
+  started_at TIMESTAMP [not null]
+  finished_at TIMESTAMP
+  run_date DATE [not null]
+  status TEXT [not null, default: 'running']
+  sources_run TEXT
+  articles_new INTEGER [default: 0]
+  articles_updated INTEGER [default: 0]
+  newsletters_new INTEGER [default: 0]
+  error TEXT
+
+  Note: '''
+    ORPHANED. Exists in live raw_store.db with 0 rows. No CREATE TABLE in
+    packages/ or services/. Column shapes match the ingestion pipeline that
+    moved to the sibling knowledge-pipeline repo, so this is almost certainly
+    a stale artefact left behind by that split. Pending deletion decision.
+  '''
+}
+
+Table processing_log {
+  gmail_message_id TEXT [not null]
+  source_key TEXT [not null]
+  processed_at TIMESTAMP [not null]
+  item_count INTEGER
+  error TEXT
+
+  Indexes {
+    (gmail_message_id, source_key) [pk]
+  }
+
+  Note: '''
+    ORPHANED. Exists in live raw_store.db with 0 rows. No CREATE TABLE in
+    packages/ or services/. Same origin hypothesis as pipeline_runs — the
+    ingestion code that owned this moved to knowledge-pipeline.
+  '''
+}
+
+TableGroup content [color: #47a] {
+  newsletters
+  contents
+  entities
+}
+
+TableGroup derived [color: #a74] {
+  topic_attrs
+  extractions
+}
+
+TableGroup orphaned [color: #c33] {
+  pipeline_runs
+  processing_log
+}

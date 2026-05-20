@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.26.7"
+version = "0.26.8"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -202,6 +202,10 @@ help = "Run type checking with mypy"
 [tool.poe.tasks.check]
 sequence = ["fmt", "lint", "mypy", "test"]
 help = "Run all checks: formatting, linting, type checking, and tests"
+
+[tool.poe.tasks.schema-check]
+shell = "bash scripts/check_schema.sh"
+help = "Verify docs/schema/*.dbml hasn't drifted from live data/*.db (table-level)"
 
 ## Dependency Configurations ##
 
