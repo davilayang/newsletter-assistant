@@ -2,6 +2,7 @@
 # Lens definitions and loader.
 
 import logging
+import os
 
 from dataclasses import dataclass
 from functools import lru_cache
@@ -20,6 +21,13 @@ logger = logging.getLogger(__name__)
 _CONFIG_PATH: Path = settings.paths.lenses_yaml
 
 
+def _lens_enabled() -> bool:
+    # Per-call read so flipping MEMORY_LENS_ENABLED in a running container takes
+    # effect on the next turn without restart — the deprecation experiment relies
+    # on a seconds-scale rollback.
+    return os.getenv("MEMORY_LENS_ENABLED", "true").lower() != "false"
+
+
 @dataclass(frozen=True)
 class Lens:
     name: str
@@ -27,6 +35,15 @@ class Lens:
     relation_filter: list[str]
     triggers: list[str]
     suppresses_profile: bool
+
+
+_DISABLED_LENS = Lens(
+    name="disabled",
+    instruction="",
+    relation_filter=[],
+    triggers=[],
+    suppresses_profile=False,
+)
 
 
 @lru_cache(maxsize=4)
@@ -94,7 +111,11 @@ def pick_lens(
       3. Default — applicability lens (or whatever default_lens resolves to)
 
     Returns (lens, chosen_by) where chosen_by is 'override' | 'inferred' | 'default'.
+    When MEMORY_LENS_ENABLED=false, short-circuits to a passthrough sentinel.
     """
+    if not _lens_enabled():
+        return _DISABLED_LENS, "disabled"
+
     lenses_by_name = load_lenses(config_path)
     default_name = get_default_lens(config_path)
 

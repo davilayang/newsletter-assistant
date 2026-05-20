@@ -186,3 +186,33 @@ def test_pick_lens_case_insensitive_override() -> None:
     )
     assert lens.name == "explore"
     assert chosen_by == "override"
+
+
+def test_pick_lens_returns_disabled_when_flag_off(monkeypatch) -> None:
+    """MEMORY_LENS_ENABLED=false short-circuits pick_lens to a passthrough sentinel."""
+    from agent.memory.lenses import pick_lens
+
+    monkeypatch.setenv("MEMORY_LENS_ENABLED", "false")
+    lens, chosen_by = pick_lens("anything", [], None)
+    assert lens.name == "disabled"
+    assert lens.instruction == ""
+    assert lens.suppresses_profile is False
+    assert chosen_by == "disabled"
+
+
+def test_pick_lens_returns_normal_when_flag_unset(monkeypatch) -> None:
+    """Default (flag absent) preserves current behaviour."""
+    from agent.memory.lenses import pick_lens
+
+    monkeypatch.delenv("MEMORY_LENS_ENABLED", raising=False)
+    lens, chosen_by = pick_lens("anything", [], None)
+    assert lens.name != "disabled"
+    assert chosen_by == "default"
+
+
+def test_pick_lens_returns_normal_when_flag_explicitly_true(monkeypatch) -> None:
+    from agent.memory.lenses import pick_lens
+
+    monkeypatch.setenv("MEMORY_LENS_ENABLED", "true")
+    lens, chosen_by = pick_lens("anything", [], None)
+    assert lens.name != "disabled"

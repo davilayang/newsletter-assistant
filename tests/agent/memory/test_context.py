@@ -472,3 +472,141 @@ def test_inject_per_turn_writes_lens_log(tmp_path, monkeypatch) -> None:
     # ChatContext got a system message
     # (LiveKit ChatContext API may vary; check that .items has at least one entry)
     assert len(chat_ctx.items) >= 1
+
+
+def _ctx_text(chat_ctx) -> str:
+    def _to_text(c) -> str:
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return "\n".join(_to_text(x) for x in c)
+        return str(c or "")
+
+    return "\n".join(_to_text(getattr(item, "content", "")) for item in chat_ctx.items)
+
+
+def test_inject_per_turn_skips_lens_message_when_flag_off(
+    tmp_path, monkeypatch
+) -> None:
+    """MEMORY_LENS_ENABLED=false: no lens system message injected, regardless
+    of which profile path runs. Topic / Profile Card still flow through."""
+    import knowledge.session_store as sstore
+    import knowledge.store as raw_store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    monkeypatch.setenv("MEMORY_LENS_ENABLED", "false")
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+
+    sstore.create_session("s1", db_path=sdb)
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    sstore.apply_profile_diff(
+        {"role": "data scientist"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=sdb,
+    )
+
+    chat_ctx = ChatContext()
+    inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+    )
+
+    full = _ctx_text(chat_ctx)
+    # Profile Card still injected
+    assert "User profile" in full
+    assert "data scientist" in full
+    # Lens applicability instruction body MUST NOT appear
+    assert "user's role" not in full.lower()
+    assert "Apply the user" not in full
+
+
+def test_inject_per_turn_skips_raw_facts_path_when_flag_off(
+    tmp_path, monkeypatch
+) -> None:
+    """Flag off + empty Profile Card: deprecated raw-facts fallback is
+    short-circuited too. No 'Relevant about you:' block; no touch_fact."""
+    import knowledge.session_store as sstore
+    import knowledge.store as raw_store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    monkeypatch.setenv("MEMORY_LENS_ENABLED", "false")
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+
+    sstore.create_session("s1", db_path=sdb)
+
+    # Raw fact only, no profile_attrs row → would normally hit raw-facts fallback
+    sstore.add_fact("role", "data engineer", db_path=sdb)
+
+    chat_ctx = ChatContext()
+    result = inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+    )
+
+    full = _ctx_text(chat_ctx)
+    # Raw fact must NOT have been pulled into a lens message
+    assert "data engineer" not in full
+    assert "Relevant about you:" not in full
+    assert result.profile_source == "none"
+    assert result.facts_count == 0
+
+
+def test_inject_per_turn_writes_disabled_to_lens_log_when_flag_off(
+    tmp_path, monkeypatch
+) -> None:
+    """Observability preserved: lens_log row is still written, marked as disabled."""
+    import sqlite3
+
+    import knowledge.session_store as sstore
+    import knowledge.store as raw_store
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    monkeypatch.setenv("MEMORY_LENS_ENABLED", "false")
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+
+    sstore.create_session("s1", db_path=sdb)
+
+    result = inject_per_turn(
+        ChatContext(),
+        user_text="summarise this article",
+        session_id="s1",
+        turn_index=0,
+    )
+
+    assert result.lens_name == "disabled"
+    assert result.chosen_by == "disabled"
+
+    conn = sqlite3.connect(sdb)
+    try:
+        rows = conn.execute(
+            "SELECT lens, chosen_by FROM lens_log WHERE session_id = 's1'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [("disabled", "disabled")]
