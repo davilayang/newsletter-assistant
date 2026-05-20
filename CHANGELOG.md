@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Agent tests now isolate `MEMORY_LENS_ENABLED` so a developer `.env` with the flag flipped off no longer breaks 9 pre-existing lens / inject tests.** `services/agent/src/agent/memory/lenses._lens_enabled` reads the flag via `os.getenv` per call (PR #302), and the tests that predate it don't `monkeypatch.setenv` it. With `MEMORY_LENS_ENABLED=false` in `.env`, those tests saw the disabled-lens sentinel instead of the configured lens. Added an autouse fixture in `tests/agent/conftest.py` that defaults the flag to `"true"`; flag-off tests still call `monkeypatch.setenv("MEMORY_LENS_ENABLED", "false")` explicitly, which layers cleanly on top of the autouse fixture. (`tests/agent/conftest.py`)
+
 ---
 
 ## [0.26.12] — 2026-05-21
