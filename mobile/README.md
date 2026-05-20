@@ -33,34 +33,41 @@ Capacitor solves this with a native foreground service — no browser dependency
 ## Architecture
 
 ```
-┌──────────────────────────────────────────┐
-│  Android App (Capacitor WebView)         │
-│                                          │
-│  ┌────────────────────────────────────┐  │
-│  │  Remote NiceGUI Frontend           │  │
-│  │  (loaded via server.url)           │  │
-│  └─────────┬──────────────────────▲───┘  │
-│            │                      │      │
-│  postMessage('start'|'stop')      │      │
-│            │            evaluateJavascript("lkDisconnect()")
-│            ▼                      │      │
-│  ┌────────────────────────────────┴───┐  │
-│  │  MainActivity                      │  │
-│  │  - WebMessageListener (start/stop) │  │
-│  │  - requestSessionDisconnect (LOSS) │  │
-│  └─────────┬──────────────────────▲───┘  │
-│            │                      │      │
-│   startService / stopService      │      │
-│            │           MainActivity.requestSessionDisconnect()
-│            ▼                      │      │
-│  ┌────────────────────────────────┴───┐  │
-│  │  AudioForegroundService            │  │
-│  │  - notification + wake lock        │  │
-│  │  - requests AUDIOFOCUS_GAIN        │  │
-│  │  - listens for AUDIOFOCUS_LOSS     │  │
-│  │  - keeps WebRTC alive              │  │
-│  └────────────────────────────────────┘  │
-└──────────────────────────────────────────┘
+┌──────────────────────────────────────────────────┐
+│  Android App (Capacitor WebView)                 │
+│                                                  │
+│  ┌────────────────────────────────────────────┐  │
+│  │  Remote NiceGUI Frontend                   │  │
+│  │  (loaded via server.url)                   │  │
+│  │  Globals: lkDisconnect(), lkSetMuted(bool) │  │
+│  └─────────┬──────────────────────────────▲───┘  │
+│            │                              │      │
+│  postMessage('start'|'stop')              │      │
+│            │                  evaluateJavascript(
+│            │                    "lkDisconnect()" |
+│            │                    "lkSetMuted(true|false)")
+│            ▼                              │      │
+│  ┌────────────────────────────────────────┴───┐  │
+│  │  MainActivity                              │  │
+│  │  - WebMessageListener (start/stop)         │  │
+│  │  - requestSessionDisconnect()  → LOSS      │  │
+│  │  - requestSessionMute(bool)    → CAN_DUCK  │  │
+│  └─────────┬──────────────────────────────▲───┘  │
+│            │                              │      │
+│   startService / stopService              │      │
+│            │           MainActivity.requestSessionDisconnect / Mute()
+│            ▼                              │      │
+│  ┌────────────────────────────────────────┴───┐  │
+│  │  AudioForegroundService                    │  │
+│  │  - notification + wake lock                │  │
+│  │  - requests AUDIOFOCUS_GAIN on start       │  │
+│  │  - OnAudioFocusChangeListener:             │  │
+│  │      LOSS              → Disconnect        │  │
+│  │      LOSS_TRANSIENT_CAN_DUCK → Mute(true)  │  │
+│  │      GAIN              → Mute(false)       │  │
+│  │  - keeps WebRTC alive                      │  │
+│  └────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────┘
 ```
 
 ## JS Bridge
@@ -75,17 +82,20 @@ The existing JS in `livekit_widget.py` calls `window.NativeAudio?.startSession()
 
 `MainActivity` also exposes a static `requestSessionDisconnect()` that calls `webView.evaluateJavascript("lkDisconnect()", null)` against a `WeakReference<WebView>`. `AudioForegroundService` invokes it when Android signals permanent audio focus loss (phone call, another media app takes the surface), letting the existing `lkDisconnect()` global in `livekit_widget.py` tear the LiveKit session down — which in turn fires `_nativeAudio.stop()` → `stopService()` → service `onDestroy` → `abandonAudioFocus()`.
 
-Transient *duckable* losses (`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` — Maps nav prompts, alarms) call `MainActivity.requestSessionMute(true)`, which invokes the JS global `lkSetMuted(true)` to mute every `<audio>` element in the WebView. The LiveKit room and mic publication stay open; only TTS output is suppressed. `AUDIOFOCUS_GAIN` calls `requestSessionMute(false)` to restore. Non-duckable transient losses (Assistant trigger) are still logged and ignored — the conservative split until a real case shows mute is wrong there.
+Transient *duckable* losses (`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` — Maps nav prompts, alarms) call `MainActivity.requestSessionMute(true)`, which invokes the JS global `lkSetMuted(true)`. `lkSetMuted` iterates `_room.remoteParticipants` → `trackPublications` and calls `RemoteAudioTrack.setVolume(0)` on every subscribed audio track. The LiveKit room and mic publication stay open; only the agent's TTS playback is silenced. `AUDIOFOCUS_GAIN` calls `requestSessionMute(false)` → `setVolume(1)` to restore. Non-duckable transient losses (Assistant trigger) are still logged and ignored — the conservative split until a real case shows mute is wrong there.
+
+**Why `setVolume()` and not `<audio>.muted`:** when livekit-client uses its `AudioContext` path (which it does on mobile WebViews and any context with Web Audio routing), `attach()` forces `element.muted = true; element.volume = 0` and routes playback through a GainNode. Setting `<audio>.muted` from outside the SDK is a no-op in that mode. `setVolume()` mutates the GainNode directly, which is the supported way to silence a subscribed remote audio track. Confirmed against `client-sdk-js/src/room/track/RemoteAudioTrack.ts`.
 
 ## Key Files
 
 | File | Purpose |
 |---|---|
 | `capacitor.config.ts` | App config — server URL, app name |
-| `android/.../MainActivity.java` | Bridge setup, permissions, retry page |
-| `android/.../AudioForegroundService.java` | Foreground service with notification + wake lock |
+| `android/.../MainActivity.java` | Bridge setup, permissions, retry page, reverse-bridge statics (`requestSessionDisconnect`, `requestSessionMute`) |
+| `android/.../AudioForegroundService.java` | Foreground service: notification, wake lock, `AUDIOFOCUS_GAIN` request + `OnAudioFocusChangeListener` |
 | `android/.../AndroidManifest.xml` | Permissions, service declaration |
 | `android/app/build.gradle` | Dependencies (includes `androidx.webkit`) |
+| `android/app/src/test/.../AudioFocusWiringTest.java` | Structural guard-rail tests for the audio-focus wiring |
 
 ## Permissions
 

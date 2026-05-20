@@ -75,7 +75,11 @@ public class MainActivity extends BridgeActivity {
     // ordering gets quirky across rotation/recreation. AudioForegroundService
     // dereferences this from its audio-focus listener to ask the WebView to
     // tear the LiveKit session down on permanent focus loss.
-    private static WeakReference<WebView> activeWebViewRef;
+    //
+    // volatile because the AudioManager focus-change listener publishes its
+    // own happens-before via the message-pump, but making the publication
+    // explicit removes any "trust me, it's always main thread" guesswork.
+    private static volatile WeakReference<WebView> activeWebViewRef;
 
     /**
      * Called by AudioForegroundService when Android signals permanent audio
