@@ -4,7 +4,7 @@
 // Live path:       data/sessions.db
 //
 // Render at https://dbdiagram.io/d — paste this file in.
-// Drift check: `uv run poe schema-check` (see docs/schema.md).
+// Drift check: `uv run poe schema-check` (see docs/schema/README.md).
 
 Project sessions_db {
   database_type: 'SQLite'
@@ -202,9 +202,8 @@ Table preferences {
   Note: '''
     ORPHANED. Exists in live sessions.db with 0 rows. No CREATE TABLE
     statement in packages/ or services/ as of 2026-05-20. Likely legacy
-    from a since-removed preferences feature. Pending deletion decision —
-    see ai-plannings/2026-05-20_schema-visualisation-tooling.md "Findings to
-    resolve in follow-up".
+    from a since-removed preferences feature. Pending deletion in a
+    separate PR — see docs/schema/README.md "Orphan tables".
   '''
 }
 

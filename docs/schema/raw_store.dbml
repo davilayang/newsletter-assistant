@@ -5,7 +5,7 @@
 // Live path:       data/raw_store.db
 //
 // Render at https://dbdiagram.io/d — paste this file in.
-// Drift check: `uv run poe schema-check` (see docs/schema.md).
+// Drift check: `uv run poe schema-check` (see docs/schema/README.md).
 
 Project raw_store_db {
   database_type: 'SQLite'

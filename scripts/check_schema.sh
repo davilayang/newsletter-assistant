@@ -78,7 +78,7 @@ if [ "$fail" -eq 0 ]; then
 else
   echo
   echo "Fix by adding the listed tables to the relevant docs/schema/*.dbml file,"
-  echo "or by dropping them from the live DB if they're stale. See docs/schema.md"
+  echo "or by dropping them from the live DB if they're stale. See docs/schema/README.md"
   echo "for the edit protocol."
   exit 1
 fi

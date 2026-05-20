@@ -4,7 +4,7 @@
 // Live path:       data/research.db
 //
 // Render at https://dbdiagram.io/d — paste this file in.
-// Drift check: `uv run poe schema-check` (see docs/schema.md).
+// Drift check: `uv run poe schema-check` (see docs/schema/README.md).
 //
 // Note: this `sessions` table is DIFFERENT from sessions.db's `sessions` table —
 // they happen to share a name. The DBs are physically separate; joins between
