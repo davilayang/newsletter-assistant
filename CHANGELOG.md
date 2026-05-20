@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+---
 
-- **Mobile audio focus — agent no longer talks over Spotify, podcasts, phone calls, or Maps nav prompts.** The Capacitor shell now claims Android `AUDIOFOCUS_GAIN` with `USAGE_VOICE_COMMUNICATION` + `CONTENT_TYPE_SPEECH` while a voice session is active, and releases it on session end. Spotify auto-pauses on connect and resumes on disconnect; phone calls send `AUDIOFOCUS_LOSS` which posts `lkDisconnect()` back into the WebView via a new static reverse-bridge on `MainActivity`, tearing the LiveKit session down cleanly. `LOSS_TRANSIENT_CAN_DUCK` (Maps nav, alarms) calls a second reverse-bridge `lkSetMuted(true)` that mutes the LiveKit `<audio>` elements without disconnecting — the LiveKit room and mic stay open and the agent resumes when `AUDIOFOCUS_GAIN` fires. API 23–25 devices use the legacy `requestAudioFocus(listener, STREAM_VOICE_CALL, GAIN)` path under a `Build.VERSION_CODES.O` guard. (`mobile/android/app/src/main/java/com/newsletter/assistant/AudioForegroundService.java`, `mobile/android/app/src/main/java/com/newsletter/assistant/MainActivity.java`, `services/frontend/src/frontend/livekit_widget.py`, `mobile/android/app/src/test/java/com/newsletter/assistant/AudioFocusWiringTest.java`)
+## [0.26.10] — 2026-05-20
+
+### Changed
+
+- **Android shell now claims audio focus — the agent no longer talks over Spotify, podcasts, phone calls, or Maps navigation prompts.** `AudioForegroundService` requests `AUDIOFOCUS_GAIN` with `USAGE_VOICE_COMMUNICATION` / `CONTENT_TYPE_SPEECH` when a voice session starts and releases it on disconnect. `AUDIOFOCUS_LOSS` (phone call, other audio app) posts a new static reverse-bridge `requestSessionDisconnect` on `MainActivity` into the WebView, tearing down the LiveKit room cleanly. `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` (Maps nav, alarms) posts `requestSessionMute(true)` instead — room and mic stay open, only TTS output is silenced via a new `lkSetMuted(bool)` JS global that calls `RemoteAudioTrack.setVolume(0|1)` (direct `<audio>.muted` manipulation is a no-op when livekit-client routes through a WebAudio `GainNode`, confirmed against `client-sdk-js` source). API 23–25 devices take the legacy `requestAudioFocus(listener, STREAM_VOICE_CALL, GAIN)` path under a `Build.VERSION.SDK_INT < O` guard. (`mobile/android/app/src/main/java/com/newsletter/assistant/AudioForegroundService.java`, `mobile/android/app/src/main/java/com/newsletter/assistant/MainActivity.java`, `services/frontend/src/frontend/livekit_widget.py`)
 
 ---
 
