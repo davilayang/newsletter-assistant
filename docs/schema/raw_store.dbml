@@ -122,44 +122,6 @@ Table extractions {
   '''
 }
 
-Table pipeline_runs {
-  id INTEGER [pk, increment]
-  started_at TIMESTAMP [not null]
-  finished_at TIMESTAMP
-  run_date DATE [not null]
-  status TEXT [not null, default: 'running']
-  sources_run TEXT
-  articles_new INTEGER [default: 0]
-  articles_updated INTEGER [default: 0]
-  newsletters_new INTEGER [default: 0]
-  error TEXT
-
-  Note: '''
-    ORPHANED. Exists in live raw_store.db with 0 rows. No CREATE TABLE in
-    packages/ or services/. Column shapes match the ingestion pipeline that
-    moved to the sibling knowledge-pipeline repo, so this is almost certainly
-    a stale artefact left behind by that split. Pending deletion decision.
-  '''
-}
-
-Table processing_log {
-  gmail_message_id TEXT [not null]
-  source_key TEXT [not null]
-  processed_at TIMESTAMP [not null]
-  item_count INTEGER
-  error TEXT
-
-  Indexes {
-    (gmail_message_id, source_key) [pk]
-  }
-
-  Note: '''
-    ORPHANED. Exists in live raw_store.db with 0 rows. No CREATE TABLE in
-    packages/ or services/. Same origin hypothesis as pipeline_runs — the
-    ingestion code that owned this moved to knowledge-pipeline.
-  '''
-}
-
 TableGroup content [color: #47a] {
   newsletters
   contents
@@ -169,9 +131,4 @@ TableGroup content [color: #47a] {
 TableGroup derived [color: #a74] {
   topic_attrs
   extractions
-}
-
-TableGroup orphaned [color: #c33] {
-  pipeline_runs
-  processing_log
 }

@@ -196,19 +196,6 @@ Table policy_log {
   '''
 }
 
-Table preferences {
-  id INTEGER [pk, increment]
-  instruction TEXT [not null, unique]
-  created_at TIMESTAMP [not null]
-
-  Note: '''
-    ORPHANED. Exists in live sessions.db with 0 rows. No CREATE TABLE
-    statement in packages/ or services/ as of 2026-05-20. Likely legacy
-    from a since-removed preferences feature. Pending deletion in a
-    separate PR — see docs/schema/README.md "Orphan tables".
-  '''
-}
-
 TableGroup audit [color: #888] {
   sessions
   turns
@@ -222,8 +209,4 @@ TableGroup user_memory [color: #4a7] {
   facts
   facts_history
   profile_attrs
-}
-
-TableGroup orphaned [color: #c33] {
-  preferences
 }

@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.9] — 2026-05-20
+
+### Removed
+
+- **Three orphan SQLite tables dropped** — `sessions.db.preferences`, `raw_store.db.pipeline_runs`, `raw_store.db.processing_log`. All were 0-row with no source `CREATE TABLE`. **Run `uv run python scripts/migrate_drop_orphan_tables.py`** locally and on prod after pulling. (`scripts/migrate_drop_orphan_tables.py`, `docs/schema/`)
+
+---
+
 ## [0.26.8] — 2026-05-20
 
 ### Added
