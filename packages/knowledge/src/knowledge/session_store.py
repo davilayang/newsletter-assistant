@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -347,6 +348,7 @@ class PolicyLogRow:
 
 
 _session_tables_initialised: set[Path] = set()
+_session_init_lock = threading.Lock()
 
 
 @contextmanager
@@ -361,21 +363,25 @@ def _connect(
     """
     path = db_path if db_path is not None else DB_PATH
     with _open_connection(path) as conn:
-        if path not in _session_tables_initialised:
-            conn.executescript(
-                _CREATE_SESSIONS
-                + _CREATE_TURNS
-                + _CREATE_TOOL_CALLS
-                + _CREATE_LLM_EVENTS
-                + _CREATE_LENS_LOG
-                + _CREATE_POLICY_LOG
-            )
-            for stmt in _MIGRATE_SESSIONS_V2:
-                try:
-                    conn.execute(stmt)
-                except sqlite3.OperationalError:
-                    pass  # column already exists
-            _session_tables_initialised.add(path)
+        # Hold the lock through DDL so concurrent first-callers from
+        # run.io_bound's ThreadPoolExecutor don't race past the "already
+        # initialised" check before the tables actually exist.
+        with _session_init_lock:
+            if path not in _session_tables_initialised:
+                conn.executescript(
+                    _CREATE_SESSIONS
+                    + _CREATE_TURNS
+                    + _CREATE_TOOL_CALLS
+                    + _CREATE_LLM_EVENTS
+                    + _CREATE_LENS_LOG
+                    + _CREATE_POLICY_LOG
+                )
+                for stmt in _MIGRATE_SESSIONS_V2:
+                    try:
+                        conn.execute(stmt)
+                    except sqlite3.OperationalError:
+                        pass  # column already exists
+                _session_tables_initialised.add(path)
         yield conn
 
 

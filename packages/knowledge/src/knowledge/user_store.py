@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import threading
 
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -134,56 +135,8 @@ class FactRow:
     )
 
 
-@dataclass
-class FactHistoryRow:
-    """One row from the `facts_history` table — append-only audit log of every facts mutation."""
-
-    id: int = field(metadata={"description": "Auto-increment primary key."})
-    fact_id: int | None = field(
-        metadata={
-            "description": (
-                "References the affected facts.id. Preserved on remove (the row in "
-                "`facts` is gone but the id is still recorded here)."
-            )
-        }
-    )
-    action: str = field(
-        metadata={"description": "Mutation kind: 'add' | 'update' | 'remove'."}
-    )
-    old_subject: str | None = field(
-        metadata={"description": "Pre-change subject for update/remove; NULL for add."}
-    )
-    old_relation: str | None = field(
-        metadata={"description": "Pre-change relation for update/remove; NULL for add."}
-    )
-    old_object: str | None = field(
-        metadata={"description": "Pre-change object for update/remove; NULL for add."}
-    )
-    new_subject: str | None = field(
-        metadata={"description": "Post-change subject for add/update; NULL for remove."}
-    )
-    new_relation: str | None = field(
-        metadata={
-            "description": "Post-change relation for add/update; NULL for remove."
-        }
-    )
-    new_object: str | None = field(
-        metadata={"description": "Post-change object for add/update; NULL for remove."}
-    )
-    changed_at: datetime = field(
-        metadata={"description": "ISO 8601 UTC; when the mutation was applied."}
-    )
-    changed_by: str = field(
-        metadata={
-            "description": (
-                "Attribution: 'user' (voice/UI), or future 'llm-judge' / 'rule' "
-                "for Phase 2."
-            )
-        }
-    )
-
-
 _user_tables_initialised: set[Path] = set()
+_user_init_lock = threading.Lock()
 
 
 @contextmanager
@@ -198,11 +151,15 @@ def _connect(
     """
     path = db_path if db_path is not None else DB_PATH
     with _open_connection(path) as conn:
-        if path not in _user_tables_initialised:
-            conn.executescript(
-                _CREATE_FACTS + _CREATE_FACTS_HISTORY + _CREATE_PROFILE_ATTRS
-            )
-            _user_tables_initialised.add(path)
+        # Hold the lock through DDL so concurrent first-callers from
+        # run.io_bound's ThreadPoolExecutor don't race past the "already
+        # initialised" check before the tables actually exist.
+        with _user_init_lock:
+            if path not in _user_tables_initialised:
+                conn.executescript(
+                    _CREATE_FACTS + _CREATE_FACTS_HISTORY + _CREATE_PROFILE_ATTRS
+                )
+                _user_tables_initialised.add(path)
         yield conn
 
 
