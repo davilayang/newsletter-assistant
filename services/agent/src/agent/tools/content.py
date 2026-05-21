@@ -100,24 +100,20 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 
 @function_tool()
 async def ask_about_content(context: RunContext, content_id: str, question: str) -> str:
-    """Ask a specific question about a previously fetched article.
+    """Drill-down tool — query the full source for specifics the summary doesn't have.
 
-    Use this when the user wants details beyond what the initial extraction
-    provided — exact quotes, specific sections, or deep-dive questions.
-    The full article is loaded from the database and answered by a
-    specialist sub-agent.
+    Reach for this when the user pushes past the Topic Card / extraction-summary
+    level: quotes, mechanisms, named examples, gaps, tradeoffs. The summary is
+    a ~10x compression of the source; this tool is the path back to the full text.
 
-    IMPORTANT: Each call loads the full article and runs a separate LLM call.
-    If the user has multiple follow-up questions, batch them into one call
-    by combining them in the question argument. Do NOT call this tool
-    repeatedly for the same content_id — answer from the previous result
-    or combine questions.
+    Each call is a fresh sub-agent invocation — call once per distinct user
+    question. The thing to avoid is calling repeatedly for the SAME question;
+    if the previous answer was insufficient, refine the question rather than
+    re-asking it verbatim.
 
     Args:
-        content_id: Copy verbatim from the "[content_id: ...]" line at the
-            start of the most recent fetch output.
-        question: The user's specific question about the article. Combine
-            multiple questions into one if the user asks several things.
+        content_id: From the fetch output header (the `[content_id: …]` line).
+        question: The user's specific question, phrased clearly.
     """
     logger.info("ask_about_content: content_id=%s question=%r", content_id, question)
     loop = asyncio.get_running_loop()
