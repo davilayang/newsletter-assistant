@@ -5,8 +5,10 @@ Measures weighted error rates for two tool groups:
   - Content retrieval tools (fetch/recall): high-weight, user-facing failures
   - Knowledge write tools (save_note): write-path reliability
 
-Weights reflect user impact: a failed fetch_subscription_item (3) is worse
-than a failed save_note (3) only in volume — both block the user-felt loop.
+Weights reflect user impact: a failed `fetch_subscription_item` (3) is the
+worst user-felt failure (no content reaches the agent). `WRITE_WEIGHTS`
+collapses to a single entry today; add new write tools at the same weight
+or higher.
 """
 
 from knowledge.session_store import ToolCallRow

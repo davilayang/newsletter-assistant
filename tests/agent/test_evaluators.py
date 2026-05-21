@@ -645,6 +645,11 @@ class TestPIILeakage:
 
 
 class TestWriteToolRate:
+    # Invariant: every entry in `write_gate.WRITE_TOOLS` shares the same
+    # per-session rate-limit counter. `WRITE_TOOLS` collapsed to a single
+    # entry (`save_note`) once `index_content` was removed — when the next
+    # write tool lands, add a heterogeneous test here that mixes both
+    # tools in one call sequence and asserts they aggregate into one count.
     def test_under_limit(self):
         calls = [_tool_call("save_note", i) for i in range(3)]
         score, violations = check_write_tool_rate(calls)

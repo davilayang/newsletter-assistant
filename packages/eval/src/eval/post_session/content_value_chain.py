@@ -5,10 +5,10 @@ Measures per-article engagement depth: what the user did after fetching
 an article. More actions = more valuable content.
 
 Engagement tiers:
-    fetch → ask_about → save_note/index  = 1.0  (full engagement)
-    fetch → save_note/index              = 0.75 (immediate value)
-    fetch → ask_about_content            = 0.50 (interested, not saved)
-    fetch → nothing                      = 0.0  (skimmed or not useful)
+    fetch → ask_about → save_note  = 1.0  (full engagement)
+    fetch → save_note              = 0.75 (immediate value)
+    fetch → ask_about_content      = 0.50 (interested, not saved)
+    fetch → nothing                = 0.0  (skimmed or not useful)
 
 This is an analytics metric (Datasette dashboard), not a Langfuse score.
 Per-session values are noisy at ~9 sessions/day — use 7-day rolling average.
