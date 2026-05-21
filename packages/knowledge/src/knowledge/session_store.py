@@ -94,6 +94,11 @@ _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
 ]
 
+_MIGRATE_PROMPT_LABEL_V3 = [
+    "ALTER TABLE sessions ADD COLUMN main_agent_prompt_label TEXT",
+    "ALTER TABLE llm_events ADD COLUMN prompt_label TEXT",
+]
+
 
 @dataclass
 class SessionRow:
@@ -131,6 +136,16 @@ class SessionRow:
         metadata={
             "description": (
                 "Primary LLM provider/model label, e.g. 'openai/gpt-4.1-mini'."
+            )
+        },
+    )
+    main_agent_prompt_label: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Active label for `services/agent/src/agent/prompts/main_agent/"
+                "<label>.md` at session start (e.g. 'v1'). Captured per-session "
+                "as the cheap aggregate; per-turn detail lives in llm_events."
             )
         },
     )
@@ -218,6 +233,16 @@ class LLMEventRow:
     )
     timestamp: datetime = field(
         metadata={"description": "ISO 8601 UTC; when the LLM call started."}
+    )
+    prompt_label: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Active main-agent prompt label (e.g. 'v1') when this call ran. "
+                "NULL for sub-agent calls dispatched via `core.llm` since they "
+                "use their own prompt families."
+            )
+        },
     )
 
 
@@ -376,7 +401,7 @@ def _connect(
                     + _CREATE_LENS_LOG
                     + _CREATE_POLICY_LOG
                 )
-                for stmt in _MIGRATE_SESSIONS_V2:
+                for stmt in (*_MIGRATE_SESSIONS_V2, *_MIGRATE_PROMPT_LABEL_V3):
                     try:
                         conn.execute(stmt)
                     except sqlite3.OperationalError:
@@ -390,6 +415,7 @@ def create_session(
     *,
     prompt_n_docstrings_hash: str | None = None,
     model_config_hash: str | None = None,
+    main_agent_prompt_label: str | None = None,
     db_path: Path | None = None,
 ) -> None:
     """Create a new session record."""
@@ -397,9 +423,16 @@ def create_session(
     with _connect(db_path) as conn:
         conn.execute(
             "INSERT OR IGNORE INTO sessions "
-            "(session_id, started_at, prompt_n_docstrings_hash, model_config_hash) "
-            "VALUES (?, ?, ?, ?)",
-            (session_id, now, prompt_n_docstrings_hash, model_config_hash),
+            "(session_id, started_at, prompt_n_docstrings_hash, "
+            "model_config_hash, main_agent_prompt_label) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                session_id,
+                now,
+                prompt_n_docstrings_hash,
+                model_config_hash,
+                main_agent_prompt_label,
+            ),
         )
 
 
@@ -451,6 +484,7 @@ def get_session(session_id: str, db_path: Path | None = None) -> SessionRow | No
         summary=row["summary"],
         prompt_n_docstrings_hash=row["prompt_n_docstrings_hash"],
         model_config_hash=row["model_config_hash"],
+        main_agent_prompt_label=row["main_agent_prompt_label"],
     )
 
 
@@ -494,6 +528,7 @@ def get_recent_sessions(
             summary=r["summary"],
             prompt_n_docstrings_hash=r["prompt_n_docstrings_hash"],
             model_config_hash=r["model_config_hash"],
+            main_agent_prompt_label=r["main_agent_prompt_label"],
         )
         for r in rows
     ]
@@ -576,6 +611,7 @@ def append_llm_event(
     total_ms: float | None = None,
     input_tokens: int | None = None,
     output_tokens: int | None = None,
+    prompt_label: str | None = None,
     db_path: Path | None = None,
 ) -> None:
     """Record an LLM call event during a session."""
@@ -584,8 +620,8 @@ def append_llm_event(
         conn.execute(
             "INSERT INTO llm_events "
             "(session_id, model_label, is_fallback, ttft_ms, total_ms, "
-            "input_tokens, output_tokens, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "input_tokens, output_tokens, timestamp, prompt_label) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 session_id,
                 model_label,
@@ -595,6 +631,7 @@ def append_llm_event(
                 input_tokens,
                 output_tokens,
                 now,
+                prompt_label,
             ),
         )
 
@@ -617,6 +654,7 @@ def get_llm_events(session_id: str, db_path: Path | None = None) -> list[LLMEven
             input_tokens=r["input_tokens"],
             output_tokens=r["output_tokens"],
             timestamp=datetime.fromisoformat(r["timestamp"]),
+            prompt_label=r["prompt_label"],
         )
         for r in rows
     ]

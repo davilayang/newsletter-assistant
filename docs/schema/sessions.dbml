@@ -22,11 +22,16 @@ Table sessions {
   summary TEXT
   prompt_n_docstrings_hash TEXT
   model_config_hash TEXT
+  main_agent_prompt_label TEXT
 
   Note: '''
-    session_store.py:13 — voice/text session metadata.
-    Last two columns added via migration (session_store.py:92) — used to
-    invalidate post-session evaluators when the prompt or model config changes.
+    session_store._CREATE_SESSIONS — voice/text session metadata.
+    `prompt_n_docstrings_hash` + `model_config_hash` added via migration
+    `session_store._MIGRATE_SESSIONS_V2` — used to invalidate post-session
+    evaluators when the prompt or model config changes.
+    `main_agent_prompt_label` added via `session_store._MIGRATE_PROMPT_LABEL_V3`
+    — captures which versioned main-agent prompt file the session ran under
+    (e.g. "v1").
   '''
 }
 
@@ -41,7 +46,7 @@ Table turns {
     session_id [name: 'idx_turns_session']
   }
 
-  Note: 'session_store.py:22 — per-turn user/assistant transcript rows.'
+  Note: 'session_store._CREATE_TURNS — per-turn user/assistant transcript rows.'
 }
 
 Table tool_calls {
@@ -57,7 +62,7 @@ Table tool_calls {
     session_id [name: 'idx_tool_calls_session']
   }
 
-  Note: 'session_store.py:33 — tool-invocation audit.'
+  Note: 'session_store._CREATE_TOOL_CALLS — tool-invocation audit.'
 }
 
 Table llm_events {
@@ -70,12 +75,18 @@ Table llm_events {
   input_tokens INTEGER
   output_tokens INTEGER
   timestamp TEXT [not null]
+  prompt_label TEXT
 
   Indexes {
     session_id [name: 'idx_llm_events_session']
   }
 
-  Note: 'session_store.py:46 — per-LLM-call metrics (label, ttft, tokens, is_fallback).'
+  Note: '''
+    session_store._CREATE_LLM_EVENTS — per-LLM-call metrics (label, ttft, tokens, is_fallback).
+    `prompt_label` added via `session_store._MIGRATE_PROMPT_LABEL_V3` — captures
+    the active main-agent prompt label for voice-loop calls; NULL for sub-agent
+    calls dispatched via `core.llm` (those use their own prompt families).
+  '''
 }
 
 Table facts {
@@ -99,7 +110,7 @@ Table facts {
   }
 
   Note: '''
-    user_store.py:14 — user-level atomic facts (subject/relation/object).
+    user_store._CREATE_FACTS — user-level atomic facts (subject/relation/object).
     Append-only via versioning: a "change" closes the current row by setting
     valid_to, then inserts a fresh row with new valid_from. Partial unique
     index uq_facts_current enforces "one current row per (subject, relation,
@@ -124,7 +135,7 @@ Table facts_history {
     fact_id [name: 'idx_facts_history_fact']
   }
 
-  Note: 'user_store.py:35 — append-only fact change log.'
+  Note: 'user_store._CREATE_FACTS_HISTORY — append-only fact change log.'
 }
 
 Table profile_attrs {
@@ -143,7 +154,7 @@ Table profile_attrs {
   }
 
   Note: '''
-    user_store.py:52 — Canonical Profile Card (front-door Phase 1, v0.26.0).
+    user_store._CREATE_PROFILE_ATTRS — Canonical Profile Card (front-door Phase 1, v0.26.0).
     Long-format EAV: one row per (user_subject, attribute, valid_from).
     source_fact_ids is a JSON array of facts.id values that produced this
     attribute, so a profile attribute is always traceable back to the raw facts
@@ -166,7 +177,7 @@ Table lens_log {
   }
 
   Note: '''
-    session_store.py:61 — per-turn lens pick audit. Legacy from the lens-first
+    session_store._CREATE_LENS_LOG — per-turn lens pick audit. Legacy from the lens-first
     steering era; kept as a dual-log alongside policy_log during the Phase 3
     transition to the three-part front door.
   '''
@@ -190,7 +201,7 @@ Table policy_log {
   }
 
   Note: '''
-    session_store.py:75 — response-policy audit (front-door Phase 3, v0.26.0).
+    session_store._CREATE_POLICY_LOG — response-policy audit (front-door Phase 3, v0.26.0).
     Per-turn record of the Response Policy: intent classification +
     opening_angle / hook_anchor / next_move_type, plus pointers back to the
     Topic Card (topic_content_id) and the Profile Card population

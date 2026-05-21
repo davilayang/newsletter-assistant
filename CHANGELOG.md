@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Main-agent prompt is now versioned — switching production is a single env flip.** `prompts/main_agent.md` moves to `prompts/main_agent/v1.md`; the active label is selected via `MAIN_AGENT_PROMPT_LABEL` (default `v1`), mirroring the `extraction_prompts/<label>.md` pattern. Sessions record the active label in `sessions.main_agent_prompt_label` and each voice-loop `llm_events` row gains a `prompt_label` column — sub-agent calls via `core.llm` write NULL since they use their own prompt families. (`services/agent/src/agent/prompts/main_agent/v1.md`, `services/agent/src/agent/agent.py`, `packages/core/src/core/config.py`, `packages/knowledge/src/knowledge/session_store.py`, `docs/schema/sessions.dbml`)
+
 ---
 
 ## [0.26.14] — 2026-05-20

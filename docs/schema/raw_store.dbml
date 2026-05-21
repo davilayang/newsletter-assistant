@@ -28,7 +28,7 @@ Table newsletters {
     (source_key, newsletter_date) [name: 'idx_newsletters_source_date']
   }
 
-  Note: 'store.py:25 — newsletter publication metadata (one row per source × date).'
+  Note: 'store._DDL (newsletters block) — newsletter publication metadata (one row per source × date).'
 }
 
 Table contents {
@@ -57,7 +57,7 @@ Table contents {
   }
 
   Note: '''
-    store.py:39 — fetched-content rows. content_id is the canonical join key
+    store._DDL (contents block) — fetched-content rows. content_id is the canonical join key
     used across this DB (entities, topic_attrs, extractions) and across DBs
     (sessions.policy_log.topic_content_id and research.contexts.source_id
     point here — application-level only, no cross-DB FK).
@@ -76,7 +76,7 @@ Table entities {
     (name, content_id) [unique]
   }
 
-  Note: 'store.py:70 — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
+  Note: 'store._DDL (entities block) — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
 }
 
 Table topic_attrs {
@@ -94,10 +94,10 @@ Table topic_attrs {
   }
 
   Note: '''
-    store.py:81 — Topic Card (front-door Phase 2, v0.26.0). Long-format EAV
-    mirror of profile_attrs shape, keyed on content_id instead of user_subject.
-    Sub-agent extraction writes here as part of content fetch — see
-    agent/tools/_common.py:extract_content.
+    store._DDL (topic_attrs block) — Topic Card (front-door Phase 2, v0.26.0).
+    Long-format EAV mirror of profile_attrs shape, keyed on content_id instead
+    of user_subject. Sub-agent extraction writes here as part of content fetch
+    — see `agent.tools._common.extract_content`.
   '''
 }
 
@@ -113,12 +113,12 @@ Table extractions {
   }
 
   Note: '''
-    extraction_cache.py:29 — MCP extraction cache. Lives in raw_store.db (NOT a
+    extraction_cache._DDL — MCP extraction cache. Lives in raw_store.db (NOT a
     separate DB file) but is OWNED by mcp_server, not the knowledge package.
 
-    LAZY: ensure_table() runs on first MCP extract:// resource access
-    (extraction_cache.py:128), so a fresh raw_store.db legitimately won't
-    have this table. The drift checker tolerates absence (see check_schema.sh).
+    LAZY: `extraction_cache.ensure_table()` runs on first MCP extract:// resource
+    access, so a fresh raw_store.db legitimately won't have this table. The
+    drift checker tolerates absence (see check_schema.sh).
   '''
 }
 

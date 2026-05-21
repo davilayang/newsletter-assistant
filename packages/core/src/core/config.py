@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     # package's docstring for the labelled history.
     extraction_prompt_label: str = "v4"
 
+    # Main agent (voice loop) prompt — picks which file in
+    # `agent/prompts/main_agent/<label>.md` the agent loads at boot.
+    # Path resolves at import time; change requires process restart.
+    main_agent_prompt_label: str = "v1"
+
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""

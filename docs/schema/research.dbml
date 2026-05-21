@@ -25,7 +25,7 @@ Table sessions {
   updated_at TIMESTAMP [not null, note: 'bumped on every message or update']
 
   Note: '''
-    research_store.py:21 — research-panel sessions.
+    research_store._CREATE_SESSIONS — research-panel sessions.
     Distinct from sessions.db.sessions despite the shared table name; the DBs
     are physically separate files.
   '''
@@ -43,7 +43,7 @@ Table messages {
     research_session_id [name: 'idx_msg_session']
   }
 
-  Note: 'research_store.py:33 — research-panel conversation messages.'
+  Note: 'research_store._CREATE_MESSAGES — research-panel conversation messages.'
 }
 
 Table contexts {
@@ -61,7 +61,7 @@ Table contexts {
   }
 
   Note: '''
-    research_store.py:47 — research-panel context references.
+    research_store._CREATE_CONTEXTS — research-panel context references.
     context_type='article' implies source_id is a content_id from
     raw_store.contents (application-level cross-DB join).
   '''
@@ -79,5 +79,5 @@ Table documents {
     research_session_id [name: 'idx_doc_session']
   }
 
-  Note: 'research_store.py:63 — research-panel document store.'
+  Note: 'research_store._CREATE_DOCUMENTS — research-panel document store.'
 }
