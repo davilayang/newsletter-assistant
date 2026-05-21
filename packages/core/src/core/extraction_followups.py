@@ -1,6 +1,6 @@
 # packages/core/src/core/extraction_followups.py
 # Parser for the `Likely follow-up questions` section emitted by the v3
-# extraction prompt. Lives in `core` (next to `extraction_prompts/v3.md`,
+# extraction prompt. Lives in `core` (alongside `core/prompts/extraction/`,
 # which defines the section structure) so any consumer — voice agent,
 # MCP server, eval harness — can read the same shape without depending
 # on the agent service.

@@ -1,0 +1,78 @@
+"""Versioned prompt families used across the OS.
+
+Each subdirectory under this package is a prompt *family* (`main_agent`,
+`extraction`, …). Files inside a family are labelled markdown — `v1.md`,
+`v2.md`, etc. The active label per family is selected via Settings:
+
+    - main_agent: Settings.main_agent_prompt_label (env MAIN_AGENT_PROMPT_LABEL)
+    - extraction: Settings.extraction_prompt_label (env EXTRACTION_PROMPT_LABEL)
+
+A markdown design-notes header at the top of each `<label>.md` (everything
+above the first `\\n---\\n` separator) is stripped by the loader before
+the prompt reaches the LLM — see `README.md` alongside this file.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+
+_PROMPTS_DIR = Path(__file__).parent
+_NOTES_SEPARATOR = "\n---\n"
+
+_SETTINGS_FIELD_FOR_FAMILY = {
+    "main_agent": "main_agent_prompt_label",
+    "extraction": "extraction_prompt_label",
+}
+
+
+def _strip_design_notes(text: str) -> str:
+    """Return the prompt body, discarding the design-notes header if present.
+
+    The separator must be on its own line (`\\n---\\n`) so HRs inside a
+    prompt body aren't mis-detected.
+    """
+    if _NOTES_SEPARATOR not in text:
+        return text
+    _, body = text.split(_NOTES_SEPARATOR, 1)
+    return body.lstrip()
+
+
+def _resolve_label(family: str, label: str) -> str:
+    if label != "current":
+        return label
+    from core.config import settings
+
+    field = _SETTINGS_FIELD_FOR_FAMILY[family]
+    return getattr(settings, field)
+
+
+@lru_cache(maxsize=None)
+def get_prompt(family: str, label: str) -> str:
+    """Return the prompt text for `(family, label)`, design notes stripped.
+
+    `label="current"` resolves to the active per-family Settings label
+    (handy for eval CLIs A/B-ing against "whatever production runs").
+    Cached — each file is read at most once per process.
+    """
+    resolved = _resolve_label(family, label)
+    path = _PROMPTS_DIR / family / f"{resolved}.md"
+    if not path.exists():
+        raise KeyError(
+            f"unknown prompt: family={family!r} label={resolved!r} "
+            f"(no file at {path})"
+        )
+    return _strip_design_notes(path.read_text())
+
+
+def discover_labels(family: str) -> tuple[str, ...]:
+    """All real `<label>.md` files in this family, sorted lexicographically."""
+    return tuple(sorted(p.stem for p in (_PROMPTS_DIR / family).glob("*.md")))
+
+
+PROMPT_LABELS: dict[str, tuple[str, ...]] = {
+    family: ("current",) + discover_labels(family)
+    for family in _SETTINGS_FIELD_FOR_FAMILY
+}
+"""All loadable labels per family. `"current"` is a meta-label resolved at
+call time; the rest are real `<label>.md` files in the family directory."""
+
+__all__ = ["PROMPT_LABELS", "discover_labels", "get_prompt"]

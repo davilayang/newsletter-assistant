@@ -9,13 +9,13 @@ from urllib.parse import urlparse
 
 from core.config import settings
 from core.extraction_followups import parse_followup_questions
-from core.extraction_prompts import get_prompt
+from core.prompts import get_prompt
 from core.registry import load_subscriptions
 from livekit.agents import RunContext, ToolError
 
 logger = logging.getLogger(__name__)
 
-EXTRACTION_PROMPT = get_prompt(settings.extraction_prompt_label)
+EXTRACTION_PROMPT = get_prompt("extraction", settings.extraction_prompt_label)
 
 
 # Per-session "active content_id" — the most recently extracted content.

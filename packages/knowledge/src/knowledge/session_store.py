@@ -143,9 +143,9 @@ class SessionRow:
         default=None,
         metadata={
             "description": (
-                "Active label for `services/agent/src/agent/prompts/main_agent/"
-                "<label>.md` at session start (e.g. 'v1'). Captured per-session "
-                "as the cheap aggregate; per-turn detail lives in llm_events."
+                "Active label for `core.prompts.main_agent/<label>.md` at "
+                "session start (e.g. 'v1'). Captured per-session as the cheap "
+                "aggregate; per-turn detail lives in llm_events.prompt_label."
             )
         },
     )

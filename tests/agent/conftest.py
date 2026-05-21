@@ -3,8 +3,6 @@
 
 import os
 
-from pathlib import Path
-
 import pytest
 
 from agent.tools import (
@@ -16,30 +14,11 @@ from agent.tools import (
     recall,
     save_note,
 )
-
-# --- Load system prompt (plain text — no Jinja templating) ---
-# Mirror the agent's resolution: prompts/main_agent/<label>.md, stripping
-# the design-notes header above the first `\n---\n` so the fixture matches
-# what the LLM actually sees.
 from core.config import settings as _settings
+from core.prompts import get_prompt
 
-_PROMPT_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "services"
-    / "agent"
-    / "src"
-    / "agent"
-    / "prompts"
-    / "main_agent"
-    / f"{_settings.main_agent_prompt_label}.md"
-)
-_PROMPT_RAW = _PROMPT_PATH.read_text()
-_SEPARATOR = "\n---\n"
-_PROMPT_TEXT = (
-    _PROMPT_RAW.split(_SEPARATOR, 1)[1].lstrip()
-    if _SEPARATOR in _PROMPT_RAW
-    else _PROMPT_RAW
-)
+# Mirror the agent's load: same family + label, design-notes already stripped.
+_PROMPT_TEXT = get_prompt("main_agent", _settings.main_agent_prompt_label)
 
 
 @pytest.fixture(autouse=True)
