@@ -11,7 +11,7 @@ import textwrap
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -52,24 +52,57 @@ _CLASSIFIER_INSTRUCTION = textwrap.dedent(
 
 
 async def _default_llm_classify(user_text: str) -> str:
-    """Default LLM call — routed through `core.llm.call_structured` so the
-    response is a parsed `IntentLabel` instance (no manual lowercase /
-    strip / vocabulary-check normalisation needed). Uses the dedicated
-    `intent_classifier_*` chain from `config/models.yaml` (OpenAI primary
-    with a tight timeout, Ollama fallback) so per-turn latency stays
-    under the user-felt-response budget."""
+    """Run the `intent_classifier_*` chain. Recover from the fallback
+    model's bare-enum failure mode (e.g. `applicability` instead of
+    `{"intent":"applicability"}`) — otherwise the RuntimeError bubbles
+    up and the caller's `mechanism` default silently masks a real
+    classification."""
     from core.llm import build_intent_classifier_chain, call_structured
 
-    label, _metrics = await call_structured(
-        content=user_text,
-        instruction=_CLASSIFIER_INSTRUCTION,
-        schema=IntentLabel,
-        caller_name="intent_classifier",
-        temperature=0.0,
-        max_completion_tokens=20,
-        chain_builder=build_intent_classifier_chain,
-    )
-    return label.intent
+    try:
+        label, _metrics = await call_structured(
+            content=user_text,
+            instruction=_CLASSIFIER_INSTRUCTION,
+            schema=IntentLabel,
+            caller_name="intent_classifier",
+            temperature=0.0,
+            max_completion_tokens=20,
+            chain_builder=build_intent_classifier_chain,
+        )
+        return label.intent
+    except RuntimeError as exc:
+        bare = _extract_bare_intent_from_cause_chain(exc)
+        if bare is not None:
+            logger.warning(
+                "intent_classifier: model returned bare %r instead of "
+                "JSON-wrapped IntentLabel; accepting via wrap+parse fallback",
+                bare,
+            )
+            return bare
+        raise
+
+
+def _extract_bare_intent_from_cause_chain(exc: BaseException) -> str | None:
+    """Strict match — `raw in INTENTS` exactly, no normalisation, so
+    ambiguous prose stays a fall-through case."""
+    seen: set[int] = set()
+    stack: list[BaseException] = [exc]
+    while stack:
+        cur = stack.pop()
+        if id(cur) in seen:
+            continue
+        seen.add(id(cur))
+        if isinstance(cur, ValidationError):
+            for err in cur.errors():
+                if err.get("type") != "json_invalid":
+                    continue
+                raw = err.get("input")
+                if isinstance(raw, str) and raw in INTENTS:
+                    return raw
+        for nxt in (cur.__cause__, cur.__context__):
+            if nxt is not None:
+                stack.append(nxt)
+    return None
 
 
 async def classify_turn_intent(

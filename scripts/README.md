@@ -50,3 +50,4 @@ Run each once on an existing DB; all are idempotent.
 | `test_scrape_playwright.py` | Scraping test with Playwright |
 | `smoke_test_sub_agent.py` | Manual smoke test for sub-agent LLM chain |
 | `extract_shadcn_theme.py` | Extract shadcn theme tokens |
+| `probe_intent_classifier_outputs.py` | Characterise the `intent_classifier_*` chain's structured-output adherence (`ok` / `bare-valid` / `near-miss` / `embedded` / `garbage`). Re-run after any fallback-model swap before assuming the wrap+parse recovery in `agent/memory/intent_classifier.py` still covers the dominant failure mode. |

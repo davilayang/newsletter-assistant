@@ -42,7 +42,8 @@ services/agent/
 │   │   ├── context.py                 ← build_chat_context, inject_per_turn, end_session, compose_profile_card_message
 │   │   ├── lenses.py                  ← Lens loader (config/lenses.yaml)
 │   │   ├── summarize.py               ← python -m agent.memory.summarize <session_id>
-│   │   └── connections.py             ← content-to-content retrieval (Phase 1.5)
+│   │   ├── connections.py             ← content-to-content retrieval (Phase 1.5)
+│   │   └── intent_classifier.py       ← classify_turn_intent(); wraps call_structured(IntentLabel) with bare-string recovery for fallback-model parse failures
 │   ├── subscriptions/
 │   │   ├── from_email.py              ← Gmail → Medium, TLDR, The Batch, Boring Cash Cow
 │   │   ├── from_rss.py                ← RSS/Atom → podcast episodes

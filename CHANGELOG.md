@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.18] — 2026-05-21
+
+### Changed
+
+- **Intent classifier now recovers bare enum strings from the Ollama fallback instead of silently falling through to `mechanism`.** A 290-call probe showed `ollama/gemma4:31b-cloud` returns bare-but-valid INTENT strings (no JSON wrapper) in 71.7% of calls — previously all unrecoverable. `_default_llm_classify` now walks the exception chain for a `ValidationError` carrying an INTENT-valued bare string, accepts it with a WARNING, and re-raises otherwise. (`services/agent/src/agent/memory/intent_classifier.py`)
+
+---
+
 ## [0.26.17] — 2026-05-21
 
 ### Changed
