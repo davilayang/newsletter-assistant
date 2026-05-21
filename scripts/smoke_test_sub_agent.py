@@ -38,7 +38,7 @@ async def main() -> int:
     tracing.set_session_id(session_id, initial_turn_count=0)
 
     from agent.sub_agent import sub_agent_call
-    from core.extraction_prompts import get_prompt
+    from core.prompts import get_prompt
     from knowledge.fetcher.arxiv_fetcher import fetch as fetch_arxiv
 
     print("Fetching arxiv content...")
@@ -51,7 +51,7 @@ async def main() -> int:
     content = fetch_result.content
     print(f"  fetched {len(content):,} chars in {fetch_dur:.0f}ms\n")
 
-    instruction = get_prompt("v3")
+    instruction = get_prompt("extraction", "v3")
 
     rows: list[dict[str, object]] = []
     for i in range(1, n_runs + 1):

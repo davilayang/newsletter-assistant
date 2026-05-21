@@ -75,14 +75,19 @@ class Settings(BaseSettings):
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
     # Extraction sub-agent prompt — picks which file in
-    # `core.extraction_prompts/` the runtime sub-agent loads. See that
-    # package's docstring for the labelled history.
+    # `core.prompts.extraction/` the runtime sub-agent loads. See
+    # `packages/core/src/core/prompts/README.md` for the labelled history.
     extraction_prompt_label: str = "v4"
 
     # Main agent (voice loop) prompt — picks which file in
-    # `agent/prompts/main_agent/<label>.md` the agent loads at boot.
+    # `core.prompts.main_agent/<label>.md` the agent loads at boot.
     # Path resolves at import time; change requires process restart.
     main_agent_prompt_label: str = "v1"
+
+    # Post-session summary prompt — picks which file in
+    # `core.prompts.session_summary/<label>.md` the summariser loads
+    # (consumed by `services/agent/src/agent/memory/summarize.py`).
+    session_summary_prompt_label: str = "v1"
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""

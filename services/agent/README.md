@@ -12,7 +12,6 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 | `subscriptions/` | Per-source-type fetchers (email, RSS, YouTube) |
 | `tools/` | LLM-callable `@function_tool` declarations |
 | `evaluators/run.py` | Post-session evaluator orchestrator → posts to Langfuse |
-| `prompts/` | Jinja2 + plain-text prompts for main agent, single-turn callers, summary |
 | `speech.py` | TTS text normalisation (loads `config/speech_replacements.yaml`) |
 | `tracing.py` | Langfuse OTel integration — see [`docs/tracing.md`](docs/tracing.md) before editing or adding new LLM-call / per-turn observations. Registers `core.llm` injection points (observation sink, session-id provider, llm-event sink) at `init()`. |
 | `help.py` | Pre-rendered `/help` bypass — short-circuits the LLM |
@@ -56,13 +55,13 @@ services/agent/
 │   │   ├── knowledge.py               ← save_note, index_content, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
 │   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted)
-│   ├── evaluators/
-│   │   └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
-│   └── prompts/
-│       ├── main_agent/                ← versioned system prompts (`v1.md`, …); active label via `MAIN_AGENT_PROMPT_LABEL` env (default `v1`); hashed for session recording
-│       └── session_summary.txt        ← post-session summary prompt
-│       (sub-agent extraction prompt lives in `packages/core/src/core/extraction_prompts/`;
-│        production label is selected via `EXTRACTION_PROMPT_LABEL` env, default `v3`)
+│   └── evaluators/
+│       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
+│       (all versioned prompt families — `main_agent`, `extraction`,
+│        `session_summary` — live in `packages/core/src/core/prompts/` and are
+│        loaded via `core.prompts.get_prompt(family, label)`. Active labels:
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v1`), `EXTRACTION_PROMPT_LABEL`
+│        (default `v4`), `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`).)
 └── pyproject.toml
 ```
 

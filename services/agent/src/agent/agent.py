@@ -11,6 +11,7 @@ from textwrap import dedent
 from typing import AsyncIterable, override
 
 from core.config import settings
+from core.prompts import get_prompt
 from knowledge import session_store, user_store
 from livekit import agents
 from livekit.agents import (
@@ -51,25 +52,8 @@ from .tools import (
     update_profile,
 )
 
-
-def _resolve_main_agent_prompt_path() -> Path:
-    label = settings.main_agent_prompt_label
-    return Path(__file__).parent / "prompts" / "main_agent" / f"{label}.md"
-
-
-def _strip_design_notes(text: str) -> str:
-    # Mirrors `core.extraction_prompts._strip_design_notes`: everything
-    # above the first `\n---\n` is metadata, not prompt body.
-    separator = "\n---\n"
-    if separator not in text:
-        return text
-    _, body = text.split(separator, 1)
-    return body.lstrip()
-
-
 _MAIN_AGENT_PROMPT_LABEL = settings.main_agent_prompt_label
-_MAIN_AGENT_PROMPT_PATH = _resolve_main_agent_prompt_path()
-_MAIN_AGENT_PROMPT_SOURCE = _strip_design_notes(_MAIN_AGENT_PROMPT_PATH.read_text())
+_MAIN_AGENT_PROMPT_SOURCE = get_prompt("main_agent", _MAIN_AGENT_PROMPT_LABEL)
 
 # Tools list for hash computation and agent init
 _ALL_TOOLS = [
@@ -145,10 +129,10 @@ class NewsletterAssistant(Agent):
     Constructed once per voice session. Two responsibilities beyond the
     base ``Agent``:
 
-    1. **Tool registration + system prompt.** Reads
-       ``prompts/main_agent/<label>.md`` at import time (label set by
-       ``Settings.main_agent_prompt_label``), attaches the full
-       ``_ALL_TOOLS`` list. The prompt is
+    1. **Tool registration + system prompt.** Loads
+       ``core.prompts.get_prompt("main_agent", <label>)`` at import time
+       (label set by ``Settings.main_agent_prompt_label``), attaches the
+       full ``_ALL_TOOLS`` list. The prompt is
        plain text (no Jinja); subscription metadata is exposed via the
        ``list_subscription_sources`` tool rather than inlined.
     2. **Per-turn lens injection.** Each user turn (voice or text) goes

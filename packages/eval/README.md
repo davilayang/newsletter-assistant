@@ -162,7 +162,7 @@ Extraction prompts and judge system prompts are stored as **markdown files**, so
 
 | Prompt | File |
 |---|---|
-| Extraction prompts (`v0_legacy`, `v1`, `v2`, `v3`, ...) | `packages/core/src/core/extraction_prompts/<label>.md` — single source of truth, shared with the agent runtime |
+| Extraction prompts (`v0_legacy`, `v1`, `v2`, `v3`, ...) | `packages/core/src/core/prompts/extraction/<label>.md` — single source of truth, shared with the agent runtime. Loaded via `core.prompts.get_prompt("extraction", label)`. |
 | Production selection | `Settings.extraction_prompt_label` (env: `EXTRACTION_PROMPT_LABEL`, default `v3`) — agent loads this label at startup |
 | `current` meta-label | Resolves at call time to whatever `extraction_prompt_label` is set to — useful for the eval CLI so an A/B against "the current production prompt" doesn't need to track version bumps |
 | Judge rubric (`v1`, `v2`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.md` |
@@ -189,7 +189,7 @@ A header-less file (no `\n---\n` separator) is returned verbatim — useful when
 
 ### Adding a new prompt variant
 
-1. Drop a new file at `packages/core/src/core/extraction_prompts/<label>.md`. Include a design-notes header so future maintainers know why this version exists.
+1. Drop a new file at `packages/core/src/core/prompts/extraction/<label>.md`. Include a design-notes header so future maintainers know why this version exists.
 2. `PROMPT_LABELS` and `get_prompt()` discover it automatically — no registry edit needed.
 3. Run `--a current --b <label>` to A/B against the live production prompt.
 4. To make it production, set `EXTRACTION_PROMPT_LABEL=<label>` (or change the default in `core/config.py`).
