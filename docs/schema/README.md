@@ -62,7 +62,7 @@ Pairs each live DB to its DBML (`scripts/check_schema.sh`). Direction is
 *live DB ⊆ DBML* — tables declared in DBML but absent from the live DB
 are tolerated, which handles lazy-created tables like `extractions` in
 `raw_store.db` (created on first MCP `extract://` resource access via
-`extraction_cache.py:128`). Table-level only for v1 — column-level
+`extraction_cache.ensure_table()`). Table-level only for v1 — column-level
 changes aren't detected. Not yet wired into `uv run poe check`.
 
 ## Cross-DB joins
