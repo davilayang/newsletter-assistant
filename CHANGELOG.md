@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Intent classifier no longer silently corrupts `policy_log.intent` when the fallback model emits a bare enum string.** Production trace 2026-05-21 (session `newsletter-3b538903caec` turn 2) showed `policy_log.intent="mechanism"` after the chain saw a bare `applicability` — indistinguishable in the column from a real `mechanism` classification. `_default_llm_classify` now wraps `core.llm.call_structured` and, on RuntimeError, walks `__cause__`/`__context__` for a pydantic `ValidationError` with `type=json_invalid` and `input` ∈ `INTENTS`; if found, the bare value is accepted and logged at WARNING level — otherwise the error propagates unchanged so genuine timeouts / 500s / refusals still fall through to `inject_response_policy_for_turn`'s `mechanism` default for a real reason. Match is strict (`raw in INTENTS`, no case / punctuation normalisation), grounded in a 290-call probe (29 turns × 5 reps × 2 backends): `openai/gpt-4.1-mini` returned proper JSON in 144/145 calls (0 bare-string); `ollama/gemma4:31b-cloud` returned bare-but-valid INTENT values in 104/145 calls (71.7%) across all six labels — i.e. the failure is dominated by the Ollama fallback's behaviour through Ollama Cloud's OpenAI-compat json-mode shim. The chain (primary + fallback) is kept intact — with this fix, the previously-cosmetic Ollama backstop becomes ~72% useful instead of always-failing. Recovery behaviour is gemma4-specific: re-run `scripts/probe_intent_classifier_outputs.py` after any fallback-model swap; embedded-prose or case-drift failure shapes are not covered by the strict match. (`services/agent/src/agent/memory/intent_classifier.py`, `tests/agent/memory/test_intent_classifier.py`, `scripts/probe_intent_classifier_outputs.py`)
+
 ---
 
 ## [0.26.17] — 2026-05-21
