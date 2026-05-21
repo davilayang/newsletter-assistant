@@ -34,6 +34,13 @@ def test_main_agent_v1_loads_with_design_notes_stripped() -> None:
     assert "design notes" not in body.lower()
 
 
+def test_session_summary_v1_loads_with_design_notes_stripped() -> None:
+    """session_summary/v1.md carries the prompt body the summariser actually uses."""
+    body = get_prompt("session_summary", "v1")
+    assert body.startswith("Summarize a voice session")
+    assert "design notes" not in body.lower()
+
+
 def test_current_meta_label_resolves_via_settings(monkeypatch) -> None:
     """`label='current'` looks up the family-specific Settings field."""
     from core import config as core_config
@@ -45,6 +52,25 @@ def test_current_meta_label_resolves_via_settings(monkeypatch) -> None:
     assert get_prompt("extraction", "current") == get_prompt("extraction", "v4")
 
 
+def test_current_meta_label_re_resolves_after_settings_change(monkeypatch) -> None:
+    """`'current'` must re-read settings on every call — not freeze on first.
+
+    Regression guard: an earlier iteration cached `(family, 'current')` as
+    the cache key, which silently returned the stale body when settings
+    were monkeypatched mid-test. The loader is now uncached on purpose.
+    """
+    from core import config as core_config
+
+    monkeypatch.setattr(core_config.settings, "extraction_prompt_label", "v3")
+    first = get_prompt("extraction", "current")
+    assert first == get_prompt("extraction", "v3")
+
+    monkeypatch.setattr(core_config.settings, "extraction_prompt_label", "v4")
+    second = get_prompt("extraction", "current")
+    assert second == get_prompt("extraction", "v4")
+    assert first != second
+
+
 def test_unknown_label_raises_keyerror() -> None:
     with pytest.raises(KeyError, match="extraction"):
         get_prompt("extraction", "v999")
@@ -52,9 +78,20 @@ def test_unknown_label_raises_keyerror() -> None:
         get_prompt("main_agent", "does_not_exist")
 
 
+def test_unknown_family_with_current_label_raises_keyerror() -> None:
+    """`'current'` against an unregistered family fails at resolve time."""
+    with pytest.raises(KeyError, match="unknown prompt family"):
+        get_prompt("bad_family", "current")
+
+
 def test_discover_labels_main_agent_contains_v1() -> None:
     """Guards against accidental deletion of the only shipped main_agent prompt."""
     assert "v1" in discover_labels("main_agent")
+
+
+def test_discover_labels_session_summary_contains_v1() -> None:
+    """Guards against accidental deletion of the only shipped session_summary prompt."""
+    assert "v1" in discover_labels("session_summary")
 
 
 def test_discover_labels_extraction_contains_full_history() -> None:
@@ -68,3 +105,4 @@ def test_prompt_labels_includes_current_meta_label() -> None:
     """`PROMPT_LABELS[family]` exposes the `"current"` meta-label."""
     assert "current" in PROMPT_LABELS["main_agent"]
     assert "current" in PROMPT_LABELS["extraction"]
+    assert "current" in PROMPT_LABELS["session_summary"]

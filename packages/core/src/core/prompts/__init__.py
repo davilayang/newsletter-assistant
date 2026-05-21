@@ -12,15 +12,16 @@ above the first `\\n---\\n` separator) is stripped by the loader before
 the prompt reaches the LLM — see `README.md` alongside this file.
 """
 
-from functools import lru_cache
 from pathlib import Path
+from typing import Final
 
 _PROMPTS_DIR = Path(__file__).parent
 _NOTES_SEPARATOR = "\n---\n"
 
-_SETTINGS_FIELD_FOR_FAMILY = {
+_SETTINGS_FIELD_FOR_FAMILY: Final[dict[str, str]] = {
     "main_agent": "main_agent_prompt_label",
     "extraction": "extraction_prompt_label",
+    "session_summary": "session_summary_prompt_label",
 }
 
 
@@ -39,19 +40,23 @@ def _strip_design_notes(text: str) -> str:
 def _resolve_label(family: str, label: str) -> str:
     if label != "current":
         return label
+    if family not in _SETTINGS_FIELD_FOR_FAMILY:
+        raise KeyError(f"unknown prompt family: {family!r}")
     from core.config import settings
 
-    field = _SETTINGS_FIELD_FOR_FAMILY[family]
-    return getattr(settings, field)
+    return getattr(settings, _SETTINGS_FIELD_FOR_FAMILY[family])
 
 
-@lru_cache(maxsize=None)
 def get_prompt(family: str, label: str) -> str:
     """Return the prompt text for `(family, label)`, design notes stripped.
 
     `label="current"` resolves to the active per-family Settings label
-    (handy for eval CLIs A/B-ing against "whatever production runs").
-    Cached — each file is read at most once per process.
+    (handy for eval CLIs A/B-ing against "whatever production runs") and
+    is re-resolved on every call — monkeypatching `settings.<field>` in
+    tests is observed immediately. Not cached: every callsite today reads
+    each prompt once at module import; caching `("current", …)` keys
+    would freeze the resolved label into the cache, defeating the
+    meta-label, so the simpler design is "no cache."
     """
     resolved = _resolve_label(family, label)
     path = _PROMPTS_DIR / family / f"{resolved}.md"

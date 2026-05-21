@@ -186,7 +186,7 @@ packages/
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
     extraction_followups.py  # Follow-up chip generation for extraction results
-    prompts/              # Versioned prompt families — extraction/<label>.md + main_agent/<label>.md; loader: core.prompts.get_prompt(family, label); see packages/core/src/core/prompts/README.md
+    prompts/              # Versioned prompt families — main_agent/, extraction/, session_summary/ (each holds <label>.md files); loader: core.prompts.get_prompt(family, label); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     registry.py           # Subscription registry loader (reads config/subscriptions.yaml)
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
@@ -222,7 +222,6 @@ services/
     subscriptions/        # from_email, from_rss, from_youtube, registry — per-source fetchers
     tools/                # @function_tool registrations (content, subscriptions, knowledge, profile, _common)
     evaluators/run.py     # Post-session evaluator orchestrator + Langfuse posting
-    prompts/              # session_summary.txt + other plain-text agent-only prompts (the versioned main_agent + extraction families live in `packages/core/src/core/prompts/`)
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
@@ -394,6 +393,8 @@ The server exposes:
    - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
    - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
    - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
+   - `EXTRACTION_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/extraction/` the sub-agent loads)*
+   - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, ChromaDB, notes, research output. Containers should set explicitly.)*

@@ -8,17 +8,16 @@ import logging
 import sys
 
 from datetime import date
-from pathlib import Path
 
 from core.llm import call as llm_call
 from core.notes import NOTES_DIR
+from core.prompts import get_prompt
 from knowledge import session_store, vector_store
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
 
-_PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
-_SUMMARY_PROMPT = (_PROMPTS_DIR / "session_summary.txt").read_text()
+_SUMMARY_PROMPT = get_prompt("session_summary", "current")
 
 
 async def summarize(session_id: str) -> None:

@@ -56,13 +56,13 @@ services/agent/
 │   │   ├── knowledge.py               ← save_note, index_content, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
 │   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted)
-│   ├── evaluators/
-│   │   └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
-│   └── prompts/
-│       └── session_summary.txt        ← post-session summary prompt (plain text, agent-only)
-│       (versioned `main_agent` + `extraction` prompt families live in
-│        `packages/core/src/core/prompts/`; loaded via `core.prompts.get_prompt(family, label)`.
-│        Active labels: `MAIN_AGENT_PROMPT_LABEL` (default `v1`) + `EXTRACTION_PROMPT_LABEL` (default `v4`).)
+│   └── evaluators/
+│       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
+│       (all versioned prompt families — `main_agent`, `extraction`,
+│        `session_summary` — live in `packages/core/src/core/prompts/` and are
+│        loaded via `core.prompts.get_prompt(family, label)`. Active labels:
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v1`), `EXTRACTION_PROMPT_LABEL`
+│        (default `v4`), `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`).)
 └── pyproject.toml
 ```
 

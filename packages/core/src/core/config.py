@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     # Path resolves at import time; change requires process restart.
     main_agent_prompt_label: str = "v1"
 
+    # Post-session summary prompt — picks which file in
+    # `core.prompts.session_summary/<label>.md` the summariser loads
+    # (consumed by `services/agent/src/agent/memory/summarize.py`).
+    session_summary_prompt_label: str = "v1"
+
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""

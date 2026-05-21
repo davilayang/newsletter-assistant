@@ -1,6 +1,6 @@
 # Prompt families
 
-Versioned markdown prompts shared across the OS. Two families today:
+Versioned markdown prompts shared across the OS. Three families today:
 
 - **`main_agent/`** — the LiveKit voice agent's system prompt. Consumed by
   `services/agent/src/agent/agent.py` at import time. The `main_agent` slot
@@ -11,6 +11,12 @@ Versioned markdown prompts shared across the OS. Two families today:
   `services/agent/src/agent/tools/_common.py` at runtime and by
   `packages/eval/src/eval/benchmark/extraction/` for offline A/B
   prompt-iteration.
+- **`session_summary/`** — the post-session summariser prompt that produces
+  the 5-8 sentence recap stored on `sessions.summary`. Consumed by
+  `services/agent/src/agent/memory/summarize.py` at module import; audited
+  by `packages/eval/src/eval/post_session/session_summary_compliance.py`.
+  The `session_summary` slot in `packages/eval/src/eval/benchmark/__init__.py`
+  is queued as a future A/B suite.
 
 ## File convention
 
@@ -50,7 +56,10 @@ body = get_prompt("extraction", "current")     # resolves via Settings
 
 `label="current"` resolves to `settings.<family>_prompt_label` at call
 time — handy for eval CLIs A/B-ing against whatever production runs.
-Results are `lru_cache`d, so each file is read at most once per process.
+The loader doesn't cache: every call re-reads `settings` (so test
+monkeypatching is observed immediately) and re-opens the file (each
+~5KB read is invisible at the call rates this surface sees — agent
+loads once at import, eval harness loads tens of times per run).
 
 ## Adding a new version
 
@@ -66,8 +75,8 @@ Results are `lru_cache`d, so each file is read at most once per process.
 1. Drop a new subdirectory + at least one `<label>.md`.
 2. Add a `Settings.*_prompt_label` field on `Settings` (default to the
    initial label).
-3. Map the family → field name in `_SETTINGS_FIELD_FOR_FAMILY` inside
-   this package's `__init__.py`.
+3. Register the family → field name mapping inside this package's
+   `__init__.py` (the loader looks it up to resolve `"current"`).
 4. Update this README's families list above.
 
 ## Why this lives in `core/`
