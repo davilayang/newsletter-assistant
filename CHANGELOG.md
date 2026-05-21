@@ -7,13 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.17] — 2026-05-21
+
 ### Changed
 
-- **`ask_about_content` docstring rewritten to lead with intent declaration** — the first phrase is now "Drill-down tool — query the full source for specifics the summary doesn't have," giving the LLM a direct hook from `Next move: drill_down` policy directives to this specific tool. The old "Do NOT call this tool repeatedly for the same content_id" warning is rescoped to "avoid repeating for the SAME question" — the broader form was deterring legitimate per-question calls. Closes Bug #4 ([Notion 366d130d…](https://www.notion.so/366d130d6131814f8881f07289f64753)) — production session `newsletter-f9a275ce21b4` showed 0/17 invocations on `drill_down` policy turns; the prior docstring was the load-bearing layer that the rewrite targets. (`services/agent/src/agent/tools/content.py`)
-
-### Added
-
-- **`drill_down_invokes_ask_about_content` scenario** — regression guard locking the behavior that push-for-specifics phrasings (where the source-level signal is unambiguous) route to `ask_about_content`. 3/3 variants pass on `EVAL_MODEL=gpt-4.1-mini` (same family as production primary). The scenario uses a deliberately shallow extraction (one-line Key claim, no named figures or numbers) so the only path to a specific answer is the drill-down tool. Vaguer phrasings ("what really happened", "real value points") are out-of-scope for this guard — those remain a Fallback A candidate (extend `ResponsePolicy` to name the tool explicitly in the policy directive) if post-deploy Signal 1 monitoring shows the gap is real. (`packages/eval/scenarios/drill_down.yaml`)
+- **`ask_about_content` docstring rewritten — first phrase declares intent ("Drill-down tool — query the full source for specifics the summary doesn't have"); broad "Do NOT call repeatedly" rescoped to "for the SAME question" (the old form deterred legitimate per-question calls).** Partial fix for Bug #4: pass rate on five verbatim production push-for-specifics phrasings 0% → 60%; remaining 40% deferred to Phase 2 Fallback A (naming the tool in the `ResponsePolicy` directive). New `drill_down_invokes_ask_about_content` scenario locks the unambiguous variants. (`services/agent/src/agent/tools/content.py`, `packages/eval/scenarios/drill_down.yaml`)
 
 ---
 
