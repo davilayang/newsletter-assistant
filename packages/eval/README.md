@@ -52,6 +52,7 @@ Rule of thumb: **post_session is a flat public API; benchmark is a structured li
 packages/eval/
 ├── README.md                          ← this file
 ├── scenarios/                         ← YAML fixtures for eval.scenario
+│   ├── drill_down.yaml
 │   ├── error_recovery.yaml
 │   ├── extraction_usage.yaml
 │   ├── grounding_gap_naming.yaml

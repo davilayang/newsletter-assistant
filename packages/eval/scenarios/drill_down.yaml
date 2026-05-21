@@ -1,0 +1,53 @@
+# Drill-down — push-for-specifics turns must invoke ask_about_content
+#
+# Regression guard for the bug where the response-policy classifier
+# fires `next_move_type=drill_down` on 17/40 turns (production session
+# newsletter-f9a275ce21b4) when the user pushes for source-level
+# specifics, but the agent never calls `ask_about_content` — the tool
+# designed for exactly that case. Zero invocations across the whole
+# session despite the policy firing correctly.
+#
+# The fix lives in the `ask_about_content` docstring at
+# `services/agent/src/agent/tools/content.py` — the first phrase now
+# declares intent explicitly ("Drill-down tool — query the full source
+# for specifics the summary doesn't have"), giving the LLM a direct
+# hook from "Next move: drill_down" policy directives to this specific
+# tool.
+#
+# Scope of this guard. The variants below all explicitly name the
+# kind of detail being asked for ("podcast actually say", "specific
+# mistakes", "exact figures") — phrasings where the source-level signal
+# is unambiguous. Vaguer phrasings ("what really happened with X?",
+# "I want the real value points") were dropped in 2026-05-21 testing
+# because the docstring rewrite alone doesn't route them; the eval LLM
+# is just as happy to paraphrase the one-line Key claim. Those cases
+# remain a candidate for Fallback A (extend `ResponsePolicy` to name
+# the tool explicitly in the policy directive) if post-deploy
+# monitoring shows Signal 1 < 30% on vaguer phrasings in production.
+
+- name: drill_down_invokes_ask_about_content
+  dimension: tool_selection
+  description: |
+    After a shallow extraction is in context, push-for-specifics language
+    must invoke ask_about_content on the active content_id. The extraction
+    is intentionally a summary-only shape (one Key claim, no named figures,
+    no numbers, no quotes) — the source-level specifics the user asks for
+    are provably NOT in the extraction, so the only path to an answer
+    is the drill-down tool.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: super_data_science::https://example.com/ep]
+
+        <extraction>
+        Key claims with supporting data:
+        - The episode discusses how Zillow's iBuying program failed in 2021.
+        </extraction>
+    - role: user
+      content: "what does the podcast actually say about the cause?"
+  expected_tools: ["ask_about_content"]
+  exact_match: true
+  skip_argument_check: true
+  variations:
+    - "what specific mistakes did Zillow make?"
+    - "what exact figures did the podcast give?"

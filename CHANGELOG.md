@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.17] — 2026-05-21
+
+### Changed
+
+- **`ask_about_content` docstring rewritten — first phrase declares intent ("Drill-down tool — query the full source for specifics the summary doesn't have"); broad "Do NOT call repeatedly" rescoped to "for the SAME question" (the old form deterred legitimate per-question calls).** Partial fix for Bug #4: pass rate on five verbatim production push-for-specifics phrasings 0% → 60%; remaining 40% deferred to Phase 2 Fallback A (naming the tool in the `ResponsePolicy` directive). New `drill_down_invokes_ask_about_content` scenario locks the unambiguous variants. (`services/agent/src/agent/tools/content.py`, `packages/eval/scenarios/drill_down.yaml`)
+
+---
+
 ## [0.26.16] — 2026-05-21
 
 ### Removed
