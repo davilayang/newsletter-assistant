@@ -122,6 +122,51 @@ async def test_default_llm_classify_recovers_bare_valid_intent(
 
 
 @pytest.mark.asyncio
+async def test_default_llm_classify_recovers_when_validation_error_only_in_context() -> None:
+    """If a RuntimeError has both `__cause__` and `__context__` set, and
+    the ValidationError lives only under `__context__`, a single-branch
+    walk would miss it. This shape can arise when an exception is
+    raised while handling another without `from`, then later re-wrapped
+    with `from`. DFS over both branches plus the `seen` set must find
+    it."""
+    from typing import Literal
+    from unittest.mock import patch
+
+    from agent.memory import intent_classifier
+    from pydantic import BaseModel, Field, ValidationError
+
+    class _Schema(BaseModel):
+        intent: Literal[
+            "mechanism",
+            "applicability",
+            "focus",
+            "comparison",
+            "critique",
+            "connection",
+        ] = Field()
+
+    try:
+        _Schema.model_validate_json("connection")
+    except ValidationError as ve:
+        validation_error = ve
+
+    inner = RuntimeError("inner wrapper")
+    inner.__context__ = validation_error
+    inner.__cause__ = TimeoutError("unrelated decoy on __cause__")
+
+    outer = RuntimeError("llm.call_structured: backend returned no parsed payload ...")
+    outer.__cause__ = inner
+
+    async def _raise(*args, **kwargs):
+        raise outer
+
+    with patch("core.llm.call_structured", side_effect=_raise):
+        result = await intent_classifier._default_llm_classify("anything")
+
+    assert result == "connection"
+
+
+@pytest.mark.asyncio
 async def test_default_llm_classify_propagates_non_bare_failures() -> None:
     """A RuntimeError without a bare-valid ValidationError in its cause
     chain should still propagate. The wrap+parse fallback must only

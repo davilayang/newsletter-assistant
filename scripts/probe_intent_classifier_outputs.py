@@ -77,12 +77,13 @@ PROBE_TURNS_BUG2_FRAGMENTS = [
     "So,",
 ]
 
-# Bug #7 / session newsletter-3b538903caec turn 2 (id 6186 in turns).
-# Production log: content_len=95 — matches. Returned bare `applicability`
-# instead of {"intent": "applicability"}.
-# Bug #1 update (bare `critique`) text not recovered — Notion page is
-# auth-walled and the session ID isn't in local DB.
-# See ai-findings/2026-05-21_intent-classifier-baresting-repro-samples.md.
+# Verbatim production user_text that triggered the original bare-string
+# failure: session newsletter-3b538903caec turn 2 (turns.id=6186, len 95),
+# 2026-05-21. Fallback model returned bare `applicability` instead of
+# {"intent": "applicability"} — primary OpenAI timed out, chain fell to
+# Ollama, structured-output parser rejected the bare value, RuntimeError,
+# silent fallback to mechanism. Probing this exact text checks whether
+# the failure still reproduces under the current chain.
 PROBE_TURNS_BARESTRING_REPRO = [
     "How can small models be combined with agentic tools to overcome knowledge capacity limitations?",
 ]

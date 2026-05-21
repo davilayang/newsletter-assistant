@@ -52,23 +52,11 @@ _CLASSIFIER_INSTRUCTION = textwrap.dedent(
 
 
 async def _default_llm_classify(user_text: str) -> str:
-    """Default LLM call — routed through `core.llm.call_structured` so the
-    response is a parsed `IntentLabel` instance (no manual lowercase /
-    strip / vocabulary-check normalisation needed). Uses the dedicated
-    `intent_classifier_*` chain from `config/models.yaml` (OpenAI primary
-    with a tight timeout, Ollama fallback) so per-turn latency stays
-    under the user-felt-response budget.
-
-    Recovery: when the underlying chain's chosen backend emits a bare
-    INTENT value without the JSON wrapper (e.g. `applicability` instead
-    of `{"intent":"applicability"}`), `call_structured` raises
-    RuntimeError chained from a pydantic ValidationError. The 2026-05-21
-    probe found this is ~72% of `ollama/gemma4:31b-cloud` responses; the
-    primary `openai/gpt-4.1-mini` was clean across 145 calls. Without
-    recovery these bare-string responses fall through to the caller's
-    `mechanism` default and the failure is indistinguishable from a real
-    classification. Walk the cause chain for the bare value, accept it
-    with a WARNING, and re-raise anything else."""
+    """Run the `intent_classifier_*` chain. Recover from the fallback
+    model's bare-enum failure mode (e.g. `applicability` instead of
+    `{"intent":"applicability"}`) — otherwise the RuntimeError bubbles
+    up and the caller's `mechanism` default silently masks a real
+    classification."""
     from core.llm import build_intent_classifier_chain, call_structured
 
     try:
@@ -95,17 +83,14 @@ async def _default_llm_classify(user_text: str) -> str:
 
 
 def _extract_bare_intent_from_cause_chain(exc: BaseException) -> str | None:
-    """Walk `__cause__` / `__context__` for a pydantic ValidationError
-    whose `input` is a bare-but-valid IntentLabel value. Returns the
-    value if recoverable, None otherwise.
-
-    Strict match — `raw in INTENTS` exactly. No `.lower()` / `.rstrip()`
-    normalisation: the 2026-05-21 probe showed every recoverable failure
-    was an exact enum match; widening the match would absorb genuinely
-    ambiguous responses we should fall through on."""
+    """Strict match — `raw in INTENTS` exactly, no normalisation, so
+    ambiguous prose stays a fall-through case."""
     seen: set[int] = set()
-    cur: BaseException | None = exc
-    while cur is not None and id(cur) not in seen:
+    stack: list[BaseException] = [exc]
+    while stack:
+        cur = stack.pop()
+        if id(cur) in seen:
+            continue
         seen.add(id(cur))
         if isinstance(cur, ValidationError):
             for err in cur.errors():
@@ -114,7 +99,9 @@ def _extract_bare_intent_from_cause_chain(exc: BaseException) -> str | None:
                 raw = err.get("input")
                 if isinstance(raw, str) and raw in INTENTS:
                     return raw
-        cur = cur.__cause__ or cur.__context__
+        for nxt in (cur.__cause__, cur.__context__):
+            if nxt is not None:
+                stack.append(nxt)
     return None
 
 
