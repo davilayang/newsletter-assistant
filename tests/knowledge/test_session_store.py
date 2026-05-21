@@ -178,6 +178,25 @@ def test_create_session_without_hashes(db: Path) -> None:
     assert session is not None
     assert session.prompt_n_docstrings_hash is None
     assert session.model_config_hash is None
+    assert session.main_agent_prompt_label is None
+
+
+def test_create_session_with_main_agent_prompt_label(db: Path) -> None:
+    create_session("s1", main_agent_prompt_label="v1", db_path=db)
+    session = get_session("s1", db_path=db)
+    assert session is not None
+    assert session.main_agent_prompt_label == "v1"
+
+
+def test_append_llm_event_records_prompt_label(db: Path) -> None:
+    create_session("s1", db_path=db)
+    append_llm_event(
+        "s1", model_label="openai/gpt-4.1-mini", prompt_label="v1", db_path=db
+    )
+    append_llm_event("s1", model_label="openai/gpt-4.1-mini", db_path=db)
+    events = get_llm_events("s1", db_path=db)
+    assert events[0].prompt_label == "v1"
+    assert events[1].prompt_label is None
 
 
 # ── Cascade delete ───────────────────────────────────────────────────────────

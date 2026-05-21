@@ -10,6 +10,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
 
+from core.config import settings
 from knowledge import session_store, user_store
 from livekit import agents
 from livekit.agents import (
@@ -50,8 +51,25 @@ from .tools import (
     update_profile,
 )
 
-_MAIN_AGENT_PROMPT_PATH = Path(__file__).parent / "prompts" / "main_agent.md"
-_MAIN_AGENT_PROMPT_SOURCE = _MAIN_AGENT_PROMPT_PATH.read_text()
+
+def _resolve_main_agent_prompt_path() -> Path:
+    label = settings.main_agent_prompt_label
+    return Path(__file__).parent / "prompts" / "main_agent" / f"{label}.md"
+
+
+def _strip_design_notes(text: str) -> str:
+    # Mirrors `core.extraction_prompts._strip_design_notes`: everything
+    # above the first `\n---\n` is metadata, not prompt body.
+    separator = "\n---\n"
+    if separator not in text:
+        return text
+    _, body = text.split(separator, 1)
+    return body.lstrip()
+
+
+_MAIN_AGENT_PROMPT_LABEL = settings.main_agent_prompt_label
+_MAIN_AGENT_PROMPT_PATH = _resolve_main_agent_prompt_path()
+_MAIN_AGENT_PROMPT_SOURCE = _strip_design_notes(_MAIN_AGENT_PROMPT_PATH.read_text())
 
 # Tools list for hash computation and agent init
 _ALL_TOOLS = [
@@ -93,7 +111,8 @@ _PRIMARY_MODEL_LABEL = (
 )
 
 logger.info(
-    "Agent config — prompt_n_docstrings_hash=%s, primary_model=%s",
+    "Agent config — main_agent_prompt_label=%s, prompt_n_docstrings_hash=%s, primary_model=%s",
+    _MAIN_AGENT_PROMPT_LABEL,
     _PROMPT_HASH,
     _PRIMARY_MODEL_LABEL,
 )
@@ -126,8 +145,10 @@ class NewsletterAssistant(Agent):
     Constructed once per voice session. Two responsibilities beyond the
     base ``Agent``:
 
-    1. **Tool registration + system prompt.** Reads ``prompts/main_agent.md``
-       at import time, attaches the full ``_ALL_TOOLS`` list. The prompt is
+    1. **Tool registration + system prompt.** Reads
+       ``prompts/main_agent/<label>.md`` at import time (label set by
+       ``Settings.main_agent_prompt_label``), attaches the full
+       ``_ALL_TOOLS`` list. The prompt is
        plain text (no Jinja); subscription metadata is exposed via the
        ``list_subscription_sources`` tool rather than inlined.
     2. **Per-turn lens injection.** Each user turn (voice or text) goes
@@ -460,6 +481,7 @@ async def session(ctx: JobContext):
             session_id,
             prompt_n_docstrings_hash=_PROMPT_HASH,
             model_config_hash=_PRIMARY_MODEL_LABEL,
+            main_agent_prompt_label=_MAIN_AGENT_PROMPT_LABEL,
         )
 
     # Build chat context and load prior turns BEFORE creating the agent,
@@ -613,6 +635,7 @@ async def session(ctx: JobContext):
             total_ms=metrics.duration * 1000,
             input_tokens=metrics.prompt_tokens,
             output_tokens=metrics.completion_tokens,
+            prompt_label=_MAIN_AGENT_PROMPT_LABEL,
         )
         tracing.buffer_llm_metrics(
             model=metrics.label,

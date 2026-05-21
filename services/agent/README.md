@@ -59,7 +59,7 @@ services/agent/
 │   ├── evaluators/
 │   │   └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
 │   └── prompts/
-│       ├── main_agent.md              ← system prompt (hashed for session recording)
+│       ├── main_agent/                ← versioned system prompts (`v1.md`, …); active label via `MAIN_AGENT_PROMPT_LABEL` env (default `v1`); hashed for session recording
 │       └── session_summary.txt        ← post-session summary prompt
 │       (sub-agent extraction prompt lives in `packages/core/src/core/extraction_prompts/`;
 │        production label is selected via `EXTRACTION_PROMPT_LABEL` env, default `v3`)

@@ -22,11 +22,15 @@ Table sessions {
   summary TEXT
   prompt_n_docstrings_hash TEXT
   model_config_hash TEXT
+  main_agent_prompt_label TEXT
 
   Note: '''
     session_store.py:13 — voice/text session metadata.
-    Last two columns added via migration (session_store.py:92) — used to
-    invalidate post-session evaluators when the prompt or model config changes.
+    `prompt_n_docstrings_hash` + `model_config_hash` added via migration
+    (session_store.py:_MIGRATE_SESSIONS_V2) — used to invalidate post-session
+    evaluators when the prompt or model config changes.
+    `main_agent_prompt_label` added via _MIGRATE_PROMPT_LABEL_V3 — captures
+    which versioned main-agent prompt file the session ran under (e.g. "v1").
   '''
 }
 
@@ -70,12 +74,18 @@ Table llm_events {
   input_tokens INTEGER
   output_tokens INTEGER
   timestamp TEXT [not null]
+  prompt_label TEXT
 
   Indexes {
     session_id [name: 'idx_llm_events_session']
   }
 
-  Note: 'session_store.py:46 — per-LLM-call metrics (label, ttft, tokens, is_fallback).'
+  Note: '''
+    session_store.py:46 — per-LLM-call metrics (label, ttft, tokens, is_fallback).
+    `prompt_label` added via _MIGRATE_PROMPT_LABEL_V3 — captures the active
+    main-agent prompt label for voice-loop calls; NULL for sub-agent calls
+    dispatched via `core.llm` (those use their own prompt families).
+  '''
 }
 
 Table facts {
