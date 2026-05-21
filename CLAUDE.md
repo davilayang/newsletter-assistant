@@ -222,7 +222,8 @@ services/
     subscriptions/        # from_email, from_rss, from_youtube, registry — per-source fetchers
     tools/                # @function_tool registrations (content, subscriptions, knowledge, profile, _common)
     evaluators/run.py     # Post-session evaluator orchestrator + Langfuse posting
-    prompts/              # main_agent.md, session_summary.txt
+    prompts/main_agent/   # versioned system prompts (v1.md, …); active version via MAIN_AGENT_PROMPT_LABEL (default v1)
+    prompts/              # session_summary.txt and other plain-text prompt templates
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
@@ -393,6 +394,7 @@ The server exposes:
    - `LLAMA_CLOUD_BASE_URL` *(optional — default `https://api.cloud.eu.llamaindex.ai`; switch regions if your key is US)*
    - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
    - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
+   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, ChromaDB, notes, research output. Containers should set explicitly.)*
