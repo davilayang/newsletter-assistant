@@ -21,7 +21,7 @@ from knowledge.session_store import ToolCallRow
 
 _FETCH_TOOLS = frozenset({"fetch_subscription_item", "fetch_user_content"})
 _ASK_TOOL = "ask_about_content"
-_SAVE_TOOLS = frozenset({"save_note", "index_content"})
+_SAVE_TOOLS = frozenset({"save_note"})
 
 
 def _extract_content_id(tc: ToolCallRow) -> str:

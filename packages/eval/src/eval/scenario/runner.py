@@ -38,7 +38,6 @@ _TOOL_NAMES = [
     "fetch_user_content",
     "ask_about_content",
     "save_note",
-    "index_content",
     "recall",
 ]
 

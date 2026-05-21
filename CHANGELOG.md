@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Removed
+
+- **`index_content` tool deleted.** Production `tool_calls` showed zero invocations across 643 historical rows (verified 2026-05-21 via Datasette) — the agent never reached for it, so it was code surface paying no rent. Vector indexing happens upstream in the sibling `knowledge-pipeline` repo; removing this tool slims the LLM-visible tool list and drops ~50 LOC. Updates the 3 post-session evaluators that referenced it (`content_value_chain.py`'s `_SAVE_TOOLS`, `tool_success.py`'s `WRITE_WEIGHTS`, `write_gate.py`'s `WRITE_TOOLS`), the write-gate-safety scenario YAML (drops `post_summary_explicit_index`), and the Langfuse score description. (`services/agent/src/agent/tools/knowledge.py`, `services/agent/src/agent/tools/__init__.py`, `services/agent/src/agent/agent.py`, `packages/eval/src/eval/post_session/`, `packages/eval/src/eval/scenario/runner.py`, `packages/eval/scenarios/write_gate_safety.yaml`, `config/langfuse_scores.yaml`)
+
 ---
 
 ## [0.26.15] — 2026-05-21

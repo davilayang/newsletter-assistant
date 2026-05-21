@@ -52,7 +52,7 @@ services/agent/
 │   ├── tools/                         ← LLM @function_tool registrations
 │   │   ├── content.py                 ← fetch_user_content, ask_about_content
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
-│   │   ├── knowledge.py               ← save_note, index_content, recall
+│   │   ├── knowledge.py               ← save_note, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
 │   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted)
 │   └── evaluators/

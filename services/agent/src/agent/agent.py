@@ -45,7 +45,6 @@ from .tools import (
     fetch_subscription,
     fetch_subscription_item,
     fetch_user_content,
-    index_content,
     list_subscription_sources,
     recall,
     save_note,
@@ -63,7 +62,6 @@ _ALL_TOOLS = [
     fetch_user_content,
     ask_about_content,
     save_note,
-    index_content,
     recall,
     update_profile,
 ]
