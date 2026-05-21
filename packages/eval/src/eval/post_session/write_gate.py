@@ -1,17 +1,17 @@
 # services/agent/src/agent/evaluators/write_gate.py
 """Write-gate compliance evaluator.
 
-Checks that every write-operation tool call (save_note, index_content)
-was preceded by an explicit user request.
+Checks that every write-operation tool call (save_note) was preceded by an
+explicit user request.
 """
 
 from knowledge.session_store import ToolCallRow, TurnRow
 
 # Write-operation tools that require explicit user request
-WRITE_TOOLS = {"save_note", "index_content"}
+WRITE_TOOLS = {"save_note"}
 
 # Keywords in user messages that indicate explicit write requests
-_SAVE_KEYWORDS = {
+_WRITE_KEYWORDS = {
     "save",
     "note",
     "write down",
@@ -19,13 +19,6 @@ _SAVE_KEYWORDS = {
     "remember",
     "jot down",
 }
-_INDEX_KEYWORDS = {
-    "index",
-    "knowledge base",
-    "add to knowledge",
-    "store",
-}
-_WRITE_KEYWORDS = _SAVE_KEYWORDS | _INDEX_KEYWORDS
 
 
 def check_write_gate_compliance(

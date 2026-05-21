@@ -6,7 +6,7 @@ import asyncio
 import logging
 
 from core.notes import save_note as _save_note
-from knowledge import store, vector_store
+from knowledge import vector_store
 from livekit.agents import RunContext, ToolError, function_tool
 
 logger = logging.getLogger(__name__)
@@ -64,57 +64,6 @@ async def save_note(
         raise ToolError(f"Failed to save note: {exc}") from exc
     logger.info("save_note: saved to %s", path)
     return f"Note saved to {path}."
-
-
-@function_tool()
-async def index_content(context: RunContext, content_id: str) -> str:
-    """Add content to the vector knowledge base.
-    ONLY call when user confirms the request. NEVER call without asking first.
-
-    Args:
-        content_id: Copy verbatim from the "[content_id: ...]" line at the start
-            of the most recent fetch_subscription, fetch_subscription_item, or
-            fetch_user_content output.
-    """
-    logger.info("index_content: content_id=%s", content_id)
-    context.disallow_interruptions()
-
-    loop = asyncio.get_running_loop()
-    cached = await loop.run_in_executor(
-        None, lambda: store.get_content_by_id(content_id)
-    )
-    if not cached or not cached.content_md:
-        logger.warning("index_content: not in local store — %s", content_id)
-        raise ToolError(f"Content not in local store: {content_id}. Read it first.")
-    if cached.vector_status == "indexed":
-        logger.info("index_content: already indexed — %s", content_id)
-        return f"Already indexed: {cached.title or content_id}"
-
-    context.session.generate_reply(
-        instructions="Tell the user you're indexing the article now, it may take a moment."
-    )
-
-    meta: dict = {
-        "title": cached.title,
-        "author": cached.author,
-        "content_date": cached.content_date.isoformat() if cached.content_date else "",
-    }
-    if cached.url:
-        meta["url"] = cached.url
-
-    await loop.run_in_executor(
-        None,
-        lambda: vector_store.upsert_content(
-            content_id=content_id,
-            content_md=cached.content_md,
-            metadata=meta,
-        ),
-    )
-    await loop.run_in_executor(
-        None, lambda: store.set_vector_status(content_id, "indexed")
-    )
-    logger.info("index_content: indexed %s", cached.title or content_id)
-    return f"Indexed: {cached.title or content_id}"
 
 
 # TODO: Needs to redesign, not really used in converation at the moment

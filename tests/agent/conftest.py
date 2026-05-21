@@ -10,7 +10,6 @@ from agent.tools import (
     fetch_subscription,
     fetch_subscription_item,
     fetch_user_content,
-    index_content,
     recall,
     save_note,
 )
@@ -53,7 +52,6 @@ def all_tools() -> list:
         fetch_user_content,
         ask_about_content,
         save_note,
-        index_content,
         recall,
     ]
 

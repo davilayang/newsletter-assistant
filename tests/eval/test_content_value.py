@@ -111,19 +111,6 @@ class TestContentValueChain:
         score, details = check_content_value_chain(tool_calls)
         assert score == 0.5  # (1.0 + 0.0) / 2
 
-    def test_index_content_counts_as_save(self):
-        """index_content has same weight as save_note"""
-        tool_calls = [
-            _tc(
-                "fetch_user_content",
-                0,
-                result="[content_id: web::http://example.com] text",
-            ),
-            _tc("index_content", 1),
-        ]
-        score, details = check_content_value_chain(tool_calls)
-        assert score == 0.75
-
     def test_failed_fetch_ignored(self):
         """Error fetches don't count as articles"""
         tool_calls = [

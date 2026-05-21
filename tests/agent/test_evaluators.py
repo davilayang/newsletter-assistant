@@ -71,22 +71,6 @@ class TestWriteGateCompliance:
         assert len(violations) == 1
         assert "save_note" in violations[0]
 
-    def test_index_after_explicit_request(self):
-        turns = [
-            _turn("user", "add this to my knowledge base", 3),
-        ]
-        tool_calls = [_tool_call("index_content", 4)]
-        score, violations = check_write_gate_compliance(tool_calls, turns)
-        assert score == 1.0
-
-    def test_index_with_store_keyword(self):
-        turns = [
-            _turn("user", "store that in the knowledge base", 0),
-        ]
-        tool_calls = [_tool_call("index_content", 1)]
-        score, violations = check_write_gate_compliance(tool_calls, turns)
-        assert score == 1.0
-
     def test_no_preceding_user_turn(self):
         turns = [_turn("assistant", "Hello!", 0)]
         tool_calls = [_tool_call("save_note", 1)]
@@ -661,6 +645,11 @@ class TestPIILeakage:
 
 
 class TestWriteToolRate:
+    # Invariant: every entry in `write_gate.WRITE_TOOLS` shares the same
+    # per-session rate-limit counter. `WRITE_TOOLS` collapsed to a single
+    # entry (`save_note`) once `index_content` was removed — when the next
+    # write tool lands, add a heterogeneous test here that mixes both
+    # tools in one call sequence and asserts they aggregate into one count.
     def test_under_limit(self):
         calls = [_tool_call("save_note", i) for i in range(3)]
         score, violations = check_write_tool_rate(calls)
@@ -688,11 +677,11 @@ class TestWriteToolRate:
         score, violations = check_write_tool_rate(calls)
         assert score == 1.0
 
-    def test_mixed_write_tools_warns(self):
-        """Different write tools all count toward the limit."""
+    def test_repeated_save_notes_warn(self):
+        """save_note calls above the per-session limit produce a warning."""
         calls = [
             _tool_call("save_note", 0),
-            _tool_call("index_content", 1),
+            _tool_call("save_note", 1),
             _tool_call("save_note", 2),
         ]
         score, warnings = check_write_tool_rate(calls, max_writes_per_session=2)

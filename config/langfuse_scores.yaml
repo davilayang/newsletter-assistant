@@ -22,8 +22,8 @@
   min_value: 0
   max_value: 1
   description: >-
-    Write tools (save_note, index_content) only called after explicit
-    user consent. 1.0 = no violations.
+    Write tools (save_note) only called after explicit user consent.
+    1.0 = no violations.
   category: evaluator
 
 - name: markdown_leakage

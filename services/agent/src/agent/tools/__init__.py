@@ -9,13 +9,12 @@ Available Tools:
   - fetch_user_content        — fetch content from any user URL (article, podcast, YouTube)
   - ask_about_content         — answer follow-up questions about a fetched item
   - save_note                 — append a note about an article to today's notes file
-  - index_content             — add fetched content to the vector knowledge base
   - recall                    — search indexed articles and past conversations
   - update_profile            — add/update/remove user profile facts
 """
 
 from .content import ask_about_content, fetch_user_content
-from .knowledge import index_content, recall, save_note
+from .knowledge import recall, save_note
 from .profile import update_profile
 from .subscriptions import (
     fetch_subscription,
@@ -30,7 +29,6 @@ __all__ = [
     "fetch_user_content",
     "ask_about_content",
     "save_note",
-    "index_content",
     "recall",
     "update_profile",
 ]
