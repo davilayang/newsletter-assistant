@@ -7,9 +7,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.26.19] — 2026-05-22
+
 ### Added
 
-- **`prompts/main_agent/v2.md` — re-derived from the OS framing** (`documents/personal-knowledge-os/framing.md` + `architecture.md`), not edited from v1. Drops the three Bug #5 conflict lines (v1's "discuss only what's in the summary" gate + the two negative `ask_about_content` restrict gates that fought v0.26.17's docstring rewrite). Adds Reception/Reach mode awareness, document-shape voice rule, full grounding rule + escalation menu, exit-ramp framing, and a session-intent acknowledgment. Lens directive removed (lens deprecation via `MEMORY_LENS_ENABLED`). Default label stays `v1` — flip to `v2` after canary. Validation: 36/40 scenario runs MATCH v1; the 4 routing regressions in early drafts were fixed by tightening the Subscriptions section into 4 standalone invariants. (`packages/core/src/core/prompts/main_agent/v2.md`)
+- **`prompts/main_agent/v2.md` ships — re-derived from OS framing, not edited from v1.** Drops the three Bug #5 conflict lines (v1's "discuss only what's in the summary" gate + two negative `ask_about_content` restrict gates that fought the v0.26.17 docstring rewrite) and removes the lens directive (lens deprecating via `MEMORY_LENS_ENABLED`). Adds Reception/Reach mode awareness, document-shape voice rule, full grounding rule + escalation menu, exit-ramp framing, and session-intent acknowledgment. "Did that land?" paraphrase-check phrasing replaced with "what stuck?" throughout. Default label stays `v1` — flip `MAIN_AGENT_PROMPT_LABEL=v2` to activate. Production validation: 36/40 scenario runs MATCH v1; the 4 early-draft routing regressions were fixed by tightening Subscriptions into 4 standalone invariants. (`packages/core/src/core/prompts/main_agent/v2.md`)
+- **`ResponsePolicy` now carries `topic_content_id` and names `ask_about_content` explicitly on drill-down turns.** On `drill_down` turns where the active content_id is known, `compose_policy_message` appends `ask_about_content(content_id="…")` to the policy directive instead of the bare `Next move: drill_down` label — closing Bug #4 Fallback A. Empirical: on a 10-turn production-trace replay (gpt-4.1-mini @ temp 0), bare directive = 0/10 fires; Fallback A = 7/10; v2 prompt + Fallback A = 8/10. Live-session probe confirmed end-to-end: turn-2 `topic_content_id` populated, `ask_about_content` fired with verbatim content_id. (`services/agent/src/agent/memory/response_policy.py`, `services/agent/src/agent/agent.py`)
+
+### Changed
+
+- **`set_active_content_id` now fires before the extraction LLM call, closing a race window where a user follow-up mid-extraction saw an empty `content_id`.** Previously the call sat after the ~30–60 s extraction call, so any turn the user sent while extraction was in flight had no active content_id to anchor `ask_about_content` to. (`services/agent/src/agent/tools/_common.py`)
+- **Single-tool operational guidance moved from the main-agent prompt into each tool's docstring.** URL provenance rules (`fetch_subscription_item`), extraction return-shape descriptions (`fetch_user_content`, `fetch_subscription_item`), content-only email behaviour (`fetch_subscription`), and `save_note` argument hints have been lifted into the relevant docstrings so v2.md can stay lean. No user-visible behaviour change on the v1 path — the same content was already in-prompt. (`services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/knowledge.py`)
 
 ---
 

@@ -6,9 +6,9 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 
 | Subsystem | Role |
 |---|---|
-| `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn lens injection, STT→LLM→TTS pipeline |
+| `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn lens + response-policy injection, STT→LLM→TTS pipeline |
 | `model_factory.py` | Builds LLM/TTS fallback chains from `config/models.yaml` |
-| `memory/` | Session context, lenses, post-session summary generation |
+| `memory/` | Session context, lenses, response-policy selection, post-session summary generation |
 | `subscriptions/` | Per-source-type fetchers (email, RSS, YouTube) |
 | `tools/` | LLM-callable `@function_tool` declarations |
 | `evaluators/run.py` | Post-session evaluator orchestrator → posts to Langfuse |
@@ -113,4 +113,6 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 - **Lens injection fail-soft** — memory bugs never break conversation; turn counter advances in a `finally` block.
 - **`/help` bypass** — pre-rendered outside the LLM. Must `raise StopResponse()` from `on_user_turn_completed` to actually skip generation.
 - **Typed-text path is separate from voice** — both share `inject_lens_for_turn()` but reach it through different LiveKit callbacks; both respect `/help` bypass.
+- **Per-turn response-policy injection** — `inject_response_policy_for_turn` runs concurrently with `inject_lens_for_turn` via `asyncio.gather` at each user turn. It classifies intent (via `intent_classifier`), loads the active Topic Card and Profile Card, calls `select_response_policy`, and injects a compact directive as a system message: `"Shape this turn as: <angle>. Anchor on: <hook>. Next move: <move>."`. On `drill_down` turns where `topic_content_id` is set, the directive names the tool explicitly: `"Next move: drill_down via ask_about_content(content_id=\"…\")"`. Both lens and policy write the same `turn_index` so their log rows join in Langfuse.
+- **`set_active_content_id` fires at extraction start** — in `tools/_common.py:extract_content`, `set_active_content_id` is called *before* the sub-agent LLM call. This means an immediate user follow-up mid-extraction still sees the correct `content_id` even though the Topic Card hasn't been persisted yet (the raw content is already in SQLite; only `topic_attrs` lags).
 - **Sub-call isolation** — `core.llm.call()` / `core.llm.call_structured()` never touch the main ChatContext. Used by `tools/content.py` (extraction), `tools/_common.py` (extract_content), `memory/summarize.py` (post-session summary), `memory/intent_classifier.py` (per-turn intent, via `call_structured` with `IntentLabel` schema), and `knowledge.profile_processor` (canonical Profile Card regen).
