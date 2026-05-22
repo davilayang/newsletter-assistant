@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`prompts/main_agent/v2.md` — re-derived from the OS framing** (`documents/personal-knowledge-os/framing.md` + `architecture.md`), not edited from v1. Drops the three Bug #5 conflict lines (v1's "discuss only what's in the summary" gate + the two negative `ask_about_content` restrict gates that fought v0.26.17's docstring rewrite). Adds Reception/Reach mode awareness, document-shape voice rule, full grounding rule + escalation menu, exit-ramp framing, and a session-intent acknowledgment. Lens directive removed (lens deprecation via `MEMORY_LENS_ENABLED`). Default label stays `v1` — flip to `v2` after canary. Validation: 36/40 scenario runs MATCH v1; the 4 routing regressions in early drafts were fixed by tightening the Subscriptions section into 4 standalone invariants. (`packages/core/src/core/prompts/main_agent/v2.md`)
+
 ---
 
 ## [0.26.18] — 2026-05-21
