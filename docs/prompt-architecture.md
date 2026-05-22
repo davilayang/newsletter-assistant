@@ -196,16 +196,18 @@ budget-watch if you add many.
 
 ## Observability at the layer level
 
-Every LLM call records which prompt version was active. Currently
-captured per-turn in `llm_events.main_agent_prompt_label` and per-
-session in `sessions.main_agent_prompt_label`. When diagnosing a
-behavioural regression, query by label to isolate prompt-driven vs.
-tool-driven vs. policy-driven causes.
+Every LLM call records which prompt version was active. Captured
+per-call in `llm_events.prompt_label` and per-session in
+`sessions.main_agent_prompt_label`. When diagnosing a behavioural
+regression, query by label to isolate prompt-driven vs. tool-driven
+vs. policy-driven causes.
 
 Datasette / Langfuse dashboards can filter on
-`main_agent_prompt_label` so the impact of a v1→v2 swap is visible
-per-metric. The `policy_log` table similarly carries `prompt_label`
-so policy directives can be sliced by which prompt they ran against.
+`sessions.main_agent_prompt_label` so the impact of a v1→v2 swap is
+visible per-metric. The `policy_log` table does not carry the label
+directly — slice it by joining `policy_log.session_id` against
+`sessions.main_agent_prompt_label` when you need per-prompt policy
+attribution.
 
 ## Pattern name — "instrumented feature flagging with quality gates"
 

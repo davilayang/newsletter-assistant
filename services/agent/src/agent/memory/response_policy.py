@@ -111,7 +111,7 @@ def select_response_policy(
     `compose_policy_message` can name `ask_about_content` explicitly on
     drill_down turns (Bug #4 Fallback A).
     """
-    del profile_card  # reserved for v2 — see plan §"Open questions"
+    del profile_card  # ignored here — profile shaping is surfaced separately via the Profile Card injection.
     opening_angle, topic_key, next_move = _RULES.get(intent, _FALLBACK_RULE)
 
     hook_anchor = _extract_hook_anchor(topic_card, topic_key) if topic_card else ""
@@ -135,9 +135,11 @@ def compose_policy_message(policy: ResponsePolicy) -> str:
     if policy.hook_anchor:
         parts.append(f"Anchor on: {policy.hook_anchor}")
     if policy.next_move_type == "drill_down" and policy.topic_content_id:
+        # Quote the id — real content_ids are URL-shaped (e.g.
+        # `medium::https://...`) so an unquoted injection reads ambiguously.
         parts.append(
             f"Next move: drill_down via ask_about_content"
-            f"(content_id={policy.topic_content_id})"
+            f'(content_id="{policy.topic_content_id}")'
         )
     else:
         parts.append(f"Next move: {policy.next_move_type}")

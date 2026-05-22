@@ -188,7 +188,7 @@ def test_compose_policy_message_drill_down_with_content_id_names_tool() -> None:
     )
     msg = compose_policy_message(policy)
     assert (
-        "Next move: drill_down via ask_about_content(content_id=medium:abc123)" in msg
+        'Next move: drill_down via ask_about_content(content_id="medium:abc123")' in msg
     )
 
 
