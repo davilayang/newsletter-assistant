@@ -157,10 +157,11 @@ evaluator under `packages/eval/src/eval/post_session/`.
 
 **Two validation layers:**
 
-1. **Layer 1 — tool-routing parity** via `ai-findings/<date>_prompt-
-   comparison/compare.py` style harness: each scenario through both
-   labels, same model + temperature + history, only the prompt
-   differs. Binary tool-call assertion. Cheap, fast, low noise.
+1. **Layer 1 — tool-routing parity** via a side-by-side harness: each
+   scenario runs through both labels with the same model + temperature
+   + turn history; only the system prompt differs. Binary tool-call
+   assertion. Cheap, fast, low noise. The deepeval scenario suite at
+   `packages/eval/scenarios/` is the production-grade version of this.
 2. **Layer 2 — text-quality drift** via LLM-as-Judge. Sampled
    production turns through both labels; judge scores persona
    adherence, verbosity match, policy compliance, specificity on a
