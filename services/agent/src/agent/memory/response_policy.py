@@ -18,10 +18,6 @@ class ResponsePolicy:
     opening_angle: str  # 'apply' | 'reduce' | 'explain' | 'compare' | 'critique' | 'tie_back'
     hook_anchor: str  # short string from topic or profile; '' when no source
     next_move_type: str  # 'guided_reading' | 'paraphrase_check' | 'drill_down' | 'tie_back'
-    # Active content_id at policy-selection time. When set AND next_move_type
-    # is 'drill_down', `compose_policy_message` names the tool + arg
-    # explicitly so the LLM doesn't have to re-derive which tool to call
-    # (Bug #4 Fallback A — closes the 40% gap left by Phase 1's docstring fix).
     topic_content_id: str | None = None
 
 
