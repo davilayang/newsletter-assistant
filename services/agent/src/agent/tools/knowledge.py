@@ -25,25 +25,27 @@ async def save_note(
     ONLY call when the user explicitly asks to save a note. NEVER call
     automatically after fetching or summarising.
 
+    The note is written as a saved document, not a transcript — full
+    sentences, markdown formatting, suitable for re-reading weeks later.
+
     Args:
-        note_text: Detailed markdown note (at least 150 words). Use ###
-            headings and bullet points when there are 3+ sections or
-            takeaways. If this note covers multiple articles, embed each
-            additional URL as a markdown link inline, e.g.
-            [Article Title](https://...), so all sources are captured.
+        note_text: Detailed markdown note (at least 150 words). Use `###`
+            headings, `**bold**`, and bullet points when there are 3+
+            sections or takeaways. If this note covers multiple articles,
+            embed each additional URL as a markdown link inline, e.g.
+            `[Article Title](https://...)`, so all sources are captured.
         article_title: Title of the article. For multi-article notes use a
             short descriptive label, e.g. "RAG and retrieval roundup".
         article_url: Full URL of the primary article. The fetch tools print
-            it in the header block directly below the "[content_id: ...]"
+            it in the header block directly below the `[content_id: ...]`
             line — copy it verbatim. For multi-article notes, use the most
             recently fetched URL here and embed the others in note_text.
             NEVER pass an empty string.
         source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
         personal_connection: One-sentence connection to the user's active
-            project, written ONLY when the active lens is applicability AND
-            a project fact was used to frame the article. Empty string
-            otherwise. The agent should populate this from lens-aware
-            context, not invent it.
+            project, written ONLY when a concrete project fact from session
+            context was used to frame the article. Empty string otherwise.
+            Do not invent — only populate from grounded context.
     """
     # TODO: possible to save more tokens in docstring by simplifying the inputs
     logger.info("save_note: title=%r source=%s", article_title, source)
