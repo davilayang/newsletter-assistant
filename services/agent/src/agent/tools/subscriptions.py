@@ -29,7 +29,9 @@ async def list_subscription_sources(context: RunContext) -> str:
     """List all configured subscription sources with their speech aliases.
 
     Call this when the user names a source you don't recognise — it returns
-    enough info to map a spoken name to a canonical source key.
+    one `"alias" / "alias" → key  [type]` line per source so you can map
+    the spoken name to the canonical `source` key needed by
+    `fetch_subscription`.
     """
     lines: list[str] = []
     summary: list[str] = []
@@ -58,11 +60,15 @@ async def fetch_subscription(
 
       - For email newsletters that contain a list of articles (Medium, TLDR),
         returns a numbered article listing from the matching email.
-      - For content-only emails (The Batch), returns the full email body.
+      - For content-only emails (The Batch, Boring Cash Cow), returns the
+        full email body inline — summarise and discuss directly; no
+        follow-up `fetch_subscription_item` call is needed.
       - For podcasts, returns a numbered episode listing.
 
-    User typically picks an item from the listing and you then call
-    `fetch_subscription_item(url, source)` to get the full content.
+    For listing-style sources, the user typically picks an item from the
+    listing and you then call `fetch_subscription_item(url, source)` to
+    get the full content. Don't ask for permission between the listing
+    and the item fetch — the user's choice IS the permission.
 
     Args:
         source: Subscription key. Call list_subscription_sources for options.
@@ -124,10 +130,19 @@ async def fetch_subscription_item(
     source: SubscriptionSource,
 ) -> str | None:
     """Fetch the full text of an item URL from a fetch_subscription listing.
-    Returns a structured key-points extraction.
 
-    For detailed follow-up questions, use `ask_about_content` with the
-    content_id printed alongside the extraction.
+    URL provenance: the `url` arg must come from a prior `fetch_subscription`
+    listing — never invent it or accept an arbitrary URL here. For URLs the
+    user provides directly (Arxiv, PDFs, YouTube), call `fetch_user_content`.
+
+    Returns a structured extraction with always-present sections (Core idea,
+    What's new or non-obvious, Named concepts and entities, Likely follow-up
+    questions) and adaptive sections when the source supports them (Mechanism,
+    Actionable takeaways, Key claims, Notable quotes, Concrete examples).
+
+    For specifics the extraction doesn't have (exact quotes, named examples,
+    gaps, tradeoffs), call `ask_about_content` with the content_id printed in
+    the extraction header.
 
     Args:
         url: Article URL or podcast audio URL from the fetch_subscription

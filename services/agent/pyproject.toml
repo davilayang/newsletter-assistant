@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-agent"
-version = "0.26.18"
+version = "0.26.19"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-core",

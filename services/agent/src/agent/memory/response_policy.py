@@ -18,6 +18,7 @@ class ResponsePolicy:
     opening_angle: str  # 'apply' | 'reduce' | 'explain' | 'compare' | 'critique' | 'tie_back'
     hook_anchor: str  # short string from topic or profile; '' when no source
     next_move_type: str  # 'guided_reading' | 'paraphrase_check' | 'drill_down' | 'tie_back'
+    topic_content_id: str | None = None
 
 
 # (intent → (opening_angle, topic_key, next_move_type))
@@ -88,6 +89,7 @@ def select_response_policy(
     *,
     topic_card: dict[str, str | list[str]] | None,
     profile_card: dict[str, str] | None,
+    topic_content_id: str | None = None,
 ) -> ResponsePolicy:
     """Map (intent, topic, profile) → ResponsePolicy.
 
@@ -100,8 +102,12 @@ def select_response_policy(
     surfaced separately via the Profile Card injection). Unknown intent
     → fall back to 'mechanism' / 'explain' matching the intent
     classifier's own fallback.
+
+    `topic_content_id` is propagated unchanged onto the returned policy so
+    `compose_policy_message` can name `ask_about_content` explicitly on
+    drill_down turns (Bug #4 Fallback A).
     """
-    del profile_card  # reserved for v2 — see plan §"Open questions"
+    del profile_card  # ignored here — profile shaping is surfaced separately via the Profile Card injection.
     opening_angle, topic_key, next_move = _RULES.get(intent, _FALLBACK_RULE)
 
     hook_anchor = _extract_hook_anchor(topic_card, topic_key) if topic_card else ""
@@ -110,6 +116,7 @@ def select_response_policy(
         opening_angle=opening_angle,
         hook_anchor=hook_anchor,
         next_move_type=next_move,
+        topic_content_id=topic_content_id,
     )
 
 
@@ -117,9 +124,19 @@ def compose_policy_message(policy: ResponsePolicy) -> str:
     """Compose the per-turn policy note injected as a system message.
 
     Compact and directive — tells the agent the angle and the next move
-    without naming the policy machinery."""
+    without naming the policy machinery. Exception: on drill_down turns
+    where `topic_content_id` is known, name `ask_about_content(content_id=…)`
+    explicitly so the LLM doesn't have to re-derive which tool to call."""
     parts = [f"Shape this turn as: {policy.opening_angle}"]
     if policy.hook_anchor:
         parts.append(f"Anchor on: {policy.hook_anchor}")
-    parts.append(f"Next move: {policy.next_move_type}")
+    if policy.next_move_type == "drill_down" and policy.topic_content_id:
+        # Quote the id — real content_ids are URL-shaped (e.g.
+        # `medium::https://...`) so an unquoted injection reads ambiguously.
+        parts.append(
+            f"Next move: drill_down via ask_about_content"
+            f'(content_id="{policy.topic_content_id}")'
+        )
+    else:
+        parts.append(f"Next move: {policy.next_move_type}")
     return ". ".join(parts) + "."

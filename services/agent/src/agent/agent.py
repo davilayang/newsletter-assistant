@@ -223,7 +223,10 @@ class NewsletterAssistant(Agent):
             )
             profile_card = get_profile_card(db_path=db_path)
             policy = select_response_policy(
-                intent, topic_card=topic_card, profile_card=profile_card
+                intent,
+                topic_card=topic_card,
+                profile_card=profile_card,
+                topic_content_id=content_id,
             )
             policy_message = compose_policy_message(policy)
             chat_ctx.add_message(role="system", content=policy_message)

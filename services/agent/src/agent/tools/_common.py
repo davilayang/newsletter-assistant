@@ -114,6 +114,13 @@ async def extract_content(
 
     prefix = f"[content_id: {content_id}]"
 
+    # Set BEFORE the LLM call so an immediate user follow-up mid-extraction
+    # still sees the active content_id (content_md is already persisted by
+    # the upstream fetcher; only the Topic Card lags).
+    from agent import tracing
+
+    set_active_content_id(tracing._session_id, content_id)
+
     if len(content) < MIN_EXTRACTION_CHARS:
         logger.info(
             "%s: short content (%d chars), skipping extraction", caller, len(content)
@@ -133,11 +140,6 @@ async def extract_content(
             len(content),
         )
         _persist_topic_card(content_id, result.text)
-        # Mark this content as the active topic for subsequent turns in
-        # this session — `inject_per_turn` will look up its Topic Card.
-        from agent import tracing
-
-        set_active_content_id(tracing._session_id, content_id)
         if context is not None:
             await _publish_followups(context, content_id, result.text)
         # Don't append metrics_suffix() — it leaks debug text into the LLM

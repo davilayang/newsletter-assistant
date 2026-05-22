@@ -21,9 +21,21 @@ logger = logging.getLogger(__name__)
 async def fetch_user_content(context: RunContext, url: str) -> str | None:
     """Fetch content from any URL the user provides — article, podcast, or YouTube video.
 
-    Returns a structured extraction of key points. Podcasts are transcribed
-    via Groq Whisper; YouTube transcripts are pulled from captions.
-    For detailed follow-up questions, use ask_about_content with the content_id.
+    Use this for arbitrary URLs the user supplies directly (Arxiv, PDFs,
+    YouTube, blog posts). For URLs that came from a `fetch_subscription`
+    listing, use `fetch_subscription_item` instead — that path carries the
+    source-key needed for correct cache attribution.
+
+    Returns a structured extraction with always-present sections (Core idea,
+    What's new or non-obvious, Named concepts and entities, Likely follow-up
+    questions) and adaptive sections when the source supports them (Mechanism,
+    Actionable takeaways, Key claims, Notable quotes, Concrete examples).
+    Podcasts are transcribed via Groq Whisper; YouTube transcripts are pulled
+    from captions.
+
+    For specifics the extraction doesn't have (exact quotes, named examples,
+    gaps, tradeoffs), call `ask_about_content` with the content_id printed
+    in the extraction header.
 
     Args:
         url: Valid URL from user (article page, .mp3 audio, or YouTube link).

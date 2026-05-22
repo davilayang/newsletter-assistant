@@ -143,3 +143,87 @@ def test_select_response_policy_unknown_intent_falls_back_to_explain() -> None:
     )
     assert policy.opening_angle == "explain"
     assert policy.next_move_type == "paraphrase_check"
+
+
+# ---------------------------------------------------------------------------
+# Fallback A — topic_content_id propagation + compose_policy_message rendering
+# ---------------------------------------------------------------------------
+
+
+def test_select_response_policy_propagates_topic_content_id() -> None:
+    """topic_content_id passed through as-is so compose_policy_message can
+    name the source tool unambiguously on drill_down turns."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy(
+        "focus",
+        topic_card=_FULL_TOPIC,
+        profile_card={},
+        topic_content_id="medium:abc123",
+    )
+    assert policy.topic_content_id == "medium:abc123"
+
+
+def test_select_response_policy_topic_content_id_defaults_to_none() -> None:
+    """Omitting the kwarg keeps prior behaviour — no implicit value."""
+    from agent.memory.response_policy import select_response_policy
+
+    policy = select_response_policy("focus", topic_card=_FULL_TOPIC, profile_card={})
+    assert policy.topic_content_id is None
+
+
+def test_compose_policy_message_drill_down_with_content_id_names_tool() -> None:
+    """Drill-down + a known content_id → the policy directive names the
+    tool and arg unambiguously (Bug #4 Fallback A)."""
+    from agent.memory.response_policy import (
+        ResponsePolicy,
+        compose_policy_message,
+    )
+
+    policy = ResponsePolicy(
+        opening_angle="reduce",
+        hook_anchor="the X mechanism",
+        next_move_type="drill_down",
+        topic_content_id="medium:abc123",
+    )
+    msg = compose_policy_message(policy)
+    assert (
+        'Next move: drill_down via ask_about_content(content_id="medium:abc123")' in msg
+    )
+
+
+def test_compose_policy_message_drill_down_without_content_id_stays_bare() -> None:
+    """No content_id available → directive stays bare (caller will hunt)."""
+    from agent.memory.response_policy import (
+        ResponsePolicy,
+        compose_policy_message,
+    )
+
+    policy = ResponsePolicy(
+        opening_angle="reduce",
+        hook_anchor="the X mechanism",
+        next_move_type="drill_down",
+        topic_content_id=None,
+    )
+    msg = compose_policy_message(policy)
+    assert "Next move: drill_down." in msg
+    assert "ask_about_content" not in msg
+
+
+def test_compose_policy_message_non_drill_down_ignores_content_id() -> None:
+    """topic_content_id present but next_move_type≠drill_down → don't
+    inject the tool name (no over-reach beyond drill_down turns)."""
+    from agent.memory.response_policy import (
+        ResponsePolicy,
+        compose_policy_message,
+    )
+
+    policy = ResponsePolicy(
+        opening_angle="explain",
+        hook_anchor="the X mechanism",
+        next_move_type="paraphrase_check",
+        topic_content_id="medium:abc123",
+    )
+    msg = compose_policy_message(policy)
+    assert "Next move: paraphrase_check." in msg
+    assert "ask_about_content" not in msg
