@@ -13,6 +13,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.20] — 2026-05-25
+
+### Changed
+
+- **arxiv fetches now survive typical 429 cool-offs without blocking the voice turn beyond 15s, and concurrent voice turns no longer amplify each other's rate-limiting.** Replaced the arxiv library's ~12s default retry budget with a `tenacity` wrapper (`stop_after_delay(15)`, jittered 2s–8s) and serialised metadata calls behind `threading.Semaphore(1)` (PDF render stays outside the semaphore). Each fetch emits a structured `event="fetch_retry"` log line for empirical retry-budget analysis. (`packages/knowledge/src/knowledge/fetcher/arxiv_fetcher.py`)
+
+---
+
 ## [0.26.19] — 2026-05-22
 
 ### Added
