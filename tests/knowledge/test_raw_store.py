@@ -770,3 +770,67 @@ def test_apply_topic_diff_re_extraction_with_new_prompt(db: Path) -> None:
     assert len(mech_rows) == 2
     assert mech_rows[0][0] == "Y" and mech_rows[0][1] is not None
     assert mech_rows[1][0] == "Z" and mech_rows[1][1] is None
+
+
+def test_apply_topic_diff_propagates_title_to_contents(db: Path) -> None:
+    """Extraction-is-canonical: Topic Card title overwrites contents.title,
+    even when contents already has a non-empty title (e.g. the Facebook
+    fetcher's bogus poster-name placeholder)."""
+    from knowledge.store import apply_topic_diff, get_topic_card
+
+    cid = make_content_id("facebook", "https://facebook.com/post/pfbid123")
+    upsert_content_result(
+        content_id=cid,
+        source_key="facebook",
+        content_md="some body",
+        scrape_status="full",
+        title="Data Science Dojo",  # bogus poster-name title from FB fetcher
+        author="Data Science Dojo",
+        db_path=db,
+    )
+
+    apply_topic_diff(
+        cid,
+        {"title": "Spotify's Three-Stage LLM Eval Funnel for AI Experiments"},
+        generator_version="v4",
+        db_path=db,
+    )
+
+    row = get_content_by_id(cid, db_path=db)
+    card = get_topic_card(cid, db_path=db)
+    assert row is not None
+    assert row.title == card["title"], (
+        f"contents.title ({row.title!r}) != topic_attrs.title "
+        f"({card['title']!r}) after apply_topic_diff — propagation regression"
+    )
+    assert row.title == "Spotify's Three-Stage LLM Eval Funnel for AI Experiments"
+
+
+def test_apply_topic_diff_without_title_leaves_contents_title_unchanged(
+    db: Path,
+) -> None:
+    """A Topic Card that omits `title` must not clobber contents.title with
+    an empty string — omission ≠ overwrite."""
+    from knowledge.store import apply_topic_diff
+
+    cid = make_content_id("medium", "https://medium.com/article/foo")
+    upsert_content_result(
+        content_id=cid,
+        source_key="medium",
+        content_md="some body",
+        scrape_status="full",
+        title="Original Medium Title",
+        author="Alice",
+        db_path=db,
+    )
+
+    apply_topic_diff(
+        cid,
+        {"core_mechanism": "Y"},  # no `title` key
+        generator_version="v4",
+        db_path=db,
+    )
+
+    row = get_content_by_id(cid, db_path=db)
+    assert row is not None
+    assert row.title == "Original Medium Title"

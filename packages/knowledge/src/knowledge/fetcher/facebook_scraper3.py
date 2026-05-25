@@ -105,9 +105,14 @@ def fetch(url: str) -> FetchResult:
             return FetchResult(error="empty post body")
 
         author = ((results.get("author") or {}).get("name") or "").strip()
+        # FB posts have no native title — use the body's opening line as a
+        # content-derived placeholder. Extraction overwrites contents.title
+        # later via apply_topic_diff. The author field stays the poster name.
+        body_text = (results.get("message") or "").strip()
+        first_line = body_text.split("\n", 1)[0].strip()[:120]
         return FetchResult(
             content=content,
-            title=author[:120] or "Facebook post",
+            title=first_line or "Facebook post",
             author=author,
         )
     except httpx.TimeoutException:

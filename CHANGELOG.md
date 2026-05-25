@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Facebook posts now show extraction-derived titles instead of the poster's name.** `apply_topic_diff` now propagates a non-empty Topic Card `title` to `contents.title` in the same transaction as the `topic_attrs` writes, so any consumer reading `contents.title` (frontend list, MCP `corpus://` / `article://`, agent memory connection-seed, MCP `/deep-dive` prompt) sees the canonical extraction title rather than a fetcher placeholder. Empirically this surfaced as FB rows where both `title` and `author` held the poster's name ("Data Science Dojo", "半路工程師在矽谷") while `topic_attrs.title` held the real title ("Spotify's Three-Stage LLM Eval Funnel for AI Experiments", etc.). Companion change: both Facebook fetchers now use the post body's first line as the live placeholder instead of duplicating the poster name into `title`. A scoped one-off backfill (`scripts/backfill_facebook_titles.py`) copies extraction titles into `contents.title` for the legacy FB cohort. Extraction is now canonical for `contents.title` corpus-wide — Medium/YouTube/RSS canonical titles will also be overwritten by Topic Card titles on the next extraction, by design. (`packages/knowledge/src/knowledge/store.py`, `packages/knowledge/src/knowledge/fetcher/facebook_scraper3.py`, `packages/knowledge/src/knowledge/fetcher/facebook_scraper_api4.py`, `scripts/backfill_facebook_titles.py`)
+
 ---
 
 ## [0.26.19] — 2026-05-22

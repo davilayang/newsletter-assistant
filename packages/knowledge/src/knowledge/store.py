@@ -661,3 +661,16 @@ def apply_topic_diff(
                     "UPDATE topic_attrs SET valid_to = ? WHERE id = ?",
                     (now, old_id),
                 )
+
+        # Extraction is canonical: propagate the Topic Card title to
+        # contents.title so consumers reading the column (frontend list,
+        # MCP corpus/article resources, agent text-references) see the
+        # extraction-derived title rather than a fetcher placeholder
+        # (e.g. Facebook's poster-name fallback). Omission of `title`
+        # from new_card leaves contents.title untouched.
+        new_title = new_card.get("title")
+        if isinstance(new_title, str) and new_title:
+            conn.execute(
+                "UPDATE contents SET title = ? WHERE content_id = ?",
+                (new_title, content_id),
+            )
