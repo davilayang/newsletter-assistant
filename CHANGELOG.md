@@ -7,6 +7,32 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **arxiv fetcher reliability**: replaced the arxiv library's default
+  ~12s retry budget (3 retries × 3s) with a tenacity wrapper bounded by
+  `stop_after_delay(15)` with exponential jitter (2s → 8s). Inner
+  `arxiv.Client` collapsed to `num_retries=1` so retry happens in a single
+  layer. Concurrent voice turns now serialise behind a process-wide
+  `threading.Semaphore(1)` so two simultaneous arxiv requests don't amplify
+  each other into worse 429 rate-limiting; semaphore wraps only the
+  metadata loop, not the downstream PDF render (LlamaParse), so turn B
+  doesn't block on turn A's PDF extraction. Each fetch emits one
+  structured `event="fetch_retry"` log line with attempts / total_wait_ms
+  (retry-loop scope only, excludes PDF render) / final_status
+  (`success-first-try` / `success-after-retry` / `retry-budget-exhausted`
+  / `not-found` / `permanent-error`) / error_class — the joinable counter
+  that lets us answer "would more retries have helped?" empirically.
+  Background-research-mode (async-decoupled fetch + notify) remains the
+  longer-term shape; this lands the band-aid that makes arxiv fetches
+  succeed under typical 429 cool-offs without blocking the voice turn for
+  more than 15s. Also opportunistically dropped the dead
+  `try: import arxiv except ImportError` guard (arxiv is a hard dep —
+  failing at module load is correct) and the over-broad bare `except
+  Exception` (the orchestrator already wraps every tier call with a
+  generic catch); replaced with a narrow `except ValueError` around just
+  the PDF extraction call.
+
 ---
 
 ## [0.26.19] — 2026-05-22
