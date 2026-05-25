@@ -661,3 +661,11 @@ def apply_topic_diff(
                     "UPDATE topic_attrs SET valid_to = ? WHERE id = ?",
                     (now, old_id),
                 )
+
+        # Extraction is canonical for contents.title; omitted key = no-op.
+        new_title = new_card.get("title")
+        if isinstance(new_title, str) and new_title:
+            conn.execute(
+                "UPDATE contents SET title = ? WHERE content_id = ?",
+                (new_title, content_id),
+            )

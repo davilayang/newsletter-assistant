@@ -111,9 +111,11 @@ def fetch(url: str) -> FetchResult:
 
         values = post.get("values") or {}
         shared = values.get("shared_post_details") or {}
+        body_text = (values.get("text") or "").strip()
+        first_line = body_text.split("\n", 1)[0].strip()[:120]
         return FetchResult(
             content=content,
-            title=(shared.get("name") or "").strip()[:120] or "Facebook post",
+            title=first_line or "Facebook post",
             author=(shared.get("name") or "").strip(),
         )
     except httpx.TimeoutException:

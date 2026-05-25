@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.26.21] — 2026-05-25
+
+### Changed
+
+- **Facebook posts now display extraction-derived titles instead of the poster's name corpus-wide.** `apply_topic_diff` propagates a non-empty Topic Card `title` to `contents.title` in the same transaction — extraction is canonical for the column. Both FB fetchers also stop duplicating the poster name into `title` (first body line is the live placeholder). One-off backfill: `scripts/backfill_facebook_titles.py`. (`packages/knowledge/src/knowledge/store.py`, `packages/knowledge/src/knowledge/fetcher/facebook_scraper3.py`, `packages/knowledge/src/knowledge/fetcher/facebook_scraper_api4.py`)
+
+---
+
 ## [0.26.20] — 2026-05-25
 
 ### Changed
