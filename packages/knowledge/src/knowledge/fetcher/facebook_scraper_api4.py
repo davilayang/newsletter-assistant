@@ -111,9 +111,6 @@ def fetch(url: str) -> FetchResult:
 
         values = post.get("values") or {}
         shared = values.get("shared_post_details") or {}
-        # FB posts have no native title — use the body's opening line as a
-        # content-derived placeholder. Extraction overwrites contents.title
-        # later via apply_topic_diff. The author field stays the poster name.
         body_text = (values.get("text") or "").strip()
         first_line = body_text.split("\n", 1)[0].strip()[:120]
         return FetchResult(
