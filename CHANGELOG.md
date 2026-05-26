@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`packages/core/` post-audit cleanup.** Cross-package import audit of `core/` produced nine commits: prune of ten unused symbols (`Paths.langfuse_scores_yaml`, `Paths.datasette_metadata_yaml`, `relations.label_for`, `LLMCallResult.metrics_suffix`, three CLI auxiliary fns, `claude_cli.run_claude`, `gmail.ops.{create_draft_message,send_draft}`); promotion of `core.prompts._strip_design_notes` to public `strip_design_notes`; routing of Gmail OAuth creds through `settings.paths.*` (new optional `CREDS_DIR` env var, symmetric with `DATA_DIR`/`CONFIG_DIR`); unification of `relations.py` caching to match `config_loaders.py`'s `@functools.cache` shape; rename of `core.registry` → `core.config_loaders` so the module name reflects its actual job (loads four YAMLs, not just subscriptions); move of the prompts loader out of `prompts/__init__.py` into `prompts/loader.py` so every `core/` `__init__.py` follows one rule (empty by default, curated `__all__` re-exports never logic); and promotion of `SourceType`/`TierName` Literal aliases to load-bearing type annotations on the fetcher orchestrator's tier-name carriers and `_validate_entry`'s dispatch chain. mypy clean across 139 files; 873 tests pass. No external API changes — every workspace import was updated in the same commit. (`packages/core/`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/`, `services/frontend/`, `scripts/`, `tests/`, `CLAUDE.md`)
+
 ---
 
 ## [0.26.21] — 2026-05-25
