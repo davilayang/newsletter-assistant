@@ -27,7 +27,7 @@
 import functools
 
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 
 import yaml
 
@@ -77,12 +77,16 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise _err(f"entry must be a mapping, got {type(raw).__name__}")
 
-    src_type = raw.get("type")
-    if src_type not in SOURCE_TYPES:
+    src_type_raw = raw.get("type")
+    if src_type_raw not in SOURCE_TYPES:
         raise _err(
-            f"missing or unknown 'type' (got {src_type!r}); "
+            f"missing or unknown 'type' (got {src_type_raw!r}); "
             f"expected one of {sorted(SOURCE_TYPES)}"
         )
+    # Narrow from `Any` to `SourceType` so the dispatch chain below is
+    # exhaustiveness-checked by mypy. The membership check above guarantees
+    # the value is one of the Literal members.
+    src_type: SourceType = cast(SourceType, src_type_raw)
 
     label = raw.get("label")
     if not isinstance(label, str) or not label:
