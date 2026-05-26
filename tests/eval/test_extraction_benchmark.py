@@ -12,7 +12,7 @@ from eval.benchmark.extraction.judges.base import (
 )
 from eval.benchmark.extraction.prompts import (
     PROMPT_LABELS,
-    _strip_design_notes,
+    strip_design_notes,
     get_prompt,
 )
 from eval.benchmark.extraction.runner import _resolve_winner_variant, _summarise_ab
@@ -273,27 +273,27 @@ def test_parse_judge_response_without_reasoning_field_still_parses() -> None:
 # these tests.
 
 
-def test_strip_design_notes_keeps_only_body_after_separator() -> None:
+def teststrip_design_notes_keeps_only_body_after_separator() -> None:
     text = "# Design notes\n\nBlah blah.\n\n---\n\nReal prompt body.\n"
-    assert _strip_design_notes(text) == "Real prompt body.\n"
+    assert strip_design_notes(text) == "Real prompt body.\n"
 
 
-def test_strip_design_notes_returns_text_unchanged_when_no_separator() -> None:
+def teststrip_design_notes_returns_text_unchanged_when_no_separator() -> None:
     """A header-less prompt body must be returned verbatim."""
     text = "You extract structured information from articles.\n"
-    assert _strip_design_notes(text) == text
+    assert strip_design_notes(text) == text
 
 
-def test_strip_design_notes_only_splits_on_first_separator() -> None:
+def teststrip_design_notes_only_splits_on_first_separator() -> None:
     """`---` on its own line inside the prompt body must NOT be stripped further."""
     text = "# Notes\n\n---\n\nBody line 1.\n\n---\n\nBody line 2.\n"
-    assert _strip_design_notes(text) == "Body line 1.\n\n---\n\nBody line 2.\n"
+    assert strip_design_notes(text) == "Body line 1.\n\n---\n\nBody line 2.\n"
 
 
-def test_strip_design_notes_ignores_inline_triple_dashes() -> None:
+def teststrip_design_notes_ignores_inline_triple_dashes() -> None:
     """Only `\\n---\\n` counts as a separator — inline `---` (em-dash typography etc.) is body."""
     text = "Some body with a stretch — like this --- mid-sentence — and no real HR.\n"
-    assert _strip_design_notes(text) == text
+    assert strip_design_notes(text) == text
 
 
 def test_prompt_labels_include_current_and_at_least_one_candidate() -> None:

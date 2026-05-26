@@ -25,7 +25,7 @@ _SETTINGS_FIELD_FOR_FAMILY: Final[dict[str, str]] = {
 }
 
 
-def _strip_design_notes(text: str) -> str:
+def strip_design_notes(text: str) -> str:
     """Return the prompt body, discarding the design-notes header if present.
 
     The separator must be on its own line (`\\n---\\n`) so HRs inside a
@@ -65,7 +65,7 @@ def get_prompt(family: str, label: str) -> str:
             f"unknown prompt: family={family!r} label={resolved!r} "
             f"(no file at {path})"
         )
-    return _strip_design_notes(path.read_text())
+    return strip_design_notes(path.read_text())
 
 
 def discover_labels(family: str) -> tuple[str, ...]:
@@ -80,4 +80,4 @@ PROMPT_LABELS: dict[str, tuple[str, ...]] = {
 """All loadable labels per family. `"current"` is a meta-label resolved at
 call time; the rest are real `<label>.md` files in the family directory."""
 
-__all__ = ["PROMPT_LABELS", "discover_labels", "get_prompt"]
+__all__ = ["PROMPT_LABELS", "discover_labels", "get_prompt", "strip_design_notes"]

@@ -11,8 +11,8 @@ without dragging the family-name argument into every caller.
 """
 
 from core.prompts import PROMPT_LABELS as _ALL_PROMPT_LABELS
-from core.prompts import _strip_design_notes
 from core.prompts import get_prompt as _get_prompt
+from core.prompts import strip_design_notes
 
 
 def get_prompt(label: str) -> str:
@@ -23,4 +23,4 @@ def get_prompt(label: str) -> str:
 PROMPT_LABELS: tuple[str, ...] = _ALL_PROMPT_LABELS["extraction"]
 """All loadable extraction prompt labels (incl. the `"current"` meta-label)."""
 
-__all__ = ["PROMPT_LABELS", "_strip_design_notes", "get_prompt"]
+__all__ = ["PROMPT_LABELS", "get_prompt", "strip_design_notes"]

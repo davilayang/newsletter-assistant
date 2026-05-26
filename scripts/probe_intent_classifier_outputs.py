@@ -36,7 +36,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(REPO_ROOT / ".env")
 
 from agent.memory.intent_classifier import INTENTS, IntentLabel  # noqa: E402
-from core.llm.chains import build_intent_classifier_chain  # noqa: E402
+from core.llm import build_intent_classifier_chain  # noqa: E402
 from langchain_core.messages import HumanMessage, SystemMessage  # noqa: E402
 
 _CLASSIFIER_INSTRUCTION = (
