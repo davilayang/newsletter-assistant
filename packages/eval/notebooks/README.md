@@ -45,8 +45,7 @@ The MCP server itself is launched via `uvx jupyter-mcp-server@latest` — no ext
 
 | Notebook | Purpose |
 |---|---|
-| `main_agent_prompt_ab.ipynb` | Side-by-side compare of `main_agent/v1.md` / `v2.md` / `v3.md`. `SOURCE = "synthetic"` runs 13 hand-crafted personalization-mix scenarios (Profile Card only). `SOURCE = "session"` + `SESSION_ID` replays a real production session's user turns with the **full live injection stack** — Profile Card + Topic Card (from `raw_store.db`) + Response Policy (from `sessions.db.policy_log`). Backs the lens-deprecation v3 decision (personal-knowledge-OS ADR-014). |
-| `main_agent_session_ab.ipynb` | **Production-fidelity A/B.** Session-only (no synthetic mode), three columns per turn: prompt A, prompt B, and the recorded live response from `sessions.db.turns`. Point-in-time Profile Card (`profile_attrs.valid_from/valid_to`) + Topic Card + Response Policy — what the model saw at session time. Configuration block at the top: `SESSION_ID`, `PROMPT_A`, `PROMPT_B`, `MODEL`, `TEMPERATURE`, `MAX_TOKENS`, `TURN_LIMIT`. The canonical surface for evaluating any future `main_agent` prompt change against production. |
+| `main_agent_session_ab.ipynb` | **Production-fidelity A/B.** Session-only, three columns per turn: prompt A, prompt B, and the recorded live response from `sessions.db.turns`. Cumulative conversation history replay; injection stack matches `services/agent/src/agent/memory/context.py:inject_per_turn` (Topic → Profile → Policy, point-in-time Profile Card from `profile_attrs.valid_from/valid_to`). Configuration block at the top: `SESSION_ID`, `PROMPT_A`, `PROMPT_B`, `MODEL`, `TEMPERATURE`, `MAX_TOKENS`, `TURN_LIMIT`. The canonical surface for evaluating any future `main_agent` prompt change against production. Out-of-scope fidelity gaps are listed in the notebook's header markdown (tool bindings, session-rejoin context, lens, session intent). |
 
 ## Conventions
 
