@@ -53,7 +53,8 @@ packages/eval/
 ├── README.md                          ← this file
 ├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass) — `uv run poe jupyter`
 │   ├── README.md                          launch + MCP integration + inventory
-│   └── main_agent_prompt_ab.ipynb         side-by-side main_agent prompt comparison
+│   ├── main_agent_prompt_ab.ipynb         side-by-side main_agent prompt comparison (synthetic + session)
+│   └── main_agent_session_ab.ipynb        production-fidelity A vs B vs recorded session A/B
 ├── scenarios/                         ← YAML fixtures for eval.scenario
 │   ├── drill_down.yaml
 │   ├── error_recovery.yaml
