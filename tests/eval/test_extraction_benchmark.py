@@ -12,8 +12,8 @@ from eval.benchmark.extraction.judges.base import (
 )
 from eval.benchmark.extraction.prompts import (
     PROMPT_LABELS,
-    strip_design_notes,
     get_prompt,
+    strip_design_notes,
 )
 from eval.benchmark.extraction.runner import _resolve_winner_variant, _summarise_ab
 from eval.benchmark.extraction.schema import GoldenItem, JudgeVerdict, ShapeTag
