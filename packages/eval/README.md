@@ -52,7 +52,7 @@ Rule of thumb: **post_session is a flat public API; benchmark is a structured li
 packages/eval/
 ├── README.md                          ← this file
 ├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass)
-│   └── prompt_compare.ipynb           ← side-by-side main_agent prompt comparison
+│   └── main_agent_prompt_ab.ipynb           ← side-by-side main_agent prompt comparison
 ├── scenarios/                         ← YAML fixtures for eval.scenario
 │   ├── drill_down.yaml
 │   ├── error_recovery.yaml
