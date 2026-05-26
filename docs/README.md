@@ -14,14 +14,12 @@ self-contained (no links to gitignored paths).
 
 ```
 docs/
-├── README.md           ← you are here
-├── schema/             ← SQLite ER diagrams + drift-check protocol
-│   ├── README.md           deep doc: edit protocol, cross-DB joins, orphan tables
-│   ├── sessions.dbml       voice/text session transcripts + user memory + audit
-│   ├── raw_store.dbml      fetched content + Topic Card + MCP extraction cache
-│   └── research.dbml       research-panel sessions, messages, contexts, documents
-└── styleguides/        ← house rules for adding new artefacts
-    └── marimo.md           how to write a marimo workbench under packages/eval/notebooks/
+├── README.md       ← you are here
+└── schema/         ← SQLite ER diagrams + drift-check protocol
+    ├── README.md       deep doc: edit protocol, cross-DB joins, orphan tables
+    ├── sessions.dbml   voice/text session transcripts + user memory + audit
+    ├── raw_store.dbml  fetched content + Topic Card + MCP extraction cache
+    └── research.dbml   research-panel sessions, messages, contexts, documents
 ```
 
 ## Subsystems
@@ -40,15 +38,3 @@ every dbml edit.
 
 See [`docs/schema/README.md`](schema/README.md) for the edit protocol,
 cross-DB join hints, name-collision notes, and orphan-table catalogue.
-
-### [`styleguides/`](styleguides/) — house rules
-
-Conventions for adding new artefacts whose shape isn't enforced by
-tooling. Currently:
-
-- [`marimo.md`](styleguides/marimo.md) — how to write a marimo workbench
-  (`packages/eval/notebooks/*.py`): cell-communication rules, mutation
-  discipline, dependency convention, validation workflow.
-
-Apply the relevant style guide before opening a PR for new content of
-that shape.
