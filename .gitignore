@@ -52,3 +52,6 @@ k8s/secret.env
 
 # Git worktrees
 .worktrees/
+
+# jupyter-collaboration scratch (per-session CRDT state)
+packages/eval/notebooks/.jupyter/
