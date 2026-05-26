@@ -82,7 +82,7 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 
 ## Cross-package dependencies
 
-- **`core`** — `registry` (load_models, load_subscriptions, load_speech_replacements), `config.settings`, `gmail.client`, `notes`, `relations`
+- **`core`** — `config_loaders` (load_models, load_subscriptions, load_speech_replacements), `config.settings`, `gmail.client`, `notes`, `relations`
 - **`knowledge`** — `session_store`, `user_store`, `vector_store`, `store`, all parsers, `fetcher.fetch_and_cache`
 - **`eval`** — all post-session evaluator functions (imported via `from eval import …` in `evaluators/run.py`)
 - **`livekit.agents`** — Agent, AgentSession, function_tool decorator, ChatContext

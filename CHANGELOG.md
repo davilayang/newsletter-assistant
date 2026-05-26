@@ -7,9 +7,27 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.27.1] — 2026-05-26
+
+### Added
+
+- **Gmail OAuth credential paths now configurable via a new `CREDS_DIR` env var.** `settings.paths.gmail_credentials_json` and `settings.paths.gmail_token_json` replace the hardcoded `Path("creds/gmail/…")` literals in `gmail/client.py` — consistent with the existing `DATA_DIR`/`CONFIG_DIR` pattern and required for container deployments that need a non-default creds location. (`packages/core/src/core/config.py`, `packages/core/src/core/gmail/client.py`)
+
+- **`core.prompts.strip_design_notes` is now part of the public API.** Promoted from `_strip_design_notes` (private) and re-exported from `core.prompts.__init__`. Callers outside the loader can now strip design-notes headers without reaching into package internals. (`packages/core/src/core/prompts/loader.py`, `packages/core/src/core/prompts/__init__.py`)
+
 ### Changed
 
-- **`packages/core/` post-audit cleanup.** Cross-package import audit of `core/` produced nine commits: prune of ten unused symbols (`Paths.langfuse_scores_yaml`, `Paths.datasette_metadata_yaml`, `relations.label_for`, `LLMCallResult.metrics_suffix`, three CLI auxiliary fns, `claude_cli.run_claude`, `gmail.ops.{create_draft_message,send_draft}`); promotion of `core.prompts._strip_design_notes` to public `strip_design_notes`; routing of Gmail OAuth creds through `settings.paths.*` (new optional `CREDS_DIR` env var, symmetric with `DATA_DIR`/`CONFIG_DIR`); unification of `relations.py` caching to match `config_loaders.py`'s `@functools.cache` shape; rename of `core.registry` → `core.config_loaders` so the module name reflects its actual job (loads four YAMLs, not just subscriptions); move of the prompts loader out of `prompts/__init__.py` into `prompts/loader.py` so every `core/` `__init__.py` follows one rule (empty by default, curated `__all__` re-exports never logic); and promotion of `SourceType`/`TierName` Literal aliases to load-bearing type annotations on the fetcher orchestrator's tier-name carriers and `_validate_entry`'s dispatch chain. mypy clean across 139 files; 873 tests pass. No external API changes — every workspace import was updated in the same commit. (`packages/core/`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/`, `services/frontend/`, `scripts/`, `tests/`, `CLAUDE.md`)
+- **`core.registry` renamed to `core.config_loaders`.** The module loads four YAMLs (subscriptions, models, speech_replacements, quick_replies), not just subscriptions — the old name was misleading. All workspace imports updated in the same commit; no external behaviour change. (`packages/core/src/core/config_loaders.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/subscriptions/registry.py`, `scripts/`)
+
+- **`SourceType` and `TierName` Literal aliases are now load-bearing type annotations on the fetcher orchestrator.** `_TIERS_BY_URL_KIND`, `_TIER_FETCHERS`, `tiers_for_url`, `_resolve_named_tiers`, and `FetchTier` are all typed against `TierName`; mypy enforces tier-name correctness rather than leaving it implicit in bare `str`. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `packages/core/src/core/config_loaders.py`)
+
+- **Prompt loader logic moved from `prompts/__init__.py` into `prompts/loader.py`.** Every `core/` `__init__.py` now follows one rule — either empty or a curated `__all__` re-export, never executable logic. External callers (`from core.prompts import get_prompt`) are unaffected; the public surface is unchanged. (`packages/core/src/core/prompts/loader.py`, `packages/core/src/core/prompts/__init__.py`)
+
+### Removed
+
+- **Dead code pruned from `packages/core/` following a cross-package import audit.** Removed: `claude_cli.run_claude` (non-streaming, zero callers — research panel uses `run_claude_streaming` only), `claude_cli.check_cli_available`, `claude_cli.check_cli_auth`, `gemini_cli.check_gemini_available`, `gmail.ops.create_draft_message`, `gmail.ops.send_draft`, `LLMCallResult.metrics_suffix`, `relations.label_for`, `Paths.langfuse_scores_yaml`, `Paths.datasette_metadata_yaml`. None were called from any workspace package. (`packages/core/src/core/claude_cli.py`, `packages/core/src/core/gemini_cli.py`, `packages/core/src/core/gmail/ops.py`, `packages/core/src/core/llm/types.py`, `packages/core/src/core/relations.py`, `packages/core/src/core/config.py`)
 
 ---
 

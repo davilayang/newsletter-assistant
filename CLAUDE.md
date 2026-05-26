@@ -276,8 +276,9 @@ data/                     # Runtime — gitignored
   codebases/              # Git repos for research panel context picker (symlinks locally, cloned on deploy)
 
 creds/                    # GCP OAuth credentials — gitignored
-  credentials.json        # Download from Google Cloud Console
-  token.json              # Auto-generated on first run
+  gmail/
+    credentials.json      # Download from Google Cloud Console
+    token.json            # Auto-generated on first run
 
 docker/                   # Per-service Dockerfiles
   agent/Dockerfile
@@ -380,7 +381,7 @@ The server exposes:
 
 ## Setup Prerequisites
 
-1. GCP OAuth 2.0 credentials at `creds/credentials.json` (Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs)
+1. GCP OAuth 2.0 credentials at `creds/gmail/credentials.json` (Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs)
 2. `.env` file at project root — required keys (see `packages/core/src/core/config.py`):
    - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
    - `GROQ_API_KEY` *(STT — Groq Whisper)*
