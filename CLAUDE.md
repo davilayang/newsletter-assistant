@@ -138,6 +138,7 @@ uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare m
 uv run poe agent               # Run voice agent (console mode, loads .env)
 uv run poe agent dev           # Run voice agent in dev mode
 uv run poe frontend            # Run NiceGUI UI at http://127.0.0.1:8080 (loads .env)
+uv run poe jupyter             # Launch JupyterLab on port 8888 (notebooks extra; auth via JUPYTER_SERVER_TOKEN)
 ```
 
 ## Datasette (DB Browser + JSON API)
@@ -202,6 +203,8 @@ packages/
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
     post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
     benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
+  eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`)
+    main_agent_session_ab.ipynb  # Main-agent prompt A/B session workbench
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`
@@ -392,13 +395,14 @@ The server exposes:
    - `LLAMA_CLOUD_BASE_URL` *(optional — default `https://api.cloud.eu.llamaindex.ai`; switch regions if your key is US)*
    - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
    - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
-   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
+   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v2`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
    - `EXTRACTION_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/extraction/` the sub-agent loads)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, ChromaDB, notes, research output. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
+   - `JUPYTER_SERVER_TOKEN` *(optional — dev-only; auth token for `poe jupyter` JupyterLab server and jupyter MCP client)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
 4. `ffmpeg` installed *(required for podcast audio chunking via pydub)*

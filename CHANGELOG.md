@@ -9,6 +9,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.27.0] — 2026-05-26
+
+### Added
+
+- **Production-fidelity `main_agent` A/B workbench lands at `packages/eval/notebooks/main_agent_session_ab.ipynb`.** Three columns per turn — prompt A, prompt B, and the recorded live response from `sessions.db` — with cumulative history replay and injection order matching production (`context.py:inject_per_turn`). The canonical surface for evaluating any future `main_agent` prompt change against real sessions. (`packages/eval/notebooks/main_agent_session_ab.ipynb`, `packages/eval/notebooks/README.md`)
+
+- **`prompts/main_agent/v3.md` ships as the ablation baseline.** Adds explicit "when present, use it like this" guidance for all three front-door injections (Profile Card, Topic Card, Response Policy) that v2 left to model inference; workbench A/B showed v3 regresses out-of-domain (per ADR-015), so the default stays `v2`. (`packages/core/src/core/prompts/main_agent/v3.md`)
+
+- **`notebooks` optional-dependency extra + `uv run poe jupyter` task.** Jupyter/JupyterLab/pandas moved out of `dev` into a `notebooks` extra; `poe jupyter` launches JupyterLab on port 8888 with a `JUPYTER_SERVER_TOKEN` from `.env` that matches the optional `.mcp.json` `jupyter` MCP server entry. Production Dockerfiles are unaffected. (`pyproject.toml`, `.env.example`, `packages/eval/notebooks/README.md`)
+
+### Changed
+
+- **`main_agent` production default flipped from `v1` → `v2`.** `Settings.main_agent_prompt_label` now ships at `v2`; `MAIN_AGENT_PROMPT_LABEL` env var still wins. v2 passed production validation (36/40 scenario MATCH, ADR-015); v3 stays on disk as the rollback/ablation target. (`packages/core/src/core/config.py`)
+
+---
+
 ## [0.26.21] — 2026-05-25
 
 ### Changed
