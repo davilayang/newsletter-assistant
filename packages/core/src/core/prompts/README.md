@@ -76,7 +76,7 @@ loads once at import, eval harness loads tens of times per run).
 2. Add a `Settings.*_prompt_label` field on `Settings` (default to the
    initial label).
 3. Register the family → field name mapping inside this package's
-   `__init__.py` (the loader looks it up to resolve `"current"`).
+   `loader.py` (the loader looks it up to resolve `"current"`).
 4. Update this README's families list above.
 
 ## Why this lives in `core/`

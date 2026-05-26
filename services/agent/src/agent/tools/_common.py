@@ -8,9 +8,9 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from core.config import settings
+from core.config_loaders import load_subscriptions
 from core.extraction_followups import parse_followup_questions
 from core.prompts import get_prompt
-from core.registry import load_subscriptions
 from livekit.agents import RunContext, ToolError
 
 logger = logging.getLogger(__name__)
@@ -142,9 +142,10 @@ async def extract_content(
         _persist_topic_card(content_id, result.text)
         if context is not None:
             await _publish_followups(context, content_id, result.text)
-        # Don't append metrics_suffix() — it leaks debug text into the LLM
-        # context and wastes tokens. Sub-agent metrics are already captured
-        # in the Langfuse observation via add_llm_call_observation().
+        # Don't append LLM call metrics to the tool result — they leak debug
+        # text into the LLM context and waste tokens. Sub-agent metrics are
+        # already captured in the Langfuse observation via
+        # add_llm_call_observation().
         return f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
     except Exception:
         logger.warning(

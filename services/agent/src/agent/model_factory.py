@@ -7,7 +7,7 @@ import os
 from typing import Any
 
 from core.config import settings
-from core.registry import load_models
+from core.config_loaders import load_models
 from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter

@@ -2,19 +2,16 @@
 # Single source of truth for the facts-table relation taxonomy.
 # See config/relations.yaml for the data; this module is just the loader.
 
+import functools
 import logging
 
 from dataclasses import dataclass
-from functools import lru_cache
-from pathlib import Path
 
 import yaml
 
 from core.config import settings
 
 logger = logging.getLogger(__name__)
-
-_CONFIG_PATH: Path = settings.paths.relations_yaml
 
 
 @dataclass(frozen=True)
@@ -34,20 +31,16 @@ class Relation:
     """Concrete object-text examples; useful for prompts + UI placeholder text."""
 
 
-@lru_cache(maxsize=4)
-def _read_config(config_path: Path) -> dict:
-    """Read and parse relations.yaml. Cached per config_path."""
-    with open(config_path) as f:
-        return yaml.safe_load(f)
-
-
-def load_relations(config_path: Path = _CONFIG_PATH) -> tuple[Relation, ...]:
+@functools.cache
+def load_relations() -> tuple[Relation, ...]:
     """Return all defined relations in declared order.
 
     The order in `config/relations.yaml` is the canonical display order
-    used by the drawer. Cached via `_read_config`'s lru_cache.
+    used by the drawer. Cached; call `load_relations.cache_clear()` in
+    tests to force a re-read.
     """
-    data = _read_config(config_path)
+    with open(settings.paths.relations_yaml) as f:
+        data = yaml.safe_load(f)
     return tuple(
         Relation(
             key=r["key"],
@@ -59,16 +52,7 @@ def load_relations(config_path: Path = _CONFIG_PATH) -> tuple[Relation, ...]:
     )
 
 
-def valid_keys(config_path: Path = _CONFIG_PATH) -> frozenset[str]:
+@functools.cache
+def valid_keys() -> frozenset[str]:
     """The set of valid relation keys for input validation."""
-    return frozenset(r.key for r in load_relations(config_path))
-
-
-def label_for(key: str, config_path: Path = _CONFIG_PATH) -> str:
-    """Lookup the display label for a relation key. Raises KeyError if unknown."""
-    for r in load_relations(config_path):
-        if r.key == key:
-            return r.label
-    raise KeyError(
-        f"Unknown relation key {key!r}. Valid: {sorted(valid_keys(config_path))}"
-    )
+    return frozenset(r.key for r in load_relations())

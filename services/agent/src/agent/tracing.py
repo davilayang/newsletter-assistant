@@ -786,6 +786,17 @@ def init() -> None:
         # chain factory itself now lives in `core.llm` and reads
         # `config/models.yaml` directly — no chain-builder registration
         # needed here.
+        #
+        # Why the import is deferred (not module-top):
+        # 1. Optional-dep cluster — every import in this `try` block
+        #    (langfuse, livekit.agents.telemetry, opentelemetry, knowledge,
+        #    core.llm) is gated by the LANGFUSE_*-keys early return above.
+        #    Keeping them all deferred means a non-tracing agent doesn't
+        #    pay the import cost or need the packages on PYTHONPATH.
+        # 2. Defensive boot — the surrounding `except Exception` catches
+        #    a broken `core.llm` and degrades to "tracing disabled"
+        #    instead of crashing agent startup. There is NO circular dep
+        #    here; `core.llm` does not import from `agent/`.
         from core import llm as core_llm
 
         core_llm.register_observation_sink(add_llm_call_observation)

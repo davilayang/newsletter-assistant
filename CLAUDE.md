@@ -189,7 +189,7 @@ packages/
     extraction_followups.py  # Follow-up chip generation for extraction results
     prompts/              # Versioned prompt families — main_agent/, extraction/, session_summary/ (each holds <label>.md files); loader: core.prompts.get_prompt(family, label); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
-    registry.py           # Subscription registry loader (reads config/subscriptions.yaml)
+    config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
 
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
@@ -276,8 +276,9 @@ data/                     # Runtime — gitignored
   codebases/              # Git repos for research panel context picker (symlinks locally, cloned on deploy)
 
 creds/                    # GCP OAuth credentials — gitignored
-  credentials.json        # Download from Google Cloud Console
-  token.json              # Auto-generated on first run
+  gmail/
+    credentials.json      # Download from Google Cloud Console
+    token.json            # Auto-generated on first run
 
 docker/                   # Per-service Dockerfiles
   agent/Dockerfile
@@ -380,7 +381,7 @@ The server exposes:
 
 ## Setup Prerequisites
 
-1. GCP OAuth 2.0 credentials at `creds/credentials.json` (Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs)
+1. GCP OAuth 2.0 credentials at `creds/gmail/credentials.json` (Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs)
 2. `.env` file at project root — required keys (see `packages/core/src/core/config.py`):
    - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
    - `GROQ_API_KEY` *(STT — Groq Whisper)*
@@ -402,6 +403,7 @@ The server exposes:
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, ChromaDB, notes, research output. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
+   - `CREDS_DIR` *(optional — default repo-relative `creds/`; override to relocate Gmail OAuth credentials + token. Containers should set explicitly.)*
    - `JUPYTER_SERVER_TOKEN` *(optional — dev-only; auth token for `poe jupyter` JupyterLab server and jupyter MCP client)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed

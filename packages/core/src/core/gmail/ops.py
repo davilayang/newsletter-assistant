@@ -5,7 +5,6 @@ import base64
 
 from datetime import datetime, timezone
 from email import policy
-from email.message import EmailMessage
 from email.parser import BytesParser
 
 from .client import get_gmail_service
@@ -167,60 +166,3 @@ def get_message_html_body(message_id: str) -> str | None:
     """Get the raw HTML body of an email, preserving tags for structured parsing."""
     _, email_message = _fetch_raw(message_id)
     return _extract_html_body(email_message)
-
-
-def create_draft_message(message_id: str, reply_body: str):
-    """Create a draft email that replies to the message ID with given body"""
-
-    service = get_gmail_service()
-
-    message = get_message_content(message_id)
-
-    if any(
-        [pattern in message["from"] for pattern in ("no-reply", "no_reply", "noreply")]
-    ):
-        raise ValueError(
-            f"Cannot create draft for no-reply addresses. Got: `{message['from']}`"
-        )
-
-    em = EmailMessage()
-    em["To"] = message["from"]
-    em["Subject"] = "RE: " + message["subject"]
-    em.set_content(reply_body.strip())
-
-    raw = base64.urlsafe_b64encode(em.as_bytes()).decode("utf-8")
-
-    draft = (
-        service.users()
-        .drafts()
-        .create(
-            userId="me",
-            body={
-                "message": {
-                    "raw": raw,
-                    "threadId": message["thread_id"],
-                }
-            },
-        )
-        .execute()
-    )
-
-    return {
-        "draft_id": draft.get("id"),
-        "thread_id": message["thread_id"],
-        "subject": em["Subject"],
-        "body": em.get_content(),
-    }
-
-
-def send_draft(draft_id: str):
-    """Send the draft email"""
-
-    service = get_gmail_service()
-
-    sent = service.users().drafts().send(userId="me", body={"id": draft_id}).execute()
-
-    return {
-        "message_id": sent.get("id"),
-        "thread_id": sent.get("threadId"),
-    }

@@ -1,10 +1,10 @@
 # agent/subscriptions/registry.py
-# Voice-agent-side helpers built on top of core.registry.load_subscriptions().
+# Voice-agent-side helpers built on top of core.config_loaders.load_subscriptions().
 # Exposes the YAML snapshot plus a speech-alias mapping for the LLM prompt.
 # Tools index `SUBSCRIPTIONS[source]` directly; the `source` argument is
 # Literal-constrained at the tool boundary so unknown keys never reach here.
 
-from core.registry import load_subscriptions
+from core.config_loaders import load_subscriptions
 
 # Module-level snapshot bound at import time. `load_subscriptions.cache_clear()`
 # invalidates the registry cache but does NOT refresh this name — tests that

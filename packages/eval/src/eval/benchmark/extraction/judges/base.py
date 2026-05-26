@@ -14,7 +14,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..prompts import _strip_design_notes
+from ..prompts import strip_design_notes
 from ..schema import JudgeVerdict
 
 _SYSTEM_PROMPTS_DIR = Path(__file__).parent / "system_prompts"
@@ -39,7 +39,7 @@ def get_judge_system_prompt(version: str = DEFAULT_JUDGE_PROMPT_VERSION) -> str:
     path = _SYSTEM_PROMPTS_DIR / f"judge_{version}.md"
     if not path.exists():
         raise KeyError(f"unknown judge prompt version: {version!r} (no file at {path})")
-    return _strip_design_notes(path.read_text())
+    return strip_design_notes(path.read_text())
 
 
 def _discover_versions() -> tuple[str, ...]:

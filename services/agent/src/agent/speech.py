@@ -3,7 +3,7 @@
 
 import re
 
-from core.registry import load_speech_replacements
+from core.config_loaders import load_speech_replacements
 
 _SPEECH_REPLACEMENTS: list[tuple[re.Pattern, str]] = [
     (re.compile(e["pattern"]), e["replacement"]) for e in load_speech_replacements()

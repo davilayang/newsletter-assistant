@@ -48,7 +48,7 @@ services/agent/
 │   │   ├── from_email.py              ← Gmail → Medium, TLDR, The Batch, Boring Cash Cow
 │   │   ├── from_rss.py                ← RSS/Atom → podcast episodes
 │   │   ├── from_youtube.py            ← YouTube playlist Atom → video listings
-│   │   ├── registry.py                ← snapshot of core.registry.load_subscriptions()
+│   │   ├── registry.py                ← snapshot of core.config_loaders.load_subscriptions()
 │   │   └── _identity.py               ← make_subscription_content_id(source_key, url)
 │   ├── tools/                         ← LLM @function_tool registrations
 │   │   ├── content.py                 ← fetch_user_content, ask_about_content
@@ -82,7 +82,7 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 
 ## Cross-package dependencies
 
-- **`core`** — `registry` (load_models, load_subscriptions, load_speech_replacements), `config.settings`, `gmail.client`, `notes`, `relations`
+- **`core`** — `config_loaders` (load_models, load_subscriptions, load_speech_replacements), `config.settings`, `gmail.client`, `notes`, `relations`
 - **`knowledge`** — `session_store`, `user_store`, `vector_store`, `store`, all parsers, `fetcher.fetch_and_cache`
 - **`eval`** — all post-session evaluator functions (imported via `from eval import …` in `evaluators/run.py`)
 - **`livekit.agents`** — Agent, AgentSession, function_tool decorator, ChatContext

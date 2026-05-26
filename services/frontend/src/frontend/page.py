@@ -11,8 +11,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from core.config_loaders import load_quick_replies, load_subscriptions
 from core.notes import NOTES_DIR
-from core.registry import load_quick_replies, load_subscriptions
 from core.relations import load_relations
 from nicegui import app, events, run, ui
 
