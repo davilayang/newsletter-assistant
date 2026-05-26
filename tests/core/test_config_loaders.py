@@ -1,4 +1,4 @@
-"""Tests for core.registry.load_subscriptions — schema validation.
+"""Tests for core.config_loaders.load_subscriptions — schema validation.
 
 Exercises the validator via the public `load_subscriptions()` entry point
 rather than the private `_validate_entry` helper, so the test contract is
@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from core.registry import load_subscriptions
+from core.config_loaders import load_subscriptions
 
 _MINIMAL_VALID = {
     "type": "email_listing",
@@ -31,7 +31,7 @@ def _clear_subscription_cache():
 def _load_with(raw: dict) -> dict:
     """Patch `_load_yaml` so `load_subscriptions()` parses *raw* instead of
     the real `config/subscriptions.yaml`. Returns the loader's output."""
-    with patch("core.registry._load_yaml", return_value=raw):
+    with patch("core.config_loaders._load_yaml", return_value=raw):
         return load_subscriptions()
 
 

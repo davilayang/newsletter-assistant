@@ -13,7 +13,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from core.config import settings
-from core.registry import load_models
+from core.config_loaders import load_models
 
 from .types import ChainEntry
 

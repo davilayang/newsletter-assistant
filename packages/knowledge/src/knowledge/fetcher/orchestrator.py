@@ -12,7 +12,7 @@ from datetime import date
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from core.config import settings
-from core.registry import KNOWN_TIERS, load_subscriptions
+from core.config_loaders import KNOWN_TIERS, load_subscriptions
 
 from knowledge import store
 
@@ -148,8 +148,8 @@ def tiers_for_url(url: str) -> list[str]:
 # Tier name → fetcher function. `_TIERS_BY_URL_KIND` (above) and ad-hoc
 # callers reference tiers by these names; the orchestrator looks them up
 # here at fetch time. The set of valid tier names lives in
-# core.registry.KNOWN_TIERS; the assert below catches drift between the
-# two at startup.
+# core.config_loaders.KNOWN_TIERS; the assert below catches drift between
+# the two at startup.
 _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
     "youtube_captions": youtube_api.fetch,
     "groq_whisper": podcast.fetch,
@@ -165,7 +165,7 @@ _TIER_FETCHERS: dict[str, Callable[[str], FetchResult]] = {
 # Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
 # disagree. Adding/removing a tier must touch both in the same commit.
 assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
-    f"tier registry drift between core.registry.KNOWN_TIERS "
+    f"tier registry drift between core.config_loaders.KNOWN_TIERS "
     f"({sorted(KNOWN_TIERS)}) and orchestrator._TIER_FETCHERS "
     f"({sorted(_TIER_FETCHERS.keys())})"
 )
@@ -184,7 +184,7 @@ def _resolve_named_tiers(names: list[str]) -> list[FetchTier]:
     """Map tier names to (name, fetcher) pairs, raising on unknown names and
     dropping tiers whose API key isn't configured.
 
-    Unknown names are caught at YAML load via core.registry's validator; this
+    Unknown names are caught at YAML load via core.config_loaders's validator; this
     raise is a backstop for ad-hoc callers (tests, internal direct calls).
     """
     result: list[FetchTier] = []

@@ -55,9 +55,9 @@ def _patches():
     # core.llm doesn't import settings module-globally — it calls
     # `_resolve_api_key()` per invocation — so patching settings via
     # `core.config.settings` covers both `core.llm` and any other caller.
-    from core import registry
+    from core import config_loaders
 
-    registry.load_models.cache_clear()
+    config_loaders.load_models.cache_clear()
     return (
         patch("core.llm.chains.settings", _make_mock_settings()),
         patch("core.llm.chains.load_models", return_value=_MOCK_MODEL_CONFIG),

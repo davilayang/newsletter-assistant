@@ -117,7 +117,7 @@ Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAV
 
 **Add a new fetcher tier:**
 1. New module in `src/knowledge/fetcher/`. Return `FetchResult` (`content`, `title`, `author`, `content_date`, `error`).
-2. Register in `orchestrator._TIER_FETCHERS` and in `core/registry.KNOWN_TIERS`.
+2. Register in `orchestrator._TIER_FETCHERS` and in `core/config_loaders.KNOWN_TIERS`.
 3. Tag with an `error` string on failure — the orchestrator emits an aggregated `all tiers failed for <url> — t1=…, t2=…` log line for diagnosis.
 
 **Query content:**

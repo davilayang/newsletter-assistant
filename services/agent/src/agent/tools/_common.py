@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from core.config import settings
 from core.extraction_followups import parse_followup_questions
 from core.prompts import get_prompt
-from core.registry import load_subscriptions
+from core.config_loaders import load_subscriptions
 from livekit.agents import RunContext, ToolError
 
 logger = logging.getLogger(__name__)

@@ -188,7 +188,7 @@ packages/
     extraction_followups.py  # Follow-up chip generation for extraction results
     prompts/              # Versioned prompt families — main_agent/, extraction/, session_summary/ (each holds <label>.md files); loader: core.prompts.get_prompt(family, label); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
-    registry.py           # Subscription registry loader (reads config/subscriptions.yaml)
+    config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
 
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout

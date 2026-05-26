@@ -1,5 +1,9 @@
-# core/registry.py
+# core/config_loaders.py
 # Cached loaders for YAML config files used across the project.
+# (Renamed from `core.registry` on 2026-05-26 — the old name implied
+# this module owned a subscription-only loader, but it actually
+# carries the loaders for every shared YAML except relations / lenses /
+# help / themes. The new name reflects scope honestly.)
 #
 # Why this exists:
 #   Several modules (agent.subscriptions.registry, frontend.page,
