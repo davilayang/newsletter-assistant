@@ -50,6 +50,7 @@ The MCP server itself is launched via `uvx jupyter-mcp-server@latest` — no ext
 ## Conventions
 
 - **No long-running cells in committed state.** Run, capture insight, `Edit → Clear All Outputs` before committing if outputs include large data or API responses.
+- **Don't combine MCP cell ops with external `nbconvert --inplace` in the same session.** `jupyter-collaboration` keeps a CRDT representation that can diverge from the on-disk file when you `mcp__jupyter__insert_cell` / `delete_cell` and then run `jupyter nbconvert --clear-output --inplace` from a shell — cells silently disappear. Either stop the jupyter server first (`Ctrl+C` twice), or rebuild the notebook via `nbformat` from a Python script and re-run.
 - **Workbenches test prompt *behaviour*, not infrastructure.** No automated scoring, no scenario regression — that's `eval.scenario` + `eval.benchmark/`. Notebook outputs are eyeball-pass only.
 - **`.ipynb` files in this directory are whitelisted** by `.gitignore`'s `!packages/eval/notebooks/*.ipynb` rule. Notebooks elsewhere in the tree stay ignored.
 - **Findings worth keeping** belong in `ai-findings/` (gitignored scratch) or — if they shift an architectural call — in the personal-knowledge-OS hub's `decisions.md`. The notebook itself is the reproducible source.
