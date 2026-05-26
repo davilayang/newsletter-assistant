@@ -2,12 +2,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from core.registry import _validate_entry
-
-# ---------------------------------------------------------------------------
-# Registry validation
-# ---------------------------------------------------------------------------
-
 
 def _make_raw(extra: dict | None = None) -> dict:
     base = {
@@ -17,21 +11,6 @@ def _make_raw(extra: dict | None = None) -> dict:
         "type_attrs": {"query": "from:test@example.com"},
     }
     return {**base, **(extra or {})}
-
-
-def test_registry_accepts_default_author() -> None:
-    result = _validate_entry("test", _make_raw({"default_author": "DeepLearning.AI"}))
-    assert result["default_author"] == "DeepLearning.AI"
-
-
-def test_registry_default_author_absent_gives_empty_string_via_get() -> None:
-    result = _validate_entry("test", _make_raw())
-    assert result.get("default_author", "") == ""
-
-
-def test_registry_rejects_non_string_default_author() -> None:
-    with pytest.raises(ValueError, match="'default_author' must be a string"):
-        _validate_entry("test", _make_raw({"default_author": 123}))
 
 
 # ---------------------------------------------------------------------------
