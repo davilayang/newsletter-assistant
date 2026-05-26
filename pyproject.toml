@@ -13,6 +13,17 @@ dependencies = [
     "torch",
 ]
 
+[project.optional-dependencies]
+notebooks = [
+    "ipykernel>=7.2.0",
+    "jupyter-collaboration==4.0.2",
+    "jupyter-mcp-tools>=0.1.4",
+    "jupyterlab>=4.5.5",
+    "jupyterlab-vim>=4.1.4",
+    "matplotlib>=3.8",
+    "pandas>=2.0",
+]
+
 [tool.uv.sources]
 newsletter-core = { workspace = true }
 newsletter-knowledge = { workspace = true }
@@ -44,10 +55,6 @@ dev = [
     "pytest-mock>=3.10.0,<4.0.0",
     "ruff>=0.4.6,<1.0.0",
     "deepeval>=3.9.5",
-    "ipython",
-    "jupyterlab",
-    "jupyterlab-vim",
-    "pandas",
     "playwright>=1.58.0",
     "playwright-stealth>=2.0.2",
     "types-pyyaml>=6.0.12.20250915",
@@ -96,6 +103,23 @@ help = "Run Datasette locally on port 8081 with the same metadata as Docker. Ove
   name = "port"
   options = ["--port"]
   default = "8081"
+
+## Notebooks ##
+
+[tool.poe.tasks.jupyter]
+cmd = """
+  uv run --extra notebooks jupyter lab packages/eval/notebooks/
+    --port 8888
+    --IdentityProvider.token "${JUPYTER_SERVER_TOKEN}"
+    --no-browser
+"""
+envfile = ".env"
+help = """
+  Launch JupyterLab on port 8888 with the [notebooks] extra installed.
+  The token is a fixed localhost-only dev string (no real secret) that
+  matches .mcp.json so the jupyter MCP server can authenticate against
+  this server. Don't expose 8888 publicly.
+"""
 
 ## Ops ##
 
