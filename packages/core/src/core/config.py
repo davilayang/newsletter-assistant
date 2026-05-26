@@ -95,10 +95,12 @@ class Settings(BaseSettings):
     neo4j_password: str = ""
 
     # ── Filesystem roots ──────────────────────────────────────────────────
-    # Override via DATA_DIR / CONFIG_DIR env. In containers these MUST be set
-    # explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback may be wrong.
+    # Override via DATA_DIR / CONFIG_DIR / CREDS_DIR env. In containers these
+    # MUST be set explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback
+    # may be wrong.
     data_dir: Path = Field(default_factory=lambda: _detect_project_root() / "data")
     config_dir: Path = Field(default_factory=lambda: _detect_project_root() / "config")
+    creds_dir: Path = Field(default_factory=lambda: _detect_project_root() / "creds")
 
     # Backwards-compatible env alias so existing CODEBASES_DIR=… keeps working.
     # Read via settings.paths.codebases (falls back to data/codebases when unset).
@@ -109,6 +111,7 @@ class Settings(BaseSettings):
         # Force absolute paths so downstream Path arithmetic is unambiguous.
         self.data_dir = self.data_dir.expanduser().resolve()
         self.config_dir = self.config_dir.expanduser().resolve()
+        self.creds_dir = self.creds_dir.expanduser().resolve()
         if self.codebases_dir_override is not None:
             self.codebases_dir_override = (
                 self.codebases_dir_override.expanduser().resolve()
@@ -120,6 +123,7 @@ class Settings(BaseSettings):
         return Paths(
             data=self.data_dir,
             config=self.config_dir,
+            creds=self.creds_dir,
             codebases_override=self.codebases_dir_override,
         )
 
@@ -134,6 +138,7 @@ class Paths:
 
     data: Path
     config: Path
+    creds: Path
     codebases_override: Path | None = None
 
     # ── data/ ─────────────────────────────────────────────────────────────
@@ -206,6 +211,15 @@ class Paths:
     @property
     def relations_yaml(self) -> Path:
         return self.config / "relations.yaml"
+
+    # ── creds/ ────────────────────────────────────────────────────────────
+    @property
+    def gmail_credentials_json(self) -> Path:
+        return self.creds / "gmail" / "credentials.json"
+
+    @property
+    def gmail_token_json(self) -> Path:
+        return self.creds / "gmail" / "token.json"
 
 
 settings = Settings()

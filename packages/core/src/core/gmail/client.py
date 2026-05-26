@@ -3,7 +3,6 @@
 
 import logging
 
-from pathlib import Path
 from typing import Sequence
 
 from google.auth.exceptions import RefreshError
@@ -11,6 +10,8 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
+
+from core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -22,9 +23,6 @@ SCOPES: Sequence[str] = [
     "https://www.googleapis.com/auth/gmail.compose",
 ]
 
-CREDENTIALS_FILE = Path("creds/gmail/credentials.json")
-TOKEN_FILE = Path("creds/gmail/token.json")
-
 
 def authenticate(interactive: bool = True) -> Credentials:
     """Load or obtain Gmail OAuth credentials.
@@ -33,10 +31,12 @@ def authenticate(interactive: bool = True) -> Credentials:
         interactive: If True, opens a browser for re-auth when needed.
                      If False, raises an error instead (safe for agent sessions).
     """
+    token_file = settings.paths.gmail_token_json
+    credentials_file = settings.paths.gmail_credentials_json
     creds: Credentials | None = None
 
-    if TOKEN_FILE.exists():
-        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+    if token_file.exists():
+        creds = Credentials.from_authorized_user_file(str(token_file), SCOPES)
         if creds.expired:
             logger.info(
                 "Gmail OAuth token expired (refresh_token=%s)",
@@ -49,7 +49,7 @@ def authenticate(interactive: bool = True) -> Credentials:
                 creds.refresh(Request())
             except RefreshError:
                 logger.warning("Gmail refresh token invalid.")
-                TOKEN_FILE.unlink(missing_ok=True)
+                token_file.unlink(missing_ok=True)
                 creds = None
 
         if not creds or not creds.valid:
@@ -59,11 +59,11 @@ def authenticate(interactive: bool = True) -> Credentials:
                     "Run `uv run poe refresh-creds` locally to re-authenticate."
                 )
             flow = InstalledAppFlow.from_client_secrets_file(
-                str(CREDENTIALS_FILE), SCOPES
+                str(credentials_file), SCOPES
             )
             creds = flow.run_local_server(port=0)  # type: ignore
 
-        with TOKEN_FILE.open("w") as f:
+        with token_file.open("w") as f:
             f.write(creds.to_json())  # type: ignore
 
     return creds  # type: ignore
