@@ -1,83 +1,14 @@
-"""Versioned prompt families used across the OS.
+# core/prompts/__init__.py
+# Public re-export surface for the prompt loader. Loader logic lives in
+# `loader.py`; this module keeps the `__init__` empty of logic so the
+# package follows the same shape as `core/llm` and `core/gmail` —
+# `__init__.py` is either empty or a curated re-export, never code.
 
-Each subdirectory under this package is a prompt *family* (`main_agent`,
-`extraction`, …). Files inside a family are labelled markdown — `v1.md`,
-`v2.md`, etc. The active label per family is selected via Settings:
-
-    - main_agent: Settings.main_agent_prompt_label (env MAIN_AGENT_PROMPT_LABEL)
-    - extraction: Settings.extraction_prompt_label (env EXTRACTION_PROMPT_LABEL)
-
-A markdown design-notes header at the top of each `<label>.md` (everything
-above the first `\\n---\\n` separator) is stripped by the loader before
-the prompt reaches the LLM — see `README.md` alongside this file.
-"""
-
-from pathlib import Path
-from typing import Final
-
-_PROMPTS_DIR = Path(__file__).parent
-_NOTES_SEPARATOR = "\n---\n"
-
-_SETTINGS_FIELD_FOR_FAMILY: Final[dict[str, str]] = {
-    "main_agent": "main_agent_prompt_label",
-    "extraction": "extraction_prompt_label",
-    "session_summary": "session_summary_prompt_label",
-}
-
-
-def strip_design_notes(text: str) -> str:
-    """Return the prompt body, discarding the design-notes header if present.
-
-    The separator must be on its own line (`\\n---\\n`) so HRs inside a
-    prompt body aren't mis-detected.
-    """
-    if _NOTES_SEPARATOR not in text:
-        return text
-    _, body = text.split(_NOTES_SEPARATOR, 1)
-    return body.lstrip()
-
-
-def _resolve_label(family: str, label: str) -> str:
-    if label != "current":
-        return label
-    if family not in _SETTINGS_FIELD_FOR_FAMILY:
-        raise KeyError(f"unknown prompt family: {family!r}")
-    from core.config import settings
-
-    return getattr(settings, _SETTINGS_FIELD_FOR_FAMILY[family])
-
-
-def get_prompt(family: str, label: str) -> str:
-    """Return the prompt text for `(family, label)`, design notes stripped.
-
-    `label="current"` resolves to the active per-family Settings label
-    (handy for eval CLIs A/B-ing against "whatever production runs") and
-    is re-resolved on every call — monkeypatching `settings.<field>` in
-    tests is observed immediately. Not cached: every callsite today reads
-    each prompt once at module import; caching `("current", …)` keys
-    would freeze the resolved label into the cache, defeating the
-    meta-label, so the simpler design is "no cache."
-    """
-    resolved = _resolve_label(family, label)
-    path = _PROMPTS_DIR / family / f"{resolved}.md"
-    if not path.exists():
-        raise KeyError(
-            f"unknown prompt: family={family!r} label={resolved!r} "
-            f"(no file at {path})"
-        )
-    return strip_design_notes(path.read_text())
-
-
-def discover_labels(family: str) -> tuple[str, ...]:
-    """All real `<label>.md` files in this family, sorted lexicographically."""
-    return tuple(sorted(p.stem for p in (_PROMPTS_DIR / family).glob("*.md")))
-
-
-PROMPT_LABELS: dict[str, tuple[str, ...]] = {
-    family: ("current",) + discover_labels(family)
-    for family in _SETTINGS_FIELD_FOR_FAMILY
-}
-"""All loadable labels per family. `"current"` is a meta-label resolved at
-call time; the rest are real `<label>.md` files in the family directory."""
+from .loader import (
+    PROMPT_LABELS,
+    discover_labels,
+    get_prompt,
+    strip_design_notes,
+)
 
 __all__ = ["PROMPT_LABELS", "discover_labels", "get_prompt", "strip_design_notes"]
