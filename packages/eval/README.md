@@ -51,6 +51,8 @@ Rule of thumb: **post_session is a flat public API; benchmark is a structured li
 ```
 packages/eval/
 ├── README.md                          ← this file
+├── notebooks/                         ← marimo workbenches (offline, eyeball-pass)
+│   └── prompt_compare.py              ← side-by-side main_agent prompt comparison
 ├── scenarios/                         ← YAML fixtures for eval.scenario
 │   ├── drill_down.yaml
 │   ├── error_recovery.yaml

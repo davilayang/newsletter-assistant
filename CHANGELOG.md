@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Marimo workbench for side-by-side `main_agent` prompt comparison lands at `packages/eval/notebooks/prompt_compare.py`.** Offline, eyeball-pass surface that loads any combination of `v1`/`v2`/`v3` prompts, injects the production Profile Card (with synthesised fallback when the local DB is empty), runs 13 scenarios (5 high-bearing personalization, 4 mid, 4 low) through `gpt-4.1-mini`, and renders responses side-by-side via `mo.hstack` + a scenario dropdown. Backs the lens-deprecation v3 decision per the personal-knowledge-OS decision log ADR-014 — workbench tests prompt *behaviour* on synthetic turns, not infrastructure delivery. `marimo` added to the `dev` dependency group only (all production Dockerfiles use `--no-dev`). Run: `uv run marimo edit packages/eval/notebooks/prompt_compare.py`. (`packages/eval/notebooks/prompt_compare.py`, `packages/eval/README.md`, `pyproject.toml`)
+
 ---
 
 ## [0.26.21] — 2026-05-25
