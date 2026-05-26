@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     # Main agent (voice loop) prompt — picks which file in
     # `core.prompts.main_agent/<label>.md` the agent loads at boot.
     # Path resolves at import time; change requires process restart.
-    main_agent_prompt_label: str = "v1"
+    main_agent_prompt_label: str = "v2"
 
     # Post-session summary prompt — picks which file in
     # `core.prompts.session_summary/<label>.md` the summariser loads
