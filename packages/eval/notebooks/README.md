@@ -45,7 +45,7 @@ The MCP server itself is launched via `uvx jupyter-mcp-server@latest` — no ext
 
 | Notebook | Purpose |
 |---|---|
-| `main_agent_prompt_ab.ipynb` | Side-by-side compare of `main_agent/v1.md` / `v2.md` / `v3.md`. `SOURCE = "synthetic"` runs 13 hand-crafted personalization-mix scenarios; `SOURCE = "session"` + `SESSION_ID` replays a real production session's user turns from `sessions.db`. Backs the lens-deprecation v3 decision (personal-knowledge-OS ADR-014). |
+| `main_agent_prompt_ab.ipynb` | Side-by-side compare of `main_agent/v1.md` / `v2.md` / `v3.md`. `SOURCE = "synthetic"` runs 13 hand-crafted personalization-mix scenarios (Profile Card only). `SOURCE = "session"` + `SESSION_ID` replays a real production session's user turns with the **full live injection stack** — Profile Card + Topic Card (from `raw_store.db`) + Response Policy (from `sessions.db.policy_log`). Backs the lens-deprecation v3 decision (personal-knowledge-OS ADR-014). |
 
 ## Conventions
 
