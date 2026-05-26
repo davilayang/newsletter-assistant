@@ -62,13 +62,3 @@ def load_relations(config_path: Path = _CONFIG_PATH) -> tuple[Relation, ...]:
 def valid_keys(config_path: Path = _CONFIG_PATH) -> frozenset[str]:
     """The set of valid relation keys for input validation."""
     return frozenset(r.key for r in load_relations(config_path))
-
-
-def label_for(key: str, config_path: Path = _CONFIG_PATH) -> str:
-    """Lookup the display label for a relation key. Raises KeyError if unknown."""
-    for r in load_relations(config_path):
-        if r.key == key:
-            return r.label
-    raise KeyError(
-        f"Unknown relation key {key!r}. Valid: {sorted(valid_keys(config_path))}"
-    )

@@ -196,14 +196,6 @@ class Paths:
         return self.config / "themes"
 
     @property
-    def langfuse_scores_yaml(self) -> Path:
-        return self.config / "langfuse_scores.yaml"
-
-    @property
-    def datasette_metadata_yaml(self) -> Path:
-        return self.config / "datasette-metadata.yaml"
-
-    @property
     def help_yaml(self) -> Path:
         return self.config / "help.yaml"
 

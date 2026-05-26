@@ -11,8 +11,6 @@ import json
 import logging
 import os
 import re
-import shutil
-import subprocess
 
 logger = logging.getLogger(__name__)
 
@@ -48,47 +46,6 @@ def sanitise_input(text: str, max_length: int = MAX_INPUT_LENGTH) -> str:
         cleaned = cleaned[:max_length]
         logger.warning("claude_cli: input truncated to %d chars", max_length)
     return cleaned
-
-
-# --------------- pre-flight checks ---------------
-
-
-def check_cli_available() -> bool:
-    """Check if the Claude CLI binary is on PATH.
-
-    Returns True if available, False otherwise.
-    """
-    if not shutil.which("claude"):
-        logger.warning("claude CLI not found in PATH")
-        return False
-    return True
-
-
-def check_cli_auth() -> dict | None:
-    """Check Claude CLI subscription auth status.
-
-    Returns the auth info dict if logged in, None if not logged in
-    or if the check fails (timeout, parse error, etc.).
-    """
-    try:
-        result = subprocess.run(
-            ["claude", "auth", "status", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        info = json.loads(result.stdout)
-        if info.get("loggedIn", False):
-            logger.debug("claude_cli: auth OK")
-            return info
-        logger.warning(
-            "claude_cli: not logged in. "
-            "Run `uv run poe refresh-creds` locally to authenticate."
-        )
-        return None
-    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError) as exc:
-        logger.warning("claude_cli: auth check failed — %s", exc)
-        return None
 
 
 # --------------- subprocess (non-streaming) ---------------

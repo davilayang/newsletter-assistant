@@ -15,16 +15,6 @@ class LLMCallResult:
     output_tokens: int | None
     duration_ms: float
 
-    def metrics_suffix(self) -> str:
-        """Compact metrics string for embedding in tool results."""
-        parts = [f"model={self.model}"]
-        if self.input_tokens is not None:
-            parts.append(f"in={self.input_tokens}")
-        if self.output_tokens is not None:
-            parts.append(f"out={self.output_tokens}")
-        parts.append(f"ms={self.duration_ms:.0f}")
-        return f"[llm: {', '.join(parts)}]"
-
 
 @dataclass
 class ChainEntry:

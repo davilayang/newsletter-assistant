@@ -142,9 +142,10 @@ async def extract_content(
         _persist_topic_card(content_id, result.text)
         if context is not None:
             await _publish_followups(context, content_id, result.text)
-        # Don't append metrics_suffix() — it leaks debug text into the LLM
-        # context and wastes tokens. Sub-agent metrics are already captured
-        # in the Langfuse observation via add_llm_call_observation().
+        # Don't append LLM call metrics to the tool result — they leak debug
+        # text into the LLM context and waste tokens. Sub-agent metrics are
+        # already captured in the Langfuse observation via
+        # add_llm_call_observation().
         return f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
     except Exception:
         logger.warning(

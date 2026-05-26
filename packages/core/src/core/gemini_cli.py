@@ -9,24 +9,12 @@ import asyncio
 import json
 import logging
 import os
-import shutil
 import tempfile
 
 logger = logging.getLogger(__name__)
 
 # Timeout for the Gemini CLI subprocess (seconds).
 DEFAULT_TIMEOUT = 600
-
-
-# --------------- pre-flight checks ---------------
-
-
-def check_gemini_available() -> bool:
-    """Check if the Gemini CLI binary is on PATH."""
-    if not shutil.which("gemini"):
-        logger.warning("gemini CLI not found in PATH")
-        return False
-    return True
 
 
 # --------------- policy engine ---------------
