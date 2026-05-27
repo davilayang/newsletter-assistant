@@ -1,16 +1,51 @@
-# src/agent/memory/response_policy.py
-# Pure mapping from (intent, topic_card, profile_card) → ResponsePolicy.
-# No I/O, no LLM. The intent comes from `intent_classifier`; the cards
-# come from `knowledge.store.get_topic_card` and
-# `knowledge.user_store.get_profile_card`. The policy shapes the
-# per-turn injection (opening_angle + hook_anchor) and the agent's
-# downstream move (next_move_type).
+# core/prompts/composers.py
+# Pure functions that turn cards / policy state into compact system-message
+# blocks the agent appends to ChatContext. No I/O, no LLM. Lives in `core`
+# so both the production agent path AND the eval replay substrate import
+# the same contract — drift here breaks faithful replay.
 
 import logging
 
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
+
+
+# ───────────────────────────── Card composers ────────────────────────────────
+
+
+def compose_profile_card_message(card: dict[str, str]) -> str:
+    """Compose the canonical Profile Card as a compact system-message block.
+
+    Caller is expected to gate on `bool(card)` and not call this with an
+    empty dict — the function still handles it for safety but the result
+    would be a bare "User profile:" header.
+    """
+    lines = ["User profile:"]
+    for attribute, value in card.items():
+        lines.append(f"- {attribute}: {value}")
+    return "\n".join(lines)
+
+
+def compose_topic_card_message(card: dict[str, str | list[str]]) -> str:
+    """Compose the per-content Topic Card as a compact system-message block.
+
+    Empty card → empty string (caller skips the injection). List-valued
+    attributes (e.g. `candidate_tie_backs`) are joined as ` | ` to keep
+    the block scannable in the LLM's system message."""
+    if not card:
+        return ""
+    lines = ["Topic card:"]
+    for attribute, value in card.items():
+        if isinstance(value, list):
+            shown = " | ".join(str(v) for v in value)
+        else:
+            shown = str(value)
+        lines.append(f"- {attribute}: {shown}")
+    return "\n".join(lines)
+
+
+# ─────────────────────────── Response policy ─────────────────────────────────
 
 
 @dataclass(frozen=True)

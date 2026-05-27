@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Session-replay substrate at `packages/eval/src/eval/replay/`.** New library primitive that loads a recorded voice-agent session from `sessions.db` + `raw_store.db` (turns, `policy_log`, point-in-time `profile_attrs`, current `topic_attrs`), rebuilds each turn's Topic Card / Profile Card / `ResponsePolicy`, and replays the cumulative `ChatContext` against any number of prompt variants via `run_ab`. The runner is SDK-agnostic — callers pass an `invoke(list[dict]) -> str` callable (the `main_agent_session_ab.ipynb` notebook adapts langchain in three lines). Composers were relocated from `services/agent/src/agent/memory/{context,response_policy}.py` to `packages/core/src/core/prompts/composers.py` so production and replay import one source of truth. The existing notebook (~544 lines, re-implemented composers + loaders inline) was rewritten as a thin consumer (~280 lines, no duplication). (`packages/eval/src/eval/replay/`, `packages/core/src/core/prompts/composers.py`, `packages/eval/notebooks/main_agent_session_ab.ipynb`)
+
 ---
 
 ## [0.27.4] — 2026-05-27
