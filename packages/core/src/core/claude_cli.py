@@ -117,21 +117,45 @@ async def run_claude_streaming(
 
     logger.info("claude_cli: stream started — pid=%d cwd=%s", proc.pid, os.getcwd())
 
-    # Send prompt via stdin and close
-    assert proc.stdin is not None
-    proc.stdin.write(prompt.encode())
-    await proc.stdin.drain()
-    proc.stdin.close()
+    # Send prompt via stdin and close. Guard against BrokenPipeError in case
+    # the subprocess died between launch and our first write (e.g. corrupt
+    # session cache, immediate auth failure) — without this, the write into
+    # the dead pipe propagates as an unhandled exception past `finally` and
+    # leaves a confusing error for the caller.
+    if proc.stdin is None:
+        raise RuntimeError("claude_cli: subprocess has no stdin pipe")
+    try:
+        proc.stdin.write(prompt.encode())
+        await proc.stdin.drain()
+        proc.stdin.close()
+    except (BrokenPipeError, ConnectionResetError) as exc:
+        proc.kill()
+        try:
+            await asyncio.shield(proc.wait())
+        except asyncio.CancelledError:
+            pass
+        raise RuntimeError(
+            f"claude_cli: subprocess exited before stdin write completed "
+            f"(pid={proc.pid}, returncode={proc.returncode})"
+        ) from exc
 
-    assert proc.stdout is not None
+    if proc.stdout is None:
+        raise RuntimeError("claude_cli: subprocess has no stdout pipe")
     try:
         while True:
             try:
+                # Per-line idle timeout (detect dead/stuck process). NOT a
+                # total-session timeout — Claude deep-research sessions can
+                # legitimately run for many minutes; we only want to bail if
+                # the process stops producing output for `timeout` seconds.
                 line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
             except asyncio.TimeoutError:
                 logger.error("claude_cli: stream timed out — pid=%d", proc.pid)
                 proc.kill()
-                await proc.wait()
+                try:
+                    await asyncio.shield(proc.wait())
+                except asyncio.CancelledError:
+                    pass
                 raise asyncio.TimeoutError(
                     f"No output for {timeout}s — pid={proc.pid}"
                 ) from None
@@ -145,19 +169,30 @@ async def run_claude_streaming(
             except json.JSONDecodeError:
                 logger.debug("claude_cli: non-JSON line: %s", line_str[:100])
                 continue
-            # Attach proc reference so callers can cancel
+            # `_proc` is intentionally NON-JSON-SERIALISABLE so callers have a
+            # handle to cancel the subprocess. Any caller that serialises this
+            # dict (e.g. for transport, logging, persistence) MUST strip the
+            # `_proc` key first — see services/frontend/src/frontend/research.py
+            # for the precedent.
             event["_proc"] = proc
             yield event
     except asyncio.CancelledError:
         logger.warning("claude_cli: stream cancelled — killing pid=%d", proc.pid)
         proc.kill()
-        await proc.wait()
+        try:
+            await asyncio.shield(proc.wait())
+        except asyncio.CancelledError:
+            pass
         raise
     finally:
-        # Ensure process is cleaned up
+        # Ensure process is cleaned up. Shielding the wait protects against
+        # nested cancellation (parent task group cancels the cleanup itself).
         if proc.returncode is None:
             proc.kill()
-            await proc.wait()
+            try:
+                await asyncio.shield(proc.wait())
+            except asyncio.CancelledError:
+                pass
         logger.info(
             "claude_cli: stream ended — pid=%d exit=%s",
             proc.pid,

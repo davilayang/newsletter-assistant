@@ -92,35 +92,43 @@ async def run_gemini_streaming(
     if resume_session:
         cmd.extend(["--resume", resume_session])
 
-    # System prompt via GEMINI_SYSTEM_MD env var (temp file with prompt text)
+    # System prompt via GEMINI_SYSTEM_MD env var (temp file with prompt text).
+    # The temp file is created INSIDE the outer try block below so that if
+    # `create_subprocess_exec` raises (missing binary, fork failure, etc.) the
+    # `finally` arm still runs and unlinks it — otherwise the file leaks.
     env = os.environ.copy()
-    tmp_file = None
-    if system_prompt:
-        tmp_file = tempfile.NamedTemporaryFile(
-            mode="w", suffix=".md", prefix="gemini_sys_", delete=False
-        )
-        tmp_file.write(system_prompt)
-        tmp_file.close()
-        env["GEMINI_SYSTEM_MD"] = tmp_file.name
+    tmp_file: tempfile._TemporaryFileWrapper | None = None  # type: ignore[type-arg]
+    proc: asyncio.subprocess.Process | None = None
 
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env=env,
-    )
-
-    logger.info("gemini_cli: stream started — pid=%d cwd=%s", proc.pid, os.getcwd())
-
-    assert proc.stdout is not None
     try:
+        if system_prompt:
+            tmp_file = tempfile.NamedTemporaryFile(
+                mode="w", suffix=".md", prefix="gemini_sys_", delete=False
+            )
+            tmp_file.write(system_prompt)
+            tmp_file.close()
+            env["GEMINI_SYSTEM_MD"] = tmp_file.name
+
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+
+        logger.info("gemini_cli: stream started — pid=%d cwd=%s", proc.pid, os.getcwd())
+
+        if proc.stdout is None:
+            raise RuntimeError("gemini_cli: subprocess has no stdout pipe")
+
         while True:
             try:
+                # Per-line idle timeout (detect dead/stuck process). NOT a
+                # total-session timeout — see claude_cli.py for the matching
+                # rationale.
                 line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
             except asyncio.TimeoutError:
                 logger.error("gemini_cli: stream timed out — pid=%d", proc.pid)
-                proc.kill()
-                await proc.wait()
                 raise asyncio.TimeoutError(
                     f"No output for {timeout}s — pid={proc.pid}"
                 ) from None
@@ -134,33 +142,55 @@ async def run_gemini_streaming(
             except json.JSONDecodeError:
                 logger.debug("gemini_cli: non-JSON line: %s", line_str[:100])
                 continue
-            # Attach proc reference so callers can cancel
+            # `_proc` is intentionally NON-JSON-SERIALISABLE so callers have a
+            # handle to cancel the subprocess. Any caller that serialises this
+            # dict MUST strip the `_proc` key first.
             event["_proc"] = proc
             yield event
     except asyncio.CancelledError:
-        logger.warning("gemini_cli: stream cancelled — killing pid=%d", proc.pid)
-        proc.kill()
-        await proc.wait()
+        if proc is not None:
+            logger.warning("gemini_cli: stream cancelled — killing pid=%d", proc.pid)
         raise
     finally:
-        # Ensure process is cleaned up
-        if proc.returncode is None:
+        # Process cleanup — runs even if `create_subprocess_exec` raised
+        # before `proc` was assigned. Shielding the wait protects against
+        # nested cancellation (parent task group cancels the cleanup itself).
+        if proc is not None and proc.returncode is None:
             proc.kill()
-            await proc.wait()
-        # Log stderr on non-zero exit
-        if proc.returncode and proc.returncode != 0 and proc.stderr:
-            stderr = await proc.stderr.read()
-            if stderr:
-                logger.error("gemini_cli: stderr — %s", stderr.decode()[:500].strip())
-        # Clean up temp files (system prompt, policy)
-        for path in [tmp_file and tmp_file.name, policy_file]:
-            if path:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
-        logger.info(
-            "gemini_cli: stream ended — pid=%d exit=%s",
-            proc.pid,
-            proc.returncode,
-        )
+            try:
+                await asyncio.shield(proc.wait())
+            except asyncio.CancelledError:
+                pass
+        # Stderr drain on non-zero exit, bounded so a large stderr buffer
+        # can't block shutdown indefinitely.
+        if (
+            proc is not None
+            and proc.returncode
+            and proc.returncode != 0
+            and proc.stderr is not None
+        ):
+            try:
+                stderr = await asyncio.wait_for(proc.stderr.read(), timeout=5.0)
+                if stderr:
+                    logger.error(
+                        "gemini_cli: stderr — %s", stderr.decode()[:500].strip()
+                    )
+            except asyncio.TimeoutError:
+                logger.warning("gemini_cli: stderr drain timed out")
+        # Temp-file cleanup. Logs at debug so leaked files are observable
+        # instead of silently swallowed.
+        for path in filter(
+            None, [tmp_file.name if tmp_file is not None else None, policy_file]
+        ):
+            try:
+                os.unlink(path)
+            except OSError as exc:
+                logger.debug(
+                    "gemini_cli: temp file cleanup failed for %s: %s", path, exc
+                )
+        if proc is not None:
+            logger.info(
+                "gemini_cli: stream ended — pid=%d exit=%s",
+                proc.pid,
+                proc.returncode,
+            )
