@@ -91,9 +91,7 @@ def _raise_all_backends_failed(
     max_completion_tokens: int,
 ) -> None:
     """Wrap the final backend's failure as RuntimeError with PEP-678 notes."""
-    resolved_for_note = session_id or (
-        state._session_id_provider() if state._session_id_provider else None
-    )
+    resolved_for_note = session_id or state.get_session_id()
     note_session = resolved_for_note or "unknown"
     err = RuntimeError("llm.call: all backends failed")
     err.add_note(
@@ -128,12 +126,11 @@ def _emit_telemetry(
     input_tokens = usage.get("input_tokens")
     output_tokens = usage.get("output_tokens")
 
-    resolved_session_id = session_id or (
-        state._session_id_provider() if state._session_id_provider else None
-    )
+    resolved_session_id = session_id or state.get_session_id()
 
-    if resolved_session_id and state._llm_event_sink is not None:
-        state._llm_event_sink(
+    llm_event_sink = state.get_llm_event_sink()
+    if resolved_session_id and llm_event_sink is not None:
+        llm_event_sink(
             session_id=resolved_session_id,
             model_label=model_label,
             is_fallback=is_fallback,
@@ -143,8 +140,9 @@ def _emit_telemetry(
             output_tokens=output_tokens,
         )
 
-    if state._observation_sink is not None:
-        state._observation_sink(
+    observation_sink = state.get_observation_sink()
+    if observation_sink is not None:
+        observation_sink(
             name=f"llm:{caller_name}",
             instruction=instruction,
             content=content,

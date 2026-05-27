@@ -19,16 +19,19 @@ import `from core.prompts import get_prompt`, never `from core.prompts.loader`.
 """
 
 from pathlib import Path
-from typing import Final
+from types import MappingProxyType
+from typing import Final, Mapping
 
 _PROMPTS_DIR = Path(__file__).parent
-_NOTES_SEPARATOR = "\n---\n"
+_NOTES_SEPARATOR: Final[str] = "\n---\n"
 
-_SETTINGS_FIELD_FOR_FAMILY: Final[dict[str, str]] = {
-    "main_agent": "main_agent_prompt_label",
-    "extraction": "extraction_prompt_label",
-    "session_summary": "session_summary_prompt_label",
-}
+_SETTINGS_FIELD_FOR_FAMILY: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "main_agent": "main_agent_prompt_label",
+        "extraction": "extraction_prompt_label",
+        "session_summary": "session_summary_prompt_label",
+    }
+)
 
 
 def strip_design_notes(text: str) -> str:

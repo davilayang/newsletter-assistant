@@ -11,18 +11,21 @@ import logging
 import os
 import tempfile
 
+from collections.abc import Sequence
+from typing import Final
+
 logger = logging.getLogger(__name__)
 
 # Timeout for the Gemini CLI subprocess (seconds).
-DEFAULT_TIMEOUT = 600
+DEFAULT_TIMEOUT: Final[int] = 600
 
 
 # --------------- policy engine ---------------
 
 # Gemini built-in tool names — always denied in research context.
-DENIED_TOOLS_ALWAYS = ["run_shell_command", "replace"]
+DENIED_TOOLS_ALWAYS: Final[tuple[str, ...]] = ("run_shell_command", "replace")
 # Web tools — denied unless web research is explicitly enabled.
-WEB_TOOLS = ["google_web_search", "web_fetch"]
+WEB_TOOLS: Final[tuple[str, ...]] = ("google_web_search", "web_fetch")
 
 
 def build_policy_file(*, web_research: bool = False) -> str:
@@ -57,7 +60,7 @@ async def run_gemini_streaming(
     *,
     resume_session: str | None = None,
     system_prompt: str | None = None,
-    include_dirs: list[str] | None = None,
+    include_dirs: Sequence[str] | None = None,
     policy_file: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ):

@@ -14,7 +14,7 @@ from core.config import settings
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Relation:
     """One row from `config/relations.yaml` — a profile fact category."""
 
