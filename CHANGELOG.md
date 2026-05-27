@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.27.4] — 2026-05-27
+
+### Changed
+
+- **Frontend container no longer crash-loops on startup after the 0.27.2 audit.** `load_quick_replies` was tightened with a strict `isinstance(raw, dict)` check matching a stale `-> dict` return annotation, but `config/quick_replies.yaml` has always been a top-level YAML sequence (the consumer at `frontend/page.py:85` already typed it `list[dict[str, str]]`). Switched the return to `list[dict[str, Any]]` so it matches both the on-disk shape and the consumer. (`packages/core/src/core/config_loaders.py`)
+
+---
+
 ## [0.27.3] — 2026-05-27
 
 ### Added
