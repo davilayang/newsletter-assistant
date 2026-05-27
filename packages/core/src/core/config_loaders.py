@@ -226,16 +226,19 @@ def load_speech_replacements() -> list[dict[str, Any]]:
 
 
 @functools.cache
-def load_quick_replies() -> dict[str, Any]:
-    """Return the parsed config/quick_replies.yaml.
+def load_quick_replies() -> list[dict[str, Any]]:
+    """Return the parsed config/quick_replies.yaml as a list of chip presets.
 
-    An empty file is valid (no quick replies) and returns ``{}``; a malformed
-    file (not a mapping) raises ValueError so the misconfiguration surfaces fast.
+    The file is a top-level YAML sequence of ``{label, message, ...}``
+    entries — the consumer (``frontend.page._load_quick_replies``)
+    iterates it directly. An empty file is valid (no quick replies) and
+    returns ``[]``; a malformed file (not a list) raises ValueError so
+    misconfiguration surfaces fast.
     """
     path = settings.paths.quick_replies_yaml
     raw = _load_yaml(path)
     if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise ValueError(f"quick_replies.yaml at {path} must be a mapping")
+        return []
+    if not isinstance(raw, list):
+        raise ValueError(f"quick_replies.yaml at {path} must be a list")
     return raw
