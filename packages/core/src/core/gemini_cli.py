@@ -92,10 +92,6 @@ async def run_gemini_streaming(
     if resume_session:
         cmd.extend(["--resume", resume_session])
 
-    # System prompt via GEMINI_SYSTEM_MD env var (temp file with prompt text).
-    # The temp file is created INSIDE the outer try block below so that if
-    # `create_subprocess_exec` raises (missing binary, fork failure, etc.) the
-    # `finally` arm still runs and unlinks it — otherwise the file leaks.
     env = os.environ.copy()
     tmp_file: tempfile._TemporaryFileWrapper | None = None  # type: ignore[type-arg]
     proc: asyncio.subprocess.Process | None = None
@@ -123,9 +119,6 @@ async def run_gemini_streaming(
 
         while True:
             try:
-                # Per-line idle timeout (detect dead/stuck process). NOT a
-                # total-session timeout — see claude_cli.py for the matching
-                # rationale.
                 line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
             except asyncio.TimeoutError:
                 logger.error("gemini_cli: stream timed out — pid=%d", proc.pid)
@@ -142,9 +135,7 @@ async def run_gemini_streaming(
             except json.JSONDecodeError:
                 logger.debug("gemini_cli: non-JSON line: %s", line_str[:100])
                 continue
-            # `_proc` is intentionally NON-JSON-SERIALISABLE so callers have a
-            # handle to cancel the subprocess. Any caller that serialises this
-            # dict MUST strip the `_proc` key first.
+            # _proc is non-JSON-serialisable; callers must strip before serialising.
             event["_proc"] = proc
             yield event
     except asyncio.CancelledError:
@@ -152,17 +143,12 @@ async def run_gemini_streaming(
             logger.warning("gemini_cli: stream cancelled — killing pid=%d", proc.pid)
         raise
     finally:
-        # Process cleanup — runs even if `create_subprocess_exec` raised
-        # before `proc` was assigned. Shielding the wait protects against
-        # nested cancellation (parent task group cancels the cleanup itself).
         if proc is not None and proc.returncode is None:
             proc.kill()
             try:
                 await asyncio.shield(proc.wait())
             except asyncio.CancelledError:
                 pass
-        # Stderr drain on non-zero exit, bounded so a large stderr buffer
-        # can't block shutdown indefinitely.
         if (
             proc is not None
             and proc.returncode
@@ -177,8 +163,6 @@ async def run_gemini_streaming(
                     )
             except asyncio.TimeoutError:
                 logger.warning("gemini_cli: stderr drain timed out")
-        # Temp-file cleanup. Logs at debug so leaked files are observable
-        # instead of silently swallowed.
         for path in filter(
             None, [tmp_file.name if tmp_file is not None else None, policy_file]
         ):

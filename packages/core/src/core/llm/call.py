@@ -70,13 +70,9 @@ async def call(
     )
 
     if response is None:
-        # Explicit guard rather than `assert` — production runs may use `-O`
-        # which strips asserts, and we'd then hit `raise … from None` inside
-        # `_raise_all_backends_failed` with no useful context.
         if last_exc is None:
             raise RuntimeError(
-                "llm.call: unreachable — chain returned no response and no "
-                "recorded exception. Backend chain may be misconfigured."
+                "llm.call: chain returned no response and no recorded exception"
             )
         _raise_all_backends_failed(
             last_exc=last_exc,
@@ -175,13 +171,9 @@ async def call_structured(
     )
 
     if response is None:
-        # Explicit guard rather than `assert` — production runs may use `-O`
-        # which strips asserts, and we'd then hit `raise … from None` inside
-        # `_raise_all_backends_failed` with no useful context.
         if last_exc is None:
             raise RuntimeError(
-                "llm.call: unreachable — chain returned no response and no "
-                "recorded exception. Backend chain may be misconfigured."
+                "llm.call: chain returned no response and no recorded exception"
             )
         _raise_all_backends_failed(
             last_exc=last_exc,
