@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.27.5] — 2026-05-27
+
+### Changed
+
+- **`poe refresh-token` (renamed from `refresh-creds`) refreshes the Gmail OAuth token AND rsyncs `creds/` to the deployed server in one command.** Drops the `claude setup-token` step — `CLAUDE_CODE_OAUTH_TOKEN` rotates annually as a server env-var, not a managed creds file, so it lives outside this per-refresh flow. (`pyproject.toml`)
+
+- **Gmail OAuth auth lifecycle hardened.** `get_gmail_service()` now caches the built service at module level under a `threading.Lock` so concurrent callers can't race on the `token.json` refresh + disk-write. Corrupt `token.json` is now caught (`ValueError` / `KeyError` / `JSONDecodeError`), unlinked, and falls through to re-auth — previously crashed callers. Refresh-token revocation writes a sentinel file at `creds/gmail/.refresh_failed` (auto-cleared on next successful auth) and raises `GmailAuthRevoked(RuntimeError)` with the marker timestamp surfaced via `add_note`, so repeated non-interactive failures don't lose the original event context. (`packages/core/src/core/gmail/client.py`)
+
+---
+
 ## [0.27.4] — 2026-05-27
 
 ### Changed
