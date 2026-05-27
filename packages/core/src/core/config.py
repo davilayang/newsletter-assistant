@@ -46,6 +46,12 @@ class Settings(BaseSettings):
         env_file=".env", extra="ignore", populate_by_name=True
     )
 
+    # TODO: migrate API keys + tokens to pydantic.SecretStr so they don't
+    # leak in repr(Settings), model_dump(), or unhandled-exception tracebacks.
+    # Each consumer then reads `.get_secret_value()` at the call site.
+    # Applies to every `*_api_key`, `*_api_secret`, `storage_secret`, and
+    # `neo4j_password` below.
+
     # LiveKit
     livekit_url: str = ""
     livekit_api_key: str = ""

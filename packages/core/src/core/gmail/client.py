@@ -31,6 +31,18 @@ def authenticate(interactive: bool = True) -> Credentials:
         interactive: If True, opens a browser for re-auth when needed.
                      If False, raises an error instead (safe for agent sessions).
     """
+    # TODO (next PR): two adjacent auth-lifecycle hardenings —
+    #   1. Refresh-race: every public op in `gmail.ops` calls
+    #      `get_gmail_service()`, which calls this. Two concurrent callers
+    #      can both see an expired token, both refresh, and the second
+    #      write to `token.json` can clobber a newer token. Cache the
+    #      built service (module-level singleton with expiry, or lock
+    #      around refresh).
+    #   2. Corrupt token file: `Credentials.from_authorized_user_file`
+    #      raises ValueError / KeyError / JSONDecodeError on a malformed
+    #      `token.json` and the exception currently propagates as an
+    #      unhandled crash. Wrap with try/except → log + unlink the
+    #      corrupt file + fall through to re-auth.
     token_file = settings.paths.gmail_token_json
     credentials_file = settings.paths.gmail_credentials_json
     creds: Credentials | None = None
