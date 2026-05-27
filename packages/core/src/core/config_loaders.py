@@ -162,7 +162,7 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
 
 def _load_yaml(path: Path) -> Any:
     """Open and parse a YAML file. Raises FileNotFoundError or YAMLError on bad input."""
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
@@ -192,18 +192,47 @@ def load_subscriptions() -> dict[str, dict[str, Any]]:
 
 
 @functools.cache
-def load_models() -> dict:
-    """Return the parsed config/models.yaml."""
-    return _load_yaml(settings.paths.models_yaml)
+def load_models() -> dict[str, Any]:
+    """Return the parsed config/models.yaml.
+
+    Raises ValueError if the file is empty or doesn't parse to a mapping —
+    the agent can't start without model configuration, so surfacing this at
+    load time beats a cryptic ``NoneType is not subscriptable`` at first use.
+    """
+    path = settings.paths.models_yaml
+    raw = _load_yaml(path)
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError(f"models.yaml at {path} is empty or not a mapping")
+    return raw
 
 
 @functools.cache
-def load_speech_replacements() -> list[dict]:
-    """Return the parsed config/speech_replacements.yaml as a list of rules."""
-    return _load_yaml(settings.paths.speech_replacements_yaml)
+def load_speech_replacements() -> list[dict[str, Any]]:
+    """Return the parsed config/speech_replacements.yaml as a list of rules.
+
+    An empty file is valid (no replacements) and returns ``[]``; a malformed
+    file (not a list) raises ValueError so the misconfiguration surfaces fast.
+    """
+    path = settings.paths.speech_replacements_yaml
+    raw = _load_yaml(path)
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError(f"speech_replacements.yaml at {path} must be a list of rules")
+    return raw
 
 
 @functools.cache
-def load_quick_replies() -> dict:
-    """Return the parsed config/quick_replies.yaml."""
-    return _load_yaml(settings.paths.quick_replies_yaml)
+def load_quick_replies() -> dict[str, Any]:
+    """Return the parsed config/quick_replies.yaml.
+
+    An empty file is valid (no quick replies) and returns ``{}``; a malformed
+    file (not a mapping) raises ValueError so the misconfiguration surfaces fast.
+    """
+    path = settings.paths.quick_replies_yaml
+    raw = _load_yaml(path)
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"quick_replies.yaml at {path} must be a mapping")
+    return raw

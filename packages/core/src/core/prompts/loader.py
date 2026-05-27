@@ -71,7 +71,7 @@ def get_prompt(family: str, label: str) -> str:
             f"unknown prompt: family={family!r} label={resolved!r} "
             f"(no file at {path})"
         )
-    return strip_design_notes(path.read_text())
+    return strip_design_notes(path.read_text(encoding="utf-8"))
 
 
 def discover_labels(family: str) -> tuple[str, ...]:
