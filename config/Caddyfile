@@ -70,6 +70,16 @@
 		}
 	}
 
+	# Excalidraw canvas runs in a separate docker-compose project
+	# (data-context-builder/excalidraw); its webserver is exposed on the host
+	# at 127.0.0.1:3030
+	#
+	handle_path /whiteboard/* {
+		reverse_proxy host.docker.internal:3010 {
+			header_up Host {host}
+		}
+	}
+
 	handle {
 		reverse_proxy frontend:8080 {
 			header_up Host {host}

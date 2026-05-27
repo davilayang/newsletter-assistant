@@ -9,6 +9,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.27.3] — 2026-05-27
+
+### Added
+
+- Add service Excalidraw to Caddyfile to enable routing at /whiteboard/*. Excalidraw is deployed by repo 'data-context-builder'
+
 ## [0.27.2] — 2026-05-27
 
 ### Changed
