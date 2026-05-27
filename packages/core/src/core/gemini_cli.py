@@ -75,10 +75,11 @@ async def run_gemini_streaming(
 
     The subprocess can be cancelled via the proc reference attached to each event.
     """
+    # `--prompt=...` (equals form) — yargs' bare `-p VALUE` form errors with
+    # "Not enough arguments following: p" when VALUE starts with `-`.
     cmd = [
         "gemini",
-        "-p",
-        prompt,
+        f"--prompt={prompt}",
         "--output-format",
         "stream-json",
         "--approval-mode",
