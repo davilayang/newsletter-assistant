@@ -5,10 +5,9 @@
 # MCP server, eval harness — can read the same shape without depending
 # on the agent service.
 #
-# TODO: replace this markdown-section parser once extraction emits
-# structured (JSON) output. A `followup_questions: list[str]` field on
-# a JSON envelope removes the guesswork; a single rename in v3.md
-# silently breaks this parser today. See Wave 2 / depth-extension work.
+# TODO: replace with structured-JSON parsing once the extraction prompt
+# emits a `followup_questions: list[str]` field. A single section-name
+# rename in the prompt silently breaks this parser today.
 
 import re
 
@@ -30,8 +29,12 @@ _V3_SECTION_HEADERS = frozenset(
 )
 
 _FOLLOWUP_HEADER = re.compile(r"^likely follow-up questions\s*:\s*(.*)$", re.IGNORECASE)
-# Strip a leading list marker: "1. ", "1) ", "- ", "* ", "• ".
-_BULLET_PREFIX = re.compile(r"^\s*(?:\d+[.)]\s+|[-*•]\s+)")
+# Strip a leading list marker: "1. ", "1) ", "- ", "* ", "• ", and the
+# space-less variants ("1.", "-") some LLM outputs emit.
+_BULLET_PREFIX = re.compile(r"^\s*(?:\d+[.)]\s*|[-*•]\s*)")
+# Require at least one letter so we don't accept punctuation-only or
+# whitespace-only lines as "questions".
+_HAS_LETTER = re.compile(r"[^\W\d_]", re.UNICODE)
 
 
 def _is_section_header(line: str) -> bool:
@@ -71,7 +74,7 @@ def parse_followup_questions(extraction_text: str) -> list[str]:
                 # line (e.g. ``Likely follow-up questions: How does X work?``).
                 if inline:
                     cleaned = _BULLET_PREFIX.sub("", inline).strip()
-                    if cleaned:
+                    if cleaned and _HAS_LETTER.search(cleaned):
                         questions.append(cleaned)
             continue
 
@@ -80,7 +83,7 @@ def parse_followup_questions(extraction_text: str) -> list[str]:
             break
 
         cleaned = _BULLET_PREFIX.sub("", line).strip()
-        if cleaned:
+        if cleaned and _HAS_LETTER.search(cleaned):
             questions.append(cleaned)
 
     return questions

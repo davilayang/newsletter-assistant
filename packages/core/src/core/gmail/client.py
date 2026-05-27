@@ -3,7 +3,7 @@
 
 import logging
 
-from typing import Sequence
+from typing import Any, Final
 
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
@@ -18,10 +18,10 @@ logger = logging.getLogger(__name__)
 
 # Minimum scopes for Gmail read + send
 # https://developers.google.com/workspace/gmail/api/auth/scopes
-SCOPES: Sequence[str] = [
+SCOPES: Final[tuple[str, ...]] = (
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.compose",
-]
+)
 
 
 def authenticate(interactive: bool = True) -> Credentials:
@@ -73,16 +73,20 @@ def authenticate(interactive: bool = True) -> Credentials:
             flow = InstalledAppFlow.from_client_secrets_file(
                 str(credentials_file), SCOPES
             )
-            creds = flow.run_local_server(port=0)  # type: ignore
+            creds = flow.run_local_server(port=0)  # type: ignore[assignment]
 
         with token_file.open("w") as f:
-            f.write(creds.to_json())  # type: ignore
+            f.write(creds.to_json())  # type: ignore[union-attr]
 
-    return creds  # type: ignore
+    return creds  # type: ignore[return-value]
 
 
-def get_gmail_service(interactive: bool = True):
-    """Build and return an authenticated Gmail API service client."""
+def get_gmail_service(interactive: bool = True) -> Any:
+    """Build and return an authenticated Gmail API service client.
+
+    Returns a `googleapiclient.discovery.Resource`; the google-api-python-client
+    library doesn't ship type stubs so the annotation is `Any`.
+    """
     creds = authenticate(interactive=interactive)
     return build("gmail", "v1", credentials=creds, cache_discovery=False)
 

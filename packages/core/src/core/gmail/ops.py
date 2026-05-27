@@ -1,18 +1,29 @@
 # src/core/gmail/ops.py
-# Define functions to execute Gmail operations
+# Gmail read operations: list inbox + extract message bodies (plain/HTML).
 
 import base64
+import re
 
 from datetime import datetime, timezone
 from email import policy
+from email.message import EmailMessage
 from email.parser import BytesParser
+from typing import Any
 
 from .client import get_gmail_service
 
-# Helper functions
+
+def _decode_payload(part: EmailMessage) -> str:
+    """Best-effort decode of an `EmailMessage` payload to text. Returns
+    empty string when payload is absent or not bytes. Used as the
+    fallback when `part.get_content()` raises on weird encodings."""
+    payload = part.get_payload(decode=True)
+    if isinstance(payload, bytes):
+        return payload.decode(errors="ignore")
+    return ""
 
 
-def _parse_headers(email_message) -> dict[str, str]:
+def _parse_headers(email_message: EmailMessage) -> dict[str, str]:
     def _h(name: str) -> str:
         v = email_message.get(name)
         return str(v) if v is not None else ""
@@ -23,7 +34,7 @@ def _parse_headers(email_message) -> dict[str, str]:
     }
 
 
-def _extract_best_body_text(email_message) -> str | None:
+def _extract_best_body_text(email_message: EmailMessage) -> str | None:
     """
     Prefer text/plain (non-attachment). If not present, use text/html converted to text.
     """
@@ -42,23 +53,20 @@ def _extract_best_body_text(email_message) -> str | None:
                     plain = part.get_content()
                 except Exception:
                     # Some messages might have weird encodings
-                    payload = part.get_payload(decode=True) or b""
-                    plain = payload.decode(errors="ignore")
+                    plain = _decode_payload(part)
 
             elif ctype == "text/html" and html is None:
                 try:
                     html = part.get_content()
                 except Exception:
-                    payload = part.get_payload(decode=True) or b""
-                    html = payload.decode(errors="ignore")
+                    html = _decode_payload(part)
     else:
         # Single-part message
         ctype = email_message.get_content_type()
         try:
             content = email_message.get_content()
         except Exception:
-            payload = email_message.get_payload(decode=True) or b""
-            content = payload.decode(errors="ignore")
+            content = _decode_payload(email_message)
 
         if ctype == "text/plain":
             plain = content
@@ -71,8 +79,6 @@ def _extract_best_body_text(email_message) -> str | None:
         return plain.strip()
 
     if html and html.strip():
-        import re
-
         text = re.sub(
             r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.DOTALL | re.IGNORECASE
         )
@@ -83,7 +89,7 @@ def _extract_best_body_text(email_message) -> str | None:
     return None
 
 
-def _extract_html_body(email_message) -> str | None:
+def _extract_html_body(email_message: EmailMessage) -> str | None:
     """Return the raw HTML body of an email, without stripping tags."""
     if email_message.is_multipart():
         for part in email_message.walk():
@@ -94,14 +100,12 @@ def _extract_html_body(email_message) -> str | None:
                 try:
                     return part.get_content()
                 except Exception:
-                    payload = part.get_payload(decode=True) or b""
-                    return payload.decode(errors="ignore")
+                    return _decode_payload(part)
     elif email_message.get_content_type() == "text/html":
         try:
             return email_message.get_content()
         except Exception:
-            payload = email_message.get_payload(decode=True) or b""
-            return payload.decode(errors="ignore")
+            return _decode_payload(email_message)
     return None
 
 
@@ -110,8 +114,12 @@ def _extract_html_body(email_message) -> str | None:
 
 def list_messages(
     max_results: int = 5, query: str | None = None
-) -> list[dict[str, str]]:
-    """List most recent messages in the inbox, optionally filtering by query"""
+) -> list[dict[str, Any]]:
+    """List most recent messages in the inbox, optionally filtering by query.
+
+    Gmail's `users().messages().list` returns dicts whose values aren't all
+    guaranteed to be strings, so the return is `dict[str, Any]`.
+    """
     service = get_gmail_service()
     result = (
         service.users()
@@ -123,7 +131,7 @@ def list_messages(
     return result.get("messages", [])
 
 
-def _fetch_raw(message_id: str) -> tuple[dict, object]:
+def _fetch_raw(message_id: str) -> tuple[dict[str, Any], EmailMessage]:
     """Shared helper: fetch raw email and return (api_content, parsed_message)."""
     service = get_gmail_service()
     content = (
@@ -134,7 +142,7 @@ def _fetch_raw(message_id: str) -> tuple[dict, object]:
     )
     raw_bytes = base64.urlsafe_b64decode(content["raw"])
     email_message = BytesParser(policy=policy.default).parsebytes(raw_bytes)
-    return content, email_message
+    return content, email_message  # type: ignore[return-value]
 
 
 def get_message_content(message_id: str) -> dict[str, str]:

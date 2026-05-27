@@ -8,9 +8,9 @@ import asyncio
 import logging
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import Runnable
 
 from . import state
@@ -19,20 +19,27 @@ from .types import ChainEntry
 logger = logging.getLogger(__name__)
 
 
+class InvokeResult(NamedTuple):
+    """Result of chain iteration. `response` is None when every backend failed."""
+
+    response: Any
+    model_label: str
+    is_fallback: bool
+    last_exc: Exception | None
+    attempt_label: str
+
+
 async def _invoke_chain(
     chain: list[ChainEntry],
-    messages: list,
+    messages: list[BaseMessage],
     *,
     runnable_factory: Callable[[ChainEntry], Runnable],
-) -> tuple[Any, str, bool, Exception | None, str]:
+) -> InvokeResult:
     """Iterate primary→fallback chain until one succeeds.
 
     `runnable_factory` is `lambda e: e.model` for plain `call`, or wraps
     in `.with_structured_output(schema, include_raw=True)` for
     `call_structured` (returns a dict with `parsed` / `raw` / `parsing_error`).
-
-    Returns (response, model_label, is_fallback, last_exc, attempt_label).
-    `response` is None when every backend failed.
     """
     if not chain:
         raise RuntimeError(
@@ -77,7 +84,7 @@ async def _invoke_chain(
             last_exc = exc
             logger.warning("llm.call: %s failed: %s", attempt_label, exc, exc_info=True)
 
-    return response, model_label, is_fallback, last_exc, attempt_label
+    return InvokeResult(response, model_label, is_fallback, last_exc, attempt_label)
 
 
 def _raise_all_backends_failed(
@@ -118,7 +125,7 @@ def _emit_telemetry(
     raw_message: AIMessage | None,
     session_id: str | None,
     trace_id: str | None,
-    extra_observation_metadata: dict | None = None,
+    extra_observation_metadata: dict[str, Any] | None = None,
 ) -> tuple[int | None, int | None]:
     """Extract usage, write llm_event row, emit observation. Returns
     `(input_tokens, output_tokens)` for the caller's LLMCallResult."""

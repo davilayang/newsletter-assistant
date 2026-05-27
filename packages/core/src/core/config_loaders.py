@@ -24,6 +24,7 @@
 # calls return the same parsed object. Tests can call <loader>.cache_clear()
 # to force a re-read.
 
+import copy
 import functools
 
 from pathlib import Path
@@ -157,7 +158,9 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     if domains_raw is not None and not isinstance(domains_raw, list):
         raise _err("'type_attrs.domains' must be a list of strings")
 
-    return dict(raw)
+    # Deep-copy so a mutation in one caller (e.g. test patching) doesn't
+    # leak into another via the @functools.cache'd return value.
+    return copy.deepcopy(raw)
 
 
 def _load_yaml(path: Path) -> Any:
