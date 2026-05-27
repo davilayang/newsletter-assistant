@@ -159,3 +159,24 @@ async def test_run_ab_records_recorded_response_on_each_turn(replay) -> None:
     assert result.turns[0].recorded_response.startswith("first answer part 1")
     assert result.turns[1].recorded_response == "second answer"
     assert result.turns[2].recorded_response == "third answer"
+
+
+@pytest.mark.asyncio
+async def test_run_ab_applies_overrides_before_message_assembly(replay) -> None:
+    """End-to-end: an override that flips every turn's intent must
+    propagate into the assembled policy-message system prompt."""
+    from eval.replay import reclassify_intent, run_ab
+
+    invoke, captured = _capture_invoke()
+    await run_ab(
+        replay,
+        {"A": "P"},
+        invoke=invoke,
+        overrides=(reclassify_intent(lambda t: True, "applicability"),),
+    )
+    # Every assembled call should contain the new policy directive ("apply").
+    for messages in captured:
+        policy_msgs = [
+            m for m in messages if "Shape this turn as: apply" in m["content"]
+        ]
+        assert policy_msgs, "override didn't reach the assembled message stack"

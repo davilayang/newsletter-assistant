@@ -19,6 +19,7 @@ from core.prompts.composers import (
     compose_topic_card_message,
 )
 
+from .overrides import TurnOverride
 from .session import ReplayTurn, SessionReplay
 
 Message = dict[str, str]  # {"role": "system"|"user"|"assistant", "content": ...}
@@ -94,16 +95,23 @@ async def run_ab(
     *,
     invoke: InvokeFn,
     limit: int | None = None,
+    overrides: tuple[TurnOverride, ...] = (),
 ) -> ReplayResult:
     """Replay every user turn against each prompt variant in parallel.
 
     `prompts` maps variant label → system prompt body. Variants are
     fanned out concurrently per turn (`asyncio.gather`); turns themselves
     run sequentially so cumulative-history semantics stay intact.
+
+    `overrides` are applied to the loaded turns in order before message
+    assembly — use them to hypothesise policy / intent fixes without
+    touching production code. See `eval.replay.overrides`.
     """
     if not prompts:
         raise ValueError("run_ab requires at least one prompt variant")
     turns = replay.turns(limit=limit)
+    for override in overrides:
+        turns = override(turns)
     variants = list(prompts.keys())
     results: list[TurnResult] = []
 

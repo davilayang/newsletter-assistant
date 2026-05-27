@@ -6,6 +6,7 @@
 # library; production composers live in `core.prompts.composers` and are
 # imported by both sides so replay cannot silently drift from prod.
 
+from .overrides import TurnOverride, reclassify_intent, rotate_anchor
 from .runner import (
     InvokeFn,
     Message,
@@ -23,7 +24,10 @@ __all__ = [
     "ReplayTurn",
     "SessionMetadata",
     "SessionReplay",
+    "TurnOverride",
     "TurnResult",
     "build_messages",
+    "reclassify_intent",
+    "rotate_anchor",
     "run_ab",
 ]
