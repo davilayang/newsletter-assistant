@@ -4,10 +4,9 @@
 import logging
 import time
 
-from collections.abc import Callable
-from typing import TypeVar
+from typing import Any, Protocol, TypeVar
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel
 
@@ -20,6 +19,47 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
+class ChainBuilder(Protocol):
+    """Callable that builds a primary→fallback chain. Production builders
+    are `build_sub_agent_chain` and `build_intent_classifier_chain`; tests
+    pass a stub matching the same shape."""
+
+    def __call__(
+        self, *, temperature: float, max_completion_tokens: int
+    ) -> list[ChainEntry]:
+        ...
+
+
+def _extract_text(content: Any) -> str:
+    """Pull plain text out of an AIMessage.content payload.
+
+    `content` is a `str` for plain responses; some langchain backends emit
+    multimodal lists (`list[str | dict]` with `{"type": "text", "text": …}`
+    blocks). Joins all text-typed blocks; raises when there's nothing
+    usable so a downstream caller doesn't silently work on a repr string.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text":
+                text = block.get("text", "")
+                if isinstance(text, str):
+                    parts.append(text)
+        if parts:
+            return "\n".join(parts)
+        raise RuntimeError(
+            "llm.call: response.content is a list with no text blocks "
+            "(multimodal payload without textual content)"
+        )
+    raise RuntimeError(
+        f"llm.call: unexpected response.content type: {type(content).__name__}"
+    )
+
+
 async def call(
     content: str,
     instruction: str,
@@ -28,7 +68,7 @@ async def call(
     temperature: float = 0.3,
     max_completion_tokens: int = 1500,
     session_id: str | None = None,
-    chain_builder: Callable[..., list[ChainEntry]] | None = None,
+    chain_builder: ChainBuilder | None = None,
     trace_id: str | None = None,
 ) -> LLMCallResult:
     """Make a single-turn LLM call outside the main voice ChatContext.
@@ -60,7 +100,7 @@ async def call(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
 
-    messages = [
+    messages: list[BaseMessage] = [
         SystemMessage(content=instruction),
         HumanMessage(content=content),
     ]
@@ -70,7 +110,10 @@ async def call(
     )
 
     if response is None:
-        assert last_exc is not None
+        if last_exc is None:
+            raise RuntimeError(
+                "llm.call: chain returned no response and no recorded exception"
+            )
         _raise_all_backends_failed(
             last_exc=last_exc,
             attempt_label=attempt_label,
@@ -81,10 +124,7 @@ async def call(
             max_completion_tokens=max_completion_tokens,
         )
 
-    text_content = (
-        response.content if isinstance(response.content, str) else str(response.content)
-    )
-    result_text = text_content.strip()
+    result_text = _extract_text(response.content).strip()
 
     duration_ms = (time.perf_counter() - start) * 1000
 
@@ -128,7 +168,7 @@ async def call_structured(
     temperature: float = 0.1,
     max_completion_tokens: int = 1500,
     session_id: str | None = None,
-    chain_builder: Callable[..., list[ChainEntry]] | None = None,
+    chain_builder: ChainBuilder | None = None,
     trace_id: str | None = None,
 ) -> tuple[T, LLMCallResult]:
     """Single-turn LLM call returning a parsed pydantic model.
@@ -155,7 +195,7 @@ async def call_structured(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
 
-    messages = [
+    messages: list[BaseMessage] = [
         SystemMessage(content=instruction),
         HumanMessage(content=content),
     ]
@@ -168,7 +208,10 @@ async def call_structured(
     )
 
     if response is None:
-        assert last_exc is not None
+        if last_exc is None:
+            raise RuntimeError(
+                "llm.call: chain returned no response and no recorded exception"
+            )
         _raise_all_backends_failed(
             last_exc=last_exc,
             attempt_label=attempt_label,
@@ -179,7 +222,14 @@ async def call_structured(
             max_completion_tokens=max_completion_tokens,
         )
 
-    parsed: T | None = response.get("parsed")
+    if not isinstance(response, dict) or "parsed" not in response:
+        raise RuntimeError(
+            f"llm.call_structured: with_structured_output(include_raw=True) "
+            f"returned an unexpected shape (missing 'parsed' key). "
+            f"got_type={type(response).__name__} "
+            f"keys={sorted(response.keys()) if isinstance(response, dict) else 'n/a'}"
+        )
+    parsed: T | None = response["parsed"]
     raw_message: AIMessage | None = response.get("raw")
     parsing_error = response.get("parsing_error")
     if parsed is None:
@@ -197,11 +247,7 @@ async def call_structured(
 
     raw_text = ""
     if raw_message is not None:
-        raw_text = (
-            raw_message.content
-            if isinstance(raw_message.content, str)
-            else str(raw_message.content)
-        )
+        raw_text = _extract_text(raw_message.content)
     raw_text = raw_text.strip()
 
     duration_ms = (time.perf_counter() - start) * 1000

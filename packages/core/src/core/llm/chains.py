@@ -7,7 +7,7 @@
 import logging
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Final
 
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
@@ -19,8 +19,11 @@ from .types import ChainEntry
 
 logger = logging.getLogger(__name__)
 
-_SUB_AGENT_CHAIN_KEYS = ("sub_agent_primary", "sub_agent_fallback")
-_INTENT_CLASSIFIER_CHAIN_KEYS = (
+_SUB_AGENT_CHAIN_KEYS: Final[tuple[str, ...]] = (
+    "sub_agent_primary",
+    "sub_agent_fallback",
+)
+_INTENT_CLASSIFIER_CHAIN_KEYS: Final[tuple[str, ...]] = (
     "intent_classifier_primary",
     "intent_classifier_fallback",
 )

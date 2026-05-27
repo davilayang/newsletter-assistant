@@ -3,7 +3,7 @@
 
 import logging
 
-from typing import Sequence
+from typing import Any, Final
 
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
@@ -18,10 +18,10 @@ logger = logging.getLogger(__name__)
 
 # Minimum scopes for Gmail read + send
 # https://developers.google.com/workspace/gmail/api/auth/scopes
-SCOPES: Sequence[str] = [
+SCOPES: Final[tuple[str, ...]] = (
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.compose",
-]
+)
 
 
 def authenticate(interactive: bool = True) -> Credentials:
@@ -31,6 +31,18 @@ def authenticate(interactive: bool = True) -> Credentials:
         interactive: If True, opens a browser for re-auth when needed.
                      If False, raises an error instead (safe for agent sessions).
     """
+    # TODO (next PR): two adjacent auth-lifecycle hardenings —
+    #   1. Refresh-race: every public op in `gmail.ops` calls
+    #      `get_gmail_service()`, which calls this. Two concurrent callers
+    #      can both see an expired token, both refresh, and the second
+    #      write to `token.json` can clobber a newer token. Cache the
+    #      built service (module-level singleton with expiry, or lock
+    #      around refresh).
+    #   2. Corrupt token file: `Credentials.from_authorized_user_file`
+    #      raises ValueError / KeyError / JSONDecodeError on a malformed
+    #      `token.json` and the exception currently propagates as an
+    #      unhandled crash. Wrap with try/except → log + unlink the
+    #      corrupt file + fall through to re-auth.
     token_file = settings.paths.gmail_token_json
     credentials_file = settings.paths.gmail_credentials_json
     creds: Credentials | None = None
@@ -61,16 +73,20 @@ def authenticate(interactive: bool = True) -> Credentials:
             flow = InstalledAppFlow.from_client_secrets_file(
                 str(credentials_file), SCOPES
             )
-            creds = flow.run_local_server(port=0)  # type: ignore
+            creds = flow.run_local_server(port=0)  # type: ignore[assignment]
 
         with token_file.open("w") as f:
-            f.write(creds.to_json())  # type: ignore
+            f.write(creds.to_json())  # type: ignore[union-attr]
 
-    return creds  # type: ignore
+    return creds  # type: ignore[return-value]
 
 
-def get_gmail_service(interactive: bool = True):
-    """Build and return an authenticated Gmail API service client."""
+def get_gmail_service(interactive: bool = True) -> Any:
+    """Build and return an authenticated Gmail API service client.
+
+    Returns a `googleapiclient.discovery.Resource`; the google-api-python-client
+    library doesn't ship type stubs so the annotation is `Any`.
+    """
     creds = authenticate(interactive=interactive)
     return build("gmail", "v1", credentials=creds, cache_discovery=False)
 

@@ -11,18 +11,21 @@ import logging
 import os
 import tempfile
 
+from collections.abc import Sequence
+from typing import Final
+
 logger = logging.getLogger(__name__)
 
 # Timeout for the Gemini CLI subprocess (seconds).
-DEFAULT_TIMEOUT = 600
+DEFAULT_TIMEOUT: Final[int] = 600
 
 
 # --------------- policy engine ---------------
 
 # Gemini built-in tool names — always denied in research context.
-DENIED_TOOLS_ALWAYS = ["run_shell_command", "replace"]
+DENIED_TOOLS_ALWAYS: Final[tuple[str, ...]] = ("run_shell_command", "replace")
 # Web tools — denied unless web research is explicitly enabled.
-WEB_TOOLS = ["google_web_search", "web_fetch"]
+WEB_TOOLS: Final[tuple[str, ...]] = ("google_web_search", "web_fetch")
 
 
 def build_policy_file(*, web_research: bool = False) -> str:
@@ -57,7 +60,7 @@ async def run_gemini_streaming(
     *,
     resume_session: str | None = None,
     system_prompt: str | None = None,
-    include_dirs: list[str] | None = None,
+    include_dirs: Sequence[str] | None = None,
     policy_file: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ):
@@ -72,10 +75,11 @@ async def run_gemini_streaming(
 
     The subprocess can be cancelled via the proc reference attached to each event.
     """
+    # `--prompt=...` (equals form) — yargs' bare `-p VALUE` form errors with
+    # "Not enough arguments following: p" when VALUE starts with `-`.
     cmd = [
         "gemini",
-        "-p",
-        prompt,
+        f"--prompt={prompt}",
         "--output-format",
         "stream-json",
         "--approval-mode",
@@ -92,35 +96,36 @@ async def run_gemini_streaming(
     if resume_session:
         cmd.extend(["--resume", resume_session])
 
-    # System prompt via GEMINI_SYSTEM_MD env var (temp file with prompt text)
     env = os.environ.copy()
-    tmp_file = None
-    if system_prompt:
-        tmp_file = tempfile.NamedTemporaryFile(
-            mode="w", suffix=".md", prefix="gemini_sys_", delete=False
-        )
-        tmp_file.write(system_prompt)
-        tmp_file.close()
-        env["GEMINI_SYSTEM_MD"] = tmp_file.name
+    tmp_file: tempfile._TemporaryFileWrapper | None = None  # type: ignore[type-arg]
+    proc: asyncio.subprocess.Process | None = None
 
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env=env,
-    )
-
-    logger.info("gemini_cli: stream started — pid=%d cwd=%s", proc.pid, os.getcwd())
-
-    assert proc.stdout is not None
     try:
+        if system_prompt:
+            tmp_file = tempfile.NamedTemporaryFile(
+                mode="w", suffix=".md", prefix="gemini_sys_", delete=False
+            )
+            tmp_file.write(system_prompt)
+            tmp_file.close()
+            env["GEMINI_SYSTEM_MD"] = tmp_file.name
+
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+
+        logger.info("gemini_cli: stream started — pid=%d cwd=%s", proc.pid, os.getcwd())
+
+        if proc.stdout is None:
+            raise RuntimeError("gemini_cli: subprocess has no stdout pipe")
+
         while True:
             try:
                 line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
             except asyncio.TimeoutError:
                 logger.error("gemini_cli: stream timed out — pid=%d", proc.pid)
-                proc.kill()
-                await proc.wait()
                 raise asyncio.TimeoutError(
                     f"No output for {timeout}s — pid={proc.pid}"
                 ) from None
@@ -134,33 +139,46 @@ async def run_gemini_streaming(
             except json.JSONDecodeError:
                 logger.debug("gemini_cli: non-JSON line: %s", line_str[:100])
                 continue
-            # Attach proc reference so callers can cancel
+            # _proc is non-JSON-serialisable; callers must strip before serialising.
             event["_proc"] = proc
             yield event
     except asyncio.CancelledError:
-        logger.warning("gemini_cli: stream cancelled — killing pid=%d", proc.pid)
-        proc.kill()
-        await proc.wait()
+        if proc is not None:
+            logger.warning("gemini_cli: stream cancelled — killing pid=%d", proc.pid)
         raise
     finally:
-        # Ensure process is cleaned up
-        if proc.returncode is None:
+        if proc is not None and proc.returncode is None:
             proc.kill()
-            await proc.wait()
-        # Log stderr on non-zero exit
-        if proc.returncode and proc.returncode != 0 and proc.stderr:
-            stderr = await proc.stderr.read()
-            if stderr:
-                logger.error("gemini_cli: stderr — %s", stderr.decode()[:500].strip())
-        # Clean up temp files (system prompt, policy)
-        for path in [tmp_file and tmp_file.name, policy_file]:
-            if path:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
-        logger.info(
-            "gemini_cli: stream ended — pid=%d exit=%s",
-            proc.pid,
-            proc.returncode,
-        )
+            try:
+                await asyncio.shield(proc.wait())
+            except asyncio.CancelledError:
+                pass
+        if (
+            proc is not None
+            and proc.returncode
+            and proc.returncode != 0
+            and proc.stderr is not None
+        ):
+            try:
+                stderr = await asyncio.wait_for(proc.stderr.read(), timeout=5.0)
+                if stderr:
+                    logger.error(
+                        "gemini_cli: stderr — %s", stderr.decode()[:500].strip()
+                    )
+            except asyncio.TimeoutError:
+                logger.warning("gemini_cli: stderr drain timed out")
+        for path in filter(
+            None, [tmp_file.name if tmp_file is not None else None, policy_file]
+        ):
+            try:
+                os.unlink(path)
+            except OSError as exc:
+                logger.debug(
+                    "gemini_cli: temp file cleanup failed for %s: %s", path, exc
+                )
+        if proc is not None:
+            logger.info(
+                "gemini_cli: stream ended — pid=%d exit=%s",
+                proc.pid,
+                proc.returncode,
+            )

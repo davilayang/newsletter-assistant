@@ -56,8 +56,11 @@ def save_note(
     )
 
     try:
-        existing = filepath.read_text() if filepath.exists() else ""
-        filepath.write_text(new_entry + existing)
+        # TODO: atomic write — tempfile in same dir + os.replace. Current
+        # read-then-write loses content on interrupt and races concurrent
+        # writers (two sessions saving simultaneously).
+        existing = filepath.read_text(encoding="utf-8") if filepath.exists() else ""
+        filepath.write_text(new_entry + existing, encoding="utf-8")
     except OSError:
         log.exception("Failed to write note to %s", filepath)
         raise

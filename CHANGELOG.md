@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.27.2] — 2026-05-27
+
+### Changed
+
+- **Research panel prompts that begin with a dash (`-`) no longer crash the gemini CLI with "Not enough arguments following: p".** The gemini subprocess spawn switched from the bare `-p <value>` form to `--prompt=<value>` (equals form) — yargs takes everything after the first `=` as the value regardless of leading dashes. Verified against gemini CLI 0.41.1. (`packages/core/src/core/gemini_cli.py`)
+
+- **Notes writes now specify `encoding="utf-8"` explicitly, closing a silent data-loss path on non-UTF-8 systems.** The same fix is applied to every `read_text`/`write_text`/`open` call in `prompts/loader.py` and `relations.py`. YAML loaders also guard against `yaml.safe_load("")` returning `None` — empty config files now produce a hard error for required configs (models) or a safe empty default for optional ones (speech replacements, quick replies). (`packages/core/src/core/notes.py`, `packages/core/src/core/prompts/loader.py`, `packages/core/src/core/relations.py`, `packages/core/src/core/config_loaders.py`)
+
+- **Subprocess cleanup in the gemini CLI now runs on every exit path**, closing a temp-file leak that occurred when `create_subprocess_exec` raised before the generator body entered its `try/finally`. The claude CLI streamer gains a broken-pipe guard (`BrokenPipeError`/`ConnectionResetError` → kill + shielded wait + contextual `RuntimeError`); both streamers use `asyncio.shield` in their cleanup arms so parent-task-group cancellation can't leak the subprocess mid-teardown. (`packages/core/src/core/gemini_cli.py`, `packages/core/src/core/claude_cli.py`)
+
+---
+
 ## [0.27.1] — 2026-05-26
 
 ### Added

@@ -14,7 +14,7 @@ from core.config import settings
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Relation:
     """One row from `config/relations.yaml` — a profile fact category."""
 
@@ -39,17 +39,34 @@ def load_relations() -> tuple[Relation, ...]:
     used by the drawer. Cached; call `load_relations.cache_clear()` in
     tests to force a re-read.
     """
-    with open(settings.paths.relations_yaml) as f:
+    path = settings.paths.relations_yaml
+    with path.open(encoding="utf-8") as f:
         data = yaml.safe_load(f)
-    return tuple(
-        Relation(
-            key=r["key"],
-            label=r["label"],
-            description=r["description"],
-            examples=tuple(r.get("examples", ())),
+    if not isinstance(data, dict) or "relations" not in data:
+        raise ValueError(
+            f"relations.yaml at {path} is empty or missing top-level 'relations' key"
         )
-        for r in data["relations"]
-    )
+    relations: list[Relation] = []
+    for idx, r in enumerate(data["relations"]):
+        if not isinstance(r, dict):
+            raise ValueError(
+                f"relations.yaml at {path}: entry {idx} must be a mapping, "
+                f"got {type(r).__name__}"
+            )
+        try:
+            relations.append(
+                Relation(
+                    key=r["key"],
+                    label=r["label"],
+                    description=r["description"],
+                    examples=tuple(r.get("examples", ())),
+                )
+            )
+        except KeyError as exc:
+            raise ValueError(
+                f"relations.yaml at {path}: entry {idx} missing required field {exc}"
+            ) from exc
+    return tuple(relations)
 
 
 @functools.cache
