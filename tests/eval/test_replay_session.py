@@ -1,0 +1,231 @@
+# tests/eval/test_replay_session.py
+# Faithful-loader contract for `eval.replay.SessionReplay`.
+
+import sqlite3
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+_CREATE_SESSIONS_DB = """
+CREATE TABLE sessions (
+    session_id              TEXT PRIMARY KEY,
+    started_at              TIMESTAMP NOT NULL,
+    ended_at                TIMESTAMP,
+    summary                 TEXT,
+    main_agent_prompt_label TEXT
+);
+CREATE TABLE turns (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL,
+    role        TEXT NOT NULL,
+    content     TEXT NOT NULL,
+    timestamp   TIMESTAMP NOT NULL
+);
+CREATE TABLE policy_log (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id         TEXT NOT NULL,
+    turn_index         INTEGER NOT NULL,
+    intent             TEXT NOT NULL,
+    opening_angle      TEXT NOT NULL,
+    hook_anchor        TEXT,
+    next_move_type     TEXT NOT NULL,
+    topic_content_id   TEXT,
+    profile_attr_count INTEGER NOT NULL,
+    timestamp          TEXT NOT NULL
+);
+CREATE TABLE profile_attrs (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_subject      TEXT NOT NULL DEFAULT 'user',
+    attribute         TEXT NOT NULL,
+    value             TEXT NOT NULL,
+    generated_at      TIMESTAMP NOT NULL,
+    generator_version TEXT NOT NULL,
+    source_fact_ids   TEXT NOT NULL,
+    valid_from        TIMESTAMP NOT NULL,
+    valid_to          TIMESTAMP
+);
+"""
+
+_CREATE_RAW_STORE_DB = """
+CREATE TABLE topic_attrs (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    content_id        TEXT NOT NULL,
+    attribute         TEXT NOT NULL,
+    value             TEXT NOT NULL,
+    generated_at      TIMESTAMP NOT NULL,
+    generator_version TEXT NOT NULL,
+    valid_from        TIMESTAMP NOT NULL,
+    valid_to          TIMESTAMP
+);
+"""
+
+SESSION_ID = "test-session-abc"
+STARTED = "2026-05-20T10:00:00+00:00"
+BEFORE = "2026-05-01T00:00:00+00:00"
+AFTER = "2026-06-01T00:00:00+00:00"
+
+
+def _seed(tmp_path: Path) -> tuple[Path, Path]:
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw_store.db"
+    with sqlite3.connect(sdb) as con:
+        con.executescript(_CREATE_SESSIONS_DB)
+        con.execute(
+            "INSERT INTO sessions (session_id, started_at, summary, "
+            "main_agent_prompt_label) VALUES (?, ?, ?, ?)",
+            (SESSION_ID, STARTED, "test session summary", "v2"),
+        )
+        ts = datetime(2026, 5, 20, 10, 0, 0, tzinfo=timezone.utc)
+        # Three user turns interleaved with assistant replies.
+        plan = [
+            ("user", "first question"),
+            ("assistant", "first answer part 1"),
+            ("assistant", "first answer part 2"),
+            ("user", "second question"),
+            ("assistant", "second answer"),
+            ("user", "third question"),
+            ("assistant", "third answer"),
+        ]
+        for i, (role, content) in enumerate(plan):
+            con.execute(
+                "INSERT INTO turns (session_id, role, content, timestamp) "
+                "VALUES (?, ?, ?, ?)",
+                (SESSION_ID, role, content, (ts + timedelta(seconds=i)).isoformat()),
+            )
+
+        # policy_log — one row per user turn. Ordinal 0 + 2 have a topic_content_id.
+        policies = [
+            (0, "focus", "reduce", "the X mechanism", "drill_down", "medium:abc"),
+            (1, "mechanism", "explain", None, "paraphrase_check", None),
+            (2, "comparison", "compare", "the tension", "drill_down", "medium:def"),
+        ]
+        for turn_index, intent, angle, anchor, move, tcid in policies:
+            con.execute(
+                "INSERT INTO policy_log (session_id, turn_index, intent, "
+                "opening_angle, hook_anchor, next_move_type, topic_content_id, "
+                "profile_attr_count, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (SESSION_ID, turn_index, intent, angle, anchor, move, tcid, 3, STARTED),
+            )
+
+        # Three profile attrs valid at STARTED; one was retired before, one starts after.
+        attrs = [
+            ("role", "engineer", BEFORE, None),
+            ("project", "kos", BEFORE, None),
+            ("expertise", "python", BEFORE, None),
+            ("retired", "old-value", BEFORE, STARTED),  # valid_to == start → excluded
+            ("future", "later-value", AFTER, None),  # valid_from > start → excluded
+        ]
+        for attribute, value, vf, vt in attrs:
+            con.execute(
+                "INSERT INTO profile_attrs (user_subject, attribute, value, "
+                "generated_at, generator_version, source_fact_ids, valid_from, "
+                "valid_to) VALUES ('user', ?, ?, ?, 'test', '[]', ?, ?)",
+                (attribute, value, vf, vf, vt),
+            )
+
+    with sqlite3.connect(rdb) as con:
+        con.executescript(_CREATE_RAW_STORE_DB)
+        topic_rows = [
+            ("medium:abc", "title", "Article X"),
+            ("medium:abc", "core_mechanism", "the X mechanism"),
+            ("medium:def", "title", "Article Y"),
+            ("medium:def", "main_tension", "the tension"),
+        ]
+        for cid, attribute, value in topic_rows:
+            con.execute(
+                "INSERT INTO topic_attrs (content_id, attribute, value, generated_at, "
+                "generator_version, valid_from) VALUES (?, ?, ?, ?, 'test', ?)",
+                (cid, attribute, value, STARTED, STARTED),
+            )
+    return sdb, rdb
+
+
+@pytest.fixture
+def replay(tmp_path: Path):
+    from eval.replay import SessionReplay
+
+    sdb, rdb = _seed(tmp_path)
+    return SessionReplay(SESSION_ID, sessions_db_path=sdb, raw_store_db_path=rdb)
+
+
+def test_metadata_returns_session_basics(replay) -> None:
+    meta = replay.metadata()
+    assert meta.session_id == SESSION_ID
+    assert meta.started_at == STARTED
+    assert meta.summary == "test session summary"
+    assert meta.main_agent_prompt_label == "v2"
+
+
+def test_metadata_missing_session_raises(tmp_path: Path) -> None:
+    from eval.replay import SessionReplay
+
+    sdb, rdb = _seed(tmp_path)
+    r = SessionReplay("does-not-exist", sessions_db_path=sdb, raw_store_db_path=rdb)
+    with pytest.raises(LookupError, match="does-not-exist"):
+        r.metadata()
+
+
+def test_turns_returns_one_per_user_turn_in_order(replay) -> None:
+    turns = replay.turns()
+    assert [t.user_text for t in turns] == [
+        "first question",
+        "second question",
+        "third question",
+    ]
+    assert [t.ordinal for t in turns] == [0, 1, 2]
+
+
+def test_turns_joins_policy_log_by_ordinal(replay) -> None:
+    turns = replay.turns()
+    assert turns[0].intent == "focus"
+    assert turns[0].policy.opening_angle == "reduce"
+    assert turns[0].policy.next_move_type == "drill_down"
+    assert turns[0].policy.hook_anchor == "the X mechanism"
+    assert turns[0].policy.topic_content_id == "medium:abc"
+
+    assert turns[1].intent == "mechanism"
+    assert turns[1].policy.hook_anchor == ""  # NULL → ""
+    assert turns[1].policy.topic_content_id is None
+
+
+def test_turns_populates_topic_card_when_content_id_set(replay) -> None:
+    turns = replay.turns()
+    assert turns[0].topic_card == {
+        "title": "Article X",
+        "core_mechanism": "the X mechanism",
+    }
+    assert turns[1].topic_card == {}  # no topic_content_id
+    assert turns[2].topic_card == {
+        "title": "Article Y",
+        "main_tension": "the tension",
+    }
+
+
+def test_turns_loads_point_in_time_profile_card(replay) -> None:
+    turns = replay.turns()
+    expected = {"role": "engineer", "project": "kos", "expertise": "python"}
+    for t in turns:
+        assert (
+            t.profile_card == expected
+        ), f"turn {t.ordinal} profile drifted from point-in-time snapshot"
+
+
+def test_turns_joins_recorded_assistant_response_between_user_turns(replay) -> None:
+    turns = replay.turns()
+    assert turns[0].recorded_response == "first answer part 1\n\nfirst answer part 2"
+    assert turns[1].recorded_response == "second answer"
+    assert turns[2].recorded_response == "third answer"
+
+
+def test_turns_limit_caps_user_turns(replay) -> None:
+    assert len(replay.turns(limit=2)) == 2
+    assert len(replay.turns(limit=10)) == 3  # only 3 exist
+
+
+def test_turn_id_is_stable_and_prefixed(replay) -> None:
+    turns = replay.turns()
+    for t in turns:
+        assert t.id.startswith("turn_")
+        assert t.id[5:].isdigit()

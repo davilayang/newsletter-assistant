@@ -197,15 +197,15 @@ class NewsletterAssistant(Agent):
         """
         if self._session_id is None:
             return
+        from core.prompts.composers import (
+            compose_policy_message,
+            select_response_policy,
+        )
         from knowledge import store as raw_store
         from knowledge.session_store import append_policy_log
         from knowledge.user_store import get_profile_card
 
         from .memory.intent_classifier import classify_turn_intent
-        from .memory.response_policy import (
-            compose_policy_message,
-            select_response_policy,
-        )
         from .tools._common import get_active_content_id
 
         effective_turn = turn_index if turn_index is not None else self._turn_index

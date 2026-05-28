@@ -79,12 +79,31 @@ loads once at import, eval harness loads tens of times per run).
    `loader.py` (the loader looks it up to resolve `"current"`).
 4. Update this README's families list above.
 
+## Composer functions (also exported from this package)
+
+`composers.py` contains pure functions that turn card/policy state into
+compact system-message blocks appended to `ChatContext`. No I/O, no LLM
+calls. They live here — rather than in `services/agent/` — so both the
+production agent path and `eval.replay` import the same contract without
+a circular dependency.
+
+Public symbols re-exported from `core.prompts`:
+
+- `compose_profile_card_message(card)` — Profile Card → system-message block
+- `compose_topic_card_message(card)` — Topic Card → system-message block
+- `select_response_policy(intent, *, topic_card, profile_card, topic_content_id)` → `ResponsePolicy`
+- `compose_policy_message(policy)` — `ResponsePolicy` → per-turn directive string
+- `ResponsePolicy` — frozen dataclass (`opening_angle`, `hook_anchor`, `next_move_type`, `topic_content_id`)
+- `HOOK_ANCHOR_FALLBACKS` — priority tuple used by `select_response_policy` and `eval.replay.overrides.rotate_anchor`
+
 ## Why this lives in `core/`
 
 `core/` is the only shared package per CLAUDE.md's dependency rule —
 `mcp/`, `agent/`, `knowledge/` never import from each other. Both prompt
 families have at least one consumer outside `services/agent/`:
 `extraction` is loaded by the eval harness today, and `main_agent` will
-be once the queued `benchmark/main_agent/` suite ships. Living in
-`core/` lets callers in `services/agent/`, `packages/eval/`, and future
-scripts all reach the same files without circular imports.
+be once the queued `benchmark/main_agent/` suite ships. The composer
+functions are similarly shared: the production agent and `eval.replay`
+both need them. Living in `core/` lets all callers in
+`services/agent/`, `packages/eval/`, and future scripts reach the same
+files without circular imports.

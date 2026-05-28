@@ -1,0 +1,183 @@
+# `eval.replay` — session-replay substrate
+
+Faithfully re-run recorded voice-agent sessions through arbitrary
+prompt / policy / intent / tool-binding variants. Designed for
+human-in-the-loop forensics on real production turns — not for CI
+regression (use scenarios) or aggregate metrics (use benchmark).
+
+## When to use this
+
+- A production turn went wrong; you want to A/B candidate fixes against
+  the exact context the live agent saw, in 10 seconds rather than 30
+  minutes of `datasette` spelunking.
+- You're iterating on a prompt / policy / intent classifier change and
+  want eyeball signal on real sessions before shipping.
+- You want to localise a bug to a layer (prompt vs policy vs
+  classifier) without writing production code.
+
+When **not** to use it:
+
+- Aggregate metrics across many sessions → `eval.benchmark`.
+- Declarative CI tests (e.g. "agent must call `save_note` when user says X") →
+  `eval.scenario`.
+- Comparing replay output to a rubric → `eval.post_session` (criteria-based scorers).
+
+## Module surface
+
+```
+replay/
+├── __init__.py
+├── session.py     SessionReplay + ReplayTurn (loaders, point-in-time cards)
+├── runner.py      run_ab + build_messages (SDK-agnostic invoke)
+├── overrides.py   reclassify_intent + rotate_anchor + TurnOverride type
+└── README.md      this file
+```
+
+Composers (`compose_policy_message`, `compose_topic_card_message`,
+`compose_profile_card_message`, `select_response_policy`) live in
+`packages/core/src/core/prompts/composers.py` and are imported by
+both the production agent and this substrate — that's how replay
+stays faithful.
+
+## API in 30 lines
+
+```python
+from pathlib import Path
+from eval.replay import SessionReplay, reclassify_intent, rotate_anchor, run_ab
+
+replay = SessionReplay(
+    "newsletter-94b0b07bf9ec",
+    sessions_db_path=Path("/path/to/sessions.db"),
+    raw_store_db_path=Path("/path/to/raw_store.db"),
+)
+
+async def invoke(messages):
+    """Adapt the OpenAI-shaped role/content dict list to your LLM SDK."""
+    ...
+
+# Prompt-level A/B
+result = await run_ab(replay, {"v2": v2_body, "v3": v3_body}, invoke=invoke, limit=20)
+
+# Policy-level A/B (same prompt, surgical override)
+result = await run_ab(
+    replay,
+    {"v2": v2_body},
+    invoke=invoke,
+    overrides=(
+        rotate_anchor(max_consecutive=2),
+    ),
+)
+
+# Each result.turns[i] carries:
+#   .turn_id, .ordinal, .user_text, .intent
+#   .responses[variant_label] -> generated text
+#   .recorded_response        -> what production actually said
+```
+
+## Notebooks
+
+Each notebook is a thin consumer (one knob → one notebook):
+
+| Notebook | Knob | When |
+|---|---|---|
+| `packages/eval/notebooks/main_agent_session_ab.ipynb` | prompt body | testing a `main_agent/<label>.md` change |
+| `packages/eval/notebooks/response_policy_ab.ipynb` | policy + intent | diagnosing lock-in / anchor symptoms |
+
+Add a new notebook when you have a new knob — they're ~15 lines of
+substrate calls plus a render cell.
+
+## Faithfulness contract — what's reproduced, what's not
+
+| Layer | Replay reproduces? |
+|---|---|
+| Turn ordering + cumulative `ChatContext` history | ✓ |
+| Point-in-time Profile Card (SCD-2 from `profile_attrs`) | ✓ |
+| Topic Card per content (current snapshot from `topic_attrs`) | ✓ — see caveat |
+| Response Policy reconstructed from `policy_log` | ✓ |
+| Composer outputs (system-message text) | ✓ (shared with prod via `core.prompts.composers`) |
+| Same OpenAI / LiveKit LLM model snapshot | ✗ — model may have moved since the recorded session |
+| `temperature` stochasticity | ✗ — `temp>0` makes lexical reproduction non-deterministic |
+| Tool calls (`role='tool_call'` rows) | ✗ — skipped; replay tests prose, not tool selection |
+| Session-rejoin memory context (recent summaries + timestamp) | ✗ — not loaded |
+| Lens injection | ✗ — production has `MEMORY_LENS_ENABLED=false` already |
+| STT artifacts (Whisper transcription noise) | n/a — user_text is read after STT |
+
+**Topic Card caveat:** the loader fetches the *current* `topic_attrs`
+snapshot, not the snapshot as it existed at session time. In practice
+Topic Cards rarely move; if you need historic snapshots, snapshot the
+DB before re-running the extraction pipeline.
+
+## Interpreting metric deltas
+
+Lexical / lock-rate metrics have a noise floor (`temperature>0`, stale
+topic_attrs, no tool replay, model snapshot drift). On a typical
+20-turn session that floor is roughly ±5–10 points; treat smaller
+deltas as inconclusive, not as evidence. Lock-rate parity with
+production is sufficient to claim "substrate reproduces the symptom";
+it is **not** sufficient to claim "this fix works." For the latter,
+run an LLM-judge over `(recorded, candidate_A, candidate_B)` triples
+on top of the replay outputs.
+
+## Diagnostic patterns
+
+### Lock-in symptom — same anchor / concept repeated turn after turn
+
+1. Query `policy_log` for top-anchor recurrence — if production already
+   shows >50% on one anchor, the lock is upstream of the LLM:
+
+   ```sql
+   SELECT hook_anchor, COUNT(*) FROM policy_log
+   WHERE session_id = ? GROUP BY hook_anchor ORDER BY 2 DESC;
+   ```
+
+2. Run `response_policy_ab.ipynb` to test:
+   - `baseline` (no override) — confirms replay reproduces the symptom
+   - `anchor_rotation` — does forcing rotation break the lock?
+   - `explore_intent` — does re-classifying "tell me something else"
+     turns break it?
+
+3. The branch that drops lock-rate names the fix layer:
+   - rotation works → fix in `select_response_policy` (composer)
+   - explore works → fix in intent classifier
+   - neither → fix in prompt body (use `main_agent_session_ab.ipynb`)
+
+### Cross-session sweep (future)
+
+Currently per-session forensics. To sweep N sessions through one
+candidate fix, build a small loop on top of `run_ab` and aggregate
+the per-session metrics. If sweeps become a primary use case,
+promote the loop into the substrate.
+
+## Pulling prod data into a local replay DB
+
+Local `data/sessions.db` only contains local-dev sessions. Production
+sessions live on the Hetzner VM. Two ways to load one:
+
+1. **`scp` the DB files down** (full snapshot):
+   ```bash
+   scp hcloud:~/newsletter-assistant/data/sessions.db /tmp/prod_sessions.db
+   scp hcloud:~/newsletter-assistant/data/raw_store.db /tmp/prod_raw_store.db
+   ```
+   Then point `SESSIONS_DB` + `RAW_STORE_DB` in the notebook config at
+   `/tmp/prod_*.db`.
+
+2. **Datasette JSON API** (single-session, no full file copy):
+   Tunnel via `uv run poe tunnel` (or hit `https://<vm-tailnet-host>/db/`
+   directly on Tailscale), then `urllib`-fetch the rows for that
+   session into a synthetic local DB matching the SessionReplay schema.
+   Pattern is shown end-to-end in this repo's commit history (search
+   for `ds_query` in the notebooks).
+
+## Scope deliberately kept narrow
+
+Per advisor review during PR #320:
+
+- **In:** loader, composer sharing, cumulative-history runner,
+  predicate-style overrides for intent + anchor rotation.
+- **Out (defer until a real consumer needs it):** `persist.py` (JSON
+  result snapshots), `render.py` extraction (keep render inline in
+  notebooks), tool-binding runner (`tools=[...]` stubs), built-in
+  drift-CI job, dict-keyed override variants.
+
+If you find yourself reaching for one of the deferred pieces twice in
+a row, that's the signal to build it.

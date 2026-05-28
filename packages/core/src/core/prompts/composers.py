@@ -1,16 +1,51 @@
-# src/agent/memory/response_policy.py
-# Pure mapping from (intent, topic_card, profile_card) → ResponsePolicy.
-# No I/O, no LLM. The intent comes from `intent_classifier`; the cards
-# come from `knowledge.store.get_topic_card` and
-# `knowledge.user_store.get_profile_card`. The policy shapes the
-# per-turn injection (opening_angle + hook_anchor) and the agent's
-# downstream move (next_move_type).
+# core/prompts/composers.py
+# Pure functions that turn cards / policy state into compact system-message
+# blocks the agent appends to ChatContext. No I/O, no LLM. Lives in `core`
+# so both the production agent path AND the eval replay substrate import
+# the same contract — drift here breaks faithful replay.
 
 import logging
 
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
+
+
+# ───────────────────────────── Card composers ────────────────────────────────
+
+
+def compose_profile_card_message(card: dict[str, str]) -> str:
+    """Compose the canonical Profile Card as a compact system-message block.
+
+    Caller is expected to gate on `bool(card)` and not call this with an
+    empty dict — the function still handles it for safety but the result
+    would be a bare "User profile:" header.
+    """
+    lines = ["User profile:"]
+    for attribute, value in card.items():
+        lines.append(f"- {attribute}: {value}")
+    return "\n".join(lines)
+
+
+def compose_topic_card_message(card: dict[str, str | list[str]]) -> str:
+    """Compose the per-content Topic Card as a compact system-message block.
+
+    Empty card → empty string (caller skips the injection). List-valued
+    attributes (e.g. `candidate_tie_backs`) are joined as ` | ` to keep
+    the block scannable in the LLM's system message."""
+    if not card:
+        return ""
+    lines = ["Topic card:"]
+    for attribute, value in card.items():
+        if isinstance(value, list):
+            shown = " | ".join(str(v) for v in value)
+        else:
+            shown = str(value)
+        lines.append(f"- {attribute}: {shown}")
+    return "\n".join(lines)
+
+
+# ─────────────────────────── Response policy ─────────────────────────────────
 
 
 @dataclass(frozen=True)
@@ -41,8 +76,10 @@ _FALLBACK_RULE = _RULES["mechanism"]
 # present, fall back through this list so the policy doesn't degrade
 # to a context-free "Shape this turn as: X. Next move: Y." directive.
 # `core_mechanism` is the most-populated attribute across real
-# extractions; it's the safest second-choice anchor.
-_HOOK_ANCHOR_FALLBACKS: tuple[str, ...] = ("core_mechanism", "best_example", "title")
+# extractions; it's the safest second-choice anchor. Public — also
+# imported by `eval.replay.overrides.rotate_anchor` to walk the same
+# priority when forcing anchor rotation.
+HOOK_ANCHOR_FALLBACKS: tuple[str, ...] = ("core_mechanism", "best_example", "title")
 
 
 def _extract_hook_anchor(
@@ -52,7 +89,7 @@ def _extract_hook_anchor(
 
     Tries `primary_key` (the intent-rule's preferred attribute) first.
     `candidate_tie_backs` is special-cased to its first list entry. On
-    miss / empty, falls back through `_HOOK_ANCHOR_FALLBACKS`. Returns
+    miss / empty, falls back through `HOOK_ANCHOR_FALLBACKS`. Returns
     `''` only when every fallback is missing too — i.e. an essentially
     empty Topic Card.
     """
@@ -75,7 +112,7 @@ def _extract_hook_anchor(
     primary_value = _value_for(primary_key)
     if primary_value:
         return primary_value
-    for fallback_key in _HOOK_ANCHOR_FALLBACKS:
+    for fallback_key in HOOK_ANCHOR_FALLBACKS:
         if fallback_key == primary_key:
             continue
         fallback_value = _value_for(fallback_key)

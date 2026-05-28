@@ -1,4 +1,4 @@
-# tests/agent/memory/test_response_policy.py
+# tests/core/test_composers.py
 
 import pytest
 
@@ -35,7 +35,7 @@ def test_select_response_policy_full_topic(
     expected_anchor: str,
     expected_move: str,
 ) -> None:
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(intent, topic_card=_FULL_TOPIC, profile_card={})
     assert policy.opening_angle == expected_angle
@@ -45,7 +45,7 @@ def test_select_response_policy_full_topic(
 
 def test_select_response_policy_no_topic() -> None:
     """Empty topic → opening_angle from intent, hook_anchor = ''."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "applicability", topic_card={}, profile_card={"role": "x"}
@@ -56,7 +56,7 @@ def test_select_response_policy_no_topic() -> None:
 
 def test_select_response_policy_no_profile() -> None:
     """Empty profile does not gate policy selection."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "applicability", topic_card=_FULL_TOPIC, profile_card={}
@@ -70,7 +70,7 @@ def test_select_response_policy_topic_missing_primary_falls_back() -> None:
     Card has other content, `hook_anchor` falls back through
     `core_mechanism` → `best_example` → `title` instead of degrading
     to a context-free `''`."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     # `applicability` wants `transferable_pattern`; missing here.
     # `core_mechanism` is the next fallback → picked.
@@ -87,7 +87,7 @@ def test_select_response_policy_topic_missing_primary_falls_back() -> None:
 def test_select_response_policy_topic_falls_back_to_title_only() -> None:
     """All higher-priority fallbacks empty → `title` is the final
     non-empty anchor before giving up to `''`."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "applicability",
@@ -99,7 +99,7 @@ def test_select_response_policy_topic_falls_back_to_title_only() -> None:
 
 def test_select_response_policy_topic_all_attrs_empty_returns_empty() -> None:
     """Topic Card present but every attribute empty → `''`."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "applicability",
@@ -111,7 +111,7 @@ def test_select_response_policy_topic_all_attrs_empty_returns_empty() -> None:
 
 def test_select_response_policy_connection_handles_empty_tie_backs() -> None:
     """`candidate_tie_backs` absent or empty → hook_anchor=''."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "connection",
@@ -123,7 +123,7 @@ def test_select_response_policy_connection_handles_empty_tie_backs() -> None:
 
 
 def test_select_response_policy_connection_picks_first_tie_back() -> None:
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "connection",
@@ -136,7 +136,7 @@ def test_select_response_policy_connection_picks_first_tie_back() -> None:
 def test_select_response_policy_unknown_intent_falls_back_to_explain() -> None:
     """Defensive: an unexpected intent label gets a sane default
     (matches the intent classifier's own fallback)."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "??? unknown ???", topic_card=_FULL_TOPIC, profile_card={}
@@ -153,7 +153,7 @@ def test_select_response_policy_unknown_intent_falls_back_to_explain() -> None:
 def test_select_response_policy_propagates_topic_content_id() -> None:
     """topic_content_id passed through as-is so compose_policy_message can
     name the source tool unambiguously on drill_down turns."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy(
         "focus",
@@ -166,7 +166,7 @@ def test_select_response_policy_propagates_topic_content_id() -> None:
 
 def test_select_response_policy_topic_content_id_defaults_to_none() -> None:
     """Omitting the kwarg keeps prior behaviour — no implicit value."""
-    from agent.memory.response_policy import select_response_policy
+    from core.prompts.composers import select_response_policy
 
     policy = select_response_policy("focus", topic_card=_FULL_TOPIC, profile_card={})
     assert policy.topic_content_id is None
@@ -175,7 +175,7 @@ def test_select_response_policy_topic_content_id_defaults_to_none() -> None:
 def test_compose_policy_message_drill_down_with_content_id_names_tool() -> None:
     """Drill-down + a known content_id → the policy directive names the
     tool and arg unambiguously (Bug #4 Fallback A)."""
-    from agent.memory.response_policy import (
+    from core.prompts.composers import (
         ResponsePolicy,
         compose_policy_message,
     )
@@ -194,7 +194,7 @@ def test_compose_policy_message_drill_down_with_content_id_names_tool() -> None:
 
 def test_compose_policy_message_drill_down_without_content_id_stays_bare() -> None:
     """No content_id available → directive stays bare (caller will hunt)."""
-    from agent.memory.response_policy import (
+    from core.prompts.composers import (
         ResponsePolicy,
         compose_policy_message,
     )
@@ -213,7 +213,7 @@ def test_compose_policy_message_drill_down_without_content_id_stays_bare() -> No
 def test_compose_policy_message_non_drill_down_ignores_content_id() -> None:
     """topic_content_id present but next_move_type≠drill_down → don't
     inject the tool name (no over-reach beyond drill_down turns)."""
-    from agent.memory.response_policy import (
+    from core.prompts.composers import (
         ResponsePolicy,
         compose_policy_message,
     )
