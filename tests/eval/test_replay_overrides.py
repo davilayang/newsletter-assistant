@@ -106,8 +106,9 @@ def test_rotate_anchor_fires_on_third_consecutive_repeat() -> None:
     assert anchors[:2] == ["anchor-A", "anchor-A"]
     # Turn 2 (3rd same anchor in a row) → rotated to next available
     assert anchors[2] != "anchor-A"
-    # Turn 3 should not re-pick anchor-A either; rotation continues
-    assert anchors[3] != "anchor-A" or anchors[3] != anchors[2]
+    # Turn 3 must also not be "anchor-A" — rotation has to actually break
+    # the lock, not bounce back to the locked term after one detour.
+    assert anchors[3] != "anchor-A"
 
 
 def test_rotate_anchor_walks_fallback_priority() -> None:

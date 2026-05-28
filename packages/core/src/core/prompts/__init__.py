@@ -5,6 +5,7 @@
 # `__init__.py` is either empty or a curated re-export, never code.
 
 from .composers import (
+    HOOK_ANCHOR_FALLBACKS,
     ResponsePolicy,
     compose_policy_message,
     compose_profile_card_message,
@@ -19,6 +20,7 @@ from .loader import (
 )
 
 __all__ = [
+    "HOOK_ANCHOR_FALLBACKS",
     "PROMPT_LABELS",
     "ResponsePolicy",
     "compose_policy_message",

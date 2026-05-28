@@ -107,6 +107,17 @@ snapshot, not the snapshot as it existed at session time. In practice
 Topic Cards rarely move; if you need historic snapshots, snapshot the
 DB before re-running the extraction pipeline.
 
+## Interpreting metric deltas
+
+Lexical / lock-rate metrics have a noise floor (`temperature>0`, stale
+topic_attrs, no tool replay, model snapshot drift). On a typical
+20-turn session that floor is roughly ±5–10 points; treat smaller
+deltas as inconclusive, not as evidence. Lock-rate parity with
+production is sufficient to claim "substrate reproduces the symptom";
+it is **not** sufficient to claim "this fix works." For the latter,
+run an LLM-judge over `(recorded, candidate_A, candidate_B)` triples
+on top of the replay outputs.
+
 ## Diagnostic patterns
 
 ### Lock-in symptom — same anchor / concept repeated turn after turn

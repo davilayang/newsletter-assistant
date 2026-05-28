@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from core.prompts.composers import (
-    _HOOK_ANCHOR_FALLBACKS,
+    HOOK_ANCHOR_FALLBACKS,
     ResponsePolicy,
     select_response_policy,
 )
@@ -59,12 +59,12 @@ def reclassify_intent(
 def _next_anchor_for(turn: ReplayTurn, used_anchors: set[str]) -> str:
     """Pick the highest-priority Topic Card attribute not yet used.
 
-    Walks `_HOOK_ANCHOR_FALLBACKS` (core_mechanism → best_example →
+    Walks `HOOK_ANCHOR_FALLBACKS` (core_mechanism → best_example →
     title) and returns the first value not in `used_anchors`. Returns
     the current anchor unchanged if every fallback is empty or already
     used — better to repeat than to emit a blank.
     """
-    for key in _HOOK_ANCHOR_FALLBACKS:
+    for key in HOOK_ANCHOR_FALLBACKS:
         raw = turn.topic_card.get(key)
         if not raw:
             continue
@@ -87,8 +87,14 @@ def rotate_anchor(*, max_consecutive: int = 2) -> TurnOverride:
 
     def transform(turns: list[ReplayTurn]) -> list[ReplayTurn]:
         out: list[ReplayTurn] = []
-        run_anchor: str | None = None
-        run_count = 0
+        # Track the INPUT anchor run (what production fed in) separately from
+        # the emitted anchor. If we only tracked the emitted anchor, a single
+        # rotation would reset run_count to 1 and the very next turn — still
+        # carrying the same input anchor — would bounce back to the locked
+        # term. Tracking input keeps rotation engaged for the full duration of
+        # the production lock.
+        input_run_anchor: str | None = None
+        input_run_count = 0
         used_anchors: set[str] = set()
         current_cid: str | None = None
         for t in turns:
@@ -96,21 +102,21 @@ def rotate_anchor(*, max_consecutive: int = 2) -> TurnOverride:
             # lock-in is per-content, not per-session.
             if t.topic_content_id != current_cid:
                 current_cid = t.topic_content_id
-                run_anchor = None
-                run_count = 0
+                input_run_anchor = None
+                input_run_count = 0
                 used_anchors = set()
 
             anchor = t.policy.hook_anchor
-            if anchor and anchor == run_anchor:
-                run_count += 1
+            if anchor and anchor == input_run_anchor:
+                input_run_count += 1
             else:
-                run_anchor = anchor
-                run_count = 1
+                input_run_anchor = anchor
+                input_run_count = 1
 
             if anchor:
                 used_anchors.add(anchor)
 
-            if run_count > max_consecutive and t.topic_card:
+            if input_run_count > max_consecutive and t.topic_card:
                 new_anchor = _next_anchor_for(t, used_anchors)
                 if new_anchor != anchor:
                     new_policy = ResponsePolicy(
@@ -121,8 +127,6 @@ def rotate_anchor(*, max_consecutive: int = 2) -> TurnOverride:
                     )
                     t = replace(t, policy=new_policy)
                     used_anchors.add(new_anchor)
-                    run_anchor = new_anchor
-                    run_count = 1
             out.append(t)
         return out
 

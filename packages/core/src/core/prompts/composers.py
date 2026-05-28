@@ -76,8 +76,10 @@ _FALLBACK_RULE = _RULES["mechanism"]
 # present, fall back through this list so the policy doesn't degrade
 # to a context-free "Shape this turn as: X. Next move: Y." directive.
 # `core_mechanism` is the most-populated attribute across real
-# extractions; it's the safest second-choice anchor.
-_HOOK_ANCHOR_FALLBACKS: tuple[str, ...] = ("core_mechanism", "best_example", "title")
+# extractions; it's the safest second-choice anchor. Public — also
+# imported by `eval.replay.overrides.rotate_anchor` to walk the same
+# priority when forcing anchor rotation.
+HOOK_ANCHOR_FALLBACKS: tuple[str, ...] = ("core_mechanism", "best_example", "title")
 
 
 def _extract_hook_anchor(
@@ -87,7 +89,7 @@ def _extract_hook_anchor(
 
     Tries `primary_key` (the intent-rule's preferred attribute) first.
     `candidate_tie_backs` is special-cased to its first list entry. On
-    miss / empty, falls back through `_HOOK_ANCHOR_FALLBACKS`. Returns
+    miss / empty, falls back through `HOOK_ANCHOR_FALLBACKS`. Returns
     `''` only when every fallback is missing too — i.e. an essentially
     empty Topic Card.
     """
@@ -110,7 +112,7 @@ def _extract_hook_anchor(
     primary_value = _value_for(primary_key)
     if primary_value:
         return primary_value
-    for fallback_key in _HOOK_ANCHOR_FALLBACKS:
+    for fallback_key in HOOK_ANCHOR_FALLBACKS:
         if fallback_key == primary_key:
             continue
         fallback_value = _value_for(fallback_key)
