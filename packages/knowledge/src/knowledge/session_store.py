@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS policy_log (
     next_move_type     TEXT NOT NULL,
     topic_content_id   TEXT,
     profile_attr_count INTEGER NOT NULL,
+    topic_prompt_label TEXT,
     timestamp          TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_policy_log_session ON policy_log(session_id);
@@ -99,14 +100,17 @@ _MIGRATE_PROMPT_LABEL_V3 = [
     "ALTER TABLE llm_events ADD COLUMN prompt_label TEXT",
 ]
 
+# MANUAL ONE-OFF — NOT applied automatically. Listed here as the canonical
+# DDL for the prod migration; run by hand against the prod sessions.db once
+# per environment (idempotent: re-runs raise `OperationalError: duplicate
+# column name`, safe to ignore). Fresh DBs already get `topic_prompt_label`
+# via `_CREATE_POLICY_LOG` above — only existing deployments need this.
+#
+# Why manual: idempotent reconcile scripts shouldn't carry one-time data-
+# layer migrations (see feedback memory: "Keep one-time migration commands
+# out of idempotent reconcile scripts"). Apply via:
+#   sqlite3 data/sessions.db "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT"
 _MIGRATE_POLICY_LOG_V2 = [
-    # Snapshot of the extraction prompt label (e.g. "v4", "v5") that
-    # produced the Topic Card injected this turn. Captured at turn time
-    # so downstream analytics can group sessions by prompt label even
-    # after the card is re-extracted under a later label (which closes
-    # the historical `topic_attrs` row and would otherwise break a naive
-    # JOIN-on-current-version). Nullable: pre-existing rows + sessions
-    # without an active Topic Card both read NULL.
     "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT",
 ]
 
@@ -412,11 +416,7 @@ def _connect(
                     + _CREATE_LENS_LOG
                     + _CREATE_POLICY_LOG
                 )
-                for stmt in (
-                    *_MIGRATE_SESSIONS_V2,
-                    *_MIGRATE_PROMPT_LABEL_V3,
-                    *_MIGRATE_POLICY_LOG_V2,
-                ):
+                for stmt in (*_MIGRATE_SESSIONS_V2, *_MIGRATE_PROMPT_LABEL_V3):
                     try:
                         conn.execute(stmt)
                     except sqlite3.OperationalError:

@@ -206,12 +206,14 @@ Table policy_log {
     Per-turn record of the Response Policy: intent classification +
     opening_angle / hook_anchor / next_move_type, plus pointers back to the
     Topic Card (topic_content_id) and the Profile Card population
-    (profile_attr_count). topic_prompt_label added via
-    session_store._MIGRATE_POLICY_LOG_V2 — point-in-time snapshot of which
-    extraction prompt produced the injected card, so JOINing to
+    (profile_attr_count). topic_prompt_label is a point-in-time snapshot of
+    which extraction prompt produced the injected card, so JOINing to
     raw_store.topic_attrs is not required for prompt-level downstream
     analytics (and stays correct after re-extraction closes the historical
-    topic_attrs row).
+    topic_attrs row). Fresh DBs get topic_prompt_label via
+    session_store._CREATE_POLICY_LOG; existing prod DBs need a manual one-off
+    ALTER (see session_store._MIGRATE_POLICY_LOG_V2 comment block — not
+    auto-applied).
   '''
 }
 
