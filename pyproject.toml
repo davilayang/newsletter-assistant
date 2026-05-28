@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.27.5"
+version = "0.27.6"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -157,17 +157,15 @@ after a -- separator: uv run poe deploy -- --branch fix/foo
 positional = true
 default = "deploy"
 
-[tool.poe.tasks.refresh-creds]
+[tool.poe.tasks.refresh-token]
 shell = """
   echo "--- Gmail OAuth ---"
   python -m core.gmail.client
   echo ""
-  echo "--- Claude CLI ---"
-  echo "Generating long-lived OAuth token (valid 1 year)..."
-  echo "Copy the token and add as CLAUDE_CODE_OAUTH_TOKEN in .env on the server."
-  claude setup-token
+  echo "--- Push creds to server ---"
+  ./scripts/deploy-hcloud.sh push-creds
 """
-help = "Refresh Gmail + Claude credentials, copy to creds/ for Docker (macOS only)"
+help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed server"
 
 ## Code QA ##
 

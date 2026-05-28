@@ -9,13 +9,23 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
-## [0.27.5] — 2026-05-28
+## [0.27.6] — 2026-05-28
 
 ### Added
 
 - **Session-replay substrate ships at `packages/eval/src/eval/replay/`.** Loads a recorded voice-agent session from `sessions.db` + `raw_store.db` (turns, `policy_log`, point-in-time `profile_attrs`, current `topic_attrs`), rebuilds each turn's Topic Card / Profile Card / `ResponsePolicy`, and replays the cumulative `ChatContext` against any number of prompt variants via `run_ab`. The runner is SDK-agnostic — callers pass an `invoke(list[dict]) -> str` callable. Composers (`compose_profile_card_message`, `compose_topic_card_message`, `compose_policy_message`, `select_response_policy`) relocated from `services/agent/src/agent/memory/{context,response_policy}.py` to `packages/core/src/core/prompts/composers.py` so production and replay share one source of truth; the existing `main_agent_session_ab.ipynb` rewritten as a thin consumer (~280 lines, down from ~544). (`packages/eval/src/eval/replay/`, `packages/core/src/core/prompts/composers.py`, `packages/eval/notebooks/main_agent_session_ab.ipynb`)
 
 - **`eval.replay.overrides` — surgical policy/intent A/B without touching production code.** `TurnOverride` transforms (`reclassify_intent(predicate, new_intent)`, `rotate_anchor(max_consecutive=N)`) compose into the `run_ab` runner via a new `overrides=` kwarg and apply to `ReplayTurn` lists before message assembly. Smoke-tested on session `newsletter-94b0b07bf9ec` — production policy_log anchor-recurrence 62%, v2 replay 57%, v3 prompt-candidate 67%. The 5-point gap between production and v2 sits in the noise floor (`temp=0.3`, stale topic_attrs, no tool replay), so this doesn't prove faithful replay; it does show the substrate reaches a comparable lock-rate with the same context production saw, and that the v3 prompt-level fix is not the right intervention point. `HOOK_ANCHOR_FALLBACKS` promoted to the public `core.prompts.composers` API so overrides can reference fallback keys without reaching into internals. New `response_policy_ab.ipynb` A/Bs `baseline` vs `explore_intent` vs `anchor_rotation` to localise the fix layer on any lock-in session; `packages/eval/src/eval/replay/README.md` covers the fidelity contract, lock-in diagnostic pattern, and prod-data pull recipes. (`packages/eval/src/eval/replay/overrides.py`, `packages/eval/notebooks/response_policy_ab.ipynb`, `packages/eval/src/eval/replay/README.md`, `packages/core/src/core/prompts/composers.py`)
+
+---
+
+## [0.27.5] — 2026-05-27
+
+### Changed
+
+- **`poe refresh-token` (renamed from `refresh-creds`) refreshes the Gmail OAuth token AND rsyncs `creds/` to the deployed server in one command.** Drops the `claude setup-token` step — `CLAUDE_CODE_OAUTH_TOKEN` rotates annually as a server env-var, not a managed creds file, so it lives outside this per-refresh flow. (`pyproject.toml`)
+
+- **Gmail OAuth auth lifecycle hardened.** `get_gmail_service()` now caches the built service at module level under a `threading.Lock` so concurrent callers can't race on the `token.json` refresh + disk-write. Corrupt `token.json` is now caught (`ValueError` / `KeyError` / `JSONDecodeError`), unlinked, and falls through to re-auth — previously crashed callers. Refresh-token revocation writes a sentinel file at `creds/gmail/.refresh_failed` (auto-cleared on next successful auth) and raises `GmailAuthRevoked(RuntimeError)` with the marker timestamp surfaced via `add_note`, so repeated non-interactive failures don't lose the original event context. (`packages/core/src/core/gmail/client.py`)
 
 ---
 
