@@ -123,6 +123,7 @@ Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAV
 **Query content:**
 - By URL/ID: `store.get_content_by_id()` / `store.get_content_by_url()`
 - By semantic similarity: `vector_store.search_content()`
+- Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row.
 
 **Track sessions (audit):**
 - `session_store.create_session()` + `append_turn()` / `append_tool_call()` / `append_llm_event()` / `append_lens_log()` / `append_policy_log()`

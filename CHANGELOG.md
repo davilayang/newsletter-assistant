@@ -7,9 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.28.1] — 2026-05-28
+
 ### Added
 
-- **`policy_log.topic_prompt_label` snapshots which extraction prompt produced the Topic Card injected this turn** — captured at turn time by the agent's per-turn policy-write path (`services/agent/src/agent/agent.py` looks up the current `topic_attrs.generator_version` via a new `raw_store.get_topic_card_generator_version(content_id)` helper, then passes it to `knowledge.session_store.append_policy_log(..., topic_prompt_label=...)`). Fresh databases get the column via `session_store._CREATE_POLICY_LOG`; **existing production DBs need a one-off manual ALTER** (canonical DDL preserved in `_MIGRATE_POLICY_LOG_V2` comment block — deliberately NOT auto-applied, per the convention to keep one-time migrations out of idempotent reconcile paths). Pre-existing rows + turns without an active card both read NULL. Unblocks downstream A/B analytics that JOIN sessions/turns to extraction prompt labels without depending on `topic_attrs.valid_to IS NULL` (which silently misattributes historical sessions to the current label after re-extraction). The replay substrate (`packages/eval/src/eval/replay/session.py`) threads the new column through `ReplayTurn` so replay-based analysis sees the same key. Datasette queries like `SELECT topic_prompt_label, AVG(...) FROM policy_log GROUP BY topic_prompt_label` are now possible — combined with the existing `content_value_chain` evaluator (which already mines fetch → ask → save chains from `tool_calls`), this lets us measure whether a prompt change moves real downstream engagement, not just the mechanical card-quality metric. **Manual prod ALTER:** `sqlite3 data/sessions.db "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT"`. (`packages/knowledge/src/knowledge/session_store.py`, `packages/knowledge/src/knowledge/store.py`, `services/agent/src/agent/agent.py`, `packages/eval/src/eval/replay/session.py`, `docs/schema/sessions.dbml`)
+- **`policy_log.topic_prompt_label` records which extraction prompt produced the Topic Card injected each voice turn.** Enables `content_value_chain` (fetch → ask → save) to be grouped by extraction-prompt label without joining `topic_attrs.valid_to IS NULL` (which silently misattributes turns after re-extraction). Populated per-turn from new `get_topic_card_generator_version(content_id)` helper; threaded through `ReplayTurn` for the eval replay substrate. (`packages/knowledge/src/knowledge/{session_store,store}.py`, `services/agent/src/agent/agent.py`, `packages/eval/src/eval/replay/session.py`)
+
+### Changed
+
+- **`append_policy_log()` takes a new optional `topic_prompt_label` kwarg.** Fresh DBs get the column via `_CREATE_POLICY_LOG`. **Existing prod DBs need a one-off `sqlite3 data/sessions.db "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT"`** — `_MIGRATE_POLICY_LOG_V2` constant preserved but deliberately NOT auto-applied. NULLs from pre-migration rows or card-less turns; queries filter via `WHERE topic_prompt_label IS NOT NULL`.
 
 ---
 
