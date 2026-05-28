@@ -8,7 +8,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 |---|---|
 | `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn lens + response-policy injection, STT→LLM→TTS pipeline |
 | `model_factory.py` | Builds LLM/TTS fallback chains from `config/models.yaml` |
-| `memory/` | Session context, lenses, response-policy selection, post-session summary generation |
+| `memory/` | Session context, lenses, post-session summary generation; response-policy selection and card composers live in `core.prompts.composers` |
 | `subscriptions/` | Per-source-type fetchers (email, RSS, YouTube) |
 | `tools/` | LLM-callable `@function_tool` declarations |
 | `evaluators/run.py` | Post-session evaluator orchestrator → posts to Langfuse |
@@ -39,7 +39,7 @@ services/agent/
 │   ├── tracing.py                     ← Langfuse OTel (module-level session state)
 │   ├── help.py                        ← /help LLM bypass
 │   ├── memory/
-│   │   ├── context.py                 ← build_chat_context, inject_per_turn, end_session, compose_profile_card_message
+│   │   ├── context.py                 ← build_chat_context, inject_per_turn, end_session (card composers moved to core.prompts.composers)
 │   │   ├── lenses.py                  ← Lens loader (config/lenses.yaml)
 │   │   ├── summarize.py               ← python -m agent.memory.summarize <session_id>
 │   │   ├── connections.py             ← content-to-content retrieval (Phase 1.5)
