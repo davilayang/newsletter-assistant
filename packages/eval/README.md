@@ -41,6 +41,7 @@ from eval import check_write_gate_compliance, check_pii_leakage
 
 # Benchmark internals — import directly, no root re-export
 from eval.benchmark.extraction.scorers import adaptive_shape_score
+from eval.benchmark.extraction.card_scorers import combined_card_quality_score
 from eval.benchmark.extraction.runner import run_ab_for_item
 from eval.benchmark.extraction.schema import GoldenItem, ABVerdict
 ```
@@ -97,6 +98,7 @@ packages/eval/
 │           │   └── candidate_v3.md
 │           ├── extract.py             ← runs gpt-4.1-mini extractor over fixture content
 │           ├── scorers.py             ← adaptive_shape_score (regex-anchored, shape-tag based)
+│           ├── card_scorers.py        ← mechanical Topic Card quality scorers (length / distinctness / specificity / tieback concreteness) + combined_card_quality_score
 │           ├── judges/                ← LLM-as-judge (gpt-4.1 + claude-sonnet-4-6)
 │           │   ├── base.py            ← get_judge_system_prompt(), JUDGE_PROMPT_VERSIONS, length_normalize
 │           │   ├── openai_judge.py
@@ -141,7 +143,7 @@ Currently one suite: `extraction/` — A/B harness for the sub-agent extraction 
 
 1. **Fixture** — `tests/eval/fixtures/extraction_golden.yaml` lists `GoldenItem`s with `content_id`, `source_key`, `split` (dev/held_out/adversarial), and `expected_shape_tags` (categorical descriptors of what the source supports).
 2. **Extract** — for each item, run both prompt variants A and B against the same source content via `gpt-4.1-mini` at T=0.3 (mirrors production).
-3. **Score** — `adaptive_shape_score` checks that each variant produces sections matching the source's shape tags (e.g. `has_mechanism` → "Mechanism, method, or approach:" with non-empty content).
+3. **Score** — `adaptive_shape_score` checks that each variant produces sections matching the source's shape tags (e.g. `has_mechanism` → "Mechanism, method, or approach:" with non-empty content). `card_scorers` adds four mechanical Topic Card quality axes (`card_length_compliance_score`, `card_distinctness_score`, `card_specificity_score`, `card_tieback_concreteness_score`) plus a `combined_card_quality_score` wrapper returning a `CardQualityScore` — no LLM calls, used to rank candidate cards without paying for full replay runs.
 4. **Judge** — two LLM judges (`gpt-4.1`, `claude-sonnet-4-6`) compare X vs Y. Position randomisation: each pair is run twice with X and Y swapped. Only consistent winners (both orderings agree) count; same-letter-twice = position bias = tie.
 5. **Aggregate** — per-item verdicts → `ABVerdict` with `a_wins`, `b_wins`, `ties`, `inconsistent` counts.
 
@@ -214,7 +216,7 @@ A header-less file (no `\n---\n` separator) is returned verbatim — useful when
 
 ### Adding a new benchmark suite
 
-The `extraction/` pattern transfers: create a sibling package (e.g. `summary/`, `routing/`) with the same shape — `schema.py`, `prompts.py`, `extract.py` (or your variant runner), `scorers.py`, `judges/`, `runner.py`. The fixture lives under `tests/eval/fixtures/`. The CLI lives under `scripts/`.
+The `extraction/` pattern transfers: create a sibling package (e.g. `summary/`, `routing/`) with the same shape — `schema.py`, `prompts.py`, `extract.py` (or your variant runner), `scorers.py` (+ additional scorer modules like `card_scorers.py` for orthogonal axes), `judges/`, `runner.py`. The fixture lives under `tests/eval/fixtures/`. The CLI lives under `scripts/`.
 
 ## scenario — YAML-driven agent scenarios
 
