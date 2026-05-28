@@ -22,6 +22,7 @@ def _make_turn(
         ordinal=ordinal,
         user_text=user_text,
         topic_content_id=topic_content_id,
+        topic_prompt_label="v5" if topic_content_id else None,
         topic_card=topic_card
         if topic_card is not None
         else {

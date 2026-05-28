@@ -99,6 +99,17 @@ _MIGRATE_PROMPT_LABEL_V3 = [
     "ALTER TABLE llm_events ADD COLUMN prompt_label TEXT",
 ]
 
+_MIGRATE_POLICY_LOG_V2 = [
+    # Snapshot of the extraction prompt label (e.g. "v4", "v5") that
+    # produced the Topic Card injected this turn. Captured at turn time
+    # so downstream analytics can group sessions by prompt label even
+    # after the card is re-extracted under a later label (which closes
+    # the historical `topic_attrs` row and would otherwise break a naive
+    # JOIN-on-current-version). Nullable: pre-existing rows + sessions
+    # without an active Topic Card both read NULL.
+    "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT",
+]
+
 
 @dataclass
 class SessionRow:
@@ -401,7 +412,11 @@ def _connect(
                     + _CREATE_LENS_LOG
                     + _CREATE_POLICY_LOG
                 )
-                for stmt in (*_MIGRATE_SESSIONS_V2, *_MIGRATE_PROMPT_LABEL_V3):
+                for stmt in (
+                    *_MIGRATE_SESSIONS_V2,
+                    *_MIGRATE_PROMPT_LABEL_V3,
+                    *_MIGRATE_POLICY_LOG_V2,
+                ):
                     try:
                         conn.execute(stmt)
                     except sqlite3.OperationalError:
@@ -702,6 +717,7 @@ def append_policy_log(
     next_move_type: str,
     topic_content_id: str | None,
     profile_attr_count: int,
+    topic_prompt_label: str | None = None,
     db_path: Path | None = None,
 ) -> None:
     """Record a per-turn response-policy selection.
@@ -709,6 +725,11 @@ def append_policy_log(
     Write-only audit log. Parallel to `lens_log` while the response-policy
     path is under evaluation; the comparison drives the eventual lens
     demotion (Roadmap 5 in the plan).
+
+    `topic_prompt_label` snapshots the extraction prompt that produced
+    the Topic Card injected this turn — captured at turn time so
+    downstream analytics survive subsequent re-extractions. NULL when
+    no card was active.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
@@ -716,8 +737,9 @@ def append_policy_log(
             """
             INSERT INTO policy_log
               (session_id, turn_index, intent, opening_angle, hook_anchor,
-               next_move_type, topic_content_id, profile_attr_count, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               next_move_type, topic_content_id, profile_attr_count,
+               topic_prompt_label, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -728,6 +750,7 @@ def append_policy_log(
                 next_move_type,
                 topic_content_id,
                 profile_attr_count,
+                topic_prompt_label,
                 now,
             ),
         )

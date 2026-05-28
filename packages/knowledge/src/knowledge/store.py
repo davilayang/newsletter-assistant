@@ -576,6 +576,29 @@ def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> in
 _TOPIC_LIST_ATTRIBUTES: set[str] = {"candidate_tie_backs"}
 
 
+def get_topic_card_generator_version(
+    content_id: str, *, db_path: Path = DB_PATH
+) -> str | None:
+    """Return the `generator_version` of the currently-valid Topic Card.
+
+    Used by the live agent to snapshot which extraction prompt produced
+    the card injected into a given voice turn — written into
+    `policy_log.topic_prompt_label` so downstream analytics can join
+    sessions back to prompt labels even after re-extraction closes the
+    historical row.
+
+    Returns None when the content has no current Topic Card.
+    """
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT generator_version FROM topic_attrs "
+            "WHERE content_id = ? AND valid_to IS NULL "
+            "LIMIT 1",
+            (content_id,),
+        ).fetchone()
+    return row["generator_version"] if row else None
+
+
 def get_topic_card(
     content_id: str, *, db_path: Path = DB_PATH
 ) -> dict[str, str | list[str]]:

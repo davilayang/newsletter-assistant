@@ -221,6 +221,13 @@ class NewsletterAssistant(Agent):
                 if content_id
                 else {}
             )
+            topic_prompt_label = (
+                raw_store.get_topic_card_generator_version(
+                    content_id, db_path=raw_store.DB_PATH
+                )
+                if content_id and topic_card
+                else None
+            )
             profile_card = get_profile_card(db_path=db_path)
             policy = select_response_policy(
                 intent,
@@ -238,6 +245,7 @@ class NewsletterAssistant(Agent):
                 hook_anchor=policy.hook_anchor or None,
                 next_move_type=policy.next_move_type,
                 topic_content_id=content_id,
+                topic_prompt_label=topic_prompt_label,
                 profile_attr_count=len(profile_card),
                 db_path=db_path,
             )

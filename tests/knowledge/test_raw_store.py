@@ -834,3 +834,37 @@ def test_apply_topic_diff_without_title_leaves_contents_title_unchanged(
     row = get_content_by_id(cid, db_path=db)
     assert row is not None
     assert row.title == "Original Medium Title"
+
+
+# ── get_topic_card_generator_version ────────────────────────────────────────
+
+
+def test_get_topic_card_generator_version_returns_current_version(db: Path) -> None:
+    """When a Topic Card exists, return its current `generator_version`."""
+    from knowledge.store import apply_topic_diff, get_topic_card_generator_version
+
+    apply_topic_diff(
+        "c1",
+        {"title": "T", "core_mechanism": "M"},
+        generator_version="v5",
+        db_path=db,
+    )
+    assert get_topic_card_generator_version("c1", db_path=db) == "v5"
+
+
+def test_get_topic_card_generator_version_returns_none_when_missing(db: Path) -> None:
+    """No card → None (not an error)."""
+    from knowledge.store import get_topic_card_generator_version
+
+    assert get_topic_card_generator_version("never-extracted", db_path=db) is None
+
+
+def test_get_topic_card_generator_version_reflects_re_extraction(db: Path) -> None:
+    """Re-extracting under a new label updates the returned version."""
+    from knowledge.store import apply_topic_diff, get_topic_card_generator_version
+
+    apply_topic_diff("c1", {"title": "T"}, generator_version="v4", db_path=db)
+    assert get_topic_card_generator_version("c1", db_path=db) == "v4"
+
+    apply_topic_diff("c1", {"title": "T'"}, generator_version="v5", db_path=db)
+    assert get_topic_card_generator_version("c1", db_path=db) == "v5"
