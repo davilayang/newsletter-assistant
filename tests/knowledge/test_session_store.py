@@ -368,4 +368,67 @@ def test_append_policy_log_optional_fields(db: Path) -> None:
     assert row == (None, None)
 
 
+def test_append_policy_log_records_topic_prompt_label(db: Path) -> None:
+    """`topic_prompt_label` snapshots which extraction prompt produced the
+    Topic Card injected this turn. Read back as-stored so downstream
+    analytics can group sessions/turns by prompt label without joining
+    `topic_attrs` (which would return the CURRENT label, not the label
+    at turn time after re-extraction)."""
+    import sqlite3
+
+    from knowledge.session_store import append_policy_log, create_session
+
+    create_session("s1", db_path=db)
+    append_policy_log(
+        "s1",
+        turn_index=0,
+        intent="applicability",
+        opening_angle="apply",
+        hook_anchor="core_mechanism",
+        next_move_type="guided_reading",
+        topic_content_id="c1",
+        topic_prompt_label="v5",
+        profile_attr_count=4,
+        db_path=db,
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        row = conn.execute(
+            "SELECT topic_content_id, topic_prompt_label FROM policy_log"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == ("c1", "v5")
+
+
+def test_append_policy_log_topic_prompt_label_defaults_none(db: Path) -> None:
+    """Backwards-compatibility: callers that don't pass `topic_prompt_label`
+    write NULL — historical rows pre-dating this column also read as NULL.
+    Downstream queries filter via `WHERE topic_prompt_label IS NOT NULL`."""
+    import sqlite3
+
+    from knowledge.session_store import append_policy_log, create_session
+
+    create_session("s1", db_path=db)
+    append_policy_log(
+        "s1",
+        turn_index=0,
+        intent="explain",
+        opening_angle="explain",
+        hook_anchor=None,
+        next_move_type="paraphrase_check",
+        topic_content_id=None,
+        profile_attr_count=0,
+        db_path=db,
+    )
+
+    conn = sqlite3.connect(db)
+    try:
+        row = conn.execute("SELECT topic_prompt_label FROM policy_log").fetchone()
+    finally:
+        conn.close()
+    assert row == (None,)
+
+
 # is_profile_stale tests live in tests/knowledge/test_user_store.py.

@@ -33,6 +33,7 @@ CREATE TABLE policy_log (
     next_move_type     TEXT NOT NULL,
     topic_content_id   TEXT,
     profile_attr_count INTEGER NOT NULL,
+    topic_prompt_label TEXT,
     timestamp          TEXT NOT NULL
 );
 CREATE TABLE profile_attrs (

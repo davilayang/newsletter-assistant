@@ -67,11 +67,14 @@ async def test_inject_response_policy_for_turn_writes_policy_log(
     try:
         rows = conn.execute(
             "SELECT intent, opening_angle, hook_anchor, next_move_type, "
-            "topic_content_id FROM policy_log WHERE session_id = 's1'"
+            "topic_content_id, topic_prompt_label FROM policy_log "
+            "WHERE session_id = 's1'"
         ).fetchall()
     finally:
         conn.close()
-    assert rows == [("applicability", "apply", "apply X", "guided_reading", "c1")]
+    # topic_prompt_label snapshots the extraction prompt that produced the
+    # injected card — here "v4" from the apply_topic_diff fixture above.
+    assert rows == [("applicability", "apply", "apply X", "guided_reading", "c1", "v4")]
     # System message was appended with the policy note
     assert len(chat_ctx.items) >= 1
 

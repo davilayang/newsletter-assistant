@@ -193,6 +193,7 @@ Table policy_log {
   next_move_type TEXT [not null]
   topic_content_id TEXT [note: 'CROSS-DB → raw_store.contents.content_id (no FK)']
   profile_attr_count INTEGER [not null]
+  topic_prompt_label TEXT [note: 'snapshot of the extraction prompt label (e.g. v4, v5) that produced the Topic Card injected this turn — captured at turn time so downstream analytics survive subsequent re-extractions; nullable']
   timestamp TEXT [not null]
 
   Indexes {
@@ -205,7 +206,14 @@ Table policy_log {
     Per-turn record of the Response Policy: intent classification +
     opening_angle / hook_anchor / next_move_type, plus pointers back to the
     Topic Card (topic_content_id) and the Profile Card population
-    (profile_attr_count).
+    (profile_attr_count). topic_prompt_label is a point-in-time snapshot of
+    which extraction prompt produced the injected card, so JOINing to
+    raw_store.topic_attrs is not required for prompt-level downstream
+    analytics (and stays correct after re-extraction closes the historical
+    topic_attrs row). Fresh DBs get topic_prompt_label via
+    session_store._CREATE_POLICY_LOG; existing prod DBs need a manual one-off
+    ALTER (see session_store._MIGRATE_POLICY_LOG_V2 comment block — not
+    auto-applied).
   '''
 }
 

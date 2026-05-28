@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS policy_log (
     next_move_type     TEXT NOT NULL,
     topic_content_id   TEXT,
     profile_attr_count INTEGER NOT NULL,
+    topic_prompt_label TEXT,
     timestamp          TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_policy_log_session ON policy_log(session_id);
@@ -97,6 +98,20 @@ _MIGRATE_SESSIONS_V2 = [
 _MIGRATE_PROMPT_LABEL_V3 = [
     "ALTER TABLE sessions ADD COLUMN main_agent_prompt_label TEXT",
     "ALTER TABLE llm_events ADD COLUMN prompt_label TEXT",
+]
+
+# MANUAL ONE-OFF — NOT applied automatically. Listed here as the canonical
+# DDL for the prod migration; run by hand against the prod sessions.db once
+# per environment (idempotent: re-runs raise `OperationalError: duplicate
+# column name`, safe to ignore). Fresh DBs already get `topic_prompt_label`
+# via `_CREATE_POLICY_LOG` above — only existing deployments need this.
+#
+# Why manual: idempotent reconcile scripts shouldn't carry one-time data-
+# layer migrations (see feedback memory: "Keep one-time migration commands
+# out of idempotent reconcile scripts"). Apply via:
+#   sqlite3 data/sessions.db "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT"
+_MIGRATE_POLICY_LOG_V2 = [
+    "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT",
 ]
 
 
@@ -702,6 +717,7 @@ def append_policy_log(
     next_move_type: str,
     topic_content_id: str | None,
     profile_attr_count: int,
+    topic_prompt_label: str | None = None,
     db_path: Path | None = None,
 ) -> None:
     """Record a per-turn response-policy selection.
@@ -709,6 +725,11 @@ def append_policy_log(
     Write-only audit log. Parallel to `lens_log` while the response-policy
     path is under evaluation; the comparison drives the eventual lens
     demotion (Roadmap 5 in the plan).
+
+    `topic_prompt_label` snapshots the extraction prompt that produced
+    the Topic Card injected this turn — captured at turn time so
+    downstream analytics survive subsequent re-extractions. NULL when
+    no card was active.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
@@ -716,8 +737,9 @@ def append_policy_log(
             """
             INSERT INTO policy_log
               (session_id, turn_index, intent, opening_angle, hook_anchor,
-               next_move_type, topic_content_id, profile_attr_count, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               next_move_type, topic_content_id, profile_attr_count,
+               topic_prompt_label, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -728,6 +750,7 @@ def append_policy_log(
                 next_move_type,
                 topic_content_id,
                 profile_attr_count,
+                topic_prompt_label,
                 now,
             ),
         )

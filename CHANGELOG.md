@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.28.1] — 2026-05-28
+
+### Added
+
+- **`policy_log.topic_prompt_label` records which extraction prompt produced the Topic Card injected each voice turn.** Enables `content_value_chain` (fetch → ask → save) to be grouped by extraction-prompt label without joining `topic_attrs.valid_to IS NULL` (which silently misattributes turns after re-extraction). Populated per-turn from new `get_topic_card_generator_version(content_id)` helper; threaded through `ReplayTurn` for the eval replay substrate. (`packages/knowledge/src/knowledge/{session_store,store}.py`, `services/agent/src/agent/agent.py`, `packages/eval/src/eval/replay/session.py`)
+
+### Changed
+
+- **`append_policy_log()` takes a new optional `topic_prompt_label` kwarg.** Fresh DBs get the column via `_CREATE_POLICY_LOG`. **Existing prod DBs need a one-off `sqlite3 data/sessions.db "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT"`** — `_MIGRATE_POLICY_LOG_V2` constant preserved but deliberately NOT auto-applied. NULLs from pre-migration rows or card-less turns; queries filter via `WHERE topic_prompt_label IS NOT NULL`.
+
+---
+
 ## [0.28.0] — 2026-05-28
 
 ### Added

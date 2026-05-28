@@ -41,6 +41,7 @@ class ReplayTurn:
     ordinal: int  # 0-based user-turn index in the session
     user_text: str
     topic_content_id: str | None
+    topic_prompt_label: str | None  # extraction prompt that produced the card
     topic_card: dict[str, str | list[str]]  # empty when no active content
     profile_card: dict[str, str]  # point-in-time at session start
     policy: ResponsePolicy
@@ -128,7 +129,7 @@ class SessionReplay:
             ).fetchall()
             policy_rows = con.execute(
                 "SELECT turn_index, intent, opening_angle, hook_anchor, "
-                "       next_move_type, topic_content_id "
+                "       next_move_type, topic_content_id, topic_prompt_label "
                 "FROM policy_log WHERE session_id = ? ORDER BY turn_index ASC",
                 (self.session_id,),
             ).fetchall()
@@ -168,6 +169,7 @@ class SessionReplay:
                     ordinal=ord_i,
                     user_text=t["content"].strip(),
                     topic_content_id=topic_content_id,
+                    topic_prompt_label=p["topic_prompt_label"],
                     topic_card=topic_card,
                     profile_card=profile_card,
                     policy=policy,
