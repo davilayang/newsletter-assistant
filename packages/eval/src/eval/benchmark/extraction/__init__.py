@@ -12,6 +12,14 @@ This module is the framework. Specific scorers + the full A/B run live in:
 - `runner.py` — orchestrator
 """
 
+from .card_scorers import (
+    CardQualityScore,
+    card_distinctness_score,
+    card_length_compliance_score,
+    card_specificity_score,
+    card_tieback_concreteness_score,
+    combined_card_quality_score,
+)
 from .schema import (
     ABVerdict,
     ExtractionResult,
@@ -22,8 +30,14 @@ from .schema import (
 
 __all__ = [
     "ABVerdict",
+    "CardQualityScore",
     "ExtractionResult",
     "GoldenItem",
     "JudgeVerdict",
     "ShapeTag",
+    "card_distinctness_score",
+    "card_length_compliance_score",
+    "card_specificity_score",
+    "card_tieback_concreteness_score",
+    "combined_card_quality_score",
 ]

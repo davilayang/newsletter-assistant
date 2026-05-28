@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Mechanical Topic Card quality scorers at `packages/eval/src/eval/benchmark/extraction/card_scorers.py`.** Four deterministic axes — `card_length_compliance_score` (% fields ≤ 25 words), `card_distinctness_score` (1 − mean pairwise Jaccard overlap across the five content fields), `card_specificity_score` (% fields with a proper-noun anchor), `card_tieback_concreteness_score` (% tie-backs that are attributed concretes vs bare concept labels), plus a `combined_card_quality_score` that returns the four sub-scores alongside the equal-weighted total. Lets an extraction-prompt A/B be judged on per-card quality without paying for 3 noisy 21-turn replay runs per candidate. Calibrated against the three cards from session `newsletter-94b0b07bf9ec`: combined score ranks `MANUAL_ENRICHED` (0.855) > `V5_AUTO` (0.808) > `V4_PROD` (0.732), with the manual card clearly above both auto-extracted cards — matching the downstream observation that the manual card surfaced 6/6 sub-topics while both auto cards surfaced only 4/6 during replay. Fixture cards plus the load-bearing ranking test live at `tests/eval/test_card_scorers.py`. (`packages/eval/src/eval/benchmark/extraction/card_scorers.py`, `tests/eval/test_card_scorers.py`)
+
 ---
 
 ## [0.27.6] — 2026-05-28
