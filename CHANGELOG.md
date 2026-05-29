@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Stop-bypass — user turns matching `stop` / `pause` / `wait` / `halt` / `shh` / `quiet` / `hold on` / `be quiet` / `stop talking` / `stop please` / `stop now` / `one moment` halt the agent without invoking the LLM.** Mirrors the existing `/help` bypass: `services/agent/src/agent/stop.py` defines `is_stop_request()` (whitelist + ≤3-word cap, no substring match — so "I want to stop using this feature" or "what should I stop doing now" do NOT trigger); `_try_stop_bypass()` in `agent.py` interrupts current TTS via `session.interrupt()`, emits a short ack ("Okay.") via `session.say()`, and signals callers to skip the LLM path (`raise StopResponse()` for voice, early `return` for text). Wired into both `on_user_turn_completed` (voice STT entry) and `_safe_text_input_cb` (text input entry), after the existing `/help` bypass. Fixes the failure reproduced in production session `newsletter-16483caad3f8` turn 6432 (2026-05-28 — user typed "stop", agent acknowledged then continued speaking the locked-in thesis). Replay-validated 2026-05-29: the 0.28.2 anchor-strip hotfix did NOT fix this turn, because the control event was still reaching the LLM via the intent classifier (`stop` mapped to `mechanism`). Triggers live in `config/stop.yaml` (additions land via PR + scenario, not silent config drift). (`services/agent/src/agent/stop.py`, `services/agent/src/agent/agent.py`, `config/stop.yaml`, `packages/core/src/core/config.py`)
+
 ---
 
 ## [0.28.2] — 2026-05-29
