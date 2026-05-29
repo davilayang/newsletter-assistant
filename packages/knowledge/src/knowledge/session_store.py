@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS turns (
     session_id    TEXT NOT NULL REFERENCES sessions(session_id),
     role          TEXT NOT NULL,
     content       TEXT NOT NULL,
-    timestamp     TIMESTAMP NOT NULL
+    timestamp     TIMESTAMP NOT NULL,
+    tool_call_id  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id);
 """
@@ -114,6 +115,12 @@ _MIGRATE_POLICY_LOG_V2 = [
     "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT",
 ]
 
+_MIGRATE_TURNS_V2 = [
+    "ALTER TABLE turns ADD COLUMN tool_call_id TEXT",
+    "CREATE INDEX IF NOT EXISTS idx_turns_tool_call_id "
+    "ON turns(tool_call_id) WHERE tool_call_id IS NOT NULL",
+]
+
 
 @dataclass
 class SessionRow:
@@ -182,6 +189,15 @@ class TurnRow:
     )
     timestamp: datetime = field(
         metadata={"description": "ISO 8601 UTC; when the turn was appended."}
+    )
+    tool_call_id: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "OpenAI-emitted call id linking role='tool_call' and role='tool' rows. "
+                "NULL on user/assistant rows and on tool roundtrips written pre-_MIGRATE_TURNS_V2."
+            )
+        },
     )
 
 
@@ -416,7 +432,11 @@ def _connect(
                     + _CREATE_LENS_LOG
                     + _CREATE_POLICY_LOG
                 )
-                for stmt in (*_MIGRATE_SESSIONS_V2, *_MIGRATE_PROMPT_LABEL_V3):
+                for stmt in (
+                    *_MIGRATE_SESSIONS_V2,
+                    *_MIGRATE_PROMPT_LABEL_V3,
+                    *_MIGRATE_TURNS_V2,
+                ):
                     try:
                         conn.execute(stmt)
                     except sqlite3.OperationalError:
@@ -473,15 +493,22 @@ def end_session(
 
 
 def append_turn(
-    session_id: str, role: str, content: str, db_path: Path | None = None
-) -> None:
-    """Append a transcript turn to a session."""
+    session_id: str,
+    role: str,
+    content: str,
+    db_path: Path | None = None,
+    *,
+    tool_call_id: str | None = None,
+) -> int:
+    """Append a transcript turn to a session; return the inserted row id."""
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
-        conn.execute(
-            "INSERT INTO turns (session_id, role, content, timestamp) VALUES (?, ?, ?, ?)",
-            (session_id, role, content, now),
+        cur = conn.execute(
+            "INSERT INTO turns (session_id, role, content, timestamp, tool_call_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (session_id, role, content, now, tool_call_id),
         )
+        return int(cur.lastrowid or 0)
 
 
 def get_session(session_id: str, db_path: Path | None = None) -> SessionRow | None:
@@ -517,6 +544,7 @@ def get_session_turns(session_id: str, db_path: Path | None = None) -> list[Turn
             role=r["role"],
             content=r["content"],
             timestamp=datetime.fromisoformat(r["timestamp"]),
+            tool_call_id=r["tool_call_id"],
         )
         for r in rows
     ]
