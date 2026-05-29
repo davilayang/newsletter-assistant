@@ -76,7 +76,11 @@
 	#   claude mcp add excalidraw --transport http https://<tailnet>/canvas/mcp
 	# The canvas SPA itself is reachable directly at https://<tailnet>:3010/
 	# (no Caddy route — bare port, loopback-only on the host, Tailnet-fronted).
-	handle /canvas/mcp* {
+	# handle_path (not handle) — strips the `/canvas` prefix before forwarding,
+	# so a request to `https://<tailnet>/canvas/mcp` arrives at the shim as
+	# `/mcp` (which Express listens on). With plain `handle`, the shim would
+	# see `/canvas/mcp` and return 404.
+	handle_path /canvas/* {
 		reverse_proxy host.docker.internal:3310 {
 			header_up Host {host}
 		}

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Excalidraw MCP route now correctly proxies to the shim.** `config/Caddyfile` switched from `handle /canvas/mcp*` to `handle_path /canvas/*` so the `/canvas` prefix is stripped before forwarding — the shim's Express listens at `/mcp`, not `/canvas/mcp`, so the previous shape returned 404 from upstream.
+
 ---
 
 ## [0.28.2] — 2026-05-29
