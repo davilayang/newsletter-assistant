@@ -207,6 +207,7 @@ packages/
     ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
     ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)
     dump__turn.ipynb             # Single-turn ground-truth prompt dump + faithfulness/cache check
+    dump_exact__turn.ipynb       # Exact-replay single-turn dump — walks `sessions.db.turns` row-by-row; tool returns read straight from `role='tool'` rows for post-`_MIGRATE_TURNS_V2` sessions (legacy sessions fall back to `raw_store.db` reconstruction)
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`

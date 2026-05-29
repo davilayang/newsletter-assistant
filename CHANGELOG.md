@@ -14,6 +14,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Changed
 
 - **`session_store.append_turn(...)` returns `int` (inserted row id) and accepts a keyword-only `tool_call_id: str | None`.** Backwards-compatible for the existing user/assistant call sites — return value was previously discarded and the kwarg defaults to `None`. (`packages/knowledge/src/knowledge/session_store.py`)
+- **Session summarizer + MCP `session://transcript/{id}` now include `role='tool'` rows.** Side effect of writing the tool result into `turns`: `agent/memory/summarize.py` joins all turns into the summary prompt, so the summarizer now sees the literal sub-agent return alongside user/assistant text. Same for the MCP transcript resource at `packages/mcp/src/mcp_server/resources.py`. Intentional — the summary improves when grounded in the actual content the agent saw, and the MCP consumer can filter client-side if needed. Per-fetch summary input grows by ~2–5 KB.
 
 ---
 
