@@ -589,6 +589,44 @@ def test_inject_per_turn_skips_raw_facts_path_when_flag_off(
     assert result.facts_count == 0
 
 
+def test_build_chat_context_default_emits_assistant_role(tmp_path, monkeypatch) -> None:
+    """system_as_user=False (default): session-prefix lands as assistant role."""
+    import knowledge.session_store as sstore
+
+    from agent.memory.context import build_chat_context
+
+    sdb = tmp_path / "sessions.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    sstore.create_session("seed", db_path=sdb)  # forces DDL init
+
+    chat_ctx = build_chat_context()
+    roles = [getattr(m, "role", None) for m in chat_ctx.items]
+    # First session: only the timestamp message lands; role must be assistant.
+    assert roles == ["assistant"]
+
+
+def test_build_chat_context_system_as_user_flips_assistant_to_user(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    """system_as_user=True (Ollama Qwen fallback): assistant-role prefix
+    messages must land as `user` role so Qwen's chat template doesn't drop
+    them. The pre-refactor inline code hard-coded role="assistant"; the
+    refactored loop's if/elif/else dispatch must preserve the Qwen path."""
+    import knowledge.session_store as sstore
+
+    from agent.memory.context import build_chat_context
+
+    sdb = tmp_path / "sessions.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    sstore.create_session("seed", db_path=sdb)
+
+    chat_ctx = build_chat_context(system_as_user=True)
+    roles = [getattr(m, "role", None) for m in chat_ctx.items]
+    # Assistant-role messages from the pure prefix must land as `user`.
+    assert roles == ["user"]
+
+
 def test_inject_per_turn_writes_disabled_to_lens_log_when_flag_off(
     tmp_path, monkeypatch
 ) -> None:

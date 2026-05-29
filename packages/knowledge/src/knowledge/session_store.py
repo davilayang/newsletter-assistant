@@ -523,18 +523,32 @@ def get_session_turns(session_id: str, db_path: Path | None = None) -> list[Turn
 
 
 def get_recent_sessions(
-    limit: int = 10, db_path: Path | None = None
+    limit: int = 10,
+    db_path: Path | None = None,
+    *,
+    before: datetime | None = None,
 ) -> list[SessionRow]:
     """Return the most recent sessions, newest first.
 
     Includes sessions without ended_at (orphaned due to crash) so they
     remain visible and deletable instead of becoming permanently hidden.
+
+    `before` filters to sessions whose `started_at < before` — used by the
+    replay substrate to reconstruct the "prior sessions" the agent saw at
+    a historic session's start (without this, replay sees future sessions).
     """
     with _connect(db_path) as conn:
-        rows = conn.execute(
-            "SELECT * FROM sessions ORDER BY started_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if before is not None:
+            rows = conn.execute(
+                "SELECT * FROM sessions WHERE started_at < ? "
+                "ORDER BY started_at DESC LIMIT ?",
+                (before.isoformat(), limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM sessions ORDER BY started_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
     return [
         SessionRow(
             session_id=r["session_id"],

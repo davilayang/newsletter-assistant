@@ -1,0 +1,7 @@
+- content_id: "fixture::article-x"
+  generator_version: v5
+  card:
+    title: "Article X"
+    core_mechanism: "the X mechanism"
+    best_example: "best example of X"
+    transferable_pattern: "smallest_transferable_loop"

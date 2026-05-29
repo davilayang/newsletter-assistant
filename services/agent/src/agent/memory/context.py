@@ -36,6 +36,11 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from core.prompts.assembly import (
+    PriorSummary,
+    build_session_prefix,
+    compose_lens_path_messages,
+)
 from core.prompts.composers import (
     compose_profile_card_message,
     compose_topic_card_message,
@@ -90,38 +95,26 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
             drops mid-conversation system messages.
     """
     chat_ctx = ChatContext()
-
-    # 1. Recent session summaries (up to 3) — session-static prefix.
-    #    These are fixed for the lifetime of THIS session, so caching of the
-    #    grown prefix from turn N-1 → turn N hits cleanly. Across sessions,
-    #    a different set of summaries will be picked → cross-session miss.
     recent = session_store.get_recent_sessions(limit=3)
-    summaries = [s for s in recent if s.summary]
+    summaries = [
+        PriorSummary(started_at=s.started_at, summary=s.summary)
+        for s in recent
+        if s.summary
+    ]
+    messages = build_session_prefix(summaries, datetime.now(tz=timezone.utc))
+
+    for m in messages:
+        if m["role"] == "assistant" and system_as_user:
+            chat_ctx.add_message(role="user", content=m["content"])
+        elif m["role"] == "assistant":
+            chat_ctx.add_message(role="assistant", content=m["content"])
+        else:
+            chat_ctx.add_message(role="system", content=m["content"])
+
     if summaries:
-        lines: list[str] = []
-        for s in summaries:
-            date_str = s.started_at.strftime("%Y-%m-%d %H:%M")
-            lines.append(f"[{date_str}] {s.summary}")
-        chat_ctx.add_message(
-            role="assistant",
-            content="Previous conversation session summaries:\n" + "\n".join(lines),
-        )
         logger.info("Injected %d recent session summary(ies)", len(summaries))
-
-    # 2. Current date and time — set once at session start, fixed thereafter.
-    #    NOT recomputed per turn. The string differs between sessions but is
-    #    stable within a session, preserving auto-cache for turns 2..N.
-    now = datetime.now(tz=timezone.utc)
-    timestamp = now.strftime("%A, %B %d, %Y at %I:%M %p UTC")
-    chat_ctx.add_message(
-        role="assistant",
-        content=f"Current date and time: {timestamp}.",
-    )
-    logger.info("Injected timestamp: %s", timestamp)
-
-    if not summaries:
+    else:
         logger.info("No memory context found (first session)")
-
     return chat_ctx
 
 
@@ -225,59 +218,48 @@ def inject_per_turn(
     )
     lens, chosen_by = pick_lens(user_text, all_facts, topic)
 
-    # When the canonical Profile Card has currently-valid rows, prefer it
-    # over raw facts: inject the card as its own appended system message
-    # and suppress the lens's "Relevant about you:" block (pass empty list
-    # to compose_lens_message). When the card is empty, fall through to
-    # the existing raw-facts path so behaviour is preserved end-to-end.
-    #
-    # Topic Card (when present) goes BEFORE Profile Card — higher live-turn
-    # leverage per the experiments (see plan §"Ordering in system message").
-    # Both are appended as new system messages, preserving the prompt-prefix
-    # cache contract documented at the top of this module.
-    topic_card_message = ""
-    if topic_card:
-        topic_card_message = compose_topic_card_message(topic_card)
-        chat_ctx.add_message(role="system", content=topic_card_message)
-
+    # Resolve lens message + side-effect state per the four branches:
+    #   profile_card present, lens enabled  → lens message (no facts) + no touch_fact
+    #   profile_card present, lens disabled → no lens message, source=card
+    #   profile_card empty,   lens disabled → no lens message, source=none
+    #   profile_card empty,   lens enabled  → raw-facts fallback (deprecated)
     composed = ""
-    profile_card_message = ""
+    selected: list[FactRow] = []
+    facts_in_message = 0
     if profile_card:
-        profile_card_message = compose_profile_card_message(profile_card)
-        chat_ctx.add_message(role="system", content=profile_card_message)
         if lens.name != "disabled":
             composed = compose_lens_message(lens, [])
-            chat_ctx.add_message(role="system", content=composed)
-        facts_in_message = 0
         profile_source = "card"
     elif lens.name == "disabled":
-        # MEMORY_LENS_ENABLED=false + empty Profile Card: skip the deprecated
-        # raw-facts fallback entirely. No lens message, no touch_fact.
-        facts_in_message = 0
         profile_source = "none"
     else:
-        # DEPRECATED: raw-facts fallback. Kept only until every active user
-        # has at least one currently-valid `profile_attrs` row (background
-        # regen on the first fact write produces one). Remove once
-        # `profile_card` is empirically always populated; the `if` branch
-        # above becomes unconditional and `select_facts_for_lens`,
-        # `touch_fact` calls can drop out of the per-turn hot path.
-        #
-        # compose_lens_message owns the suppression filter — we still pass
-        # selected facts so touch_fact reflects what was *retrieved*, but
-        # the message will only include them if the lens permits.
+        # DEPRECATED: raw-facts fallback. Removed once every active user has
+        # at least one currently-valid `profile_attrs` row.
         selected = select_facts_for_lens(lens, all_facts)
         composed = compose_lens_message(lens, selected)
-        chat_ctx.add_message(role="system", content=composed)
-
-        # facts_count reflects what's IN the message (suppressed lenses → 0),
-        # not what was retrieved.
         facts_in_message = 0 if lens.suppresses_profile else len(selected)
-
-        if not lens.suppresses_profile:
-            for f in selected:
-                user_store.touch_fact(f.id, db_path=db_path)
         profile_source = "raw_facts"
+
+    # Build the Topic → Profile → lens block via shared assembler. Empty
+    # cards / empty lens drop out of the list. Strict-append preserves the
+    # prompt-prefix cache contract documented at the top of this module.
+    lens_message = composed if composed else None
+    messages = compose_lens_path_messages(
+        topic_card=topic_card,
+        profile_card=profile_card,
+        lens_message=lens_message,
+    )
+    for m in messages:
+        chat_ctx.add_message(role="system", content=m["content"])
+
+    if profile_source == "raw_facts" and not lens.suppresses_profile:
+        for f in selected:
+            user_store.touch_fact(f.id, db_path=db_path)
+
+    topic_card_message = compose_topic_card_message(topic_card) if topic_card else ""
+    profile_card_message = (
+        compose_profile_card_message(profile_card) if profile_card else ""
+    )
 
     session_store.append_lens_log(
         session_id,

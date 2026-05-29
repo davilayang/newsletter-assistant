@@ -1,0 +1,6 @@
+- role: user
+  content: "What's the article about?"
+- role: assistant
+  content: "It explains how X works through Y."
+- role: user
+  content: "Can you give me a concrete example?"

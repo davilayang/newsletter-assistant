@@ -187,7 +187,7 @@ packages/
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
     extraction_followups.py  # Follow-up chip generation for extraction results
-    prompts/              # Versioned prompt families — main_agent/, extraction/, session_summary/ (each holds <label>.md files); loader: core.prompts.get_prompt(family, label); see packages/core/src/core/prompts/README.md
+    prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_lens_path_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)

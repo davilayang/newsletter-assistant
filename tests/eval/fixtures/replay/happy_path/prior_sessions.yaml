@@ -1,0 +1,3 @@
+- session_id: fixture-prior-1
+  started_at: "2026-05-28T09:00:00+00:00"
+  summary: "Discussed RAG chunking trade-offs."

@@ -9,6 +9,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.28.6] — 2026-05-29
+
+### Added
+
+- **Pure message-assembly orchestrator at `packages/core/src/core/prompts/assembly.py`.** Single source of truth for the `list[Message]` production and replay send the LLM. Five functions (`build_session_prefix`, `compose_lens_path_messages`, `compose_policy_injection`, `compose_per_turn_block_canonical`, `assemble_full_context`); each per-turn function matches ONE production append unit. `services/agent/src/agent/memory/context.py:build_chat_context` + `inject_per_turn` and `services/agent/src/agent/agent.py:inject_response_policy_for_turn` now route through assembly; replay walks the canonical Topic → Profile → lens → Policy union via `compose_per_turn_block_canonical`. Production's `asyncio.gather` race between lens + policy paths preserved unchanged.
+- **Snapshot CI at `tests/eval/test_replay_faithfulness.py`.** Materialises a fixture through the same production store APIs the live agent writes through (`create_session`, `append_turn`, `append_policy_log`, `end_session`, `user_store.apply_profile_diff`, `store.apply_topic_diff`) and asserts byte-equal output against `tests/eval/fixtures/replay/happy_path/expected_messages.yaml`. Composer drift, missing-injection-mirror, store-signature drift, and column-rename drift all fail red.
+- **`session_store.get_recent_sessions(before=...)` kwarg** for historic-as-of filtering. `SessionReplay.session_context()` now uses it to drop duplicate inline SQL. Backwards-compatible default. (`packages/knowledge/src/knowledge/session_store.py`)
+- **`ReplayTurn.lens_message: str | None = None`** field reserved for lens revival so the surface can't silently diverge when `MEMORY_LENS_ENABLED=true` returns. (`packages/eval/src/eval/replay/session.py`)
+
+### Changed
+
+- **`packages/eval/notebooks/dump_exact__turn.ipynb`** routes its per-turn block through `compose_per_turn_block_canonical` instead of a hand-rolled `_inject_per_turn` helper — tracks composer drift automatically. Tool-call/result reconstruction still hand-rolled until task #16 lands `role='tool'` rows.
+
+---
+
 ## [0.28.5] — 2026-05-29
 
 ### Changed

@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from core.prompts.assembly import PriorSummary, build_session_prefix
 from core.prompts.composers import ResponsePolicy
+from knowledge.session_store import get_recent_sessions
 from knowledge.store import get_topic_card
 
 
@@ -64,6 +66,7 @@ class ReplayTurn:
     policy: ResponsePolicy
     intent: str | None
     recorded_response: str  # joined assistant turns until next user turn
+    lens_message: str | None = None  # None today (lens disabled); reserved for revival
 
 
 class SessionReplay:
@@ -119,32 +122,27 @@ class SessionReplay:
         prior summaries exist (first session of the user).
         """
         meta = self.metadata()
-        # `summary IS NOT NULL` mirrors production's `[s for s in recent if s.summary]`
-        # filter (context.py:99). `started_at < ?` excludes this session and any
-        # later sessions — at replay time the DB will contain sessions newer than
-        # the target, but production at session start only saw priors. Both
-        # clauses are load-bearing; do not simplify.
-        with sqlite3.connect(self.sessions_db_path) as con:
-            con.row_factory = sqlite3.Row
-            rows = con.execute(
-                "SELECT started_at, summary FROM sessions "
-                "WHERE summary IS NOT NULL AND started_at < ? "
-                "ORDER BY started_at DESC LIMIT 3",
-                (meta.started_at,),
-            ).fetchall()
-
-        summaries_message: str | None = None
-        if rows:
-            lines: list[str] = []
-            for r in rows:
-                started = datetime.fromisoformat(r["started_at"])
-                lines.append(f"[{started.strftime('%Y-%m-%d %H:%M')}] {r['summary']}")
-            summaries_message = (
-                "Previous conversation session summaries:\n" + "\n".join(lines)
-            )
-
         started = datetime.fromisoformat(meta.started_at)
-        timestamp_message = f"Current date and time: {started.strftime('%A, %B %d, %Y at %I:%M %p UTC')}."
+        # Single source of truth: same loader prod uses, with `before=` filter
+        # so replay never sees sessions newer than the target.
+        recent = get_recent_sessions(
+            limit=3,
+            db_path=self.sessions_db_path,
+            before=started,
+        )
+        summaries = [
+            PriorSummary(started_at=s.started_at, summary=s.summary)
+            for s in recent
+            if s.summary
+        ]
+        prefix = build_session_prefix(summaries, started)
+        summaries_message = next(
+            (m["content"] for m in prefix if m["content"].startswith("Previous")),
+            None,
+        )
+        timestamp_message = next(
+            m["content"] for m in prefix if m["content"].startswith("Current date")
+        )
         return SessionContext(
             summaries_message=summaries_message,
             timestamp_message=timestamp_message,
