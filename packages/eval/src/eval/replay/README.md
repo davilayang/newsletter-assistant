@@ -98,11 +98,11 @@ substrate calls plus a render cell.
 | Topic Card per content (current snapshot from `topic_attrs`) | ✓ — see caveat |
 | Response Policy reconstructed from `policy_log` | ✓ |
 | Composer outputs (system-message text) | ✓ (shared with prod via `core.prompts.composers`) |
+| Session-rejoin memory context (recent summaries + timestamp) | ✓ — via `SessionReplay.session_context()`, mirrors `build_chat_context` (timestamp pinned at recorded `started_at`, not `datetime.now`) |
 | Same OpenAI / LiveKit LLM model snapshot | ✗ — model may have moved since the recorded session |
 | `temperature` stochasticity | ✗ — `temp>0` makes lexical reproduction non-deterministic |
 | Tool calls (`role='tool_call'` rows) | ✗ — skipped; replay tests prose, not tool selection |
-| Session-rejoin memory context (recent summaries + timestamp) | ✗ — not loaded |
-| Lens injection | ✗ — production has `MEMORY_LENS_ENABLED=false` already |
+| Lens injection | ✗ — production has `MEMORY_LENS_ENABLED=false` already (lens path emits nothing in current prod) |
 | STT artifacts (Whisper transcription noise) | n/a — user_text is read after STT |
 
 **Topic Card caveat:** the loader fetches the *current* `topic_attrs`

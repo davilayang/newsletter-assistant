@@ -20,7 +20,7 @@ from core.prompts.composers import (
 )
 
 from .overrides import TurnOverride
-from .session import ReplayTurn, SessionReplay
+from .session import ReplayTurn, SessionContext, SessionReplay
 
 Message = dict[str, str]  # {"role": "system"|"user"|"assistant", "content": ...}
 InvokeFn = Callable[[list[Message]], Awaitable[str]]
@@ -75,15 +75,37 @@ def _per_turn_block(turn: ReplayTurn, *, include_recorded: bool) -> list[Message
 
 
 def build_messages(
-    prompt_body: str, turns: list[ReplayTurn], current_idx: int
+    prompt_body: str,
+    turns: list[ReplayTurn],
+    current_idx: int,
+    *,
+    session_context: SessionContext | None = None,
 ) -> list[Message]:
     """Assemble the cumulative message list for `turns[current_idx]`.
 
-    History entries (turns < current_idx) include the recorded assistant
-    response. The current turn omits it — that's what the LLM is asked
-    to produce.
+    Order matches production assembly (`services/agent/src/agent/memory/context.py`
+    + `agent.py:user_turn_completed`):
+
+      1. system: prompt_body
+      2. assistant: recent prior-session summaries (if `session_context` passed
+         and `summaries_message` is set)
+      3. assistant: timestamp pinned at session start (if `session_context` passed)
+      4. for each turn 0..current_idx: user, Topic Card, Profile Card, Policy
+         (+ recorded assistant for completed prior turns).
+
+    `session_context=None` preserves the legacy substrate behaviour (skip the
+    session-rejoin block). Callers wanting production fidelity should pass
+    `session_context=replay.session_context()`.
     """
     messages: list[Message] = [{"role": "system", "content": prompt_body}]
+    if session_context is not None:
+        if session_context.summaries_message:
+            messages.append(
+                {"role": "assistant", "content": session_context.summaries_message}
+            )
+        messages.append(
+            {"role": "assistant", "content": session_context.timestamp_message}
+        )
     for i, turn in enumerate(turns[: current_idx + 1]):
         messages.extend(_per_turn_block(turn, include_recorded=(i < current_idx)))
     return messages
@@ -96,6 +118,7 @@ async def run_ab(
     invoke: InvokeFn,
     limit: int | None = None,
     overrides: tuple[TurnOverride, ...] = (),
+    include_session_context: bool = True,
 ) -> ReplayResult:
     """Replay every user turn against each prompt variant in parallel.
 
@@ -106,6 +129,12 @@ async def run_ab(
     `overrides` are applied to the loaded turns in order before message
     assembly — use them to hypothesise policy / intent fixes without
     touching production code. See `eval.replay.overrides`.
+
+    `include_session_context` (default True) loads recent prior-session
+    summaries + session-start timestamp via `replay.session_context()` and
+    prepends them to every variant's message list, matching production's
+    `build_chat_context`. Set False to reproduce the legacy substrate
+    behaviour (no session-rejoin block).
     """
     if not prompts:
         raise ValueError("run_ab requires at least one prompt variant")
@@ -115,9 +144,13 @@ async def run_ab(
     variants = list(prompts.keys())
     results: list[TurnResult] = []
 
+    session_context = replay.session_context() if include_session_context else None
     for i, turn in enumerate(turns):
         message_lists = {
-            label: build_messages(prompts[label], turns, i) for label in variants
+            label: build_messages(
+                prompts[label], turns, i, session_context=session_context
+            )
+            for label in variants
         }
         responses = await asyncio.gather(
             *(invoke(message_lists[label]) for label in variants)
