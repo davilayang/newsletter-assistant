@@ -1,0 +1,28 @@
+# config/stop.yaml
+# Deterministic stop-bypass triggers (mirror of help.yaml shape).
+# When user_text exactly matches one of these (whitespace + trailing
+# punctuation normalised, lowercased), the agent emits `ack_message`
+# via TTS and skips the LLM entirely for that turn.
+#
+# Discipline: WHITELIST ONLY, ≤3-word cap, no substring match. The
+# `is_stop_request` function rejects 4+-word phrases even if they
+# contain "stop" — kills false positives like "I want to stop using
+# this feature" or "what should I stop doing now".
+#
+# Additions land via PR + scenario test, not silent config drift.
+
+ack_message: "Okay."
+
+triggers:
+  - stop
+  - pause
+  - wait
+  - halt
+  - shh
+  - quiet
+  - hold on
+  - be quiet
+  - stop talking
+  - stop please
+  - stop now
+  - one moment

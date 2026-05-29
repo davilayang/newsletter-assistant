@@ -13,11 +13,38 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
-## [0.28.2] — 2026-05-29
+## [0.28.5] — 2026-05-29
 
 ### Changed
 
-- Update Caddy to route the Excalidraw MCP server at `.../canvas/mcp`
+- **`ask_about_content` sub-agent shapes reply to question type and refuses to answer from outside the source.** Literal-fact questions get one short clause; synthesis questions get a focused paragraph. Out-of-source questions return verbatim `"I don't see that in the content"` instead of guessing — A/B caught the prior instruction fabricating a NeurIPS paper with invented quotes on questions the transcript never addressed. (`services/agent/src/agent/tools/content.py:ask_about_content`)
+
+### Added
+
+- **`ab_subagent__turn.ipynb` — sub-agent instruction A/B workbench.** Single content × N questions through two `core.llm.call` instruction variants, side-by-side render. Reusable for any future change to `ask_about_content` / `extract_content` shape. Eyeball-pass only. (`packages/eval/notebooks/`)
+- **Backfill `packages/eval/README.md` notebook inventory** with `ab_subagent__turn` and `dump_exact__turn` (the latter shipped earlier but never made it into the package-level table).
+
+---
+
+## [0.28.4] — 2026-05-29
+
+### Added
+
+- **Deterministic stop-bypass halts the LLM mid-thought when the user says "stop", "pause", "wait", "shh", "hold on", "be quiet", "stop talking", etc.** Agent acks with "Okay." and the turn skips the LLM/tool path entirely — reproduces and fixes the `newsletter-16483caad3f8` turn-6432 production bug (user typed "stop", agent kept restating thesis); replay + live `make dev` LiveKit session both confirm the stop turn writes 0 rows to `policy_log` / `tool_calls`. Mirrors the `/help` bypass shape; triggers wired into both voice (`on_user_turn_completed`) and text (`_safe_text_input_cb`) entry points (`services/agent/src/agent/stop.py`, `_try_stop_bypass`).
+- **Stop-trigger whitelist externalised to `config/stop.yaml`** so additions land via PR + scenario test rather than silent config drift. Whitelist match is exact-phrase with a ≤3-word cap and no substring fallback — "stop reading the contradictions section" stays a normal turn (`Settings.paths.stop_yaml`).
+
+### Changed
+
+- **Known analytics gap inherited from `/help`:** the user's "stop" turn itself is not persisted to `sessions.db.turns` because LiveKit skips `conversation_item_added` when `StopResponse()` is raised. Pre-existing limitation of the bypass shape, not introduced here.
+
+---
+
+## [0.28.3] — 2026-05-29
+
+### Changed
+
+- **Excalidraw MCP route now correctly proxies to the shim.** `config/Caddyfile` switched from `handle /canvas/mcp*` to `handle_path /canvas/*` so the `/canvas` prefix is stripped before forwarding — the shim's Express listens at `/mcp`, not `/canvas/mcp`, so the previous shape returned 404 from upstream.
+- **Excalidraw MCP Caddy route now points at host port `3010`** (was `3310`). The upstream service swapped canvas SPA and MCP host ports so the browser-facing whiteboard sits on the memorable `:3310`; the MCP became internal (Caddy-fronted on `:3010`). `config/Caddyfile` `/canvas/*` block updated accordingly.
 
 ## [0.28.2] — 2026-05-29
 
