@@ -70,12 +70,14 @@
 		}
 	}
 
-	# Excalidraw canvas runs in a separate docker-compose project
-	# (data-context-builder/excalidraw); its webserver is exposed on the host
-	# at 127.0.0.1:3030
-	#
-	handle_path /whiteboard/* {
-		reverse_proxy host.docker.internal:3010 {
+	# Excalidraw MCP shim — streamable-HTTP bridge to the upstream stdio MCP.
+	# Runs in a separate docker-compose project (data-context-builder), host
+	# port 127.0.0.1:3310. Used by Claude Code / kos for canvas writes via:
+	#   claude mcp add excalidraw --transport http https://<tailnet>/canvas/mcp
+	# The canvas SPA itself is reachable directly at https://<tailnet>:3010/
+	# (no Caddy route — bare port, loopback-only on the host, Tailnet-fronted).
+	handle /canvas/mcp* {
+		reverse_proxy host.docker.internal:3310 {
 			header_up Host {host}
 		}
 	}
