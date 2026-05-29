@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`ask_about_content` sub-agent now shapes its reply to the question type and refuses to answer from outside the source.** Literal-fact questions (who / what year / what name / how many / which dataset) get a one-clause answer with no preamble; synthesis questions (explain / why / how does / trade-offs / gaps) get a focused paragraph. If the answer is not in the source, the sub-agent returns the verbatim string `"I don't see that in the content"` instead of guessing from prior knowledge. Eyeballed via the new `ab_subagent__turn.ipynb` workbench on a 66KB podcast transcript — the previous instruction confidently fabricated a Jasmine Henry NeurIPS paper with invented quotes ("You can't compute your way out of bad data") when asked about Anthropic's research that the transcript never mentions; new instruction correctly returns "Anthropic is a sponsor, no specific comment." Literal questions compressed 4–6×; synthesis answers compressed 2–4× into voice-shaped paragraphs (the longer screen-shaped numbered lists from the old instruction TTS poorly anyway). (`services/agent/src/agent/tools/content.py:ask_about_content`)
+
+### Added
+
+- **`packages/eval/notebooks/ab_subagent__turn.ipynb` — sub-agent instruction A/B workbench.** Loads one cached `contents.content_md`, fires N test questions through two instruction variants concurrently, and renders responses side by side. Use when changing the sub-agent's response shape contract (e.g. `ask_about_content`, `extract_content`); reusable for any future change to `core.llm.call` instruction bodies. Eyeball-pass only, no scoring.
+
 ---
 
 ## [0.28.4] — 2026-05-29
