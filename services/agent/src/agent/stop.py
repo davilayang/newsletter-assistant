@@ -2,13 +2,6 @@
 # Stop-bypass — short user turns like "stop" / "pause" skip the LLM
 # and just halt + acknowledge. Mirrors help.py shape.
 #
-# Codex critique 2026-05-29: control events (stop / pause / repeat) belong
-# as deterministic intercepts BEFORE the LLM, not as intent-classifier
-# categories. The classifier was forcing "stop" into `mechanism` →
-# policy router → LLM responded to "stop" by restating the locked
-# thesis (reproduced in production session newsletter-16483caad3f8
-# turn 6432, 2026-05-28, and again in replay 2026-05-29).
-#
 # Trigger discipline: WHITELIST ONLY (exact match after normalisation),
 # ≤3-word cap. Substring match REJECTED — kills false positives like
 # "I want to stop using this feature" or "what should I stop doing now".

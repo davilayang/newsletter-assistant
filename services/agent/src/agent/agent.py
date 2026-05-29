@@ -124,19 +124,18 @@ async def _try_help_bypass(session: AgentSession, text: str, *, source: str) -> 
 async def _try_stop_bypass(session: AgentSession, text: str, *, source: str) -> bool:
     """Halt current speech + emit short ack if `text` matches a stop trigger.
 
-    Codex critique 2026-05-29: control events (stop/pause/wait) belong as
-    deterministic intercepts BEFORE the LLM, not as intent-classifier
-    categories. Reproduced bug: production session newsletter-16483caad3f8
-    turn 6432 (user said "stop", agent ack'd then continued the locked
-    thesis). Replay-validated 2026-05-29 — still broken after 0.28.2 hotfix.
+    Returns True if the bypass fired (caller must skip the normal LLM path:
+    `raise StopResponse()` from on_user_turn_completed, or early `return`
+    before generate_reply for text input). Returns False if the text is not
+    a stop trigger and normal handling should proceed.
 
-    Returns True if the bypass fired (caller skips LLM path the same way
-    /help bypass does). Returns False on no match → normal handling proceeds.
+    Interrupts current TTS first. The text-path entry already calls
+    `sess.interrupt()` at function top, so the inner call here is a no-op
+    there (RuntimeError caught); the voice path does NOT pre-interrupt, so
+    the inner call is load-bearing for voice.
 
-    Interrupts current TTS first (text path also does this at entry, but
-    voice path doesn't — so the interrupt here is load-bearing for voice).
-    `session.interrupt()` raises `RuntimeError` when nothing is in
-    progress; that's expected and caught.
+    `source` is included in the log line to disambiguate the two entry
+    points (voice STT vs text input) since LiveKit doesn't unify them.
     """
     from .stop import is_stop_request, load_stop
 
@@ -397,8 +396,8 @@ class NewsletterAssistant(Agent):
             self._turn_index += 1  # keep counter monotonic across all turn types
             raise StopResponse()
 
-        # Stop bypass — same StopResponse pattern, control event handled
-        # deterministically before the LLM (codex 2026-05-29).
+        # Stop bypass — control event halted deterministically before the LLM.
+        # Same StopResponse pattern as /help.
         if await _try_stop_bypass(self.session, user_text, source="voice"):
             self._turn_index += 1
             raise StopResponse()
