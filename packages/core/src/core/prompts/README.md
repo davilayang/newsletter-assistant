@@ -96,6 +96,52 @@ Public symbols re-exported from `core.prompts`:
 - `ResponsePolicy` — frozen dataclass (`opening_angle`, `hook_anchor`, `next_move_type`, `topic_content_id`)
 - `HOOK_ANCHOR_FALLBACKS` — priority tuple used by `select_response_policy` and `eval.replay.overrides.rotate_anchor`
 
+## Assembly (single source of truth for message ordering)
+
+`assembly.py` is the orchestration layer above the composers — it
+produces the actual `list[Message]` objects that production and replay
+both build `ChatContext` from. No I/O, no LLM calls, no side effects.
+
+This is the single source of truth for what a `ChatContext` contains at
+any point in a session. Both production paths and replay call the same
+five functions, so neither side reimplements the ordering logic:
+
+- **Production paths:**
+  `services/agent/src/agent/memory/context.py:build_chat_context` calls
+  `build_session_prefix`; `inject_per_turn` calls `compose_lens_path_messages`.
+  `services/agent/src/agent/agent.py:inject_response_policy_for_turn` calls
+  `compose_policy_injection` (via `composers.py` directly — one message).
+- **Replay path:**
+  `packages/eval/src/eval/replay/runner.py:build_messages` calls
+  `assemble_full_context` (and `compose_per_turn_block_canonical` for the
+  canonical ordering snapshot).
+
+Public functions in `assembly.py` (also in `core.prompts` namespace):
+
+- `build_session_prefix(summaries, timestamp_dt)` → `list[Message]` — builds
+  the 1–2 session-static assistant messages (prior summaries + current
+  timestamp) injected once at session start.
+- `compose_lens_path_messages(*, topic_card, profile_card, lens_message)` →
+  `list[Message]` — mirrors what `inject_per_turn` appends each turn:
+  Topic Card → Profile Card → lens instruction (empty / None slots dropped).
+- `compose_policy_injection(policy)` → `Message` — mirrors what
+  `inject_response_policy_for_turn` appends: one Policy directive system
+  message.
+- `compose_per_turn_block_canonical(*, topic_card, profile_card, lens_message, policy)` →
+  `list[Message]` — union of the above two in canonical replay order
+  (Topic → Profile → lens → Policy). Production's two concurrent paths may
+  race; replay picks this deterministic ordering for snapshot stability.
+- `assemble_full_context(prompt_body, session_prefix, history_turns, current_turn)` →
+  `list[Message]` — assembles the full cumulative message list for one
+  generation step: `[system prompt] + session_prefix + flatten(history) +
+  current_turn`.
+
+Supporting types also in `assembly.py`:
+
+- `PriorSummary` — frozen dataclass (`started_at`, `summary`) passed to
+  `build_session_prefix`.
+- `Message` — `TypedDict` with `role` and `content` fields.
+
 ## Why this lives in `core/`
 
 `core/` is the only shared package per CLAUDE.md's dependency rule —
