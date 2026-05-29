@@ -7,9 +7,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.28.4] — 2026-05-29
+
 ### Added
 
-- **Stop-bypass — user turns matching `stop` / `pause` / `wait` / `halt` / `shh` / `quiet` / `hold on` / `be quiet` / `stop talking` / `stop please` / `stop now` / `one moment` halt the agent without invoking the LLM.** Mirrors the existing `/help` bypass: `services/agent/src/agent/stop.py` defines `is_stop_request()` (whitelist + ≤3-word cap, no substring match — so "I want to stop using this feature" or "what should I stop doing now" do NOT trigger); `_try_stop_bypass()` in `agent.py` interrupts current TTS via `session.interrupt()`, emits a short ack ("Okay.") via `session.say()`, and signals callers to skip the LLM path (`raise StopResponse()` for voice, early `return` for text). Wired into both `on_user_turn_completed` (voice STT entry) and `_safe_text_input_cb` (text input entry), after the existing `/help` bypass. Fixes the failure reproduced in production session `newsletter-16483caad3f8` turn 6432 (2026-05-28 — user typed "stop", agent acknowledged then continued speaking the locked-in thesis). Replay-validated 2026-05-29: the 0.28.2 anchor-strip hotfix did NOT fix this turn, because the control event was still reaching the LLM via the intent classifier (`stop` mapped to `mechanism`). Triggers live in `config/stop.yaml` (additions land via PR + scenario, not silent config drift). (`services/agent/src/agent/stop.py`, `services/agent/src/agent/agent.py`, `config/stop.yaml`, `packages/core/src/core/config.py`)
+- **Deterministic stop-bypass halts the LLM mid-thought when the user says "stop", "pause", "wait", "shh", "hold on", "be quiet", "stop talking", etc.** Agent acks with "Okay." and the turn skips the LLM/tool path entirely — reproduces and fixes the `newsletter-16483caad3f8` turn-6432 production bug (user typed "stop", agent kept restating thesis); replay + live `make dev` LiveKit session both confirm the stop turn writes 0 rows to `policy_log` / `tool_calls`. Mirrors the `/help` bypass shape; triggers wired into both voice (`on_user_turn_completed`) and text (`_safe_text_input_cb`) entry points (`services/agent/src/agent/stop.py`, `_try_stop_bypass`).
+- **Stop-trigger whitelist externalised to `config/stop.yaml`** so additions land via PR + scenario test rather than silent config drift. Whitelist match is exact-phrase with a ≤3-word cap and no substring fallback — "stop reading the contradictions section" stays a normal turn (`Settings.paths.stop_yaml`).
+
+### Changed
+
+- **Known analytics gap inherited from `/help`:** the user's "stop" turn itself is not persisted to `sessions.db.turns` because LiveKit skips `conversation_item_added` when `StopResponse()` is raised. Pre-existing limitation of the bypass shape, not introduced here.
 
 ---
 
