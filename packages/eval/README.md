@@ -7,7 +7,7 @@ Evaluation harness for the voice-AI knowledge assistant. Three categories live h
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over the transcript + tool-call timeline | `services/agent/evaluators/run.py` → Langfuse traces + `sessions.db` |
 | `eval.benchmark`    | Offline, on demand        | A/B prompt comparisons with LLM-as-judge for prompt iteration | `scripts/run_extraction_eval.py` |
 | `eval.scenario`     | CI / pre-merge            | DeepEval YAML scenarios that drive the live agent with mocked tools | `tests/agent/test_scenarios.py` (pytest shim) |
-| `eval.replay`       | On demand, forensic       | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants for human-in-the-loop diagnosis | Jupyter notebooks (`notebooks/ab_prompt__session.ipynb`, `notebooks/ab_policy__session.ipynb`, `notebooks/dump__turn.ipynb`) |
+| `eval.replay`       | On demand, forensic       | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants for human-in-the-loop diagnosis | Jupyter notebooks (`notebooks/ab_prompt__session.ipynb`, `notebooks/ab_policy__session.ipynb`, `notebooks/ab_subagent__turn.ipynb`, `notebooks/dump__turn.ipynb`, `notebooks/dump_exact__turn.ipynb`) |
 
 The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `scenario` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
@@ -287,7 +287,9 @@ The notebooks are thin consumers — each exercises one knob. Naming follows `<m
 |---|---|---|---|
 | `notebooks/ab_prompt__session.ipynb` | A/B | prompt body (`main_agent/<label>.md` variants) | one session |
 | `notebooks/ab_policy__session.ipynb` | A/B | policy + intent classifier (diagnosing lock-in / anchor symptoms) | one session |
+| `notebooks/ab_subagent__turn.ipynb` | A/B | sub-agent `instruction` body (e.g. `ask_about_content`, `extract_content`) | one turn (single content × N questions) |
 | `notebooks/dump__turn.ipynb` | dump | none (faithfulness check) | one turn |
+| `notebooks/dump_exact__turn.ipynb` | dump | none (literal generation-time view; lossy on tool results) | one turn |
 
 ## Content-value analytics
 
