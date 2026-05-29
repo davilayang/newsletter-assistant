@@ -12,6 +12,7 @@
 import sqlite3
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from core.prompts.composers import ResponsePolicy
@@ -24,6 +25,22 @@ class SessionMetadata:
     started_at: str
     summary: str | None
     main_agent_prompt_label: str | None
+
+
+@dataclass(frozen=True)
+class SessionContext:
+    """Pre-turn context production injects ONCE at session start.
+
+    Matches services/agent/src/agent/memory/context.py:build_chat_context
+    semantics: up to 3 recent prior-session summaries plus a timestamp
+    pinned at session start. Both messages emitted with role="assistant"
+    per production's cache-contract choice. The timestamp uses this
+    session's recorded `started_at` (not `datetime.now`) so replays
+    of historic sessions stay faithful.
+    """
+
+    summaries_message: str | None
+    timestamp_message: str
 
 
 @dataclass(frozen=True)
@@ -87,6 +104,50 @@ class SessionReplay:
             started_at=row["started_at"],
             summary=row["summary"],
             main_agent_prompt_label=row["main_agent_prompt_label"],
+        )
+
+    def session_context(self) -> SessionContext:
+        """Reconstruct the session-rejoin block production injected at session start.
+
+        Mirrors `services/agent/src/agent/memory/context.py:build_chat_context`:
+        pulls up to 3 prior sessions whose `started_at` precedes this session
+        and whose `summary` is non-null, formats them into a single assistant
+        message, and produces a timestamp pinned at this session's `started_at`
+        (NOT `datetime.now`, which would invalidate replay).
+
+        Returns a `SessionContext` whose `summaries_message` is `None` when no
+        prior summaries exist (first session of the user).
+        """
+        meta = self.metadata()
+        # `summary IS NOT NULL` mirrors production's `[s for s in recent if s.summary]`
+        # filter (context.py:99). `started_at < ?` excludes this session and any
+        # later sessions — at replay time the DB will contain sessions newer than
+        # the target, but production at session start only saw priors. Both
+        # clauses are load-bearing; do not simplify.
+        with sqlite3.connect(self.sessions_db_path) as con:
+            con.row_factory = sqlite3.Row
+            rows = con.execute(
+                "SELECT started_at, summary FROM sessions "
+                "WHERE summary IS NOT NULL AND started_at < ? "
+                "ORDER BY started_at DESC LIMIT 3",
+                (meta.started_at,),
+            ).fetchall()
+
+        summaries_message: str | None = None
+        if rows:
+            lines: list[str] = []
+            for r in rows:
+                started = datetime.fromisoformat(r["started_at"])
+                lines.append(f"[{started.strftime('%Y-%m-%d %H:%M')}] {r['summary']}")
+            summaries_message = (
+                "Previous conversation session summaries:\n" + "\n".join(lines)
+            )
+
+        started = datetime.fromisoformat(meta.started_at)
+        timestamp_message = f"Current date and time: {started.strftime('%A, %B %d, %Y at %I:%M %p UTC')}."
+        return SessionContext(
+            summaries_message=summaries_message,
+            timestamp_message=timestamp_message,
         )
 
     def profile_card_at(self, when: str) -> dict[str, str]:

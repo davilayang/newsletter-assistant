@@ -15,13 +15,14 @@ from .runner import (
     build_messages,
     run_ab,
 )
-from .session import ReplayTurn, SessionMetadata, SessionReplay
+from .session import ReplayTurn, SessionContext, SessionMetadata, SessionReplay
 
 __all__ = [
     "InvokeFn",
     "Message",
     "ReplayResult",
     "ReplayTurn",
+    "SessionContext",
     "SessionMetadata",
     "SessionReplay",
     "TurnOverride",

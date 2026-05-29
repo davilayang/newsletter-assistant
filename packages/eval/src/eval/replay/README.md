@@ -80,8 +80,11 @@ Each notebook is a thin consumer (one knob → one notebook):
 
 | Notebook | Knob | When |
 |---|---|---|
-| `packages/eval/notebooks/main_agent_session_ab.ipynb` | prompt body | testing a `main_agent/<label>.md` change |
-| `packages/eval/notebooks/response_policy_ab.ipynb` | policy + intent | diagnosing lock-in / anchor symptoms |
+| `packages/eval/notebooks/ab_prompt__session.ipynb` | prompt body | testing a `main_agent/<label>.md` change |
+| `packages/eval/notebooks/ab_policy__session.ipynb` | policy + intent | diagnosing lock-in / anchor symptoms |
+| `packages/eval/notebooks/dump__turn.ipynb` | none (faithfulness) | single-turn ground-truth inspection + substrate-drift check |
+
+Naming follows `<mode>_<knob>__<scope>.ipynb` — see `packages/eval/notebooks/README.md`.
 
 Add a new notebook when you have a new knob — they're ~15 lines of
 substrate calls plus a render cell.
@@ -95,11 +98,11 @@ substrate calls plus a render cell.
 | Topic Card per content (current snapshot from `topic_attrs`) | ✓ — see caveat |
 | Response Policy reconstructed from `policy_log` | ✓ |
 | Composer outputs (system-message text) | ✓ (shared with prod via `core.prompts.composers`) |
+| Session-rejoin memory context (recent summaries + timestamp) | ✓ — via `SessionReplay.session_context()`, mirrors `build_chat_context` (timestamp pinned at recorded `started_at`, not `datetime.now`) |
 | Same OpenAI / LiveKit LLM model snapshot | ✗ — model may have moved since the recorded session |
 | `temperature` stochasticity | ✗ — `temp>0` makes lexical reproduction non-deterministic |
 | Tool calls (`role='tool_call'` rows) | ✗ — skipped; replay tests prose, not tool selection |
-| Session-rejoin memory context (recent summaries + timestamp) | ✗ — not loaded |
-| Lens injection | ✗ — production has `MEMORY_LENS_ENABLED=false` already |
+| Lens injection | ✗ — production has `MEMORY_LENS_ENABLED=false` already (lens path emits nothing in current prod) |
 | STT artifacts (Whisper transcription noise) | n/a — user_text is read after STT |
 
 **Topic Card caveat:** the loader fetches the *current* `topic_attrs`
@@ -130,7 +133,7 @@ on top of the replay outputs.
    WHERE session_id = ? GROUP BY hook_anchor ORDER BY 2 DESC;
    ```
 
-2. Run `response_policy_ab.ipynb` to test:
+2. Run `ab_policy__session.ipynb` to test:
    - `baseline` (no override) — confirms replay reproduces the symptom
    - `anchor_rotation` — does forcing rotation break the lock?
    - `explore_intent` — does re-classifying "tell me something else"
@@ -139,7 +142,7 @@ on top of the replay outputs.
 3. The branch that drops lock-rate names the fix layer:
    - rotation works → fix in `select_response_policy` (composer)
    - explore works → fix in intent classifier
-   - neither → fix in prompt body (use `main_agent_session_ab.ipynb`)
+   - neither → fix in prompt body (use `ab_prompt__session.ipynb`)
 
 ### Cross-session sweep (future)
 

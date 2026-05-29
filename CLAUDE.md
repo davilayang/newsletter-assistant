@@ -203,8 +203,10 @@ packages/
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
     post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
     benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
-  eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`)
-    main_agent_session_ab.ipynb  # Main-agent prompt A/B session workbench
+  eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb` — see notebooks/README.md
+    ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
+    ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)
+    dump__turn.ipynb             # Single-turn ground-truth prompt dump + faithfulness/cache check
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`
