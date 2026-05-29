@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.28.5] — 2026-05-29
+
+### Changed
+
+- **`ask_about_content` sub-agent shapes reply to question type and refuses to answer from outside the source.** Literal-fact questions get one short clause; synthesis questions get a focused paragraph. Out-of-source questions return verbatim `"I don't see that in the content"` instead of guessing — A/B caught the prior instruction fabricating a NeurIPS paper with invented quotes on questions the transcript never addressed. (`services/agent/src/agent/tools/content.py:ask_about_content`)
+
+### Added
+
+- **`ab_subagent__turn.ipynb` — sub-agent instruction A/B workbench.** Single content × N questions through two `core.llm.call` instruction variants, side-by-side render. Reusable for any future change to `ask_about_content` / `extract_content` shape. Eyeball-pass only. (`packages/eval/notebooks/`)
+- **Backfill `packages/eval/README.md` notebook inventory** with `ab_subagent__turn` and `dump_exact__turn` (the latter shipped earlier but never made it into the package-level table).
+
+---
+
 ## [0.28.4] — 2026-05-29
 
 ### Added
