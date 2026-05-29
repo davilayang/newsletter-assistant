@@ -114,16 +114,22 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 async def lookup_from_source(
     context: RunContext, content_id: str, question: str
 ) -> str:
-    """Look up one specific named fact in the source — name, year, number, dataset, quote.
+    """Terse literal-fact lookup from the source — names, dates, numbers, datasets, attributed quotes.
 
-    Returns a one-clause answer. Use for "who is the speaker?",
-    "what year?", "name the dataset", "how many companies?". For
-    synthesis-shaped follow-ups (mechanisms, trade-offs, gaps) use
-    `ask_about_content` instead.
+    Use this when the user asks for a SPECIFIC NAMED FACT that appears in
+    the source: "who is the speaker?", "what year was the paper published?",
+    "what dataset did they use?", "how many companies were mentioned?",
+    "what's the benchmark name?". The answer should be one short clause —
+    name the thing, no explanation.
+
+    Distinct from `ask_about_content`: that tool is for OPEN-ENDED follow-ups
+    that benefit from a paragraph of synthesis (mechanisms, trade-offs, gaps).
+    This tool is for terse FACTUAL retrieval and is the right path when
+    the user is asking for a single specific entity by name.
 
     Args:
         content_id: From the fetch output header (the `[content_id: …]` line).
-        question: The user's specific factual question.
+        question: The user's specific factual question, phrased clearly.
     """
     logger.info("lookup_from_source: content_id=%s question=%r", content_id, question)
     loop = asyncio.get_running_loop()
