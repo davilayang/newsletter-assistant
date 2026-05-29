@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from test_replay_session import SESSION_ID, _seed  # reuse fixture builder
+from .test_replay_session import SESSION_ID, _seed  # reuse fixture builder
 
 
 async def _echo_invoke(messages):

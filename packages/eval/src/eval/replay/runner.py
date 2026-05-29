@@ -13,10 +13,9 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from core.prompts.composers import (
-    compose_policy_message,
-    compose_profile_card_message,
-    compose_topic_card_message,
+from core.prompts.assembly import (
+    assemble_full_context,
+    compose_per_turn_block_canonical,
 )
 
 from .overrides import TurnOverride
@@ -43,35 +42,14 @@ class ReplayResult:
     turns: list[TurnResult]
 
 
-def _per_turn_block(turn: ReplayTurn, *, include_recorded: bool) -> list[Message]:
-    """Build the system-message stack for one turn, matching production order:
-
-    1. user
-    2. Topic Card (system, when topic_content_id set)
-    3. Profile Card (system, point-in-time)
-    4. Response Policy (system)
-    5. recorded assistant response (only on completed prior turns)
-    """
-    block: list[Message] = [{"role": "user", "content": turn.user_text}]
-    topic_msg = compose_topic_card_message(turn.topic_card)
-    if topic_msg:
-        block.append({"role": "system", "content": topic_msg})
-    if turn.profile_card:
-        block.append(
-            {
-                "role": "system",
-                "content": compose_profile_card_message(turn.profile_card),
-            }
-        )
-    block.append({"role": "system", "content": compose_policy_message(turn.policy)})
-    if include_recorded:
-        block.append(
-            {
-                "role": "assistant",
-                "content": turn.recorded_response or "(no recorded response)",
-            }
-        )
-    return block
+def _per_turn_injection(turn: ReplayTurn) -> list[Message]:
+    """Per-turn system-message stack (Topic → Profile → lens → Policy) via assembly."""
+    return compose_per_turn_block_canonical(
+        topic_card=turn.topic_card,
+        profile_card=turn.profile_card,
+        lens_message=turn.lens_message,
+        policy=turn.policy,
+    )
 
 
 def build_messages(
@@ -83,32 +61,41 @@ def build_messages(
 ) -> list[Message]:
     """Assemble the cumulative message list for `turns[current_idx]`.
 
-    Order matches production assembly (`services/agent/src/agent/memory/context.py`
-    + `agent.py:user_turn_completed`):
+    Delegates ordering to `core.prompts.assembly.assemble_full_context` so
+    replay and production share the same orchestrator. Adapts the existing
+    `SessionContext` (used by notebook callers) into the assembly's
+    list[Message] prefix shape.
 
-      1. system: prompt_body
-      2. assistant: recent prior-session summaries (if `session_context` passed
-         and `summaries_message` is set)
-      3. assistant: timestamp pinned at session start (if `session_context` passed)
-      4. for each turn 0..current_idx: user, Topic Card, Profile Card, Policy
-         (+ recorded assistant for completed prior turns).
-
-    `session_context=None` preserves the legacy substrate behaviour (skip the
-    session-rejoin block). Callers wanting production fidelity should pass
+    `session_context=None` preserves the legacy substrate behaviour (skip
+    the session-rejoin block). Callers wanting production fidelity pass
     `session_context=replay.session_context()`.
     """
-    messages: list[Message] = [{"role": "system", "content": prompt_body}]
+    prefix: list[Message] = []
     if session_context is not None:
         if session_context.summaries_message:
-            messages.append(
+            prefix.append(
                 {"role": "assistant", "content": session_context.summaries_message}
             )
-        messages.append(
+        prefix.append(
             {"role": "assistant", "content": session_context.timestamp_message}
         )
-    for i, turn in enumerate(turns[: current_idx + 1]):
-        messages.extend(_per_turn_block(turn, include_recorded=(i < current_idx)))
-    return messages
+
+    history_turns: list[tuple[str, list[Message], str]] = []
+    for turn in turns[:current_idx]:
+        history_turns.append(
+            (
+                turn.user_text,
+                _per_turn_injection(turn),
+                turn.recorded_response or "(no recorded response)",
+            )
+        )
+    current = turns[current_idx]
+    return assemble_full_context(
+        prompt_body=prompt_body,
+        session_prefix=prefix,
+        history_turns=history_turns,
+        current_turn=(current.user_text, _per_turn_injection(current)),
+    )
 
 
 async def run_ab(

@@ -1,0 +1,16 @@
+- turn_index: 0
+  intent: mechanism
+  opening_angle: explain
+  hook_anchor: "the X mechanism"
+  next_move_type: paraphrase_check
+  topic_content_id: "fixture::article-x"
+  topic_prompt_label: v5
+  profile_attr_count: 2
+- turn_index: 1
+  intent: focus
+  opening_angle: reduce
+  hook_anchor: "the X mechanism"
+  next_move_type: drill_down
+  topic_content_id: "fixture::article-x"
+  topic_prompt_label: v5
+  profile_attr_count: 2

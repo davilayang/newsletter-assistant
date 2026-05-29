@@ -197,10 +197,8 @@ class NewsletterAssistant(Agent):
         """
         if self._session_id is None:
             return
-        from core.prompts.composers import (
-            compose_policy_message,
-            select_response_policy,
-        )
+        from core.prompts.assembly import compose_policy_injection
+        from core.prompts.composers import select_response_policy
         from knowledge import store as raw_store
         from knowledge.session_store import append_policy_log
         from knowledge.user_store import get_profile_card
@@ -235,7 +233,8 @@ class NewsletterAssistant(Agent):
                 profile_card=profile_card,
                 topic_content_id=content_id,
             )
-            policy_message = compose_policy_message(policy)
+            policy_message_obj = compose_policy_injection(policy)
+            policy_message = policy_message_obj["content"]
             chat_ctx.add_message(role="system", content=policy_message)
             append_policy_log(
                 self._session_id,

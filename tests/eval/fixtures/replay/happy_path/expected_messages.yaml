@@ -1,0 +1,52 @@
+- role: system
+  content: 'SYSTEM PROMPT BODY (frozen for snapshot fidelity).
+
+    '
+- role: assistant
+  content: 'Previous conversation session summaries:
+
+    [2026-05-28 09:00] Discussed RAG chunking trade-offs.'
+- role: assistant
+  content: 'Current date and time: Friday, May 29, 2026 at 10:30 AM UTC.'
+- role: user
+  content: What's the article about?
+- role: system
+  content: 'Topic card:
+
+    - best_example: best example of X
+
+    - core_mechanism: the X mechanism
+
+    - title: Article X
+
+    - transferable_pattern: smallest_transferable_loop'
+- role: system
+  content: 'User profile:
+
+    - role: engineer
+
+    - curiosity: agent workflows'
+- role: system
+  content: 'Shape this turn as: explain. Next move: paraphrase_check.'
+- role: assistant
+  content: It explains how X works through Y.
+- role: user
+  content: Can you give me a concrete example?
+- role: system
+  content: 'Topic card:
+
+    - best_example: best example of X
+
+    - core_mechanism: the X mechanism
+
+    - title: Article X
+
+    - transferable_pattern: smallest_transferable_loop'
+- role: system
+  content: 'User profile:
+
+    - role: engineer
+
+    - curiosity: agent workflows'
+- role: system
+  content: 'Shape this turn as: reduce. Next move: drill_down via ask_about_content(content_id="fixture::article-x").'
