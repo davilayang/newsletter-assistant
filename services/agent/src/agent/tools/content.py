@@ -114,23 +114,16 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 async def lookup_from_source(
     context: RunContext, content_id: str, question: str
 ) -> str:
-    """Terse literal-fact lookup from the source — names, dates, numbers, datasets, attributed quotes.
+    """Look up one specific named fact in the source — name, year, number, dataset, quote.
 
-    Use this when the user asks for a SPECIFIC NAMED FACT that appears in
-    the source: "who is the speaker?", "what year was the paper published?",
-    "what dataset did they use?", "how many companies were mentioned?",
-    "what's the benchmark name?". The answer should be one short clause —
-    name the thing, no explanation.
-
-    Distinct from `ask_about_content`: that tool is for OPEN-ENDED follow-ups
-    that benefit from a paragraph of synthesis (mechanisms, trade-offs, gaps).
-    This tool is for terse FACTUAL retrieval and is the right path when the
-    main_agent would otherwise restate the Topic Card's thesis instead of
-    naming the specific entity the user asked about.
+    Returns a one-clause answer. Use for "who is the speaker?",
+    "what year?", "name the dataset", "how many companies?". For
+    synthesis-shaped follow-ups (mechanisms, trade-offs, gaps) use
+    `ask_about_content` instead.
 
     Args:
         content_id: From the fetch output header (the `[content_id: …]` line).
-        question: The user's specific factual question, phrased clearly.
+        question: The user's specific factual question.
     """
     logger.info("lookup_from_source: content_id=%s question=%r", content_id, question)
     loop = asyncio.get_running_loop()
@@ -169,25 +162,16 @@ async def lookup_from_source(
 
 @function_tool()
 async def ask_about_content(context: RunContext, content_id: str, question: str) -> str:
-    """Drill-down tool — query the full source for OPEN-ENDED follow-ups.
+    """Synthesised answer from the full source — mechanisms, trade-offs, gaps, case studies.
 
-    Reach for this when the user pushes past the Topic Card / extraction-summary
-    level: explain a mechanism, surface gaps, weigh trade-offs, walk through a
-    case study. The summary is a ~10x compression of the source; this tool is
-    the path back to the full text for synthesis-shaped questions.
-
-    For TERSE LITERAL-FACT lookups ("who is the speaker?", "what year?",
-    "what dataset?") use `lookup_from_source` instead — that tool returns a
-    one-clause factual answer instead of a synthesised paragraph.
-
-    Each call is a fresh sub-agent invocation — call once per distinct user
-    question. The thing to avoid is calling repeatedly for the SAME question;
-    if the previous answer was insufficient, refine the question rather than
-    re-asking it verbatim.
+    Reach past the Topic Card summary (~10x compressed) into the full text.
+    For one-clause literal facts (name / year / number) use
+    `lookup_from_source` instead. Don't re-ask the same question on a
+    follow-up — refine it.
 
     Args:
         content_id: From the fetch output header (the `[content_id: …]` line).
-        question: The user's specific question, phrased clearly.
+        question: The user's specific question.
     """
     logger.info("ask_about_content: content_id=%s question=%r", content_id, question)
     loop = asyncio.get_running_loop()
