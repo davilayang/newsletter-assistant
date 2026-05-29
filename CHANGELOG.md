@@ -11,6 +11,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [0.28.2] — 2026-05-29
 
+### Changed
+
+- Update Caddy to route the Excalidraw MCP server at `.../canvas/mcp`
+
+## [0.28.2] — 2026-05-29
+
 ### Added
 
 - **Replay substrate at `packages/eval/src/eval/replay/` ships three single-turn / single-session forensic workbenches.** Anchored by `SessionReplay` + `build_messages` (existing) plus a new `SessionContext` + `SessionReplay.session_context()` that reproduces what production injects at session start via `build_chat_context` — up to 3 prior-session summaries (`assistant` role, filtered `summary IS NOT NULL AND started_at < this_session.started_at`) + a timestamp pinned at the recorded `started_at` (NOT `datetime.now`, so historic replays stay faithful). `build_messages(..., session_context=...)` and `run_ab(..., include_session_context=True)` (default) consume it. Three notebook surfaces, all thin consumers: `dump__turn.ipynb` (single-turn ground-truth: rebuilds the exact `list[Message]` for one `(SESSION_ID, TURN_INDEX)`, dumps every system message uncut, fires once at `ChatOpenAI`, renders side-by-side vs recorded with SequenceMatcher + Word-Jaccard, and surfaces OpenAI prompt-cache `hit_ratio` from `response_metadata.token_usage.prompt_tokens_details` with a stable `prompt_cache_key = "replay::<session>::<label>"` pinning shard routing across re-runs); `dump_exact__turn.ipynb` (row-by-row walk of `sessions.db.turns` in id ASC order, includes `tool_call` rows reshaped as OpenAI `assistant.tool_calls`, reconstructs tool results from `raw_store.contents.content_md` + `topic_attrs` since `sessions.db.turns` has zero `tool` role rows across the whole DB — audit finding); and the existing `ab_prompt__session.ipynb` / `ab_policy__session.ipynb` (renamed for convention). Faithfulness contract in `packages/eval/src/eval/replay/README.md` flipped: session-rejoin context now ✓. (`packages/eval/src/eval/replay/{session.py,runner.py,__init__.py,README.md}`, `packages/eval/notebooks/{dump__turn,dump_exact__turn,ab_prompt__session}.ipynb`, `packages/eval/notebooks/README.md`)
