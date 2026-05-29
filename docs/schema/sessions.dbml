@@ -41,12 +41,21 @@ Table turns {
   role TEXT [not null]
   content TEXT [not null]
   timestamp TIMESTAMP [not null]
+  tool_call_id TEXT
 
   Indexes {
     session_id [name: 'idx_turns_session']
+    tool_call_id [name: 'idx_turns_tool_call_id', note: 'Partial: WHERE tool_call_id IS NOT NULL']
   }
 
-  Note: 'session_store._CREATE_TURNS — per-turn user/assistant transcript rows.'
+  Note: '''
+    session_store._CREATE_TURNS — per-turn transcript rows.
+    `role` ∈ {user, assistant, tool_call, tool}. `tool_call_id` added via
+    `session_store._MIGRATE_TURNS_V2` — OpenAI-emitted call id (LiveKit
+    `FunctionCall.call_id`) linking role='tool_call' and role='tool' rows
+    written by `agent.py` `on_tools_executed`. NULL on user/assistant rows
+    and on every tool roundtrip persisted before the migration ran.
+  '''
 }
 
 Table tool_calls {

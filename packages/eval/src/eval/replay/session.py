@@ -165,6 +165,23 @@ class SessionReplay:
             ).fetchall()
         return {r["attribute"]: r["value"] for r in rows}
 
+    def turns_with_tool_results(self) -> list[dict]:
+        """Walk `sessions.db.turns` row-by-row, surfacing `tool_call_id`.
+
+        For post-_MIGRATE_TURNS_V2 sessions, role='tool_call' and role='tool'
+        rows share a `tool_call_id`; the caller pairs them by id without
+        cross-table joins. Legacy rows return `tool_call_id = None` and the
+        caller falls back to the original `raw_store` reconstruction.
+        """
+        with sqlite3.connect(self.sessions_db_path) as con:
+            con.row_factory = sqlite3.Row
+            rows = con.execute(
+                "SELECT id, role, content, timestamp, tool_call_id "
+                "FROM turns WHERE session_id = ? ORDER BY id ASC",
+                (self.session_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def turns(self, *, limit: int | None = None) -> list[ReplayTurn]:
         """Load every user turn with its full per-turn context.
 

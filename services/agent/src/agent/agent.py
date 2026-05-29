@@ -628,19 +628,31 @@ async def session(ctx: JobContext):
     def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
         for call, output in event.zipped():
             result_text = output.output if output else None
+            is_error = output.is_error if output else False
+            call_id = getattr(call, "call_id", None)
             session_store.append_tool_call(
                 session_id=session_id,
                 tool_name=call.name,
                 arguments=call.arguments,
                 result=result_text,
-                is_error=(output.is_error if output else False),
+                is_error=is_error,
             )
-            # Also log to turns for transcript continuity
             session_store.append_turn(
                 session_id,
                 "tool_call",
                 f"{call.name}({call.arguments[:200] if call.arguments else ''})",
+                tool_call_id=call_id,
             )
+            if result_text is not None:
+                tool_row_content = (
+                    f"[TOOL ERROR]\n{result_text}" if is_error else result_text
+                )
+                session_store.append_turn(
+                    session_id,
+                    "tool",
+                    tool_row_content,
+                    tool_call_id=call_id,
+                )
             tracing.emit_turn_trace(
                 role="tool_call",
                 content="",
