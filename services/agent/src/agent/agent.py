@@ -121,6 +121,39 @@ async def _try_help_bypass(session: AgentSession, text: str, *, source: str) -> 
     return True
 
 
+async def _try_stop_bypass(session: AgentSession, text: str, *, source: str) -> bool:
+    """Halt current speech + emit short ack if `text` matches a stop trigger.
+
+    Returns True if the bypass fired (caller must skip the normal LLM path:
+    `raise StopResponse()` from on_user_turn_completed, or early `return`
+    before generate_reply for text input). Returns False if the text is not
+    a stop trigger and normal handling should proceed.
+
+    Interrupts current TTS first. The text-path entry already calls
+    `sess.interrupt()` at function top, so the inner call here is a no-op
+    there (RuntimeError caught); the voice path does NOT pre-interrupt, so
+    the inner call is load-bearing for voice.
+
+    `source` is included in the log line to disambiguate the two entry
+    points (voice STT vs text input) since LiveKit doesn't unify them.
+    """
+    from .stop import is_stop_request, load_stop
+
+    if not is_stop_request(text):
+        return False
+    logger.info("stop bypass fired (%s): text=%r", source, text)
+    try:
+        await session.interrupt()
+    except RuntimeError:
+        pass  # nothing to interrupt — that's fine
+    try:
+        ack, _ = load_stop()
+        await session.say(ack)
+    except Exception:
+        logger.warning("stop bypass say() failed (%s)", source, exc_info=True)
+    return True
+
+
 class NewsletterAssistant(Agent):
     """The voice agent's per-session subclass of livekit.agents.Agent.
 
@@ -361,6 +394,12 @@ class NewsletterAssistant(Agent):
         # from this hook lets the framework continue and generate a response.
         if await _try_help_bypass(self.session, user_text, source="voice"):
             self._turn_index += 1  # keep counter monotonic across all turn types
+            raise StopResponse()
+
+        # Stop bypass — control event halted deterministically before the LLM.
+        # Same StopResponse pattern as /help.
+        if await _try_stop_bypass(self.session, user_text, source="voice"):
+            self._turn_index += 1
             raise StopResponse()
 
         # Pre-allocate the upcoming turn's Langfuse trace_id BEFORE the
@@ -693,6 +732,9 @@ async def session(ctx: JobContext):
             pass
 
         if await _try_help_bypass(sess, ev.text, source="text"):
+            return
+
+        if await _try_stop_bypass(sess, ev.text, source="text"):
             return
 
         # Same pre-allocation reason as on_user_turn_completed: the user
