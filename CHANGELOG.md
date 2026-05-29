@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Single-turn replay dump workbench at `packages/eval/notebooks/dump__turn.ipynb`.** Reconstructs the exact `list[Message]` production sent for one `(SESSION_ID, TURN_INDEX)` via `eval.replay.SessionReplay` + `build_messages`, dumps every system message uncut in collapsible blocks, fires it once at `ChatOpenAI` (default `temp=0.0` for max lexical match) and renders side-by-side vs the recorded response with `SequenceMatcher` ratio + Word-Jaccard similarity. OpenAI prompt-cache stats (`prompt_tokens`, `cached_tokens`, **`hit_ratio`**) read from `response_metadata.token_usage.prompt_tokens_details` and printed each run; a stable `prompt_cache_key = f"replay::{SESSION_ID}::{prompt_label}"` passed via `extra_body` pins shard routing so repeat runs hit the cached prefix. Fills the gap between the multi-turn A/B notebooks and ad-hoc `datasette` spelunking — "what did the endpoint literally see at turn N?" in one round-trip. (`packages/eval/notebooks/dump__turn.ipynb`, `packages/eval/notebooks/README.md`)
+
+### Changed
+
+- **Eval notebook naming convention formalised as `<mode>_<knob>__<scope>.ipynb`.** `mode` ∈ {`ab`, `dump`, `sweep`, `extract`}; `knob` ∈ {`prompt`, `policy`, `topic`, `model`} (omit when `mode` covers it); `scope` ∈ {`turn`, `session`, `multi`}. Reserves naming space for `ab_prompt__multi.ipynb` (cross-session prompt sweep), `extract_topic__content.ipynb` (Topic Card re-extract & diff), `dump__session.ipynb` (full-session prompt dump), and `ab_model__turn.ipynb` (model snapshot drift) without further renames. Existing notebooks renamed accordingly: `main_agent_session_ab.ipynb` → `ab_prompt__session.ipynb`, `response_policy_ab.ipynb` → `ab_policy__session.ipynb`. Intra-notebook sibling references + the three READMEs (`packages/eval/README.md`, `packages/eval/notebooks/README.md`, `packages/eval/src/eval/replay/README.md`) + `CLAUDE.md` architecture tree updated; `grep -rn 'main_agent_session_ab\|response_policy_ab' packages/` returns no matches. (`packages/eval/notebooks/{ab_prompt__session,ab_policy__session}.ipynb`, `packages/eval/{README.md,notebooks/README.md,src/eval/replay/README.md}`, `CLAUDE.md`)
+
 ---
 
 ## [0.28.1] — 2026-05-28

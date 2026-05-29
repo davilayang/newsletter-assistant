@@ -43,9 +43,26 @@ The MCP server itself is launched via `uvx jupyter-mcp-server@latest` — no ext
 
 ## Inventory
 
+### Naming convention
+
+```
+<mode>_<knob>__<scope>.ipynb
+```
+
+- **mode** — `ab` (variant compare) · `dump` (ground-truth inspection) · `sweep` (multi-N rollup) · `extract` (extraction-side experiment)
+- **knob** — what varies: `prompt` · `policy` · `topic` · `model`; omit when `mode` covers it (e.g. `dump`)
+- **scope** — replay span: `turn` · `session` · `multi`
+- double `__` separates `knob` from `scope`
+
+Reserved future slots: `ab_prompt__multi.ipynb` (cross-session prompt sweep), `extract_topic__content.ipynb` (re-extract & diff Topic Card), `dump__session.ipynb` (full-session prompt dump), `ab_model__turn.ipynb` (model snapshot drift).
+
+### Inventory
+
 | Notebook | Purpose |
 |---|---|
-| `main_agent_session_ab.ipynb` | **Production-fidelity A/B.** Session-only, three columns per turn: prompt A, prompt B, and the recorded live response from `sessions.db.turns`. Cumulative conversation history replay; injection stack matches `services/agent/src/agent/memory/context.py:inject_per_turn` (Topic → Profile → Policy, point-in-time Profile Card from `profile_attrs.valid_from/valid_to`). Configuration block at the top: `SESSION_ID`, `PROMPT_A`, `PROMPT_B`, `MODEL`, `TEMPERATURE`, `MAX_TOKENS`, `TURN_LIMIT`. The canonical surface for evaluating any future `main_agent` prompt change against production. Out-of-scope fidelity gaps are listed in the notebook's header markdown (tool bindings, session-rejoin context, lens, session intent). |
+| `ab_prompt__session.ipynb` | **Prompt-body A/B (session).** Three columns per turn: prompt A, prompt B, recorded live response from `sessions.db.turns`. Cumulative conversation history replay; injection stack matches `services/agent/src/agent/memory/context.py:inject_per_turn` (Topic → Profile → Policy, point-in-time Profile Card from `profile_attrs.valid_from/valid_to`). Config: `SESSION_ID`, `PROMPT_A`, `PROMPT_B`, `MODEL`, `TEMPERATURE`, `MAX_TOKENS`, `TURN_LIMIT`. Canonical surface for evaluating any future `main_agent` prompt change against production. Out-of-scope fidelity gaps listed in the notebook header (tool bindings, session-rejoin context, lens, session intent). |
+| `ab_policy__session.ipynb` | **Policy / intent A/B (session).** Same substrate, swaps the override stack instead of the prompt. Three branches per turn: baseline, `reclassify_intent` (test alternate intent classes on matching turns), `rotate_anchor` (force a different Topic Card attribute after N consecutive repeats). Diagnostic metric: lock-rate. Use when production `policy_log` shows a sticky `hook_anchor` and you want to localise the fix (composer rule vs intent classifier vs prompt body). |
+| `dump__turn.ipynb` | **Single-turn ground-truth dump.** Reconstructs the exact `list[Message]` production sent for one (session, turn ordinal), renders every system message with no truncation, fires it at the same model, prints SequenceMatcher + Word-Jaccard similarity against the recorded response, and surfaces OpenAI prompt-cache `hit_ratio` for re-run inspection. Config: `SESSION_ID`, `TURN_INDEX`, `MODEL`, `TEMPERATURE` (default `0.0`). |
 
 ## Conventions
 

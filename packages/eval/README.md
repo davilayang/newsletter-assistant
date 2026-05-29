@@ -7,7 +7,7 @@ Evaluation harness for the voice-AI knowledge assistant. Three categories live h
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over the transcript + tool-call timeline | `services/agent/evaluators/run.py` → Langfuse traces + `sessions.db` |
 | `eval.benchmark`    | Offline, on demand        | A/B prompt comparisons with LLM-as-judge for prompt iteration | `scripts/run_extraction_eval.py` |
 | `eval.scenario`     | CI / pre-merge            | DeepEval YAML scenarios that drive the live agent with mocked tools | `tests/agent/test_scenarios.py` (pytest shim) |
-| `eval.replay`       | On demand, forensic       | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants for human-in-the-loop diagnosis | Jupyter notebooks (`notebooks/main_agent_session_ab.ipynb`, `notebooks/response_policy_ab.ipynb`) |
+| `eval.replay`       | On demand, forensic       | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants for human-in-the-loop diagnosis | Jupyter notebooks (`notebooks/ab_prompt__session.ipynb`, `notebooks/ab_policy__session.ipynb`, `notebooks/dump__turn.ipynb`) |
 
 The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `scenario` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
@@ -55,8 +55,9 @@ packages/eval/
 ├── README.md                          ← this file
 ├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass) — `uv run poe jupyter`
 │   ├── README.md                          launch + MCP integration + inventory
-│   ├── main_agent_session_ab.ipynb        prompt-body A/B against a recorded session (thin consumer of eval.replay)
-│   └── response_policy_ab.ipynb           policy + intent-classifier A/B for diagnosing lock-in / anchor symptoms (thin consumer of eval.replay)
+│   ├── ab_prompt__session.ipynb          prompt-body A/B against a recorded session (thin consumer of eval.replay)
+│   ├── ab_policy__session.ipynb          policy + intent-classifier A/B for diagnosing lock-in / anchor symptoms (thin consumer of eval.replay)
+│   └── dump__turn.ipynb                  single-turn ground-truth dump + faithfulness check (thin consumer of eval.replay)
 ├── scenarios/                         ← YAML fixtures for eval.scenario
 │   ├── drill_down.yaml
 │   ├── error_recovery.yaml
@@ -279,12 +280,13 @@ from eval.replay import SessionReplay, reclassify_intent, rotate_anchor, run_ab
 - You're iterating on a prompt / policy / intent-classifier change and want eyeball signal on real sessions before shipping.
 - You want to localise a bug to a layer (prompt vs policy vs classifier) without writing production code.
 
-The two notebooks are thin consumers — each exercises one knob:
+The notebooks are thin consumers — each exercises one knob. Naming follows `<mode>_<knob>__<scope>.ipynb` (see `notebooks/README.md`):
 
-| Notebook | Knob |
-|---|---|
-| `notebooks/main_agent_session_ab.ipynb` | prompt body (`main_agent/<label>.md` variants) |
-| `notebooks/response_policy_ab.ipynb` | policy + intent classifier (diagnosing lock-in / anchor symptoms) |
+| Notebook | Mode | Knob | Scope |
+|---|---|---|---|
+| `notebooks/ab_prompt__session.ipynb` | A/B | prompt body (`main_agent/<label>.md` variants) | one session |
+| `notebooks/ab_policy__session.ipynb` | A/B | policy + intent classifier (diagnosing lock-in / anchor symptoms) | one session |
+| `notebooks/dump__turn.ipynb` | dump | none (faithfulness check) | one turn |
 
 ## Content-value analytics
 
