@@ -163,10 +163,15 @@ def compose_policy_message(policy: ResponsePolicy) -> str:
     Compact and directive — tells the agent the angle and the next move
     without naming the policy machinery. Exception: on drill_down turns
     where `topic_content_id` is known, name `ask_about_content(content_id=…)`
-    explicitly so the LLM doesn't have to re-derive which tool to call."""
+    explicitly so the LLM doesn't have to re-derive which tool to call.
+
+    `policy.hook_anchor` is intentionally NOT emitted (hotfix 2026-05-29):
+    empirical dump-replay showed the same anchor repeated across consecutive
+    turns locked the LLM onto one concept ("AI companies must invest heavily...")
+    even when user pivoted intent. Anchor still recorded to `policy_log` for
+    analytics. Re-enable via select_response_policy + rotation logic when the
+    composer-side stateful anchor tracker lands (task #1)."""
     parts = [f"Shape this turn as: {policy.opening_angle}"]
-    if policy.hook_anchor:
-        parts.append(f"Anchor on: {policy.hook_anchor}")
     if policy.next_move_type == "drill_down" and policy.topic_content_id:
         # Quote the id — real content_ids are URL-shaped (e.g.
         # `medium::https://...`) so an unquoted injection reads ambiguously.
