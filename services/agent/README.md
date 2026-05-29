@@ -51,7 +51,7 @@ services/agent/
 │   │   ├── registry.py                ← snapshot of core.config_loaders.load_subscriptions()
 │   │   └── _identity.py               ← make_subscription_content_id(source_key, url)
 │   ├── tools/                         ← LLM @function_tool registrations
-│   │   ├── content.py                 ← fetch_user_content, ask_about_content
+│   │   ├── content.py                 ← fetch_user_content, ask_about_content, lookup_from_source
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
 │   │   ├── knowledge.py               ← save_note, recall
 │   │   ├── profile.py                 ← update_profile (user facts)

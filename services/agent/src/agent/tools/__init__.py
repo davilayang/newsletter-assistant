@@ -7,13 +7,14 @@ Available Tools:
   - fetch_subscription        — get the latest from a subscription (listing or content)
   - fetch_subscription_item   — fetch one URL from a fetch_subscription listing
   - fetch_user_content        — fetch content from any user URL (article, podcast, YouTube)
-  - ask_about_content         — answer follow-up questions about a fetched item
+  - ask_about_content         — answer open-ended follow-up questions about a fetched item
+  - lookup_from_source        — terse literal-fact lookup (name, date, number, dataset, quote)
   - save_note                 — append a note about an article to today's notes file
   - recall                    — search indexed articles and past conversations
   - update_profile            — add/update/remove user profile facts
 """
 
-from .content import ask_about_content, fetch_user_content
+from .content import ask_about_content, fetch_user_content, lookup_from_source
 from .knowledge import recall, save_note
 from .profile import update_profile
 from .subscriptions import (
@@ -28,6 +29,7 @@ __all__ = [
     "fetch_subscription_item",
     "fetch_user_content",
     "ask_about_content",
+    "lookup_from_source",
     "save_note",
     "recall",
     "update_profile",

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`lookup_from_source` function tool — terse literal-fact lookup from the active source.** When the user asks for a specific named fact ("who is the speaker?", "what year?", "what dataset?", "how many companies?"), the main_agent LLM can now call this tool to get a one-clause factual answer drawn from the source markdown, instead of restating the Topic Card's locked thesis. Built as a sibling to `ask_about_content`: same content-load + sub-agent invocation path, but the sub-agent instruction biases toward terse one-clause answers and forbids guessing from prior knowledge ("If the answer is not in the source, say 'I don't see that in the content' — do not guess from prior knowledge."). Uses caller_name `lookup_from_source` for distinct Langfuse trace separation. Architectural motivation: production session `newsletter-16483caad3f8` turn 6430 had the user ask "what is the speaker?" and the agent restated the locked thesis instead of naming the speaker. The 0.28.2 hotfix (strip `Anchor on:` from the policy directive) did not fix this turn — replay-validated 2026-05-29 shows the same lock-in even after the hotfix, because the redundant Topic Card itself anchors the response. The literal-fact-as-tool path lets the main_agent LLM bypass the card for this question shape, returning a direct factual answer from the source. Distinct from `ask_about_content` (which remains the right tool for open-ended synthesis follow-ups — mechanisms, gaps, trade-offs); `ask_about_content` docstring updated to point at `lookup_from_source` for the terse-factual case. (`services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/__init__.py`, `services/agent/src/agent/agent.py`)
+
 ---
 
 ## [0.28.2] — 2026-05-29
