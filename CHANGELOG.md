@@ -7,10 +7,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
-
-- **Excalidraw MCP Caddy route now points at host port `3010`** (was `3310`). The upstream service swapped canvas SPA and MCP host ports so the browser-facing whiteboard sits on the memorable `:3310`; the MCP became internal (Caddy-fronted on `:3010`). `config/Caddyfile` `/canvas/*` block updated accordingly.
-
 ---
 
 ## [0.28.4] — 2026-05-29
@@ -31,6 +27,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Changed
 
 - **Excalidraw MCP route now correctly proxies to the shim.** `config/Caddyfile` switched from `handle /canvas/mcp*` to `handle_path /canvas/*` so the `/canvas` prefix is stripped before forwarding — the shim's Express listens at `/mcp`, not `/canvas/mcp`, so the previous shape returned 404 from upstream.
+- **Excalidraw MCP Caddy route now points at host port `3010`** (was `3310`). The upstream service swapped canvas SPA and MCP host ports so the browser-facing whiteboard sits on the memorable `:3310`; the MCP became internal (Caddy-fronted on `:3010`). `config/Caddyfile` `/canvas/*` block updated accordingly.
 
 ## [0.28.2] — 2026-05-29
 
