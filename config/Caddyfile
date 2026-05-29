@@ -70,18 +70,18 @@
 		}
 	}
 
-	# Excalidraw MCP shim — streamable-HTTP bridge to the upstream stdio MCP.
-	# Runs in a separate docker-compose project (data-context-builder), host
-	# port 127.0.0.1:3310. Used by Claude Code / kos for canvas writes via:
+	# Excalidraw MCP — streamable-HTTP server fronting the local canvas. Runs
+	# in a separate docker-compose project (data-context-builder) on host port
+	# 127.0.0.1:3010. Used by Claude Code / kos for canvas writes via:
 	#   claude mcp add excalidraw --transport http https://<tailnet>/canvas/mcp
-	# The canvas SPA itself is reachable directly at https://<tailnet>:3010/
-	# (no Caddy route — bare port, loopback-only on the host, Tailnet-fronted).
+	# The canvas SPA itself is reachable directly at http://<tailnet>:3310/
+	# (no Caddy route — bare port, Tailnet-fronted).
 	# handle_path (not handle) — strips the `/canvas` prefix before forwarding,
-	# so a request to `https://<tailnet>/canvas/mcp` arrives at the shim as
-	# `/mcp` (which Express listens on). With plain `handle`, the shim would
+	# so a request to `https://<tailnet>/canvas/mcp` arrives at the MCP as
+	# `/mcp` (which Express listens on). With plain `handle`, the MCP would
 	# see `/canvas/mcp` and return 404.
 	handle_path /canvas/* {
-		reverse_proxy host.docker.internal:3310 {
+		reverse_proxy host.docker.internal:3010 {
 			header_up Host {host}
 		}
 	}
