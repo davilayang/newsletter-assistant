@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.28.7] — 2026-05-29
+
 ### Added
 
 - **Tool roundtrips now self-contained in `sessions.db.turns`.** A new `tool_call_id TEXT` column on `turns` (auto-applied via `session_store._MIGRATE_TURNS_V2`, included in `_CREATE_TURNS` for fresh DBs) lets `role='tool_call'` and `role='tool'` rows pair by the OpenAI-emitted `FunctionCall.call_id`. `agent.py`'s `function_tools_executed` hook now writes three rows per tool roundtrip: the existing `tool_calls` audit row, the existing `tool_call` transcript row carrying `tool_call_id`, plus a NEW `tool` transcript row with the literal sub-agent return as content (`[TOOL ERROR]\n…` prefix when `is_error=True`). `SessionReplay.turns_with_tool_results()` surfaces the rows for replay consumers; `dump_exact__turn.ipynb` reads tool content straight from the paired `tool` row (no `raw_store` reconstruction warning) for post-migration sessions and falls back to the legacy reconstruction path for older sessions. Partial index `idx_turns_tool_call_id WHERE tool_call_id IS NOT NULL` keeps the new index lean. DBML at `docs/schema/sessions.dbml` updated. (`packages/knowledge/src/knowledge/session_store.py`, `services/agent/src/agent/agent.py`, `packages/eval/src/eval/replay/session.py`, `packages/eval/notebooks/dump_exact__turn.ipynb`, `docs/schema/sessions.dbml`)
