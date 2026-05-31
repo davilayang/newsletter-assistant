@@ -35,13 +35,14 @@ async def extract(
 ) -> ExtractionResult:
     """Run one extraction call. Caller passes content_type per spec §4.1 #1."""
     t0 = time.perf_counter()
+    # prompt_cache_key is a routing hint; the underlying prefix-cache match is
+    # automatic on identical prefixes (system + stable user-message head).
+    # Docs: https://developers.openai.com/api/docs/guides/prompt-caching
     resp = await client.chat.completions.create(
         model=EXTRACTION_MODEL,
         temperature=EXTRACTION_TEMPERATURE,
         max_completion_tokens=EXTRACTION_MAX_TOKENS,
-        extra_body={
-            "prompt_cache_key": f"bench::extract::{content_id}::{prompt_label}"
-        },
+        prompt_cache_key=f"bench::extract::{content_id}::{prompt_label}",
         messages=[
             {"role": "system", "content": prompt},
             {"role": "user", "content": f"[content_type: {content_type}]\n\n{content}"},
