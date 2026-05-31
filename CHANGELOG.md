@@ -7,6 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`v4-no-policy` main agent prompt** absorbing shape-of-response guidance into the prompt body (paraphrase-check vs drill-down vs apply vs compare vs critique vs tie-back as a prose decision rule the model reads at every turn, not a per-turn directive). Includes Profile-Card calibration rule that disallows verbatim field quotes ("for your work in data engineering and advanced memory architectures…"). Empirical 2026-05-31 anchor experiment across N=3 sessions: deletion direction is robust (the per-turn anchor injection legitimately earns deletion — leg2_anchor_on never wins on any session), but `v4-no-policy` itself is a **provisional candidate**, not a settled replacement — session 3 (N=12 turns) showed a sign flip on lock-rate (leg4 67% > leg3 58%), suggesting the prompt's prose shape-classification rule doesn't transfer cleanly to short / topic-narrow sessions. Not wired as default; intended for the policy-machinery-deletion follow-up, where it ships with a "provisional pending re-test on fresh v2-labelled sessions" marker. (`packages/core/src/core/prompts/main_agent/v4-no-policy.md`)
+- **`SessionReplay.effective_prompt_label()`** returns the recorded `main_agent_prompt_label` when set; defaults to `v1` with a warning when NULL (sessions predating PR #311 / 2026-05-22 when the label column landed). Replay against unlabeled sessions can be unfaithful by 30-50 percentage points on lock-rate when the live agent ran a prompt body that has since drifted from today's v1.md. The warning surfaces the constraint at notebook execution time so the author sees what's happening. (`packages/eval/src/eval/replay/session.py`)
+
+### Changed
+
+- **`core.prompts.assembly` composer calls now use module-attribute lookup at runtime instead of import-time binding.** Previously `from .composers import compose_policy_message, compose_topic_card_message, compose_profile_card_message` captured the symbols at module load, so a notebook monkey-patch on `composers.compose_policy_message` did not propagate into `assembly`. The dual-module patch pattern in `ab_anchor__session.ipynb` collapses to single-module after this change; pytest's module-isolation semantics now work cleanly with `unittest.mock.patch.object(composers, "compose_policy_message", ...)`. Snapshot test at `tests/eval/test_replay_faithfulness.py` stays byte-equal green. (`packages/core/src/core/prompts/assembly.py`)
+- **`packages/eval/notebooks/ab_anchor__session.ipynb`** extended with a faithful Notion-idea leg (`leg4_notion = no policy injection + v4-no-policy prompt`) and per-leg prompt-label support. The dual-module composer patch simplified to single-module thanks to the assembly refactor above.
+
 ---
 
 ## [0.29.2] — 2026-05-31

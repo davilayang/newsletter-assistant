@@ -275,3 +275,27 @@ def test_assemble_full_context_current_turn_has_no_trailing_assistant() -> None:
     assert out[-1]["role"] == "system"
     assert out[-1]["content"] == "anchor"
     assert out[-2]["role"] == "user"
+
+
+# ── Composer monkey-patch surface (anchor decision path §2.2) ────────────────
+
+
+def test_compose_policy_injection_picks_up_runtime_composer_swap() -> None:
+    """`compose_policy_injection` must resolve `compose_policy_message` via
+    module attribute lookup at runtime, not via an import-time binding.
+
+    Notebooks rely on patching `composers.compose_policy_message` to test
+    anchor-on / no-policy variants. If `assembly.py` captures the symbol
+    at import, the patch silently fails to propagate and the experiment
+    runs against the unpatched composer.
+    """
+    from unittest.mock import patch
+
+    from core.prompts import composers
+
+    sentinel = "PATCHED POLICY DIRECTIVE"
+    with patch.object(composers, "compose_policy_message", return_value=sentinel):
+        msg = compose_policy_injection(_POLICY)
+
+    assert msg["role"] == "system"
+    assert msg["content"] == sentinel

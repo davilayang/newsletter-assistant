@@ -24,11 +24,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TypedDict
 
+# Patchability contract: composer callables must be called via
+# `composers.<fn>(...)` (runtime module-attribute lookup), NEVER via
+# `from .composers import compose_X` (import-time binding). Eval
+# notebooks patch `composers.compose_policy_message` to A/B anchor /
+# no-policy variants; an import-time binding would silently bypass the
+# patch. `ResponsePolicy` is fine to import directly — it's a type, not
+# a patch target.
+from core.prompts import composers
 from core.prompts.composers import (
     ResponsePolicy,
-    compose_policy_message,
-    compose_profile_card_message,
-    compose_topic_card_message,
 )
 
 
@@ -93,12 +98,15 @@ def compose_lens_path_messages(
     Does NOT include Policy — Policy is composed by `compose_policy_injection`.
     """
     out: list[Message] = []
-    topic_msg = compose_topic_card_message(topic_card)
+    topic_msg = composers.compose_topic_card_message(topic_card)
     if topic_msg:
         out.append({"role": "system", "content": topic_msg})
     if profile_card:
         out.append(
-            {"role": "system", "content": compose_profile_card_message(profile_card)}
+            {
+                "role": "system",
+                "content": composers.compose_profile_card_message(profile_card),
+            }
         )
     if lens_message:
         out.append({"role": "system", "content": lens_message})
@@ -106,8 +114,15 @@ def compose_lens_path_messages(
 
 
 def compose_policy_injection(policy: ResponsePolicy) -> Message:
-    """Mirror what `inject_response_policy_for_turn` appends — one Policy message."""
-    return {"role": "system", "content": compose_policy_message(policy)}
+    """Mirror what `inject_response_policy_for_turn` appends — one Policy message.
+
+    Calls `composers.compose_policy_message` via module attribute lookup at
+    runtime (not a captured-at-import-time binding) so notebook-level
+    monkey-patches on `composers.compose_policy_message` propagate here
+    without needing to patch both modules. See
+    `eval/notebooks/ab_anchor__session.ipynb` for the patching pattern.
+    """
+    return {"role": "system", "content": composers.compose_policy_message(policy)}
 
 
 def compose_per_turn_block_canonical(
