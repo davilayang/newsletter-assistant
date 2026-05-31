@@ -20,8 +20,10 @@ notebooks = [
     "jupyter-mcp-tools>=0.1.4",
     "jupyterlab>=4.5.5",
     "jupyterlab-vim>=4.1.4",
+    "jupytext>=1.19.2",
     "matplotlib>=3.8",
     "pandas>=2.0",
+    "papermill>=2.7.0",
 ]
 
 [tool.uv.sources]
@@ -240,6 +242,7 @@ help = "Front-door substrate health — Profile/Topic/Policy threshold checks (e
 python_version = "3.13"
 explicit_package_bases = true
 ignore_missing_imports = true
+exclude = ["packages/eval/notebooks/"]
 
 [tool.pytest.ini_options]
 addopts = "--pdbcls=IPython.terminal.debugger:TerminalPdb"
@@ -253,6 +256,10 @@ lint.select = ["E", "F", "I"]
 lint.ignore = ["E501", "E402"]
 lint.unfixable = []
 line-length = 89
+extend-exclude = [
+    "packages/eval/notebooks/*.py",
+    "packages/eval/notebooks/_template.ipynb",
+]
 
 [tool.ruff.lint.isort]
 lines-between-types = 1

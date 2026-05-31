@@ -105,10 +105,27 @@ async def main_async(args: argparse.Namespace) -> int:
 
         a_score, a_violations = adaptive_shape_score(a_result.text, item)
         b_score, b_violations = adaptive_shape_score(b_result.text, item)
+        a_hit = a_result.cached_tokens / max(a_result.input_tokens, 1)
+        b_hit = b_result.cached_tokens / max(b_result.input_tokens, 1)
+        judge_cache_hits = [
+            v.cached_tokens for v in verdict.raw_verdicts if v.cached_tokens > 0
+        ]
+        judge_hit_str = (
+            f" judge_cache={sum(judge_cache_hits)} tok" if judge_cache_hits else ""
+        )
 
-        print(f"  A ({args.a:>14}): {a_result.output_tokens:>4} tok / {a_result.duration_ms:>5.0f}ms  shape={a_score:.2f}")
-        print(f"  B ({args.b:>14}): {b_result.output_tokens:>4} tok / {b_result.duration_ms:>5.0f}ms  shape={b_score:.2f}")
-        print(f"  Judge verdict: A={verdict.a_wins} B={verdict.b_wins} ties={verdict.ties}  → {verdict.consistent_winner}")
+        print(
+            f"  A ({args.a:>14}): {a_result.output_tokens:>4} tok / "
+            f"{a_result.duration_ms:>5.0f}ms / cache={a_hit:.0%}  shape={a_score:.2f}"
+        )
+        print(
+            f"  B ({args.b:>14}): {b_result.output_tokens:>4} tok / "
+            f"{b_result.duration_ms:>5.0f}ms / cache={b_hit:.0%}  shape={b_score:.2f}"
+        )
+        print(
+            f"  Judge verdict: A={verdict.a_wins} B={verdict.b_wins} ties={verdict.ties}"
+            f"  → {verdict.consistent_winner}{judge_hit_str}"
+        )
         if a_violations:
             print(f"    A shape violations: {a_violations}")
         if b_violations:
@@ -131,6 +148,7 @@ async def main_async(args: argparse.Namespace) -> int:
                     "text": a_result.text,
                     "input_tokens": a_result.input_tokens,
                     "output_tokens": a_result.output_tokens,
+                    "cached_tokens": a_result.cached_tokens,
                     "duration_ms": a_result.duration_ms,
                     "shape_score": a_score,
                     "shape_violations": a_violations,
@@ -140,6 +158,7 @@ async def main_async(args: argparse.Namespace) -> int:
                     "text": b_result.text,
                     "input_tokens": b_result.input_tokens,
                     "output_tokens": b_result.output_tokens,
+                    "cached_tokens": b_result.cached_tokens,
                     "duration_ms": b_result.duration_ms,
                     "shape_score": b_score,
                     "shape_violations": b_violations,

@@ -39,12 +39,21 @@ async def extract(
         model=EXTRACTION_MODEL,
         temperature=EXTRACTION_TEMPERATURE,
         max_completion_tokens=EXTRACTION_MAX_TOKENS,
+        extra_body={
+            "prompt_cache_key": f"bench::extract::{content_id}::{prompt_label}"
+        },
         messages=[
             {"role": "system", "content": prompt},
             {"role": "user", "content": f"[content_type: {content_type}]\n\n{content}"},
         ],
     )
     dt_ms = (time.perf_counter() - t0) * 1000
+    cached = (
+        getattr(getattr(resp.usage, "prompt_tokens_details", None), "cached_tokens", 0)
+        or 0
+        if resp.usage
+        else 0
+    )
     return ExtractionResult(
         content_id=content_id,
         prompt_label=prompt_label,
@@ -53,4 +62,5 @@ async def extract(
         output_tokens=resp.usage.completion_tokens if resp.usage else 0,
         duration_ms=dt_ms,
         model=EXTRACTION_MODEL,
+        cached_tokens=cached,
     )

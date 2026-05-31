@@ -66,6 +66,44 @@ Reserved future slots: `ab_prompt__multi.ipynb` (cross-session prompt sweep), `e
 | `dump_exact__turn.ipynb` | **Exact-replay variant of `dump__turn`.** Walks `sessions.db.turns` row-by-row (id ASC) instead of joining consecutive assistant rows. tool_call rows render as OpenAI-shape assistant messages with `tool_calls`; tool results are reconstructed from `raw_store.contents.content_md` + `topic_attrs` (since `sessions.db.turns` has zero `tool` role rows — audited 2026-05-29). Reference response = first `assistant` row after the target user row (not the joined post-tool prose). Useful for inspecting the literal generation-time view; lossy on tool results (reconstruction caveats listed in the notebook). Pairs with task #15 (persist sub-call LLM events locally). |
 | `ab_subagent__turn.ipynb` | **Sub-agent instruction A/B (single content, N questions).** Loads one cached `contents.content_md`, fires N test questions (mix of literal-fact / synthesis / not-in-source shapes) through two `instruction` variants concurrently via `core.llm.call`, renders responses side by side with length + latency. Use when changing the sub-agent's response shape contract (e.g. `ask_about_content`, `extract_content`); reusable for any future `core.llm.call` instruction body change. Config: `CONTENT_ID`, `QUESTIONS`, `INSTRUCTION_A_TEMPLATE`, `INSTRUCTION_B_TEMPLATE`, `TEMPERATURE`, `MAX_TOKENS`. Eyeball-pass only; no scoring. Mix shapes deliberately — a single shape doesn't tell you whether the rubric generalises. |
 
+## Style guide
+
+New notebooks start from `_template.ipynb` (9 tagged cells, fixed order). Hard rules:
+
+1. **Cell order is fixed.** `header → config → imports → load → adapter → fire → render → score → act`. Each cell carries a single tag matching its slot; the `config` cell additionally carries the `parameters` tag (papermill convention — required for batch parameterised runs, do not rename).
+2. **One `RESULTS` dict.** Declared in `config`, mutated by `fire` / `score`, read by `render`. No second mutable state pool.
+3. **No hand-rolled `build_messages`.** Always route through `core.prompts.assembly` or `eval.replay.runner._per_turn_injection`. Hand-rolled message assembly is how composer drift creeps in silently.
+4. **Cache key convention.** `f"nb::{NOTEBOOK_STEM}::{variant}::{content_id}"` on every LLM call. The provider TTL is 5 min — keys must be stable across the iteration loop or the loop pays input tokens every cell re-run.
+5. **Outputs cleared before commit.** `Edit → Clear All Outputs`, save, then commit. The jupytext `.py` pair carries the source of truth for PR review; large output JSON in `.ipynb` bloats the diff.
+6. **Shared helpers — promote when ≥3 notebooks duplicate.** Earlier than that, copy the snippet; pretending two near-copies should already be a helper produces premature abstractions.
+
+### Reviewable diffs via jupytext
+
+Every committed `.ipynb` should pair with a sibling `.py` in `py:percent` format. JupyterLab's jupytext extension keeps both in sync on save; CLI fallback `uv run jupytext --sync <file>.ipynb`. PRs review the `.py`; the `.ipynb` is the working surface.
+
+One-time setup per notebook:
+
+```bash
+uv run jupytext --set-formats ipynb,py:percent packages/eval/notebooks/<file>.ipynb
+```
+
+### Parameterised batch runs via papermill
+
+The `config` cell's `parameters` tag is what papermill injects overrides into. Run any session-scoped workbench across N sessions without rewriting it as a Python script:
+
+```bash
+uv run papermill packages/eval/notebooks/ab_component__session.ipynb \
+    /tmp/out_session_xyz.ipynb \
+    -p SESSION_ID newsletter-xyz -p VARIANT v6
+```
+
+### Caveats
+
+1. **Enforce `py:percent`.** Other jupytext formats (`light`, `markdown`) do not carry cell tags reliably — pinning the format via `--set-formats ipynb,py:percent` keeps the `config` / `parameters` / `render` tags intact across round-trip.
+2. **Register the kernel before first papermill run:** `uv run python -m ipykernel install --user --name newsletter-eval`. Headless papermill fails with `NoSuchKernel` otherwise.
+3. **Post-papermill sync:** `uv run jupytext --sync <file>.ipynb` so the `.py` pair carries the updated outputs; pass `--strip-output` if you want to keep diffs clean instead.
+4. **CRDT edge case:** `jupyter-collaboration`'s async file manager may need *Reload from Disk* if the debounce missed a save — known upstream edge case, manual recovery.
+
 ## Conventions
 
 - **No long-running cells in committed state.** Run, capture insight, `Edit → Clear All Outputs` before committing if outputs include large data or API responses.

@@ -167,10 +167,12 @@ uv run python -m scripts.run_extraction_eval \
 ```
 
 Output: pretty-printed per-item verdicts to stdout, plus two files in `results/extraction_eval/<timestamp>_<a>_vs_<b>_judge-<v>.{json,md}`:
-- `.json` — machine-readable full results for diffing across runs
+- `.json` — machine-readable full results for diffing across runs (per-item `cached_tokens` carried alongside `input_tokens` / `output_tokens` on both legs)
 - `.md` — human-readable per-item review log (extractions + each judge's reasoning); skim this when validating a re-run
 
 Add `--verbose` to print judge reasoning fields live to stdout as well.
+
+**Prompt-cache discounts on re-runs.** Extract calls send an OpenAI `prompt_cache_key` (`bench::extract::<content_id>::<prompt_label>`); the OpenAI judge sends `bench::judge::<judge_id>::<content_id>`; the Anthropic judge marks the `SOURCE` block with `cache_control: ephemeral` (anthropic keys the cache on content hash, not an explicit id). The per-item stdout line shows `cache=NN%` per leg; the swapped-pair runner always satisfies the N≥2 read needed for Anthropic to net positive (first call 1.25×, subsequent 0.1×). Cache TTL is provider-side 5 min — two consecutive runs of the same A/B within that window hit the cache; longer gaps re-pay input tokens.
 
 ### Where prompts live
 

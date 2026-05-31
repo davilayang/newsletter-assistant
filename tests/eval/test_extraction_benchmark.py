@@ -16,7 +16,12 @@ from eval.benchmark.extraction.prompts import (
     strip_design_notes,
 )
 from eval.benchmark.extraction.runner import _resolve_winner_variant, _summarise_ab
-from eval.benchmark.extraction.schema import GoldenItem, JudgeVerdict, ShapeTag
+from eval.benchmark.extraction.schema import (
+    ExtractionResult,
+    GoldenItem,
+    JudgeVerdict,
+    ShapeTag,
+)
 from eval.benchmark.extraction.scorers import adaptive_shape_score
 
 
@@ -338,3 +343,48 @@ def test_judge_unknown_version_raises() -> None:
 
     with pytest.raises(KeyError):
         get_judge_system_prompt("v999")
+
+
+# ---------- cached_tokens schema fields (Phase 1 / Cycle 1.1) ----------
+
+
+def test_extraction_result_carries_cached_tokens() -> None:
+    r = ExtractionResult(
+        content_id="x",
+        prompt_label="v1",
+        text="",
+        input_tokens=100,
+        output_tokens=10,
+        duration_ms=1.0,
+        model="gpt-4.1-mini",
+        cached_tokens=42,
+    )
+    assert r.cached_tokens == 42
+
+
+def test_extraction_result_defaults_cached_to_zero() -> None:
+    r = ExtractionResult(
+        content_id="x",
+        prompt_label="v1",
+        text="",
+        input_tokens=100,
+        output_tokens=10,
+        duration_ms=1.0,
+        model="gpt-4.1-mini",
+    )
+    assert r.cached_tokens == 0
+
+
+def test_judge_verdict_carries_cached_tokens() -> None:
+    v = JudgeVerdict(
+        judge_id="gpt-4.1",
+        winner="X",
+        confidence="high",
+        cached_tokens=77,
+    )
+    assert v.cached_tokens == 77
+
+
+def test_judge_verdict_defaults_cached_to_zero() -> None:
+    v = JudgeVerdict(judge_id="gpt-4.1", winner="tie", confidence="low")
+    assert v.cached_tokens == 0
