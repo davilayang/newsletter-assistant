@@ -19,6 +19,42 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
+# Stable preamble — the cacheable prefix shared across every sub-agent
+# caller in the project (extraction, ask_about_content, intent_classifier,
+# profile_processor, summarize). OpenAI's prompt cache fires on identical
+# prefixes ≥ 1024 tokens; the preamble + a same-article content body becomes
+# the prefix that hits cache across `extract_content` → repeated
+# `ask_about_content` calls within a session.
+#
+# WARNING: editing this string busts every prod prompt-cache entry for
+# sub-agent calls. Treat as a versioned contract. The pinned-snapshot test
+# in tests/core/test_llm.py is the guard.
+_SUB_AGENT_ROLE_PREAMBLE = (
+    "You are a sub-agent for a voice-first reading assistant. "
+    "You will receive a piece of content in a user message followed "
+    "by an instruction in the next user message. Follow the instruction "
+    "exactly using only the content provided."
+)
+
+_INSTRUCTION_REFERENCE_PREFIX = (
+    "Use the content in the prior user message to follow these instructions.\n\n"
+)
+
+
+def _build_messages(content: str, instruction: str) -> list[BaseMessage]:
+    """Build the three-message cacheable shape used by call/call_structured.
+
+    Order: stable role preamble (cacheable) → content (cacheable per article)
+    → per-call instruction with a reference prepend. See docstring on
+    `_SUB_AGENT_ROLE_PREAMBLE`.
+    """
+    return [
+        SystemMessage(content=_SUB_AGENT_ROLE_PREAMBLE),
+        HumanMessage(content=content),
+        HumanMessage(content=_INSTRUCTION_REFERENCE_PREFIX + instruction),
+    ]
+
+
 class ChainBuilder(Protocol):
     """Callable that builds a primary→fallback chain. Production builders
     are `build_sub_agent_chain` and `build_intent_classifier_chain`; tests
@@ -100,10 +136,7 @@ async def call(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
 
-    messages: list[BaseMessage] = [
-        SystemMessage(content=instruction),
-        HumanMessage(content=content),
-    ]
+    messages = _build_messages(content, instruction)
 
     response, model_label, is_fallback, last_exc, attempt_label = await _invoke_chain(
         chain, messages, runnable_factory=lambda entry: entry.model
@@ -195,10 +228,7 @@ async def call_structured(
         temperature=temperature, max_completion_tokens=max_completion_tokens
     )
 
-    messages: list[BaseMessage] = [
-        SystemMessage(content=instruction),
-        HumanMessage(content=content),
-    ]
+    messages = _build_messages(content, instruction)
 
     def _factory(entry: ChainEntry) -> Runnable:
         return entry.model.with_structured_output(schema, include_raw=True)

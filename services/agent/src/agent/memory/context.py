@@ -29,6 +29,13 @@
 # Across sessions: summaries + timestamp differ, so cross-session cache hits
 # are limited to the static system prompt + tool definitions (which is still
 # the largest single block — ~500–800 tokens).
+#
+# The sub-agent surface (`core.llm.call` / `call_structured`) follows the
+# same auto-cache discipline via a separate three-message shape: a stable
+# role preamble (`_SUB_AGENT_ROLE_PREAMBLE`), then content (cacheable when
+# the same article body is reused — e.g. extract_content followed by
+# ask_about_content drill-ins within a session), then the per-call
+# instruction. See `packages/core/src/core/llm/call.py`.
 # ─────────────────────────────────────────────────────────────────────────────
 
 import logging

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Sub-agent calls now hit OpenAI's prompt cache on follow-up drill-ins.** `core.llm.call` and `call_structured` build messages as `[system(stable role preamble), user(content), user(instruction-with-reference-prefix)]` instead of the old `[system(instruction), user(content)]` shape. The preamble + content blob is a cacheable prefix, so an `extract_content` call followed by repeated `ask_about_content` drill-ins on the same article gets a 50% input-token discount and faster TTFT from the second call onward. Empirical 3-article test (one Medium, one YouTube, one web) showed the order swap stays within the temperature noise floor — no regression in Topic Card JSON validity or section completeness, and warm-call `cached_tokens` ~5K. (`packages/core/src/core/llm/call.py`, prompt-cache module docstring at `services/agent/src/agent/memory/context.py`)
+
 ---
 
 ## [0.28.7] — 2026-05-29
