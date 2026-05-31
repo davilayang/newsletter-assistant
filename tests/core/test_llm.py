@@ -467,3 +467,98 @@ async def test_missing_usage_metadata_logs_none():
 
     assert result.input_tokens is None
     assert result.output_tokens is None
+
+
+# ── Prompt-cache hit surfacing (Langfuse span attribute) ─────────────────
+
+
+def _entry_with_cache_read(cache_read: int, input_tokens: int = 1200) -> ChainEntry:
+    """Mock entry whose usage_metadata carries `input_token_details.cache_read`
+    — the langchain-standardised slot OpenAI and Anthropic both populate."""
+    response = MagicMock()
+    response.content = "ok"
+    response.usage_metadata = {
+        "input_tokens": input_tokens,
+        "output_tokens": 8,
+        "input_token_details": {"cache_read": cache_read},
+    }
+    model = MagicMock()
+    model.ainvoke = AsyncMock(return_value=response)
+    return ChainEntry(model=model, label="openai/cached", attempt_timeout=5.0)
+
+
+@pytest.mark.asyncio
+async def test_observation_metadata_includes_cached_tokens_and_pct():
+    """`cache_read` from `usage_metadata.input_token_details` lands on the
+    observation as `cached_tokens` + `cache_hit_pct` so the Langfuse span
+    can be queried for warm vs cold sub-agent calls — load-bearing
+    evidence for PR #335's cache-friendly message order."""
+    entry = _entry_with_cache_read(cache_read=900, input_tokens=1200)
+    sink_calls: list[dict] = []
+    register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+
+    await call(
+        content="x",
+        instruction="y",
+        chain_builder=lambda **_: [entry],
+    )
+
+    assert len(sink_calls) == 1
+    meta = sink_calls[0]["metadata"]
+    assert meta["cached_tokens"] == 900
+    assert meta["cache_hit_pct"] == 75.0
+
+
+@pytest.mark.asyncio
+async def test_observation_metadata_omits_cache_keys_when_absent():
+    """No `input_token_details` from the provider (Ollama, older backends) →
+    don't synthesise zero — leave the keys off so dashboards distinguish
+    unsupported from miss."""
+    entry = _mock_entry()  # usage_metadata has no input_token_details
+    sink_calls: list[dict] = []
+    register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+
+    await call(
+        content="x",
+        instruction="y",
+        chain_builder=lambda **_: [entry],
+    )
+
+    assert len(sink_calls) == 1
+    assert sink_calls[0]["metadata"] is None
+
+
+@pytest.mark.asyncio
+async def test_cached_tokens_merged_with_structured_schema_metadata():
+    """`call_structured` already attaches `{"schema": ...}` metadata; cache
+    keys must merge cleanly rather than overwrite it."""
+    parsed = _ToyCard(role="x")
+    raw_message = MagicMock()
+    raw_message.content = '{"role": "x"}'
+    raw_message.usage_metadata = {
+        "input_tokens": 200,
+        "output_tokens": 4,
+        "input_token_details": {"cache_read": 100},
+    }
+    runnable = MagicMock()
+    runnable.ainvoke = AsyncMock(
+        return_value={"raw": raw_message, "parsed": parsed, "parsing_error": None}
+    )
+    model = MagicMock()
+    model.with_structured_output = MagicMock(return_value=runnable)
+    entry = ChainEntry(model=model, label="openai/structured", attempt_timeout=5.0)
+
+    sink_calls: list[dict] = []
+    register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+
+    await call_structured(
+        content="c",
+        instruction="i",
+        schema=_ToyCard,
+        chain_builder=lambda **_: [entry],
+    )
+
+    meta = sink_calls[0]["metadata"]
+    assert meta["schema"] == "_ToyCard"
+    assert meta["cached_tokens"] == 100
+    assert meta["cache_hit_pct"] == 50.0

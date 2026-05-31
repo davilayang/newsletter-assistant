@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Sub-agent calls surface prompt-cache hit rate to Langfuse.** `core.llm.invoke._emit_telemetry` extracts `cache_read` from langchain's standardised `usage_metadata.input_token_details` (populated by both OpenAI's prefix cache and Anthropic's explicit `cache_control`) and threads `cached_tokens` + `cache_hit_pct` onto the observation metadata. `agent.tracing.add_llm_call_observation` already merges metadata into the span, so the values land as queryable span attributes on every `llm:<caller>` observation — `extract_content`, `ask_about_content`, `intent_classifier`, `profile_processor`, `summarize`. Makes PR #335's cache-friendly three-message order load-bearing: cache hit % across a week of real traffic is now queryable in the Langfuse dashboard alongside latency and token counts. No stdout surface (production isn't a CLI sweep); no schema change on `sessions.db.llm_events` (kept scope tight). When the provider doesn't populate `input_token_details` (Ollama, older backends) the keys are omitted entirely so dashboards distinguish "unsupported" from "miss". (`packages/core/src/core/llm/invoke.py`, tests at `tests/core/test_llm.py`)
+
 ---
 
 ## [0.28.8] — 2026-05-31

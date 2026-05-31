@@ -128,10 +128,19 @@ def _emit_telemetry(
     extra_observation_metadata: dict[str, Any] | None = None,
 ) -> tuple[int | None, int | None]:
     """Extract usage, write llm_event row, emit observation. Returns
-    `(input_tokens, output_tokens)` for the caller's LLMCallResult."""
+    `(input_tokens, output_tokens)` for the caller's LLMCallResult.
+
+    Surfaces cached-input tokens (langchain's
+    `usage_metadata.input_token_details.cache_read`, populated by both
+    OpenAI prefix cache and Anthropic explicit cache_control) onto the
+    observation as `cached_tokens` + `cache_hit_pct` — load-bearing for
+    verifying PR #335's cache-friendly three-message order delivers
+    hits on real traffic.
+    """
     usage = getattr(raw_message, "usage_metadata", None) or {}
     input_tokens = usage.get("input_tokens")
     output_tokens = usage.get("output_tokens")
+    cached_tokens = (usage.get("input_token_details") or {}).get("cache_read")
 
     resolved_session_id = session_id or state.get_session_id()
 
@@ -149,6 +158,13 @@ def _emit_telemetry(
 
     observation_sink = state.get_observation_sink()
     if observation_sink is not None:
+        obs_metadata: dict[str, Any] = dict(extra_observation_metadata or {})
+        if cached_tokens is not None:
+            obs_metadata["cached_tokens"] = cached_tokens
+            if input_tokens:
+                obs_metadata["cache_hit_pct"] = round(
+                    100 * cached_tokens / input_tokens, 1
+                )
         observation_sink(
             name=f"llm:{caller_name}",
             instruction=instruction,
@@ -159,7 +175,7 @@ def _emit_telemetry(
             output_tokens=output_tokens,
             duration_ms=duration_ms,
             trace_id=trace_id,
-            metadata=extra_observation_metadata,
+            metadata=obs_metadata or None,
         )
 
     return input_tokens, output_tokens
