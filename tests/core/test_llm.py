@@ -529,6 +529,48 @@ async def test_observation_metadata_omits_cache_keys_when_absent():
 
 
 @pytest.mark.asyncio
+async def test_zero_cached_tokens_emits_zero_hit_pct():
+    """Legitimate cache miss (provider reports `cache_read=0`) is NOT the
+    same as an unsupported backend. Both keys must surface, with
+    `cache_hit_pct=0.0` — dashboards distinguish "0% hit" from "no data"
+    by key presence."""
+    entry = _entry_with_cache_read(cache_read=0, input_tokens=1200)
+    sink_calls: list[dict] = []
+    register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+
+    await call(
+        content="x",
+        instruction="y",
+        chain_builder=lambda **_: [entry],
+    )
+
+    meta = sink_calls[0]["metadata"]
+    assert meta["cached_tokens"] == 0
+    assert meta["cache_hit_pct"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_out_of_bounds_cache_read_omits_hit_pct():
+    """`cache_read > input_tokens` is impossible from real providers but
+    possible from a buggy proxy or test mock. Surface the raw
+    `cached_tokens` so the anomaly is queryable, but skip `cache_hit_pct`
+    so the dashboard doesn't silently show a >100% reading."""
+    entry = _entry_with_cache_read(cache_read=1500, input_tokens=1200)
+    sink_calls: list[dict] = []
+    register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+
+    await call(
+        content="x",
+        instruction="y",
+        chain_builder=lambda **_: [entry],
+    )
+
+    meta = sink_calls[0]["metadata"]
+    assert meta["cached_tokens"] == 1500
+    assert "cache_hit_pct" not in meta
+
+
+@pytest.mark.asyncio
 async def test_cached_tokens_merged_with_structured_schema_metadata():
     """`call_structured` already attaches `{"schema": ...}` metadata; cache
     keys must merge cleanly rather than overwrite it."""

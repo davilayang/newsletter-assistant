@@ -161,7 +161,12 @@ def _emit_telemetry(
         obs_metadata: dict[str, Any] = dict(extra_observation_metadata or {})
         if cached_tokens is not None:
             obs_metadata["cached_tokens"] = cached_tokens
-            if input_tokens:
+            # Bounds guard: real providers always emit 0 ≤ cache_read ≤
+            # input_tokens. Anything outside that range is a proxy / mock /
+            # provider bug; omit the percentage so a clearly-broken signal
+            # surfaces as a missing key rather than a silent >100% reading
+            # in the dashboard.
+            if input_tokens and 0 <= cached_tokens <= input_tokens:
                 obs_metadata["cache_hit_pct"] = round(
                     100 * cached_tokens / input_tokens, 1
                 )
