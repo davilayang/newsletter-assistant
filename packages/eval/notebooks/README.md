@@ -8,9 +8,24 @@ Exploratory and operational jupyter workbenches. Not production code — no sche
 uv run poe jupyter
 ```
 
-Starts JupyterLab on `http://localhost:8888` with the `notebooks` extra installed (jupyterlab, jupyterlab-vim, jupyter-collaboration, jupyter-mcp-tools, ipykernel, pandas, matplotlib) and `JUPYTER_SERVER_TOKEN` from `.env` as the auth token. `Ctrl+C` twice to stop.
+Starts JupyterLab on `http://localhost:8888` with the `notebooks` extra installed (jupyterlab, jupyterlab-vim, jupyter-collaboration, jupyter-mcp-tools, ipykernel, jupytext, papermill, pandas, matplotlib) and `JUPYTER_SERVER_TOKEN` from `.env` as the auth token. `Ctrl+C` twice to stop.
 
 The `.env` token (`JUPYTER_SERVER_TOKEN=local-jupyter-dev-token` per `.env.example`) is a **localhost-only dev string**, not a secret. Don't expose port 8888 publicly.
+
+### Poe shortcuts (jupytext + papermill)
+
+| Task | Use it for | Wraps |
+|---|---|---|
+| `uv run poe nb-sync <file>` | After editing a `.py` externally (vim, find-replace), push back into the paired `.ipynb`. Works either direction. | `jupytext --sync` |
+| `uv run poe nb-run <input> <output> [-p/-r/-y …]` | Batch-run a notebook with the `newsletter-eval` kernel pre-set. Pass everything papermill takes. | `papermill -k newsletter-eval --no-progress-bar` |
+
+**One-time setup (per machine).** Before the first `nb-run`, register the kernel:
+
+```bash
+uv run --extra notebooks python -m ipykernel install --user --name newsletter-eval
+```
+
+Otherwise papermill fails with `NoSuchKernel`. Same kernel is used by JupyterLab when you launch via `poe jupyter` — registering it once covers both surfaces.
 
 ## Jupyter MCP server (Claude Code integration, optional)
 
@@ -74,33 +89,39 @@ New notebooks start from `_template.ipynb` (9 tagged cells, fixed order). Hard r
 2. **One `RESULTS` dict.** Declared in `config`, mutated by `fire` / `score`, read by `render`. No second mutable state pool.
 3. **No hand-rolled `build_messages`.** Always route through `core.prompts.assembly` or `eval.replay.runner._per_turn_injection`. Hand-rolled message assembly is how composer drift creeps in silently.
 4. **Cache key convention.** `f"nb::{NOTEBOOK_STEM}::{variant}::{content_id}"` on every LLM call. The provider TTL is 5 min — keys must be stable across the iteration loop or the loop pays input tokens every cell re-run.
-5. **Outputs cleared before commit.** `Edit → Clear All Outputs`, save, then commit. The jupytext `.py` pair carries the source of truth for PR review; large output JSON in `.ipynb` bloats the diff.
+5. **Outputs cleared before commit.** `Edit → Clear All Outputs`, save, then commit. The jupytext `.py` pair carries the source of truth for PR review; large output JSON in `.ipynb` bloats the diff. *(TODO — automation: a `poe nb-strip` task is on hold pending a decision on where output artefacts live long-term. Two candidates: (a) an external runs DB keyed by `(notebook_stem, timestamp, params_hash)` so anyone can query past runs; (b) a markdown digest checked into `ai-findings/<date>_<stem>.md` per run, gitignored but locally searchable. Until that lands, manual clear-outputs + paste numbers into the PR description is the convention — see PR #336 validation gate for the pattern.)*
 6. **Shared helpers — promote when ≥3 notebooks duplicate.** Earlier than that, copy the snippet; pretending two near-copies should already be a helper produces premature abstractions.
 
 ### Reviewable diffs via jupytext
 
-Every committed `.ipynb` should pair with a sibling `.py` in `py:percent` format. JupyterLab's jupytext extension keeps both in sync on save; CLI fallback `uv run jupytext --sync <file>.ipynb`. PRs review the `.py`; the `.ipynb` is the working surface.
+Every committed `.ipynb` should pair with a sibling `.py` in `py:percent` format. **Both sides are editable** — JupyterLab is the working surface; the `.py` is editable from any editor (vim, VS Code, etc.) for diff-heavy work like find-replace across all notebooks. JupyterLab's jupytext extension keeps both in sync on save automatically. After editing the `.py` externally, run `uv run poe nb-sync <file>` to push the change back into the `.ipynb`. PRs review the `.py`.
 
 One-time setup per notebook:
 
 ```bash
-uv run jupytext --set-formats ipynb,py:percent packages/eval/notebooks/<file>.ipynb
+uv run --extra notebooks jupytext --set-formats ipynb,py:percent packages/eval/notebooks/<file>.ipynb
 ```
+
+To remove pairing (rare — usually only when retiring a notebook): `uv run --extra notebooks jupytext --set-formats ipynb <file>.ipynb` then delete the orphan `.py`.
 
 ### Parameterised batch runs via papermill
 
 The `config` cell's `parameters` tag is what papermill injects overrides into. Run any session-scoped workbench across N sessions without rewriting it as a Python script:
 
 ```bash
-uv run papermill packages/eval/notebooks/ab_component__session.ipynb \
+uv run poe nb-run packages/eval/notebooks/ab_component__session.ipynb \
     /tmp/out_session_xyz.ipynb \
     -p SESSION_ID newsletter-xyz -p VARIANT v6
 ```
 
+**Parameter coercion gotcha** — `-p` infers types, so a session ID like `2026053114213` lands as an `int` and a content_id with leading zeros loses them. Use `-r` (raw) to force strings: `-r SESSION_ID 2026053114213`. Use `-y` for dict / list params with inline YAML.
+
+**Inspecting the output** — papermill writes a real `.ipynb` with each cell's execution result inline. Open it in JupyterLab to scrub, or `uv run --extra notebooks jupyter nbconvert --to script /tmp/out_session_xyz.ipynb` to dump as `.py`. Papermill exits non-zero on the first failing cell (fails-loud); for CI add `--no-progress-bar` to keep logs clean.
+
 ### Caveats
 
 1. **Enforce `py:percent`.** Other jupytext formats (`light`, `markdown`) do not carry cell tags reliably — pinning the format via `--set-formats ipynb,py:percent` keeps the `config` / `parameters` / `render` tags intact across round-trip.
-2. **Register the kernel before first papermill run:** `uv run python -m ipykernel install --user --name newsletter-eval`. Headless papermill fails with `NoSuchKernel` otherwise.
+2. **Register the kernel before first papermill run** — see `## Launch → Poe shortcuts` for the one-line setup. `poe nb-run` does *not* self-heal; if you skip the install step, the first invocation fails with `NoSuchKernel`.
 3. **Post-papermill sync:** `uv run jupytext --sync <file>.ipynb` so the `.py` pair carries the updated outputs; pass `--strip-output` if you want to keep diffs clean instead.
 4. **CRDT edge case:** `jupyter-collaboration`'s async file manager may need *Reload from Disk* if the debounce missed a save — known upstream edge case, manual recovery.
 

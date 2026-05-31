@@ -35,12 +35,13 @@ async def judge_pairwise(
     with the error captured in `reasons_for_winner` for audit trail.
     """
     try:
+        # Docs: https://developers.openai.com/api/docs/guides/prompt-caching
         resp = await client.chat.completions.create(
             model=JUDGE_ID,
             temperature=_TEMPERATURE,
             max_completion_tokens=_MAX_TOKENS,
             response_format={"type": "json_object"},
-            extra_body={"prompt_cache_key": f"bench::judge::{JUDGE_ID}::{content_id}"},
+            prompt_cache_key=f"bench::judge::{JUDGE_ID}::{content_id}",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": build_user_message(source, x, y)},

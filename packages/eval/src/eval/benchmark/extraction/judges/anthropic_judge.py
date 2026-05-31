@@ -54,6 +54,7 @@ async def judge_pairwise(
     with the error captured in `reasons_for_winner` for audit trail.
     """
     del content_id  # cache is content-keyed on Anthropic
+    # Docs: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
     x_norm, y_norm = length_normalize(x, y)
     user_blocks: list[TextBlockParam] = [
         {

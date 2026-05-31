@@ -45,9 +45,7 @@ async def test_extract_passes_prompt_cache_key() -> None:
         prompt_label="vA",
         content_id="cid-1",
     )
-    extra_body = client.captured.get("extra_body")
-    assert isinstance(extra_body, dict)
-    assert extra_body["prompt_cache_key"] == "bench::extract::cid-1::vA"
+    assert client.captured.get("prompt_cache_key") == "bench::extract::cid-1::vA"
 
 
 @pytest.mark.asyncio
@@ -130,9 +128,7 @@ async def test_openai_judge_passes_cache_key_and_captures_cached_tokens() -> Non
         system_prompt="sys",
         content_id="cid-99",
     )
-    extra_body = captured.get("extra_body")
-    assert isinstance(extra_body, dict)
-    assert extra_body["prompt_cache_key"] == f"bench::judge::{JUDGE_ID}::cid-99"
+    assert captured.get("prompt_cache_key") == f"bench::judge::{JUDGE_ID}::cid-99"
     assert verdict.cached_tokens == 400
 
 
