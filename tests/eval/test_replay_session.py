@@ -230,3 +230,50 @@ def test_turn_id_is_stable_and_prefixed(replay) -> None:
     for t in turns:
         assert t.id.startswith("turn_")
         assert t.id[5:].isdigit()
+
+
+# ── Prompt-label guard rail (anchor decision path §2.1) ──────────────────────
+
+
+def test_effective_prompt_label_returns_recorded_label_when_set(replay) -> None:
+    """When the session carries a label, that label is returned unchanged."""
+    assert replay.effective_prompt_label() == "v2"
+
+
+def test_effective_prompt_label_defaults_to_v1_with_warning_when_null(
+    tmp_path: Path, caplog
+) -> None:
+    """Pre-PR-#311 sessions have NULL main_agent_prompt_label.
+
+    Replay should default to v1 (the first labelled prompt — historically
+    faithful for unlabeled sessions) AND emit a warning so the notebook
+    author sees what's happening.
+    """
+    import logging
+
+    from eval.replay import SessionReplay
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw_store.db"
+    with sqlite3.connect(sdb) as con:
+        con.executescript(_CREATE_SESSIONS_DB)
+        con.execute(
+            "INSERT INTO sessions (session_id, started_at, summary, "
+            "main_agent_prompt_label) VALUES (?, ?, ?, NULL)",
+            ("unlabeled-session", STARTED, "pre-#311 session"),
+        )
+    with sqlite3.connect(rdb) as con:
+        con.executescript(_CREATE_RAW_STORE_DB)
+
+    replay = SessionReplay(
+        "unlabeled-session", sessions_db_path=sdb, raw_store_db_path=rdb
+    )
+
+    with caplog.at_level(logging.WARNING, logger="eval.replay.session"):
+        label = replay.effective_prompt_label()
+
+    assert label == "v1"
+    assert any(
+        "main_agent_prompt_label" in r.message and "v1" in r.message
+        for r in caplog.records
+    )

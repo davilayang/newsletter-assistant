@@ -9,6 +9,7 @@
 # `core.prompts.composers` (same module the agent calls) so a prompt
 # contract change in production is automatically reflected in replay.
 
+import logging
 import sqlite3
 
 from dataclasses import dataclass
@@ -19,6 +20,8 @@ from core.prompts.assembly import PriorSummary, build_session_prefix
 from core.prompts.composers import ResponsePolicy
 from knowledge.session_store import get_recent_sessions
 from knowledge.store import get_topic_card
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,31 @@ class SessionReplay:
         self.sessions_db_path = Path(sessions_db_path)
         self.raw_store_db_path = Path(raw_store_db_path)
         self.user_subject = user_subject
+
+    def effective_prompt_label(self) -> str:
+        """Return the prompt label to use for replay.
+
+        When the session carries a `main_agent_prompt_label`, return it
+        unchanged. When it's NULL (sessions predating PR #311 / 2026-05-22
+        when the label column landed), default to `v1` — the first labelled
+        prompt, historically faithful for unlabeled sessions — and emit a
+        warning so the notebook author sees what's happening.
+
+        Replay against an unlabeled session may be unfaithful by 30-50
+        percentage points on lock-rate if the live agent ran a prompt body
+        that has since drifted from today's v1.md.
+        """
+        label = self.metadata().main_agent_prompt_label
+        if label is None:
+            logger.warning(
+                "Session %s has no main_agent_prompt_label (predates "
+                "PR #311 / 2026-05-22). Defaulting to v1 for replay. If the "
+                "live agent ran a different prompt body, replay may be "
+                "unfaithful by 30-50 percentage points on lock-rate.",
+                self.session_id,
+            )
+            return "v1"
+        return label
 
     def metadata(self) -> SessionMetadata:
         with sqlite3.connect(self.sessions_db_path) as con:
