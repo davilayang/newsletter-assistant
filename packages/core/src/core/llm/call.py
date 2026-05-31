@@ -29,6 +29,22 @@ T = TypeVar("T", bound=BaseModel)
 # WARNING: editing this string busts every prod prompt-cache entry for
 # sub-agent calls. Treat as a versioned contract. The pinned-snapshot test
 # in tests/core/test_llm.py is the guard.
+#
+# Anthropic / Claude migration. Anthropic uses EXPLICIT cache_control
+# breakpoints (vs OpenAI's implicit prefix cache). The three-message shape
+# below is already the right substrate — only `additional_kwargs` change:
+#
+#     SystemMessage(content=_SUB_AGENT_ROLE_PREAMBLE,
+#                   additional_kwargs={"cache_control": {"type": "ephemeral"}})  # BP1
+#     HumanMessage(content=content,
+#                  additional_kwargs={"cache_control": {"type": "ephemeral"}})   # BP2
+#     HumanMessage(content=_INSTRUCTION_REFERENCE_PREFIX + instruction)          # tail, uncached
+#
+# Anthropic allows up to 4 breakpoints; we use 2 (preamble end + content end).
+# Cache TTL is 5 minutes (OpenAI 5-10 min); first-write costs +25% / hits get
+# 90% discount (OpenAI 50% discount, no write penalty). Pricing differs but
+# the message shape does NOT — the migration is a per-provider dispatch in
+# `_build_messages`, not a structural change.
 _SUB_AGENT_ROLE_PREAMBLE = (
     "You are a sub-agent for a voice-first reading assistant. "
     "You will receive a piece of content in a user message followed "
