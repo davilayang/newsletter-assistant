@@ -24,6 +24,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TypedDict
 
+# Patchability contract: composer callables must be called via
+# `composers.<fn>(...)` (runtime module-attribute lookup), NEVER via
+# `from .composers import compose_X` (import-time binding). Eval
+# notebooks patch `composers.compose_policy_message` to A/B anchor /
+# no-policy variants; an import-time binding would silently bypass the
+# patch. `ResponsePolicy` is fine to import directly — it's a type, not
+# a patch target.
 from core.prompts import composers
 from core.prompts.composers import (
     ResponsePolicy,
