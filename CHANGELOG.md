@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+---
 
-- **`fetch_user_content` / `fetch_subscription_item` no longer drop a completed fetch when speech gets interrupted.** Both tools used `wait_if_not_interrupted([task])` and then aborted with `return None` if `context.speech_handle.interrupted` was True — but LiveKit shields the wrapped task, so the executor-bound `fetch_and_cache` keeps running and persists to `raw_store.contents` even after the wait returns. The result was a "successful" tool call (`is_error=0`) with empty `content`, no downstream `llm:extract_content` span, no Topic Card persisted, and the main agent answering from the URL slug only. Symptom only fires when the speech handle gets interrupted (e.g. the in-tool `session.say("Fetching the content now.")` superseding the prior assistant utterance) before the fetch completes. Fix: gate the abandon-and-return-None branch on `not task.done()` so a completed fetch's result is always used, regardless of speech state. (`services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/subscriptions.py`)
+## [0.29.2] — 2026-05-31
+
+### Changed
+
+- **Fetch tools no longer discard a completed result when speech is interrupted mid-fetch.** Previously, `fetch_user_content` and `fetch_subscription_item` returned `None` whenever `speech_handle.interrupted` was true after the fetch task completed — leaving the tool result empty, skipping `extract_content`, and losing the Topic Card even though the fetch had fully persisted to `raw_store`. The abandon gate now checks `not task.done()` so any completed fetch is always used. (`services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/subscriptions.py`)
 
 ---
 
