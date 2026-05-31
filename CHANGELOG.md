@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.29.2] — 2026-05-31
+
+### Changed
+
+- **Fetch tools no longer discard a completed result when speech is interrupted mid-fetch.** Previously, `fetch_user_content` and `fetch_subscription_item` returned `None` whenever `speech_handle.interrupted` was true after the fetch task completed — leaving the tool result empty, skipping `extract_content`, and losing the Topic Card even though the fetch had fully persisted to `raw_store`. The abandon gate now checks `not task.done()` so any completed fetch is always used. (`services/agent/src/agent/tools/content.py`, `services/agent/src/agent/tools/subscriptions.py`)
+
+---
+
 ## [0.29.1] — 2026-05-31
 
 ### Added

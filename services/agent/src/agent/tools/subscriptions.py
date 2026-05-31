@@ -196,8 +196,11 @@ async def fetch_subscription_item(
         )
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
-        if context.speech_handle.interrupted:
-            logger.info("fetch_subscription_item: interrupted by user")
+        # Speech interruption alone is not a reason to drop a completed fetch —
+        # the underlying executor work is shielded and may have already
+        # persisted content. Only abandon if the fetch is still running.
+        if not fetch_task.done():
+            logger.info("fetch_subscription_item: interrupted before fetch completed")
             fetch_task.cancel()
             return None
 
