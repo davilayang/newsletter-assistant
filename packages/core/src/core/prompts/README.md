@@ -102,6 +102,14 @@ Public symbols re-exported from `core.prompts`:
 produces the actual `list[Message]` objects that production and replay
 both build `ChatContext` from. No I/O, no LLM calls, no side effects.
 
+**Patchability contract:** all composer calls inside `assembly.py` go
+through `composers.<fn>(...)` (runtime module-attribute lookup), never
+through import-time bindings (`from .composers import compose_X`). Eval
+notebooks patch `composers.compose_policy_message` to A/B anchor /
+no-policy variants; an import-time binding would silently bypass the
+patch. `ResponsePolicy` is the only symbol imported directly — it is a
+type, not a patch target.
+
 This is the single source of truth for what a `ChatContext` contains at
 any point in a session. Both production paths and replay call the same
 five functions, so neither side reimplements the ordering logic:

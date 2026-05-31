@@ -82,6 +82,7 @@ Each notebook is a thin consumer (one knob → one notebook):
 |---|---|---|
 | `packages/eval/notebooks/ab_prompt__session.ipynb` | prompt body | testing a `main_agent/<label>.md` change |
 | `packages/eval/notebooks/ab_policy__session.ipynb` | policy + intent | diagnosing lock-in / anchor symptoms |
+| `packages/eval/notebooks/ab_anchor__session.ipynb` | anchor mechanism (4 legs: current, anchor-on, no-policy, no-policy+v4 prompt) | measuring whether anchor injection earns its keep; per-leg prompt-label support |
 | `packages/eval/notebooks/dump__turn.ipynb` | none (faithfulness) | single-turn ground-truth inspection + substrate-drift check |
 
 Naming follows `<mode>_<knob>__<scope>.ipynb` — see `packages/eval/notebooks/README.md`.

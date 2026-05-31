@@ -63,6 +63,7 @@ packages/eval/
 │   ├── _template.ipynb / _template.py    starting point for new notebooks (paired .ipynb + .py:percent)
 │   ├── ab_prompt__session.ipynb          prompt-body A/B against a recorded session (thin consumer of eval.replay)
 │   ├── ab_policy__session.ipynb          policy + intent-classifier A/B for diagnosing lock-in / anchor symptoms (thin consumer of eval.replay)
+│   ├── ab_anchor__session.ipynb          anchor-mechanism measurement: 4-leg A/B (leg1 current/suppressed, leg2 anchor-on, leg3 no-policy, leg4 no-policy + v4-no-policy prompt) with per-leg prompt-label support; single-module monkey-patch via composers (thin consumer of eval.replay)
 │   ├── dump__turn.ipynb                  single-turn ground-truth dump + faithfulness check (thin consumer of eval.replay)
 │   └── dump_exact__turn.ipynb            exact-replay variant: row-by-row walk of sessions.db.turns incl. tool_call (reconstructs tool result from raw_store)
 ├── scenarios/                         ← YAML fixtures for eval.scenario
@@ -295,6 +296,7 @@ The notebooks are thin consumers — each exercises one knob. Naming follows `<m
 |---|---|---|---|
 | `notebooks/ab_prompt__session.ipynb` | A/B | prompt body (`main_agent/<label>.md` variants) | one session |
 | `notebooks/ab_policy__session.ipynb` | A/B | policy + intent classifier (diagnosing lock-in / anchor symptoms) | one session |
+| `notebooks/ab_anchor__session.ipynb` | A/B | anchor-mechanism (4 legs: current, anchor-on, no-policy, no-policy+v4 prompt) — measures whether anchor injection earns its keep | one session |
 | `notebooks/ab_subagent__turn.ipynb` | A/B | sub-agent `instruction` body (e.g. `ask_about_content`, `extract_content`) | one turn (single content × N questions) |
 | `notebooks/dump__turn.ipynb` | dump | none (faithfulness check) | one turn |
 | `notebooks/dump_exact__turn.ipynb` | dump | none (literal generation-time view; lossy on tool results) | one turn |
