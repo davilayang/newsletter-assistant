@@ -7,13 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.29.1] — 2026-05-31
+
 ### Added
 
-- **Workbench notebook infra: 9-cell template + style guide + jupytext + papermill.** `packages/eval/notebooks/_template.ipynb` is the new starting point — tagged cells `header / config / imports / load / adapter / fire / render / score / act` in fixed order; the `config` cell carries both the `config` and `parameters` tags so papermill can inject overrides for batch runs. Root `pyproject.toml` `[notebooks]` extras pin `jupytext>=1.19.2` (reviewable PR diffs via paired `.py:percent` siblings — JupyterLab keeps them in sync on save; CLI fallback `uv run --extra notebooks jupytext --sync <file>.ipynb`) and `papermill>=2.7.0` (parameterised batch runs across N sessions without rewriting workbenches as scripts). `ab_subagent__turn.ipynb` paired as the reference adoption (`.py` sibling committed). New `## Style guide` and caveats section in `packages/eval/notebooks/README.md` documents the rules (no hand-rolled `build_messages`, cache-key convention, outputs cleared pre-commit) and the three known caveats (`py:percent` is mandatory to preserve cell tags, kernel must be registered before first papermill run, post-papermill `jupytext --sync` keeps the `.py` pair current). Smoke papermill run against the template completes without `NoSuchKernel`. (`packages/eval/notebooks/`, `pyproject.toml`)
-
-### Changed
-
-- **Extraction bench now caches input tokens across re-runs within a 5-min window.** Extract calls route an OpenAI `prompt_cache_key` (`bench::extract::<content_id>::<prompt_label>`); the OpenAI judge keys `bench::judge::<judge_id>::<content_id>`; the Anthropic judge restructures its user message into two content blocks with `cache_control: ephemeral` on the `SOURCE` block (content-keyed on Anthropic — `content_id` is accepted for API parity but unused). `ExtractionResult` and `JudgeVerdict` carry a new `cached_tokens: int = 0` field (additive default, no migration); the per-item stdout line on `scripts/run_extraction_eval.py` now prints `cache=NN%` per leg, and the JSON dump under `results/extraction_eval/…` persists `cached_tokens` alongside `input_tokens` / `output_tokens`. Validation gate, measured on a 2nd consecutive `--limit 3` `v4 vs v5` sweep against the dev split: extract cache hit ratio **88-99%** per leg (gate ≥80%); OpenAI judge cache hit volume **52,608 cached input tokens** across the 3 items (gate ≥40%). (`packages/eval/src/eval/benchmark/extraction/`, `scripts/run_extraction_eval.py`)
+- **Sub-agent calls now surface prompt-cache hit rate to Langfuse.** `_emit_telemetry` reads `cache_read` from `usage_metadata.input_token_details` and attaches `cached_tokens` + `cache_hit_pct` to every `llm:<caller>` observation. Verified live at 99.4% hit on warm sub-agent calls (16K input tokens, ~25% TTFT reduction). Bounds guard omits `cache_hit_pct` when `cache_read` is out of range so anomalies surface as missing keys; both keys omitted when the backend doesn't populate `input_token_details`. (`packages/core/src/core/llm/invoke.py`)
 
 ---
 
