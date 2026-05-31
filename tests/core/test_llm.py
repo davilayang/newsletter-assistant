@@ -304,6 +304,149 @@ async def test_call_structured_observation_carries_schema_name():
     assert sink_calls[0]["metadata"] == {"schema": "_ToyCard"}
 
 
+# ── Prompt-cache-friendly message order (PR #20) ─────────────────────────
+
+
+_CAPTURED_MESSAGES: list[list] = []
+
+
+def _capture_entry(label: str = "test/primary", text: str = "ok") -> ChainEntry:
+    """Like _mock_entry but captures the messages list passed to ainvoke."""
+    response = MagicMock()
+    response.content = text
+    response.usage_metadata = {"input_tokens": 10, "output_tokens": 2}
+    model = MagicMock()
+
+    async def _capture(messages, **_):
+        _CAPTURED_MESSAGES.append(messages)
+        return response
+
+    model.ainvoke = AsyncMock(side_effect=_capture)
+    return ChainEntry(model=model, label=label, attempt_timeout=5.0)
+
+
+@pytest.fixture(autouse=True)
+def _reset_captured_messages():
+    _CAPTURED_MESSAGES.clear()
+    yield
+    _CAPTURED_MESSAGES.clear()
+
+
+@pytest.mark.asyncio
+async def test_call_emits_three_message_cacheable_order():
+    """`call()` must build [system(role_preamble), user(content), user(instruction)]
+    so OpenAI's prompt cache fires across same-content / different-instruction calls.
+    """
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    entry = _capture_entry()
+    await call(
+        content="ARTICLE BODY",
+        instruction="EXTRACT TOPIC CARD",
+        chain_builder=lambda **_: [entry],
+    )
+    msgs = _CAPTURED_MESSAGES[0]
+    assert len(msgs) == 3
+    assert isinstance(msgs[0], SystemMessage)
+    assert isinstance(msgs[1], HumanMessage)
+    assert isinstance(msgs[2], HumanMessage)
+    assert msgs[1].content == "ARTICLE BODY"
+    assert msgs[2].content.endswith("EXTRACT TOPIC CARD")
+
+
+@pytest.mark.asyncio
+async def test_call_role_preamble_is_stable_across_callers():
+    """Two calls with DIFFERENT instructions must use the IDENTICAL system preamble.
+    This is the cache-key invariant: cross-caller OpenAI cache hits on the preamble.
+    """
+    entry1 = _capture_entry()
+    entry2 = _capture_entry()
+    await call(
+        content="C",
+        instruction="instruction A",
+        chain_builder=lambda **_: [entry1],
+    )
+    await call(
+        content="C",
+        instruction="instruction B",
+        chain_builder=lambda **_: [entry2],
+    )
+    preamble_a = _CAPTURED_MESSAGES[0][0].content
+    preamble_b = _CAPTURED_MESSAGES[1][0].content
+    assert preamble_a == preamble_b
+    assert len(preamble_a) > 50  # non-trivial — must carry the structural hint
+
+
+@pytest.mark.asyncio
+async def test_call_role_preamble_pinned_snapshot():
+    """Snapshot test — guards against accidental edits to the cacheable preamble.
+    Any change to _SUB_AGENT_ROLE_PREAMBLE busts every prod OpenAI cache entry
+    for sub-agent calls. Bump this snapshot deliberately when the change is intended.
+    """
+    from core.llm.call import _SUB_AGENT_ROLE_PREAMBLE
+
+    assert _SUB_AGENT_ROLE_PREAMBLE == (
+        "You are a sub-agent for a voice-first reading assistant. "
+        "You will receive a piece of content in a user message followed "
+        "by an instruction in the next user message. Follow the instruction "
+        "exactly using only the content provided."
+    )
+
+
+@pytest.mark.asyncio
+async def test_call_instruction_carries_reference_prepend():
+    """Each call's instruction must be prepended with the content-position reference
+    so the LLM anchors on the prior user message even when the instruction body
+    is order-neutral.
+    """
+    entry = _capture_entry()
+    await call(
+        content="C",
+        instruction="raw instruction body",
+        chain_builder=lambda **_: [entry],
+    )
+    third = _CAPTURED_MESSAGES[0][2].content
+    assert third.startswith("Use the content in the prior user message")
+    assert "raw instruction body" in third
+
+
+@pytest.mark.asyncio
+async def test_call_structured_emits_same_three_message_order():
+    """`call_structured` shares the message-build path so it gets the same cache shape."""
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    parsed = _ToyCard(role="x")
+    raw_msg = MagicMock()
+    raw_msg.content = '{"role": "x"}'
+    raw_msg.usage_metadata = {"input_tokens": 10, "output_tokens": 2}
+
+    captured: list = []
+
+    async def _capture_structured(messages, **_):
+        captured.append(messages)
+        return {"parsed": parsed, "raw": raw_msg, "parsing_error": None}
+
+    runnable = MagicMock()
+    runnable.ainvoke = AsyncMock(side_effect=_capture_structured)
+    model = MagicMock()
+    model.with_structured_output = MagicMock(return_value=runnable)
+    entry = ChainEntry(model=model, label="t/p", attempt_timeout=5.0)
+
+    await call_structured(
+        content="C",
+        instruction="I",
+        schema=_ToyCard,
+        chain_builder=lambda **_: [entry],
+    )
+    msgs = captured[0]
+    assert len(msgs) == 3
+    assert isinstance(msgs[0], SystemMessage)
+    assert isinstance(msgs[1], HumanMessage)
+    assert isinstance(msgs[2], HumanMessage)
+    assert msgs[1].content == "C"
+    assert "I" in msgs[2].content
+
+
 @pytest.mark.asyncio
 async def test_missing_usage_metadata_logs_none():
     """Some Ollama-Cloud backends don't populate usage_metadata; the
