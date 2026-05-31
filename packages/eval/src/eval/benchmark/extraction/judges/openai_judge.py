@@ -23,19 +23,25 @@ async def judge_pairwise(
     x: str,
     y: str,
     system_prompt: str,
+    content_id: str,
 ) -> JudgeVerdict:
     """Judge a single (X, Y) extraction pair. Caller handles position randomisation
     and picks which judge prompt version to pass via `system_prompt`.
+
+    `content_id` routes the OpenAI `prompt_cache_key` so re-runs over the same
+    content within the 5-min server-side TTL hit the input-token cache.
 
     Never raises — SDK errors and parse failures both degrade to a tie verdict
     with the error captured in `reasons_for_winner` for audit trail.
     """
     try:
+        # Docs: https://developers.openai.com/api/docs/guides/prompt-caching
         resp = await client.chat.completions.create(
             model=JUDGE_ID,
             temperature=_TEMPERATURE,
             max_completion_tokens=_MAX_TOKENS,
             response_format={"type": "json_object"},
+            prompt_cache_key=f"bench::judge::{JUDGE_ID}::{content_id}",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": build_user_message(source, x, y)},
@@ -44,4 +50,11 @@ async def judge_pairwise(
     except Exception as e:  # noqa: BLE001 — eval harness should not crash on SDK errors
         return parse_failure_verdict(JUDGE_ID, f"sdk_error: {e!r}")
     raw = resp.choices[0].message.content or "{}"
-    return parse_judge_response(JUDGE_ID, raw)
+    cached = (
+        getattr(getattr(resp.usage, "prompt_tokens_details", None), "cached_tokens", 0)
+        or 0
+        if resp.usage
+        else 0
+    )
+    verdict = parse_judge_response(JUDGE_ID, raw)
+    return verdict.model_copy(update={"cached_tokens": cached})
