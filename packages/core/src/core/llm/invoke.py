@@ -130,12 +130,12 @@ def _emit_telemetry(
     """Extract usage, write llm_event row, emit observation. Returns
     `(input_tokens, output_tokens)` for the caller's LLMCallResult.
 
-    Surfaces cached-input tokens (langchain's
+    Cached-input tokens (langchain's
     `usage_metadata.input_token_details.cache_read`, populated by both
-    OpenAI prefix cache and Anthropic explicit cache_control) onto the
-    observation as `cached_tokens` + `cache_hit_pct` — load-bearing for
-    verifying PR #335's cache-friendly three-message order delivers
-    hits on real traffic.
+    OpenAI prefix cache and Anthropic explicit cache_control) ride
+    onto the observation as `cached_tokens` + `cache_hit_pct` so the
+    Langfuse span carries warm-vs-cold signal alongside latency and
+    token counts.
     """
     usage = getattr(raw_message, "usage_metadata", None) or {}
     input_tokens = usage.get("input_tokens")
