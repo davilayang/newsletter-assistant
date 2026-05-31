@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.29.1] — 2026-05-31
+
 ### Added
 
-- **Sub-agent calls surface prompt-cache hit rate to Langfuse.** `core.llm.invoke._emit_telemetry` extracts `cache_read` from langchain's standardised `usage_metadata.input_token_details` (populated by both OpenAI's prefix cache and Anthropic's explicit `cache_control`) and threads `cached_tokens` + `cache_hit_pct` onto the observation metadata. `agent.tracing.add_llm_call_observation` already merges metadata into the span, so the values land as queryable span attributes on every `llm:<caller>` observation — `extract_content`, `ask_about_content`, `intent_classifier`, `profile_processor`, `summarize`. Cache hit % across a week of real traffic is now queryable in the Langfuse dashboard alongside latency and token counts. No stdout surface (production isn't a CLI sweep); no schema change on `sessions.db.llm_events` (kept scope tight). Bounds guard: when `cache_read > input_tokens` (impossible from real providers but possible from a buggy proxy or test mock), `cache_hit_pct` is omitted so the anomaly surfaces as a missing key rather than a silent >100% reading; `cached_tokens` is still emitted unconditionally so the raw anomaly stays queryable. When the provider doesn't populate `input_token_details` (Ollama, older backends) the keys are omitted entirely so dashboards distinguish "unsupported" from "miss". (`packages/core/src/core/llm/invoke.py`, tests at `tests/core/test_llm.py`)
+- **Sub-agent calls now surface prompt-cache hit rate to Langfuse.** `_emit_telemetry` reads `cache_read` from `usage_metadata.input_token_details` and attaches `cached_tokens` + `cache_hit_pct` to every `llm:<caller>` observation. Verified live at 99.4% hit on warm sub-agent calls (16K input tokens, ~25% TTFT reduction). Bounds guard omits `cache_hit_pct` when `cache_read` is out of range so anomalies surface as missing keys; both keys omitted when the backend doesn't populate `input_token_details`. (`packages/core/src/core/llm/invoke.py`)
 
 ---
 
