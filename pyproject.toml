@@ -123,6 +123,26 @@ help = """
   this server. Don't expose 8888 publicly.
 """
 
+[tool.poe.tasks.nb-sync]
+cmd = "uv run --extra notebooks jupytext --sync"
+help = """
+  Sync a paired notebook (.ipynb <-> .py:percent). Use after editing
+  the .py externally (vim, VS Code, find-replace) to push the change
+  back into the .ipynb. Pass the path to either side; the other syncs.
+  Example: uv run poe nb-sync packages/eval/notebooks/ab_subagent__turn.py
+"""
+
+[tool.poe.tasks.nb-run]
+cmd = "uv run --extra notebooks papermill -k newsletter-eval --no-progress-bar"
+help = """
+  Run a notebook via papermill with the newsletter-eval kernel pre-set.
+  Requires the kernel to be registered once per machine — see README.
+  Pass everything papermill takes — input path, output path, -p / -r / -y.
+  Example:
+    uv run poe nb-run packages/eval/notebooks/ab_component__session.ipynb \\
+      /tmp/out.ipynb -r SESSION_ID newsletter-xyz -p VARIANT v6
+"""
+
 ## Ops ##
 
 [tool.poe.tasks.tunnel]
