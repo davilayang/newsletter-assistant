@@ -21,7 +21,9 @@ fixtures in tests/eval/test_card_scorers.py — if a future change inverts that
 ranking, the heuristics are no longer faithful to what we observed.
 """
 
+import json
 import re
+import statistics
 
 from dataclasses import dataclass
 from itertools import combinations
@@ -229,6 +231,145 @@ def card_tieback_concreteness_score(card: TopicCard) -> tuple[float, list[str]]:
         else:
             weak.append(f"weak tie-back: {item!r}")
     return strong / len(items), weak
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Hook-length scorer — per-attribute word count vs ≤8-word "hook" threshold
+# ────────────────────────────────────────────────────────────────────────────
+
+DEFAULT_HOOK_ATTRIBUTES: tuple[str, ...] = (
+    "core_mechanism",
+    "transferable_pattern",
+    "main_tension",
+    "best_example",
+    "candidate_tie_backs",
+)
+
+DEFAULT_HOOK_WORD_THRESHOLD = 8
+"""Design target for the response-policy "Anchor on:" hook. Calibration sweep
+on dev split (N=6, v4 vs v5, 2026-05-31) showed string-attribute medians of
+14-22 words — both prompts fail this threshold ~100% of the time. The 0% pass
+rate is the finding, not a reason to relax the threshold: v6 needs to shrink
+these hooks. If a future iteration argues for relaxing, cite a fresh sweep."""
+
+_BULLET_PREFIX_RE = re.compile(r"^\s*[-*•]\s+")
+
+
+@dataclass(frozen=True)
+class HookLengthResult:
+    attribute: str
+    word_count: int
+    passes_threshold: bool
+    threshold: int
+
+
+def _hook_word_count(text: str) -> int:
+    return len((_BULLET_PREFIX_RE.sub("", text or "")).split())
+
+
+_TOPIC_CARD_BLOCK_RE = re.compile(
+    r"```(?:json)?\s*(\{.*?\})\s*```",
+    re.DOTALL,
+)
+
+
+def extract_topic_card_dict(extraction_text: str) -> dict | None:
+    """Pull the fenced `Topic Card` JSON block out of an extraction output.
+
+    Returns the parsed dict, or `None` if the block is absent or malformed.
+    Extraction prompts (v4+) emit the card as a fenced ```json ... ``` block
+    after a `## Topic Card` heading.
+    """
+    match = _TOPIC_CARD_BLOCK_RE.search(extraction_text or "")
+    if not match:
+        return None
+    try:
+        parsed = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+@dataclass(frozen=True)
+class HookLengthAggregate:
+    attribute: str
+    n: int
+    median_word_count: float
+    pass_rate: float
+    threshold: int
+
+
+def aggregate_hook_lengths(
+    cards: list[dict[str, str | list[str]]],
+    *,
+    threshold: int = DEFAULT_HOOK_WORD_THRESHOLD,
+    attributes: tuple[str, ...] = DEFAULT_HOOK_ATTRIBUTES,
+) -> dict[str, HookLengthAggregate]:
+    """Aggregate per-attribute word counts + pass rates across N cards.
+
+    Attributes absent from every card are omitted from the output. For
+    `candidate_tie_backs`, each list entry contributes one sample (so a card
+    with 6 tiebacks weighs 6× a card with one). Median is over all samples.
+    """
+    buckets: dict[str, list[HookLengthResult]] = {}
+    for card in cards:
+        for r in score_hook_lengths(card, threshold=threshold, attributes=attributes):
+            key = r.attribute.split("[", 1)[0]
+            buckets.setdefault(key, []).append(r)
+    return {
+        key: HookLengthAggregate(
+            attribute=key,
+            n=len(results),
+            median_word_count=statistics.median(r.word_count for r in results),
+            pass_rate=sum(r.passes_threshold for r in results) / len(results),
+            threshold=threshold,
+        )
+        for key, results in buckets.items()
+    }
+
+
+def score_hook_lengths(
+    topic_card: dict[str, str | list[str]],
+    *,
+    threshold: int = DEFAULT_HOOK_WORD_THRESHOLD,
+    attributes: tuple[str, ...] = DEFAULT_HOOK_ATTRIBUTES,
+) -> list[HookLengthResult]:
+    """Per-attribute word count + pass/fail against the hook threshold.
+
+    String attributes produce one `HookLengthResult`; `candidate_tie_backs`
+    (list) produces one per entry with `attribute=f"{key}[{i}]"`. Attributes
+    not present in `topic_card` are skipped — callers can score partial cards
+    without spurious failures. An empty string counts as 0 words → fail.
+    Splits on whitespace after stripping a leading markdown bullet (`-`, `*`,
+    `•`).
+    """
+    results: list[HookLengthResult] = []
+    for attr in attributes:
+        if attr not in topic_card:
+            continue
+        val = topic_card[attr]
+        if isinstance(val, list):
+            for i, item in enumerate(val):
+                wc = _hook_word_count(item or "")
+                results.append(
+                    HookLengthResult(
+                        attribute=f"{attr}[{i}]",
+                        word_count=wc,
+                        passes_threshold=0 < wc <= threshold,
+                        threshold=threshold,
+                    )
+                )
+        else:
+            wc = _hook_word_count(val or "")
+            results.append(
+                HookLengthResult(
+                    attribute=attr,
+                    word_count=wc,
+                    passes_threshold=0 < wc <= threshold,
+                    threshold=threshold,
+                )
+            )
+    return results
 
 
 # ────────────────────────────────────────────────────────────────────────────

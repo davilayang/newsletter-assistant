@@ -50,6 +50,7 @@ class ExtractionResult(BaseModel):
     output_tokens: int
     duration_ms: float
     model: str
+    cached_tokens: int = 0
 
 
 class JudgeVerdict(BaseModel):
@@ -67,6 +68,7 @@ class JudgeVerdict(BaseModel):
     reasons_for_winner: list[str] = Field(default_factory=list)
     reasons_against_loser: list[str] = Field(default_factory=list)
     loser_strengths_worth_keeping: list[str] = Field(default_factory=list)
+    cached_tokens: int = 0
 
 
 class ABVerdict(BaseModel):

@@ -63,14 +63,25 @@ async def judge_swapped_pair(
     a_text: str,
     b_text: str,
     system_prompt: str,
+    content_id: str,
 ) -> tuple[JudgeVerdict, JudgeVerdict]:
     """Run the judge twice with X/Y swapped. Returns (run_AB, run_BA)."""
     ab, ba = await asyncio.gather(
         judge_fn(
-            judge_client, source=source, x=a_text, y=b_text, system_prompt=system_prompt
+            judge_client,
+            source=source,
+            x=a_text,
+            y=b_text,
+            system_prompt=system_prompt,
+            content_id=content_id,
         ),
         judge_fn(
-            judge_client, source=source, x=b_text, y=a_text, system_prompt=system_prompt
+            judge_client,
+            source=source,
+            x=b_text,
+            y=a_text,
+            system_prompt=system_prompt,
+            content_id=content_id,
         ),
     )
     return ab, ba
@@ -198,6 +209,7 @@ async def run_ab_for_item(
                 a_text=a_result.text,
                 b_text=b_result.text,
                 system_prompt=judge_system_prompt,
+                content_id=item.content_id,
             ),
         )
     ]
@@ -219,6 +231,7 @@ async def run_ab_for_item(
                     a_text=a_result.text,
                     b_text=b_result.text,
                     system_prompt=judge_system_prompt,
+                    content_id=item.content_id,
                 ),
             )
         )

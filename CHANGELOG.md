@@ -9,7 +9,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Added
 
-- **Sub-agent calls surface prompt-cache hit rate to Langfuse.** `core.llm.invoke._emit_telemetry` extracts `cache_read` from langchain's standardised `usage_metadata.input_token_details` (populated by both OpenAI's prefix cache and Anthropic's explicit `cache_control`) and threads `cached_tokens` + `cache_hit_pct` onto the observation metadata. `agent.tracing.add_llm_call_observation` already merges metadata into the span, so the values land as queryable span attributes on every `llm:<caller>` observation — `extract_content`, `ask_about_content`, `intent_classifier`, `profile_processor`, `summarize`. Makes PR #335's cache-friendly three-message order load-bearing: cache hit % across a week of real traffic is now queryable in the Langfuse dashboard alongside latency and token counts. No stdout surface (production isn't a CLI sweep); no schema change on `sessions.db.llm_events` (kept scope tight). When the provider doesn't populate `input_token_details` (Ollama, older backends) the keys are omitted entirely so dashboards distinguish "unsupported" from "miss". (`packages/core/src/core/llm/invoke.py`, tests at `tests/core/test_llm.py`)
+- **Sub-agent calls surface prompt-cache hit rate to Langfuse.** `core.llm.invoke._emit_telemetry` extracts `cache_read` from langchain's standardised `usage_metadata.input_token_details` (populated by both OpenAI's prefix cache and Anthropic's explicit `cache_control`) and threads `cached_tokens` + `cache_hit_pct` onto the observation metadata. `agent.tracing.add_llm_call_observation` already merges metadata into the span, so the values land as queryable span attributes on every `llm:<caller>` observation — `extract_content`, `ask_about_content`, `intent_classifier`, `profile_processor`, `summarize`. Cache hit % across a week of real traffic is now queryable in the Langfuse dashboard alongside latency and token counts. No stdout surface (production isn't a CLI sweep); no schema change on `sessions.db.llm_events` (kept scope tight). Bounds guard: when `cache_read > input_tokens` (impossible from real providers but possible from a buggy proxy or test mock), `cache_hit_pct` is omitted so the anomaly surfaces as a missing key rather than a silent >100% reading; `cached_tokens` is still emitted unconditionally so the raw anomaly stays queryable. When the provider doesn't populate `input_token_details` (Ollama, older backends) the keys are omitted entirely so dashboards distinguish "unsupported" from "miss". (`packages/core/src/core/llm/invoke.py`, tests at `tests/core/test_llm.py`)
+
+---
+
+## [0.29.0] — 2026-05-31
+
+### Added
+
+- **Hook-length scorer + per-attribute aggregation on the extraction bench.** `score_hook_lengths` + `aggregate_hook_lengths` + `extract_topic_card_dict` in `packages/eval/src/eval/benchmark/extraction/card_scorers.py`; `scripts/run_extraction_eval.py` prints a HOOK LENGTH table and persists `aggregate.hook_lengths` in the JSON dump. Calibration (N=6 dev split, v4 vs v5): string-attribute medians 14–22 words, 0% pass at threshold=8 — the failing baseline is the finding; v6 must shrink hooks.
+
+- **Workbench notebook substrate.** 9-cell `_template.ipynb` (`header / config / imports / load / adapter / fire / render / score / act`; `config` carries the papermill `parameters` tag), `jupytext>=1.19.2` + `papermill>=2.7.0` in the `[notebooks]` extras, all 5 existing notebooks paired as `.py:percent` siblings. New `poe nb-sync` (wraps `jupytext --sync` for external-editor round-trips) and `poe nb-run` (wraps `papermill -k newsletter-eval`). Style guide + caveats added to `packages/eval/notebooks/README.md`. (`packages/eval/notebooks/`, `pyproject.toml`)
+
+### Changed
+
+- **Extraction bench caches input tokens across re-runs within the 5-min provider TTL.** OpenAI extract + judge calls send a native `prompt_cache_key`; Anthropic judge splits its user message into two `TextBlockParam`s with `cache_control: ephemeral` on the SOURCE block. `ExtractionResult` and `JudgeVerdict` gain `cached_tokens: int = 0` (additive); `run_extraction_eval` prints `cache=NN%` per leg. Validation gate (2nd consecutive `--limit 3` v4 vs v5 sweep): extract cache 88–99% per leg, OpenAI judge 52,608 cached tokens across 3 items. (`packages/eval/src/eval/benchmark/extraction/`, `scripts/run_extraction_eval.py`)
 
 ---
 

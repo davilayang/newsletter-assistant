@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.28.8"
+version = "0.29.0"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -20,8 +20,10 @@ notebooks = [
     "jupyter-mcp-tools>=0.1.4",
     "jupyterlab>=4.5.5",
     "jupyterlab-vim>=4.1.4",
+    "jupytext>=1.19.2",
     "matplotlib>=3.8",
     "pandas>=2.0",
+    "papermill>=2.7.0",
 ]
 
 [tool.uv.sources]
@@ -119,6 +121,26 @@ help = """
   The token is a fixed localhost-only dev string (no real secret) that
   matches .mcp.json so the jupyter MCP server can authenticate against
   this server. Don't expose 8888 publicly.
+"""
+
+[tool.poe.tasks.nb-sync]
+cmd = "uv run --extra notebooks jupytext --sync"
+help = """
+  Sync a paired notebook (.ipynb <-> .py:percent). Use after editing
+  the .py externally (vim, VS Code, find-replace) to push the change
+  back into the .ipynb. Pass the path to either side; the other syncs.
+  Example: uv run poe nb-sync packages/eval/notebooks/ab_subagent__turn.py
+"""
+
+[tool.poe.tasks.nb-run]
+cmd = "uv run --extra notebooks papermill -k newsletter-eval --no-progress-bar"
+help = """
+  Run a notebook via papermill with the newsletter-eval kernel pre-set.
+  Requires the kernel to be registered once per machine — see README.
+  Pass everything papermill takes — input path, output path, -p / -r / -y.
+  Example:
+    uv run poe nb-run packages/eval/notebooks/ab_component__session.ipynb \\
+      /tmp/out.ipynb -r SESSION_ID newsletter-xyz -p VARIANT v6
 """
 
 ## Ops ##
@@ -240,6 +262,7 @@ help = "Front-door substrate health — Profile/Topic/Policy threshold checks (e
 python_version = "3.13"
 explicit_package_bases = true
 ignore_missing_imports = true
+exclude = ["packages/eval/notebooks/"]
 
 [tool.pytest.ini_options]
 addopts = "--pdbcls=IPython.terminal.debugger:TerminalPdb"
@@ -253,6 +276,10 @@ lint.select = ["E", "F", "I"]
 lint.ignore = ["E501", "E402"]
 lint.unfixable = []
 line-length = 89
+extend-exclude = [
+    "packages/eval/notebooks/*.py",
+    "packages/eval/notebooks/_template.ipynb",
+]
 
 [tool.ruff.lint.isort]
 lines-between-types = 1
