@@ -17,6 +17,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.29.0] — 2026-05-31
+
+### Added
+
+- **Hook-length scorer + per-attribute aggregation on the extraction bench.** `score_hook_lengths` + `aggregate_hook_lengths` + `extract_topic_card_dict` in `packages/eval/src/eval/benchmark/extraction/card_scorers.py`; `scripts/run_extraction_eval.py` prints a HOOK LENGTH table and persists `aggregate.hook_lengths` in the JSON dump. Calibration (N=6 dev split, v4 vs v5): string-attribute medians 14–22 words, 0% pass at threshold=8 — the failing baseline is the finding; v6 must shrink hooks.
+
+- **Workbench notebook substrate.** 9-cell `_template.ipynb` (`header / config / imports / load / adapter / fire / render / score / act`; `config` carries the papermill `parameters` tag), `jupytext>=1.19.2` + `papermill>=2.7.0` in the `[notebooks]` extras, all 5 existing notebooks paired as `.py:percent` siblings. New `poe nb-sync` (wraps `jupytext --sync` for external-editor round-trips) and `poe nb-run` (wraps `papermill -k newsletter-eval`). Style guide + caveats added to `packages/eval/notebooks/README.md`. (`packages/eval/notebooks/`, `pyproject.toml`)
+
+### Changed
+
+- **Extraction bench caches input tokens across re-runs within the 5-min provider TTL.** OpenAI extract + judge calls send a native `prompt_cache_key`; Anthropic judge splits its user message into two `TextBlockParam`s with `cache_control: ephemeral` on the SOURCE block. `ExtractionResult` and `JudgeVerdict` gain `cached_tokens: int = 0` (additive); `run_extraction_eval` prints `cache=NN%` per leg. Validation gate (2nd consecutive `--limit 3` v4 vs v5 sweep): extract cache 88–99% per leg, OpenAI judge 52,608 cached tokens across 3 items. (`packages/eval/src/eval/benchmark/extraction/`, `scripts/run_extraction_eval.py`)
+
+---
+
 ## [0.28.8] — 2026-05-31
 
 ### Changed

@@ -40,6 +40,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "packages" / "eval" / "src"))
 
 from eval.benchmark.extraction import GoldenItem  # noqa: E402
+from eval.benchmark.extraction.card_scorers import (  # noqa: E402
+    aggregate_hook_lengths,
+    extract_topic_card_dict,
+)
 from eval.benchmark.extraction.prompts import get_prompt  # noqa: E402
 from eval.benchmark.extraction.runner import run_ab_for_item  # noqa: E402
 from eval.benchmark.extraction.scorers import adaptive_shape_score  # noqa: E402
@@ -84,6 +88,8 @@ async def main_async(args: argparse.Namespace) -> int:
     )
 
     per_item: list[dict] = []
+    a_cards: list[dict] = []
+    b_cards: list[dict] = []
     for i, item in enumerate(items, 1):
         print(f"[{i}/{len(items)}] {item.content_id[:80]}")
         try:
@@ -105,6 +111,12 @@ async def main_async(args: argparse.Namespace) -> int:
 
         a_score, a_violations = adaptive_shape_score(a_result.text, item)
         b_score, b_violations = adaptive_shape_score(b_result.text, item)
+        a_card = extract_topic_card_dict(a_result.text)
+        b_card = extract_topic_card_dict(b_result.text)
+        if a_card is not None:
+            a_cards.append(a_card)
+        if b_card is not None:
+            b_cards.append(b_card)
         a_hit = a_result.cached_tokens / max(a_result.input_tokens, 1)
         b_hit = b_result.cached_tokens / max(b_result.input_tokens, 1)
         judge_cache_hits = [
@@ -177,6 +189,28 @@ async def main_async(args: argparse.Namespace) -> int:
     print("=" * 70)
     print(f"AGGREGATE (n={len(per_item)}): A={a_consistent} B={b_consistent} tie={ties} inconsistent={inconsistent}")
 
+    a_hook_agg = aggregate_hook_lengths(a_cards) if a_cards else {}
+    b_hook_agg = aggregate_hook_lengths(b_cards) if b_cards else {}
+    if a_hook_agg or b_hook_agg:
+        threshold = next(
+            (v.threshold for v in (*a_hook_agg.values(), *b_hook_agg.values())), 8
+        )
+        attrs = sorted(set(a_hook_agg) | set(b_hook_agg))
+        print(
+            f"\nHOOK LENGTH per attribute (threshold ≤{threshold} words, "
+            f"A_cards={len(a_cards)}/{len(per_item)} "
+            f"B_cards={len(b_cards)}/{len(per_item)}):"
+        )
+        print(f"  {'attribute':<24} {'A median':>10} {'A pass':>8} {'B median':>10} {'B pass':>8}")
+        for attr in attrs:
+            a = a_hook_agg.get(attr)
+            b = b_hook_agg.get(attr)
+            a_med = f"{a.median_word_count:.1f}" if a else "—"
+            a_pass = f"{a.pass_rate:.0%}" if a else "—"
+            b_med = f"{b.median_word_count:.1f}" if b else "—"
+            b_pass = f"{b.pass_rate:.0%}" if b else "—"
+            print(f"  {attr:<24} {a_med:>10} {a_pass:>8} {b_med:>10} {b_pass:>8}")
+
     # Save full results.
     DEFAULT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -186,6 +220,26 @@ async def main_async(args: argparse.Namespace) -> int:
         "b_consistent": b_consistent,
         "ties": ties,
         "inconsistent": inconsistent,
+        "hook_lengths": {
+            "a": {
+                k: {
+                    "n": v.n,
+                    "median": v.median_word_count,
+                    "pass_rate": v.pass_rate,
+                    "threshold": v.threshold,
+                }
+                for k, v in a_hook_agg.items()
+            },
+            "b": {
+                k: {
+                    "n": v.n,
+                    "median": v.median_word_count,
+                    "pass_rate": v.pass_rate,
+                    "threshold": v.threshold,
+                }
+                for k, v in b_hook_agg.items()
+            },
+        },
     }
     json_path = DEFAULT_RESULTS_DIR / f"{ts}_{args.a}_vs_{args.b}_judge-{args.judge_prompt}.json"
     json_path.write_text(

@@ -11,11 +11,14 @@ not, the heuristics are not capturing what we observed downstream.
 """
 
 from eval.benchmark.extraction.card_scorers import (
+    aggregate_hook_lengths,
     card_distinctness_score,
     card_length_compliance_score,
     card_specificity_score,
     card_tieback_concreteness_score,
     combined_card_quality_score,
+    extract_topic_card_dict,
+    score_hook_lengths,
 )
 from knowledge.topic_vocab import TopicCard
 
@@ -311,3 +314,109 @@ def test_combined_score_returns_subscores() -> None:
     assert 0.0 <= result.specificity <= 1.0
     assert 0.0 <= result.tieback_concreteness <= 1.0
     assert 0.0 <= result.total <= 1.0
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# score_hook_lengths (Phase 2 / Cycle 2.1)
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def test_score_hook_lengths_pass_threshold() -> None:
+    result = score_hook_lengths({"core_mechanism": "compact direct hook"})
+    assert len(result) == 1
+    assert result[0].attribute == "core_mechanism"
+    assert result[0].word_count == 3
+    assert result[0].passes_threshold
+
+
+def test_score_hook_lengths_empty_counts_as_fail() -> None:
+    result = score_hook_lengths({"core_mechanism": ""})
+    assert len(result) == 1
+    assert result[0].word_count == 0
+    assert not result[0].passes_threshold
+
+
+def test_score_hook_lengths_long_fails() -> None:
+    long = (
+        "AI companies must invest heavily in proprietary IP because the market "
+        "sustains only a handful"
+    )
+    result = score_hook_lengths({"core_mechanism": long})
+    assert result[0].word_count == 15
+    assert not result[0].passes_threshold
+
+
+def test_score_hook_lengths_strips_markdown_bullets() -> None:
+    result = score_hook_lengths({"core_mechanism": "- winner take most market"})
+    assert result[0].word_count == 4
+    assert result[0].passes_threshold
+
+
+def test_score_hook_lengths_tieback_list_per_entry() -> None:
+    result = score_hook_lengths(
+        {"candidate_tie_backs": ["short one", "another quick tie"]}
+    )
+    assert len(result) == 2
+    assert result[0].attribute == "candidate_tie_backs[0]"
+    assert result[0].word_count == 2
+    assert result[1].attribute == "candidate_tie_backs[1]"
+    assert result[1].word_count == 3
+
+
+def test_score_hook_lengths_skips_attributes_not_in_card() -> None:
+    """Missing-key attributes are skipped (not failed) so callers can score partial cards."""
+    result = score_hook_lengths({"core_mechanism": "hook"})
+    assert [r.attribute for r in result] == ["core_mechanism"]
+
+
+def test_score_hook_lengths_custom_threshold() -> None:
+    """Threshold is configurable; threshold=3 fails a 4-word hook."""
+    result = score_hook_lengths({"core_mechanism": "four word hook here"}, threshold=3)
+    assert result[0].word_count == 4
+    assert not result[0].passes_threshold
+    assert result[0].threshold == 3
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# extract_topic_card_dict + aggregate_hook_lengths (Phase 2 / Cycle 2.2)
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def test_extract_topic_card_dict_parses_fenced_json() -> None:
+    text = (
+        "Core idea: ...\n\n"
+        "## Topic Card\n```json\n"
+        '{"core_mechanism": "hook", "candidate_tie_backs": ["a", "b"]}\n'
+        "```\n"
+    )
+    card = extract_topic_card_dict(text)
+    assert card == {"core_mechanism": "hook", "candidate_tie_backs": ["a", "b"]}
+
+
+def test_extract_topic_card_dict_returns_none_when_missing() -> None:
+    assert extract_topic_card_dict("no card here") is None
+
+
+def test_extract_topic_card_dict_returns_none_on_malformed_json() -> None:
+    text = "## Topic Card\n```json\n{broken\n```\n"
+    assert extract_topic_card_dict(text) is None
+
+
+def test_aggregate_hook_lengths_median_and_pass_rate() -> None:
+    """Two cards: one all-short hook, one all-long. Median + pass rate per attribute."""
+    cards = [
+        {"core_mechanism": "short hook one"},  # 3 words → pass
+        {
+            "core_mechanism": "this is a much longer hook than the threshold allows"
+        },  # 10 → fail
+    ]
+    agg = aggregate_hook_lengths(cards, threshold=8)
+    assert agg["core_mechanism"].median_word_count == 6.5
+    assert agg["core_mechanism"].pass_rate == 0.5
+    assert agg["core_mechanism"].n == 2
+
+
+def test_aggregate_hook_lengths_skips_attributes_absent_from_all_cards() -> None:
+    agg = aggregate_hook_lengths([{"core_mechanism": "hook"}], threshold=8)
+    assert "core_mechanism" in agg
+    assert "transferable_pattern" not in agg  # never appeared

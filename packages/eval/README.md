@@ -41,7 +41,12 @@ from eval import check_write_gate_compliance, check_pii_leakage
 
 # Benchmark internals — import directly, no root re-export
 from eval.benchmark.extraction.scorers import adaptive_shape_score
-from eval.benchmark.extraction.card_scorers import combined_card_quality_score
+from eval.benchmark.extraction.card_scorers import (
+    combined_card_quality_score,
+    score_hook_lengths, HookLengthResult,
+    aggregate_hook_lengths, HookLengthAggregate,
+    extract_topic_card_dict,
+)
 from eval.benchmark.extraction.runner import run_ab_for_item
 from eval.benchmark.extraction.schema import GoldenItem, ABVerdict
 ```
@@ -53,8 +58,9 @@ Rule of thumb: **post_session is a flat public API; benchmark is a structured li
 ```
 packages/eval/
 ├── README.md                          ← this file
-├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass) — `uv run poe jupyter`
+├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass) — `uv run poe jupyter`; `poe nb-sync`/`poe nb-run` for jupytext+papermill shortcuts
 │   ├── README.md                          launch + MCP integration + inventory
+│   ├── _template.ipynb / _template.py    starting point for new notebooks (paired .ipynb + .py:percent)
 │   ├── ab_prompt__session.ipynb          prompt-body A/B against a recorded session (thin consumer of eval.replay)
 │   ├── ab_policy__session.ipynb          policy + intent-classifier A/B for diagnosing lock-in / anchor symptoms (thin consumer of eval.replay)
 │   ├── dump__turn.ipynb                  single-turn ground-truth dump + faithfulness check (thin consumer of eval.replay)
@@ -100,7 +106,7 @@ packages/eval/
 │           │   └── candidate_v3.md
 │           ├── extract.py             ← runs gpt-4.1-mini extractor over fixture content
 │           ├── scorers.py             ← adaptive_shape_score (regex-anchored, shape-tag based)
-│           ├── card_scorers.py        ← mechanical Topic Card quality scorers (length / distinctness / specificity / tieback concreteness) + combined_card_quality_score
+│           ├── card_scorers.py        ← mechanical Topic Card quality scorers (length / distinctness / specificity / tieback concreteness / hook-length) + combined_card_quality_score
 │           ├── judges/                ← LLM-as-judge (gpt-4.1 + claude-sonnet-4-6)
 │           │   ├── base.py            ← get_judge_system_prompt(), JUDGE_PROMPT_VERSIONS, length_normalize
 │           │   ├── openai_judge.py
@@ -145,7 +151,7 @@ Currently one suite: `extraction/` — A/B harness for the sub-agent extraction 
 
 1. **Fixture** — `tests/eval/fixtures/extraction_golden.yaml` lists `GoldenItem`s with `content_id`, `source_key`, `split` (dev/held_out/adversarial), and `expected_shape_tags` (categorical descriptors of what the source supports).
 2. **Extract** — for each item, run both prompt variants A and B against the same source content via `gpt-4.1-mini` at T=0.3 (mirrors production).
-3. **Score** — `adaptive_shape_score` checks that each variant produces sections matching the source's shape tags (e.g. `has_mechanism` → "Mechanism, method, or approach:" with non-empty content). `card_scorers` adds four mechanical Topic Card quality axes (`card_length_compliance_score`, `card_distinctness_score`, `card_specificity_score`, `card_tieback_concreteness_score`) plus a `combined_card_quality_score` wrapper returning a `CardQualityScore` — no LLM calls, used to rank candidate cards without paying for full replay runs.
+3. **Score** — `adaptive_shape_score` checks that each variant produces sections matching the source's shape tags (e.g. `has_mechanism` → "Mechanism, method, or approach:" with non-empty content). `card_scorers` adds five mechanical Topic Card quality axes: `card_length_compliance_score`, `card_distinctness_score`, `card_specificity_score`, `card_tieback_concreteness_score`, and `score_hook_lengths` (per-attribute word count vs the ≤8-word response-policy hook threshold), plus a `combined_card_quality_score` wrapper returning a `CardQualityScore` — no LLM calls, used to rank candidate cards without paying for full replay runs. After the consistent-winner aggregate, the CLI prints a HOOK LENGTH table and persists `aggregate.hook_lengths.{a,b}.{attr: {n, median, pass_rate, threshold}}` in the JSON dump.
 4. **Judge** — two LLM judges (`gpt-4.1`, `claude-sonnet-4-6`) compare X vs Y. Position randomisation: each pair is run twice with X and Y swapped. Only consistent winners (both orderings agree) count; same-letter-twice = position bias = tie.
 5. **Aggregate** — per-item verdicts → `ABVerdict` with `a_wins`, `b_wins`, `ties`, `inconsistent` counts.
 
