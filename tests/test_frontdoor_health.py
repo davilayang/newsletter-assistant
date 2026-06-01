@@ -24,27 +24,6 @@ _spec.loader.exec_module(cfh)
 
 # ── Schema DDL (minimal subset) ──────────────────────────────────────────────
 
-_DDL_SESSIONS = """
-CREATE TABLE sessions (
-    session_id TEXT PRIMARY KEY,
-    started_at TIMESTAMP NOT NULL,
-    ended_at TIMESTAMP
-);
-CREATE TABLE policy_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id TEXT NOT NULL,
-    turn_index INTEGER NOT NULL,
-    intent TEXT NOT NULL,
-    opening_angle TEXT NOT NULL,
-    hook_anchor TEXT,
-    next_move_type TEXT NOT NULL,
-    topic_content_id TEXT,
-    profile_attr_count INTEGER NOT NULL,
-    topic_prompt_label TEXT,
-    timestamp TEXT NOT NULL
-);
-"""
-
 _DDL_RAW_STORE = """
 CREATE TABLE contents (
     content_id TEXT PRIMARY KEY,
@@ -75,15 +54,6 @@ def _now() -> datetime:
 
 
 @pytest.fixture
-def sessions_conn(tmp_path: Path) -> sqlite3.Connection:
-    db = tmp_path / "sessions.db"
-    conn = sqlite3.connect(db)
-    conn.row_factory = sqlite3.Row
-    conn.executescript(_DDL_SESSIONS)
-    return conn
-
-
-@pytest.fixture
 def raw_store_conn(tmp_path: Path) -> sqlite3.Connection:
     db = tmp_path / "raw_store.db"
     conn = sqlite3.connect(db)
@@ -92,51 +62,7 @@ def raw_store_conn(tmp_path: Path) -> sqlite3.Connection:
     return conn
 
 
-# ── Metric 1: policy_log write silence ───────────────────────────────────────
-
-
-def test_policy_log_freshness_breach(sessions_conn: sqlite3.Connection) -> None:
-    """10 sessions in last 7d, only 1 has any policy_log row → silent rate 90%."""
-    now = _now()
-    for i in range(10):
-        sid = f"s{i}"
-        sessions_conn.execute(
-            "INSERT INTO sessions (session_id, started_at, ended_at) "
-            "VALUES (?, ?, ?)",
-            (sid, _iso(now - timedelta(hours=i + 1)), _iso(now - timedelta(hours=i))),
-        )
-    sessions_conn.execute(
-        "INSERT INTO policy_log (session_id, turn_index, intent, opening_angle, "
-        "next_move_type, profile_attr_count, timestamp) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ("s0", 0, "mechanism", "explain", "ask_back", 3, _iso(now)),
-    )
-    result = cfh.metric_policy_log_freshness(sessions_conn)
-    assert result.status == cfh.Status.BREACH
-    assert result.value is not None and result.value > 10
-
-
-def test_policy_log_freshness_clean(sessions_conn: sqlite3.Connection) -> None:
-    """All 5 recent sessions have at least one policy_log row."""
-    now = _now()
-    for i in range(5):
-        sid = f"s{i}"
-        sessions_conn.execute(
-            "INSERT INTO sessions (session_id, started_at, ended_at) "
-            "VALUES (?, ?, ?)",
-            (sid, _iso(now - timedelta(hours=i + 1)), _iso(now - timedelta(hours=i))),
-        )
-        sessions_conn.execute(
-            "INSERT INTO policy_log (session_id, turn_index, intent, opening_angle, "
-            "next_move_type, profile_attr_count, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (sid, 0, "mechanism", "explain", "ask_back", 3, _iso(now)),
-        )
-    result = cfh.metric_policy_log_freshness(sessions_conn)
-    assert result.status == cfh.Status.OK
-
-
-# ── Metric 2: Topic Card freshness (pipeline-era denominator) ────────────────
+# ── Metric 1: Topic Card freshness (pipeline-era denominator) ────────────────
 
 
 def test_topic_freshness_breach(raw_store_conn: sqlite3.Connection) -> None:
@@ -330,88 +256,6 @@ def test_topic_card_quality_clean(raw_store_conn: sqlite3.Connection) -> None:
     assert result.status == cfh.Status.OK
 
 
-# ── Metric 4: Policy intent diversity (30d time-bound) ───────────────────────
-
-
-def test_policy_intent_diversity_breach(sessions_conn: sqlite3.Connection) -> None:
-    """80 of last 100 recent turns are 'mechanism' — collapsed distribution."""
-    now = _now()
-    intents = (["mechanism"] * 80) + (["applicability"] * 10) + (["focus"] * 10)
-    for i, intent in enumerate(intents):
-        sessions_conn.execute(
-            "INSERT INTO policy_log (session_id, turn_index, intent, "
-            "opening_angle, next_move_type, profile_attr_count, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("s1", i, intent, "explain", "ask_back", 3, _iso(now)),
-        )
-    result = cfh.metric_policy_intent_diversity(sessions_conn)
-    assert result.status == cfh.Status.BREACH
-    assert result.value is not None and result.value > 60
-
-
-def test_policy_intent_diversity_clean(sessions_conn: sqlite3.Connection) -> None:
-    """Even spread across 6 intents — no single one dominates."""
-    now = _now()
-    six = [
-        "mechanism",
-        "applicability",
-        "focus",
-        "comparison",
-        "critique",
-        "connection",
-    ]
-    for i in range(96):
-        sessions_conn.execute(
-            "INSERT INTO policy_log (session_id, turn_index, intent, "
-            "opening_angle, next_move_type, profile_attr_count, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("s1", i, six[i % 6], "explain", "ask_back", 3, _iso(now)),
-        )
-    result = cfh.metric_policy_intent_diversity(sessions_conn)
-    assert result.status == cfh.Status.OK
-
-
-def test_policy_intent_diversity_excludes_stale_window(
-    sessions_conn: sqlite3.Connection,
-) -> None:
-    """Stale rows (>30d old) are excluded. Only recent activity counts."""
-    now = _now()
-    # 200 stale rows, all 'mechanism' — must NOT influence the metric
-    for i in range(200):
-        sessions_conn.execute(
-            "INSERT INTO policy_log (session_id, turn_index, intent, "
-            "opening_angle, next_move_type, profile_attr_count, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                "s1",
-                i,
-                "mechanism",
-                "explain",
-                "ask_back",
-                3,
-                _iso(now - timedelta(days=60)),
-            ),
-        )
-    # 30 recent rows, balanced
-    six = [
-        "mechanism",
-        "applicability",
-        "focus",
-        "comparison",
-        "critique",
-        "connection",
-    ]
-    for i in range(30):
-        sessions_conn.execute(
-            "INSERT INTO policy_log (session_id, turn_index, intent, "
-            "opening_angle, next_move_type, profile_attr_count, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("s1", 1000 + i, six[i % 6], "explain", "ask_back", 3, _iso(now)),
-        )
-    result = cfh.metric_policy_intent_diversity(sessions_conn)
-    assert result.status == cfh.Status.OK
-
-
 # ── main() exit codes ────────────────────────────────────────────────────────
 
 
@@ -421,24 +265,27 @@ def test_main_exits_2_on_breach(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """One breach → exit 2."""
-    sessions_db = tmp_path / "sessions.db"
     raw_store_db = tmp_path / "raw_store.db"
-    sqlite3.connect(sessions_db).executescript(_DDL_SESSIONS)
-    sqlite3.connect(raw_store_db).executescript(_DDL_RAW_STORE)
+    conn = sqlite3.connect(raw_store_db)
+    conn.executescript(_DDL_RAW_STORE)
 
-    conn = sqlite3.connect(sessions_db)
+    # 20 active topic_attrs, all short-value → topic_card_quality BREACH.
     now = _now()
-    for i in range(100):
+    conn.execute(
+        "INSERT INTO contents (content_id, source_key, last_accessed_at, "
+        "stored_at) VALUES (?, ?, ?, ?)",
+        ("c0", "medium", _iso(now), _iso(now)),
+    )
+    for i in range(20):
         conn.execute(
-            "INSERT INTO policy_log (session_id, turn_index, intent, "
-            "opening_angle, next_move_type, profile_attr_count, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("s1", i, "mechanism", "explain", "ask_back", 3, _iso(now)),
+            "INSERT INTO topic_attrs (content_id, attribute, value, "
+            "generated_at, generator_version, valid_from) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            ("c0", f"attr{i}", "x", _iso(now), "v4", _iso(now)),
         )
     conn.commit()
     conn.close()
 
-    monkeypatch.setattr(cfh, "_sessions_db_path", lambda: sessions_db)
     monkeypatch.setattr(cfh, "_raw_store_db_path", lambda: raw_store_db)
 
     exit_code = cfh.main()
@@ -452,12 +299,9 @@ def test_main_exits_0_on_clean(
     tmp_path: Path,
 ) -> None:
     """No data anywhere → all metrics OK (skip-guards) → exit 0."""
-    sessions_db = tmp_path / "sessions.db"
     raw_store_db = tmp_path / "raw_store.db"
-    sqlite3.connect(sessions_db).executescript(_DDL_SESSIONS)
     sqlite3.connect(raw_store_db).executescript(_DDL_RAW_STORE)
 
-    monkeypatch.setattr(cfh, "_sessions_db_path", lambda: sessions_db)
     monkeypatch.setattr(cfh, "_raw_store_db_path", lambda: raw_store_db)
 
     exit_code = cfh.main()

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Front-door substrate health — threshold checks over sessions.db + raw_store.db.
 
-Monitors the four front-door primitives (Profile Card, Topic Card, Response
-Policy) that run on every voice turn. Each metric is independent; the script
-prints a one-line status per metric and sets exit code:
+Monitors the live front-door primitives (Profile Card, Topic Card) that run on
+every voice turn. Each metric is independent; the script prints a one-line
+status per metric and sets exit code:
 
     0 — all metrics OK
     1 — at least one WARN
@@ -42,10 +42,8 @@ class MetricResult:
 
 
 # Floors / ceilings — module-level so tests can monkeypatch if needed.
-POLICY_LOG_SILENT_SESSION_CEILING_PCT = 10.0
 TOPIC_FRESHNESS_FLOOR_PCT = 75.0
 TOPIC_CARD_EMPTY_CEILING_PCT = 5.0
-POLICY_INTENT_DOMINANCE_CEILING_PCT = 60.0
 
 # Below this row count, a metric returns OK with a "skipped — insufficient data"
 # message rather than alerting on noise.
@@ -64,66 +62,13 @@ _MIN_TOPIC_VALUE_LEN = 10
 # ── DB path helpers (test seam) ──────────────────────────────────────────────
 
 
-def _sessions_db_path() -> Path:
-    from core.config import settings
-
-    return settings.paths.sessions_db
-
-
 def _raw_store_db_path() -> Path:
     from core.config import settings
 
     return settings.paths.raw_store_db
 
 
-# ── Metric 1: policy_log write silence ───────────────────────────────────────
-
-
-def metric_policy_log_freshness(conn: sqlite3.Connection) -> MetricResult:
-    """Of last-7d sessions, what share completed without any policy_log row?
-
-    Catches the failure mode where the response-policy classifier (or its log
-    write) silently stops firing — `policy_intent_diversity` would happily
-    read a stale row window from prior weeks and report OK forever.
-    """
-    row = conn.execute(
-        """
-        WITH recent_sessions AS (
-          SELECT session_id FROM sessions
-          WHERE started_at >= datetime('now', '-7 days')
-        )
-        SELECT
-          (SELECT COUNT(*) FROM recent_sessions) AS total,
-          (SELECT COUNT(*) FROM recent_sessions s
-            WHERE NOT EXISTS (
-              SELECT 1 FROM policy_log p WHERE p.session_id = s.session_id
-            )
-          ) AS silent
-        """
-    ).fetchone()
-    name = "policy_log_freshness"
-    total = int(row[0] or 0)
-    silent = int(row[1] or 0)
-    if total < _MIN_SAMPLE:
-        return MetricResult(
-            name, Status.OK, None,
-            f"skipped — only {total} sessions in last 7d",
-        )
-    silent_pct = 100.0 * silent / total
-    ceiling = POLICY_LOG_SILENT_SESSION_CEILING_PCT
-    if silent_pct > ceiling:
-        return MetricResult(
-            name, Status.BREACH, silent_pct,
-            f"{silent}/{total} sessions silent ({silent_pct:.0f}%) — "
-            f"above {ceiling:.0f}% ceiling",
-        )
-    return MetricResult(
-        name, Status.OK, silent_pct,
-        f"{silent}/{total} sessions silent ({silent_pct:.0f}%)",
-    )
-
-
-# ── Metric 2: Topic Card freshness ───────────────────────────────────────────
+# ── Metric 1: Topic Card freshness ───────────────────────────────────────────
 
 
 def metric_topic_freshness(conn: sqlite3.Connection) -> MetricResult:
@@ -212,59 +157,12 @@ def metric_topic_card_quality(conn: sqlite3.Connection) -> MetricResult:
     )
 
 
-# ── Metric 4: Policy intent diversity ────────────────────────────────────────
-
-
-def metric_policy_intent_diversity(conn: sqlite3.Connection) -> MetricResult:
-    """Dominant intent share over the last 100 recent (≤30d) policy_log rows.
-
-    Catches intent-classifier collapse — the policy-side equivalent of the
-    legacy Bug-#1 lens default. The 30d time-bound keeps a vacation-stale
-    window from masking a fresh collapse on this week's turns.
-    """
-    rows = conn.execute(
-        """
-        SELECT intent, COUNT(*) AS c FROM (
-          SELECT intent FROM policy_log
-          WHERE timestamp >= datetime('now', '-30 days')
-          ORDER BY id DESC LIMIT 100
-        )
-        GROUP BY intent
-        ORDER BY c DESC
-        """
-    ).fetchall()
-    name = "policy_intent_diversity"
-    total = sum(int(r[1]) for r in rows)
-    if total < _MIN_SAMPLE:
-        return MetricResult(
-            name, Status.OK, None,
-            f"skipped — only {total} policy_log rows in last 30d",
-        )
-    top_intent, top_count = rows[0][0], int(rows[0][1])
-    pct = 100.0 * top_count / total
-    ceiling = POLICY_INTENT_DOMINANCE_CEILING_PCT
-    if pct > ceiling:
-        return MetricResult(
-            name, Status.BREACH, pct,
-            f"intent {top_intent!r} at {pct:.0f}% ({top_count}/{total}) "
-            f"exceeds {ceiling:.0f}% ceiling",
-        )
-    return MetricResult(
-        name, Status.OK, pct,
-        f"top intent {top_intent!r} at {pct:.0f}% ({top_count}/{total})",
-    )
-
-
 # ── main ─────────────────────────────────────────────────────────────────────
 
 
 # One-line "what this metric catches" prefix shown alongside each result so
 # the report is self-explanatory without consulting docs.
 _METRIC_BLURB: dict[str, str] = {
-    "policy_log_freshness": (
-        "% of last-7d sessions with no policy_log row written — catches a "
-        "silent response-policy classifier drop-out"
-    ),
     "topic_freshness": (
         "% of last-7d-accessed in-pipeline-era contents that have an active "
         "Topic Card — catches extraction-pipeline regressions"
@@ -273,17 +171,11 @@ _METRIC_BLURB: dict[str, str] = {
         "% of active topic_attrs rows with TRIM(value) < 10 chars — catches "
         "semantically-empty Topic Cards injected at the front door"
     ),
-    "policy_intent_diversity": (
-        "dominant-intent share over the last 100 recent (≤30d) policy_log "
-        "rows — catches intent-classifier collapse"
-    ),
 }
 
 _METRIC_ORDER: dict[str, int] = {
-    "policy_log_freshness": 0,
-    "topic_freshness": 1,
-    "topic_card_quality": 2,
-    "policy_intent_diversity": 3,
+    "topic_freshness": 0,
+    "topic_card_quality": 1,
 }
 
 
@@ -294,13 +186,9 @@ def _format_block(r: MetricResult) -> str:
 
 
 def main() -> int:
-    sessions_db = _sessions_db_path()
     raw_store_db = _raw_store_db_path()
 
     results: list[MetricResult] = []
-    with sqlite3.connect(sessions_db) as sconn:
-        results.append(metric_policy_log_freshness(sconn))
-        results.append(metric_policy_intent_diversity(sconn))
     with sqlite3.connect(raw_store_db) as rconn:
         results.append(metric_topic_freshness(rconn))
         results.append(metric_topic_card_quality(rconn))
@@ -308,7 +196,6 @@ def main() -> int:
     results.sort(key=lambda r: _METRIC_ORDER[r.name])
 
     print("Front-door substrate health")
-    print(f"  sessions.db:  {sessions_db}")
     print(f"  raw_store.db: {raw_store_db}")
     print()
     for r in results:

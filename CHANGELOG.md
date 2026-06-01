@@ -14,6 +14,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Changed
 
 - **`core.prompts.composers.ResponsePolicy` / `select_response_policy` / `compose_policy_message` and `core.prompts.assembly.compose_policy_injection` / `compose_per_turn_block_canonical` retained as replay-only surfaces.** The replay substrate (`packages/eval/src/eval/replay/`) and the `ab_*__session` notebooks rebuild `ResponsePolicy` from historical `sessions.db.policy_log` rows to A/B compare anchor / no-policy variants against recorded transcripts; nothing in production calls them now. Docstrings on `assembly.py` updated to reflect the replay-only contract. (`packages/core/src/core/prompts/assembly.py`)
+- **`scripts/check_frontdoor_health.py` drops the two `policy_log`-backed metrics** (`policy_log_freshness`, `policy_intent_diversity`). Without the production policy writer, every new session would have shown silent on `policy_log_freshness` (instant BREACH) and `policy_intent_diversity` would have read a stale 30-day window. Topic Card freshness + Topic Card quality remain as the live front-door substrate-health signals. (`scripts/check_frontdoor_health.py`, `tests/test_frontdoor_health.py`)
 
 ---
 
