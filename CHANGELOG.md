@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.3] — 2026-06-01
+
+### Added
+
+- **`eval.replay.render` — shared side-by-side column renderer for replay notebooks.** `column_html(label, text, *, accent, strip)` + `columns_row_html(cols)` + `display_columns(*pairs, accents=...)`. Four notebooks (`dump__turn`, `dump_exact__turn`, `ab_prompt__session`, `ab_tieback__turn`) had inline copies of the same flex-column HTML helper — past the replay README's "twice in a row" extraction signal. Migrated to the shared module; `ab_subagent__turn` stays inline (uses a different grid layout). 10 unit tests cover label/body rendering, HTML escaping, whitespace strip toggle, accent override, default-palette cycling, IPython dispatch. README's "deferred" entry moved to "Promoted from deferred". (`packages/eval/src/eval/replay/render.py`, `packages/eval/src/eval/replay/__init__.py`, `packages/eval/src/eval/replay/README.md`)
+
+---
+
 ## [0.31.2] — 2026-06-01
 
 ### Added

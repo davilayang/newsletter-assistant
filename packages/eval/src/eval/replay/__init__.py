@@ -7,6 +7,12 @@
 # imported by both sides so replay cannot silently drift from prod.
 
 from .overrides import TurnOverride, reclassify_intent, rotate_anchor
+from .render import (
+    DEFAULT_ACCENTS,
+    column_html,
+    columns_row_html,
+    display_columns,
+)
 from .runner import (
     InvokeFn,
     Message,
@@ -18,6 +24,7 @@ from .runner import (
 from .session import ReplayTurn, SessionContext, SessionMetadata, SessionReplay
 
 __all__ = [
+    "DEFAULT_ACCENTS",
     "InvokeFn",
     "Message",
     "ReplayResult",
@@ -28,6 +35,9 @@ __all__ = [
     "TurnOverride",
     "TurnResult",
     "build_messages",
+    "column_html",
+    "columns_row_html",
+    "display_columns",
     "reclassify_intent",
     "rotate_anchor",
     "run_ab",

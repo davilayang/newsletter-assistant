@@ -82,7 +82,7 @@ for pkg in ("core", "knowledge", "eval"):
 
 from core.prompts import get_prompt
 from eval.replay import SessionReplay, run_ab
-from IPython.display import HTML, Markdown, display
+from IPython.display import Markdown, display
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
@@ -168,22 +168,8 @@ print(
 # context it saw.
 
 # %% tags=["render"]
-# Render — three-column HTML. Inline because layout/styling is per-eyeball,
-# not a library concern.
-import html as _html
-
 from core.prompts.composers import compose_policy_message, compose_topic_card_message
-
-
-def _column_html(label: str, response: str, *, accent: str = "#fafafa") -> str:
-    return (
-        f'<div style="flex:1; min-width:0; padding:0.5em; border:1px solid #ccc; '
-        f'border-radius:4px; margin:0.25em; background:{accent};">'
-        f'<h4 style="margin-top:0;">{_html.escape(label)}</h4>'
-        f'<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em;">'
-        f"{_html.escape(response)}</pre></div>"
-    )
-
+from eval.replay import display_columns
 
 _loaded_turns = {t.id: t for t in replay.turns(limit=TURN_LIMIT)}
 
@@ -202,19 +188,19 @@ def show_one(tr) -> None:
         f"</details>"
     )
     display(Markdown(header))
-    cols = [
-        _column_html(label, tr.responses.get(label, "(missing)"))
-        for label in result.variants
+    pairs: list[tuple[str, str]] = [
+        (label, tr.responses.get(label, "(missing)")) for label in result.variants
     ]
+    accents: list[str] = ["#fafafa"] * len(pairs)
     if SHOW_RECORDED:
-        cols.append(
-            _column_html(
+        pairs.append(
+            (
                 f"recorded ({meta.main_agent_prompt_label or '?'})",
                 tr.recorded_response or "(no recorded response)",
-                accent="#f5f1e8",
             )
         )
-    display(HTML(f'<div style="display:flex; flex-wrap:wrap;">{"".join(cols)}</div>'))
+        accents.append("#f5f1e8")
+    display_columns(*pairs, accents=accents)
 
 
 for tr in result.turns:
