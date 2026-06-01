@@ -10,7 +10,7 @@
 #
 # Per-turn production append unit is `inject_per_turn` (lens path) —
 # `compose_lens_path_messages` mirrors it. `compose_policy_injection`
-# is replay-only since v0.29.5 — production no longer injects policy at
+# is replay-only since v0.30.0 — production no longer injects policy at
 # the live LLM call; replay rebuilds it from `policy_log` for A/B
 # comparison. Canonical replay order: Topic → Profile → lens → Policy.
 #
@@ -114,7 +114,7 @@ def compose_policy_injection(policy: ResponsePolicy) -> Message:
     """Replay-only: compose one Policy system-message from a recorded ResponsePolicy.
 
     Production stopped injecting policy at the live LLM call in
-    v0.29.5 (intent classifier + agent-side policy injection deleted);
+    v0.30.0 (intent classifier + agent-side policy injection deleted);
     `policy_log` rows from earlier sessions remain replayable here.
     Calls `composers.compose_policy_message` via module attribute lookup
     at runtime so notebook-level monkey-patches propagate here without
