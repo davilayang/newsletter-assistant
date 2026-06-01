@@ -186,9 +186,12 @@ Table lens_log {
   }
 
   Note: '''
-    session_store._CREATE_LENS_LOG — per-turn lens pick audit. Legacy from the lens-first
-    steering era; kept as a dual-log alongside policy_log during the Phase 3
-    transition to the three-part front door.
+    session_store._CREATE_LENS_LOG — per-turn lens pick audit. Originally the
+    lens-first steering log; the policy_log dual-log it ran alongside is now
+    frozen (v0.30.0). Lens injection itself is still active as of this
+    version — `inject_lens_for_turn` writes here on every non-bypass turn.
+    Slated for removal once Phase 3.1 prose-shape facts plumbing lands;
+    until then, this table remains the live front-door steering log.
   '''
 }
 
@@ -212,6 +215,15 @@ Table policy_log {
 
   Note: '''
     session_store._CREATE_POLICY_LOG — response-policy audit (front-door Phase 3, v0.26.0).
+    FROZEN AS OF v0.30.0 — replay-only. The agent-side response-policy
+    injection path (`inject_response_policy_for_turn`) and the intent
+    classifier were deleted; no new rows are written by production. The
+    table is retained for historical replay: `packages/eval/src/eval/replay/`
+    and the `ab_*__session` notebooks rebuild `ResponsePolicy` from these
+    rows to A/B compare anchor / no-policy variants against recorded
+    transcripts. Do NOT treat empty/stale row windows as an observability
+    breach — the writer is gone by design.
+
     Per-turn record of the Response Policy: intent classification +
     opening_angle / hook_anchor / next_move_type, plus pointers back to the
     Topic Card (topic_content_id) and the Profile Card population

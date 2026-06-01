@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.30.0] — 2026-06-01
+
+### Removed
+
+- **Per-turn intent classifier + agent-side response-policy injection.** Every non-bypass voice/text turn previously fired a ≈50-input-token classifier sub-call and appended a `Shape this turn as: …` system message; both are gone. Default `MAIN_AGENT_PROMPT_LABEL=v2` unchanged — v2 now runs without policy amplification. v4-no-policy default flip stays deferred until task #22 re-test (`Review By 2026-06-15` on the Notion idea page). Deleted: `intent_classifier.py`, `inject_response_policy_for_turn`, `tracing.buffer_policy` + `_pending_policy_*` buffers, `build_intent_classifier_chain`, the `intent_classifier_*` blocks in `config/models.yaml`, `scripts/probe_intent_classifier_outputs.py`. (`services/agent/src/agent/agent.py`, `services/agent/src/agent/tracing.py`, `packages/core/src/core/llm/`, `config/models.yaml`)
+- **Two `policy_log`-backed frontdoor health metrics** (`policy_log_freshness`, `policy_intent_diversity`). Without the production writer, both would have lied — `policy_log_freshness` instant-BREACH on every new session, `policy_intent_diversity` reading a stale 30d window. Topic Card freshness + quality remain. (`scripts/check_frontdoor_health.py`)
+
+### Changed
+
+- **`ResponsePolicy` / `select_response_policy` / `compose_policy_message` / `compose_policy_injection` kept as replay-only surfaces.** `packages/eval/src/eval/replay/` and the `ab_*__session` notebooks rebuild policies from historical `sessions.db.policy_log` rows. `policy_log` table is now frozen — flagged in `docs/schema/sessions.dbml` so empty windows aren't mistaken for observability breach. dbdiagram.io render needs a manual re-paste. (`packages/core/src/core/prompts/assembly.py`, `docs/schema/sessions.dbml`)
+
+---
+
 ## [0.29.4] — 2026-06-01
 
 ### Added

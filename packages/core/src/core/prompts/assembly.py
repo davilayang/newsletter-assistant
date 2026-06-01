@@ -8,14 +8,11 @@
 # raw_store.db and call the same functions. Neither side reimplements
 # the orchestration.
 #
-# Two-function per-turn split matches production's actual append units —
-# `inject_per_turn` (lens path) and `inject_response_policy_for_turn`
-# (policy path) run concurrently via asyncio.gather in agent.py. Each
-# production path corresponds to ONE function here. Replay walks both in
-# a canonical ordering (Topic → Profile → lens → Policy); the canonical
-# ordering is REPLAY's truth, not necessarily production's literal
-# race-resolved order. See `assemble_full_context` docstring for the
-# trade-off.
+# Per-turn production append unit is `inject_per_turn` (lens path) —
+# `compose_lens_path_messages` mirrors it. `compose_policy_injection`
+# is replay-only since v0.30.0 — production no longer injects policy at
+# the live LLM call; replay rebuilds it from `policy_log` for A/B
+# comparison. Canonical replay order: Topic → Profile → lens → Policy.
 #
 # Cache contract: messages appended in deterministic order so OpenAI's
 # auto-prompt-prefix cache hits.
@@ -114,13 +111,14 @@ def compose_lens_path_messages(
 
 
 def compose_policy_injection(policy: ResponsePolicy) -> Message:
-    """Mirror what `inject_response_policy_for_turn` appends — one Policy message.
+    """Replay-only: compose one Policy system-message from a recorded ResponsePolicy.
 
-    Calls `composers.compose_policy_message` via module attribute lookup at
-    runtime (not a captured-at-import-time binding) so notebook-level
-    monkey-patches on `composers.compose_policy_message` propagate here
-    without needing to patch both modules. See
-    `eval/notebooks/ab_anchor__session.ipynb` for the patching pattern.
+    Production stopped injecting policy at the live LLM call in
+    v0.30.0 (intent classifier + agent-side policy injection deleted);
+    `policy_log` rows from earlier sessions remain replayable here.
+    Calls `composers.compose_policy_message` via module attribute lookup
+    at runtime so notebook-level monkey-patches propagate here without
+    needing to patch both modules.
     """
     return {"role": "system", "content": composers.compose_policy_message(policy)}
 

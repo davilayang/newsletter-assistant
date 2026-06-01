@@ -20,8 +20,8 @@ T = TypeVar("T", bound=BaseModel)
 
 
 # Stable preamble — the cacheable prefix shared across every sub-agent
-# caller in the project (extraction, ask_about_content, intent_classifier,
-# profile_processor, summarize). OpenAI's prompt cache fires on identical
+# caller in the project (extraction, ask_about_content, profile_processor,
+# summarize). OpenAI's prompt cache fires on identical
 # prefixes ≥ 1024 tokens; the preamble + a same-article content body becomes
 # the prefix that hits cache across `extract_content` → repeated
 # `ask_about_content` calls within a session.
@@ -72,9 +72,8 @@ def _build_messages(content: str, instruction: str) -> list[BaseMessage]:
 
 
 class ChainBuilder(Protocol):
-    """Callable that builds a primary→fallback chain. Production builders
-    are `build_sub_agent_chain` and `build_intent_classifier_chain`; tests
-    pass a stub matching the same shape."""
+    """Callable that builds a primary→fallback chain. Production builder
+    is `build_sub_agent_chain`; tests pass a stub matching the same shape."""
 
     def __call__(
         self, *, temperature: float, max_completion_tokens: int
@@ -132,8 +131,8 @@ async def call(
     `llm/<provider>/<model>` label identifying the *actual* backend
     that answered, and `is_fallback=True` if a non-primary backend won.
 
-    `chain_builder` overrides the default (used by `intent_classifier`
-    for its tighter chain). `trace_id` pins the observation to a
+    `chain_builder` overrides the default for callers that want a
+    tighter chain. `trace_id` pins the observation to a
     specific turn — required by background daemon-thread callers
     (profile_processor) where `_last_turn_trace_id` has advanced by
     the time the regen completes.

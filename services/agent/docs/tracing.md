@@ -33,7 +33,7 @@ session = pr-review-XXXXXXXX  (or newsletter-<short-id> for the frontend)
 │  │  │                                     `.input` = full chronological message stack.
 │  │  │                                     This is where you see exactly what the LLM was asked,
 │  │  │                                     including every injected Topic Card / Profile Card /
-│  │  │                                     lens / Response Policy system message.
+│  │  │                                     lens system message.
 │  │  ├─ function_tool                    ← LiveKit-internal, around each tool dispatch
 │  │  └─ tts_node                         ← per TTS synthesis
 │  │
@@ -70,8 +70,6 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_llm_metrics             — from metrics_collected event (model, tokens, ttft, is_fallback)
 ├─ _pending_lens_meta               — lens, lens_chosen_by, lens_facts_count
 ├─ _pending_lens_message            — composed lens text; becomes trace.input chat array entry
-├─ _pending_policy_meta             — policy_intent, opening_angle, hook_anchor, next_move_type, content_id
-├─ _pending_policy_message          — composed policy directive ("Shape this turn as: X. Anchor on: Y…")
 ├─ _pending_topic_meta              — topic_content_id, topic_attrs_count
 ├─ _pending_topic_card_message      — composed "Topic card:\n- attribute: value" block
 ├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"raw_facts"|"none")
@@ -79,7 +77,7 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_turn_trace_id           — UUID pre-allocated at turn entry; reused by _emit_turn
 └─ _last_turn_trace_id              — trace_id of the most recently emitted session_turn_*
 
-The four `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → Lens → Policy → user). Empty buffers are skipped. The four `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
+The three `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → Lens → user). Empty buffers are skipped. The three `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
 ```
 
 `_pending_turn_trace_id` is the trickiest. It exists because **`conversation_item_added` for the user message fires LATER than the inject phase** — see "Event-ordering gotchas" below. `begin_user_turn()` pre-allocates the id at turn entry so any sub-agent fired during the inject phase pins to the correct upcoming turn.
@@ -102,25 +100,14 @@ T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
     │  └─ pre-allocates _pending_turn_trace_id (UUID)
     │     Required: conversation_item_added for the user message fires
     │     AFTER this callback returns, so without pre-allocation any
-    │     sub-agent fired in T2 would pin to the previous turn's id.
+    │     sub-agent fired during the inject phase would pin to the
+    │     previous turn's id.
     │
-    └─ asyncio.gather(
-         inject_lens_for_turn:
-           inject_per_turn → picks lens, composes lens message,
-           injects Topic Card + Profile Card + lens system msgs,
-           writes sessions.db.lens_log
-           → tracing.buffer_lens / buffer_topic_card / buffer_profile_card
-
-         inject_response_policy_for_turn:
-           classify_turn_intent → core.llm.call(intent_classifier)
-             └─ add_llm_call_observation (trace_id=None)
-                falls back to _pending_turn_trace_id
-                → llm:intent_classifier SPAN nested under the in-flight turn
-           select_response_policy → compose_policy_message →
-             inject system msg into chat_ctx,
-             write sessions.db.policy_log
-           → tracing.buffer_policy
-       )
+    └─ inject_lens_for_turn:
+         inject_per_turn → picks lens, composes lens message,
+         injects Topic Card + Profile Card + lens system msgs,
+         writes sessions.db.lens_log
+         → tracing.buffer_lens / buffer_topic_card / buffer_profile_card
 
 T2  generate_reply / framework continues
     │
@@ -172,17 +159,14 @@ T6  conversation_item_added for the assistant reply
             - _pending_lens_meta
             - _pending_topic_meta
             - _pending_profile_meta
-            - _pending_policy_meta
             - interrupted, transcript_confidence (if any)
           
           If any per-turn system message was buffered (Topic Card,
-          Profile Card, lens, or Policy directive) AND no tool emitted
-          first, trace.input is a chat-message array in the order the
-          LLM saw them:
+          Profile Card, or lens) AND no tool emitted first, trace.input
+          is a chat-message array in the order the LLM saw them:
             [{role: system, content: Topic Card},
              {role: system, content: Profile Card},
              {role: system, content: Lens instruction},
-             {role: system, content: Policy directive},
              {role: user,   content: user text}]
           Slots are skipped when empty (arxiv content with no Topic Card
           → entry omitted, not present-but-blank). When NOTHING was
@@ -216,7 +200,7 @@ These are the surprises that cost us a live-review cycle to find. Read before ch
 
 The LiveKit framework adds the user message to the session's chat history at the end of the turn-entry callback or during `sess.generate_reply(user_input=…)`. The `conversation_item_added` event handler in `agent.py` (which calls `emit_turn_trace(role="user")`) therefore fires AFTER the inject phase — too late to pre-allocate the trace_id for a sub-agent that runs during inject.
 
-**Implication:** any per-turn sub-agent (currently `intent_classifier`, future ones) needs `_pending_turn_trace_id` pre-allocated by `begin_user_turn()` before the inject phase runs. Both `on_user_turn_completed` and `_safe_text_input_cb` already call this after the `/help` bypass.
+**Implication:** any per-turn sub-agent fired during the inject phase needs `_pending_turn_trace_id` pre-allocated by `begin_user_turn()` before inject runs. Both `on_user_turn_completed` and `_safe_text_input_cb` already call this after the `/help` bypass.
 
 ### `function_tools_executed` fires AFTER the tool body
 
@@ -316,7 +300,7 @@ the provider in `tracing.init()` so `knowledge/` keeps zero dependency on
 
 E.g. a new "what generated this turn?" classification that should be filterable in the Langfuse UI. If the new layer ALSO injects a system message into the LLM's chat_ctx (e.g. an additional card), do both halves — the metadata fields AND the composed message — in one pass so they stay in lockstep.
 
-1. **Add a buffer pair** in `tracing.py`, mirroring `buffer_policy` / `buffer_topic_card`:
+1. **Add a buffer pair** in `tracing.py`, mirroring `buffer_topic_card`:
    ```python
    _pending_yourthing_meta: dict | None = None
    _pending_yourthing_message: str | None = None
@@ -350,7 +334,6 @@ E.g. a new "what generated this turn?" classification that should be filterable 
            _pending_topic_card_message,
            _pending_profile_card_message,
            _pending_lens_message,
-           _pending_policy_message,
            _pending_yourthing_message,  # ← position matters: where did your layer
                                           #    append to chat_ctx relative to the others?
        ) if msg
@@ -362,7 +345,7 @@ E.g. a new "what generated this turn?" classification that should be filterable 
 5. **Call `buffer_yourthing(..., composed_message=msg)` at the point your data is ready**, BEFORE the assistant emit. The natural place is inside the inject methods in `agent.py` (or `inject_per_turn` in `memory/context.py`) right next to where the message gets appended to chat_ctx. Pass the EXACT SAME string to both — never re-compose or paraphrase.
 
 6. **Add tests** in `tests/agent/test_tracing.py`:
-   - meta-attached-to-assistant-turn (mirrors `TestPolicyBuffer`)
+   - meta-attached-to-assistant-turn (mirrors `TestTopicCardBuffer`)
    - cleared-after-use
    - session-reset-clears-it
    - composed message appears in trace.input chat array in the right position (mirrors `test_all_injected_system_messages_appear_in_chat_array`)

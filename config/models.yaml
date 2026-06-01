@@ -48,25 +48,6 @@ sub_agent_fallback:
   attempt_timeout: 20.0
 
 # ---------------------------------------------------------------------------
-# Intent classifier LLM chain (per-turn, fast, short output).
-# Fires on every non-/help voice + text turn before generate_reply, so
-# its latency is felt by the user. Primary is OpenAI with a tight
-# timeout so Ollama Cloud tail latency doesn't bleed into user-felt
-# response time. Fallback uses Ollama for resilience when OpenAI is
-# degraded.
-# ---------------------------------------------------------------------------
-intent_classifier_primary:
-  model: gpt-4.1-mini
-  provider: openai
-  attempt_timeout: 3.0
-
-intent_classifier_fallback:
-  model: gemma4:31b-cloud
-  base_url: https://ollama.com/v1
-  provider: ollama
-  attempt_timeout: 10.0
-
-# ---------------------------------------------------------------------------
 # TTS — text-to-speech (Kokoros, Rust)
 # https://github.com/lucasjinreal/Kokoros
 # Previously: https://github.com/remsky/Kokoro-FastAPI (PyTorch memory leak: hexgrad/kokoro#152)

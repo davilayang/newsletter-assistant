@@ -302,11 +302,9 @@ class TestLensBuffer:
 
     def test_all_injected_system_messages_appear_in_chat_array(self, _setup_tracing):
         """`session_turn_NNN.input` mirrors the per-turn
-        shaping the LLM saw — Topic Card + Profile Card + lens + policy
-        directive, in the same order the agent appended them to chat_ctx,
-        followed by the user message. The goal is the per-turn trace
-        view tells you what produced the response without drilling into
-        the parent `voice_session > llm_node > llm_request` observation.
+        shaping the LLM saw — Topic Card + Profile Card + lens,
+        in the same order the agent appended them to chat_ctx,
+        followed by the user message.
         """
         tracing.buffer_topic_card(
             content_id="medium-xyz",
@@ -324,38 +322,27 @@ class TestLensBuffer:
             facts_count=0,
             composed_message="When you are answering a substantive question…",
         )
-        tracing.buffer_policy(
-            intent="mechanism",
-            opening_angle="explain",
-            hook_anchor="lock weights once",
-            next_move_type="paraphrase_check",
-            content_id="medium-xyz",
-            composed_message="Shape this turn as: explain. Anchor on: lock weights once. Next move: paraphrase_check.",
-        )
         tracing.emit_turn_trace(role="user", content="how does this work?")
         tracing.emit_turn_trace(role="assistant", content="It works by…")
 
         traces = _get_batch_calls(_setup_tracing)
         chat = traces[0]["input"]
         assert isinstance(chat, list)
-        # Order matches what the LLM actually saw on the LiveKit side:
-        # Topic Card → Profile Card → lens → policy directive → user.
+        # Order matches LiveKit side: Topic Card → Profile Card → lens → user.
         assert chat[0]["role"] == "system"
         assert "Topic card" in chat[0]["content"]
         assert chat[1]["role"] == "system"
         assert "User profile" in chat[1]["content"]
         assert chat[2]["role"] == "system"
         assert "When you are answering" in chat[2]["content"]
-        assert chat[3]["role"] == "system"
-        assert "Shape this turn as" in chat[3]["content"]
-        assert chat[4] == {"role": "user", "content": "how does this work?"}
+        assert chat[3] == {"role": "user", "content": "how does this work?"}
 
     def test_partial_injection_only_includes_buffered_messages(self, _setup_tracing):
         """When Topic Card is empty (e.g. arxiv content with no extracted
         Topic Card) the input array skips that slot — the operator sees
         only what was actually injected this turn, not phantom empty rows.
         """
-        # Topic Card omitted. Profile + lens + policy injected.
+        # Topic Card omitted. Profile + lens injected.
         tracing.buffer_profile_card(
             attrs_count=4, source="card", composed_message="User profile:\n- role: x"
         )
@@ -365,42 +352,25 @@ class TestLensBuffer:
             facts_count=0,
             composed_message="Lens instruction here",
         )
-        tracing.buffer_policy(
-            intent="mechanism",
-            opening_angle="explain",
-            hook_anchor=None,
-            next_move_type="paraphrase_check",
-            content_id=None,
-            composed_message="Shape this turn as: explain. Next move: paraphrase_check.",
-        )
         tracing.emit_turn_trace(role="user", content="why?")
         tracing.emit_turn_trace(role="assistant", content="because…")
 
         traces = _get_batch_calls(_setup_tracing)
         chat = traces[0]["input"]
         assert isinstance(chat, list)
-        assert len(chat) == 4  # profile + lens + policy + user, no topic
+        assert len(chat) == 3  # profile + lens + user, no topic
         assert "User profile" in chat[0]["content"]
         assert "Lens instruction" in chat[1]["content"]
-        assert "Shape this turn" in chat[2]["content"]
-        assert chat[3]["role"] == "user"
+        assert chat[2]["role"] == "user"
 
     def test_all_buffered_messages_cleared_after_use(self, _setup_tracing):
-        """Topic Card / Profile Card / Policy buffers all reset alongside the lens buffer after
-        the assistant turn emits."""
+        """Topic Card / Profile Card buffers reset alongside the lens
+        buffer after the assistant turn emits."""
         tracing.buffer_topic_card(
             content_id="x", attrs_count=1, composed_message="Topic card: x"
         )
         tracing.buffer_profile_card(
             attrs_count=1, source="card", composed_message="User profile: y"
-        )
-        tracing.buffer_policy(
-            intent="mechanism",
-            opening_angle="explain",
-            hook_anchor=None,
-            next_move_type="paraphrase_check",
-            content_id=None,
-            composed_message="Shape this turn as: explain.",
         )
         tracing.emit_turn_trace(role="assistant", content="turn 1")
         tracing.emit_turn_trace(role="assistant", content="turn 2")
@@ -461,15 +431,10 @@ class TestLLMCallObservationTraceIdOverride:
         assert self._last_observation_trace_id(_setup_tracing) == triggering_trace
 
     def test_default_fallback_prefers_pending_over_last_turn(self, _setup_tracing):
-        """Sub-agent calls from inside `on_user_turn_completed` (e.g. the
-        intent classifier) fire BEFORE the assistant emit advances
-        `_last_turn_trace_id` to the new turn. Reading the bare global
-        in those cases attributes the observation to the PREVIOUS turn.
-
-        Observed empirically in session newsletter-76f9d29d5a30 — the
-        `llm:intent_classifier` for the "What is the Hardware Graph
-        Engine" question landed on session_turn_006 (prior assistant
-        emit) instead of session_turn_007 (the question's own turn).
+        """Sub-agent calls fired from inside the inject phase
+        of `on_user_turn_completed` run BEFORE the assistant emit
+        advances `_last_turn_trace_id`. Reading the bare global in
+        those cases attributes the observation to the PREVIOUS turn.
 
         Fix: the trace_id fallback inside `_add_observation_to_last_turn`
         prefers `_pending_turn_trace_id` when present.
@@ -484,15 +449,14 @@ class TestLLMCallObservationTraceIdOverride:
         in_flight = tracing._pending_turn_trace_id
         assert in_flight is not None and in_flight != previous_turn
 
-        # Sub-agent call from inside on_user_turn_completed (intent
-        # classifier) runs BEFORE any assistant/tool_call emit. With the
-        # fallback fix, the observation should attach to the IN-FLIGHT
-        # turn, not the previous one.
+        # Sub-agent call from inside the inject phase runs BEFORE any
+        # assistant/tool_call emit. With the fallback fix, the
+        # observation should attach to the IN-FLIGHT turn.
         tracing.add_llm_call_observation(
-            name="llm:intent_classifier",
-            instruction="Classify.",
+            name="llm:sub_agent",
+            instruction="Extract.",
             content="new question",
-            output="mechanism",
+            output="result",
             model="llm/test",
             duration_ms=5.0,
         )
@@ -546,10 +510,10 @@ class TestLLMCallObservationTraceIdOverride:
         current = tracing._last_turn_trace_id
 
         tracing.add_llm_call_observation(
-            name="llm:intent_classifier",
-            instruction="Classify.",
+            name="llm:sub_agent",
+            instruction="Extract.",
             content="What can you do?",
-            output="mechanism",
+            output="result",
             model="llm/test",
             duration_ms=5.0,
         )
@@ -558,61 +522,8 @@ class TestLLMCallObservationTraceIdOverride:
 
 
 # ---------------------------------------------------------------------------
-# Topic Card / Profile Card / Response Policy metadata buffers
+# Topic Card / Profile Card metadata buffers
 # ---------------------------------------------------------------------------
-
-
-class TestPolicyBuffer:
-    def test_policy_meta_attached_to_assistant_turn(self, _setup_tracing):
-        tracing.buffer_policy(
-            intent="applicability",
-            opening_angle="apply",
-            hook_anchor="vector store",
-            next_move_type="suggest_action",
-            content_id="medium-abc123",
-        )
-        tracing.emit_turn_trace(role="user", content="how do I use this?")
-        tracing.emit_turn_trace(role="assistant", content="Try wiring it to…")
-
-        traces = _get_batch_calls(_setup_tracing)
-        meta = traces[0]["metadata"]
-        assert meta["policy_intent"] == "applicability"
-        assert meta["policy_opening_angle"] == "apply"
-        assert meta["policy_hook_anchor"] == "vector store"
-        assert meta["policy_next_move_type"] == "suggest_action"
-        assert meta["policy_content_id"] == "medium-abc123"
-
-    def test_policy_hook_anchor_none_serialises_cleanly(self, _setup_tracing):
-        """Policy.hook_anchor can be None (no Topic Card → no anchor)."""
-        tracing.buffer_policy(
-            intent="mechanism",
-            opening_angle="explain",
-            hook_anchor=None,
-            next_move_type="explain_more",
-            content_id=None,
-        )
-        tracing.emit_turn_trace(role="assistant", content="…")
-
-        traces = _get_batch_calls(_setup_tracing)
-        meta = traces[0]["metadata"]
-        assert meta["policy_hook_anchor"] is None
-        assert meta["policy_content_id"] is None
-
-    def test_policy_buffer_cleared_after_use(self, _setup_tracing):
-        tracing.buffer_policy(
-            intent="comparison",
-            opening_angle="compare",
-            hook_anchor="A vs B",
-            next_move_type="contrast",
-            content_id="x",
-        )
-        tracing.emit_turn_trace(role="assistant", content="Turn 1")
-        tracing.emit_turn_trace(role="assistant", content="Turn 2")
-
-        traces = _get_batch_calls(_setup_tracing)
-        # Second turn must not re-attach stale policy metadata.
-        meta2 = traces[1]["metadata"] or {}
-        assert "policy_intent" not in meta2
 
 
 class TestTopicCardBuffer:
@@ -670,22 +581,14 @@ class TestProfileCardBuffer:
 
 class TestPhase35BuffersResetOnNewSession:
     def test_set_session_id_clears_phase35_buffers(self, _setup_tracing):
-        tracing.buffer_policy(
-            intent="x",
-            opening_angle="x",
-            hook_anchor="x",
-            next_move_type="x",
-            content_id="x",
-        )
         tracing.buffer_topic_card(content_id="x", attrs_count=1)
         tracing.buffer_profile_card(attrs_count=1, source="card")
         tracing.set_session_id("fresh")
         tracing.emit_turn_trace(role="assistant", content="hi")
 
         traces = _get_batch_calls(_setup_tracing)
-        # Fresh session → no policy/topic/profile metadata should bleed through.
+        # Fresh session → no topic/profile metadata should bleed through.
         meta = traces[0]["metadata"] or {}
-        assert "policy_intent" not in meta
         assert "topic_content_id" not in meta
         assert "profile_attrs_count" not in meta
 

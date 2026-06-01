@@ -91,8 +91,8 @@ Public symbols re-exported from `core.prompts`:
 
 - `compose_profile_card_message(card)` — Profile Card → system-message block
 - `compose_topic_card_message(card)` — Topic Card → system-message block
-- `select_response_policy(intent, *, topic_card, profile_card, topic_content_id)` → `ResponsePolicy`
-- `compose_policy_message(policy)` — `ResponsePolicy` → per-turn directive string
+- `select_response_policy(intent, *, topic_card, profile_card, topic_content_id)` → `ResponsePolicy` — **replay-only since v0.30.0;** used by `eval.replay.overrides.rotate_anchor` and the `ab_*__session` notebooks
+- `compose_policy_message(policy)` — `ResponsePolicy` → per-turn directive string — **replay-only since v0.30.0;** production no longer injects policy at the live LLM call
 - `ResponsePolicy` — frozen dataclass (`opening_angle`, `hook_anchor`, `next_move_type`, `topic_content_id`)
 - `HOOK_ANCHOR_FALLBACKS` — priority tuple used by `select_response_policy` and `eval.replay.overrides.rotate_anchor`
 
@@ -111,14 +111,14 @@ patch. `ResponsePolicy` is the only symbol imported directly — it is a
 type, not a patch target.
 
 This is the single source of truth for what a `ChatContext` contains at
-any point in a session. Both production paths and replay call the same
-five functions, so neither side reimplements the ordering logic:
+any point in a session. Both production paths and replay call into these
+functions, so neither side reimplements the ordering logic:
 
 - **Production paths:**
   `services/agent/src/agent/memory/context.py:build_chat_context` calls
   `build_session_prefix`; `inject_per_turn` calls `compose_lens_path_messages`.
-  `services/agent/src/agent/agent.py:inject_response_policy_for_turn` calls
-  `compose_policy_injection` (via `composers.py` directly — one message).
+  Policy injection was removed in v0.30.0 — `compose_policy_injection` and
+  `compose_per_turn_block_canonical` are replay-only since then.
 - **Replay path:**
   `packages/eval/src/eval/replay/runner.py:build_messages` calls
   `assemble_full_context` (and `compose_per_turn_block_canonical` for the
@@ -132,13 +132,14 @@ Public functions in `assembly.py` (also in `core.prompts` namespace):
 - `compose_lens_path_messages(*, topic_card, profile_card, lens_message)` →
   `list[Message]` — mirrors what `inject_per_turn` appends each turn:
   Topic Card → Profile Card → lens instruction (empty / None slots dropped).
-- `compose_policy_injection(policy)` → `Message` — mirrors what
-  `inject_response_policy_for_turn` appends: one Policy directive system
-  message.
+- `compose_policy_injection(policy)` → `Message` — **replay-only since v0.30.0.**
+  Composes one Policy directive system message from a recorded `ResponsePolicy`.
+  Production no longer injects policy at the live LLM call; this function
+  rebuilds it from `sessions.db.policy_log` rows for A/B replay.
 - `compose_per_turn_block_canonical(*, topic_card, profile_card, lens_message, policy)` →
-  `list[Message]` — union of the above two in canonical replay order
-  (Topic → Profile → lens → Policy). Production's two concurrent paths may
-  race; replay picks this deterministic ordering for snapshot stability.
+  `list[Message]` — **replay-only since v0.30.0.** Union of `compose_lens_path_messages`
+  + `compose_policy_injection` in canonical replay order (Topic → Profile → lens → Policy).
+  Production does not produce this list; replay uses it for a stable snapshot ordering.
 - `assemble_full_context(prompt_body, session_prefix, history_turns, current_turn)` →
   `list[Message]` — assembles the full cumulative message list for one
   generation step: `[system prompt] + session_prefix + flatten(history) +
