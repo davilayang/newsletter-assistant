@@ -370,6 +370,41 @@ class TestLLMCallObservationTraceIdOverride:
 
         assert self._last_observation_trace_id(_setup_tracing) == in_flight
 
+    def test_begin_user_turn_pre_allocates_before_inject_phase(self, _setup_tracing):
+        """The voice + text turn-entry callbacks call `begin_user_turn`
+        BEFORE the inject phase fires sub-agents. Without pre-allocation,
+        any per-turn sub-agent in that phase reads stale state — there is
+        no `_pending_turn_trace_id` yet (user emit fires LATER via
+        `conversation_item_added`), and `_last_turn_trace_id` is the
+        previous turn. Verify pre-allocation directly: `begin_user_turn`
+        sets `_pending_turn_trace_id` to a fresh UUID hex, the snapshot
+        helper exposes it, and a subsequent `emit_turn_trace(role="user")`
+        reuses (does NOT overwrite) the pre-allocated value.
+        """
+        tracing.emit_turn_trace(role="user", content="prior")
+        tracing.emit_turn_trace(role="assistant", content="reply")
+        previous_turn = tracing._last_turn_trace_id
+
+        tracing.begin_user_turn()
+        pre_allocated = tracing._pending_turn_trace_id
+        assert pre_allocated is not None
+        assert pre_allocated != previous_turn
+        assert tracing.snapshot_current_turn_trace_id() == pre_allocated
+
+        tracing.emit_turn_trace(role="user", content="new question")
+        assert tracing._pending_turn_trace_id == pre_allocated
+
+    def test_begin_user_turn_is_idempotent(self, _setup_tracing):
+        """Second call within the same turn must not overwrite the
+        first call's allocation — otherwise a re-entrant call from
+        the framework would orphan any observation already posted
+        against the first id.
+        """
+        tracing.begin_user_turn()
+        first = tracing._pending_turn_trace_id
+        tracing.begin_user_turn()
+        assert tracing._pending_turn_trace_id == first
+
     def test_user_emit_pre_allocates_turn_trace_id_for_in_flight_tools(
         self, _setup_tracing
     ):
@@ -466,15 +501,6 @@ class TestProfileCardBuffer:
         assert meta["profile_attrs_count"] == 4
         assert meta["profile_source"] == "card"
 
-    def test_profile_buffer_raw_facts_fallback(self, _setup_tracing):
-        """source='raw_facts' marks turns served by the deprecated path."""
-        tracing.buffer_profile_card(attrs_count=2, source="raw_facts")
-        tracing.emit_turn_trace(role="assistant", content="…")
-
-        traces = _get_batch_calls(_setup_tracing)
-        meta = traces[0]["metadata"]
-        assert meta["profile_source"] == "raw_facts"
-
     def test_profile_buffer_cleared_after_use(self, _setup_tracing):
         tracing.buffer_profile_card(attrs_count=4, source="card")
         tracing.emit_turn_trace(role="assistant", content="Turn 1")
@@ -498,6 +524,18 @@ class TestPhase35BuffersResetOnNewSession:
         meta = traces[0]["metadata"] or {}
         assert "topic_content_id" not in meta
         assert "profile_attrs_count" not in meta
+
+    def test_set_session_id_clears_pending_turn_trace_id(self, _setup_tracing):
+        """A pre-allocated trace_id from an aborted turn must not leak into
+        the next session — otherwise the next session's first user emit
+        reuses it and observations split across two unrelated session IDs.
+        """
+        tracing.begin_user_turn()
+        assert tracing._pending_turn_trace_id is not None
+
+        tracing.set_session_id("fresh")
+
+        assert tracing._pending_turn_trace_id is None
 
 
 # ---------------------------------------------------------------------------
@@ -562,6 +600,74 @@ class TestFlushPending:
 
         traces = _get_batch_calls(_setup_tracing)
         assert len(traces) == 1  # Only the paired turn
+
+    def test_attaches_buffered_metadata(self, _setup_tracing):
+        """An orphaned final-turn trace (user message, no assistant reply)
+        should still carry the metadata the inject phase prepared. Before
+        the fix `flush_pending` emitted with metadata=None, dropping
+        Topic Card / Profile Card / transcript confidence / LLM metrics.
+        """
+        tracing.buffer_topic_card(
+            content_id="medium-xyz",
+            attrs_count=5,
+            composed_message="Topic card:\n- core mechanism: X",
+        )
+        tracing.buffer_profile_card(
+            attrs_count=4,
+            source="card",
+            composed_message="User profile:\n- role: engineer",
+        )
+        tracing.buffer_llm_metrics(
+            model="llm/test",
+            input_tokens=10,
+            output_tokens=0,
+            ttft_ms=120,
+            is_fallback=False,
+        )
+        tracing.emit_turn_trace(
+            role="user", content="orphaned", transcript_confidence=0.91
+        )
+        tracing.flush_pending()
+
+        traces = _get_batch_calls(_setup_tracing)
+        assert len(traces) == 1
+        trace = traces[0]
+        assert trace["output"] is None
+        # Input is a chat-array because system messages were buffered.
+        assert isinstance(trace["input"], list)
+        roles = [m["role"] for m in trace["input"]]
+        assert roles == ["system", "system", "user"]
+        meta = trace["metadata"]
+        assert meta["topic_content_id"] == "medium-xyz"
+        assert meta["profile_attrs_count"] == 4
+        assert meta["transcript_confidence"] == 0.91
+        assert meta["model"] == "llm/test"
+
+    def test_clears_all_pending_buffers(self, _setup_tracing):
+        """After flush every per-turn buffer must be cleared so the next
+        emit on this module doesn't reuse stale state. The dangerous case
+        is a worker reused for a follow-on session without an intervening
+        `set_session_id` call.
+        """
+        tracing.buffer_topic_card(
+            content_id="x", attrs_count=1, composed_message="topic"
+        )
+        tracing.buffer_profile_card(
+            attrs_count=1, source="card", composed_message="profile"
+        )
+        tracing.buffer_llm_metrics(
+            model="m", input_tokens=1, output_tokens=0, ttft_ms=1, is_fallback=False
+        )
+        tracing.emit_turn_trace(role="user", content="x", transcript_confidence=0.5)
+        tracing.flush_pending()
+
+        assert tracing._pending_user_message is None
+        assert tracing._pending_transcript_confidence is None
+        assert tracing._pending_llm_metrics is None
+        assert tracing._pending_topic_meta is None
+        assert tracing._pending_profile_meta is None
+        assert tracing._pending_topic_card_message is None
+        assert tracing._pending_profile_card_message is None
 
 
 # ---------------------------------------------------------------------------

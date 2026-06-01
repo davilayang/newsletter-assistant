@@ -9,6 +9,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.6] — 2026-06-01
+
+### Changed
+
+- **`tracing.flush_pending` now attaches buffered metadata and clears every per-turn buffer.** At session-end-with-no-assistant-reply the orphan turn trace previously emitted with `metadata=None`, dropping Topic Card / Profile Card / transcript-confidence / LLM-metrics buffers that the inject phase had prepared; the buffers themselves also stayed populated, leaking into any subsequent emit on the same worker before `set_session_id` runs. `flush_pending` now builds the same metadata + chat-array input that `emit_turn_trace(role="assistant")` does, and clears all seven `_pending_*` buffers after emit. (`services/agent/src/agent/tracing.py`, `tests/agent/test_tracing.py`)
+
+### Added
+
+- **`begin_user_turn` + session-reset coverage in `tests/agent/test_tracing.py`.** Direct tests that pre-allocation fires before any user emit, that the call is idempotent within a turn, and that `set_session_id` clears `_pending_turn_trace_id` so an aborted-turn id cannot leak into the next session. Audit surfaced these as silent-passing gaps (the only existing coverage was indirect via `_add_observation_to_last_turn` fallback tests). Audit also flagged six observability gaps logged separately in Notion bugs (orphan-on-ingestion-failure, aborted-turn id leak, OTel↔SDK cross-link, schema-validation failure invisibility, no duration-threshold filter, possible mid-turn buffer clobber). (`tests/agent/test_tracing.py`, `services/agent/docs/tracing.md`)
+
+### Removed
+
+- **Stale `test_profile_buffer_raw_facts_fallback`.** `inject_per_turn` only emits `profile_source` of `"card"` or `"none"` since v0.31.0; the `"raw_facts"` path was deleted with the lens system. Test was passing because the buffer accepts any string. (`tests/agent/test_tracing.py`)
+
+---
+
 ## [0.31.5] — 2026-06-01
 
 ### Changed

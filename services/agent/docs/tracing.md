@@ -12,7 +12,7 @@ Both write to the same Langfuse session (grouped by `session.id` = LiveKit room 
 
 | System | What it covers | Code | Path to Langfuse |
 |---|---|---|---|
-| **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `stt_node`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id` | Langfuse SDK v4 registers as an OTel span exporter; `_should_export_span` allow-lists the names worth keeping (`_EXPORT_SPAN_NAMES`) |
+| **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `agent_turn`, `stt_node`, `stt_request`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id` | Langfuse SDK v4 registers as an OTel span exporter; `_should_export_span` allow-lists the names worth keeping (`_EXPORT_SPAN_NAMES`) |
 | **Langfuse SDK (custom)** | Per-turn traces (`session_turn_NNN`) and observations nested under them: `tool:<name>`, `llm:<caller>` | Hand-rolled in `tracing.py` — `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation` | Direct `_langfuse_client.api.ingestion.batch(...)` via `_run_ingestion` (off-thread to avoid blocking the asyncio loop) |
 
 The reason for two systems: the OTel side gives us LiveKit's pipeline view essentially for free, but it groups everything under ONE parent trace per voice session — not friendly for per-turn analysis. The custom side emits one trace per user-assistant pair, which is what the Langfuse UI's session view organises around.
