@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/v4_multisession_retest.py`** — batch lock-rate measurement across N v2-labelled sessions for settling whether `v4-no-policy` graduates from provisional. Wraps the `ab_anchor__session.ipynb` 4-leg config (current / anchor_on / no_policy / v4-no-policy), auto-derives `LOCK_TERMS` from each session's top recorded anchor, prints per-session + mean-across-sessions per-leg lock-rate. Edit the `SESSIONS` list before re-running. Run via `uv run --extra notebooks python scripts/v4_multisession_retest.py`. (`scripts/v4_multisession_retest.py`)
+
 ---
 
 ## [0.29.4] — 2026-06-01
