@@ -241,7 +241,6 @@ for row in rows:
                 compose_per_turn_block_canonical(
                     topic_card=rt.topic_card,
                     profile_card=rt.profile_card,
-                    lens_message=rt.lens_message,
                     policy=rt.policy,
                 )
             )

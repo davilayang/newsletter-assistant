@@ -217,10 +217,6 @@ class Paths:
         return self.config / "stop.yaml"
 
     @property
-    def lenses_yaml(self) -> Path:
-        return self.config / "lenses.yaml"
-
-    @property
     def relations_yaml(self) -> Path:
         return self.config / "relations.yaml"
 

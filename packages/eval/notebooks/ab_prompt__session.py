@@ -42,9 +42,8 @@
 #
 # - **Tool bindings.** The workbench LLM is a bare `ChatOpenAI(...)`; production binds the full agent tool set via LiveKit. Prompt changes whose primary effect is on *which tool the model picks* cannot be tested here.
 # - **Tool calls during replay.** `role='tool_call'` rows in `sessions.db.turns` are skipped — the workbench tests prompt prose, not tool selection.
-# - **Lens injection.** `MEMORY_LENS_ENABLED=false` in production already; lens path emits nothing in current prod state; correctly omitted here.
 # - **Session intent.** Aspirational per ADR-014 — no code path injects it yet.
-# - **Injection ordering non-determinism.** Production fires Profile + Policy concurrently via `asyncio.gather`; relative order can vary. The substrate picks a canonical ordering (Topic → Profile → Policy) for within-session reproducibility.
+# - **Injection ordering non-determinism.** Production fires Profile concurrently with Topic; the substrate picks a canonical ordering (Topic → Profile → Policy) for within-session reproducibility.
 
 # %% tags=["config", "parameters"]
 # Configuration — edit and re-run all cells.

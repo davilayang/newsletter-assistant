@@ -43,11 +43,10 @@ class ReplayResult:
 
 
 def _per_turn_injection(turn: ReplayTurn) -> list[Message]:
-    """Per-turn system-message stack (Topic → Profile → lens → Policy) via assembly."""
+    """Per-turn system-message stack (Topic → Profile → Policy) via assembly."""
     return compose_per_turn_block_canonical(
         topic_card=turn.topic_card,
         profile_card=turn.profile_card,
-        lens_message=turn.lens_message,
         policy=turn.policy,
     )
 

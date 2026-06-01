@@ -186,19 +186,20 @@ Table lens_log {
   }
 
   Note: '''
-    session_store._CREATE_LENS_LOG — per-turn lens pick audit. Originally the
-    lens-first steering log; the policy_log dual-log it ran alongside is now
-    frozen (v0.30.0). Lens injection itself is still active as of this
-    version — `inject_lens_for_turn` writes here on every non-bypass turn.
-    Slated for removal once Phase 3.1 prose-shape facts plumbing lands;
-    until then, this table remains the live front-door steering log.
+    session_store._CREATE_LENS_LOG — per-turn lens pick audit.
+    FROZEN AS OF v0.31.0 — replay-only. The agent-side lens path
+    (`agent.memory.lenses.pick_lens` + `inject_lens_for_turn`) and the
+    `append_lens_log` writer were deleted; no new rows are written by
+    production. The CREATE TABLE statement is kept so historical rows in
+    existing DBs remain queryable. Empty/stale row windows are NOT an
+    observability breach — the writer is gone by design.
   '''
 }
 
 Table policy_log {
   id INTEGER [pk, increment]
   session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
-  turn_index INTEGER [not null]
+  turn_index INTEGER [not null, note: 'Monotonic per-session turn counter.']
   intent TEXT [not null]
   opening_angle TEXT [not null]
   hook_anchor TEXT

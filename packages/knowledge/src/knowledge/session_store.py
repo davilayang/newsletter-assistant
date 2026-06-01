@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS llm_events (
 CREATE INDEX IF NOT EXISTS idx_llm_events_session ON llm_events(session_id);
 """
 
+# FROZEN AS OF v0.31.0 — production lens injection (`inject_lens_for_turn`
+# and the lens picker) was deleted; no new rows are written here. CREATE
+# statement kept so historical rows in existing DBs remain queryable and
+# fresh DBs created via migration still get the table.
 _CREATE_LENS_LOG = """
 CREATE TABLE IF NOT EXISTS lens_log (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -278,65 +282,17 @@ class LLMEventRow:
 
 
 @dataclass
-class LensLogRow:
-    """One row from the `lens_log` table — episodic record of every lens activation."""
-
-    id: int = field(metadata={"description": "Auto-increment primary key."})
-    session_id: str = field(
-        metadata={"description": "References sessions.session_id (cascade delete)."}
-    )
-    turn_index: int = field(
-        metadata={
-            "description": "Monotonic per-session turn counter (incremented even on bypass/error)."
-        }
-    )
-    lens: str = field(
-        metadata={
-            "description": (
-                "Which lens fired: applicability | explore | critical | connection | teaching."
-            )
-        }
-    )
-    chosen_by: str = field(
-        metadata={
-            "description": (
-                "How the lens was selected: 'override' (trigger phrase), "
-                "'inferred' (topic-fact match), or 'default' (fallback)."
-            )
-        }
-    )
-    topic: str | None = field(
-        metadata={
-            "description": (
-                "Optional topic label for inference path. Phase 1: always NULL "
-                "(naive topic extraction not yet wired)."
-            )
-        }
-    )
-    timestamp: datetime = field(
-        metadata={"description": "ISO 8601 UTC; when the lens was activated."}
-    )
-
-
-@dataclass
 class PolicyLogRow:
     """One row from the `policy_log` table — per-turn response-policy
-    selection. Parallel to `lens_log` while both selectors run; joining
-    on `(session_id, turn_index)` gives a side-by-side comparison that
-    drives the eventual lens-demotion decision (plan §Roadmap 5)."""
+    selection. Frozen as of v0.30.0 (no new writes from production);
+    historical rows replayed by `packages/eval/src/eval/replay/`."""
 
     id: int = field(metadata={"description": "Auto-increment primary key."})
     session_id: str = field(
         metadata={"description": "References sessions.session_id (cascade delete)."}
     )
     turn_index: int = field(
-        metadata={
-            "description": (
-                "Monotonic per-session turn counter. Same value as the "
-                "matching `lens_log.turn_index` — join the two tables on "
-                "(session_id, turn_index) for side-by-side comparison."
-            )
-        }
+        metadata={"description": "Monotonic per-session turn counter."}
     )
     intent: str = field(
         metadata={
@@ -717,35 +673,6 @@ def get_llm_events(session_id: str, db_path: Path | None = None) -> list[LLMEven
     ]
 
 
-# ── Lens log ────────────────────────────────────────────────────────────────
-
-
-def append_lens_log(
-    session_id: str,
-    *,
-    turn_index: int,
-    lens: str,
-    chosen_by: str,
-    topic: str | None = None,
-    db_path: Path | None = None,
-) -> None:
-    """Record a lens activation event.
-
-    Write-only in Phase 1. Phase 2 reads this table for promotion-rule
-    pattern mining.
-    """
-    now = datetime.now(tz=timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        conn.execute(
-            """
-            INSERT INTO lens_log
-              (session_id, turn_index, lens, chosen_by, topic, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (session_id, turn_index, lens, chosen_by, topic, now),
-        )
-
-
 # ── Policy log ───────────────────────────────────────────────────────────────
 
 
@@ -764,9 +691,10 @@ def append_policy_log(
 ) -> None:
     """Record a per-turn response-policy selection.
 
-    Write-only audit log. Parallel to `lens_log` while the response-policy
-    path is under evaluation; the comparison drives the eventual lens
-    demotion (Roadmap 5 in the plan).
+    Frozen as of v0.30.0 — production no longer calls this. The writer
+    is kept alive so replay-fixture materialisation in
+    `tests/eval/fixtures/replay/_materialise.py` can rebuild
+    historically-shaped DBs.
 
     `topic_prompt_label` snapshots the extraction prompt that produced
     the Topic Card injected this turn — captured at turn time so

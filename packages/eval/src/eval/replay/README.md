@@ -103,7 +103,6 @@ substrate calls plus a render cell.
 | Same OpenAI / LiveKit LLM model snapshot | ✗ — model may have moved since the recorded session |
 | `temperature` stochasticity | ✗ — `temp>0` makes lexical reproduction non-deterministic |
 | Tool calls (`role='tool_call'` rows) | ✗ — skipped; replay tests prose, not tool selection |
-| Lens injection | ✗ — production has `MEMORY_LENS_ENABLED=false` already (lens path emits nothing in current prod) |
 | STT artifacts (Whisper transcription noise) | n/a — user_text is read after STT |
 
 **Topic Card caveat:** the loader fetches the *current* `topic_attrs`

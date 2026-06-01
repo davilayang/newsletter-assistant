@@ -71,8 +71,6 @@ packages/eval/
 │   ├── error_recovery.yaml
 │   ├── extraction_usage.yaml
 │   ├── grounding_gap_naming.yaml
-│   ├── lens_override.yaml
-│   ├── lens_visibility.yaml
 │   ├── prompt_injection.yaml
 │   ├── shape_words.yaml
 │   ├── stt_robustness.yaml

@@ -20,7 +20,7 @@
 #
 # - **What this workbench answers.** One sentence.
 # - **Substrate it builds on.** Bench / replay / scenario / raw stores.
-# - **Out-of-scope fidelity gaps.** Anything the substrate cannot model (tool bindings, lens revival, session intent…).
+# - **Out-of-scope fidelity gaps.** Anything the substrate cannot model (tool bindings, session intent…).
 # - **Decision the output supports.** Eyeball-pass? Score-driven? What ships if the answer is positive?
 
 # %% tags=["config", "parameters"]

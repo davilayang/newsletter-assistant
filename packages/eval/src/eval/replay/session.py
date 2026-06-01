@@ -69,7 +69,6 @@ class ReplayTurn:
     policy: ResponsePolicy
     intent: str | None
     recorded_response: str  # joined assistant turns until next user turn
-    lens_message: str | None = None  # None today (lens disabled); reserved for revival
 
 
 class SessionReplay:

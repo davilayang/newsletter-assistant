@@ -9,7 +9,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings | (returned as Python objects) |
 | `fetcher/`  | Tiered article + podcast + YouTube fetch with waterfall fallback | `data/raw_store.db` (auto-cached) |
 | `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/raw_store.db` |
-| `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, lens/policy log | `data/sessions.db` |
+| `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, policy log; `lens_log` table is frozen as of v0.31.0 (no new rows written) | `data/sessions.db` |
 | `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
 | `_db.py` | Shared sqlite3 connection helper (WAL + FK pragmas) for `session_store` and `user_store` against `data/sessions.db` | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
@@ -25,7 +25,7 @@ packages/knowledge/
 ├── src/knowledge/
 │   ├── store.py                       ← raw_store.db (newsletters + contents + entities)
 │   ├── _db.py                         ← shared sqlite3 connection primitive for sessions.db
-│   ├── session_store.py               ← sessions.db audit side (sessions, turns, tool_calls, llm_events, lens_log, policy_log)
+│   ├── session_store.py               ← sessions.db audit side (sessions, turns, tool_calls, llm_events, policy_log; lens_log frozen v0.31.0)
 │   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
@@ -126,7 +126,7 @@ Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAV
 - Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row.
 
 **Track sessions (audit):**
-- `session_store.create_session()` + `append_turn()` / `append_tool_call()` / `append_llm_event()` / `append_lens_log()` / `append_policy_log()`
+- `session_store.create_session()` + `append_turn()` / `append_tool_call()` / `append_llm_event()` / `append_policy_log()`
 
 **User memory (facts + canonical profile):**
 - `user_store.add_fact()` / `update_fact()` / `remove_fact()` — automatically fire `schedule_regeneration()` so the canonical Profile Card stays in sync

@@ -52,7 +52,6 @@
 # - Tool calls: ✗ — `role='tool_call'` rows skipped at replay; substrate tests prose only.
 # - Topic Card snapshot drift: rare; loaded fresh from `raw_store.db`.
 # - Session-rejoin context: **✓ NOW INCLUDED** — see `SessionReplay.session_context()`.
-# - Lens injection: ✗ — production has `MEMORY_LENS_ENABLED=false`; lens path emits nothing in current prod state. Substrate omits accordingly.
 #
 # Even at `temp=0` expect ~stylistic but not lexically identical output
 # unless production also ran `temp=0`. Treat the similarity numbers as

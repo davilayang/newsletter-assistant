@@ -217,10 +217,16 @@ def test_delete_session_cascades(db: Path) -> None:
 
 
 # ── lens_log ────────────────────────────────────────────────────────────────
+# `lens_log` is FROZEN as of v0.31.0 — the production writer
+# (`agent.memory.lenses` + `inject_lens_for_turn`) was deleted and
+# `append_lens_log` is gone. The CREATE TABLE statement stays in
+# `session_store._CREATE_LENS_LOG` so historical rows remain queryable;
+# the table-exists invariant is asserted below.
 
 
-def test_lens_log_table_created(db: Path) -> None:
-    """lens_log table exists after first session-store call against the DB."""
+def test_lens_log_table_still_created_for_historical_reads(db: Path) -> None:
+    """lens_log table exists after first session-store call against the DB —
+    frozen but readable for historical rows."""
     import sqlite3
 
     create_session("trigger", db_path=db)
@@ -233,49 +239,6 @@ def test_lens_log_table_created(db: Path) -> None:
         assert cursor.fetchone() is not None
     finally:
         conn.close()
-
-
-def test_append_lens_log(db: Path) -> None:
-    import sqlite3
-
-    from knowledge.session_store import append_lens_log, create_session
-
-    create_session("s1", db_path=db)
-    append_lens_log(
-        "s1",
-        turn_index=0,
-        lens="applicability",
-        chosen_by="default",
-        topic="RAG retrieval",
-        db_path=db,
-    )
-
-    conn = sqlite3.connect(db)
-    try:
-        rows = conn.execute(
-            "SELECT session_id, turn_index, lens, chosen_by, topic FROM lens_log"
-        ).fetchall()
-    finally:
-        conn.close()
-    assert rows == [("s1", 0, "applicability", "default", "RAG retrieval")]
-
-
-def test_append_lens_log_topic_optional(db: Path) -> None:
-    import sqlite3
-
-    from knowledge.session_store import append_lens_log, create_session
-
-    create_session("s1", db_path=db)
-    append_lens_log(
-        "s1", turn_index=0, lens="explore", chosen_by="override", db_path=db
-    )
-
-    conn = sqlite3.connect(db)
-    try:
-        topic = conn.execute("SELECT topic FROM lens_log").fetchone()[0]
-    finally:
-        conn.close()
-    assert topic is None
 
 
 # Facts CRUD, Profile Card (profile_attrs), and is_profile_stale tests live in

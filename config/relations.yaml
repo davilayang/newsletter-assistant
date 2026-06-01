@@ -5,14 +5,9 @@
 #   - packages/core/src/core/relations.py — loader, exposes load_relations()
 #   - services/agent/src/agent/tools/profile.py — voice tool input validation
 #   - services/frontend/src/frontend/page.py — drawer display order + dropdown
-#   - services/agent/src/agent/memory/lenses.py — validates lens.relation_filter
-#     entries exist in this list at load time (raises on unknown reference)
 #
 # Adding a new category: add an entry below. No code changes required for the
-# voice tool, drawer, or lens validation — those derive from this file.
-#
-# Removing a category: also drop any references in config/lenses.yaml's
-# relation_filter entries; the loader will fail loudly if they remain.
+# voice tool or drawer — those derive from this file.
 
 relations:
   - key: role
@@ -47,4 +42,4 @@ relations:
     description: "How I prefer to work, communicate, or be responded to."
     examples:
       - "concise summaries on Mondays"
-      - "default to critical lens for ML papers"
+      - "prefer critical framing for ML papers"

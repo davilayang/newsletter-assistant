@@ -8,11 +8,11 @@
 # raw_store.db and call the same functions. Neither side reimplements
 # the orchestration.
 #
-# Per-turn production append unit is `inject_per_turn` (lens path) —
-# `compose_lens_path_messages` mirrors it. `compose_policy_injection`
+# Per-turn production append unit is `inject_per_turn` (Topic + Profile) —
+# `compose_per_turn_messages` mirrors it. `compose_policy_injection`
 # is replay-only since v0.30.0 — production no longer injects policy at
 # the live LLM call; replay rebuilds it from `policy_log` for A/B
-# comparison. Canonical replay order: Topic → Profile → lens → Policy.
+# comparison. Canonical replay order: Topic → Profile → Policy.
 #
 # Cache contract: messages appended in deterministic order so OpenAI's
 # auto-prompt-prefix cache hits.
@@ -76,23 +76,17 @@ def build_session_prefix(
     return out
 
 
-def compose_lens_path_messages(
+def compose_per_turn_messages(
     *,
     topic_card: dict[str, str | list[str]],
     profile_card: dict[str, str],
-    lens_message: str | None,
 ) -> list[Message]:
-    """Mirror what `inject_per_turn` (the lens path) appends to chat_ctx.
+    """Mirror what `inject_per_turn` appends to chat_ctx.
 
-    Order: Topic → Profile → lens.
+    Order: Topic → Profile. Either slot drops out when its card is empty.
 
-    `lens_message` semantics — codex finding #3:
-      - `None` → no lens slot (caller has no lens, e.g. replay).
-      - `""`   → empty-but-present lens; still skipped at emit time.
-      - non-empty string → real lens content.
-    Truthy gate excludes both None and "".
-
-    Does NOT include Policy — Policy is composed by `compose_policy_injection`.
+    Does NOT include Policy — Policy is composed by `compose_policy_injection`
+    (replay-only since v0.30.0).
     """
     out: list[Message] = []
     topic_msg = composers.compose_topic_card_message(topic_card)
@@ -105,8 +99,6 @@ def compose_lens_path_messages(
                 "content": composers.compose_profile_card_message(profile_card),
             }
         )
-    if lens_message:
-        out.append({"role": "system", "content": lens_message})
     return out
 
 
@@ -127,23 +119,21 @@ def compose_per_turn_block_canonical(
     *,
     topic_card: dict[str, str | list[str]],
     profile_card: dict[str, str],
-    lens_message: str | None,
     policy: ResponsePolicy,
 ) -> list[Message]:
-    """Union of `compose_lens_path_messages` + `compose_policy_injection`.
+    """Replay-only union of `compose_per_turn_messages` + `compose_policy_injection`.
 
-    Canonical replay order: Topic → Profile → lens → Policy.
+    Canonical replay order: Topic → Profile → Policy.
 
-    Production does NOT produce this exact list — its two paths run
-    concurrently via asyncio.gather, so the race may interleave Policy
-    differently. This function picks ONE deterministic ordering for replay
-    so the snapshot test has a stable expected output. Replay's emitted
-    order may differ from production's race-resolved order by one slot.
+    Production does NOT produce this exact list — the lens layer (deleted
+    in v0.31.0) and the policy layer (deleted in v0.30.0) are both
+    gone live. This function rebuilds the historical order for replay
+    notebooks that score recorded `policy_log` rows against alternative
+    prompt / policy variants.
     """
-    out = compose_lens_path_messages(
+    out = compose_per_turn_messages(
         topic_card=topic_card,
         profile_card=profile_card,
-        lens_message=lens_message,
     )
     out.append(compose_policy_injection(policy))
     return out
