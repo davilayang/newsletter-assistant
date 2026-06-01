@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.3
 #   kernelspec:
-#     display_name: newsletter-eval
+#     display_name: Python 3 (ipykernel)
 #     language: python
-#     name: newsletter-eval
+#     name: python3
 # ---
 
 # %% [markdown]
@@ -285,30 +285,38 @@ out_path = _results_dir / f"ab_tieback_turn_{stamp}_{PROMPT_A}_vs_{PROMPT_B}.md"
 
 lines = [
     f"# ab_tieback__turn — {PROMPT_A} vs {PROMPT_B} ({stamp})",
-    f"",
+    "",
     f"**Model:** {MODEL} (temp={TEMPERATURE})",
-    f"",
-    f"## Profile Card\n",
+    "",
+    "## Profile Card\n",
     "```",
     *(f"- {k}: {v}" for k, v in PROFILE_CARD.items()),
     "```",
 ]
 for case, responses in zip(CASES, case_responses, strict=True):
     lines += [
-        f"",
+        "",
         f"## {case['label']}",
-        f"",
+        "",
         f"**User turn:** {case['user_turn']}",
         f"**Topic:** {case['topic']['title']}",
         f"**Expect:** {case['expect']}",
-        f"",
+        "",
         f"### {PROMPT_A}",
-        f"",
+        "",
         responses[PROMPT_A],
-        f"",
+        "",
         f"### {PROMPT_B}",
-        f"",
+        "",
         responses[PROMPT_B],
     ]
 out_path.write_text("\n".join(lines) + "\n")
 print(f"Saved to {out_path}")
+
+# %%
+
+# %%
+
+# %%
+
+# %%
