@@ -9,12 +9,15 @@ __all__ = [
     "LLMEventSink",
     "ObservationSink",
     "SessionIdProvider",
+    "SubAgentCallSink",
     "get_llm_event_sink",
     "get_observation_sink",
     "get_session_id",
+    "get_sub_agent_call_sink",
     "register_llm_event_sink",
     "register_observation_sink",
     "register_session_id_provider",
+    "register_sub_agent_call_sink",
 ]
 
 
@@ -58,6 +61,31 @@ class LLMEventSink(Protocol):
         ...
 
 
+class SubAgentCallSink(Protocol):
+    """Persists a full sub-agent call payload (input + output) to the
+    local DB (typically `knowledge.session_store.append_sub_agent_call`).
+    Decoupled so `core` doesn't close a circular dep on `knowledge`."""
+
+    def __call__(
+        self,
+        *,
+        session_id: str,
+        caller_name: str,
+        instruction: str,
+        content: str,
+        output: str,
+        model_label: str,
+        is_fallback: bool,
+        schema_name: str | None,
+        prompt_label: str | None,
+        duration_ms: float | None,
+        input_tokens: int | None,
+        output_tokens: int | None,
+        cached_tokens: int | None,
+    ) -> None:
+        ...
+
+
 class SessionIdProvider(Protocol):
     """Returns the active session id when callers don't pass one."""
 
@@ -68,6 +96,7 @@ class SessionIdProvider(Protocol):
 _observation_sink: ObservationSink | None = None
 _session_id_provider: SessionIdProvider | None = None
 _llm_event_sink: LLMEventSink | None = None
+_sub_agent_call_sink: SubAgentCallSink | None = None
 
 
 def register_observation_sink(fn: ObservationSink | None) -> None:
@@ -85,12 +114,21 @@ def register_llm_event_sink(fn: LLMEventSink | None) -> None:
     _llm_event_sink = fn
 
 
+def register_sub_agent_call_sink(fn: SubAgentCallSink | None) -> None:
+    global _sub_agent_call_sink
+    _sub_agent_call_sink = fn
+
+
 def get_observation_sink() -> ObservationSink | None:
     return _observation_sink
 
 
 def get_llm_event_sink() -> LLMEventSink | None:
     return _llm_event_sink
+
+
+def get_sub_agent_call_sink() -> SubAgentCallSink | None:
+    return _sub_agent_call_sink
 
 
 def get_session_id() -> str | None:

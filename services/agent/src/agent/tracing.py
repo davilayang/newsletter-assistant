@@ -747,6 +747,7 @@ def init() -> None:
         core_llm.register_observation_sink(add_llm_call_observation)
         core_llm.register_session_id_provider(lambda: _session_id)
         core_llm.register_llm_event_sink(session_store.append_llm_event)
+        core_llm.register_sub_agent_call_sink(session_store.append_sub_agent_call)
 
         logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
     except Exception:

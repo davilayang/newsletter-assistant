@@ -156,6 +156,25 @@ def _emit_telemetry(
             output_tokens=output_tokens,
         )
 
+    sub_agent_call_sink = state.get_sub_agent_call_sink()
+    if resolved_session_id and sub_agent_call_sink is not None:
+        extra = extra_observation_metadata or {}
+        sub_agent_call_sink(
+            session_id=resolved_session_id,
+            caller_name=caller_name,
+            instruction=instruction,
+            content=content,
+            output=output_text,
+            model_label=model_label,
+            is_fallback=is_fallback,
+            schema_name=extra.get("schema"),
+            prompt_label=extra.get("prompt_label"),
+            duration_ms=duration_ms,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cached_tokens=cached_tokens,
+        )
+
     observation_sink = state.get_observation_sink()
     if observation_sink is not None:
         obs_metadata: dict[str, Any] = dict(extra_observation_metadata or {})
