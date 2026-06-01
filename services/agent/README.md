@@ -13,7 +13,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 | `tools/` | LLM-callable `@function_tool` declarations |
 | `evaluators/run.py` | Post-session evaluator orchestrator → posts to Langfuse |
 | `speech.py` | TTS text normalisation (loads `config/speech_replacements.yaml`) |
-| `tracing.py` | Langfuse OTel integration — see [`docs/tracing.md`](docs/tracing.md) before editing or adding new LLM-call / per-turn observations. Registers `core.llm` injection points (observation sink, session-id provider, llm-event sink) at `init()`. |
+| `tracing.py` | Langfuse OTel integration — see [`docs/tracing.md`](docs/tracing.md) before editing or adding new LLM-call / per-turn observations. Registers four `core.llm` injection points at `init()`: observation sink, session-id provider, llm-event sink, sub-agent-call sink (the last persists full input/output payloads to `sessions.db.sub_agent_calls`). |
 | `help.py` | Pre-rendered `/help` bypass — short-circuits the LLM |
 | `stop.py` | Stop-bypass (stop/pause/wait/halt + whitelist) — deterministic intercept before the LLM |
 
