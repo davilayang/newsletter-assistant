@@ -222,13 +222,13 @@ class NewsletterAssistant(Agent):
 
         Fail-soft: a memory bug must never break the conversation.
 
-        Turn counter management: when called via `inject_*_for_turn`
+        Turn counter management: when called via `inject_lens_for_turn`
         directly (legacy / test path), the method advances
         `self._turn_index` itself in `finally`. When the caller supplies
         an explicit `turn_index`, the caller owns the counter and we
-        skip the bump — required so lens+policy paired with
-        `asyncio.gather` write the SAME turn_index. Callers should
-        bump `_turn_index` themselves after gathering.
+        skip the bump. The turn-entry paths in `on_user_turn_completed`
+        and `_safe_text_input_cb` use this so they can pre-allocate the
+        Langfuse trace_id against the same turn_index lens_log records.
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
