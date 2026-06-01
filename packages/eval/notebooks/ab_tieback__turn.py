@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.3
 #   kernelspec:
-#     display_name: newsletter-eval
+#     display_name: Python 3 (ipykernel)
 #     language: python
-#     name: newsletter-eval
+#     name: python3
 # ---
 
 # %% [markdown]
@@ -152,7 +152,7 @@ for pkg in ("core", "knowledge", "eval"):
 
 from core.prompts import get_prompt
 from core.prompts.assembly import assemble_full_context, compose_per_turn_messages
-from IPython.display import HTML, Markdown, display
+from IPython.display import Markdown, display
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
@@ -234,18 +234,7 @@ print(
 )
 
 # %% tags=["render"]
-import html as _html
-
-
-def _col(label: str, text: str, *, accent: str) -> str:
-    return (
-        f'<div style="flex:1; min-width:0; padding:0.75em; border:1px solid #ccc; '
-        f'border-radius:6px; margin:0.25em; background:{accent};">'
-        f'<h4 style="margin-top:0;">{_html.escape(label)}</h4>'
-        f'<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em; line-height:1.4;">'
-        f"{_html.escape(text.strip())}</pre></div>"
-    )
-
+from eval.replay import display_columns
 
 for case, responses in zip(CASES, case_responses, strict=True):
     display(
@@ -256,13 +245,10 @@ for case, responses in zip(CASES, case_responses, strict=True):
             f"**Expect:** {case['expect']}"
         )
     )
-    display(
-        HTML(
-            '<div style="display:flex; flex-direction:row; gap:0.5em;">'
-            + _col(PROMPT_A, responses[PROMPT_A], accent="#fff5f5")
-            + _col(PROMPT_B, responses[PROMPT_B], accent="#f5fff7")
-            + "</div>"
-        )
+    display_columns(
+        (PROMPT_A, responses[PROMPT_A]),
+        (PROMPT_B, responses[PROMPT_B]),
+        accents=["#fff5f5", "#f5fff7"],
     )
 
 # %% [markdown]
@@ -299,30 +285,38 @@ out_path = _results_dir / f"ab_tieback_turn_{stamp}_{PROMPT_A}_vs_{PROMPT_B}.md"
 
 lines = [
     f"# ab_tieback__turn — {PROMPT_A} vs {PROMPT_B} ({stamp})",
-    f"",
+    "",
     f"**Model:** {MODEL} (temp={TEMPERATURE})",
-    f"",
-    f"## Profile Card\n",
+    "",
+    "## Profile Card\n",
     "```",
     *(f"- {k}: {v}" for k, v in PROFILE_CARD.items()),
     "```",
 ]
 for case, responses in zip(CASES, case_responses, strict=True):
     lines += [
-        f"",
+        "",
         f"## {case['label']}",
-        f"",
+        "",
         f"**User turn:** {case['user_turn']}",
         f"**Topic:** {case['topic']['title']}",
         f"**Expect:** {case['expect']}",
-        f"",
+        "",
         f"### {PROMPT_A}",
-        f"",
+        "",
         responses[PROMPT_A],
-        f"",
+        "",
         f"### {PROMPT_B}",
-        f"",
+        "",
         responses[PROMPT_B],
     ]
 out_path.write_text("\n".join(lines) + "\n")
 print(f"Saved to {out_path}")
+
+# %%
+
+# %%
+
+# %%
+
+# %%

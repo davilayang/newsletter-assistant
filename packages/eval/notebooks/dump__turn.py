@@ -392,15 +392,7 @@ ratio = _similarity(replayed, recorded)
 jaccard = _word_jaccard(replayed, recorded)
 
 
-def _column(label, body, accent):
-    return (
-        f'<div style="flex:1; min-width:0; padding:0.5em; border:1px solid #ccc; '
-        f'border-radius:4px; margin:0.25em; background:{accent};">'
-        f'<h4 style="margin-top:0;">{_html.escape(label)}</h4>'
-        f'<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em;">'
-        f"{_html.escape(body)}</pre></div>"
-    )
-
+from eval.replay import display_columns
 
 display(
     Markdown(
@@ -409,13 +401,10 @@ display(
         f"_temperature={TEMPERATURE}; model={MODEL}. Lexical parity expected only when production also ran temp=0 on the same model snapshot._"
     )
 )
-display(
-    HTML(
-        f'<div style="display:flex; flex-wrap:wrap;">'
-        f'{_column("replayed (this notebook)", replayed, "#fafafa")}'
-        f'{_column(f"recorded (live, prompt={prompt_label})", recorded, "#f5f1e8")}'
-        f"</div>"
-    )
+display_columns(
+    ("replayed (this notebook)", replayed),
+    (f"recorded (live, prompt={prompt_label})", recorded),
+    accents=["#fafafa", "#f5f1e8"],
 )
 
 # %% [markdown] tags=["act"]

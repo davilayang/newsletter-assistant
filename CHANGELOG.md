@@ -9,6 +9,23 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.4] — 2026-06-01
+
+### Changed
+
+- **`eval.replay.render.display_columns` lazy-imports `IPython.display`.** Eager import broke `from eval.replay import ...` in any context without the `notebooks` extra (production, default test env). Three IPython-needing tests gated via `pytest.importorskip`. (`packages/eval/src/eval/replay/render.py`, `tests/eval/test_replay_render.py`)
+- **Resynced 4 paired notebooks** that drifted between `.py` (ruff-fixed) and `.ipynb` (untouched); JupyterLab refused to open the pair with `jupytext.pairs.PairedFilesDiffer`. Re-paired via `poe nb-sync`. (`packages/eval/notebooks/ab_tieback__turn.ipynb`, `ab_policy__session.ipynb`)
+
+---
+
+## [0.31.3] — 2026-06-01
+
+### Added
+
+- **`eval.replay.render` — shared side-by-side column renderer for replay notebooks.** `column_html(label, text, *, accent, strip)` + `columns_row_html(cols)` + `display_columns(*pairs, accents=...)`. Four notebooks (`dump__turn`, `dump_exact__turn`, `ab_prompt__session`, `ab_tieback__turn`) had inline copies of the same flex-column HTML helper — past the replay README's "twice in a row" extraction signal. Migrated to the shared module; `ab_subagent__turn` stays inline (uses a different grid layout). 10 unit tests cover label/body rendering, HTML escaping, whitespace strip toggle, accent override, default-palette cycling, IPython dispatch. README's "deferred" entry moved to "Promoted from deferred". (`packages/eval/src/eval/replay/render.py`, `packages/eval/src/eval/replay/__init__.py`, `packages/eval/src/eval/replay/README.md`)
+
+---
+
 ## [0.31.2] — 2026-06-01
 
 ### Added

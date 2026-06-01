@@ -30,6 +30,7 @@ replay/
 ├── session.py     SessionReplay + ReplayTurn (loaders, point-in-time cards)
 ├── runner.py      run_ab + build_messages (SDK-agnostic invoke)
 ├── overrides.py   reclassify_intent + rotate_anchor + TurnOverride type
+├── render.py      column_html + display_columns (side-by-side notebook renderer)
 └── README.md      this file
 ```
 
@@ -178,9 +179,16 @@ Per advisor review during PR #320:
 - **In:** loader, composer sharing, cumulative-history runner,
   predicate-style overrides for intent + anchor rotation.
 - **Out (defer until a real consumer needs it):** `persist.py` (JSON
-  result snapshots), `render.py` extraction (keep render inline in
-  notebooks), tool-binding runner (`tools=[...]` stubs), built-in
-  drift-CI job, dict-keyed override variants.
+  result snapshots), tool-binding runner (`tools=[...]` stubs),
+  built-in drift-CI job, dict-keyed override variants.
+- **Promoted from deferred (2026-06-01):** `render.py` — was originally
+  deferred under the "keep render inline" guidance. Four notebooks
+  (`dump__turn`, `dump_exact__turn`, `ab_prompt__session`,
+  `ab_tieback__turn`) had inline copies of the same flex-column HTML
+  helper. Past the "twice in a row" threshold, extracted under
+  `eval.replay.render` with `column_html` / `columns_row_html` /
+  `display_columns` (`ab_subagent__turn` uses a different grid layout
+  and stays inline by design).
 
 If you find yourself reaching for one of the deferred pieces twice in
 a row, that's the signal to build it.
