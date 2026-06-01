@@ -267,3 +267,5 @@ out_path.write_text(
     + f"## {PROMPT_B}\n\n{responses[PROMPT_B]}\n"
 )
 print(f"Saved to {out_path}")
+
+# %%
