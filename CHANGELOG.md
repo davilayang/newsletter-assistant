@@ -14,6 +14,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Added
 
 - **`ab_shape__session.ipynb` — synthesis-shape parking-gate workbench.** Forks `ab_anchor__session.ipynb`, filters to synthesis turns (intent in {connection, comparison, critique}), scores via deterministic shape signals + binary LLM judge. Result on `newsletter-94b0b07bf9ec`: 12/12 `is_paragraph=1` across all 4 legs, zero list lines anywhere — `v4-no-policy` synthesis-shape parking gate lifts. (`packages/eval/notebooks/ab_shape__session.ipynb`)
+- **`scripts/v4_multisession_retest.py`** — batch lock-rate measurement across N v2-labelled sessions for settling whether `v4-no-policy` graduates from provisional. Wraps the `ab_anchor__session.ipynb` 4-leg config (current / anchor_on / no_policy / v4-no-policy), auto-derives `LOCK_TERMS` from each session's top recorded anchor, prints per-session + mean-across-sessions per-leg lock-rate. Edit the `SESSIONS` list before re-running. Run via `uv run --extra notebooks python scripts/v4_multisession_retest.py`. (`scripts/v4_multisession_retest.py`)
 
 ### Changed
 
