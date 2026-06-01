@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.33.0] — 2026-06-01
+
+### Changed
+
+- **Renamed `sub_agent_calls` table → `core_llm_calls` + matching API surface.** The v0.32.0 name had two readability problems: "sub-agent" is project jargon (new readers don't know what's subordinate) and the table contains rows from any `core.llm.call` / `call_structured` invocation regardless of architectural role. Renamed: table + indexes (`sub_agent_calls` → `core_llm_calls`, `idx_*` indexes mirror); dataclass `SubAgentCallRow` → `CoreLLMCallRow`; protocol `SubAgentCallSink` → `CoreLLMCallSink`; functions `append_sub_agent_call` / `get_sub_agent_calls` → `append_core_llm_call` / `get_core_llm_calls`; sink register `register_sub_agent_call_sink` → `register_core_llm_call_sink`. Production never ran v0.32.0 against the old name (no rows accumulated), so this is a pre-deploy rename, not a data migration. (`packages/knowledge/src/knowledge/session_store.py`, `packages/core/src/core/llm/state.py`, `packages/core/src/core/llm/__init__.py`, `services/agent/src/agent/tracing.py`, `services/agent/src/agent/memory/summarize.py`, `docs/schema/sessions.dbml`)
+
+### Added
+
+- **`core_llm_calls.generation_hash` column.** SHA256[:16] of `instruction + content` at call time, computed by `_emit_telemetry` and forwarded through the sink. Stable identifier for "were these two calls actually identical prompts?" — labels like `v4` can move silently when a prompt file is edited; the hash does not. NULL on backfilled rows (original prompt body not recoverable from current code). Mirrors the existing `sessions.prompt_n_docstrings_hash` pattern for the main-agent prompt. (`packages/knowledge/src/knowledge/session_store.py`, `packages/core/src/core/llm/invoke.py`)
+- **`append_core_llm_call` accepts explicit `timestamp` kwarg.** Live path defaults to `now`; backfill script passes the historical call's timestamp so the row sorts correctly relative to the `V032_DEPLOY_TS` cutoff that the replay helper will derive `CallSource` from. (`packages/knowledge/src/knowledge/session_store.py`)
+
+---
+
 ## [0.32.0] — 2026-06-01
 
 ### Added

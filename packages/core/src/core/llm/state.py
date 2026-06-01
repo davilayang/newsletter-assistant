@@ -6,18 +6,18 @@
 from typing import Any, Protocol
 
 __all__ = [
+    "CoreLLMCallSink",
     "LLMEventSink",
     "ObservationSink",
     "SessionIdProvider",
-    "SubAgentCallSink",
+    "get_core_llm_call_sink",
     "get_llm_event_sink",
     "get_observation_sink",
     "get_session_id",
-    "get_sub_agent_call_sink",
+    "register_core_llm_call_sink",
     "register_llm_event_sink",
     "register_observation_sink",
     "register_session_id_provider",
-    "register_sub_agent_call_sink",
 ]
 
 
@@ -61,9 +61,9 @@ class LLMEventSink(Protocol):
         ...
 
 
-class SubAgentCallSink(Protocol):
-    """Persists a full sub-agent call payload (input + output) to the
-    local DB (typically `knowledge.session_store.append_sub_agent_call`).
+class CoreLLMCallSink(Protocol):
+    """Persists a full core.llm call payload (input + output) to the
+    local DB (typically `knowledge.session_store.append_core_llm_call`).
     Decoupled so `core` doesn't close a circular dep on `knowledge`."""
 
     def __call__(
@@ -82,6 +82,7 @@ class SubAgentCallSink(Protocol):
         input_tokens: int | None,
         output_tokens: int | None,
         cached_tokens: int | None,
+        generation_hash: str | None,
     ) -> None:
         ...
 
@@ -96,7 +97,7 @@ class SessionIdProvider(Protocol):
 _observation_sink: ObservationSink | None = None
 _session_id_provider: SessionIdProvider | None = None
 _llm_event_sink: LLMEventSink | None = None
-_sub_agent_call_sink: SubAgentCallSink | None = None
+_core_llm_call_sink: CoreLLMCallSink | None = None
 
 
 def register_observation_sink(fn: ObservationSink | None) -> None:
@@ -114,9 +115,9 @@ def register_llm_event_sink(fn: LLMEventSink | None) -> None:
     _llm_event_sink = fn
 
 
-def register_sub_agent_call_sink(fn: SubAgentCallSink | None) -> None:
-    global _sub_agent_call_sink
-    _sub_agent_call_sink = fn
+def register_core_llm_call_sink(fn: CoreLLMCallSink | None) -> None:
+    global _core_llm_call_sink
+    _core_llm_call_sink = fn
 
 
 def get_observation_sink() -> ObservationSink | None:
@@ -127,8 +128,8 @@ def get_llm_event_sink() -> LLMEventSink | None:
     return _llm_event_sink
 
 
-def get_sub_agent_call_sink() -> SubAgentCallSink | None:
-    return _sub_agent_call_sink
+def get_core_llm_call_sink() -> CoreLLMCallSink | None:
+    return _core_llm_call_sink
 
 
 def get_session_id() -> str | None:

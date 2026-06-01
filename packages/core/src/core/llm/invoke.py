@@ -156,10 +156,15 @@ def _emit_telemetry(
             output_tokens=output_tokens,
         )
 
-    sub_agent_call_sink = state.get_sub_agent_call_sink()
-    if resolved_session_id and sub_agent_call_sink is not None:
+    core_llm_call_sink = state.get_core_llm_call_sink()
+    if resolved_session_id and core_llm_call_sink is not None:
+        import hashlib
+
         extra = extra_observation_metadata or {}
-        sub_agent_call_sink(
+        generation_hash = hashlib.sha256(
+            (instruction + content).encode("utf-8")
+        ).hexdigest()[:16]
+        core_llm_call_sink(
             session_id=resolved_session_id,
             caller_name=caller_name,
             instruction=instruction,
@@ -173,6 +178,7 @@ def _emit_telemetry(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             cached_tokens=cached_tokens,
+            generation_hash=generation_hash,
         )
 
     observation_sink = state.get_observation_sink()

@@ -111,16 +111,18 @@ snapshot, not the snapshot as it existed at session time. In practice
 Topic Cards rarely move; if you need historic snapshots, snapshot the
 DB before re-running the extraction pipeline.
 
-**Sub-agent call fidelity (post-v0.32.0):** `sessions.db.sub_agent_calls`
+**core.llm call fidelity (post-v0.32.0):** `sessions.db.core_llm_calls`
 captures the full input + output payload per `core.llm.call` /
 `call_structured` invocation (`extract_content`, `ask_about_content`,
 `profile_processor`, `summarize`). Replay can now reconstruct the exact
-production sub-agent call without wrapper-regex on `turns.role='tool'`
-rows or cross-DB joins with `raw_store.contents`. Notebooks currently
-still use the wrapper-regex path — the migration is forward-only (only
-sessions recorded post-v0.32.0 have rows), so the natural shape is a
-shared helper that prefers `sub_agent_calls` and falls back to the
-existing reconstruction for older sessions.
+production call without wrapper-regex on `turns.role='tool'` rows or
+cross-DB joins with `raw_store.contents`. Notebooks currently still use
+the wrapper-regex path — the migration is forward-only (only sessions
+recorded post-v0.32.0 have rows), so the natural shape is a shared
+helper that prefers `core_llm_calls` and falls back to the existing
+reconstruction for older sessions. The replay-side `CallSource` (live
+vs backfilled) is derived at read time from a `timestamp >=
+V032_DEPLOY_TS` check, not from a row column.
 
 ## Interpreting metric deltas
 

@@ -10,9 +10,9 @@ from core.llm import (
     LLMCallResult,
     call,
     call_structured,
+    register_core_llm_call_sink,
     register_llm_event_sink,
     register_observation_sink,
-    register_sub_agent_call_sink,
     state,
 )
 from pydantic import BaseModel
@@ -50,12 +50,12 @@ def _reset_registrations():
         state._observation_sink,
         state._session_id_provider,
         state._llm_event_sink,
-        state._sub_agent_call_sink,
+        state._core_llm_call_sink,
     )
     state._observation_sink = None
     state._session_id_provider = None
     state._llm_event_sink = None
-    state._sub_agent_call_sink = None
+    state._core_llm_call_sink = None
     try:
         yield
     finally:
@@ -63,7 +63,7 @@ def _reset_registrations():
             state._observation_sink,
             state._session_id_provider,
             state._llm_event_sink,
-            state._sub_agent_call_sink,
+            state._core_llm_call_sink,
         ) = saved
 
 
@@ -208,15 +208,15 @@ async def test_llm_event_sink_called_when_session_id_provided():
 
 
 @pytest.mark.asyncio
-async def test_sub_agent_call_sink_captures_full_payload():
-    """When a session_id resolves AND a sub-agent-call sink is registered,
+async def test_core_llm_call_sink_captures_full_payload():
+    """When a session_id resolves AND a core.llm-call sink is registered,
     the sink receives the full call payload (input + output) so the
     replay substrate can reconstruct the exact production call without
     cross-DB joins or wrapper-regex on tool-result rows."""
     entry = _mock_entry(text="extracted markdown")
     rows: list[dict] = []
 
-    register_sub_agent_call_sink(lambda **kwargs: rows.append(kwargs))
+    register_core_llm_call_sink(lambda **kwargs: rows.append(kwargs))
 
     await call(
         content="article body",
@@ -240,14 +240,14 @@ async def test_sub_agent_call_sink_captures_full_payload():
 
 
 @pytest.mark.asyncio
-async def test_sub_agent_call_sink_skipped_without_session_id():
+async def test_core_llm_call_sink_skipped_without_session_id():
     """No session_id resolvable → sink is silently a no-op. Matches the
     existing `llm_event_sink` gating. Important for daemon-thread regens
     that fire outside any session context."""
     entry = _mock_entry()
     rows: list[dict] = []
 
-    register_sub_agent_call_sink(lambda **kwargs: rows.append(kwargs))
+    register_core_llm_call_sink(lambda **kwargs: rows.append(kwargs))
 
     await call(
         content="x",
@@ -259,7 +259,7 @@ async def test_sub_agent_call_sink_skipped_without_session_id():
 
 
 @pytest.mark.asyncio
-async def test_sub_agent_call_sink_records_schema_name_for_structured():
+async def test_core_llm_call_sink_records_schema_name_for_structured():
     """`call_structured` passes `extra_observation_metadata={"schema":
     ModelName}` to telemetry — that field must land on the sink as
     `schema_name` so replay can tell structured-output calls from plain
@@ -268,7 +268,7 @@ async def test_sub_agent_call_sink_records_schema_name_for_structured():
     entry = _mock_structured_entry(parsed=parsed)
     rows: list[dict] = []
 
-    register_sub_agent_call_sink(lambda **kwargs: rows.append(kwargs))
+    register_core_llm_call_sink(lambda **kwargs: rows.append(kwargs))
 
     await call_structured(
         content="payload",
@@ -284,7 +284,7 @@ async def test_sub_agent_call_sink_records_schema_name_for_structured():
 
 
 @pytest.mark.asyncio
-async def test_sub_agent_call_sink_propagates_cached_tokens():
+async def test_core_llm_call_sink_propagates_cached_tokens():
     """Prefix-cache hit signal (OpenAI implicit / Anthropic cache_control)
     rides through to the sink so replay can audit warm-vs-cold per caller."""
     response = MagicMock()
@@ -299,7 +299,7 @@ async def test_sub_agent_call_sink_propagates_cached_tokens():
     entry = ChainEntry(model=model, label="openai/gpt-4.1-mini", attempt_timeout=5.0)
 
     rows: list[dict] = []
-    register_sub_agent_call_sink(lambda **kwargs: rows.append(kwargs))
+    register_core_llm_call_sink(lambda **kwargs: rows.append(kwargs))
 
     await call(
         content="x",
