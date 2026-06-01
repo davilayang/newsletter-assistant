@@ -207,99 +207,6 @@ class NewsletterAssistant(Agent):
         # falls through to default lens unless a trigger phrase fires.
         self._current_topic: str | None = None
 
-    async def inject_response_policy_for_turn(
-        self,
-        chat_ctx: ChatContext,
-        user_text: str,
-        *,
-        turn_index: int | None = None,
-    ) -> None:
-        """Classify intent → select policy → inject system note → log.
-
-        Runs in parallel with the lens path during the comparison phase
-        (see plan §"Roadmap 5 — Lens demotion"). Both methods are called
-        by the turn-entry paths so `lens_log` and `policy_log` accumulate
-        side-by-side; the comparison decides whether to demote the lens
-        path. Fail-soft: a classifier / DB failure must never break the
-        conversation.
-
-        `turn_index` is passed by the caller so both lens and policy
-        write the SAME value for the same turn — the dual-log join on
-        (session_id, turn_index) is load-bearing for Roadmap 5. If
-        omitted, falls back to `self._turn_index` for back-compat.
-        """
-        if self._session_id is None:
-            return
-        from core.prompts.assembly import compose_policy_injection
-        from core.prompts.composers import select_response_policy
-        from knowledge import store as raw_store
-        from knowledge.session_store import append_policy_log
-        from knowledge.user_store import get_profile_card
-
-        from .memory.intent_classifier import classify_turn_intent
-        from .tools._common import get_active_content_id
-
-        effective_turn = turn_index if turn_index is not None else self._turn_index
-        # Single resolved path so a test monkeypatching just one of
-        # session_store.DB_PATH / user_store.DB_PATH can't silently split the
-        # writes — both calls below land on the same target.
-        db_path = session_store.DB_PATH
-        try:
-            intent = await classify_turn_intent(user_text)
-            content_id = get_active_content_id(self._session_id)
-            topic_card = (
-                raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
-                if content_id
-                else {}
-            )
-            topic_prompt_label = (
-                raw_store.get_topic_card_generator_version(
-                    content_id, db_path=raw_store.DB_PATH
-                )
-                if content_id and topic_card
-                else None
-            )
-            profile_card = get_profile_card(db_path=db_path)
-            policy = select_response_policy(
-                intent,
-                topic_card=topic_card,
-                profile_card=profile_card,
-                topic_content_id=content_id,
-            )
-            policy_message_obj = compose_policy_injection(policy)
-            policy_message = policy_message_obj["content"]
-            chat_ctx.add_message(role="system", content=policy_message)
-            append_policy_log(
-                self._session_id,
-                turn_index=effective_turn,
-                intent=intent,
-                opening_angle=policy.opening_angle,
-                hook_anchor=policy.hook_anchor or None,
-                next_move_type=policy.next_move_type,
-                topic_content_id=content_id,
-                topic_prompt_label=topic_prompt_label,
-                profile_attr_count=len(profile_card),
-                db_path=db_path,
-            )
-            # Mirror policy selection into Langfuse turn metadata AND the
-            # composed directive into the per-turn trace's chat-array input
-            # (so operators see the exact shaping the LLM received).
-            tracing.buffer_policy(
-                intent=intent,
-                opening_angle=policy.opening_angle,
-                hook_anchor=policy.hook_anchor or None,
-                next_move_type=policy.next_move_type,
-                content_id=content_id,
-                composed_message=policy_message,
-            )
-        except Exception:
-            logger.warning(
-                "inject_response_policy_for_turn failed for session %s turn %d",
-                self._session_id,
-                effective_turn,
-                exc_info=True,
-            )
-
     async def inject_lens_for_turn(
         self,
         chat_ctx: ChatContext,
@@ -402,28 +309,12 @@ class NewsletterAssistant(Agent):
             raise StopResponse()
 
         # Pre-allocate the upcoming turn's Langfuse trace_id BEFORE the
-        # inject methods fire any per-turn sub-agent calls. LiveKit's
-        # `conversation_item_added` event for the user message arrives
-        # AFTER this hook returns (framework commits the message
-        # internally during generate_reply), so without this call the
-        # intent_classifier observation would attribute to the previous
-        # turn's trace_id. See `tracing.begin_user_turn` for the
-        # event-ordering rationale.
+        # inject method fires any per-turn sub-agent calls. LiveKit's
+        # `conversation_item_added` event arrives AFTER this hook returns.
         tracing.begin_user_turn()
 
-        # Snapshot turn_index so lens + policy write the SAME value to
-        # their respective logs (load-bearing for the Roadmap 5 dual-log
-        # join). Gather concurrently — neither mutates shared state
-        # incompatibly (each appends one system message; ordering between
-        # the two appends is semantically irrelevant), and the classifier
-        # latency overlaps with the lens path's tracing IO.
         current_turn = self._turn_index
-        await asyncio.gather(
-            self.inject_lens_for_turn(turn_ctx, user_text, turn_index=current_turn),
-            self.inject_response_policy_for_turn(
-                turn_ctx, user_text, turn_index=current_turn
-            ),
-        )
+        await self.inject_lens_for_turn(turn_ctx, user_text, turn_index=current_turn)
         self._turn_index += 1
 
     @override
@@ -748,10 +639,8 @@ async def session(ctx: JobContext):
         if await _try_stop_bypass(sess, ev.text, source="text"):
             return
 
-        # Same pre-allocation reason as on_user_turn_completed: the user
-        # message gets committed to history by sess.generate_reply()
-        # below, AFTER inject_response_policy_for_turn has already
-        # fired its intent_classifier sub-agent call.
+        # Pre-allocate trace_id BEFORE sub-agent calls fire (same reason
+        # as on_user_turn_completed — message commit happens later).
         tracing.begin_user_turn()
 
         # Voice path mutates the writable turn_ctx given by LiveKit; for the
@@ -761,15 +650,8 @@ async def session(ctx: JobContext):
         agent = sess.current_agent
         if isinstance(agent, NewsletterAssistant):
             new_ctx = agent.chat_ctx.copy()
-            # Same gather + shared turn_index pattern as the voice path
-            # (see on_user_turn_completed for rationale).
             current_turn = agent._turn_index
-            await asyncio.gather(
-                agent.inject_lens_for_turn(new_ctx, ev.text, turn_index=current_turn),
-                agent.inject_response_policy_for_turn(
-                    new_ctx, ev.text, turn_index=current_turn
-                ),
-            )
+            await agent.inject_lens_for_turn(new_ctx, ev.text, turn_index=current_turn)
             agent._turn_index += 1
             await agent.update_chat_ctx(new_ctx)
 

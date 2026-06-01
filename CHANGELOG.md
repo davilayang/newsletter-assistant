@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Removed
+
+- **Intent classifier + agent-side response-policy injection deleted from the live voice/text loop.** `services/agent/src/agent/memory/intent_classifier.py`, the `inject_response_policy_for_turn` method on `NewsletterAssistant`, the `asyncio.gather` wrapper around the lens + policy paths, `tracing.buffer_policy` and its `_pending_policy_*` buffers, `core.llm.build_intent_classifier_chain`, the `intent_classifier_primary` / `intent_classifier_fallback` blocks in `config/models.yaml`, and the `scripts/probe_intent_classifier_outputs.py` probe are gone. Production runs now skip the per-turn classifier sub-call entirely (≈50 input tokens + ≈5 output tokens × every non-bypass turn) and stop appending the `Shape this turn as: …` system message to ChatContext. The default `MAIN_AGENT_PROMPT_LABEL=v2` is unchanged — v2 now runs without policy amplification (effectively the `leg3_no_policy` shape from `ab_anchor__session.ipynb`). The v4-no-policy default flip stays deferred per the parked task #22 re-test gate (`Review By 2026-06-15` on the Notion idea page). (`services/agent/src/agent/agent.py`, `services/agent/src/agent/tracing.py`, `packages/core/src/core/llm/chains.py`, `packages/core/src/core/llm/__init__.py`, `config/models.yaml`)
+
+### Changed
+
+- **`core.prompts.composers.ResponsePolicy` / `select_response_policy` / `compose_policy_message` and `core.prompts.assembly.compose_policy_injection` / `compose_per_turn_block_canonical` retained as replay-only surfaces.** The replay substrate (`packages/eval/src/eval/replay/`) and the `ab_*__session` notebooks rebuild `ResponsePolicy` from historical `sessions.db.policy_log` rows to A/B compare anchor / no-policy variants against recorded transcripts; nothing in production calls them now. Docstrings on `assembly.py` updated to reflect the replay-only contract. (`packages/core/src/core/prompts/assembly.py`)
+
 ---
 
 ## [0.29.4] — 2026-06-01

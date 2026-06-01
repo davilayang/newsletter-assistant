@@ -75,11 +75,10 @@ def build_agent_llm() -> LLMFallbackAdapter:
     )
 
 
-# `build_sub_agent_chain` and `build_intent_classifier_chain` used to
-# live here. They moved into `packages/core/src/core/llm.py` when the
-# single-turn primitive swapped from livekit-shaped to langchain-shaped
-# chains — `core` is the right home now that it doesn't have to depend
-# on livekit's chat protocol.
+# `build_sub_agent_chain` used to live here. It moved into
+# `packages/core/src/core/llm.py` when the single-turn primitive swapped
+# from livekit-shaped to langchain-shaped chains — `core` is the right
+# home now that it doesn't have to depend on livekit's chat protocol.
 
 
 def build_agent_tts() -> TTSFallbackAdapter:

@@ -44,20 +44,16 @@ _pending_transcript_confidence: float | None = None  # Buffered from user ChatMe
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
 _pending_lens_meta: dict | None = None  # Buffered from inject_per_turn
 _pending_lens_message: str | None = None  # Composed system message text
-# Additional per-turn metadata buffers mirroring `_pending_lens_meta` for the
-# Response Policy + Topic Card + Profile Card injection layers. All follow
-# the same lifecycle: set by an `inject_*_for_turn` caller, merged into the
-# assistant turn's metadata dict, cleared on emit + on session reset.
-_pending_policy_meta: dict | None = None
+# Per-turn metadata buffers mirroring `_pending_lens_meta` for the
+# Topic Card + Profile Card injection layers. Set by an `inject_*_for_turn`
+# caller, merged into the assistant turn's metadata dict, cleared on emit.
 _pending_topic_meta: dict | None = None
 _pending_profile_meta: dict | None = None
 # Composed system-message text for each per-turn injection. Concatenated into
 # `session_turn_NNN.input` at assistant emit so the per-turn trace view shows
-# what shaped the response without drilling into the parent
-# `voice_session > llm_node > llm_request` observation.
+# what shaped the response without drilling into the parent observation.
 _pending_topic_card_message: str | None = None
 _pending_profile_card_message: str | None = None
-_pending_policy_message: str | None = None
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
@@ -87,9 +83,8 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _session_id, _trace_id, _turn_counter
     global _pending_user_message, _pending_transcript_confidence
     global _pending_llm_metrics, _pending_lens_meta, _pending_lens_message
-    global _pending_policy_meta, _pending_topic_meta, _pending_profile_meta
+    global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
-    global _pending_policy_message
     global _last_turn_trace_id, _pending_turn_trace_id
     _session_id = session_id
     _trace_id = None
@@ -99,12 +94,10 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_llm_metrics = None
     _pending_lens_meta = None
     _pending_lens_message = None
-    _pending_policy_meta = None
     _pending_topic_meta = None
     _pending_profile_meta = None
     _pending_topic_card_message = None
     _pending_profile_card_message = None
-    _pending_policy_message = None
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
@@ -135,9 +128,9 @@ def begin_user_turn() -> None:
     in the LiveKit flow: `conversation_item_added` for the user message
     is triggered by `sess.generate_reply(user_input=…)` (text path) /
     framework-internal commit (voice path) AFTER `inject_*_for_turn`
-    has already run. By that time the per-turn `intent_classifier`
-    sub-agent has fired and read `_last_turn_trace_id` — the previous
-    turn's id.
+    has already run. By that time per-turn sub-agent calls fired during
+    the inject phase have already read `_last_turn_trace_id` — the
+    previous turn's id.
 
     Call this at the very top of `on_user_turn_completed` /
     `_safe_text_input_cb` (after the /help bypass) so any per-turn
@@ -215,37 +208,6 @@ def buffer_lens(
         "lens_facts_count": facts_count,
     }
     _pending_lens_message = composed_message
-
-
-def buffer_policy(
-    *,
-    intent: str,
-    opening_angle: str,
-    hook_anchor: str | None,
-    next_move_type: str,
-    content_id: str | None,
-    composed_message: str | None = None,
-) -> None:
-    """Buffer Response Policy fields for the next assistant turn.
-
-    Mirrors `buffer_lens`: the policy is selected BEFORE the assistant turn
-    emits, so we stash the fields here and merge into the turn's metadata
-    when emit_turn_trace fires. Enables Langfuse filter-by-tag for
-    `policy_intent` / `policy_opening_angle` / `policy_next_move_type`.
-
-    `composed_message`: the literal text appended to the LiveKit
-    ChatContext. Mirrored into `session_turn_NNN.input` so the per-turn
-    trace view shows exactly what shaped the response.
-    """
-    global _pending_policy_meta, _pending_policy_message
-    _pending_policy_meta = {
-        "policy_intent": intent,
-        "policy_opening_angle": opening_angle,
-        "policy_hook_anchor": hook_anchor,
-        "policy_next_move_type": next_move_type,
-        "policy_content_id": content_id,
-    }
-    _pending_policy_message = composed_message
 
 
 def buffer_topic_card(
@@ -367,9 +329,8 @@ def emit_turn_trace(
 
     if role == "assistant":
         global _pending_lens_meta, _pending_lens_message
-        global _pending_policy_meta, _pending_topic_meta, _pending_profile_meta
+        global _pending_topic_meta, _pending_profile_meta
         global _pending_topic_card_message, _pending_profile_card_message
-        global _pending_policy_message
         _turn_counter += 1
         metadata = _format_metrics(metrics) if metrics else {}
         if _pending_llm_metrics:
@@ -380,31 +341,23 @@ def emit_turn_trace(
             metadata.update(_pending_topic_meta)
         if _pending_profile_meta:
             metadata.update(_pending_profile_meta)
-        if _pending_policy_meta:
-            metadata.update(_pending_policy_meta)
         if interrupted:
             metadata["interrupted"] = True
         if _pending_transcript_confidence is not None:
             metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
 
         # Build the trace input as a chat-message array when ANY per-turn
-        # system message was injected — Topic Card / Profile Card / lens /
-        # Policy directive. Order mirrors what the LLM actually saw on the
-        # LiveKit side (`memory/context.py` injects Topic Card before
-        # Profile Card before the lens; `inject_response_policy_for_turn`
-        # appends the policy directive last). The goal: `session_turn_NNN.
-        # input` is a faithful summary of what shaped this response, so
-        # the operator doesn't have to drill into the parent
-        # `voice_session > llm_node > llm_request` observation to see it.
-        # Falls back to a bare user-text string only when NOTHING was
-        # injected (preserves rendering for non-injected turns).
+        # system message was injected — Topic Card / Profile Card / lens.
+        # Order mirrors what the LLM saw on the LiveKit side
+        # (`memory/context.py` injects Topic Card before Profile Card
+        # before the lens). Falls back to a bare user-text string only
+        # when NOTHING was injected (preserves rendering for non-injected turns).
         injected_system_messages: list[str] = [
             msg
             for msg in (
                 _pending_topic_card_message,
                 _pending_profile_card_message,
                 _pending_lens_message,
-                _pending_policy_message,
             )
             if msg
         ]
@@ -434,12 +387,10 @@ def emit_turn_trace(
         _pending_llm_metrics = None
         _pending_lens_meta = None
         _pending_lens_message = None
-        _pending_policy_meta = None
         _pending_topic_meta = None
         _pending_profile_meta = None
         _pending_topic_card_message = None
         _pending_profile_card_message = None
-        _pending_policy_message = None
 
 
 def add_llm_call_observation(
@@ -636,9 +587,9 @@ def _add_observation_to_last_turn(
     `emit_turn_trace(role="user")` before any assistant/tool_call emit
     advances `_last_turn_trace_id`), then falls back to
     `_last_turn_trace_id`. This is critical for sub-agent calls fired
-    from inside `on_user_turn_completed` / `_safe_text_input_cb` (e.g.
-    `intent_classifier`): those run BEFORE the assistant emit, so
-    reading `_last_turn_trace_id` directly returns the PREVIOUS turn.
+    from inside `on_user_turn_completed` / `_safe_text_input_cb` during
+    the inject phase: they run BEFORE the assistant emit, so reading
+    `_last_turn_trace_id` directly returns the PREVIOUS turn.
     """
     target_trace_id = trace_id or _pending_turn_trace_id or _last_turn_trace_id
     if not target_trace_id or not _langfuse_client:

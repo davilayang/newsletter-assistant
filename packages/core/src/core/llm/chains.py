@@ -23,10 +23,6 @@ _SUB_AGENT_CHAIN_KEYS: Final[tuple[str, ...]] = (
     "sub_agent_primary",
     "sub_agent_fallback",
 )
-_INTENT_CLASSIFIER_CHAIN_KEYS: Final[tuple[str, ...]] = (
-    "intent_classifier_primary",
-    "intent_classifier_fallback",
-)
 
 
 def _resolve_api_key(provider: str) -> str:
@@ -92,30 +88,6 @@ def build_sub_agent_chain(
     background regen — long timeouts sized for article-length inputs."""
     return _build_chain(
         _SUB_AGENT_CHAIN_KEYS,
-        temperature=temperature,
-        max_tokens=max_completion_tokens,
-    )
-
-
-def build_intent_classifier_chain(
-    temperature: float = 0.0, max_completion_tokens: int = 10
-) -> list[ChainEntry]:
-    """Per-turn classifier chain. Primary timeout is tight so Ollama
-    Cloud tail latency doesn't bleed into user-felt response time.
-    Falls through to sub-agent chain when the dedicated keys are
-    missing — keeps older config/models.yaml files working."""
-    cfg = load_models()
-    if not any(k in cfg for k in _INTENT_CLASSIFIER_CHAIN_KEYS):
-        logger.warning(
-            "intent_classifier_primary/fallback missing from models.yaml; "
-            "falling back to sub-agent chain (20s/60s timeouts). Add the "
-            "`intent_classifier_*` block to restore the 3s budget."
-        )
-        return build_sub_agent_chain(
-            temperature=temperature, max_completion_tokens=max_completion_tokens
-        )
-    return _build_chain(
-        _INTENT_CLASSIFIER_CHAIN_KEYS,
         temperature=temperature,
         max_tokens=max_completion_tokens,
     )
