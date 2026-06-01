@@ -15,6 +15,7 @@ from .state import (
     register_llm_event_sink,
     register_observation_sink,
     register_session_id_provider,
+    register_sub_agent_call_sink,
 )
 from .types import ChainEntry, LLMCallResult
 
@@ -27,4 +28,5 @@ __all__ = [
     "register_llm_event_sink",
     "register_observation_sink",
     "register_session_id_provider",
+    "register_sub_agent_call_sink",
 ]

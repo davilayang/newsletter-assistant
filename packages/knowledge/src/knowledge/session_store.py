@@ -95,6 +95,29 @@ CREATE INDEX IF NOT EXISTS idx_policy_log_session ON policy_log(session_id);
 CREATE INDEX IF NOT EXISTS idx_policy_log_intent ON policy_log(intent);
 """
 
+_CREATE_SUB_AGENT_CALLS = """
+CREATE TABLE IF NOT EXISTS sub_agent_calls (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id      TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    caller_name     TEXT NOT NULL,
+    instruction     TEXT NOT NULL,
+    content         TEXT NOT NULL,
+    output          TEXT NOT NULL,
+    schema_name     TEXT,
+    prompt_label    TEXT,
+    model_label     TEXT NOT NULL,
+    is_fallback     INTEGER NOT NULL DEFAULT 0,
+    duration_ms     REAL,
+    input_tokens    INTEGER,
+    output_tokens   INTEGER,
+    cached_tokens   INTEGER,
+    timestamp       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sub_agent_calls_session ON sub_agent_calls(session_id);
+CREATE INDEX IF NOT EXISTS idx_sub_agent_calls_session_caller
+    ON sub_agent_calls(session_id, caller_name);
+"""
+
 _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
     "ALTER TABLE sessions ADD COLUMN model_config_hash TEXT",
@@ -359,6 +382,98 @@ class PolicyLogRow:
     )
 
 
+@dataclass
+class SubAgentCallRow:
+    """One row from the `sub_agent_calls` table — full input/output payload
+    for a `core.llm.call` / `call_structured` invocation. Persisted via the
+    chokepoint in `core.llm.invoke._emit_telemetry` so every sub-agent
+    caller (`extract_content`, `ask_about_content`, `profile_processor`,
+    `summarize`, MCP extraction-cache) lands the same shape. Lets the
+    replay substrate reconstruct historical sub-agent calls without
+    cross-DB joins or wrapper-regex parsing."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    caller_name: str = field(
+        metadata={
+            "description": (
+                "Logical caller, e.g. 'extract_content', 'ask_about_content', "
+                "'profile_processor', 'summarize'. Drives `llm:<caller>` SPAN "
+                "name in Langfuse and lets replay filter to one caller per query."
+            )
+        }
+    )
+    instruction: str = field(
+        metadata={
+            "description": "Instruction string sent to the LLM as the trailing HumanMessage."
+        }
+    )
+    content: str = field(
+        metadata={
+            "description": (
+                "Content payload sent to the LLM. For extraction/ask "
+                "callers this is the article body — duplicates "
+                "`raw_store.contents.content_md` but persisting it here "
+                "keeps replay reads single-table."
+            )
+        }
+    )
+    output: str = field(
+        metadata={"description": "LLMCallResult.text — the model's textual response."}
+    )
+    schema_name: str | None = field(
+        metadata={
+            "description": (
+                "pydantic schema name for `call_structured` (e.g. 'ProfileCard'). "
+                "NULL for plain `call()` invocations."
+            )
+        }
+    )
+    prompt_label: str | None = field(
+        metadata={
+            "description": (
+                "Active prompt-family label at call time (e.g. 'v4' for "
+                "extraction). Forward-fed via `extra_observation_metadata` "
+                "or inferred from `core.config.settings`."
+            )
+        }
+    )
+    model_label: str | None = field(
+        metadata={
+            "description": (
+                "Provider/model label of the backend that actually answered "
+                "(e.g. 'openai/gpt-4.1-mini'). Matches `llm_events.model_label`."
+            )
+        }
+    )
+    is_fallback: bool = field(
+        metadata={"description": "True when a non-primary backend answered."}
+    )
+    duration_ms: float | None = field(
+        metadata={"description": "Wall time for the call in milliseconds."}
+    )
+    input_tokens: int | None = field(
+        metadata={"description": "Provider-reported prompt tokens."}
+    )
+    output_tokens: int | None = field(
+        metadata={"description": "Provider-reported completion tokens."}
+    )
+    cached_tokens: int | None = field(
+        metadata={
+            "description": (
+                "`usage_metadata.input_token_details.cache_read` — prefix-cache "
+                "hits (OpenAI implicit, Anthropic cache_control). Replay can "
+                "audit warm-vs-cold per caller."
+            )
+        }
+    )
+    timestamp: datetime = field(
+        metadata={"description": "ISO 8601 UTC; when the call completed."}
+    )
+
+
 _session_tables_initialised: set[Path] = set()
 _session_init_lock = threading.Lock()
 
@@ -387,6 +502,7 @@ def _connect(
                     + _CREATE_LLM_EVENTS
                     + _CREATE_LENS_LOG
                     + _CREATE_POLICY_LOG
+                    + _CREATE_SUB_AGENT_CALLS
                 )
                 for stmt in (
                     *_MIGRATE_SESSIONS_V2,
@@ -724,3 +840,99 @@ def append_policy_log(
                 now,
             ),
         )
+
+
+# ── Sub-agent calls ─────────────────────────────────────────────────────────
+
+
+def append_sub_agent_call(
+    *,
+    session_id: str,
+    caller_name: str,
+    instruction: str,
+    content: str,
+    output: str,
+    model_label: str,
+    is_fallback: bool = False,
+    schema_name: str | None = None,
+    prompt_label: str | None = None,
+    duration_ms: float | None = None,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    cached_tokens: int | None = None,
+    db_path: Path | None = None,
+) -> None:
+    """Record a single sub-agent call (full input + output payload).
+
+    Called from `core.llm.invoke._emit_telemetry` via the registered
+    `SubAgentCallSink`. Captures the input/output the existing
+    `llm_events` row only summarises in token counts. Replay reads this
+    directly — no wrapper-regex on `turns.role='tool'`, no
+    cross-DB join with `raw_store.contents`, no timestamp-order
+    inference for `prompt_label`.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO sub_agent_calls
+              (session_id, caller_name, instruction, content, output,
+               schema_name, prompt_label, model_label, is_fallback,
+               duration_ms, input_tokens, output_tokens, cached_tokens,
+               timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                caller_name,
+                instruction,
+                content,
+                output,
+                schema_name,
+                prompt_label,
+                model_label,
+                int(is_fallback),
+                duration_ms,
+                input_tokens,
+                output_tokens,
+                cached_tokens,
+                now,
+            ),
+        )
+
+
+def get_sub_agent_calls(
+    session_id: str,
+    *,
+    caller_name: str | None = None,
+    db_path: Path | None = None,
+) -> list[SubAgentCallRow]:
+    """Return sub-agent calls for a session, optionally filtered by caller_name."""
+    sql = "SELECT * FROM sub_agent_calls WHERE session_id = ?"
+    params: tuple = (session_id,)
+    if caller_name is not None:
+        sql += " AND caller_name = ?"
+        params = (session_id, caller_name)
+    sql += " ORDER BY id"
+    with _connect(db_path) as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [
+        SubAgentCallRow(
+            id=r["id"],
+            session_id=r["session_id"],
+            caller_name=r["caller_name"],
+            instruction=r["instruction"],
+            content=r["content"],
+            output=r["output"],
+            schema_name=r["schema_name"],
+            prompt_label=r["prompt_label"],
+            model_label=r["model_label"],
+            is_fallback=bool(r["is_fallback"]),
+            duration_ms=r["duration_ms"],
+            input_tokens=r["input_tokens"],
+            output_tokens=r["output_tokens"],
+            cached_tokens=r["cached_tokens"],
+            timestamp=datetime.fromisoformat(r["timestamp"]),
+        )
+        for r in rows
+    ]

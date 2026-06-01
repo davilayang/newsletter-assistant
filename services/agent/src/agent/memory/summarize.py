@@ -9,6 +9,7 @@ import sys
 
 from datetime import date
 
+from core import llm as core_llm
 from core.llm import call as llm_call
 from core.notes import NOTES_DIR
 from core.prompts import get_prompt
@@ -18,6 +19,21 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 logger = logging.getLogger(__name__)
 
 _SUMMARY_PROMPT = get_prompt("session_summary", "current")
+
+
+def _register_sinks() -> None:
+    """Register telemetry sinks for the subprocess context.
+
+    `tracing.init()` only runs inside the LiveKit agent worker — this
+    subprocess has no Langfuse client and no OTel provider, but `core.llm`
+    still flows through `_emit_telemetry`, and the DB-side sinks (`llm_events`,
+    `sub_agent_calls`) are useful regardless of the Langfuse side.
+
+    Without this wiring, the `summarize` call lands in neither table —
+    silently dropping the only post-session sub-agent invocation.
+    """
+    core_llm.register_llm_event_sink(session_store.append_llm_event)
+    core_llm.register_sub_agent_call_sink(session_store.append_sub_agent_call)
 
 
 async def summarize(session_id: str) -> None:
@@ -70,6 +86,7 @@ def main() -> None:
         sys.exit(1)
 
     session_id = sys.argv[1]
+    _register_sinks()
     try:
         asyncio.run(summarize(session_id))
     except Exception:

@@ -239,6 +239,43 @@ Table policy_log {
   '''
 }
 
+Table sub_agent_calls {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  caller_name TEXT [not null, note: 'extract_content | ask_about_content | profile_processor | summarize']
+  instruction TEXT [not null, note: 'instruction string (trailing HumanMessage)']
+  content TEXT [not null, note: 'content payload (leading HumanMessage); duplicates raw_store.contents.content_md for extract/ask callers but kept inline for single-table replay reads']
+  output TEXT [not null, note: 'LLMCallResult.text — raw textual response']
+  schema_name TEXT [note: 'pydantic schema name for call_structured (e.g. ProfileCard); NULL for plain call()']
+  prompt_label TEXT [note: 'active prompt-family label at call time (e.g. v4 for extraction); NULL until forwarded via extra_observation_metadata']
+  model_label TEXT [not null]
+  is_fallback INTEGER [not null, default: 0]
+  duration_ms REAL
+  input_tokens INTEGER
+  output_tokens INTEGER
+  cached_tokens INTEGER [note: 'usage_metadata.input_token_details.cache_read — prefix-cache hit count']
+  timestamp TEXT [not null]
+
+  Indexes {
+    session_id [name: 'idx_sub_agent_calls_session']
+    (session_id, caller_name) [name: 'idx_sub_agent_calls_session_caller']
+  }
+
+  Note: '''
+    session_store._CREATE_SUB_AGENT_CALLS — full input/output payload per
+    sub-agent call. Persisted via the chokepoint in
+    core.llm.invoke._emit_telemetry, wired by tracing.init() through
+    core.llm.register_sub_agent_call_sink(session_store.append_sub_agent_call).
+    Replay reads this table directly instead of regex-stripping the
+    <extraction>…</extraction> wrapper from turns.role='tool' rows or
+    joining raw_store.contents by content_id, and gains access to
+    profile_processor inputs that are otherwise discarded after the call.
+    Forward-only — historical sessions before this table existed remain
+    unrecoverable; replay falls back to the previous reconstruction path
+    for those.
+  '''
+}
+
 TableGroup audit [color: #888] {
   sessions
   turns
@@ -246,6 +283,7 @@ TableGroup audit [color: #888] {
   llm_events
   lens_log
   policy_log
+  sub_agent_calls
 }
 
 TableGroup user_memory [color: #4a7] {

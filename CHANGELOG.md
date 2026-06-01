@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.32.0] — 2026-06-01
+
+### Added
+
+- **`sessions.db.sub_agent_calls` — full input + output payload per `core.llm.call` / `call_structured` invocation.** Wired via a new `SubAgentCallSink` injection point on `core.llm.state`, called from the existing `_emit_telemetry` chokepoint (every sub-agent caller flows through it). `tracing.init()` registers `session_store.append_sub_agent_call` as the sink. Replay reads sub-agent calls single-table — no wrapper-regex on `turns.role='tool'` rows, no cross-DB join with `raw_store.contents` by `content_id`, no timestamp-order inference for `prompt_label`. Profile-processor inputs (raw facts payload + current-card snapshot), previously discarded after the call, are now recoverable. Captures `cached_tokens` per call so prompt-cache warm-vs-cold can be audited per caller. Forward-only — historical sessions stay unrecoverable; replay falls back to the previous reconstruction path for those. (`packages/knowledge/src/knowledge/session_store.py`, `packages/core/src/core/llm/state.py`, `packages/core/src/core/llm/invoke.py`, `services/agent/src/agent/tracing.py`, `docs/schema/sessions.dbml`)
+
+### Changed
+
+- **`agent.memory.summarize` subprocess now registers `llm_events` + `sub_agent_calls` sinks.** `tracing.init()` only runs in the LiveKit agent worker entrypoint, but the post-session summary runs in a standalone `python -m agent.memory.summarize` subprocess. Without explicit sink wiring, the summarize `core.llm.call` was silently dropping `llm_events` rows (since the sink was added pre-v0.32.0) and would also have dropped the new `sub_agent_calls` row. Surfaced by the v0.32.0 live-session probe — the subprocess log showed `core.llm.call: starting` for caller `summarize` but no row landed. (`services/agent/src/agent/memory/summarize.py`)
+
+---
+
 ## [0.31.7] — 2026-06-01
 
 ### Changed
