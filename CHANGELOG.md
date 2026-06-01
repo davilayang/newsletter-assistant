@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.2] — 2026-06-01
+
+### Added
+
+- **`ab_tieback__turn.ipynb` — synthetic multi-case Profile-Card tie-back A/B.** Five cases (direct / indirect / semantic-without-keyword / weak cross-domain / pure exploration) routed through `core.prompts.assembly` so message shape matches production. Bypass for the measurement gap: no recorded session has both a populated Profile Card AND relevance-shape user turns. (`packages/eval/notebooks/ab_tieback__turn.{py,ipynb}`, `packages/eval/notebooks/README.md`)
+
+### Changed
+
+- **`main_agent` `v3.md` prompt — rewrote the relevance-turn Profile-Card rule.** Trigger wording → intent class (was enumerated phrasings); example → schematic (was domain-specific "voice-agent memory architecture"); skip gate → names metaphor-as-bridge explicitly (was passive "no genuine bridge"); banned "Given your `<field>`" opening pattern. Also dropped the dead Response Policy section (production stopped injecting policy in v0.30.0). Synthetic A/B (gpt-4.1-mini @ temp 0.3): v3 passes 4/5 cases; cross-domain weak-bridge case still produces forced metaphor tie-back in both v2 AND v3 — logged as a separate Notion bug. Default `MAIN_AGENT_PROMPT_LABEL=v2` unchanged this release; flip deferred to a follow-up PR after a live voice-session probe. Rollback path: env override, no redeploy. Rule rewrite incorporated codex+gemini subagent critique. (`packages/core/src/core/prompts/main_agent/v3.md`)
+- **`CLAUDE.md` eval pointer** now lists all four surfaces (`post_session` / `benchmark` / `scenario` / `replay`) and links the replay README directly — previous wording said "three categories", hiding the replay substrate. The omission caused this PR's own author to bypass the shared assembly path on the first synthetic-A/B attempt. (`CLAUDE.md`)
+
+---
+
 ## [0.31.1] — 2026-06-01
 
 ### Changed

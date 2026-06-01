@@ -121,7 +121,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for full documentation — the three eval categories (`post_session`, `benchmark`, `scenario`), quick-start commands, content-value analytics, and the improvement flywheel.
+See [`packages/eval/README.md`](packages/eval/README.md) for full documentation — the four eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B, `scenario` declarative tests, `replay` session-forensics — see also [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions), quick-start commands, content-value analytics, and the improvement flywheel.
 
 Quick start:
 ```bash
