@@ -136,8 +136,12 @@ T4  IF the LLM emitted a function_call:
     └─ function_tools_executed event → emit_turn_trace(role="tool_call")
        │
        ├─ flushes _pending_user_message into a NEW session_turn_NNN
-       │  via _emit_turn (reuses _pending_turn_trace_id, then clears it,
+       │  via _build_turn_payload() + _emit_turn (attaches buffered
+       │  Topic/Profile meta + transcript_confidence + LLM metrics;
+       │  reuses _pending_turn_trace_id, then clears it,
        │  sets _last_turn_trace_id)
+       │  Topic/Profile buffers intentionally kept alive for the
+       │  subsequent assistant emit (operator's primary diagnostic view)
        │
        └─ adds tool:<name> SPAN nested under the new turn
 
@@ -156,15 +160,16 @@ T6  conversation_item_added for the assistant reply
             - _pending_profile_meta
             - interrupted, transcript_confidence (if any)
           
-          If any per-turn system message was buffered (Topic Card or
-          Profile Card) AND no tool emitted first, trace.input
-          is a chat-message array in the order the LLM saw them:
-            [{role: system, content: Topic Card},
-             {role: system, content: Profile Card},
-             {role: user,   content: user text}]
-          Slots are skipped when empty (arxiv content with no Topic Card
-          → entry omitted, not present-but-blank). When NOTHING was
-          injected → input falls back to a bare user-text string.
+          Both the assistant emit and the earlier tool_call user-flush
+          build their (input_val, metadata) via the private helper
+          `_build_turn_payload()`. The helper assembles:
+            - metadata: LLM metrics + Topic/Profile meta +
+              transcript_confidence + interrupted flag
+            - input_val: chat-message array when any system message was
+              buffered (Topic Card → Profile Card → user text), or a
+              bare user-text string when nothing was injected.
+              Slots are skipped when empty (arxiv content with no Topic
+              Card → entry omitted, not present-but-blank).
           
           GOAL: session_turn_NNN.input is a faithful summary of what
           shaped THIS turn's response, so the operator can read the
@@ -321,7 +326,7 @@ E.g. a new "what generated this turn?" classification that should be filterable 
        metadata.update(_pending_yourthing_meta)
    ```
 
-3. **Add the composed message to the chat-array assembly** in the same branch — slot it in the priority order that matches what the LLM saw on the LiveKit side:
+3. **Add the composed message to the chat-array assembly in `_build_turn_payload`** — slot it in the priority order that matches what the LLM saw on the LiveKit side. `_build_turn_payload` builds the `injected_system_messages` list consumed by ALL emit sites (assistant, tool_call user-flush, flush_pending):
    ```python
    injected_system_messages: list[str] = [
        msg for msg in (
@@ -335,7 +340,7 @@ E.g. a new "what generated this turn?" classification that should be filterable 
 
 4. **Clear BOTH buffers after emit + in `set_session_id`** — both sites already clear the existing buffers, just add the two new globals to those lists. Forgetting either side is the most common bug in this dance.
 
-5. **Call `buffer_yourthing(..., composed_message=msg)` at the point your data is ready**, BEFORE the assistant emit. The natural place is inside the inject methods in `agent.py` (or `inject_per_turn` in `memory/context.py`) right next to where the message gets appended to chat_ctx. Pass the EXACT SAME string to both — never re-compose or paraphrase.
+5. **Call `buffer_yourthing(..., composed_message=msg)` at the point your data is ready.** The natural place is inside the inject methods in `agent.py` (or `inject_per_turn` in `memory/context.py`) right next to where the message gets appended to chat_ctx. Pass the EXACT SAME string to both — never re-compose or paraphrase. Note that `_build_turn_payload` is called by both the tool_call user-flush AND the assistant emit, so the composed message will appear in whichever trace is emitted first. Topic/Profile buffers are intentionally preserved across the tool_call flush so they land on the assistant emit too — keep the same pattern for any new injection layer.
 
 6. **Add tests** in `tests/agent/test_tracing.py`:
    - meta-attached-to-assistant-turn (mirrors `TestTopicCardBuffer`)
