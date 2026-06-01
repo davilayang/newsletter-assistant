@@ -1,5 +1,7 @@
 # tests/eval/test_replay_render.py
 
+import pytest
+
 from eval.replay.render import (
     DEFAULT_ACCENTS,
     column_html,
@@ -57,12 +59,10 @@ def test_display_columns_dispatches_to_ipython(monkeypatch) -> None:
 
     Patch the symbol at import site (the render module pulled `display`
     from IPython.display into its module namespace)."""
+    IPython_display = pytest.importorskip("IPython.display")
+
     captured: list = []
-
-    def fake_display(obj):
-        captured.append(obj)
-
-    monkeypatch.setattr("eval.replay.render.display", fake_display)
+    monkeypatch.setattr(IPython_display, "display", lambda obj: captured.append(obj))
 
     display_columns(("a", "1"), ("b", "2"))
     assert len(captured) == 1
@@ -75,8 +75,10 @@ def test_display_columns_dispatches_to_ipython(monkeypatch) -> None:
 
 
 def test_display_columns_cycles_default_accents(monkeypatch) -> None:
+    IPython_display = pytest.importorskip("IPython.display")
+
     captured: list = []
-    monkeypatch.setattr("eval.replay.render.display", lambda obj: captured.append(obj))
+    monkeypatch.setattr(IPython_display, "display", lambda obj: captured.append(obj))
     display_columns(("a", "1"), ("b", "2"), ("c", "3"))
     html_data = captured[0].data
     # First two accents from DEFAULT_ACCENTS should be in the markup
@@ -86,8 +88,10 @@ def test_display_columns_cycles_default_accents(monkeypatch) -> None:
 
 
 def test_display_columns_honours_explicit_accents(monkeypatch) -> None:
+    IPython_display = pytest.importorskip("IPython.display")
+
     captured: list = []
-    monkeypatch.setattr("eval.replay.render.display", lambda obj: captured.append(obj))
+    monkeypatch.setattr(IPython_display, "display", lambda obj: captured.append(obj))
     display_columns(("a", "1"), ("b", "2"), accents=["#111111", "#222222"])
     html_data = captured[0].data
     assert "background:#111111" in html_data

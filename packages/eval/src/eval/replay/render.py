@@ -18,7 +18,10 @@ import html as _html
 
 from typing import Iterable
 
-from IPython.display import HTML, display
+# `IPython` is in the optional `notebooks` extra, not eval's core deps.
+# Import lazily inside `display_columns` so importing `eval.replay` from
+# production or test code (which doesn't carry the notebooks extra) doesn't
+# fail. `column_html` / `columns_row_html` return strings and don't need it.
 
 
 def column_html(
@@ -74,6 +77,8 @@ def display_columns(
     (e.g. `accents=["#fff5f5", "#f5fff7", "#f5f1e8"]` for
     `a / b / recorded`).
     """
+    from IPython.display import HTML, display  # lazy: optional notebooks extra
+
     accent_iter = list(accents) if accents is not None else list(DEFAULT_ACCENTS)
     cols = [
         column_html(label, text, accent=accent_iter[i % len(accent_iter)], strip=strip)
