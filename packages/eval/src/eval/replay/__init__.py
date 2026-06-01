@@ -22,9 +22,17 @@ from .runner import (
     run_ab,
 )
 from .session import ReplayTurn, SessionContext, SessionMetadata, SessionReplay
+from .sub_agent_lookup import (
+    V032_DEPLOY_TS,
+    CallSource,
+    CoreLLMCallNotFound,
+    get_core_llm_call,
+)
 
 __all__ = [
     "DEFAULT_ACCENTS",
+    "CallSource",
+    "CoreLLMCallNotFound",
     "InvokeFn",
     "Message",
     "ReplayResult",
@@ -34,10 +42,12 @@ __all__ = [
     "SessionReplay",
     "TurnOverride",
     "TurnResult",
+    "V032_DEPLOY_TS",
     "build_messages",
     "column_html",
     "columns_row_html",
     "display_columns",
+    "get_core_llm_call",
     "reclassify_intent",
     "rotate_anchor",
     "run_ab",

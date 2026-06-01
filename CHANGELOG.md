@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.33.2] — 2026-06-01
+
+### Added
+
+- **`eval.replay.get_core_llm_call(session_id, *, caller_name, turn_index, strict_modern)` — single-table read helper over `sessions.db.core_llm_calls`.** Returns `(row, source)` where `source ∈ {LIVE, BACKFILLED}` is derived at read time from `row.timestamp >= V032_DEPLOY_TS` (no `source` column on the table). `strict_modern=True` (default) raises `CoreLLMCallNotFound` when a post-deploy session has no matching row — surfaces sink-write losses immediately rather than silently returning None. Legacy sessions return None for callers that weren't backfilled (profile_processor, summarize). Replaces the wrapper-regex / cross-DB-join pattern notebooks used pre-v0.33.0 with a single-table query that carries provenance for notebook-UI badging. (`packages/eval/src/eval/replay/sub_agent_lookup.py`, `tests/eval/test_sub_agent_lookup.py`)
+
+### Changed
+
+- **`ab_prompt__session` notebook now runs under papermill.** The fire cell used `%%time` magic, which papermill compiles in `mode='exec'` and bypasses IPython's autoawait — `await run_ab(...)` raised `SyntaxError: 'await' outside function` on every batch run. Replaced with `time.perf_counter()` block. Same fix pattern applied to `ab_tieback__turn` in v0.31.2. (`packages/eval/notebooks/ab_prompt__session.{py,ipynb}`)
+
+---
+
 ## [0.33.1] — 2026-06-01
 
 ### Added

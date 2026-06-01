@@ -147,11 +147,18 @@ async def invoke(messages):
 # turns themselves run sequentially so cumulative history stays intact.
 
 # %% tags=["fire"]
-# %%time
+# `%%time` magic was here but it breaks under papermill — the magic compiles
+# the cell in mode='exec' which bypasses IPython's autoawait. `time.perf_counter`
+# gives the same signal portably.
+import time as _time
+
+_t0 = _time.perf_counter()
 result = await run_ab(replay, prompts, invoke=invoke, limit=TURN_LIMIT)
+_elapsed = _time.perf_counter() - _t0
 
 print(
-    f"Done. {len(result.turns)} turns × {len(result.variants)} variants = {len(result.turns) * len(result.variants)} calls."
+    f"Done. {len(result.turns)} turns × {len(result.variants)} variants = "
+    f"{len(result.turns) * len(result.variants)} calls. Wall: {_elapsed:.1f}s."
 )
 
 # %%
