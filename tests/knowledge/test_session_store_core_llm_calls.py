@@ -1,6 +1,6 @@
-# tests/knowledge/test_session_store_sub_agent_calls.py
+# tests/knowledge/test_session_store_core_llm_calls.py
 #
-# Pins the sub_agent_calls table + append_sub_agent_call / get_sub_agent_calls.
+# Pins the core_llm_calls table + append_core_llm_call / get_core_llm_calls.
 
 import sqlite3
 
@@ -10,9 +10,9 @@ import pytest
 
 from knowledge.session_store import (
     _session_tables_initialised,
-    append_sub_agent_call,
+    append_core_llm_call,
     create_session,
-    get_sub_agent_calls,
+    get_core_llm_calls,
 )
 
 
@@ -31,7 +31,7 @@ def _table_columns(db_path: Path, table: str) -> list[str]:
 
 def test_create_table_on_fresh_db(db: Path) -> None:
     create_session("s1", db_path=db)
-    cols = _table_columns(db, "sub_agent_calls")
+    cols = _table_columns(db, "core_llm_calls")
     expected = {
         "id",
         "session_id",
@@ -47,6 +47,7 @@ def test_create_table_on_fresh_db(db: Path) -> None:
         "input_tokens",
         "output_tokens",
         "cached_tokens",
+        "generation_hash",
         "timestamp",
     }
     assert expected.issubset(set(cols))
@@ -54,7 +55,7 @@ def test_create_table_on_fresh_db(db: Path) -> None:
 
 def test_append_and_get_roundtrip(db: Path) -> None:
     create_session("s1", db_path=db)
-    append_sub_agent_call(
+    append_core_llm_call(
         session_id="s1",
         caller_name="extract_content",
         instruction="Extract sections.",
@@ -68,10 +69,11 @@ def test_append_and_get_roundtrip(db: Path) -> None:
         input_tokens=2000,
         output_tokens=300,
         cached_tokens=1800,
+        generation_hash="abc1234567890def",
         db_path=db,
     )
 
-    rows = get_sub_agent_calls("s1", db_path=db)
+    rows = get_core_llm_calls("s1", db_path=db)
     assert len(rows) == 1
     r = rows[0]
     assert r.caller_name == "extract_content"
@@ -86,11 +88,12 @@ def test_append_and_get_roundtrip(db: Path) -> None:
     assert r.input_tokens == 2000
     assert r.output_tokens == 300
     assert r.cached_tokens == 1800
+    assert r.generation_hash == "abc1234567890def"
 
 
 def test_filter_by_caller_name(db: Path) -> None:
     create_session("s1", db_path=db)
-    append_sub_agent_call(
+    append_core_llm_call(
         session_id="s1",
         caller_name="extract_content",
         instruction="i1",
@@ -99,7 +102,7 @@ def test_filter_by_caller_name(db: Path) -> None:
         model_label="m",
         db_path=db,
     )
-    append_sub_agent_call(
+    append_core_llm_call(
         session_id="s1",
         caller_name="ask_about_content",
         instruction="i2",
@@ -108,7 +111,7 @@ def test_filter_by_caller_name(db: Path) -> None:
         model_label="m",
         db_path=db,
     )
-    append_sub_agent_call(
+    append_core_llm_call(
         session_id="s1",
         caller_name="extract_content",
         instruction="i3",
@@ -118,14 +121,14 @@ def test_filter_by_caller_name(db: Path) -> None:
         db_path=db,
     )
 
-    extract_only = get_sub_agent_calls("s1", caller_name="extract_content", db_path=db)
+    extract_only = get_core_llm_calls("s1", caller_name="extract_content", db_path=db)
     assert [r.instruction for r in extract_only] == ["i1", "i3"]
 
 
 def test_rows_chronological_by_id(db: Path) -> None:
     create_session("s1", db_path=db)
     for n in range(3):
-        append_sub_agent_call(
+        append_core_llm_call(
             session_id="s1",
             caller_name="extract_content",
             instruction=f"i{n}",
@@ -134,13 +137,13 @@ def test_rows_chronological_by_id(db: Path) -> None:
             model_label="m",
             db_path=db,
         )
-    rows = get_sub_agent_calls("s1", db_path=db)
+    rows = get_core_llm_calls("s1", db_path=db)
     assert [r.instruction for r in rows] == ["i0", "i1", "i2"]
 
 
 def test_cascade_delete_on_session_drop(db: Path) -> None:
     create_session("s1", db_path=db)
-    append_sub_agent_call(
+    append_core_llm_call(
         session_id="s1",
         caller_name="extract_content",
         instruction="i",
@@ -152,13 +155,13 @@ def test_cascade_delete_on_session_drop(db: Path) -> None:
     with sqlite3.connect(db) as con:
         con.execute("PRAGMA foreign_keys = ON")
         con.execute("DELETE FROM sessions WHERE session_id = 's1'")
-    assert get_sub_agent_calls("s1", db_path=db) == []
+    assert get_core_llm_calls("s1", db_path=db) == []
 
 
 def test_filter_isolates_sessions(db: Path) -> None:
     create_session("s1", db_path=db)
     create_session("s2", db_path=db)
-    append_sub_agent_call(
+    append_core_llm_call(
         session_id="s1",
         caller_name="extract_content",
         instruction="i_s1",
@@ -167,7 +170,7 @@ def test_filter_isolates_sessions(db: Path) -> None:
         model_label="m",
         db_path=db,
     )
-    append_sub_agent_call(
+    append_core_llm_call(
         session_id="s2",
         caller_name="extract_content",
         instruction="i_s2",
@@ -176,7 +179,26 @@ def test_filter_isolates_sessions(db: Path) -> None:
         model_label="m",
         db_path=db,
     )
-    s1 = get_sub_agent_calls("s1", db_path=db)
-    s2 = get_sub_agent_calls("s2", db_path=db)
+    s1 = get_core_llm_calls("s1", db_path=db)
+    s2 = get_core_llm_calls("s2", db_path=db)
     assert [r.instruction for r in s1] == ["i_s1"]
     assert [r.instruction for r in s2] == ["i_s2"]
+
+
+def test_explicit_historical_timestamp_for_backfill(db: Path) -> None:
+    """Backfill script passes the historical call's timestamp so the row
+    sorts correctly relative to the V032_DEPLOY_TS cutoff. Live path
+    defaults to `now`."""
+    create_session("s1", db_path=db)
+    append_core_llm_call(
+        session_id="s1",
+        caller_name="extract_content",
+        instruction="i",
+        content="c",
+        output="o",
+        model_label="m",
+        timestamp="2026-05-15T10:00:00+00:00",
+        db_path=db,
+    )
+    rows = get_core_llm_calls("s1", db_path=db)
+    assert rows[0].timestamp.isoformat() == "2026-05-15T10:00:00+00:00"

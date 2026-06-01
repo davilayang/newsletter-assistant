@@ -27,13 +27,13 @@ def _register_sinks() -> None:
     `tracing.init()` only runs inside the LiveKit agent worker — this
     subprocess has no Langfuse client and no OTel provider, but `core.llm`
     still flows through `_emit_telemetry`, and the DB-side sinks (`llm_events`,
-    `sub_agent_calls`) are useful regardless of the Langfuse side.
+    `core_llm_calls`) are useful regardless of the Langfuse side.
 
     Without this wiring, the `summarize` call lands in neither table —
-    silently dropping the only post-session sub-agent invocation.
+    silently dropping the only post-session core.llm invocation.
     """
     core_llm.register_llm_event_sink(session_store.append_llm_event)
-    core_llm.register_sub_agent_call_sink(session_store.append_sub_agent_call)
+    core_llm.register_core_llm_call_sink(session_store.append_core_llm_call)
 
 
 async def summarize(session_id: str) -> None:

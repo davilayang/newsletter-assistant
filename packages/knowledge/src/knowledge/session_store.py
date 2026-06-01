@@ -95,8 +95,8 @@ CREATE INDEX IF NOT EXISTS idx_policy_log_session ON policy_log(session_id);
 CREATE INDEX IF NOT EXISTS idx_policy_log_intent ON policy_log(intent);
 """
 
-_CREATE_SUB_AGENT_CALLS = """
-CREATE TABLE IF NOT EXISTS sub_agent_calls (
+_CREATE_CORE_LLM_CALLS = """
+CREATE TABLE IF NOT EXISTS core_llm_calls (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id      TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
     caller_name     TEXT NOT NULL,
@@ -111,11 +111,12 @@ CREATE TABLE IF NOT EXISTS sub_agent_calls (
     input_tokens    INTEGER,
     output_tokens   INTEGER,
     cached_tokens   INTEGER,
+    generation_hash TEXT,
     timestamp       TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_sub_agent_calls_session ON sub_agent_calls(session_id);
-CREATE INDEX IF NOT EXISTS idx_sub_agent_calls_session_caller
-    ON sub_agent_calls(session_id, caller_name);
+CREATE INDEX IF NOT EXISTS idx_core_llm_calls_session ON core_llm_calls(session_id);
+CREATE INDEX IF NOT EXISTS idx_core_llm_calls_session_caller
+    ON core_llm_calls(session_id, caller_name);
 """
 
 _MIGRATE_SESSIONS_V2 = [
@@ -383,13 +384,13 @@ class PolicyLogRow:
 
 
 @dataclass
-class SubAgentCallRow:
-    """One row from the `sub_agent_calls` table — full input/output payload
+class CoreLLMCallRow:
+    """One row from the `core_llm_calls` table — full input/output payload
     for a `core.llm.call` / `call_structured` invocation. Persisted via the
-    chokepoint in `core.llm.invoke._emit_telemetry` so every sub-agent
-    caller (`extract_content`, `ask_about_content`, `profile_processor`,
-    `summarize`, MCP extraction-cache) lands the same shape. Lets the
-    replay substrate reconstruct historical sub-agent calls without
+    chokepoint in `core.llm.invoke._emit_telemetry` so every caller routed
+    through `core.llm` (`extract_content`, `ask_about_content`,
+    `profile_processor`, `summarize`, MCP extraction-cache) lands the same
+    shape. Lets the replay substrate reconstruct historical calls without
     cross-DB joins or wrapper-regex parsing."""
 
     id: int = field(metadata={"description": "Auto-increment primary key."})
@@ -469,6 +470,17 @@ class SubAgentCallRow:
             )
         }
     )
+    generation_hash: str | None = field(
+        metadata={
+            "description": (
+                "SHA256[:16] of `instruction + content` at call time. Stable "
+                "identifier for 'were these two calls actually identical "
+                "prompts?' — labels like 'v4' can move silently when a prompt "
+                "file is edited; the hash does not. NULL on backfilled rows "
+                "(original prompt body not recoverable from current code)."
+            )
+        }
+    )
     timestamp: datetime = field(
         metadata={"description": "ISO 8601 UTC; when the call completed."}
     )
@@ -502,7 +514,7 @@ def _connect(
                     + _CREATE_LLM_EVENTS
                     + _CREATE_LENS_LOG
                     + _CREATE_POLICY_LOG
-                    + _CREATE_SUB_AGENT_CALLS
+                    + _CREATE_CORE_LLM_CALLS
                 )
                 for stmt in (
                     *_MIGRATE_SESSIONS_V2,
@@ -845,7 +857,7 @@ def append_policy_log(
 # ── Sub-agent calls ─────────────────────────────────────────────────────────
 
 
-def append_sub_agent_call(
+def append_core_llm_call(
     *,
     session_id: str,
     caller_name: str,
@@ -860,27 +872,38 @@ def append_sub_agent_call(
     input_tokens: int | None = None,
     output_tokens: int | None = None,
     cached_tokens: int | None = None,
+    generation_hash: str | None = None,
+    timestamp: str | None = None,
     db_path: Path | None = None,
 ) -> None:
-    """Record a single sub-agent call (full input + output payload).
+    """Record a single core.llm call (full input + output payload).
 
     Called from `core.llm.invoke._emit_telemetry` via the registered
-    `SubAgentCallSink`. Captures the input/output the existing
+    `CoreLLMCallSink`. Captures the input/output the existing
     `llm_events` row only summarises in token counts. Replay reads this
-    directly — no wrapper-regex on `turns.role='tool'`, no
-    cross-DB join with `raw_store.contents`, no timestamp-order
-    inference for `prompt_label`.
+    directly — no wrapper-regex on `turns.role='tool'`, no cross-DB
+    join with `raw_store.contents`, no timestamp-order inference for
+    `prompt_label`.
+
+    `timestamp` defaults to `now` (live path). The backfill script passes
+    the historical call's timestamp so the row sorts correctly relative
+    to the `V032_DEPLOY_TS` cutoff that the replay helper uses to derive
+    `CallSource`.
     """
-    now = datetime.now(tz=timezone.utc).isoformat()
+    ts = (
+        timestamp
+        if timestamp is not None
+        else datetime.now(tz=timezone.utc).isoformat()
+    )
     with _connect(db_path) as conn:
         conn.execute(
             """
-            INSERT INTO sub_agent_calls
+            INSERT INTO core_llm_calls
               (session_id, caller_name, instruction, content, output,
                schema_name, prompt_label, model_label, is_fallback,
                duration_ms, input_tokens, output_tokens, cached_tokens,
-               timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               generation_hash, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -896,19 +919,20 @@ def append_sub_agent_call(
                 input_tokens,
                 output_tokens,
                 cached_tokens,
-                now,
+                generation_hash,
+                ts,
             ),
         )
 
 
-def get_sub_agent_calls(
+def get_core_llm_calls(
     session_id: str,
     *,
     caller_name: str | None = None,
     db_path: Path | None = None,
-) -> list[SubAgentCallRow]:
-    """Return sub-agent calls for a session, optionally filtered by caller_name."""
-    sql = "SELECT * FROM sub_agent_calls WHERE session_id = ?"
+) -> list[CoreLLMCallRow]:
+    """Return core.llm calls for a session, optionally filtered by caller_name."""
+    sql = "SELECT * FROM core_llm_calls WHERE session_id = ?"
     params: tuple = (session_id,)
     if caller_name is not None:
         sql += " AND caller_name = ?"
@@ -917,7 +941,7 @@ def get_sub_agent_calls(
     with _connect(db_path) as conn:
         rows = conn.execute(sql, params).fetchall()
     return [
-        SubAgentCallRow(
+        CoreLLMCallRow(
             id=r["id"],
             session_id=r["session_id"],
             caller_name=r["caller_name"],
@@ -932,6 +956,7 @@ def get_sub_agent_calls(
             input_tokens=r["input_tokens"],
             output_tokens=r["output_tokens"],
             cached_tokens=r["cached_tokens"],
+            generation_hash=r["generation_hash"],
             timestamp=datetime.fromisoformat(r["timestamp"]),
         )
         for r in rows

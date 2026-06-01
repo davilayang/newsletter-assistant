@@ -239,7 +239,7 @@ Table policy_log {
   '''
 }
 
-Table sub_agent_calls {
+Table core_llm_calls {
   id INTEGER [pk, increment]
   session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
   caller_name TEXT [not null, note: 'extract_content | ask_about_content | profile_processor | summarize']
@@ -254,25 +254,27 @@ Table sub_agent_calls {
   input_tokens INTEGER
   output_tokens INTEGER
   cached_tokens INTEGER [note: 'usage_metadata.input_token_details.cache_read — prefix-cache hit count']
+  generation_hash TEXT [note: 'SHA256[:16] of instruction+content at call time — stable identifier across label drift (`v4` re-deploy with edited prompt body produces a new hash). NULL on backfilled rows.']
   timestamp TEXT [not null]
 
   Indexes {
-    session_id [name: 'idx_sub_agent_calls_session']
-    (session_id, caller_name) [name: 'idx_sub_agent_calls_session_caller']
+    session_id [name: 'idx_core_llm_calls_session']
+    (session_id, caller_name) [name: 'idx_core_llm_calls_session_caller']
   }
 
   Note: '''
-    session_store._CREATE_SUB_AGENT_CALLS — full input/output payload per
-    sub-agent call. Persisted via the chokepoint in
-    core.llm.invoke._emit_telemetry, wired by tracing.init() through
-    core.llm.register_sub_agent_call_sink(session_store.append_sub_agent_call).
+    session_store._CREATE_CORE_LLM_CALLS — full input/output payload per
+    core.llm.call / call_structured invocation. Persisted via the
+    chokepoint in core.llm.invoke._emit_telemetry, wired by tracing.init()
+    through core.llm.register_core_llm_call_sink(session_store.append_core_llm_call).
     Replay reads this table directly instead of regex-stripping the
     <extraction>…</extraction> wrapper from turns.role='tool' rows or
     joining raw_store.contents by content_id, and gains access to
     profile_processor inputs that are otherwise discarded after the call.
     Forward-only — historical sessions before this table existed remain
     unrecoverable; replay falls back to the previous reconstruction path
-    for those.
+    for those. Replay-side `CallSource` (live vs backfilled) is derived
+    at read time from `timestamp >= V032_DEPLOY_TS`, not from a column.
   '''
 }
 
@@ -283,7 +285,7 @@ TableGroup audit [color: #888] {
   llm_events
   lens_log
   policy_log
-  sub_agent_calls
+  core_llm_calls
 }
 
 TableGroup user_memory [color: #4a7] {
