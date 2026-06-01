@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.5] — 2026-06-01
+
+### Changed
+
+- **Default `MAIN_AGENT_PROMPT_LABEL` flipped from `v2` to `v3`.** v3 carries the explicit Profile Card + Topic Card guidance and the relevance-turn tie-back rule shipped in v0.31.2. Synthetic A/B (`ab_tieback__turn.ipynb`) passes 4/5 cases against v2; the one weak-bridge case is shared between v2 and v3 (no regression). Rollback path: `MAIN_AGENT_PROMPT_LABEL=v2` in `.env`, no redeploy. (`packages/core/src/core/config.py`)
+
+---
+
 ## [0.31.4] — 2026-06-01
 
 ### Changed

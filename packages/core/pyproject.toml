@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-core"
-version = "0.31.4"
+version = "0.31.5"
 requires-python = ">=3.13"
 dependencies = [
     "pydantic-settings>=2.13.1,<3.0.0",
