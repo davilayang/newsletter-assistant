@@ -3,6 +3,7 @@
 
 import logging
 import os
+import threading
 
 from typing import Any
 
@@ -92,22 +93,52 @@ _TTS_HEALTH_TIMEOUT_S = 0.5
 
 
 def _local_tts_alive(tts_url: str) -> bool:
-    """Probe the local TTS server's voices endpoint.
+    """Probe the local TTS server's voices endpoint with a hard wall-time bound.
 
     Returns True on HTTP 2xx within `_TTS_HEALTH_TIMEOUT_S`, False on any
-    connection error, timeout, or non-2xx response. Called once at
-    session start; subsequent sessions re-probe so a recovered Kokoro is
-    picked up automatically.
+    connection error, timeout, non-2xx response, or wall-time overrun.
+    Called once at session start; subsequent sessions re-probe so a
+    recovered Kokoro is picked up automatically.
+
+    The probe runs in a daemon thread so a slow DNS resolve (e.g. Docker
+    embedded DNS during a `kokoro-tts` container restart) cannot block
+    the caller longer than `_TTS_HEALTH_TIMEOUT_S`. macOS `getaddrinfo`
+    for a non-resolving hostname blocks ~5s; without this bound, session
+    start would inherit that delay. A daemon thread also avoids the
+    queue-blocking failure mode of a single-worker ThreadPoolExecutor —
+    if the probe hangs, the leaked daemon thread dies when the process
+    exits and the next probe runs on a fresh thread.
+
+    httpx's own `timeout=` argument covers connect/read/write phases but
+    NOT the upstream `getaddrinfo` call, which is why the wall-time
+    bound has to live outside httpx.
     """
     if not tts_url:
         return False
-    try:
-        r = httpx.get(
-            f"{tts_url.rstrip('/')}/audio/voices", timeout=_TTS_HEALTH_TIMEOUT_S
+    result: list[bool] = [False]
+
+    def _probe() -> None:
+        try:
+            r = httpx.get(
+                f"{tts_url.rstrip('/')}/audio/voices",
+                timeout=_TTS_HEALTH_TIMEOUT_S,
+            )
+            result[0] = r.is_success
+        except (httpx.HTTPError, OSError):
+            result[0] = False
+
+    t = threading.Thread(target=_probe, daemon=True, name="tts-health-probe")
+    t.start()
+    t.join(timeout=_TTS_HEALTH_TIMEOUT_S)
+    if t.is_alive():
+        logger.warning(
+            "Local TTS health probe at %s exceeded %.2fs wall-time budget "
+            "(likely DNS / container-restart hang); treating as unreachable.",
+            tts_url,
+            _TTS_HEALTH_TIMEOUT_S,
         )
-        return r.is_success
-    except (httpx.HTTPError, OSError):
         return False
+    return result[0]
 
 
 def build_agent_tts() -> TTSFallbackAdapter:
