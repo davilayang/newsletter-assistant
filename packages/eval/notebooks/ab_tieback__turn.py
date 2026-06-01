@@ -167,7 +167,11 @@ display(
 )
 
 # %% tags=["fire"]
-# %%time
+# NOTE: no `%%time` here — IPython's `%%time` magic compiles in `mode='exec'`
+# which bypasses the autoawait transformation, so a top-level `await` raises
+# SyntaxError. Use a manual `perf_counter` instead.
+import time
+
 _LLM = ChatOpenAI(
     model=MODEL, temperature=TEMPERATURE, max_completion_tokens=MAX_TOKENS
 )
@@ -191,8 +195,9 @@ async def _run_all() -> dict[str, str]:
     return out
 
 
+_t0 = time.perf_counter()
 responses = await _run_all()  # noqa: F704 — Jupyter top-level await
-print(f"Done. {len(responses)} responses captured.")
+print(f"Done. {len(responses)} responses captured in {time.perf_counter() - _t0:.2f}s.")
 
 # %% tags=["render"]
 import html as _html
