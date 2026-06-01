@@ -411,23 +411,65 @@ def add_llm_call_observation(
 
 
 def flush_pending() -> None:
-    """Emit any buffered user message at session end.
+    """Emit any buffered user message at session end with buffered metadata.
 
-    Call from the shutdown callback to avoid losing the last user
-    message if the assistant never responded (e.g. disconnect).
+    Call from the shutdown callback to avoid losing the last user message
+    if the assistant never responded (e.g. disconnect). Attaches any
+    buffered metadata (Topic Card, Profile Card, transcript confidence,
+    LLM metrics) so the orphaned turn trace shows what the inject phase
+    prepared. Clears every per-turn buffer so module-level state cannot
+    leak into a subsequent session that reuses this worker.
     """
     global _turn_counter, _pending_user_message
+    global _pending_transcript_confidence, _pending_llm_metrics
+    global _pending_topic_meta, _pending_profile_meta
+    global _pending_topic_card_message, _pending_profile_card_message
     if not _langfuse_client or not _session_id:
         return
     if not _pending_user_message:
         return
 
+    metadata: dict = {}
+    if _pending_llm_metrics:
+        metadata.update(_pending_llm_metrics)
+    if _pending_topic_meta:
+        metadata.update(_pending_topic_meta)
+    if _pending_profile_meta:
+        metadata.update(_pending_profile_meta)
+    if _pending_transcript_confidence is not None:
+        metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
+
+    injected_system_messages: list[str] = [
+        msg
+        for msg in (
+            _pending_topic_card_message,
+            _pending_profile_card_message,
+        )
+        if msg
+    ]
+    input_val: object
+    if injected_system_messages:
+        chat_array: list[dict] = [
+            {"role": "system", "content": msg} for msg in injected_system_messages
+        ]
+        chat_array.append({"role": "user", "content": _pending_user_message})
+        input_val = chat_array
+    else:
+        input_val = _pending_user_message
+
     _turn_counter += 1
     _emit_turn(
-        input_val=_pending_user_message,
+        input_val=input_val,
         output_val=None,
+        metadata=metadata or None,
     )
     _pending_user_message = None
+    _pending_transcript_confidence = None
+    _pending_llm_metrics = None
+    _pending_topic_meta = None
+    _pending_profile_meta = None
+    _pending_topic_card_message = None
+    _pending_profile_card_message = None
 
 
 def _format_metrics(metrics: dict) -> dict:
