@@ -175,6 +175,98 @@ class TestToolCalls:
         traces = _get_batch_calls(_setup_tracing)
         assert len(traces) == 1  # Only the assistant turn, no extra
 
+    def test_tool_flush_attaches_buffered_metadata(self, _setup_tracing):
+        """The user-only trace that the tool_call branch flushes must carry
+        the metadata the inject phase prepared — same fix as v0.31.6's
+        flush_pending. Topic / Profile / transcript_confidence / LLM
+        metrics were all populated by the inject phase before the tool
+        body fired; pre-fix the user-flush emit dropped every one of
+        them. Empirically observed on live session pr-review-3db03f91
+        (2026-06-01) where session_turn_002 + 004 emitted with
+        metadata={} despite the inject phase having populated profile.
+        """
+        tracing.buffer_topic_card(
+            content_id="medium-xyz",
+            attrs_count=5,
+            composed_message="Topic card:\n- core mechanism: X",
+        )
+        tracing.buffer_profile_card(
+            attrs_count=4,
+            source="card",
+            composed_message="User profile:\n- role: engineer",
+        )
+        tracing.buffer_llm_metrics(
+            model="llm/test",
+            input_tokens=10,
+            output_tokens=0,
+            ttft_ms=120,
+            is_fallback=False,
+        )
+        tracing.emit_turn_trace(
+            role="user", content="fetch this", transcript_confidence=0.92
+        )
+        tracing.emit_turn_trace(
+            role="tool_call",
+            content="",
+            tool_name="fetch_user_content",
+            tool_args="{}",
+            tool_result="result",
+        )
+
+        traces = _get_batch_calls(_setup_tracing)
+        assert len(traces) == 1
+        trace = traces[0]
+        # Input is chat-array because system messages were buffered.
+        assert isinstance(trace["input"], list)
+        roles = [m["role"] for m in trace["input"]]
+        assert roles == ["system", "system", "user"]
+        meta = trace["metadata"]
+        assert meta["topic_content_id"] == "medium-xyz"
+        assert meta["profile_attrs_count"] == 4
+        assert meta["transcript_confidence"] == 0.92
+        assert meta["model"] == "llm/test"
+
+    def test_tool_flush_preserves_topic_profile_for_assistant_emit(
+        self, _setup_tracing
+    ):
+        """Topic / Profile buffers must NOT be cleared by the tool_call
+        user-flush emit — the assistant emit that follows the tool body
+        is the operator's primary diagnostic view and needs to carry the
+        same metadata. The tool-flush user-only trace shows it too (for
+        completeness), but clearing the buffers there would regress the
+        assistant turn from `profile_source: card` to no profile meta.
+        """
+        tracing.buffer_topic_card(
+            content_id="x", attrs_count=3, composed_message="topic"
+        )
+        tracing.buffer_profile_card(
+            attrs_count=4, source="card", composed_message="profile"
+        )
+        tracing.emit_turn_trace(role="user", content="fetch this")
+        tracing.emit_turn_trace(
+            role="tool_call",
+            content="",
+            tool_name="fetch_user_content",
+            tool_args="{}",
+            tool_result="result",
+        )
+        # Assistant emit immediately after — buffers should still be set.
+        tracing.emit_turn_trace(role="assistant", content="Done.")
+
+        traces = _get_batch_calls(_setup_tracing)
+        # Two emits: user-flush trace, then assistant trace.
+        assert len(traces) == 2
+        user_trace, assistant_trace = traces
+        # Both should carry topic/profile metadata.
+        assert user_trace["metadata"]["topic_content_id"] == "x"
+        assert user_trace["metadata"]["profile_attrs_count"] == 4
+        assert assistant_trace["metadata"]["topic_content_id"] == "x"
+        assert assistant_trace["metadata"]["profile_attrs_count"] == 4
+        # Assistant trace input is chat-array with the same system messages.
+        assert isinstance(assistant_trace["input"], list)
+        assert assistant_trace["input"][0]["content"] == "topic"
+        assert assistant_trace["input"][1]["content"] == "profile"
+
 
 # ---------------------------------------------------------------------------
 # LLM metrics buffering

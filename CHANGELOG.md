@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.7] — 2026-06-01
+
+### Changed
+
+- **`emit_turn_trace(role="tool_call")` user-flush emits now carry buffered metadata.** Previously the tool_call branch emitted the in-flight user message as its own trace (so the tool span had a parent) but with `metadata=None` and bare-string input, dropping Topic Card / Profile Card / transcript-confidence / LLM-metrics buffers that the inject phase had populated. Live-session review of v0.31.6 (`pr-review-3db03f91`, 2026-06-01) caught it empirically — turns 002 + 004 emitted with `metadata: {}` while turns 003 + 005 carried `profile_attrs_count: 5`. Topic / Profile buffers are intentionally preserved across the user-flush emit so the subsequent assistant turn still carries them (operator's primary diagnostic view). (`services/agent/src/agent/tracing.py`, `tests/agent/test_tracing.py`)
+
+### Added
+
+- **`_build_turn_payload` private helper.** Same metadata-merge + chat-array assembly logic was inlined in three places (assistant branch of `emit_turn_trace`, `flush_pending` fixed in v0.31.6, tool_call branch fixed in this release). Extracted into a single read-only snapshot helper; each caller controls its own buffer-clear semantics (tool_call preserves topic/profile, assistant + flush_pending clear all). Net code reduction. (`services/agent/src/agent/tracing.py`)
+
+---
+
 ## [0.31.6] — 2026-06-01
 
 ### Changed
