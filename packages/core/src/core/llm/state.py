@@ -71,7 +71,7 @@ class CoreLLMCallSink(Protocol):
         *,
         session_id: str,
         caller_name: str,
-        instruction: str,
+        instruction: str | None,
         content: str,
         output: str,
         model_label: str,

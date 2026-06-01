@@ -2,9 +2,8 @@
 #
 # Spec ref: `2026-05-12_probing-thinking-partner.md` §3.1 (shape-words ban,
 # global not just depth claims).
-# Empirical motivation: `ai-findings/2026-05-13_depth-rubric-pilot.md` —
-# 5-turn pilot labelled `shape_words=Y (harmful)` on every substantive
-# response turn against release 0.20.5.
+# Empirical motivation: 5-turn pilot (2026-05-13, release 0.20.5)
+# labelled `shape_words=Y (harmful)` on every substantive response turn.
 #
 # Failure mode the ban catches: "the article discusses X", "the author
 # argues Y" — phrases that read as substantive memory but erase the

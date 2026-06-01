@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.33.1] — 2026-06-01
+
+### Added
+
+- **`scripts/backfill_core_llm_calls.py` — one-shot backfill for pre-v0.33.0 sessions.** Iterates `tool_calls` rows pre-`V032_DEPLOY_TS` (filtered to `fetch_user_content` / `fetch_subscription_item` / `ask_about_content`), parses outputs (`[content_id: ...]` prefix + `<extraction>…</extraction>` wrapper for extract callers; raw result text for ask), joins `llm_events` for model/tokens/duration via ±120s timestamp window. Honest design: `instruction`, `generation_hash`, `cached_tokens` left NULL — reconstructing from current code would falsify if the prompt body has drifted. Idempotent (skips already-backfilled sessions). Excludes `profile_processor` (input snapshot unrecoverable via SCD-2 walk, ~70% fidelity max) and `summarize` (no `llm_events` rows pre-v0.32.0 sink wiring, plus `sessions.summary` is already the natural read path). Dev DB run: 137 rows backfilled (121 extract_content + 16 ask_about_content from 296 candidate tool_calls). Some `ask_about_content` outputs are truncated to 500 chars — historical tool-result truncation, not script-induced; notebook readers should treat short outputs as truncated. (`scripts/backfill_core_llm_calls.py`, `tests/test_backfill_core_llm_calls.py`)
+
+### Changed
+
+- **`core_llm_calls.instruction` is now nullable.** Backfilled rows leave `instruction` NULL to avoid current-code falsification (reconstructing from git would attribute the current prompt body to a historical call that may have used an earlier version). The replay-side notebook UI badges NULL `instruction` as "backfilled — original prompt body not preserved". Live sink rows still always populate it. (`packages/knowledge/src/knowledge/session_store.py`, `packages/core/src/core/llm/state.py`, `docs/schema/sessions.dbml`)
+
+---
+
 ## [0.33.0] — 2026-06-01
 
 ### Changed

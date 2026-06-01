@@ -566,8 +566,8 @@ def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> in
 # ── Topic Card (topic_attrs) ──────────────────────────────────────────────────
 #
 # Long-format prepared content memory for the per-turn thinking-partner front
-# door (plan: ai-plannings/2026-05-17_thinking-partner-front-door.md). One row
-# per (content_id, attribute, validity window); diff-and-close on re-extraction
+# door. One row per (content_id, attribute, validity window); diff-and-close
+# on re-extraction
 # so prompt evolution (v4 → v5 → v6) preserves history without churning
 # unchanged attributes. `candidate_tie_backs` is stored JSON-encoded and
 # decoded back to a list on read.
