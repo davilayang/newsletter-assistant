@@ -6,6 +6,8 @@ import os
 
 from typing import Any
 
+import httpx
+
 from core.config import settings
 from core.config_loaders import load_models
 from livekit.agents.llm import LLM
@@ -81,21 +83,66 @@ def build_agent_llm() -> LLMFallbackAdapter:
 # home now that it doesn't have to depend on livekit's chat protocol.
 
 
+# Health-check probe budget for the local TTS server. A live Kokoro
+# responds in <100ms; anything past this is dead-tunnel territory and
+# we'd rather skip the primary than pay the per-turn FallbackAdapter
+# retry+switchover cost (observed: 3–6s TTFB outliers vs 1.0–1.5s on
+# direct-to-OpenAI).
+_TTS_HEALTH_TIMEOUT_S = 0.5
+
+
+def _local_tts_alive(tts_url: str) -> bool:
+    """Probe the local TTS server's voices endpoint.
+
+    Returns True on HTTP 2xx within `_TTS_HEALTH_TIMEOUT_S`, False on any
+    connection error, timeout, or non-2xx response. Called once at
+    session start; subsequent sessions re-probe so a recovered Kokoro is
+    picked up automatically.
+    """
+    if not tts_url:
+        return False
+    try:
+        r = httpx.get(
+            f"{tts_url.rstrip('/')}/audio/voices", timeout=_TTS_HEALTH_TIMEOUT_S
+        )
+        return r.is_success
+    except (httpx.HTTPError, OSError):
+        return False
+
+
 def build_agent_tts() -> TTSFallbackAdapter:
-    """Build a TTS FallbackAdapter: Kokoro -> OpenAI."""
+    """Build a TTS FallbackAdapter: Kokoro -> OpenAI, skipping Kokoro when unreachable.
+
+    When the local Kokoro server is dead (port not listening, tunnel
+    forwarding to dead upstream, etc.), the FallbackAdapter would still
+    attempt the primary on every TTS call, retrying once before
+    switching — observed adding 3–6s to first-byte latency. A 0.5s
+    startup probe lets us drop the primary entirely for the session,
+    keeping the adapter shape so the existing per-call error handling
+    still works if the OpenAI fallback ever throws.
+    """
     tts_cfg = model_config["tts"]
     tts_fb = model_config["tts_fallback"]
     tts_url: str = os.environ.get("TTS_BASE_URL") or tts_cfg.get("base_url", "")
     # TODO: env var "TTS_BASE_URL" is deprecated, should check and then clean up
+
+    fallback = openai.TTS(
+        model=tts_fb["model"],
+        voice=tts_fb["voice"],
+    )
+
+    if tts_url and not _local_tts_alive(tts_url):
+        logger.warning(
+            "Local TTS server at %s is unreachable; using OpenAI %s as the sole "
+            "backend for this session.",
+            tts_url,
+            tts_fb["model"],
+        )
+        return TTSFallbackAdapter([fallback])
 
     primary = openai.TTS(
         model=tts_cfg["model"],
         voice=tts_cfg["voice"],
         base_url=tts_url or None,  # type: ignore[arg-type]
     )
-    fallback = openai.TTS(
-        model=tts_fb["model"],
-        voice=tts_fb["voice"],
-    )
-
     return TTSFallbackAdapter([primary, fallback])
