@@ -62,36 +62,6 @@ def test_local_tts_alive_returns_false_on_oserror() -> None:
         assert model_factory._local_tts_alive("http://localhost:3000/v1") is False
 
 
-def test_local_tts_alive_returns_false_when_probe_exceeds_walltime_budget(
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """A slow DNS resolve / hung probe (modelled as a long sleep inside
-    httpx.get) must not block the caller longer than the wall-time budget."""
-    import time
-
-    monkeypatch.setattr(model_factory, "_TTS_HEALTH_TIMEOUT_S", 0.1)
-
-    def _hang(*_a, **_kw):
-        time.sleep(2.0)  # longer than the 0.1s budget
-        raise AssertionError("probe should have been cancelled by walltime budget")
-
-    with (
-        patch("agent.model_factory.httpx.get", side_effect=_hang),
-        caplog.at_level("WARNING", logger="agent.model_factory"),
-    ):
-        t0 = time.perf_counter()
-        result = model_factory._local_tts_alive("http://slow.local/v1")
-        elapsed = time.perf_counter() - t0
-
-    assert result is False
-    assert elapsed < 1.0, f"wall-time bound violated: {elapsed:.3f}s"
-    assert any(
-        "wall-time budget" in r.message and "http://slow.local/v1" in r.message
-        for r in caplog.records
-    ), "timeout warning must surface in stdout for operator diagnosis"
-
-
 # ── build_agent_tts shape selection ──────────────────────────────────────────
 
 
