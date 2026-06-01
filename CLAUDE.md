@@ -400,7 +400,7 @@ The server exposes:
    - `LLAMA_CLOUD_BASE_URL` *(optional — default `https://api.cloud.eu.llamaindex.ai`; switch regions if your key is US)*
    - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
    - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
-   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v2`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
+   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v3`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
    - `EXTRACTION_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/extraction/` the sub-agent loads)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
