@@ -1,10 +1,19 @@
 """Backfill historical core.llm calls into sessions.db.core_llm_calls.
 
 Reconstructs `extract_content` + `ask_about_content` calls from existing
-`turns.role='tool'` rows + `raw_store.contents.content_md` + best-effort
-`llm_events` joins. Skips `profile_processor` and `summarize` callers
-(low fidelity — input not recoverable from existing tables; see
-ai-plannings/2026-06-01_sub-agent-calls-backfill-migration.md).
+`tool_calls.result` + `raw_store.contents.content_md` + best-effort
+`llm_events` joins (±120s window). Filtered to `tool_calls.timestamp <
+V032_DEPLOY_TS` so the live sink path (post-v0.33.0) is the source of
+truth from then on.
+
+Skips two callers by design:
+- `profile_processor`: input snapshot unrecoverable via SCD-2 walk
+  against `profile_attrs` joined to `facts` at the historical
+  timestamp (~70% fidelity at best; not worth it).
+- `summarize`: pre-v0.32.0 the sink wasn't registered in the
+  subprocess, so `llm_events` rows for caller='summarize' don't
+  exist. The output already lives in `sessions.summary` — the natural
+  read path for any consumer.
 
 Idempotent: skips session_ids that already have any pre-deploy row in
 `core_llm_calls`. Re-running after a partial run resumes safely.

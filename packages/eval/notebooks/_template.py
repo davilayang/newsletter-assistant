@@ -78,4 +78,4 @@ for sub in ("packages/eval/src", "packages/core/src", "packages/knowledge/src"):
 # %% [markdown] tags=["act"]
 # ## Act
 #
-# What ships if the result is positive, what changes if it is negative. Findings worth keeping go in `ai-findings/`; the notebook itself is the reproducible source.
+# What ships if the result is positive, what changes if it is negative. Findings worth keeping go in local gitignored scratch; the notebook itself is the reproducible source.
