@@ -114,38 +114,44 @@ meta = replay.metadata()
 prompt_body = get_prompt("main_agent", PROMPT_LABEL)
 loaded_turns = replay.turns(limit=TURN_LIMIT)
 
-synth_ords = [
-    t.ordinal for t in loaded_turns
-    if t.intent in SYNTHESIS_INTENTS
-]
+synth_ords = [t.ordinal for t in loaded_turns if t.intent in SYNTHESIS_INTENTS]
 
-display(Markdown(
-    f"**Session:** `{meta.session_id}` (label `{meta.main_agent_prompt_label}`)  \n"
-    f"**Loaded turns:** {len(loaded_turns)}  \n"
-    f"**Synthesis turn ordinals (intent in {SYNTHESIS_INTENTS}):** {synth_ords}  \n"
-    f"  \n".join([
-        f"  - turn {o}: intent=`{loaded_turns[o].intent}`, user=`{loaded_turns[o].user_text[:80]}`"
-        for o in synth_ords
-    ])
-))
+display(
+    Markdown(
+        f"**Session:** `{meta.session_id}` (label `{meta.main_agent_prompt_label}`)  \n"
+        f"**Loaded turns:** {len(loaded_turns)}  \n"
+        f"**Synthesis turn ordinals (intent in {SYNTHESIS_INTENTS}):** {synth_ords}  \n"
+        f"  \n".join(
+            [
+                f"  - turn {o}: intent=`{loaded_turns[o].intent}`, user=`{loaded_turns[o].user_text[:80]}`"
+                for o in synth_ords
+            ]
+        )
+    )
+)
 
 
 # %%
-_LLM = ChatOpenAI(model=MODEL, temperature=TEMPERATURE, max_completion_tokens=MAX_TOKENS)
+_LLM = ChatOpenAI(
+    model=MODEL, temperature=TEMPERATURE, max_completion_tokens=MAX_TOKENS
+)
 _LC = {"system": SystemMessage, "user": HumanMessage, "assistant": AIMessage}
+
 
 async def invoke(messages):
     try:
-        result = await _LLM.ainvoke([_LC[m["role"]](content=m["content"]) for m in messages])
+        result = await _LLM.ainvoke(
+            [_LC[m["role"]](content=m["content"]) for m in messages]
+        )
     except Exception as exc:
         return f"[ERROR: {exc!r}]"
     return result.content if isinstance(result.content, str) else str(result.content)
 
 
-
 # %%
 # Composer variants — same as ab_anchor__session.ipynb.
 PROD_COMPOSE = composers.compose_policy_message
+
 
 def _compose_with_anchor(policy: ResponsePolicy) -> str:
     parts = [f"Shape this turn as: {policy.opening_angle}"]
@@ -159,15 +165,18 @@ def _compose_with_anchor(policy: ResponsePolicy) -> str:
         parts.append(f"Next move: {policy.next_move_type}")
     return ". ".join(parts) + "."
 
+
 def _compose_empty(policy: ResponsePolicy) -> str:
     return ""
 
+
 LEGS: dict[str, tuple] = {
-    "leg1_current":    (PROD_COMPOSE,         PROMPT_LABEL),
-    "leg2_anchor_on":  (_compose_with_anchor, PROMPT_LABEL),
-    "leg3_no_policy":  (_compose_empty,       PROMPT_LABEL),
-    "leg4_notion":     (_compose_empty,       "v4-no-policy"),
+    "leg1_current": (PROD_COMPOSE, PROMPT_LABEL),
+    "leg2_anchor_on": (_compose_with_anchor, PROMPT_LABEL),
+    "leg3_no_policy": (_compose_empty, PROMPT_LABEL),
+    "leg4_notion": (_compose_empty, "v4-no-policy"),
 }
+
 
 @contextmanager
 def _patched_composer(fn):
@@ -178,6 +187,7 @@ def _patched_composer(fn):
         yield
     finally:
         composers.compose_policy_message = orig
+
 
 sample_policy = loaded_turns[synth_ords[0]].policy
 for label, (fn, plabel) in LEGS.items():
@@ -193,10 +203,13 @@ for label, (fn, plabel) in LEGS.items():
 
 # %%
 _prompt_cache: dict[str, str] = {}
+
+
 def _prompt_for(label: str) -> str:
     if label not in _prompt_cache:
         _prompt_cache[label] = get_prompt("main_agent", label)
     return _prompt_cache[label]
+
 
 results: dict[str, object] = {}
 for label, (fn, plabel) in LEGS.items():
@@ -227,6 +240,7 @@ print("done.")
 _NUMBERED_LINE = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
 _BULLET_LINE = re.compile(r"^\s*[-*]\s", re.MULTILINE)
 
+
 def shape_signals(text: str) -> dict:
     return {
         "chars": len(text),
@@ -235,6 +249,7 @@ def shape_signals(text: str) -> dict:
         "paragraphs": len([p for p in text.split("\n\n") if p.strip()]),
     }
 
+
 print(f"{'leg':>16}  {'turn':>5}  {'chars':>6}  {'#num':>5}  {'#bul':>5}  {'#par':>5}")
 for label, res in results.items():
     plabel = LEGS[label][1]
@@ -242,8 +257,10 @@ for label, res in results.items():
         if t.ordinal not in synth_ords:
             continue
         sig = shape_signals(t.responses[plabel])
-        print(f"{label:>16}  {t.ordinal:>5}  {sig['chars']:>6}  "
-              f"{sig['numbered_lines']:>5}  {sig['bullet_lines']:>5}  {sig['paragraphs']:>5}")
+        print(
+            f"{label:>16}  {t.ordinal:>5}  {sig['chars']:>6}  "
+            f"{sig['numbered_lines']:>5}  {sig['bullet_lines']:>5}  {sig['paragraphs']:>5}"
+        )
 
 
 # %% [markdown]
@@ -259,12 +276,15 @@ from pydantic import BaseModel, Field
 
 
 class ShapeScore(BaseModel):
-    is_paragraph: int = Field(ge=0, le=1, description="1 = focused paragraph(s), 0 = list-shape")
+    is_paragraph: int = Field(
+        ge=0, le=1, description="1 = focused paragraph(s), 0 = list-shape"
+    )
     why: str = Field(max_length=200)
 
-_JUDGE = ChatOpenAI(model=JUDGE_MODEL, temperature=JUDGE_TEMPERATURE).with_structured_output(
-    ShapeScore, include_raw=False
-)
+
+_JUDGE = ChatOpenAI(
+    model=JUDGE_MODEL, temperature=JUDGE_TEMPERATURE
+).with_structured_output(ShapeScore, include_raw=False)
 
 _JUDGE_PROMPT = (
     "You score a voice-agent response on a single binary axis: shape.\n\n"
@@ -278,13 +298,13 @@ _JUDGE_PROMPT = (
     "but read badly aloud. Return why in ≤200 chars citing the shape signal."
 )
 
+
 async def judge_shape(response: str) -> ShapeScore:
     messages = [
         SystemMessage(content=_JUDGE_PROMPT),
         HumanMessage(content=f"Response to score:\n\n{response}"),
     ]
     return await _JUDGE.ainvoke(messages)
-
 
 
 # %%
@@ -324,7 +344,9 @@ for label, score_map in shape_scores.items():
         continue
     n = len(score_map)
     rate = sum(s.is_paragraph for s in score_map.values()) / n
-    samples = " | ".join(f"t{o}={s.is_paragraph}:{s.why[:30]}" for o, s in score_map.items())
+    samples = " | ".join(
+        f"t{o}={s.is_paragraph}:{s.why[:30]}" for o, s in score_map.items()
+    )
     print(f"{label:>16}  {n:>3}  {rate:>15.0%}  {samples[:80]}")
 
 
@@ -337,7 +359,7 @@ for label, score_map in shape_scores.items():
 #
 
 # %%
-_BG = {1: '#e6ffe6', 0: '#ffe6e6'}
+_BG = {1: "#e6ffe6", 0: "#ffe6e6"}
 
 for ord_idx in sorted(synth_ords):
     user_text = loaded_turns[ord_idx].user_text
@@ -351,7 +373,7 @@ for ord_idx in sorted(synth_ords):
         sig = shape_signals(resp)
         score = shape_scores.get(label, {}).get(ord_idx)
         is_para = score.is_paragraph if score else "?"
-        bg = _BG.get(is_para if isinstance(is_para, int) else None, '#fafafa')
+        bg = _BG.get(is_para if isinstance(is_para, int) else None, "#fafafa")
         blocks.append(
             f"<div style='background:{bg};padding:0.5em;margin:0.3em 0;border-left:3px solid #444'>"
             f"<b>{label}</b> · is_paragraph={is_para} · chars={sig['chars']} · "
@@ -359,12 +381,14 @@ for ord_idx in sorted(synth_ords):
             f"<pre style='white-space:pre-wrap;font-size:0.85em;margin:0.3em 0'>{resp[:1500]}</pre>"
             f"</div>"
         )
-    display(HTML(
-        f"<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;margin:0.5em 0'>"
-        f"<b>Synthesis turn {ord_idx}</b> · intent=`{loaded_turns[ord_idx].intent}` · "
-        f"user=`{user_text[:200]}`{'.../' if len(user_text) > 200 else ''}"
-        f"{''.join(blocks)}</div>"
-    ))
+    display(
+        HTML(
+            f"<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;margin:0.5em 0'>"
+            f"<b>Synthesis turn {ord_idx}</b> · intent=`{loaded_turns[ord_idx].intent}` · "
+            f"user=`{user_text[:200]}`{'.../' if len(user_text) > 200 else ''}"
+            f"{''.join(blocks)}</div>"
+        )
+    )
 
 
 # %% [markdown]

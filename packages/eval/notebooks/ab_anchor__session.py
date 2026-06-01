@@ -134,37 +134,73 @@ distinct = len({a for a in anchors if a})
 
 if LOCK_TERMS is None:
     # Auto-derive — pick the 4 longest distinctive words (>=4 chars, not stop words).
-    _stop = {"with", "that", "this", "from", "into", "upon", "over", "under",
-             "during", "each", "both", "more", "most", "some", "such", "and",
-             "the", "for", "are", "but", "not", "can", "will", "have", "has"}
+    _stop = {
+        "with",
+        "that",
+        "this",
+        "from",
+        "into",
+        "upon",
+        "over",
+        "under",
+        "during",
+        "each",
+        "both",
+        "more",
+        "most",
+        "some",
+        "such",
+        "and",
+        "the",
+        "for",
+        "are",
+        "but",
+        "not",
+        "can",
+        "will",
+        "have",
+        "has",
+    }
     _words = sorted(
-        {w for w in re.findall(r"[a-zA-Z]{4,}", top_anchor or "")
-         if w.lower() not in _stop},
-        key=len, reverse=True,
+        {
+            w
+            for w in re.findall(r"[a-zA-Z]{4,}", top_anchor or "")
+            if w.lower() not in _stop
+        },
+        key=len,
+        reverse=True,
     )[:4]
-    LOCK_TERMS = re.compile(r"\b(" + "|".join(re.escape(w) for w in _words) + r")\b", re.I)
+    LOCK_TERMS = re.compile(
+        r"\b(" + "|".join(re.escape(w) for w in _words) + r")\b", re.I
+    )
 
-display(Markdown(
-    f"**Session:** `{meta.session_id}` (started `{meta.started_at[:19]}`)  \n"
-    f"**Loaded turns:** {len(loaded_turns)}  \n"
-    f"**Distinct anchors selected:** {distinct}  \n"
-    f"**Top anchor:** {top_n}/{len(anchors)} ({top_n/len(anchors):.0%}) — `{(top_anchor or '')[:80]}…`  \n"
-    f"**Lock-rate probe:** `{LOCK_TERMS.pattern}`"
-))
+display(
+    Markdown(
+        f"**Session:** `{meta.session_id}` (started `{meta.started_at[:19]}`)  \n"
+        f"**Loaded turns:** {len(loaded_turns)}  \n"
+        f"**Distinct anchors selected:** {distinct}  \n"
+        f"**Top anchor:** {top_n}/{len(anchors)} ({top_n/len(anchors):.0%}) — `{(top_anchor or '')[:80]}…`  \n"
+        f"**Lock-rate probe:** `{LOCK_TERMS.pattern}`"
+    )
+)
 
 
 # %%
 # LLM adapter shared across legs.
-_LLM = ChatOpenAI(model=MODEL, temperature=TEMPERATURE, max_completion_tokens=MAX_TOKENS)
+_LLM = ChatOpenAI(
+    model=MODEL, temperature=TEMPERATURE, max_completion_tokens=MAX_TOKENS
+)
 _LC = {"system": SystemMessage, "user": HumanMessage, "assistant": AIMessage}
+
 
 async def invoke(messages):
     try:
-        result = await _LLM.ainvoke([_LC[m["role"]](content=m["content"]) for m in messages])
+        result = await _LLM.ainvoke(
+            [_LC[m["role"]](content=m["content"]) for m in messages]
+        )
     except Exception as exc:
         return f"[ERROR: {exc!r}]"
     return result.content if isinstance(result.content, str) else str(result.content)
-
 
 
 # %%
@@ -175,6 +211,7 @@ async def invoke(messages):
 # leg3: NO policy injection at all — the Notion-idea variant.
 
 PROD_COMPOSE = composers.compose_policy_message  # snapshot for leg1 + restore
+
 
 def _compose_with_anchor(policy: ResponsePolicy) -> str:
     """Pre-hotfix shape — re-emits the Anchor on line when non-empty."""
@@ -189,9 +226,11 @@ def _compose_with_anchor(policy: ResponsePolicy) -> str:
         parts.append(f"Next move: {policy.next_move_type}")
     return ". ".join(parts) + "."
 
+
 def _compose_empty(policy: ResponsePolicy) -> str:
     """Suppress the policy injection entirely (Notion idea)."""
     return ""
+
 
 # Each leg now carries (composer_fn, prompt_label). The composer toggles
 # whether/how the policy block is emitted; the prompt_label selects which
@@ -199,11 +238,12 @@ def _compose_empty(policy: ResponsePolicy) -> str:
 # Notion-idea simulation — no policy machinery AND a prompt body that
 # absorbs the shape-of-response guidance (v4-no-policy).
 LEGS: dict[str, tuple[callable, str]] = {
-    "leg1_current":    (PROD_COMPOSE,          PROMPT_LABEL),
-    "leg2_anchor_on":  (_compose_with_anchor,  PROMPT_LABEL),
-    "leg3_no_policy":  (_compose_empty,        PROMPT_LABEL),
-    "leg4_notion":     (_compose_empty,        "v4-no-policy"),
+    "leg1_current": (PROD_COMPOSE, PROMPT_LABEL),
+    "leg2_anchor_on": (_compose_with_anchor, PROMPT_LABEL),
+    "leg3_no_policy": (_compose_empty, PROMPT_LABEL),
+    "leg4_notion": (_compose_empty, "v4-no-policy"),
 }
+
 
 @contextmanager
 def _patched_composer(fn):
@@ -219,6 +259,7 @@ def _patched_composer(fn):
         yield
     finally:
         composers.compose_policy_message = orig
+
 
 # Sanity: confirm the legs actually produce distinct outputs on a sample policy.
 sample_policy = loaded_turns[0].policy
@@ -240,10 +281,13 @@ for label, (fn, plabel) in LEGS.items():
 # %%
 # Cache prompt bodies per label so we don't re-load on every iteration.
 _prompt_cache: dict[str, str] = {}
+
+
 def _prompt_for(label: str) -> str:
     if label not in _prompt_cache:
         _prompt_cache[label] = get_prompt("main_agent", label)
     return _prompt_cache[label]
+
 
 results: dict[str, object] = {}
 for label, (fn, plabel) in LEGS.items():
@@ -266,11 +310,13 @@ print("done.")
 # responses also scored so you have a real-world reference.
 #
 
+
 # %%
 def lock_rate(strings):
     return sum(1 for s in strings if LOCK_TERMS.search(s or "")) / max(1, len(strings))
 
-recorded = [t.recorded_response for t in results['leg1_current'].turns]
+
+recorded = [t.recorded_response for t in results["leg1_current"].turns]
 rec_rate = lock_rate(recorded)
 print(f"{'leg':>18}  {'lock_rate':>10}  {'Δ vs recorded':>16}")
 print(f"{'recorded (live)':>18}  {rec_rate:>10.0%}  {'-':>16}")
@@ -295,14 +341,19 @@ from pydantic import BaseModel, Field
 
 
 class RichnessScore(BaseModel):
-    specificity: int = Field(ge=1, le=5, description="Cites named entities / numbers / examples vs. abstract")
-    focus: int = Field(ge=1, le=5, description="Orients around one concept (high) vs. sprawls (low)")
+    specificity: int = Field(
+        ge=1, le=5, description="Cites named entities / numbers / examples vs. abstract"
+    )
+    focus: int = Field(
+        ge=1, le=5, description="Orients around one concept (high) vs. sprawls (low)"
+    )
     fit: int = Field(ge=1, le=5, description="Answers what the user actually asked")
     why: str = Field(max_length=300)
 
-_JUDGE = ChatOpenAI(model=JUDGE_MODEL, temperature=JUDGE_TEMPERATURE).with_structured_output(
-    RichnessScore, include_raw=False
-)
+
+_JUDGE = ChatOpenAI(
+    model=JUDGE_MODEL, temperature=JUDGE_TEMPERATURE
+).with_structured_output(RichnessScore, include_raw=False)
 
 _JUDGE_PROMPT = (
     "You score a voice-agent response on three dimensions, 1-5 each.\n\n"
@@ -316,17 +367,24 @@ _JUDGE_PROMPT = (
     "Return a structured score with a short 'why' (≤ 300 chars) citing specifics."
 )
 
-async def judge_turn(*, user_turn: str, response: str, topic_card: dict) -> RichnessScore:
+
+async def judge_turn(
+    *, user_turn: str, response: str, topic_card: dict
+) -> RichnessScore:
     messages = [
         SystemMessage(content=_JUDGE_PROMPT),
-        HumanMessage(content=json.dumps({
-            "user_turn": user_turn,
-            "topic_card": topic_card,
-            "response": response,
-        }, indent=2)),
+        HumanMessage(
+            content=json.dumps(
+                {
+                    "user_turn": user_turn,
+                    "topic_card": topic_card,
+                    "response": response,
+                },
+                indent=2,
+            )
+        ),
     ]
     return await _JUDGE.ainvoke(messages)
-
 
 
 # %%
@@ -342,6 +400,7 @@ class Judgement:
     response: str
     score: RichnessScore
 
+
 judgements: list[Judgement] = []
 
 for label, res in results.items():
@@ -349,20 +408,27 @@ for label, res in results.items():
     print(f"judging {label}...")
     coros = []
     for t, replay_turn in zip(res.turns, loaded_turns):
-        coros.append(judge_turn(
-            user_turn=t.user_text,
-            response=t.responses[plabel],
-            topic_card=replay_turn.topic_card,
-        ))
+        coros.append(
+            judge_turn(
+                user_turn=t.user_text,
+                response=t.responses[plabel],
+                topic_card=replay_turn.topic_card,
+            )
+        )
     scores = await asyncio.gather(*coros, return_exceptions=True)
     for t, score in zip(res.turns, scores):
         if isinstance(score, Exception):
             print(f"    turn {t.ordinal}: judge failed — {score!r}")
             continue
-        judgements.append(Judgement(
-            leg=label, ordinal=t.ordinal, user_turn=t.user_text,
-            response=t.responses[plabel], score=score,
-        ))
+        judgements.append(
+            Judgement(
+                leg=label,
+                ordinal=t.ordinal,
+                user_turn=t.user_text,
+                response=t.responses[plabel],
+                score=score,
+            )
+        )
 print(f"done. {len(judgements)} judgements.")
 
 
@@ -382,14 +448,18 @@ by_leg: dict[str, list[Judgement]] = {label: [] for label in LEGS}
 for j in judgements:
     by_leg[j.leg].append(j)
 
-print(f"{'leg':>18}  {'n':>3}  {'specificity':>11}  {'focus':>6}  {'fit':>5}  {'total':>5}")
+print(
+    f"{'leg':>18}  {'n':>3}  {'specificity':>11}  {'focus':>6}  {'fit':>5}  {'total':>5}"
+)
 for label, js in by_leg.items():
     if not js:
         continue
     sp = mean(j.score.specificity for j in js)
     fo = mean(j.score.focus for j in js)
     fi = mean(j.score.fit for j in js)
-    print(f"{label:>18}  {len(js):>3}  {sp:>11.2f}  {fo:>6.2f}  {fi:>5.2f}  {(sp+fo+fi):>5.2f}")
+    print(
+        f"{label:>18}  {len(js):>3}  {sp:>11.2f}  {fo:>6.2f}  {fi:>5.2f}  {(sp+fo+fi):>5.2f}"
+    )
 
 
 # %% [markdown]
@@ -401,10 +471,15 @@ for label, js in by_leg.items():
 # feels worse, the rubric is wrong, not the data.
 #
 
+
 # %%
 def html_for_judgement(j):
     s = j.score
-    color = '#1b7d2e' if (s.specificity + s.focus + s.fit) / 3 >= 4 else ('#cc8800' if (s.specificity + s.focus + s.fit) / 3 >= 3 else '#a72929')
+    color = (
+        "#1b7d2e"
+        if (s.specificity + s.focus + s.fit) / 3 >= 4
+        else ("#cc8800" if (s.specificity + s.focus + s.fit) / 3 >= 3 else "#a72929")
+    )
     return (
         f"<div style='border-left:3px solid {color};padding:0.5em;margin:0.3em 0;font-size:0.9em'>"
         f"<b>{j.leg}</b> · spec={s.specificity} foc={s.focus} fit={s.fit} "
@@ -412,6 +487,7 @@ def html_for_judgement(j):
         f"<pre style='white-space:pre-wrap;background:#f8f8f8;padding:0.5em;margin:0.3em 0;font-size:0.85em'>{j.response[:1200]}</pre>"
         f"</div>"
     )
+
 
 by_ord: dict[int, dict[str, Judgement]] = {}
 for j in judgements:
@@ -422,12 +498,16 @@ for ord_idx in sorted(by_ord):
     if not pack:
         continue
     sample = next(iter(pack.values()))
-    html_blocks = "".join(html_for_judgement(pack[label]) for label in LEGS if label in pack)
-    display(HTML(
-        f"<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;margin:0.5em 0'>"
-        f"<b>Turn {ord_idx}</b> · {sample.user_turn[:200]}"
-        f"{html_blocks}</div>"
-    ))
+    html_blocks = "".join(
+        html_for_judgement(pack[label]) for label in LEGS if label in pack
+    )
+    display(
+        HTML(
+            f"<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;margin:0.5em 0'>"
+            f"<b>Turn {ord_idx}</b> · {sample.user_turn[:200]}"
+            f"{html_blocks}</div>"
+        )
+    )
 
 
 # %% [markdown]
