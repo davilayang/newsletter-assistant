@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.33.1] — 2026-06-01
+
+### Added
+
+- **`scripts/backfill_core_llm_calls.py` — one-shot backfill for pre-v0.33.0 sessions.** Iterates `turns.role='tool'` rows pre-`V032_DEPLOY_TS` cutoff, links to `tool_calls` by timestamp proximity, parses extract_content tool results (`[content_id: ...]` prefix + `<extraction>…</extraction>` wrapper) into `core_llm_calls` rows with `caller_name='extract_content'`. Joins `llm_events` for model/tokens/duration via ±120s window. Honest design: `instruction`, `generation_hash`, `cached_tokens` left NULL — reconstructing from current code would falsify the fields if the prompt body has drifted. Idempotent (skips already-backfilled sessions). `ask_about_content` callers excluded because their tool-result outputs never persisted to `turns.role='tool'` pre-PR #16 — structurally unrecoverable. Backfilled 2 rows on dev sessions.db. (`scripts/backfill_core_llm_calls.py`, `tests/test_backfill_core_llm_calls.py`)
+
+### Changed
+
+- **`core_llm_calls.instruction` is now nullable.** Backfilled rows leave `instruction` NULL to avoid current-code falsification (reconstructing from git would attribute the current prompt body to a historical call that may have used an earlier version). The replay-side notebook UI badges NULL `instruction` as "backfilled — original prompt body not preserved". Live sink rows still always populate it. (`packages/knowledge/src/knowledge/session_store.py`, `packages/core/src/core/llm/state.py`, `docs/schema/sessions.dbml`)
+
+---
+
 ## [0.33.0] — 2026-06-01
 
 ### Changed

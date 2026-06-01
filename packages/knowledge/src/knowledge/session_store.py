@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS core_llm_calls (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id      TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
     caller_name     TEXT NOT NULL,
-    instruction     TEXT NOT NULL,
+    instruction     TEXT,
     content         TEXT NOT NULL,
     output          TEXT NOT NULL,
     schema_name     TEXT,
@@ -406,9 +406,13 @@ class CoreLLMCallRow:
             )
         }
     )
-    instruction: str = field(
+    instruction: str | None = field(
         metadata={
-            "description": "Instruction string sent to the LLM as the trailing HumanMessage."
+            "description": (
+                "Instruction string sent to the LLM as the trailing HumanMessage. "
+                "NULL on backfilled rows — reconstructing from current code would "
+                "falsify the field if the prompt body has drifted since the call."
+            )
         }
     )
     content: str = field(
@@ -861,7 +865,7 @@ def append_core_llm_call(
     *,
     session_id: str,
     caller_name: str,
-    instruction: str,
+    instruction: str | None,
     content: str,
     output: str,
     model_label: str,

@@ -243,7 +243,7 @@ Table core_llm_calls {
   id INTEGER [pk, increment]
   session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
   caller_name TEXT [not null, note: 'extract_content | ask_about_content | profile_processor | summarize']
-  instruction TEXT [not null, note: 'instruction string (trailing HumanMessage)']
+  instruction TEXT [note: 'instruction string (trailing HumanMessage); NULL on backfilled rows (current-code falsification avoided)']
   content TEXT [not null, note: 'content payload (leading HumanMessage); duplicates raw_store.contents.content_md for extract/ask callers but kept inline for single-table replay reads']
   output TEXT [not null, note: 'LLMCallResult.text — raw textual response']
   schema_name TEXT [note: 'pydantic schema name for call_structured (e.g. ProfileCard); NULL for plain call()']
