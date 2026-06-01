@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.2] — 2026-06-01
+
+### Added
+
+- **`packages/eval/notebooks/ab_tieback__turn.ipynb`** — synthetic single-turn A/B workbench for Profile-Card tie-back on relevance turns. Routes through the shared assembly path (`core.prompts.assembly.assemble_full_context` + `compose_per_turn_messages`) so the message shape matches what `agent.memory.context.inject_per_turn` produces in production. Bypass for the measurement gap that no recorded session in `sessions.db` has both a populated Profile Card and a relevance-shape user turn — pre-v0.26 sessions had empty `profile_attrs`, post-v0.26 sessions don't include "how does this apply" turns in the captured window. Configurable Profile Card / Topic Card / user-turn cells let the operator A/B prompt variants against fixed context. (`packages/eval/notebooks/ab_tieback__turn.py`, `packages/eval/notebooks/ab_tieback__turn.ipynb`)
+
+### Changed
+
+- **`main_agent` `v3.md` prompt — strengthened Profile-Card tie-back rule and dropped dead Response Policy section.** The original v3 still taught the model to honour per-turn `Shape this turn as: X. Anchor on: Y. Next move: Z.` directives, which production stopped injecting in v0.30.0 (intent classifier + agent-side policy path deleted). Section removed — dead instruction, potentially confusing if user content ever echoed the directive shape. Sharpened the relevance-turn rule from passive ("the user should hear the tie-back as one specific sentence") to prescriptive ("open with the tie-back: name one specific project, expertise area, or curiosity from the Profile in the first sentence"). Includes a concrete example shape. Empirical (synthetic A/B, `ab_tieback__turn.ipynb`, gpt-4.1-mini @ temp 0.3): tightened v3 leads with a Profile-attribute tie-back; current production v2 defaults to a 3-point listicle with the tie-back buried. Default `MAIN_AGENT_PROMPT_LABEL` stays `v2` for this release — operator validates the candidate via the notebook before flipping. Rollback path: env override `MAIN_AGENT_PROMPT_LABEL=v2` (no redeploy). (`packages/core/src/core/prompts/main_agent/v3.md`)
+- **`CLAUDE.md` evaluation pointer** now surfaces all four eval surfaces (`post_session` / `benchmark` / `scenario` / `replay`) and links the replay README directly. Previous wording only listed three categories, hiding the replay substrate from new sessions — the omission caused this PR's own author to bypass the shared assembly path on the first attempt at the synthetic A/B before re-discovering it. (`CLAUDE.md`)
+
+---
+
 ## [0.31.1] — 2026-06-01
 
 ### Changed
