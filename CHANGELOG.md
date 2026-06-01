@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.1] — 2026-06-01
+
+### Changed
+
+- **Voice agent skips the local Kokoro TTS backend when it's unreachable at session start.** When the local server on `localhost:3000` (or the `TTS_BASE_URL`-pointed `kokoro-tts` container in production) is dead, the `TTSFallbackAdapter` previously attempted the primary on every TTS call, retried once, then switched to OpenAI `gpt-4o-mini-tts` — observed adding 3–6s to first-byte latency (`pr-review-f521093b` turn 5: TTFB 6013ms with a 516ms LLM TTFT). `build_agent_tts` now runs a 0.5s `/audio/voices` probe at session start and drops the primary from the adapter when it fails, so the session uses OpenAI directly (warm TTFB ~1.0–1.5s). Self-healing — the next session re-probes, so a recovered Kokoro is picked up without restart. (`services/agent/src/agent/model_factory.py`)
+
+---
+
 ## [0.31.0] — 2026-06-01
 
 ### Removed
