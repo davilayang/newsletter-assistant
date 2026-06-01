@@ -7,9 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.29.4] — 2026-06-01
+
 ### Added
 
-- **`ab_shape__session.ipynb` — synthesis-turn shape workbench.** Forks `ab_anchor__session.ipynb` to test whether `v4-no-policy` regresses focused-paragraph shape on synthesis turns (intent in {connection, comparison, critique}) after the per-turn policy injection is removed. Two scoring layers: deterministic shape signals (numbered/bullet-line counts, paragraph count) + binary LLM judge (`is_paragraph` 1 vs list-shape 0). Result on `newsletter-94b0b07bf9ec` synthesis turns (ordinals 7, 11, 14): 12/12 judgements is_paragraph=1 across all 4 legs (current / anchor_on / no_policy / v4-no-policy), zero numbered or bullet lines anywhere — no shape collapse, so the `v4-no-policy` synthesis-shape parking gate lifts. (`packages/eval/notebooks/ab_shape__session.ipynb`)
+- **`ab_shape__session.ipynb` — synthesis-shape parking-gate workbench.** Forks `ab_anchor__session.ipynb`, filters to synthesis turns (intent in {connection, comparison, critique}), scores via deterministic shape signals + binary LLM judge. Result on `newsletter-94b0b07bf9ec`: 12/12 `is_paragraph=1` across all 4 legs, zero list lines anywhere — `v4-no-policy` synthesis-shape parking gate lifts. (`packages/eval/notebooks/ab_shape__session.ipynb`)
+
+### Changed
+
+- **`ab_anchor__session.ipynb` and `ab_shape__session.ipynb` now ship paired `.py:percent` siblings.** Enables `uv run poe nb-sync` either direction; PR review reads the `.py`. (`packages/eval/notebooks/ab_anchor__session.py`, `packages/eval/notebooks/ab_shape__session.py`)
 
 ---
 
