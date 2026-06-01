@@ -53,35 +53,9 @@ def test_ask_about_tools_set(script_module):
     assert script_module.ASK_ABOUT_TOOLS == frozenset({"ask_about_content"})
 
 
-def test_link_tool_call_finds_nearest_within_window(script_module, tmp_path):
-    db = tmp_path / "t.db"
-    with sqlite3.connect(db) as con:
-        con.executescript(
-            """
-            CREATE TABLE sessions (session_id TEXT PRIMARY KEY, started_at TIMESTAMP);
-            CREATE TABLE tool_calls (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                session_id TEXT NOT NULL,
-                tool_name TEXT NOT NULL,
-                arguments TEXT,
-                timestamp TEXT NOT NULL
-            );
-            INSERT INTO sessions VALUES ('s1', '2026-05-29T22:00:00+00:00');
-            INSERT INTO tool_calls (session_id, tool_name, arguments, timestamp)
-            VALUES ('s1', 'fetch_user_content', '{"url":"a"}', '2026-05-29T22:09:25.300000+00:00'),
-                   ('s1', 'list_subscription_sources', '{}', '2026-05-29T22:09:30.000000+00:00');
-            """
-        )
-        result = script_module._link_tool_call(
-            con, "s1", "2026-05-29T22:09:25.549180+00:00"
-        )
-    assert result is not None
-    tool_name, args = result
-    assert tool_name == "fetch_user_content"
-    assert args == '{"url":"a"}'
-
-
-def test_link_tool_call_returns_none_when_outside_window(script_module, tmp_path):
+def test_iter_candidate_tool_calls_filters_predeploy_extract_ask_only(
+    script_module, tmp_path
+):
     db = tmp_path / "t.db"
     with sqlite3.connect(db) as con:
         con.executescript(
@@ -91,15 +65,49 @@ def test_link_tool_call_returns_none_when_outside_window(script_module, tmp_path
                 session_id TEXT NOT NULL,
                 tool_name TEXT NOT NULL,
                 arguments TEXT,
+                result TEXT,
+                is_error INTEGER NOT NULL DEFAULT 0,
                 timestamp TEXT NOT NULL
             );
-            INSERT INTO tool_calls (session_id, tool_name, arguments, timestamp)
-            VALUES ('s1', 'fetch_user_content', '{"url":"a"}', '2026-05-29T22:09:00+00:00');
+            INSERT INTO tool_calls (session_id, tool_name, arguments, result, is_error, timestamp) VALUES
+              ('s1', 'fetch_user_content', '{}', 'ok', 0, '2026-05-29T22:00:00+00:00'),
+              ('s2', 'list_subscription_sources', '{}', 'ok', 0, '2026-05-29T22:00:00+00:00'),
+              ('s3', 'ask_about_content', '{}', 'answer', 0, '2026-05-29T22:00:00+00:00'),
+              ('s4', 'fetch_user_content', '{}', NULL, 0, '2026-05-29T22:00:00+00:00'),
+              ('s5', 'fetch_user_content', '{}', 'err', 1, '2026-05-29T22:00:00+00:00'),
+              ('s6', 'fetch_user_content', '{}', 'ok', 0, '2026-07-01T00:00:00+00:00');
             """
         )
-        # Turn 30 seconds later — outside TOOL_LINK_WINDOW_S (5s)
-        result = script_module._link_tool_call(con, "s1", "2026-05-29T22:09:30+00:00")
-    assert result is None
+        rows = list(script_module.iter_candidate_tool_calls(con))
+    sessions = [r[1] for r in rows]
+    assert sessions == ["s1", "s3"]
+
+
+def test_iter_candidate_tool_calls_excludes_non_sub_agent_tools(
+    script_module, tmp_path
+):
+    db = tmp_path / "t.db"
+    with sqlite3.connect(db) as con:
+        con.executescript(
+            """
+            CREATE TABLE tool_calls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                tool_name TEXT NOT NULL,
+                arguments TEXT,
+                result TEXT,
+                is_error INTEGER NOT NULL DEFAULT 0,
+                timestamp TEXT NOT NULL
+            );
+            INSERT INTO tool_calls (session_id, tool_name, arguments, result, is_error, timestamp) VALUES
+              ('s1', 'fetch_subscription_item', '{}', 'ok', 0, '2026-05-29T22:00:00+00:00'),
+              ('s2', 'save_note', '{}', 'ok', 0, '2026-05-29T22:00:00+00:00'),
+              ('s3', 'fetch_subscription', '{}', 'ok', 0, '2026-05-29T22:00:00+00:00');
+            """
+        )
+        rows = list(script_module.iter_candidate_tool_calls(con))
+    tool_names = {r[2] for r in rows}
+    assert tool_names == {"fetch_subscription_item"}
 
 
 def test_v032_deploy_ts_constant_is_fixed(script_module):

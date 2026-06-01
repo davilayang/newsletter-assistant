@@ -37,11 +37,10 @@ EXTRACT_CONTENT_TOOLS = frozenset({"fetch_user_content", "fetch_subscription_ite
 # Tools whose body fires `core.llm.call(caller_name='ask_about_content')`
 ASK_ABOUT_TOOLS = frozenset({"ask_about_content"})
 
-# Timestamp-window for joining tool-result turns to tool_calls + llm_events.
-# tool_calls + turns are written within ~100ms of each other in production.
-# llm_events fires alongside the sub-agent call which can take seconds.
-TOOL_LINK_WINDOW_S = 5.0
-LLM_EVENT_WINDOW_S = 120.0  # generous — extraction can take 30-90s
+# Timestamp-window for joining tool_calls rows to llm_events. llm_events
+# fires alongside the sub-agent call which can take seconds; generous
+# window accounts for extraction calls that run 30-90s on large PDFs.
+LLM_EVENT_WINDOW_S = 120.0
 
 
 @dataclass
@@ -87,40 +86,6 @@ def _ts_to_epoch(ts: str) -> float:
     from datetime import datetime
 
     return datetime.fromisoformat(ts).timestamp()
-
-
-def _link_tool_call(
-    sess_conn: sqlite3.Connection,
-    session_id: str,
-    turn_ts: str,
-) -> tuple[str, str] | None:
-    """Find the tool_calls row paired with this turn by session + timestamp
-    proximity. Returns (tool_name, arguments_json) or None.
-
-    No FK exists between turns and tool_calls — both have session_id and
-    timestamps but no row-level linkage. The tool_call event fires
-    ~100ms before the role='tool' result row is appended.
-    """
-    turn_epoch = _ts_to_epoch(turn_ts)
-    rows = sess_conn.execute(
-        """
-        SELECT tool_name, arguments, timestamp
-        FROM tool_calls
-        WHERE session_id = ?
-        ORDER BY id
-        """,
-        (session_id,),
-    ).fetchall()
-    best = None
-    best_delta = None
-    for tool_name, args, ts in rows:
-        delta = abs(_ts_to_epoch(ts) - turn_epoch)
-        if delta > TOOL_LINK_WINDOW_S:
-            continue
-        if best_delta is None or delta < best_delta:
-            best = (tool_name, args or "{}")
-            best_delta = delta
-    return best
 
 
 def _nearest_llm_event(
@@ -177,19 +142,19 @@ def _lookup_raw_content(
 def _build_extract_content_row(
     sess_conn: sqlite3.Connection,
     raw_conn: sqlite3.Connection,
-    turn_id: int,
+    tc_id: int,
     session_id: str,
-    turn_content: str,
-    turn_ts: str,
+    tool_result: str,
+    tool_ts: str,
 ) -> BackfillRow | None:
-    """Parse a `[content_id: ...]<extraction>...</extraction>` tool result
+    """Parse a `[content_id: ...]<extraction>...</extraction>` tool_calls.result
     into a BackfillRow for caller='extract_content'."""
-    prefix_match = CONTENT_ID_PREFIX_RE.match(turn_content)
+    prefix_match = CONTENT_ID_PREFIX_RE.match(tool_result)
     if not prefix_match:
         return None
     content_id = prefix_match.group(1).strip()
 
-    wrapper_match = EXTRACTION_WRAPPER_RE.search(turn_content)
+    wrapper_match = EXTRACTION_WRAPPER_RE.search(tool_result)
     if not wrapper_match:
         # Has prefix but no extraction wrapper — short-content skip path
         # (MIN_EXTRACTION_CHARS). No core.llm.call fired.
@@ -199,11 +164,11 @@ def _build_extract_content_row(
     raw_content = _lookup_raw_content(raw_conn, content_id)
     if raw_content is None:
         sys.stderr.write(
-            f"WARN turn {turn_id}: content_id {content_id!r} not in raw_store.contents — skip\n"
+            f"WARN tool_call {tc_id}: content_id {content_id!r} not in raw_store.contents — skip\n"
         )
         return None
 
-    llm_event = _nearest_llm_event(sess_conn, session_id, turn_ts) or {}
+    llm_event = _nearest_llm_event(sess_conn, session_id, tool_ts) or {}
 
     return BackfillRow(
         session_id=session_id,
@@ -220,27 +185,27 @@ def _build_extract_content_row(
         output_tokens=llm_event.get("output_tokens"),
         cached_tokens=None,
         generation_hash=None,
-        timestamp=turn_ts,
+        timestamp=tool_ts,
     )
 
 
 def _build_ask_about_content_row(
     sess_conn: sqlite3.Connection,
     raw_conn: sqlite3.Connection,
-    turn_id: int,
+    tc_id: int,
     session_id: str,
-    turn_content: str,
-    turn_ts: str,
+    tool_result: str,
+    tool_ts: str,
     tool_args_json: str,
 ) -> BackfillRow | None:
-    """Build a BackfillRow for caller='ask_about_content' from the turn
-    content (the LLM answer, no wrapper) + tool_calls.arguments (content_id
-    + question)."""
+    """Build a BackfillRow for caller='ask_about_content' from the tool_calls
+    row directly: result IS the LLM answer (no wrapper); arguments JSON
+    carries content_id + question."""
     try:
         args = json.loads(tool_args_json)
     except (ValueError, TypeError):
         sys.stderr.write(
-            f"WARN turn {turn_id}: ask_about_content args not JSON — skip\n"
+            f"WARN tool_call {tc_id}: ask_about_content args not JSON — skip\n"
         )
         return None
     content_id = args.get("content_id")
@@ -250,18 +215,18 @@ def _build_ask_about_content_row(
     raw_content = _lookup_raw_content(raw_conn, content_id)
     if raw_content is None:
         sys.stderr.write(
-            f"WARN turn {turn_id}: content_id {content_id!r} not in raw_store.contents — skip\n"
+            f"WARN tool_call {tc_id}: content_id {content_id!r} not in raw_store.contents — skip\n"
         )
         return None
 
-    llm_event = _nearest_llm_event(sess_conn, session_id, turn_ts) or {}
+    llm_event = _nearest_llm_event(sess_conn, session_id, tool_ts) or {}
 
     return BackfillRow(
         session_id=session_id,
         caller_name="ask_about_content",
         instruction=None,
         content=raw_content,
-        output=turn_content.strip(),
+        output=tool_result.strip(),
         model_label=llm_event.get("model_label") or "unknown",
         is_fallback=llm_event.get("is_fallback", False),
         schema_name=None,
@@ -271,7 +236,7 @@ def _build_ask_about_content_row(
         output_tokens=llm_event.get("output_tokens"),
         cached_tokens=None,
         generation_hash=None,
-        timestamp=turn_ts,
+        timestamp=tool_ts,
     )
 
 
@@ -291,17 +256,23 @@ def _session_already_backfilled(
     return row is not None
 
 
-def iter_candidate_turns(sess_conn: sqlite3.Connection):
-    """Yield (turn_id, session_id, content, timestamp) for every turns.role='tool'
-    row whose timestamp is pre-deploy."""
+def iter_candidate_tool_calls(sess_conn: sqlite3.Connection):
+    """Yield (tc_id, session_id, tool_name, arguments, result, timestamp) for
+    every tool_calls row whose timestamp is pre-deploy AND whose tool_name
+    fires a `core.llm.call` (extract_content or ask_about_content path)."""
+    all_tools = EXTRACT_CONTENT_TOOLS | ASK_ABOUT_TOOLS
+    placeholders = ",".join("?" * len(all_tools))
     yield from sess_conn.execute(
-        """
-        SELECT id, session_id, content, timestamp
-        FROM turns
-        WHERE role = 'tool' AND timestamp < ?
+        f"""
+        SELECT id, session_id, tool_name, arguments, result, timestamp
+        FROM tool_calls
+        WHERE timestamp < ?
+          AND tool_name IN ({placeholders})
+          AND length(coalesce(result, '')) > 0
+          AND is_error = 0
         ORDER BY id
         """,
-        (V032_DEPLOY_TS,),
+        (V032_DEPLOY_TS, *all_tools),
     )
 
 
@@ -329,8 +300,11 @@ def main() -> int:
     n_seen = 0
     n_skipped_short = 0
     n_skipped_other = 0
+    per_caller_counts: dict[str, int] = {}
 
-    for turn_id, session_id, content, turn_ts in iter_candidate_turns(sess_conn):
+    for tc_id, session_id, tool_name, tool_args, tool_result, tool_ts in iter_candidate_tool_calls(
+        sess_conn
+    ):
         n_seen += 1
         if session_id in skipped_sessions:
             continue
@@ -338,42 +312,43 @@ def main() -> int:
             skipped_sessions.add(session_id)
             continue
 
-        link = _link_tool_call(sess_conn, session_id, turn_ts)
-        if link is None:
-            n_skipped_other += 1
-            continue
-        tool_name, tool_args = link
-
         row: BackfillRow | None
         if tool_name in EXTRACT_CONTENT_TOOLS:
             row = _build_extract_content_row(
-                sess_conn, raw_conn, turn_id, session_id, content, turn_ts
+                sess_conn, raw_conn, tc_id, session_id, tool_result, tool_ts
             )
             if row is None:
                 n_skipped_short += 1
                 continue
         elif tool_name in ASK_ABOUT_TOOLS:
             row = _build_ask_about_content_row(
-                sess_conn, raw_conn, turn_id, session_id, content, turn_ts, tool_args
+                sess_conn,
+                raw_conn,
+                tc_id,
+                session_id,
+                tool_result,
+                tool_ts,
+                tool_args or "{}",
             )
             if row is None:
                 n_skipped_other += 1
                 continue
         else:
-            # Other tools (list_subscription_sources, fetch_subscription,
-            # save_note) don't fire core.llm.call — skip cleanly.
             n_skipped_other += 1
             continue
 
         rows_to_write.append(row)
+        per_caller_counts[row.caller_name] = per_caller_counts.get(row.caller_name, 0) + 1
         if args.limit is not None and len(rows_to_write) >= args.limit:
             break
 
-    print(f"# scanned {n_seen} pre-deploy tool turns")
+    print(f"# scanned {n_seen} pre-deploy tool_calls rows (extract/ask paths)")
     print(f"# skipped {n_skipped_short} (no extraction wrapper / short content)")
-    print(f"# skipped {n_skipped_other} (non-sub-agent tools or unrecoverable)")
+    print(f"# skipped {n_skipped_other} (unrecoverable: missing args / raw content)")
     print(f"# skipped {len(skipped_sessions)} sessions (already backfilled)")
     print(f"# would write {len(rows_to_write)} rows")
+    for caller, n in sorted(per_caller_counts.items()):
+        print(f"#   {caller}: {n}")
 
     if args.dry_run:
         for r in rows_to_write[:10]:
