@@ -16,7 +16,7 @@
 #
 # What this does NOT catch:
 #   - Production hot-path execution (sub-agent extraction, LiveKit wiring).
-#   - Side-effect ordering (lens_log, tracing buffers).
+#   - Side-effect ordering (tracing buffers).
 #   - Race-resolved Policy slot position in production (canonical replay
 #     ordering ≠ literal production order, by design per codex finding #1).
 

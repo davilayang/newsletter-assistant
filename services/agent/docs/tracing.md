@@ -32,8 +32,8 @@ session = pr-review-XXXXXXXX  (or newsletter-<short-id> for the frontend)
 │  │  │  └─ llm_request (GENERATION)      ← THE model call.
 │  │  │                                     `.input` = full chronological message stack.
 │  │  │                                     This is where you see exactly what the LLM was asked,
-│  │  │                                     including every injected Topic Card / Profile Card /
-│  │  │                                     lens system message.
+│  │  │                                     including every injected Topic Card / Profile Card
+│  │  │                                     system message.
 │  │  ├─ function_tool                    ← LiveKit-internal, around each tool dispatch
 │  │  └─ tts_node                         ← per TTS synthesis
 │  │
@@ -68,16 +68,14 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_user_message            — user text waiting for assistant or tool emit to flush
 ├─ _pending_transcript_confidence   — STT confidence; attaches to the next assistant turn
 ├─ _pending_llm_metrics             — from metrics_collected event (model, tokens, ttft, is_fallback)
-├─ _pending_lens_meta               — lens, lens_chosen_by, lens_facts_count
-├─ _pending_lens_message            — composed lens text; becomes trace.input chat array entry
 ├─ _pending_topic_meta              — topic_content_id, topic_attrs_count
 ├─ _pending_topic_card_message      — composed "Topic card:\n- attribute: value" block
-├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"raw_facts"|"none")
+├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"none")
 ├─ _pending_profile_card_message    — composed "User profile:\n- attribute: value" block
 ├─ _pending_turn_trace_id           — UUID pre-allocated at turn entry; reused by _emit_turn
 └─ _last_turn_trace_id              — trace_id of the most recently emitted session_turn_*
 
-The three `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → Lens → user). Empty buffers are skipped. The three `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
+The two `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → user). Empty buffers are skipped. The two `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
 ```
 
 `_pending_turn_trace_id` is the trickiest. It exists because **`conversation_item_added` for the user message fires LATER than the inject phase** — see "Event-ordering gotchas" below. `begin_user_turn()` pre-allocates the id at turn entry so any sub-agent fired during the inject phase pins to the correct upcoming turn.
@@ -103,11 +101,9 @@ T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
     │     sub-agent fired during the inject phase would pin to the
     │     previous turn's id.
     │
-    └─ inject_lens_for_turn:
-         inject_per_turn → picks lens, composes lens message,
-         injects Topic Card + Profile Card + lens system msgs,
-         writes sessions.db.lens_log
-         → tracing.buffer_lens / buffer_topic_card / buffer_profile_card
+    └─ inject_context_for_turn:
+         inject_per_turn → injects Topic Card + Profile Card system messages
+         → tracing.buffer_topic_card / buffer_profile_card
 
 T2  generate_reply / framework continues
     │
@@ -156,17 +152,15 @@ T6  conversation_item_added for the assistant reply
           a tool_call emit already made), merging metadata from:
             - LiveKit metrics (_format_metrics)
             - _pending_llm_metrics
-            - _pending_lens_meta
             - _pending_topic_meta
             - _pending_profile_meta
             - interrupted, transcript_confidence (if any)
           
-          If any per-turn system message was buffered (Topic Card,
-          Profile Card, or lens) AND no tool emitted first, trace.input
+          If any per-turn system message was buffered (Topic Card or
+          Profile Card) AND no tool emitted first, trace.input
           is a chat-message array in the order the LLM saw them:
             [{role: system, content: Topic Card},
              {role: system, content: Profile Card},
-             {role: system, content: Lens instruction},
              {role: user,   content: user text}]
           Slots are skipped when empty (arxiv content with no Topic Card
           → entry omitted, not present-but-blank). When NOTHING was
@@ -333,7 +327,6 @@ E.g. a new "what generated this turn?" classification that should be filterable 
        msg for msg in (
            _pending_topic_card_message,
            _pending_profile_card_message,
-           _pending_lens_message,
            _pending_yourthing_message,  # ← position matters: where did your layer
                                           #    append to chat_ctx relative to the others?
        ) if msg

@@ -9,6 +9,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.31.0] — 2026-06-01
+
+### Removed
+
+- **Lens system.** Every voice/text turn previously routed through `agent.memory.lenses.pick_lens` to choose an applicability / explore / critical / connection / teaching lens, composed a `Lens instruction + Relevant about you:` system message, and wrote a `lens_log` row. The whole path is gone: `services/agent/src/agent/memory/lenses.py`, `connections.py` (the dead "connection lens" retrieval stub), `config/lenses.yaml`, `MEMORY_LENS_ENABLED` env var, `tracing.buffer_lens` + `_pending_lens_*` buffers, `compose_lens_message`, `select_facts_for_lens`, the raw-facts fallback branch in `inject_per_turn`, the lens scenarios in `packages/eval/scenarios/`. Empirically zero behavioural delta — production has had `MEMORY_LENS_ENABLED=false` set for an extended window, so all recent `lens_log` rows were `(disabled, disabled)`. (`services/agent/src/agent/memory/`, `services/agent/src/agent/tracing.py`, `config/`)
+- **Lens System Datasette dashboard** and the two `lens_log`-backed panels in the Product Review dashboard. Without the writer they would have charted a frozen 7-day window forever. (`config/datasette-metadata.yaml`)
+
+### Changed
+
+- **`NewsletterAssistant.inject_lens_for_turn` → `inject_context_for_turn`** and `core.prompts.assembly.compose_lens_path_messages` → `compose_per_turn_messages`; both now inject Topic Card + Profile Card only (no `lens_message` parameter). The per-turn LLM input order collapses to `[Topic, Profile, user]`. (`services/agent/src/agent/agent.py`, `packages/core/src/core/prompts/assembly.py`)
+- **`lens_log` SQLite table frozen** — `append_lens_log` writer + `LensLogRow` dataclass deleted; `CREATE TABLE IF NOT EXISTS lens_log` retained in `session_store._CREATE_LENS_LOG` so historical rows in existing DBs remain queryable. DBML annotated FROZEN AS OF v0.31.0 — empty/stale row windows are no longer an observability breach. dbdiagram.io render needs a manual re-paste. (`packages/knowledge/src/knowledge/session_store.py`, `docs/schema/sessions.dbml`)
+
+---
+
 ## [0.30.0] — 2026-06-01
 
 ### Removed

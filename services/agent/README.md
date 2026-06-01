@@ -6,9 +6,9 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 
 | Subsystem | Role |
 |---|---|
-| `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn lens injection, STT→LLM→TTS pipeline |
+| `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn context injection, STT→LLM→TTS pipeline |
 | `model_factory.py` | Builds LLM/TTS fallback chains from `config/models.yaml` |
-| `memory/` | Session context, lenses, post-session summary generation; card composers live in `core.prompts.composers` |
+| `memory/` | Session context, post-session summary generation; card composers live in `core.prompts.composers` |
 | `subscriptions/` | Per-source-type fetchers (email, RSS, YouTube) |
 | `tools/` | LLM-callable `@function_tool` declarations |
 | `evaluators/run.py` | Post-session evaluator orchestrator → posts to Langfuse |
@@ -42,9 +42,7 @@ services/agent/
 │   ├── stop.py                        ← stop/pause/wait/halt LLM bypass
 │   ├── memory/
 │   │   ├── context.py                 ← build_chat_context, inject_per_turn, end_session (card composers moved to core.prompts.composers)
-│   │   ├── lenses.py                  ← Lens loader (config/lenses.yaml)
-│   │   ├── summarize.py               ← python -m agent.memory.summarize <session_id>
-│   │   └── connections.py             ← content-to-content retrieval (Phase 1.5)
+│   │   └── summarize.py               ← python -m agent.memory.summarize <session_id>
 │   ├── subscriptions/
 │   │   ├── from_email.py              ← Gmail → Medium, TLDR, The Batch, Boring Cash Cow
 │   │   ├── from_rss.py                ← RSS/Atom → podcast episodes
@@ -73,8 +71,7 @@ services/agent/
 |---|---|
 | `config/models.yaml`            | LLM + TTS chains (primary, fallback, sub_agent) |
 | `config/speech_replacements.yaml` | TTS regex rules (markdown stripping, acronyms, currency) |
-| `config/lenses.yaml`            | Lens definitions (name, instruction, triggers, relation_filter) |
-| `config/relations.yaml`         | Profile-fact taxonomy (valid keys for `update_profile` + `relation_filter` references in lenses) |
+| `config/relations.yaml`         | Profile-fact taxonomy (valid keys for `update_profile`) |
 | `config/help.yaml`              | `/help` text + trigger phrases |
 | `config/subscriptions.yaml`     | Subscription registry (label, type, source-specific args) |
 | `config/langfuse_scores.yaml`   | Score config IDs for Langfuse posting (must match evaluator names) |
@@ -109,12 +106,12 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 ## Notable quirks
 
 - **Prompt-caching contract** — `build_chat_context()` runs once per session; `inject_per_turn()` only *appends* system messages so OpenAI's prompt-prefix cache stays warm.
-- **Profile Card injection** — `inject_per_turn` reads `user_store.get_profile_card()` each turn. When the canonical card is populated it injects a "User profile:" block ahead of the lens message and skips raw-fact lookup. When the card is empty (new users, first session) it falls back to raw-facts lens injection. The card is maintained automatically by `profile_processor.schedule_regeneration()`, fired from every `user_store.add/update/remove_fact` write.
+- **Per-turn injection** — `inject_context_for_turn` (renamed from `inject_lens_for_turn` in v0.31.0) calls `inject_per_turn`, which injects Topic Card + Profile Card only. The lens system was deleted in v0.31.0; `MEMORY_LENS_ENABLED=false` had already been set in production for an extended period, so the removal carried zero behavioural delta.
+- **Profile Card injection** — `inject_per_turn` reads `user_store.get_profile_card()` each turn. When the canonical card is populated it injects a "User profile:" block. When the card is empty (new users, first session) no profile block is injected (`profile_source="none"`). The card is maintained automatically by `profile_processor.schedule_regeneration()`, fired from every `user_store.add/update/remove_fact` write.
 - **Module-level state in `tracing.py`** — session-scoped but global. Not safe if a single worker is ever asked to multiplex sessions.
-- **Lens injection fail-soft** — memory bugs never break conversation; turn counter advances in a `finally` block.
 - **`/help` bypass** — pre-rendered outside the LLM. Must `raise StopResponse()` from `on_user_turn_completed` to actually skip generation.
 - **Stop bypass** — control events (`stop` / `pause` / `wait` / `halt` / `shh` / `quiet` / `hold on` / `be quiet` / `stop talking` / `stop please` / `stop now` / `one moment`) handled deterministically by `_try_stop_bypass` before the LLM. Whitelist + ≤3-word cap, no substring match (kills false positives like "I want to stop using this feature"). Interrupts current TTS via `session.interrupt()` then says a short ack ("Okay."). Same `StopResponse()` / early-return pattern as `/help`. Triggers live in `config/stop.yaml`.
-- **Typed-text path is separate from voice** — both share `inject_lens_for_turn()` but reach it through different LiveKit callbacks; both respect `/help` and stop bypasses.
+- **Typed-text path is separate from voice** — both share `inject_context_for_turn()` but reach it through different LiveKit callbacks; both respect `/help` and stop bypasses.
 - **`set_active_content_id` fires at extraction start** — in `tools/_common.py:extract_content`, `set_active_content_id` is called *before* the sub-agent LLM call. This means an immediate user follow-up mid-extraction still sees the correct `content_id` even though the Topic Card hasn't been persisted yet (the raw content is already in SQLite; only `topic_attrs` lags).
 - **Sub-call isolation** — `core.llm.call()` / `core.llm.call_structured()` never touch the main ChatContext. Used by `tools/content.py` (extraction), `tools/_common.py` (extract_content), `memory/summarize.py` (post-session summary), and `knowledge.profile_processor` (canonical Profile Card regen).
 - **`policy_log` is a frozen replay table** — `sessions.db.policy_log` was written by the now-removed per-turn response-policy injection path. The table is retained for historical session replay and analytics joins; no production code writes to it any longer.

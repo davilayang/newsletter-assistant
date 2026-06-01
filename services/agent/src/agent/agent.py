@@ -166,21 +166,21 @@ class NewsletterAssistant(Agent):
        full ``_ALL_TOOLS`` list. The prompt is
        plain text (no Jinja); subscription metadata is exposed via the
        ``list_subscription_sources`` tool rather than inlined.
-    2. **Per-turn lens injection.** Each user turn (voice or text) goes
-       through ``inject_lens_for_turn`` which picks a personalisation lens,
-       writes a system message into the chat context, and mirrors the
+    2. **Per-turn context injection.** Each user turn (voice or text) goes
+       through ``inject_context_for_turn`` which appends the Topic Card +
+       Profile Card system messages to the chat context and mirrors the
        activation into Langfuse. Fail-soft — a memory bug must never break
        the conversation.
 
     LiveKit pipeline hooks overridden here:
       - ``on_user_turn_completed``: voice (STT) entry point. Catches /help
-        triggers before the LLM, then delegates to lens injection.
+        triggers before the LLM, then delegates to context injection.
       - ``tts_node``: pre-TTS text normalisation (decimal numbers, common
         mispronunciations) via ``normalize_for_speech``.
 
     The text-input path (chat box) wires up separately in ``entrypoint``
     via ``room.register_text_stream_handler``; both paths share
-    ``inject_lens_for_turn``.
+    ``inject_context_for_turn``.
 
     See: https://docs.livekit.io/agents/logic/nodes/
     """
@@ -202,19 +202,15 @@ class NewsletterAssistant(Agent):
         )
         self._session_id = session_id
         self._turn_index = 0
-        # TODO(Phase 1.5/2): populate from most-recent fetched-content title or
-        # extracted user imperative. Phase 1 leaves it None; pick_lens then
-        # falls through to default lens unless a trigger phrase fires.
-        self._current_topic: str | None = None
 
-    async def inject_lens_for_turn(
+    async def inject_context_for_turn(
         self,
         chat_ctx: ChatContext,
         user_text: str,
         *,
         turn_index: int | None = None,
     ) -> None:
-        """Pick lens, inject system message, log activation.
+        """Inject Topic Card + Profile Card system messages for this turn.
 
         Shared by both turn-entry paths since LiveKit doesn't unify them:
           - voice (STT): on_user_turn_completed → this method
@@ -222,13 +218,12 @@ class NewsletterAssistant(Agent):
 
         Fail-soft: a memory bug must never break the conversation.
 
-        Turn counter management: when called via `inject_lens_for_turn`
-        directly (legacy / test path), the method advances
-        `self._turn_index` itself in `finally`. When the caller supplies
-        an explicit `turn_index`, the caller owns the counter and we
-        skip the bump. The turn-entry paths in `on_user_turn_completed`
-        and `_safe_text_input_cb` use this so they can pre-allocate the
-        Langfuse trace_id against the same turn_index lens_log records.
+        Turn counter management: when the caller supplies an explicit
+        `turn_index`, the caller owns the counter and we skip the bump.
+        Otherwise the method advances `self._turn_index` itself in `finally`.
+        The turn-entry paths in `on_user_turn_completed` and
+        `_safe_text_input_cb` use this so they can pre-allocate the
+        Langfuse trace_id against the same turn_index.
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
@@ -242,16 +237,7 @@ class NewsletterAssistant(Agent):
                 user_text=user_text,
                 session_id=self._session_id,
                 turn_index=effective_turn,
-                topic=self._current_topic,
                 content_id=get_active_content_id(self._session_id),
-            )
-            # Mirror lens metadata + composed message into Langfuse tracing.
-            # Buffered now, attached to the assistant turn when it emits.
-            tracing.buffer_lens(
-                lens_name=result.lens_name,
-                chosen_by=result.chosen_by,
-                facts_count=result.facts_count,
-                composed_message=result.composed_message,
             )
             # Mirror Topic Card + Profile Card injection state. `inject_per_turn`
             # already loaded both cards; re-using its result avoids a second
@@ -285,11 +271,11 @@ class NewsletterAssistant(Agent):
         turn_ctx: ChatContext,
         new_message,  # livekit ChatMessage
     ) -> None:
-        """Voice (STT) entry point: inject lens-aware context before the LLM responds.
+        """Voice (STT) entry point: inject Topic/Profile context before the LLM responds.
 
         First: if user_text is a /help trigger, emit the pre-rendered help
         message via TTS and skip the LLM for this turn entirely.
-        Otherwise: delegate to inject_lens_for_turn.
+        Otherwise: delegate to inject_context_for_turn.
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
@@ -314,7 +300,7 @@ class NewsletterAssistant(Agent):
         tracing.begin_user_turn()
 
         current_turn = self._turn_index
-        await self.inject_lens_for_turn(turn_ctx, user_text, turn_index=current_turn)
+        await self.inject_context_for_turn(turn_ctx, user_text, turn_index=current_turn)
         self._turn_index += 1
 
     @override
@@ -624,9 +610,9 @@ async def session(ctx: JobContext):
         """Like the default callback, but tolerate non-interruptible speech.
 
         Text input goes straight to generate_reply, bypassing
-        on_user_turn_completed. So the /help bypass and lens injection must
-        also be invoked here — otherwise typed "/help" reaches the LLM and
-        typed turns get an un-personalised response.
+        on_user_turn_completed. So the /help bypass and context injection
+        must also be invoked here — otherwise typed "/help" reaches the LLM
+        and typed turns get an un-personalised response.
         """
         try:
             await sess.interrupt()
@@ -645,13 +631,15 @@ async def session(ctx: JobContext):
 
         # Voice path mutates the writable turn_ctx given by LiveKit; for the
         # text path we copy the read-only Agent.chat_ctx, mutate the copy,
-        # then commit via update_chat_ctx so the lens system message is
-        # included in the LLM call generate_reply triggers below.
+        # then commit via update_chat_ctx so the injected Topic/Profile
+        # system messages are included in the LLM call generate_reply triggers below.
         agent = sess.current_agent
         if isinstance(agent, NewsletterAssistant):
             new_ctx = agent.chat_ctx.copy()
             current_turn = agent._turn_index
-            await agent.inject_lens_for_turn(new_ctx, ev.text, turn_index=current_turn)
+            await agent.inject_context_for_turn(
+                new_ctx, ev.text, turn_index=current_turn
+            )
             agent._turn_index += 1
             await agent.update_chat_ctx(new_ctx)
 

@@ -6,8 +6,8 @@ from core.prompts.assembly import (
     PriorSummary,
     assemble_full_context,
     build_session_prefix,
-    compose_lens_path_messages,
     compose_per_turn_block_canonical,
+    compose_per_turn_messages,
     compose_policy_injection,
 )
 from core.prompts.composers import ResponsePolicy
@@ -75,68 +75,34 @@ def test_build_session_prefix_three_summaries_preserves_order() -> None:
     assert body.index("first") < body.index("second") < body.index("third")
 
 
-# ──────────────────────── compose_lens_path_messages ─────────────────────────
+# ───────────────────────── compose_per_turn_messages ─────────────────────────
 
 
-def test_compose_lens_path_empty_topic_empty_profile_no_lens_returns_empty() -> None:
-    out = compose_lens_path_messages(topic_card={}, profile_card={}, lens_message=None)
+def test_compose_per_turn_empty_topic_empty_profile_returns_empty() -> None:
+    out = compose_per_turn_messages(topic_card={}, profile_card={})
     assert out == []
 
 
-def test_compose_lens_path_topic_only() -> None:
-    out = compose_lens_path_messages(
-        topic_card=_TOPIC, profile_card={}, lens_message=None
-    )
+def test_compose_per_turn_topic_only() -> None:
+    out = compose_per_turn_messages(topic_card=_TOPIC, profile_card={})
     assert len(out) == 1
     assert out[0]["role"] == "system"
     assert "Topic card:" in out[0]["content"]
     assert "core_mechanism: the X mechanism" in out[0]["content"]
 
 
-def test_compose_lens_path_profile_only() -> None:
-    out = compose_lens_path_messages(
-        topic_card={}, profile_card=_PROFILE, lens_message=None
-    )
+def test_compose_per_turn_profile_only() -> None:
+    out = compose_per_turn_messages(topic_card={}, profile_card=_PROFILE)
     assert len(out) == 1
     assert out[0]["role"] == "system"
     assert "User profile:" in out[0]["content"]
 
 
-def test_compose_lens_path_topic_then_profile_ordering() -> None:
-    out = compose_lens_path_messages(
-        topic_card=_TOPIC, profile_card=_PROFILE, lens_message=None
-    )
+def test_compose_per_turn_topic_then_profile_ordering() -> None:
+    out = compose_per_turn_messages(topic_card=_TOPIC, profile_card=_PROFILE)
     assert len(out) == 2
     assert "Topic card:" in out[0]["content"]
     assert "User profile:" in out[1]["content"]
-
-
-def test_compose_lens_path_lens_none_is_skipped() -> None:
-    out = compose_lens_path_messages(
-        topic_card=_TOPIC, profile_card=_PROFILE, lens_message=None
-    )
-    assert len(out) == 2  # no lens slot
-
-
-def test_compose_lens_path_lens_empty_string_is_skipped() -> None:
-    """Codex finding #3: empty string lens (disabled-but-present) is NOT emitted."""
-    out = compose_lens_path_messages(
-        topic_card=_TOPIC, profile_card=_PROFILE, lens_message=""
-    )
-    assert len(out) == 2  # no lens slot — truthy gate excludes both None and ""
-
-
-def test_compose_lens_path_lens_non_empty_is_included_last() -> None:
-    out = compose_lens_path_messages(
-        topic_card=_TOPIC,
-        profile_card=_PROFILE,
-        lens_message="Focus on practical examples.",
-    )
-    assert len(out) == 3
-    assert "Topic card:" in out[0]["content"]
-    assert "User profile:" in out[1]["content"]
-    assert out[2]["content"] == "Focus on practical examples."
-    assert out[2]["role"] == "system"
 
 
 # ────────────────────────── compose_policy_injection ─────────────────────────
@@ -165,21 +131,18 @@ def test_canonical_block_full_union_ordering() -> None:
     out = compose_per_turn_block_canonical(
         topic_card=_TOPIC,
         profile_card=_PROFILE,
-        lens_message="lens text",
         policy=_POLICY,
     )
-    assert len(out) == 4
+    assert len(out) == 3
     assert "Topic card:" in out[0]["content"]
     assert "User profile:" in out[1]["content"]
-    assert out[2]["content"] == "lens text"
-    assert "Shape this turn as: explain" in out[3]["content"]
+    assert "Shape this turn as: explain" in out[2]["content"]
 
 
 def test_canonical_block_empty_topic_skipped_policy_still_present() -> None:
     out = compose_per_turn_block_canonical(
         topic_card={},
         profile_card={},
-        lens_message=None,
         policy=_POLICY,
     )
     assert len(out) == 1

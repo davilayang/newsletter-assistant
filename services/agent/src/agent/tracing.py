@@ -42,11 +42,9 @@ _turn_counter: int = 0
 _pending_user_message: str | None = None
 _pending_transcript_confidence: float | None = None  # Buffered from user ChatMessage
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
-_pending_lens_meta: dict | None = None  # Buffered from inject_per_turn
-_pending_lens_message: str | None = None  # Composed system message text
-# Per-turn metadata buffers mirroring `_pending_lens_meta` for the
-# Topic Card + Profile Card injection layers. Set by an `inject_*_for_turn`
-# caller, merged into the assistant turn's metadata dict, cleared on emit.
+# Per-turn metadata buffers for the Topic Card + Profile Card injection
+# layers. Set by `inject_context_for_turn`, merged into the assistant
+# turn's metadata dict, cleared on emit.
 _pending_topic_meta: dict | None = None
 _pending_profile_meta: dict | None = None
 # Composed system-message text for each per-turn injection. Concatenated into
@@ -82,7 +80,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     """
     global _session_id, _trace_id, _turn_counter
     global _pending_user_message, _pending_transcript_confidence
-    global _pending_llm_metrics, _pending_lens_meta, _pending_lens_message
+    global _pending_llm_metrics
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
@@ -92,8 +90,6 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_user_message = None
     _pending_transcript_confidence = None
     _pending_llm_metrics = None
-    _pending_lens_meta = None
-    _pending_lens_message = None
     _pending_topic_meta = None
     _pending_profile_meta = None
     _pending_topic_card_message = None
@@ -186,30 +182,6 @@ def buffer_llm_metrics(
         _pending_llm_metrics["ttft_ms"] = round(ttft_ms)
 
 
-def buffer_lens(
-    *,
-    lens_name: str,
-    chosen_by: str,
-    facts_count: int,
-    composed_message: str,
-) -> None:
-    """Buffer lens-injection metadata + the composed system message.
-
-    inject_per_turn fires BEFORE the assistant turn emits, so we buffer
-    here and attach to the next assistant turn — same shape as the LLM
-    metrics buffer. The metadata lands on the turn trace; the composed
-    message lands as a child span observation so you can click into a
-    turn and see exactly what context the LLM was framed with.
-    """
-    global _pending_lens_meta, _pending_lens_message
-    _pending_lens_meta = {
-        "lens": lens_name,
-        "lens_chosen_by": chosen_by,
-        "lens_facts_count": facts_count,
-    }
-    _pending_lens_message = composed_message
-
-
 def buffer_topic_card(
     *,
     content_id: str | None,
@@ -241,11 +213,9 @@ def buffer_profile_card(
 ) -> None:
     """Buffer Profile Card injection fields for the next assistant turn.
 
-    `source` is either `"card"` (canonical `profile_attrs`) or
-    `"raw_facts"` (deprecated fallback when the card is empty). Tracking
-    this in Langfuse metadata lets the operator confirm at-a-glance which
-    branch served the turn — critical while the raw-facts fallback is
-    still live.
+    `source` is either `"card"` (canonical `profile_attrs`) or `"none"`
+    (no card available). Tracking this in Langfuse metadata lets the
+    operator confirm at-a-glance whether the turn saw a Profile Card.
 
     `composed_message` mirrors the system message into the per-turn
     trace's chat-array input.
@@ -328,15 +298,12 @@ def emit_turn_trace(
         return
 
     if role == "assistant":
-        global _pending_lens_meta, _pending_lens_message
         global _pending_topic_meta, _pending_profile_meta
         global _pending_topic_card_message, _pending_profile_card_message
         _turn_counter += 1
         metadata = _format_metrics(metrics) if metrics else {}
         if _pending_llm_metrics:
             metadata.update(_pending_llm_metrics)
-        if _pending_lens_meta:
-            metadata.update(_pending_lens_meta)
         if _pending_topic_meta:
             metadata.update(_pending_topic_meta)
         if _pending_profile_meta:
@@ -347,17 +314,16 @@ def emit_turn_trace(
             metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
 
         # Build the trace input as a chat-message array when ANY per-turn
-        # system message was injected — Topic Card / Profile Card / lens.
-        # Order mirrors what the LLM saw on the LiveKit side
-        # (`memory/context.py` injects Topic Card before Profile Card
-        # before the lens). Falls back to a bare user-text string only
-        # when NOTHING was injected (preserves rendering for non-injected turns).
+        # system message was injected — Topic Card / Profile Card. Order
+        # mirrors what the LLM saw on the LiveKit side (`memory/context.py`
+        # injects Topic Card before Profile Card). Falls back to a bare
+        # user-text string only when NOTHING was injected (preserves
+        # rendering for non-injected turns).
         injected_system_messages: list[str] = [
             msg
             for msg in (
                 _pending_topic_card_message,
                 _pending_profile_card_message,
-                _pending_lens_message,
             )
             if msg
         ]
@@ -385,8 +351,6 @@ def emit_turn_trace(
         _pending_user_message = None
         _pending_transcript_confidence = None
         _pending_llm_metrics = None
-        _pending_lens_meta = None
-        _pending_lens_message = None
         _pending_topic_meta = None
         _pending_profile_meta = None
         _pending_topic_card_message = None
@@ -520,8 +484,9 @@ def _emit_turn(
     """Create a Langfuse trace for a single turn via the ingestion API.
 
     `input_val` is `str | list[dict] | None`: bare user text for vanilla
-    turns, or a chat-message array (`[{role, content}, ...]`) when the lens
-    system message should be displayed alongside the user message.
+    turns, or a chat-message array (`[{role, content}, ...]`) when a
+    Topic Card or Profile Card system message should be displayed
+    alongside the user message.
 
     Stores the trace ID in _last_turn_trace_id so subsequent tool calls
     and sub-agent results can be added as observations.

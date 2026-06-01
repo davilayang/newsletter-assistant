@@ -2,8 +2,8 @@
 # Cached loaders for YAML config files used across the project.
 # (Renamed from `core.registry` on 2026-05-26 — the old name implied
 # this module owned a subscription-only loader, but it actually
-# carries the loaders for every shared YAML except relations / lenses /
-# help / themes. The new name reflects scope honestly.)
+# carries the loaders for every shared YAML except relations / help /
+# themes. The new name reflects scope honestly.)
 #
 # Why this exists:
 #   Several modules (agent.subscriptions.registry, frontend.page,
@@ -16,7 +16,6 @@
 #
 # Not included here (each owns specific typed parsing already):
 #   - relations.yaml      → core.relations.load_relations
-#   - lenses.yaml         → agent.memory.lenses.load_lenses
 #   - help.yaml           → agent.help.load_help
 #   - themes/<name>.yaml  → frontend.theme.Theme
 #

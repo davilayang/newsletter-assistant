@@ -116,9 +116,10 @@ functions, so neither side reimplements the ordering logic:
 
 - **Production paths:**
   `services/agent/src/agent/memory/context.py:build_chat_context` calls
-  `build_session_prefix`; `inject_per_turn` calls `compose_lens_path_messages`.
-  Policy injection was removed in v0.30.0 — `compose_policy_injection` and
-  `compose_per_turn_block_canonical` are replay-only since then.
+  `build_session_prefix`; `inject_per_turn` calls `compose_per_turn_messages`.
+  Policy injection was removed in v0.30.0; lens injection was removed in
+  v0.31.0. `compose_policy_injection` and `compose_per_turn_block_canonical`
+  are replay-only since v0.30.0.
 - **Replay path:**
   `packages/eval/src/eval/replay/runner.py:build_messages` calls
   `assemble_full_context` (and `compose_per_turn_block_canonical` for the
@@ -129,16 +130,18 @@ Public functions in `assembly.py` (also in `core.prompts` namespace):
 - `build_session_prefix(summaries, timestamp_dt)` → `list[Message]` — builds
   the 1–2 session-static assistant messages (prior summaries + current
   timestamp) injected once at session start.
-- `compose_lens_path_messages(*, topic_card, profile_card, lens_message)` →
+- `compose_per_turn_messages(*, topic_card, profile_card)` →
   `list[Message]` — mirrors what `inject_per_turn` appends each turn:
-  Topic Card → Profile Card → lens instruction (empty / None slots dropped).
+  Topic Card → Profile Card (empty / None slots dropped). Renamed from
+  `compose_lens_path_messages` in v0.31.0 when the lens parameter was removed.
 - `compose_policy_injection(policy)` → `Message` — **replay-only since v0.30.0.**
   Composes one Policy directive system message from a recorded `ResponsePolicy`.
   Production no longer injects policy at the live LLM call; this function
   rebuilds it from `sessions.db.policy_log` rows for A/B replay.
-- `compose_per_turn_block_canonical(*, topic_card, profile_card, lens_message, policy)` →
-  `list[Message]` — **replay-only since v0.30.0.** Union of `compose_lens_path_messages`
-  + `compose_policy_injection` in canonical replay order (Topic → Profile → lens → Policy).
+- `compose_per_turn_block_canonical(*, topic_card, profile_card, policy)` →
+  `list[Message]` — **replay-only since v0.30.0.** Union of `compose_per_turn_messages`
+  + `compose_policy_injection` in canonical replay order (Topic → Profile → Policy).
+  The `lens_message` parameter was removed in v0.31.0.
   Production does not produce this list; replay uses it for a stable snapshot ordering.
 - `assemble_full_context(prompt_body, session_prefix, history_turns, current_turn)` →
   `list[Message]` — assembles the full cumulative message list for one
