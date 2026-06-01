@@ -228,6 +228,56 @@ def buffer_profile_card(
     _pending_profile_card_message = composed_message or None
 
 
+def _build_turn_payload(
+    *,
+    extra_metadata: dict | None = None,
+    interrupted: bool = False,
+) -> tuple[object, dict | None]:
+    """Snapshot the currently-buffered per-turn state into (input_val, metadata).
+
+    Reads (does NOT clear) the seven `_pending_*` buffers populated during
+    the inject phase and by `metrics_collected` events. Callers clear the
+    buffers themselves — tool_call user-flush keeps topic/profile alive
+    for the next assistant emit, assistant + flush_pending clear all.
+
+    `extra_metadata` is merged FIRST so buffered fields take precedence on
+    key collision (matches the pre-refactor assistant-branch ordering:
+    `_format_metrics(metrics)` was the seed dict).
+    """
+    metadata: dict = dict(extra_metadata) if extra_metadata else {}
+    if _pending_llm_metrics:
+        metadata.update(_pending_llm_metrics)
+    if _pending_topic_meta:
+        metadata.update(_pending_topic_meta)
+    if _pending_profile_meta:
+        metadata.update(_pending_profile_meta)
+    if interrupted:
+        metadata["interrupted"] = True
+    if _pending_transcript_confidence is not None:
+        metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
+
+    injected_system_messages: list[str] = [
+        msg
+        for msg in (
+            _pending_topic_card_message,
+            _pending_profile_card_message,
+        )
+        if msg
+    ]
+    input_val: object
+    if injected_system_messages:
+        chat_array: list[dict] = [
+            {"role": "system", "content": msg} for msg in injected_system_messages
+        ]
+        if _pending_user_message is not None:
+            chat_array.append({"role": "user", "content": _pending_user_message})
+        input_val = chat_array
+    else:
+        input_val = _pending_user_message
+
+    return input_val, metadata or None
+
+
 def emit_turn_trace(
     *,
     role: str,
@@ -283,10 +333,14 @@ def emit_turn_trace(
 
     if role == "tool_call" and tool_name:
         # If there's a pending user message, emit it as a turn first
-        # so the tool call attaches to the correct turn.
+        # so the tool call attaches to the correct turn. Topic / Profile
+        # buffers are intentionally preserved so the assistant emit that
+        # follows the tool body still carries them — operator's primary
+        # diagnostic view is the assistant turn.
         if _pending_user_message:
             _turn_counter += 1
-            _emit_turn(input_val=_pending_user_message, output_val=None)
+            input_val, metadata = _build_turn_payload()
+            _emit_turn(input_val=input_val, output_val=None, metadata=metadata)
             _pending_user_message = None
             _pending_transcript_confidence = None
             _pending_llm_metrics = None
@@ -301,53 +355,17 @@ def emit_turn_trace(
         global _pending_topic_meta, _pending_profile_meta
         global _pending_topic_card_message, _pending_profile_card_message
         _turn_counter += 1
-        metadata = _format_metrics(metrics) if metrics else {}
-        if _pending_llm_metrics:
-            metadata.update(_pending_llm_metrics)
-        if _pending_topic_meta:
-            metadata.update(_pending_topic_meta)
-        if _pending_profile_meta:
-            metadata.update(_pending_profile_meta)
-        if interrupted:
-            metadata["interrupted"] = True
-        if _pending_transcript_confidence is not None:
-            metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
-
-        # Build the trace input as a chat-message array when ANY per-turn
-        # system message was injected — Topic Card / Profile Card. Order
-        # mirrors what the LLM saw on the LiveKit side (`memory/context.py`
-        # injects Topic Card before Profile Card). Falls back to a bare
-        # user-text string only when NOTHING was injected (preserves
-        # rendering for non-injected turns).
-        injected_system_messages: list[str] = [
-            msg
-            for msg in (
-                _pending_topic_card_message,
-                _pending_profile_card_message,
-            )
-            if msg
-        ]
-        input_val: object
-        if injected_system_messages:
-            chat_array: list[dict] = [
-                {"role": "system", "content": msg} for msg in injected_system_messages
-            ]
-            if _pending_user_message is not None:
-                chat_array.append({"role": "user", "content": _pending_user_message})
-            input_val = chat_array
-        else:
-            input_val = _pending_user_message
-
-        _emit_turn(
-            input_val=input_val,
-            output_val=content,
-            metadata=metadata or None,
+        seed = _format_metrics(metrics) if metrics else None
+        input_val, metadata = _build_turn_payload(
+            extra_metadata=seed, interrupted=interrupted
         )
 
-        # Always clear LLM metrics — they are single-use per turn.
-        # User message is also cleared unconditionally since it's already
-        # persisted to session_store; retrying on a different turn is worse
-        # than losing it from one Langfuse trace.
+        _emit_turn(input_val=input_val, output_val=content, metadata=metadata)
+
+        # Assistant emit is single-use per turn — clear every buffer so
+        # the next turn starts clean. The user message is already
+        # persisted to session_store; retrying on a different turn is
+        # worse than losing it from one Langfuse trace.
         _pending_user_message = None
         _pending_transcript_confidence = None
         _pending_llm_metrics = None
@@ -429,40 +447,9 @@ def flush_pending() -> None:
     if not _pending_user_message:
         return
 
-    metadata: dict = {}
-    if _pending_llm_metrics:
-        metadata.update(_pending_llm_metrics)
-    if _pending_topic_meta:
-        metadata.update(_pending_topic_meta)
-    if _pending_profile_meta:
-        metadata.update(_pending_profile_meta)
-    if _pending_transcript_confidence is not None:
-        metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
-
-    injected_system_messages: list[str] = [
-        msg
-        for msg in (
-            _pending_topic_card_message,
-            _pending_profile_card_message,
-        )
-        if msg
-    ]
-    input_val: object
-    if injected_system_messages:
-        chat_array: list[dict] = [
-            {"role": "system", "content": msg} for msg in injected_system_messages
-        ]
-        chat_array.append({"role": "user", "content": _pending_user_message})
-        input_val = chat_array
-    else:
-        input_val = _pending_user_message
-
+    input_val, metadata = _build_turn_payload()
     _turn_counter += 1
-    _emit_turn(
-        input_val=input_val,
-        output_val=None,
-        metadata=metadata or None,
-    )
+    _emit_turn(input_val=input_val, output_val=None, metadata=metadata)
     _pending_user_message = None
     _pending_transcript_confidence = None
     _pending_llm_metrics = None
