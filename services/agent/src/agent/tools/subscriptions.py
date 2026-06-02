@@ -12,7 +12,7 @@ from knowledge import store
 from livekit.agents import RunContext, function_tool
 
 from agent import subscriptions
-from agent.subscriptions._identity import make_subscription_content_id
+from agent.subscriptions import make_subscription_content_id
 from agent.subscriptions.from_kp_queue import lookup_notion_page_id, mark_consumed
 
 from ._common import (

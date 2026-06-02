@@ -26,7 +26,7 @@ from knowledge.fetcher.kp_queue import lookup_notion_page_id
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
 
-from agent.subscriptions._identity import make_subscription_content_id
+from agent.subscriptions import make_subscription_content_id
 
 logger = logging.getLogger(__name__)
 
