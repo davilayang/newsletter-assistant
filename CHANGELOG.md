@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **New subscription source `kp_queue` — voice agent can leaf through the knowledge-pipeline Notion queue.** Listing comes from kp's Notion Queue DB (filter `Status=Ready` AND `Consumed=false`, sort `Created time DESC`); per-item drilldown checks kp's local `queue.db` first and lifts the cached Topic Card (composed from `extraction_payload` JSON: `extracted_title` + `core_mechanism` + `best_example` + `second_example` + `transferable_pattern` + `main_tension` + `candidate_tie_backs`) when kp has already extracted the item — `fetch_and_cache` is skipped. On any miss (no row, or `extracted_at IS NULL`), NA falls through to its existing tiered fetcher, so lighter content types kp doesn't handle still flow through NA unchanged. On successful drilldown NA flips `Consumed=true` on the Notion page so the next listing surfaces only un-consumed rows. Adds `SourceType="kp_queue"` to the YAML validator with required `type_attrs.queue_db_path`, plus three Notion env vars (`NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID`) reused from kp's `.env`. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `services/agent/src/agent/tools/subscriptions.py`, `packages/core/src/core/config.py`, `packages/core/src/core/config_loaders.py`, `config/subscriptions.yaml`)
+
+### Changed
+
+- **`config_loaders._validate_entry` per-type dispatch is now a `match` over `SourceType`.** Each variant has its own arm; the catch-all calls `assert_never` so mypy flags any new `SourceType` Literal that lands without a corresponding arm. Identical run-time validation; the change is purely about making the exhaustiveness check enforced rather than implied. (`packages/core/src/core/config_loaders.py`)
+
 ---
 
 ## [0.33.2] — 2026-06-01

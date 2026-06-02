@@ -6,6 +6,7 @@
 #   fetch_subscription_item    — drilldown; fetch one URL from a listing
 
 import asyncio
+import functools
 import logging
 
 from knowledge import store
@@ -106,6 +107,15 @@ async def fetch_subscription(
             )
             return wrap_untrusted(content)
 
+        case "kp_queue":
+            content = await subscriptions.fetch_kp_queue_subscription(
+                source,
+                cfg["type_attrs"]["queue_db_path"],
+                topic=topic,
+                default_author=cfg.get("default_author", ""),
+            )
+            return wrap_untrusted(content)
+
         case "email_listing" | "email_content":
             # Email-backed sources: find the matching email, return parsed content.
             content, content_id = await subscriptions.fetch_email_subscription(
@@ -161,50 +171,88 @@ async def fetch_subscription_item(
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )
+    cfg = subscriptions.SUBSCRIPTIONS[source]
     if cached and cached.content_md:
         logger.info("fetch_subscription_item: cache hit for %s", content_id)
         await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
         content = cached.content_md
     else:
-        logger.info("fetch_subscription_item: cache miss, fetching %s", url)
-        context.session.say("Fetching the content now.")
-
-        # `source` is Literal-constrained to known subscription keys, so
-        # direct lookup is safe without resolve()'s fuzzy fallback.
-        cfg = subscriptions.SUBSCRIPTIONS[source]
-
-        # Tier dispatch is owned by the orchestrator and keyed off the URL —
-        # medium.com → [jina, rapidapi], arxiv.org → [arxiv, jina], YouTube →
-        # [youtube_captions], .mp3 → [groq_whisper], everything else →
-        # [jina, tavily]. No per-subscription override.
-        tiers = tiers_for_url(url)
-
-        fetch_task = asyncio.ensure_future(
-            loop.run_in_executor(
+        # FIXME: this is wrong, the tool def should be simple and rsuse the same format
+        # kp_queue: try kp's local extraction cache before NA's tiered fetcher.
+        # If kp already extracted the item, lift the Topic Card, persist into
+        # NA's raw_store, and skip the fetch entirely. Falls through to the
+        # standard fetch path when there's no cached extraction.
+        kp_cached_md: str | None = None
+        if cfg["type"] == "kp_queue":
+            queue_db_path = cfg["type_attrs"]["queue_db_path"]
+            kp_cached_md = await loop.run_in_executor(
                 None,
-                lambda: fetch_and_cache(
-                    url,
-                    title=cached.title if cached else "",
-                    author=cached.author if cached else "",
-                    content_date=cached.content_date if cached else None,
-                    newsletter_id=cached.newsletter_id if cached else None,
-                    source_key=source,
-                    tiers=tiers,
-                    content_origin=cfg["type"],
-                ),
+                lambda: subscriptions.try_load_cached_extraction(url, queue_db_path),
             )
-        )
+            if kp_cached_md:
+                logger.info(
+                    "fetch_subscription_item: kp_queue cache hit for %s — "
+                    "skipping fetch_and_cache",
+                    url,
+                )
+                await loop.run_in_executor(
+                    None,
+                    functools.partial(
+                        store.upsert_content_result,
+                        content_id=content_id,
+                        source_key=source,
+                        content_md=kp_cached_md,
+                        scrape_status="full",
+                        fetch_tier="kp_queue_cache",
+                        fetch_attempts=1,
+                        title=cached.title if cached else "",
+                        author=cached.author if cached else "",
+                        content_date=cached.content_date if cached else None,
+                        newsletter_id=cached.newsletter_id if cached else None,
+                        url=url,
+                        content_origin="kp_queue",
+                    ),
+                )
+                content = kp_cached_md
 
-        await context.speech_handle.wait_if_not_interrupted([fetch_task])
-        # Speech interruption alone is not a reason to drop a completed fetch —
-        # the underlying executor work is shielded and may have already
-        # persisted content. Only abandon if the fetch is still running.
-        if not fetch_task.done():
-            logger.info("fetch_subscription_item: interrupted before fetch completed")
-            fetch_task.cancel()
-            return None
+        if not kp_cached_md:
+            logger.info("fetch_subscription_item: cache miss, fetching %s", url)
+            context.session.say("Fetching the content now.")
 
-        content = fetch_task.result()
+            # Tier dispatch is owned by the orchestrator and keyed off the URL —
+            # medium.com → [jina, rapidapi], arxiv.org → [arxiv, jina], YouTube →
+            # [youtube_captions], .mp3 → [groq_whisper], everything else →
+            # [jina, tavily]. No per-subscription override.
+            tiers = tiers_for_url(url)
+
+            fetch_task = asyncio.ensure_future(
+                loop.run_in_executor(
+                    None,
+                    lambda: fetch_and_cache(
+                        url,
+                        title=cached.title if cached else "",
+                        author=cached.author if cached else "",
+                        content_date=cached.content_date if cached else None,
+                        newsletter_id=cached.newsletter_id if cached else None,
+                        source_key=source,
+                        tiers=tiers,
+                        content_origin=cfg["type"],
+                    ),
+                )
+            )
+
+            await context.speech_handle.wait_if_not_interrupted([fetch_task])
+            # Speech interruption alone is not a reason to drop a completed fetch —
+            # the underlying executor work is shielded and may have already
+            # persisted content. Only abandon if the fetch is still running.
+            if not fetch_task.done():
+                logger.info(
+                    "fetch_subscription_item: interrupted before fetch completed"
+                )
+                fetch_task.cancel()
+                return None
+
+            content = fetch_task.result()
 
     if not content:
         # Tell the user — could be rate-limited, paywalled, or just unreachable.
@@ -214,6 +262,20 @@ async def fetch_subscription_item(
             f"Could not fetch the item at {url}. It may be rate-limited, "
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
+
+    # kp_queue: flip the Notion `Consumed` checkbox so the next listing
+    # surfaces only items the user hasn't drilled into yet. Best-effort —
+    # mark_consumed swallows Notion errors so a write failure doesn't break
+    # the fetch path.
+    if cfg["type"] == "kp_queue":
+        queue_db_path = cfg["type_attrs"]["queue_db_path"]
+
+        def _flip_consumed() -> None:
+            page_id = subscriptions.lookup_notion_page_id_for_url(url, queue_db_path)
+            if page_id:
+                subscriptions.mark_consumed(page_id)
+
+        await loop.run_in_executor(None, _flip_consumed)
 
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context

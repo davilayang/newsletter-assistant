@@ -27,7 +27,7 @@ import copy
 import functools
 
 from pathlib import Path
-from typing import Any, Literal, cast, get_args
+from typing import Any, Literal, assert_never, cast, get_args
 
 import yaml
 
@@ -37,7 +37,7 @@ from core.config import settings
 # annotations) and the runtime frozenset (used for membership checks). Adding
 # a new value means editing one line.
 SourceType = Literal[
-    "email_listing", "email_content", "rss_podcast", "youtube_playlist"
+    "email_listing", "email_content", "rss_podcast", "youtube_playlist", "kp_queue"
 ]
 SOURCE_TYPES: frozenset[str] = frozenset(get_args(SourceType))
 
@@ -60,6 +60,7 @@ TierName = Literal[
 KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
 
 
+# TODO: should be possible with pydantic validation?
 def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     """Validate a raw YAML entry and return it (no defaulting — every required
     field must be set explicitly; YAML is the schema source of truth).
@@ -104,44 +105,59 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
 
     # Reject mis-placed type fields at the top level — common mistake when
     # editing the YAML by hand. Catch it loudly rather than silently ignoring.
-    for misplaced in ("query", "feed_url", "playlist_id", "domains"):
+    for misplaced in ("query", "feed_url", "playlist_id", "domains", "queue_db_path"):
         if misplaced in raw:
             raise _err(
                 f"{misplaced!r} must live under 'type_attrs', not at the top level"
             )
 
+    # Per-type required field + forbidden-field check. The match exhausts
+    # SourceType so mypy flags any new variant that lands without its own
+    # arm via the assert_never fall-through.
     query = type_attrs.get("query")
     feed_url = type_attrs.get("feed_url")
     playlist_id = type_attrs.get("playlist_id")
-    if src_type in ("email_listing", "email_content"):
-        if not isinstance(query, str) or not query:
+    queue_db_path = type_attrs.get("queue_db_path")
+
+    def _require_str(name: str, value: Any, hint: str = "") -> None:
+        if not isinstance(value, str) or not value:
+            suffix = f" ({hint})" if hint else ""
             raise _err(
-                f"type={src_type} requires non-empty 'type_attrs.query' (Gmail search)"
+                f"type={src_type} requires non-empty 'type_attrs.{name}'{suffix}"
             )
-        if feed_url is not None or playlist_id is not None:
-            raise _err(
-                f"type={src_type} must not set 'type_attrs.feed_url' or "
-                "'type_attrs.playlist_id'"
+
+    def _forbid(*names: str) -> None:
+        for name in names:
+            if type_attrs.get(name) is not None:
+                raise _err(f"type={src_type} must not set 'type_attrs.{name}'")
+
+    match src_type:
+        case "email_listing" | "email_content":
+            _require_str("query", query, "Gmail search")
+            _forbid("feed_url", "playlist_id", "queue_db_path")
+        case "rss_podcast":
+            _require_str("feed_url", feed_url)
+            _forbid("query", "playlist_id", "queue_db_path")
+        case "youtube_playlist":
+            _require_str(
+                "playlist_id",
+                playlist_id,
+                "e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco'",
             )
-    elif src_type == "rss_podcast":
-        if not isinstance(feed_url, str) or not feed_url:
-            raise _err("type=rss_podcast requires non-empty 'type_attrs.feed_url'")
-        if query is not None or playlist_id is not None:
-            raise _err(
-                "type=rss_podcast must not set 'type_attrs.query' or "
-                "'type_attrs.playlist_id'"
+            _forbid("query", "feed_url", "queue_db_path")
+        case "kp_queue":
+            # Listing comes from Notion (NOTION_QUEUE_* env vars); this path
+            # points at kp's local SQLite cache that short-circuits NA's fetch
+            # when kp already extracted the item.
+            _require_str(
+                "queue_db_path",
+                queue_db_path,
+                "filesystem path to kp's queue.db, e.g. "
+                "'~/GitHub/knowledge-pipeline/data/queue.db'",
             )
-    elif src_type == "youtube_playlist":
-        if not isinstance(playlist_id, str) or not playlist_id:
-            raise _err(
-                "type=youtube_playlist requires non-empty 'type_attrs.playlist_id' "
-                "(e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco')"
-            )
-        if query is not None or feed_url is not None:
-            raise _err(
-                "type=youtube_playlist must not set 'type_attrs.query' or "
-                "'type_attrs.feed_url' (use 'type_attrs.playlist_id' instead)"
-            )
+            _forbid("query", "feed_url", "playlist_id")
+        case _:
+            assert_never(src_type)
 
     default_author = raw.get("default_author")
     if default_author is not None and not isinstance(default_author, str):
@@ -175,10 +191,10 @@ def load_subscriptions() -> dict[str, dict[str, Any]]:
     Single source of truth for ``config/subscriptions.yaml``. Each entry is
     validated at load time:
       - ``type`` is required and must be one of ``email_listing``,
-        ``email_content``, ``rss_podcast``, ``youtube_playlist``.
+        ``email_content``, ``rss_podcast``, ``youtube_playlist``, ``kp_queue``.
       - ``query`` is required for email-backed types; ``feed_url`` is
         required for ``rss_podcast``; ``playlist_id`` is required for
-        ``youtube_playlist``.
+        ``youtube_playlist``; ``queue_db_path`` is required for ``kp_queue``.
       - ``label`` and ``speech_aliases`` are required.
 
     Fetch tier dispatch is no longer a YAML concern — the orchestrator's

@@ -102,6 +102,14 @@ class Settings(BaseSettings):
     neo4j_user: str = ""
     neo4j_password: str = ""
 
+    # Notion (kp_queue subscription source — reads kp's Notion Queue DB).
+    # Reuse the same values kp's triage / extract pipelines use; sharing
+    # the .env keeps a single integration token across both repos.
+    notion_integration_token: str = ""
+    notion_queue_db_id: str = ""
+    notion_queue_data_source_id: str = ""
+    # TODO: Should include .env.example
+
     # ── Filesystem roots ──────────────────────────────────────────────────
     # Override via DATA_DIR / CONFIG_DIR / CREDS_DIR env. In containers these
     # MUST be set explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback
