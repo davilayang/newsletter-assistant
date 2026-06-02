@@ -150,7 +150,7 @@ def test_fetch_happy_path() -> None:
 
     with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
         "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
-        return_value=(body, "llamaparse"),
+        return_value=body,
     ):
         result = arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
 
@@ -165,25 +165,6 @@ def test_fetch_happy_path() -> None:
     assert "Main body text from the PDF." in result.content
     assert result.title == "Attention Is All You Need"
     assert result.author == "A. Vaswani, N. Shazeer"
-
-
-def test_fetch_passes_arxiv_tier_from_settings(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(arxiv_fetcher.settings, "llama_parse_tier_arxiv", "agentic")
-
-    paper = _mock_paper()
-    mock_client = MagicMock()
-    mock_client.results.return_value = iter([paper])
-
-    spy = MagicMock(return_value=("body md", "llamaparse"))
-    with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
-        "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown", spy
-    ):
-        arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
-
-    spy.assert_called_once()
-    assert spy.call_args.kwargs["tier"] == "agentic"
 
 
 def test_fetch_no_results() -> None:
@@ -250,7 +231,7 @@ def test_fetch_releases_semaphore_on_happy_path() -> None:
     mock_client.results.return_value = iter([paper])
     with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
         "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
-        return_value=("body", "llamaparse"),
+        return_value="body",
     ):
         arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
     assert sem._value == 1, "semaphore leaked on happy path"
@@ -284,7 +265,7 @@ def test_fetch_recovers_after_transient_429() -> None:
 
     with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
         "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
-        return_value=("body", "llamaparse"),
+        return_value="body",
     ):
         result = arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
 
@@ -361,7 +342,7 @@ def test_fetch_retry_log_success_first_try(
             "arxiv.Search"
         ), patch(
             "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
-            return_value=("body", "llamaparse"),
+            return_value="body",
         ):
             arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
     logs = _capture_fetch_retry_logs(caplog)
@@ -396,7 +377,7 @@ def test_fetch_retry_log_success_after_retry(
             "arxiv.Search"
         ), patch(
             "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
-            return_value=("body", "llamaparse"),
+            return_value="body",
         ):
             arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
     logs = _capture_fetch_retry_logs(caplog)

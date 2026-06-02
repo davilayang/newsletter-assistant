@@ -1,6 +1,6 @@
 # knowledge/fetcher/arxiv_fetcher.py
-# arXiv tier — metadata via the `arxiv` PyPI client, PDF → markdown via the
-# shared extractor (LlamaParse REST → pymupdf4llm fallback).
+# arXiv tier — metadata via the `arxiv` PyPI client, PDF → markdown via
+# the shared pymupdf4llm extractor.
 #
 # Module named `arxiv_fetcher` (not `arxiv`) to avoid shadowing the PyPI package.
 
@@ -13,7 +13,6 @@ from urllib.parse import urlparse
 
 import arxiv
 
-from core.config import settings
 from tenacity import (
     Retrying,
     retry_if_exception_type,
@@ -164,7 +163,7 @@ def fetch(url: str) -> FetchResult:
     Tier function — matches the ``Callable[[str], FetchResult]`` contract used
     by the orchestrator. The arxiv-rate-limited metadata call is serialised
     process-wide via ``_ARXIV_SEMAPHORE``; the PDF render runs outside the
-    semaphore so concurrent voice turns don't block each other on LlamaParse.
+    semaphore so concurrent voice turns don't block each other on extraction.
     """
     return _fetch_inner(url)
 
@@ -239,7 +238,7 @@ def _fetch_inner(url: str) -> FetchResult:
             return FetchResult(error=reason)
 
     # Successful metadata fetch — emit the retry log BEFORE the PDF render
-    # so total_wait_ms isn't polluted by LlamaParse latency.
+    # so total_wait_ms reflects only the arxiv retry budget.
     retry_ms = int((time.monotonic() - t_retry_start) * 1000)
     final_status = "success-first-try" if attempts <= 1 else "success-after-retry"
     _emit_retry_log(
@@ -259,20 +258,14 @@ def _fetch_inner(url: str) -> FetchResult:
         return FetchResult(error=f"no pdf_url for {arxiv_id}")
 
     # Narrow catch — extract_pdf_markdown's only documented failure shape is
-    # ValueError ("no provider produced markdown"). Anything else propagates
-    # to the orchestrator's tier-level catch at orchestrator.py:251-266.
+    # ValueError on download / render failure. Anything else propagates to
+    # the orchestrator's tier-level catch.
     try:
-        body_md, provider = extract_pdf_markdown(
-            pdf_url, tier=settings.llama_parse_tier_arxiv
-        )
+        body_md = extract_pdf_markdown(pdf_url)
     except ValueError as exc:
         return FetchResult(error=f"{type(exc).__name__}: {exc}"[:300])
 
-    logger.info(
-        "arxiv tier: extracted PDF via %s (tier=%s)",
-        provider,
-        settings.llama_parse_tier_arxiv,
-    )
+    logger.info("arxiv tier: extracted PDF via pymupdf4llm for %s", pdf_url)
 
     content = _format_content(
         arxiv_id=arxiv_id,

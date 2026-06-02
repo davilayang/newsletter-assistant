@@ -71,33 +71,6 @@ class Settings(BaseSettings):
     rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
     tavily_api_key: str = ""  # optional — Tavily Extract for generic URLs
 
-    # LlamaParse (LlamaCloud) — third-party PDF extraction.
-    llama_cloud_api_key: str = ""
-    llama_cloud_base_url: str = Field(
-        default="https://api.cloud.eu.llamaindex.ai",
-        description=(
-            "LlamaCloud regional endpoint. EU keys 401 on the US default "
-            "(`https://api.cloud.llamaindex.ai`) and vice versa — switch "
-            "if your key is provisioned in the other region."
-        ),
-    )
-    llama_parse_tier_arxiv: str = Field(
-        default="agentic_plus",
-        description=(
-            "LlamaParse credit tier for arXiv PDFs. agentic_plus = 45 "
-            "credits/page (captures experimental tables); cheaper tiers: "
-            "agentic (10), cost_effective (3), fast (1)."
-        ),
-    )
-    llama_parse_tier_pdf: str = Field(
-        default="cost_effective",
-        description=(
-            "LlamaParse credit tier for generic .pdf URLs. cost_effective "
-            "= 3 credits/page (solid prose + math, no tables). See "
-            "llama_parse_tier_arxiv for the credit-per-tier ladder."
-        ),
-    )
-
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
