@@ -108,7 +108,6 @@ class Settings(BaseSettings):
     notion_integration_token: str = ""
     notion_queue_db_id: str = ""
     notion_queue_data_source_id: str = ""
-    # TODO: Should include .env.example
 
     # kp_queue_cache fetcher tier — reads kp's local SQLite extraction cache
     # to short-circuit fetch_and_cache when kp has already extracted a URL.
