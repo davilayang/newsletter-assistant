@@ -1,15 +1,9 @@
 # knowledge/fetcher/kp_queue.py
-# `kp_queue_cache` fetcher tier — reads kp's local SQLite extraction cache
-# and returns the composed Topic Card markdown when kp has already extracted
-# the URL. Conforms to the standard tier contract:
-#     Callable[[str], FetchResult]
-# Configuration (queue.db path) comes from `settings.kp_queue_db_path`, not
-# from per-call args — mirrors how `rapidapi` / `tavily` tiers read their
-# API keys from settings and get gated via `_is_tier_available`.
-#
-# The corresponding subscription-side surface (Notion listing + `Consumed`
-# write-back) lives in `agent/subscriptions/from_kp_queue.py`; that path
-# decides *when* to prepend this tier to a fetch chain.
+# `kp_queue_cache` fetcher tier: returns kp's raw_content for the URL when
+# kp has already extracted it; the precomputed Topic Card surfaces via
+# load_extraction_md() for the source handler's extract_override hook.
+# Config (queue.db path) comes from settings.kp_queue_db_path — same
+# settings-driven pattern as rapidapi / tavily tiers.
 
 import json
 import logging
@@ -70,30 +64,15 @@ def _connect_ro(db_path: str) -> sqlite3.Connection:
 
 
 def fetch(url: str) -> FetchResult:
-    """Look up ``url`` in kp's queue.db and return the **raw** fetched
-    content (kp's `raw_content` column) so NA's `raw_store.contents.content_md`
-    holds the full body — `ask_about_content` can quote exact passages, no
-    re-fetch needed.
-
-    The Topic Card (kp's already-computed summary) is surfaced *separately*
-    via :func:`load_extraction_md`, called from the source handler's
-    `extract_override` hook so NA skips the sub-agent extract for kp_queue
-    drilldowns. Splitting "raw body for storage" from "summary for the
-    agent" keeps the tier contract clean and lets `ask_about_content` work.
-
-    Path comes from ``settings.kp_queue_db_path`` — validated at boot
-    (file must exist) and tier availability is gated by
-    ``_is_tier_available`` upstream, so this body assumes a usable path.
-    """
+    """Return kp's raw_content for ``url`` so ``ask_about_content`` can
+    quote exact passages later. Topic Card surfaces separately via
+    :func:`load_extraction_md`."""
     row = _read_extracted_row(url)
     if isinstance(row, FetchResult):
         return row
     raw = row["raw_content"] or ""
     if not raw:
         return FetchResult(error="empty raw_content in kp queue")
-    # Title comes from extraction_payload when present — gives NA a real
-    # title without forcing a re-extract; falls back to empty so callers
-    # still own the title-default convention.
     title = ""
     try:
         payload = json.loads(row["extraction_payload"] or "{}")

@@ -1,16 +1,8 @@
 # agent/subscriptions/from_kp_queue.py
-# kp_queue subscription source — Notion-facing surface only.
-#
-# Listing comes from knowledge-pipeline's Notion Queue DB (filter
-# Status=Ready, Consumed=false; sort by Created time DESC). The cache-tier
-# lookup against kp's local queue.db lives in
-# `knowledge/fetcher/kp_queue.py` and reaches `fetch_subscription_item`
-# through the standard `fetch_and_cache` tier chain
-# (tier name: `kp_queue_cache`).
-#
-# Notion API: reads + per-item `Consumed=true` write-back. Reuses kp's
-# integration token + database/data-source ids (see core.config —
-# NOTION_INTEGRATION_TOKEN, NOTION_QUEUE_DB_ID, NOTION_QUEUE_DATA_SOURCE_ID).
+# kp_queue Notion-facing surface: listing (Status=Ready, Consumed=false)
+# plus the per-item Consumed=true write-back. The queue.db cache lookup
+# lives in knowledge/fetcher/kp_queue.py and flows through
+# fetch_and_cache as tier `kp_queue_cache`.
 
 import asyncio
 import functools
@@ -98,13 +90,9 @@ class NotionQueueClient:
 
     def list_ready(self, *, page_size: int) -> list[dict[str, Any]]:
         """Return up to ``page_size`` Status=Ready, Consumed=false rows
-        from the Queue data source, sorted by Created time DESC so the
-        most-recently-added items come first.
-
-        ``Status`` is a Notion native `status` property (not a `select`)
-        — must match kp's filter shape in
-        `knowledge-pipeline/packages/orchestrators/src/orchestrators/defs/shared/queue_resources.py`.
-        Using `select` here would return zero rows in prod.
+        sorted by Created time DESC. ``Status`` is a native Notion
+        ``status`` property (not ``select``) — must match kp's filter
+        shape, else returns zero rows in prod.
         """
         resp: Any = self.client.data_sources.query(
             data_source_id=settings.notion_queue_data_source_id,
@@ -185,10 +173,8 @@ async def fetch_kp_queue_subscription(
             "(network error or rate-limit). Try again in a minute."
         )
     except Exception as exc:
-        # Belt-and-braces: a schema shift on the Notion side (e.g. property
-        # type rename) would surface as ValueError / KeyError out of the
-        # response parser — would otherwise crash the voice session. Log
-        # loudly so the failure is debuggable, surface a user-facing string.
+        # Catch-all so a Notion schema shift (KeyError / ValueError out of
+        # the response parser) doesn't crash the voice session.
         logger.exception("fetch_kp_queue_subscription: unexpected error: %s", exc)
         return (
             f"Something's off with the {source_key} listing — check the "
@@ -206,16 +192,10 @@ async def fetch_kp_queue_subscription(
         suffix = f" matching {topic!r}" if topic else ""
         return f"No {source_key} items found{suffix}."
 
-    # Listing titles come from Notion `Name` (user-set at capture time) —
-    # not kp's `extracted_title`. The user discovers items by the name
-    # they put in Notion; the listing matches that mental model. The
-    # cognitive gap between Notion-named listing and the kp-extracted
-    # Topic Card shown on drilldown is informative ("this 'Google Maps'
-    # video is really about Dijkstra's algorithm"), not confusing.
+    # Listing uses Notion `Name` (user-given) over kp's `extracted_title`
+    # so the agent labels items by what the user typed in Notion.
 
-    # Persist one content stub per item — same shape as RSS/YouTube. No
-    # newsletter row; content_origin tags the row's origin so downstream
-    # tools can distinguish kp_queue items in raw_store.
+    # Stub per item — same shape as RSS/YouTube, no newsletter row.
     for row in rows:
         content_id = make_subscription_content_id(source_key, row["url"])
         await loop.run_in_executor(

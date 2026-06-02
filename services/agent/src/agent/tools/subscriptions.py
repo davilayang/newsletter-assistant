@@ -180,10 +180,7 @@ async def fetch_subscription_item(
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)
         context.session.say("Fetching the content now.")
 
-        # Tier chain = per-source prefix (most sources are no-op) followed
-        # by the URL-kind default. Sources with cache tiers or other
-        # pre-checks register via `_HANDLERS` — the tool layer stays
-        # type-agnostic.
+        # Tier chain = per-source prefix (noop for most) + URL-kind default.
         tiers: list[str] = [*handler.prefix_tiers(url), *tiers_for_url(url)]
 
         fetch_task = asyncio.ensure_future(
@@ -222,18 +219,13 @@ async def fetch_subscription_item(
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
 
-    # Per-source post-fetch hook (most sources are no-op; kp_queue flips
-    # the Notion `Consumed` checkbox here). Runs after every successful
-    # drilldown including NA-raw_store cache hits — drilling into an item
-    # is itself the consume signal regardless of which cache layer served
-    # it. Run in the executor since handlers do sync IO.
+    # post_fetch fires on every successful drilldown (cache hit or fresh
+    # fetch) — drilling in is the consume signal regardless of layer.
     await loop.run_in_executor(None, lambda: handler.post_fetch(url))
 
-    # Per-source extract override — when a source already has a
-    # precomputed extraction (e.g. kp_queue surfaces kp's Topic Card),
-    # skip NA's sub-agent extract and return the upstream summary
-    # verbatim. `content_md` (the raw body) is still persisted so
-    # `ask_about_content` can quote exact passages later.
+    # extract_override returns a precomputed extraction (e.g. kp_queue
+    # surfaces kp's Topic Card) so NA can skip its sub-agent extract.
+    # content_md (the raw body) stays persisted for ask_about_content.
     override = await loop.run_in_executor(
         None, lambda: handler.extract_override(url, content)
     )

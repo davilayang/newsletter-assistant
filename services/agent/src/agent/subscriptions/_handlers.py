@@ -1,16 +1,7 @@
 # agent/subscriptions/_handlers.py
-# Per-source-type behaviour hooks that the subscription tool layer calls
-# uniformly. Each handler exposes the three surfaces a source can need to
-# customise around an otherwise-uniform `fetch_and_cache` call:
-#
-#   prefix_tiers(url)             → tier names to prepend before `tiers_for_url`
-#   extract_override(url, content)→ precomputed extraction to surface to the
-#                                    agent (skip NA's sub-agent extract), or
-#                                    None to fall through to extract_content
-#   post_fetch(url)               → side effect after content is fetched
-#
-# Add a new hook by registering a handler in `_HANDLERS`. The tool stays
-# generic — no `if cfg["type"] == X` checks at the call site.
+# Per-source-type hooks the subscription tool layer calls uniformly so it
+# stays free of `if cfg["type"] == X` branches. See `SourceHandler` below
+# for the three-hook contract; register new sources in `_HANDLERS`.
 
 from typing import Protocol
 
@@ -51,22 +42,11 @@ class _NoopHandler:
 
 
 class _KpQueueHandler:
-    """kp_queue: prepend the local extraction cache as a fetcher tier,
-    surface kp's already-computed Topic Card to the agent in place of
-    NA's sub-agent extract, and flip Notion ``Consumed=true`` after a
-    successful drilldown.
-
-    The flow:
-      - Cache tier reads kp's ``raw_content`` into NA's ``content_md`` so
-        ``ask_about_content`` can quote exact passages.
-      - ``extract_override`` reads kp's ``extraction_payload`` (Topic Card
-        JSON) and composes the markdown the agent sees — no extra LLM
-        call, kp already did the work.
-      - ``post_fetch`` flips the Notion ``Consumed`` checkbox.
-
-    Tier availability (``KP_QUEUE_DB_PATH`` set) is enforced upstream by
-    ``_is_tier_available`` — orchestrator silently drops the tier when
-    unset, so this handler can always emit it.
+    """kp_queue: prepend the ``kp_queue_cache`` tier, surface kp's
+    Topic Card in place of NA's sub-agent extract, and flip Notion
+    ``Consumed=true`` post-drilldown. Tier-availability gating means
+    this handler can always emit ``kp_queue_cache`` — orchestrator
+    drops it when ``KP_QUEUE_DB_PATH`` is unset.
     """
 
     def prefix_tiers(self, url: str) -> list[TierName]:
