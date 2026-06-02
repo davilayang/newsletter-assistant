@@ -154,33 +154,41 @@ class Settings(BaseSettings):
         ),
     )
 
-    kp_queue_db_path: str = Field(
-        default="",
+    kp_data_dir: Path | None = Field(
+        default=None,
+        alias="KP_DATA_DIR",
         description=(
-            "Path to kp's queue.db. When set, registers the kp_queue_cache "
-            "fetcher tier so drilldowns reuse kp's local extraction; "
-            "validated at boot (file must exist) by "
-            "_validate_kp_queue_db_path. Empty → tier dropped from any "
-            "chain it appears in."
+            "Path to kp's `data/` directory. When set, registers the "
+            "`kp_queue_cache` fetcher tier (reads `<kp_data_dir>/queue.db`) "
+            "AND is RO-bind-mounted into NA's datasette under the `tools` "
+            "compose profile. Validated at boot: `queue.db` must exist "
+            "inside it."
         ),
     )
 
-    @field_validator("kp_queue_db_path")
+    @field_validator("kp_data_dir")
     @classmethod
-    def _validate_kp_queue_db_path(cls, v: str) -> str:
-        if not v:
+    def _validate_kp_data_dir(cls, v: Path | None) -> Path | None:
+        if v is None:
             return v
-        # Mirror the path resolution the runtime fetcher does
-        # (knowledge.fetcher.kp_queue._connect_ro) so symlink/relative-path
-        # behaviour is consistent across validation and runtime.
-        resolved = Path(v).expanduser().resolve()
-        if not resolved.exists():
+        resolved = v.expanduser().resolve()
+        queue_db = resolved / "queue.db"
+        if not queue_db.exists():
             raise ValueError(
-                f"KP_QUEUE_DB_PATH points at a missing file: {resolved}. "
-                "Either unset the env var (disables kp_queue_cache tier) or "
-                "fix the path."
+                f"KP_DATA_DIR is set ({resolved}) but `{queue_db}` is "
+                "missing. Point KP_DATA_DIR at the directory containing "
+                "kp's queue.db, or unset it to disable the kp_queue source."
             )
-        return v
+        return resolved
+
+    @property
+    def kp_queue_db_path(self) -> str:
+        """Derived: ``<kp_data_dir>/queue.db`` when ``kp_data_dir`` is set,
+        else empty string. Single env var (``KP_DATA_DIR``) drives both
+        the fetcher tier and the datasette bind-mount."""
+        if self.kp_data_dir is None:
+            return ""
+        return str(self.kp_data_dir / "queue.db")
 
     # ── Filesystem roots ──────────────────────────────────────────────────
     data_dir: Path = Field(

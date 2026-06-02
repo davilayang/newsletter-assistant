@@ -11,6 +11,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **`packages/knowledge/src/knowledge/fetcher/README.md`** documents the fetcher-tier contract precisely: `Callable[[str], FetchResult]` signature, registration in `TierName` + `_TIER_FETCHERS` (drift `assert` enforced), settings-driven configuration pattern, `_is_tier_available` gating, URL-kind routing vs source-specific prepend, error contract, and a `kp_queue_cache` worked example. (`packages/knowledge/src/knowledge/fetcher/README.md`)
 
+### Removed
+
+- **`KP_QUEUE_DB_PATH` env var collapsed into `KP_DATA_DIR`.** One env var now drives both the runtime cache tier (reads `<kp_data_dir>/queue.db`) and the datasette RO-mount. The settings expose `settings.kp_queue_db_path` as a derived read-only property so all callers stay unchanged. Validator moved to `_validate_kp_data_dir` (asserts `queue.db` exists inside the dir). Users with both vars in `.env` should drop `KP_QUEUE_DB_PATH`. (`packages/core/src/core/config.py`)
+- **`.env.example` slimmed further.** Removed entries that have working defaults: `LLAMA_CLOUD_BASE_URL`, `LLAMA_PARSE_TIER_*`, `DATA_DIR`/`CONFIG_DIR`/`CREDS_DIR`/`CODEBASES_DIR`, and the prompt-label A/B knobs. The `Field(description=...)` strings on `Settings` are now the canonical reference for what each var does. `.env.example` only contains vars that need to be set (or commonly overridden). (`.env.example`)
+
 ### Changed
 
 - **Field descriptions on non-obvious `Settings` fields.** ~13 fields decorated with `pydantic.Field(description=...)` so the WHY lives next to the declaration: kp_queue cohort (Notion token + DB ids, KP_QUEUE_DB_PATH), LlamaParse cohort (regional endpoint + credit-per-tier ladder), prompt labels, and filesystem-root overrides. Programmatically queryable via `Settings.model_fields[name].description` — opens the door to a future `poe gen-env-example`. Trivial keys (API keys, LiveKit creds, storage_secret) stay as bare assignments. (`packages/core/src/core/config.py`)

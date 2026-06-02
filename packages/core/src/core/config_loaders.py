@@ -147,8 +147,8 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
             _forbid("query", "feed_url")
         case "kp_queue":
             # Listing comes from Notion (NOTION_QUEUE_* env vars); the cache
-            # tier reads `settings.kp_queue_db_path` (env var, validated at
-            # boot) — no per-subscription config needed under type_attrs.
+            # tier reads `settings.kp_queue_db_path`, derived from KP_DATA_DIR
+            # — no per-subscription config needed under type_attrs.
             _forbid("query", "feed_url", "playlist_id")
         case _:
             assert_never(src_type)
