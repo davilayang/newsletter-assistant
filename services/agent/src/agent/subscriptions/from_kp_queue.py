@@ -99,12 +99,18 @@ class NotionQueueClient:
     def list_ready(self, *, page_size: int) -> list[dict[str, Any]]:
         """Return up to ``page_size`` Status=Ready, Consumed=false rows
         from the Queue data source, sorted by Created time DESC so the
-        most-recently-added items come first."""
+        most-recently-added items come first.
+
+        ``Status`` is a Notion native `status` property (not a `select`)
+        — must match kp's filter shape in
+        `knowledge-pipeline/packages/orchestrators/src/orchestrators/defs/shared/queue_resources.py`.
+        Using `select` here would return zero rows in prod.
+        """
         resp: Any = self.client.data_sources.query(
             data_source_id=settings.notion_queue_data_source_id,
             filter={
                 "and": [
-                    {"property": "Status", "select": {"equals": "Ready"}},
+                    {"property": "Status", "status": {"equals": "Ready"}},
                     {"property": "Consumed", "checkbox": {"equals": False}},
                 ]
             },
@@ -177,6 +183,16 @@ async def fetch_kp_queue_subscription(
         return (
             f"Couldn't reach the {source_key} (Notion) right now "
             "(network error or rate-limit). Try again in a minute."
+        )
+    except Exception as exc:
+        # Belt-and-braces: a schema shift on the Notion side (e.g. property
+        # type rename) would surface as ValueError / KeyError out of the
+        # response parser — would otherwise crash the voice session. Log
+        # loudly so the failure is debuggable, surface a user-facing string.
+        logger.exception("fetch_kp_queue_subscription: unexpected error: %s", exc)
+        return (
+            f"Something's off with the {source_key} listing — check the "
+            "logs. Try again later."
         )
 
     rows = [r for r in (_row_from_notion(p) for p in pages) if r is not None]

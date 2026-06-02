@@ -187,6 +187,52 @@ async def test_fetch_kp_queue_subscription_api_error(kp_env):
     assert "kp_queue" in result
 
 
+@pytest.mark.asyncio
+async def test_fetch_kp_queue_subscription_unexpected_error_is_caught(kp_env):
+    """A schema shift / parser blow-up (ValueError, KeyError) must not
+    crash the voice session — broadened catch surfaces a user-facing
+    string instead."""
+    fake_client = MagicMock()
+    fake_client.data_sources.query.side_effect = KeyError("results")
+
+    with patch(
+        "agent.subscriptions.from_kp_queue.NotionClient",
+        return_value=fake_client,
+    ):
+        from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
+
+        result = await fetch_kp_queue_subscription("kp_queue")
+
+    assert "Something's off" in result
+    assert "kp_queue" in result
+
+
+@pytest.mark.asyncio
+async def test_fetch_kp_queue_subscription_uses_native_status_filter(kp_env):
+    """Notion `Status` is a native status property, not a select — must
+    match kp's filter shape. Wrong type would return zero rows in prod."""
+    fake_client = MagicMock()
+    fake_client.data_sources.query.return_value = {"results": []}
+
+    with (
+        patch(
+            "agent.subscriptions.from_kp_queue.NotionClient",
+            return_value=fake_client,
+        ),
+        patch("agent.subscriptions.from_kp_queue.store.upsert_content_stub"),
+    ):
+        from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
+
+        await fetch_kp_queue_subscription("kp_queue")
+
+    call_filter = fake_client.data_sources.query.call_args.kwargs["filter"]
+    status_clause = next(c for c in call_filter["and"] if c["property"] == "Status")
+    # `status` (native), not `select`. Drift here would silently break prod.
+    assert "status" in status_clause
+    assert "select" not in status_clause
+    assert status_clause["status"]["equals"] == "Ready"
+
+
 # ---------------------------------------------------------------------------
 # mark_consumed
 # ---------------------------------------------------------------------------

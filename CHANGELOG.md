@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **kp_queue Notion `Status` filter uses the native `status` property type, not `select`** — kp's queue DB uses Notion's native status field; the old `select` filter would return zero rows in prod (verified against `knowledge-pipeline/packages/orchestrators/src/orchestrators/defs/shared/queue_resources.py`). Added a test asserting the filter shape so future drift fails loudly. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
+- **Restore workspace pyproject versions to 0.33.2** — earlier commit on this branch accidentally reverted seven `pyproject.toml` files to 0.33.0 (stale-state edit). (`pyproject.toml`, `packages/{core,knowledge,mcp,eval}/pyproject.toml`, `services/{agent,frontend}/pyproject.toml`)
+- **Broaden Notion query exception catch** — `fetch_kp_queue_subscription` now wraps the listing call with a catch-all on top of the narrow `APIResponseError | httpx.*` clause. A schema shift would otherwise escape as `KeyError`/`ValueError` and crash the voice session; now it logs+returns a user-facing string. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
+
 ### Added
 
 - **New subscription source `kp_queue` — voice agent can leaf through the knowledge-pipeline Notion queue.** Listing comes from kp's Notion Queue DB (filter `Status=Ready` AND `Consumed=false`, sort `Created time DESC`); per-item drilldown checks kp's local `queue.db` first and lifts the cached Topic Card (composed from `extraction_payload` JSON: `extracted_title` + `core_mechanism` + `best_example` + `second_example` + `transferable_pattern` + `main_tension` + `candidate_tie_backs`) when kp has already extracted the item — `fetch_and_cache` is skipped. On any miss (no row, or `extracted_at IS NULL`), NA falls through to its existing tiered fetcher, so lighter content types kp doesn't handle still flow through NA unchanged. On successful drilldown NA flips `Consumed=true` on the Notion page so the next listing surfaces only un-consumed rows. Adds `SourceType="kp_queue"` to the YAML validator, plus four Notion-shaped env vars (`NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID`, `KP_QUEUE_DB_PATH`) reused from kp's `.env`. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/tools/subscriptions.py`, `packages/core/src/core/config.py`, `packages/core/src/core/config_loaders.py`, `config/subscriptions.yaml`)
