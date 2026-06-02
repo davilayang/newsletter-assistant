@@ -402,8 +402,7 @@ The server exposes:
    - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
    - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
    - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
-   - `KP_QUEUE_DB_PATH` *(optional — path to kp's `queue.db`, e.g. `~/GitHub/knowledge-pipeline/data/queue.db`; when set, registers the `kp_queue_cache` fetcher tier so drilldowns reuse kp's local extraction)*
-   - `KP_DATA_DIR` *(optional — host dir of kp's `data/`, default `../knowledge-pipeline/data`; RO-mounted into NA's datasette container under the `tools` compose profile so kp's `queue.db` can be browsed alongside NA's own DBs)*
+   - `KP_DATA_DIR` *(optional — host path to kp's `data/` directory; when set, registers the `kp_queue_cache` fetcher tier (reads `<KP_DATA_DIR>/queue.db`) AND is RO-mounted into NA's datasette under the `tools` compose profile. `queue.db` must exist inside it.)*
    - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v3`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
    - `EXTRACTION_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/extraction/` the sub-agent loads)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*

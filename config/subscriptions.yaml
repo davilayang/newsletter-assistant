@@ -24,7 +24,7 @@
 #         playlist_id: str       # YouTube playlist id (required)
 #       kp_queue:
 #         (no required fields — listing reads NOTION_QUEUE_* env vars; the
-#         cache tier reads KP_QUEUE_DB_PATH. type_attrs: {} is sufficient.)
+#         cache tier reads KP_DATA_DIR. type_attrs: {} is sufficient.)
 #
 # Finding a YouTube playlist_id:
 #   Open the playlist on youtube.com — the URL contains `?list=<id>`. Copy

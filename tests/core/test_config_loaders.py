@@ -79,5 +79,114 @@ def test_default_author_absent_gives_empty_string_via_get() -> None:
 
 
 def test_rejects_non_string_default_author() -> None:
-    with pytest.raises(ValueError, match="'default_author' must be a string"):
+    with pytest.raises(ValueError) as ei:
         _load_with({"test": {**_MINIMAL_VALID, "default_author": 123}})
+    msg = str(ei.value)
+    assert "default_author" in msg
+    assert "subscriptions.yaml['test']" in msg
+
+
+# ---------------------------------------------------------------------------
+# Discriminated-union enforcement — extra="forbid" surfaces
+# ---------------------------------------------------------------------------
+
+
+def test_rejects_unknown_top_level_type() -> None:
+    """`type` must be one of the SourceType Literal members. Pydantic's
+    discriminator surfaces a "no match" error per arm."""
+    with pytest.raises(ValueError) as ei:
+        _load_with({"test": {**_MINIMAL_VALID, "type": "smoke_signal"}})
+    msg = str(ei.value)
+    assert "subscriptions.yaml['test']" in msg
+    assert "type" in msg
+
+
+def test_rejects_missing_required_label() -> None:
+    bad = {k: v for k, v in _MINIMAL_VALID.items() if k != "label"}
+    with pytest.raises(ValueError) as ei:
+        _load_with({"test": bad})
+    assert "label" in str(ei.value)
+
+
+def test_rejects_missing_required_type_attrs() -> None:
+    bad = {k: v for k, v in _MINIMAL_VALID.items() if k != "type_attrs"}
+    with pytest.raises(ValueError) as ei:
+        _load_with({"test": bad})
+    assert "type_attrs" in str(ei.value)
+
+
+def test_rejects_misplaced_type_attr_at_top_level() -> None:
+    """`feed_url` at the entry root (instead of under `type_attrs`) is a
+    common hand-edit mistake. `extra="forbid"` on `_BaseEntry` catches
+    it without enumerating misplacement targets."""
+    bad = {**_MINIMAL_VALID, "feed_url": "https://example.com/feed.xml"}
+    with pytest.raises(ValueError) as ei:
+        _load_with({"test": bad})
+    msg = str(ei.value)
+    assert "feed_url" in msg
+    assert "subscriptions.yaml['test']" in msg
+
+
+def test_rejects_cross_type_field_under_type_attrs() -> None:
+    """`feed_url` doesn't belong to `email_listing.type_attrs`.
+    `extra="forbid"` on `_EmailAttrs` catches it automatically."""
+    bad = {
+        "type": "email_listing",
+        "label": "Test",
+        "speech_aliases": ["test"],
+        "type_attrs": {
+            "query": "from:x@example.com",
+            "feed_url": "https://example.com/feed.xml",
+        },
+    }
+    with pytest.raises(ValueError) as ei:
+        _load_with({"test": bad})
+    msg = str(ei.value)
+    assert "feed_url" in msg
+
+
+def test_rejects_missing_per_type_required_field() -> None:
+    """`rss_podcast.type_attrs.feed_url` is required by `_RssAttrs`."""
+    bad = {
+        "type": "rss_podcast",
+        "label": "Test",
+        "speech_aliases": ["test"],
+        "type_attrs": {},
+    }
+    with pytest.raises(ValueError) as ei:
+        _load_with({"test": bad})
+    msg = str(ei.value)
+    assert "feed_url" in msg
+
+
+def test_kp_queue_accepts_empty_type_attrs() -> None:
+    """`kp_queue` carries no required `type_attrs` — listing comes from
+    Notion via env vars, cache path from `KP_DATA_DIR`."""
+    result = _load_with(
+        {
+            "test": {
+                "type": "kp_queue",
+                "label": "Knowledge Queue",
+                "speech_aliases": ["kp queue"],
+                "type_attrs": {},
+            }
+        }
+    )
+    assert result["test"]["type"] == "kp_queue"
+    assert result["test"]["type_attrs"] == {}
+
+
+def test_rejects_extra_field_under_kp_queue_type_attrs() -> None:
+    """`_KpQueueAttrs` is closed — declaring anything under its
+    `type_attrs` is a misconfig (e.g. someone copy-pasting the old
+    `queue_db_path` from before the env-var collapse)."""
+    bad = {
+        "type": "kp_queue",
+        "label": "Knowledge Queue",
+        "speech_aliases": ["kp queue"],
+        "type_attrs": {"queue_db_path": "~/whatever"},
+    }
+    with pytest.raises(ValueError) as ei:
+        _load_with({"test": bad})
+    msg = str(ei.value)
+    assert "queue_db_path" in msg

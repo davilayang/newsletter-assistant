@@ -9,6 +9,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.34.1] — 2026-06-02
+
+### Added
+
+- **Fetcher-tier contract documented.** `Callable[[str], FetchResult]` signature, `TierName`/`_TIER_FETCHERS` registration (drift `assert` enforced), settings-driven gating, URL-kind routing vs source-specific prepend, error contract, and a `kp_queue_cache` worked example. (`packages/knowledge/src/knowledge/fetcher/README.md`)
+
+### Changed
+
+- **`_validate_entry` migrated to pydantic discriminated union.** Declarative `_EmailEntry | _RssEntry | _YoutubeEntry | _KpQueueEntry` schema with `extra="forbid"` replaces hand-rolled `_require_str`/`_forbid` closures; rejects misplaced top-level and cross-type `type_attrs` keys automatically. Adding a new `SourceType` is now two edits instead of four. (`packages/core/src/core/config_loaders.py`)
+- **`Field(description=…)` on non-obvious `Settings` fields.** ~13 fields now carry inline WHY (kp_queue cohort, LlamaParse tiers, prompt labels, filesystem-root overrides); queryable via `Settings.model_fields[name].description`. (`packages/core/src/core/config.py`)
+- **`.env.example` audited and slimmed.** Only vars that must be set (or are commonly overridden) remain; `Field` descriptions are now the canonical reference for the rest. (`.env.example`)
+
+### Removed
+
+- **`KP_QUEUE_DB_PATH` env var removed.** Path is now derived from `KP_DATA_DIR` (`<kp_data_dir>/queue.db`). `Settings.kp_queue_db_path` becomes a read-only property — all callers unchanged. Users with `KP_QUEUE_DB_PATH` in `.env` should drop it. (`packages/core/src/core/config.py`)
+
+---
+
 ## [0.34.0] — 2026-06-02
 
 ### Added
