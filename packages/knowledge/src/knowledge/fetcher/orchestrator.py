@@ -178,7 +178,7 @@ def _is_tier_available(name: str) -> bool:
 
     Path-backed tiers (``kp_queue_cache``) check ``settings`` for the path
     string; existence of the file is validated by pydantic at boot
-    (``Settings._validate_kp_data_dir``) so a non-empty value is
+    (``Settings._validate_kp_queue_db_path``) so a non-empty value is
     sufficient here — no per-request stat call.
     """
     if name in ("rapidapi", "facebook_scraper_api4", "facebook_scraper3"):

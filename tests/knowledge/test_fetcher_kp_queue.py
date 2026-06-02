@@ -2,10 +2,10 @@
 """Unit tests for the `kp_queue_cache` fetcher tier.
 
 The tier conforms to the standard fetcher contract — Callable[[str],
-FetchResult] — and derives its queue.db path from `settings.kp_data_dir`
-via the `settings.kp_queue_db_path` property. Existence of `queue.db`
-inside `kp_data_dir` is asserted at boot by `Settings._validate_kp_data_dir`;
-these tests exercise the runtime read path against a fixture sqlite DB."""
+FetchResult] — and reads its queue.db path from
+`settings.kp_queue_db_path`. Existence of the file is enforced at boot
+by the pydantic field validator on Settings; these tests exercise the
+runtime read path against a fixture sqlite DB."""
 
 import json
 import sqlite3
@@ -94,11 +94,10 @@ def queue_db(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def kp_settings(monkeypatch, queue_db: Path):
-    """Point `settings.kp_data_dir` at the fixture DB's parent for one test.
-    `kp_queue_db_path` is derived as `<kp_data_dir>/queue.db`."""
+    """Point settings.kp_queue_db_path at the fixture DB for one test."""
     from core.config import settings
 
-    monkeypatch.setattr(settings, "kp_data_dir", queue_db.parent)
+    monkeypatch.setattr(settings, "kp_queue_db_path", str(queue_db))
     yield
 
 
@@ -188,7 +187,7 @@ def test_lookup_notion_page_id_no_path(monkeypatch):
     from core.config import settings
     from knowledge.fetcher.kp_queue import lookup_notion_page_id
 
-    monkeypatch.setattr(settings, "kp_data_dir", None)
+    monkeypatch.setattr(settings, "kp_queue_db_path", "")
     assert lookup_notion_page_id("https://example.com/x") is None
 
 
@@ -201,7 +200,7 @@ def test_kp_queue_cache_tier_available_when_path_set(monkeypatch, queue_db):
     from core.config import settings
     from knowledge.fetcher.orchestrator import _is_tier_available
 
-    monkeypatch.setattr(settings, "kp_data_dir", queue_db.parent)
+    monkeypatch.setattr(settings, "kp_queue_db_path", str(queue_db))
     assert _is_tier_available("kp_queue_cache") is True
 
 
@@ -209,5 +208,5 @@ def test_kp_queue_cache_tier_dropped_when_path_unset(monkeypatch):
     from core.config import settings
     from knowledge.fetcher.orchestrator import _is_tier_available
 
-    monkeypatch.setattr(settings, "kp_data_dir", None)
+    monkeypatch.setattr(settings, "kp_queue_db_path", "")
     assert _is_tier_available("kp_queue_cache") is False
