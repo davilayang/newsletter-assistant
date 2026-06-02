@@ -13,6 +13,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **Field descriptions on non-obvious `Settings` fields.** ~13 fields decorated with `pydantic.Field(description=...)` so the WHY lives next to the declaration: kp_queue cohort (Notion token + DB ids, KP_QUEUE_DB_PATH), LlamaParse cohort (regional endpoint + credit-per-tier ladder), prompt labels, and filesystem-root overrides. Programmatically queryable via `Settings.model_fields[name].description` — opens the door to a future `poe gen-env-example`. Trivial keys (API keys, LiveKit creds, storage_secret) stay as bare assignments. (`packages/core/src/core/config.py`)
 - **`.env.example` audited + reorganised** against the current `Settings` shape. Added 7 missing settable vars (`MAIN_AGENT_PROMPT_LABEL`, `EXTRACTION_PROMPT_LABEL`, `SESSION_SUMMARY_PROMPT_LABEL`, `DATA_DIR`, `CONFIG_DIR`, `CREDS_DIR`, `CODEBASES_DIR`), reordered into thematic groups (transport / LLM / fetcher tiers / kp_queue / filesystem / prompt labels / observability / MCP / Claude CLI / compose / dev / Phase 2+), and trimmed verbosity in the kp_queue and LlamaParse blocks. (`.env.example`)
 
 ---

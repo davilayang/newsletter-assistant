@@ -42,10 +42,9 @@ def _detect_project_root() -> Path:
 
 
 # TODO:
-# Use Field https://pydantic.dev/docs/validation/latest/concepts/fields/
-# Use SecretStr and  `.get_secret_value()`
-# Fix validation: check here, skip checking in the downstream consumer
-# Overall, better integration with pydantic api
+# - SecretStr for API keys + tokens (use `.get_secret_value()` at call site)
+# - Push more validation into field_validators so downstream callers can
+#   trust the type instead of re-checking.
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", extra="ignore", populate_by_name=True
@@ -74,47 +73,97 @@ class Settings(BaseSettings):
 
     # LlamaParse (LlamaCloud) — third-party PDF extraction.
     llama_cloud_api_key: str = ""
-    llama_cloud_base_url: str = "https://api.cloud.eu.llamaindex.ai"
-    llama_parse_tier_arxiv: str = "agentic_plus"
-    llama_parse_tier_pdf: str = "cost_effective"
+    llama_cloud_base_url: str = Field(
+        default="https://api.cloud.eu.llamaindex.ai",
+        description=(
+            "LlamaCloud regional endpoint. EU keys 401 on the US default "
+            "(`https://api.cloud.llamaindex.ai`) and vice versa — switch "
+            "if your key is provisioned in the other region."
+        ),
+    )
+    llama_parse_tier_arxiv: str = Field(
+        default="agentic_plus",
+        description=(
+            "LlamaParse credit tier for arXiv PDFs. agentic_plus = 45 "
+            "credits/page (captures experimental tables); cheaper tiers: "
+            "agentic (10), cost_effective (3), fast (1)."
+        ),
+    )
+    llama_parse_tier_pdf: str = Field(
+        default="cost_effective",
+        description=(
+            "LlamaParse credit tier for generic .pdf URLs. cost_effective "
+            "= 3 credits/page (solid prose + math, no tables). See "
+            "llama_parse_tier_arxiv for the credit-per-tier ladder."
+        ),
+    )
 
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
-    # Extraction sub-agent prompt — picks which file in
-    # `core.prompts.extraction/` the runtime sub-agent loads. See
-    # `packages/core/src/core/prompts/README.md` for the labelled history.
-    extraction_prompt_label: str = "v4"
-
-    # Main agent (voice loop) prompt — picks which file in
-    # `core.prompts.main_agent/<label>.md` the agent loads at boot.
-    # Path resolves at import time; change requires process restart.
-    main_agent_prompt_label: str = "v3"
-
-    # Post-session summary prompt — picks which file in
-    # `core.prompts.session_summary/<label>.md` the summariser loads
-    # (consumed by `services/agent/src/agent/memory/summarize.py`).
-    session_summary_prompt_label: str = "v1"
+    extraction_prompt_label: str = Field(
+        default="v4",
+        description=(
+            "Picks which file in `packages/core/src/core/prompts/extraction/` "
+            "the runtime sub-agent loads. See `prompts/README.md` for the "
+            "labelled history."
+        ),
+    )
+    main_agent_prompt_label: str = Field(
+        default="v3",
+        description=(
+            "Picks which file in `packages/core/src/core/prompts/main_agent/` "
+            "the agent loads at boot. Path resolves at import time; change "
+            "requires process restart."
+        ),
+    )
+    session_summary_prompt_label: str = Field(
+        default="v1",
+        description=(
+            "Picks which file in "
+            "`packages/core/src/core/prompts/session_summary/` the "
+            "post-session summariser loads "
+            "(`services/agent/src/agent/memory/summarize.py`)."
+        ),
+    )
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""
     neo4j_user: str = ""
     neo4j_password: str = ""
 
-    # Notion (kp_queue subscription source — reads kp's Notion Queue DB).
-    # Reuse the same values kp's triage / extract pipelines use; sharing
-    # the .env keeps a single integration token across both repos.
-    notion_integration_token: str = ""
-    notion_queue_db_id: str = ""
-    notion_queue_data_source_id: str = ""
+    notion_integration_token: str = Field(
+        default="",
+        description=(
+            "kp_queue source: Notion integration token. Reuses kp's value "
+            "so both repos share one integration. Required together with "
+            "notion_queue_db_id and notion_queue_data_source_id — partial "
+            "config is rejected at boot by _validate_notion_config."
+        ),
+    )
+    notion_queue_db_id: str = Field(
+        default="",
+        description="kp_queue source: Notion Queue database id. See notion_integration_token.",
+    )
+    notion_queue_data_source_id: str = Field(
+        default="",
+        description=(
+            "kp_queue source: Notion Queue data-source id (Notion 2025 API "
+            "scopes queries to a data source under a database). See "
+            "notion_integration_token."
+        ),
+    )
 
-    # kp_queue_cache fetcher tier — reads kp's local SQLite extraction cache
-    # to short-circuit fetch_and_cache when kp has already extracted a URL.
-    # Empty → the kp_queue_cache tier is silently dropped from any chain it
-    # appears in (matches the rapidapi / tavily missing-key behaviour). When
-    # set, the field validator below asserts the file exists so a typo
-    # surfaces at boot rather than as silent tier-drop at request time.
-    kp_queue_db_path: str = ""
+    kp_queue_db_path: str = Field(
+        default="",
+        description=(
+            "Path to kp's queue.db. When set, registers the kp_queue_cache "
+            "fetcher tier so drilldowns reuse kp's local extraction; "
+            "validated at boot (file must exist) by "
+            "_validate_kp_queue_db_path. Empty → tier dropped from any "
+            "chain it appears in."
+        ),
+    )
 
     @field_validator("kp_queue_db_path")
     @classmethod
@@ -134,16 +183,39 @@ class Settings(BaseSettings):
         return v
 
     # ── Filesystem roots ──────────────────────────────────────────────────
-    # Override via DATA_DIR / CONFIG_DIR / CREDS_DIR env. In containers these
-    # MUST be set explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback
-    # may be wrong.
-    data_dir: Path = Field(default_factory=lambda: _detect_project_root() / "data")
-    config_dir: Path = Field(default_factory=lambda: _detect_project_root() / "config")
-    creds_dir: Path = Field(default_factory=lambda: _detect_project_root() / "creds")
+    data_dir: Path = Field(
+        default_factory=lambda: _detect_project_root() / "data",
+        description=(
+            "Root of all SQLite DBs / ChromaDB / notes / research output. "
+            "Defaults to <repo-root>/data via cwd-walk; CONTAINERS MUST set "
+            "explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback "
+            "may be wrong."
+        ),
+    )
+    config_dir: Path = Field(
+        default_factory=lambda: _detect_project_root() / "config",
+        description=(
+            "Root of all YAML config files. Defaults to <repo-root>/config; "
+            "containers MUST set explicitly."
+        ),
+    )
+    creds_dir: Path = Field(
+        default_factory=lambda: _detect_project_root() / "creds",
+        description=(
+            "Root of Gmail OAuth secrets + token cache. Defaults to "
+            "<repo-root>/creds; containers MUST set explicitly."
+        ),
+    )
 
-    # Backwards-compatible env alias so existing CODEBASES_DIR=… keeps working.
-    # Read via settings.paths.codebases (falls back to data/codebases when unset).
-    codebases_dir_override: Path | None = Field(default=None, alias="CODEBASES_DIR")
+    codebases_dir_override: Path | None = Field(
+        default=None,
+        alias="CODEBASES_DIR",
+        description=(
+            "Directory of git repos the research panel surfaces as Claude "
+            "Code context. Defaults to data/codebases. Aliased to "
+            "CODEBASES_DIR for backwards-compat with existing setups."
+        ),
+    )
 
     @model_validator(mode="after")
     def _validate_notion_config(self) -> Self:
