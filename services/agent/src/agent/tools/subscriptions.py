@@ -223,8 +223,10 @@ async def fetch_subscription_item(
         )
 
     # Per-source post-fetch hook (most sources are no-op; kp_queue flips
-    # the Notion `Consumed` checkbox here). Run in the executor since
-    # handlers do sync IO.
+    # the Notion `Consumed` checkbox here). Runs after every successful
+    # drilldown including NA-raw_store cache hits — drilling into an item
+    # is itself the consume signal regardless of which cache layer served
+    # it. Run in the executor since handlers do sync IO.
     await loop.run_in_executor(None, lambda: handler.post_fetch(url))
 
     return await extract_content(

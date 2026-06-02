@@ -123,7 +123,10 @@ class Settings(BaseSettings):
     def _validate_kp_queue_db_path(cls, v: str) -> str:
         if not v:
             return v
-        resolved = Path(v).expanduser()
+        # Mirror the path resolution the runtime fetcher does
+        # (knowledge.fetcher.kp_queue._connect_ro) so symlink/relative-path
+        # behaviour is consistent across validation and runtime.
+        resolved = Path(v).expanduser().resolve()
         if not resolved.exists():
             raise ValueError(
                 f"KP_QUEUE_DB_PATH points at a missing file: {resolved}. "
