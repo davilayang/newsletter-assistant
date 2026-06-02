@@ -1,8 +1,6 @@
 TODO*
 ai-findings/
-FINDINGS/
 ai-plannings/
-PLAN/
 docs/superpowers/
 
 .claude/
@@ -44,6 +42,7 @@ NOTES/
 .env
 .env.deploy
 .env.eval
+.env*.backup
 results/
 
 # Kubernetes secrets with real values
