@@ -2,10 +2,10 @@
 """Unit tests for the `kp_queue_cache` fetcher tier.
 
 The tier conforms to the standard fetcher contract — Callable[[str],
-FetchResult] — and reads its queue.db path from
-`settings.kp_queue_db_path`. Existence of the file is enforced at boot
-by the pydantic field validator on Settings; these tests exercise the
-runtime read path against a fixture sqlite DB."""
+FetchResult] — and derives its queue.db path from `settings.kp_data_dir`
+via the `settings.kp_queue_db_path` property. Existence of `queue.db`
+inside `kp_data_dir` is asserted at boot by `Settings._validate_kp_data_dir`;
+these tests exercise the runtime read path against a fixture sqlite DB."""
 
 import json
 import sqlite3

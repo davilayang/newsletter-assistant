@@ -94,7 +94,11 @@ class _YoutubeAttrs(_StrictModel):
 class _KpQueueAttrs(_StrictModel):
     """Listing comes from Notion (NOTION_QUEUE_* env vars); the cache tier
     reads `settings.kp_queue_db_path` (derived from KP_DATA_DIR). No
-    per-subscription config needed — empty `type_attrs: {}` is the contract."""
+    per-subscription config needed — empty `type_attrs: {}` is the contract.
+
+    Intentionally body-less: the inherited `extra="forbid"` is what
+    enforces the empty-shape contract. Do not delete as vestigial.
+    """
 
 
 class _BaseEntry(_StrictModel):
@@ -189,6 +193,12 @@ def load_subscriptions() -> dict[str, dict[str, Any]]:
 
     Misconfigured entries raise ValueError at load time so the agent fails
     fast at startup rather than dispatching incorrectly later.
+
+    Schema contract: every top-level key MUST be declared on `_BaseEntry`
+    and every `type_attrs` key on its `_*Attrs` model (`extra="forbid"`
+    rejects unknown fields at boot). Adding a new optional yaml field
+    (e.g. `category`, `cohort`) means adding it to the relevant pydantic
+    model — pass-through-on-unknown is no longer supported.
     """
     raw = _load_yaml(settings.paths.subscriptions_yaml) or {}
     return {key: _validate_entry(key, entry) for key, entry in raw.items()}
