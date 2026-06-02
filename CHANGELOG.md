@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`packages/knowledge/src/knowledge/fetcher/README.md`** documents the fetcher-tier contract precisely: `Callable[[str], FetchResult]` signature, registration in `TierName` + `_TIER_FETCHERS` (drift `assert` enforced), settings-driven configuration pattern, `_is_tier_available` gating, URL-kind routing vs source-specific prepend, error contract, and a `kp_queue_cache` worked example. (`packages/knowledge/src/knowledge/fetcher/README.md`)
+
+### Changed
+
+- **`.env.example` audited + reorganised** against the current `Settings` shape. Added 7 missing settable vars (`MAIN_AGENT_PROMPT_LABEL`, `EXTRACTION_PROMPT_LABEL`, `SESSION_SUMMARY_PROMPT_LABEL`, `DATA_DIR`, `CONFIG_DIR`, `CREDS_DIR`, `CODEBASES_DIR`), reordered into thematic groups (transport / LLM / fetcher tiers / kp_queue / filesystem / prompt labels / observability / MCP / Claude CLI / compose / dev / Phase 2+), and trimmed verbosity in the kp_queue and LlamaParse blocks. (`.env.example`)
+
 ---
 
 ## [0.34.0] — 2026-06-02
