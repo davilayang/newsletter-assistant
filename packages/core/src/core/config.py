@@ -41,16 +41,15 @@ def _detect_project_root() -> Path:
     return cwd  # last resort — caller should have set DATA_DIR/CONFIG_DIR
 
 
+# TODO:
+# Use Field https://pydantic.dev/docs/validation/latest/concepts/fields/
+# Use SecretStr and  `.get_secret_value()`
+# Fix validation: check here, skip checking in the downstream consumer
+# Overall, better integration with pydantic api
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", extra="ignore", populate_by_name=True
     )
-
-    # TODO: migrate API keys + tokens to pydantic.SecretStr so they don't
-    # leak in repr(Settings), model_dump(), or unhandled-exception tracebacks.
-    # Each consumer then reads `.get_secret_value()` at the call site.
-    # Applies to every `*_api_key`, `*_api_secret`, `storage_secret`, and
-    # `neo4j_password` below.
 
     # LiveKit
     livekit_url: str = ""

@@ -112,11 +112,8 @@ super_data_science:
   chip_label: Super Data Science
   favicon_domain: superdatascience.com
 
-# knowledge-pipeline's Notion-backed inbox: items user added to the database
-# page, triaged and (some types) fetched by the pipeline.
-# Listing comes from kp's Notion Queue DB (NOTION_QUEUE_* env vars); per-item
-# drilldown checks kp's local extraction cache via the `kp_queue_cache`
-# fetcher tier (KP_QUEUE_DB_PATH env var, validated at boot).
+# knowledge-pipeline's Notion-backed inbox: items user added to the
+# database page, triaged and (some types) fetched by the pipeline.
 # https://app.notion.com/p/032056c74c9540329437bebf0b058275
 kp_queue:
   label: Knowledge Queue
