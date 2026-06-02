@@ -145,7 +145,7 @@ uv run poe nb-run <in.ipynb> <out.ipynb> [papermill args]  # Parameterised noteb
 
 ## Datasette (DB Browser + JSON API)
 
-Datasette serves `raw_store.db`, `sessions.db`, and `research.db` via web UI and JSON API on port 8081.
+Datasette serves `raw_store.db`, `sessions.db`, `research.db`, and (RO-mounted from the sibling kp checkout via `KP_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
 
 ```bash
 # Local: start via Docker
@@ -255,8 +255,9 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
 
 config/                   # Runtime config files (not gitignored)
   models.yaml             # LLM primary/fallback chain + TTS voice config
-  subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist}
+  subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist, kp_queue}
                           #   youtube_playlist: preferred over rss_podcast when the show has a YouTube channel (captions are cheaper than Whisper)
+                          #   kp_queue: knowledge-pipeline Notion Queue DB as a subscription (Status=Ready listing); drilldown reuses kp's local queue.db extraction via the `kp_queue_cache` fetcher tier
                           #   default_author: optional — overrides the author field when no author is found during fetch
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
@@ -400,6 +401,9 @@ The server exposes:
    - `LLAMA_CLOUD_BASE_URL` *(optional — default `https://api.cloud.eu.llamaindex.ai`; switch regions if your key is US)*
    - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
    - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
+   - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
+   - `KP_QUEUE_DB_PATH` *(optional — path to kp's `queue.db`, e.g. `~/GitHub/knowledge-pipeline/data/queue.db`; when set, registers the `kp_queue_cache` fetcher tier so drilldowns reuse kp's local extraction)*
+   - `KP_DATA_DIR` *(optional — host dir of kp's `data/`, default `../knowledge-pipeline/data`; RO-mounted into NA's datasette container under the `tools` compose profile so kp's `queue.db` can be browsed alongside NA's own DBs)*
    - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v3`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
    - `EXTRACTION_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/extraction/` the sub-agent loads)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*

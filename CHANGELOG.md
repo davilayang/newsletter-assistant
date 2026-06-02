@@ -9,6 +9,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.34.0] — 2026-06-02
+
+### Added
+
+- **New `kp_queue` subscription source bridges the knowledge-pipeline Notion queue into the voice agent.** Lists items from kp's Notion Queue DB (`Status=Ready AND Consumed=false`, newest-first); on drilldown checks kp's local `queue.db` for an existing extraction — if kp has already processed the item, NA reuses kp's Topic Card and skips the sub-agent extract entirely. Cache miss falls through to NA's standard tiered fetcher. On successful drilldown, flips `Consumed=true` on the Notion page so the next listing surfaces only unconsumed rows. Requires four env vars reused from kp's `.env`: `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID`, `KP_QUEUE_DB_PATH`. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `packages/core/src/core/config.py`)
+
+### Changed
+
+- **Per-source behaviour is now a handler registry.** `SourceHandler` exposes `prefix_tiers`, `extract_override`, and `post_fetch` hooks so the tool layer stays type-agnostic — no `if cfg["type"] == X` branches at the call site. kp_queue's handler prepends the cache tier and flips `Consumed=true`; all other sources resolve to a noop handler. (`services/agent/src/agent/subscriptions/_handlers.py`, `services/agent/src/agent/tools/subscriptions.py`)
+- **Notion partial-config fails at boot; `_validate_entry` is now exhaustive.** A `Settings` model-validator raises if some but not all Notion env vars are set. `config_loaders._validate_entry` dispatch converted to `match`/`case` with `assert_never` so any new `SourceType` lacking a validation arm is caught by mypy. (`packages/core/src/core/config.py`, `packages/core/src/core/config_loaders.py`)
+- **Datasette `tools` profile now serves kp's `queue.db`** alongside NA's own databases. Bind-mounts kp's `data/` dir via `KP_DATA_DIR` env (default `../knowledge-pipeline/data`) and adds `queue.db` to the serve arg list. (`docker-compose.yml`, `.env.example`)
+
+---
+
 ## [0.33.2] — 2026-06-01
 
 ### Added

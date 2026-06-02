@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-agent"
-version = "0.33.2"
+version = "0.34.0"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-core",
@@ -12,6 +12,7 @@ dependencies = [
     "livekit-plugins-cartesia~=1.0",
     "pyyaml>=6.0.3",
     "langfuse~=4.0",
+    "notion-client>=2.4.0",
 ]
 
 [build-system]

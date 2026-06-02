@@ -4,7 +4,7 @@
 # Each entry — common (type-agnostic) fields:
 #   <canonical-name>:        # lowercase, used for fuzzy matching
 #     label: str             # human-readable name spoken by the agent
-#     type: str              # email_listing | email_content | rss_podcast | youtube_playlist
+#     type: str              # email_listing | email_content | rss_podcast | youtube_playlist | kp_queue
 #     speech_aliases: list   # spoken phrases that map to this key
 #     chip_label: str        # (optional) short label for UI chip
 #     favicon_domain: str    # (optional) domain for Google favicon CDN logo on UI chip
@@ -22,6 +22,9 @@
 #         feed_url: str          # RSS/Atom feed URL (required)
 #       youtube_playlist:
 #         playlist_id: str       # YouTube playlist id (required)
+#       kp_queue:
+#         (no required fields — listing reads NOTION_QUEUE_* env vars; the
+#         cache tier reads KP_QUEUE_DB_PATH. type_attrs: {} is sufficient.)
 #
 # Finding a YouTube playlist_id:
 #   Open the playlist on youtube.com — the URL contains `?list=<id>`. Copy
@@ -108,3 +111,13 @@ super_data_science:
   speech_aliases: [Super Data Science, SDS Podcast]
   chip_label: Super Data Science
   favicon_domain: superdatascience.com
+
+# knowledge-pipeline's Notion-backed inbox: items user added to the
+# database page, triaged and (some types) fetched by the pipeline.
+# https://app.notion.com/p/032056c74c9540329437bebf0b058275
+kp_queue:
+  label: Knowledge Queue
+  type: kp_queue
+  type_attrs: {}
+  speech_aliases: [KP queue, knowledge queue, my queue]
+  chip_label: Knowledge Queue

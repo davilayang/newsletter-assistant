@@ -10,7 +10,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,16 +41,15 @@ def _detect_project_root() -> Path:
     return cwd  # last resort — caller should have set DATA_DIR/CONFIG_DIR
 
 
+# TODO:
+# Use Field https://pydantic.dev/docs/validation/latest/concepts/fields/
+# Use SecretStr and  `.get_secret_value()`
+# Fix validation: check here, skip checking in the downstream consumer
+# Overall, better integration with pydantic api
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", extra="ignore", populate_by_name=True
     )
-
-    # TODO: migrate API keys + tokens to pydantic.SecretStr so they don't
-    # leak in repr(Settings), model_dump(), or unhandled-exception tracebacks.
-    # Each consumer then reads `.get_secret_value()` at the call site.
-    # Applies to every `*_api_key`, `*_api_secret`, `storage_secret`, and
-    # `neo4j_password` below.
 
     # LiveKit
     livekit_url: str = ""
@@ -102,6 +101,38 @@ class Settings(BaseSettings):
     neo4j_user: str = ""
     neo4j_password: str = ""
 
+    # Notion (kp_queue subscription source — reads kp's Notion Queue DB).
+    # Reuse the same values kp's triage / extract pipelines use; sharing
+    # the .env keeps a single integration token across both repos.
+    notion_integration_token: str = ""
+    notion_queue_db_id: str = ""
+    notion_queue_data_source_id: str = ""
+
+    # kp_queue_cache fetcher tier — reads kp's local SQLite extraction cache
+    # to short-circuit fetch_and_cache when kp has already extracted a URL.
+    # Empty → the kp_queue_cache tier is silently dropped from any chain it
+    # appears in (matches the rapidapi / tavily missing-key behaviour). When
+    # set, the field validator below asserts the file exists so a typo
+    # surfaces at boot rather than as silent tier-drop at request time.
+    kp_queue_db_path: str = ""
+
+    @field_validator("kp_queue_db_path")
+    @classmethod
+    def _validate_kp_queue_db_path(cls, v: str) -> str:
+        if not v:
+            return v
+        # Mirror the path resolution the runtime fetcher does
+        # (knowledge.fetcher.kp_queue._connect_ro) so symlink/relative-path
+        # behaviour is consistent across validation and runtime.
+        resolved = Path(v).expanduser().resolve()
+        if not resolved.exists():
+            raise ValueError(
+                f"KP_QUEUE_DB_PATH points at a missing file: {resolved}. "
+                "Either unset the env var (disables kp_queue_cache tier) or "
+                "fix the path."
+            )
+        return v
+
     # ── Filesystem roots ──────────────────────────────────────────────────
     # Override via DATA_DIR / CONFIG_DIR / CREDS_DIR env. In containers these
     # MUST be set explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback
@@ -113,6 +144,30 @@ class Settings(BaseSettings):
     # Backwards-compatible env alias so existing CODEBASES_DIR=… keeps working.
     # Read via settings.paths.codebases (falls back to data/codebases when unset).
     codebases_dir_override: Path | None = Field(default=None, alias="CODEBASES_DIR")
+
+    @model_validator(mode="after")
+    def _validate_notion_config(self) -> Self:
+        """Fail fast if the three Notion env vars are partially set.
+
+        All three together → kp_queue source is fully wired.
+        All three empty → kp_queue source disables gracefully.
+        Anything in between is a misconfig that would surface as a 401 /
+        404 at first listing instead of at boot; raise here so the env
+        gets fixed before the agent starts taking voice traffic.
+        """
+        notion_vars = (
+            self.notion_integration_token,
+            self.notion_queue_db_id,
+            self.notion_queue_data_source_id,
+        )
+        if any(notion_vars) and not all(notion_vars):
+            raise ValueError(
+                "Notion env partially configured — set ALL of "
+                "NOTION_INTEGRATION_TOKEN / NOTION_QUEUE_DB_ID / "
+                "NOTION_QUEUE_DATA_SOURCE_ID, or unset all three to "
+                "disable the kp_queue source."
+            )
+        return self
 
     @model_validator(mode="after")
     def _resolve_paths(self) -> Self:

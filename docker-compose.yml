@@ -115,6 +115,12 @@ services:
       - /data/raw_store.db
       - /data/sessions.db
       - /data/research.db
+      # kp's extraction queue mounted RO via KP_DATA_DIR (defaults to the
+      # sibling knowledge-pipeline checkout). datasette tolerates a missing
+      # file at startup only if we list it absent — so the mount must exist.
+      # When kp isn't checked out locally, override KP_DATA_DIR to a dir
+      # holding a placeholder queue.db, or comment this line out.
+      - /kp-data/queue.db
       - "--host"
       - "0.0.0.0"
       - "--port"
@@ -140,6 +146,11 @@ services:
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
+      # RO bind-mount of knowledge-pipeline's data dir so datasette can
+      # browse `queue.db` alongside NA's own DBs. Dir-mount (not file-mount)
+      # so SQLite WAL sidecars are visible. Override KP_DATA_DIR in .env
+      # for non-sibling kp checkouts.
+      - ${KP_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro
     restart: unless-stopped
     profiles:
       - tools

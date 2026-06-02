@@ -13,6 +13,7 @@ from livekit.agents import RunContext, function_tool
 
 from agent import subscriptions
 from agent.subscriptions import make_subscription_content_id
+from agent.subscriptions._handlers import get_handler
 
 from ._common import (
     SubscriptionSource,
@@ -106,6 +107,14 @@ async def fetch_subscription(
             )
             return wrap_untrusted(content)
 
+        case "kp_queue":
+            content = await subscriptions.fetch_kp_queue_subscription(
+                source,
+                topic=topic,
+                default_author=cfg.get("default_author", ""),
+            )
+            return wrap_untrusted(content)
+
         case "email_listing" | "email_content":
             # Email-backed sources: find the matching email, return parsed content.
             content, content_id = await subscriptions.fetch_email_subscription(
@@ -161,6 +170,8 @@ async def fetch_subscription_item(
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )
+    cfg = subscriptions.SUBSCRIPTIONS[source]
+    handler = get_handler(cfg["type"])
     if cached and cached.content_md:
         logger.info("fetch_subscription_item: cache hit for %s", content_id)
         await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
@@ -169,15 +180,8 @@ async def fetch_subscription_item(
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)
         context.session.say("Fetching the content now.")
 
-        # `source` is Literal-constrained to known subscription keys, so
-        # direct lookup is safe without resolve()'s fuzzy fallback.
-        cfg = subscriptions.SUBSCRIPTIONS[source]
-
-        # Tier dispatch is owned by the orchestrator and keyed off the URL —
-        # medium.com → [jina, rapidapi], arxiv.org → [arxiv, jina], YouTube →
-        # [youtube_captions], .mp3 → [groq_whisper], everything else →
-        # [jina, tavily]. No per-subscription override.
-        tiers = tiers_for_url(url)
+        # Tier chain = per-source prefix (noop for most) + URL-kind default.
+        tiers: list[str] = [*handler.prefix_tiers(url), *tiers_for_url(url)]
 
         fetch_task = asyncio.ensure_future(
             loop.run_in_executor(
@@ -214,6 +218,19 @@ async def fetch_subscription_item(
             f"Could not fetch the item at {url}. It may be rate-limited, "
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
+
+    # post_fetch fires on every successful drilldown (cache hit or fresh
+    # fetch) — drilling in is the consume signal regardless of layer.
+    await loop.run_in_executor(None, lambda: handler.post_fetch(url))
+
+    # extract_override returns a precomputed extraction (e.g. kp_queue
+    # surfaces kp's Topic Card) so NA can skip its sub-agent extract.
+    # content_md (the raw body) stays persisted for ask_about_content.
+    override = await loop.run_in_executor(
+        None, lambda: handler.extract_override(url, content)
+    )
+    if override is not None:
+        return override
 
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context
