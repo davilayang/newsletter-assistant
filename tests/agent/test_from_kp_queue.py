@@ -68,7 +68,10 @@ def _make_notion_page(
 @pytest.mark.asyncio
 async def test_fetch_kp_queue_subscription_returns_listing(kp_env):
     """Happy path: Notion query returns rows → numbered listing string +
-    one upsert_content_stub call per item."""
+    one upsert_content_stub call per item. Listing titles come from
+    Notion `Name` — the user-given capture title — not kp's
+    `extracted_title`. Users discover items by the name they put in
+    Notion; listing should match that mental model."""
     pages = [
         _make_notion_page(
             page_id="p1",

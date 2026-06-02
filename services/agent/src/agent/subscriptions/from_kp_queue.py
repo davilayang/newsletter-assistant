@@ -206,6 +206,13 @@ async def fetch_kp_queue_subscription(
         suffix = f" matching {topic!r}" if topic else ""
         return f"No {source_key} items found{suffix}."
 
+    # Listing titles come from Notion `Name` (user-set at capture time) —
+    # not kp's `extracted_title`. The user discovers items by the name
+    # they put in Notion; the listing matches that mental model. The
+    # cognitive gap between Notion-named listing and the kp-extracted
+    # Topic Card shown on drilldown is informative ("this 'Google Maps'
+    # video is really about Dijkstra's algorithm"), not confusing.
+
     # Persist one content stub per item — same shape as RSS/YouTube. No
     # newsletter row; content_origin tags the row's origin so downstream
     # tools can distinguish kp_queue items in raw_store.
