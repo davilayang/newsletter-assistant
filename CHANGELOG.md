@@ -7,23 +7,23 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.34.1] — 2026-06-02
+
 ### Added
 
-- **`packages/knowledge/src/knowledge/fetcher/README.md`** documents the fetcher-tier contract precisely: `Callable[[str], FetchResult]` signature, registration in `TierName` + `_TIER_FETCHERS` (drift `assert` enforced), settings-driven configuration pattern, `_is_tier_available` gating, URL-kind routing vs source-specific prepend, error contract, and a `kp_queue_cache` worked example. (`packages/knowledge/src/knowledge/fetcher/README.md`)
+- **Fetcher-tier contract documented.** `Callable[[str], FetchResult]` signature, `TierName`/`_TIER_FETCHERS` registration (drift `assert` enforced), settings-driven gating, URL-kind routing vs source-specific prepend, error contract, and a `kp_queue_cache` worked example. (`packages/knowledge/src/knowledge/fetcher/README.md`)
 
 ### Changed
 
-- **`config_loaders._validate_entry` migrated to pydantic discriminated union.** Per-type validation is now a declarative schema (`_EmailEntry | _RssEntry | _YoutubeEntry | _KpQueueEntry` with `discriminator="type"`), one strict (`extra="forbid"`) model per `type_attrs` shape, and one strict base entry. Replaces the hand-rolled `_require_str` / `_forbid` closures + `match`/`case` dispatch. `extra="forbid"` automatically rejects misplaced top-level keys and cross-type `type_attrs` fields (so the manual `for misplaced in (...)` loop goes away). Pydantic errors are wrapped in the existing `subscriptions.yaml[key]: …` prefix to preserve call-site error grouping. The legacy `fetch_tiers` migration message is preserved via a pre-adapter check so the actionable wording survives. Adding a new `SourceType` is now two edits (new `_*Entry` class + add to the union) instead of four. (`packages/core/src/core/config_loaders.py`)
+- **`_validate_entry` migrated to pydantic discriminated union.** Declarative `_EmailEntry | _RssEntry | _YoutubeEntry | _KpQueueEntry` schema with `extra="forbid"` replaces hand-rolled `_require_str`/`_forbid` closures; rejects misplaced top-level and cross-type `type_attrs` keys automatically. Adding a new `SourceType` is now two edits instead of four. (`packages/core/src/core/config_loaders.py`)
+- **`Field(description=…)` on non-obvious `Settings` fields.** ~13 fields now carry inline WHY (kp_queue cohort, LlamaParse tiers, prompt labels, filesystem-root overrides); queryable via `Settings.model_fields[name].description`. (`packages/core/src/core/config.py`)
+- **`.env.example` audited and slimmed.** Only vars that must be set (or are commonly overridden) remain; `Field` descriptions are now the canonical reference for the rest. (`.env.example`)
 
 ### Removed
 
-- **`KP_QUEUE_DB_PATH` env var collapsed into `KP_DATA_DIR`.** One env var now drives both the runtime cache tier (reads `<kp_data_dir>/queue.db`) and the datasette RO-mount. The settings expose `settings.kp_queue_db_path` as a derived read-only property so all callers stay unchanged. Validator moved to `_validate_kp_data_dir` (asserts `queue.db` exists inside the dir). Users with both vars in `.env` should drop `KP_QUEUE_DB_PATH`. (`packages/core/src/core/config.py`)
-- **`.env.example` slimmed further.** Removed entries that have working defaults: `LLAMA_CLOUD_BASE_URL`, `LLAMA_PARSE_TIER_*`, `DATA_DIR`/`CONFIG_DIR`/`CREDS_DIR`/`CODEBASES_DIR`, and the prompt-label A/B knobs. The `Field(description=...)` strings on `Settings` are now the canonical reference for what each var does. `.env.example` only contains vars that need to be set (or commonly overridden). (`.env.example`)
-
-### Changed
-
-- **Field descriptions on non-obvious `Settings` fields.** ~13 fields decorated with `pydantic.Field(description=...)` so the WHY lives next to the declaration: kp_queue cohort (Notion token + DB ids, KP_QUEUE_DB_PATH), LlamaParse cohort (regional endpoint + credit-per-tier ladder), prompt labels, and filesystem-root overrides. Programmatically queryable via `Settings.model_fields[name].description` — opens the door to a future `poe gen-env-example`. Trivial keys (API keys, LiveKit creds, storage_secret) stay as bare assignments. (`packages/core/src/core/config.py`)
-- **`.env.example` audited + reorganised** against the current `Settings` shape. Added 7 missing settable vars (`MAIN_AGENT_PROMPT_LABEL`, `EXTRACTION_PROMPT_LABEL`, `SESSION_SUMMARY_PROMPT_LABEL`, `DATA_DIR`, `CONFIG_DIR`, `CREDS_DIR`, `CODEBASES_DIR`), reordered into thematic groups (transport / LLM / fetcher tiers / kp_queue / filesystem / prompt labels / observability / MCP / Claude CLI / compose / dev / Phase 2+), and trimmed verbosity in the kp_queue and LlamaParse blocks. (`.env.example`)
+- **`KP_QUEUE_DB_PATH` env var removed.** Path is now derived from `KP_DATA_DIR` (`<kp_data_dir>/queue.db`). `Settings.kp_queue_db_path` becomes a read-only property — all callers unchanged. Users with `KP_QUEUE_DB_PATH` in `.env` should drop it. (`packages/core/src/core/config.py`)
 
 ---
 
