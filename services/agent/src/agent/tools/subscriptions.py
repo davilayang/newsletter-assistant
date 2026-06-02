@@ -13,7 +13,7 @@ from livekit.agents import RunContext, function_tool
 
 from agent import subscriptions
 from agent.subscriptions import make_subscription_content_id
-from agent.subscriptions.from_kp_queue import lookup_notion_page_id, mark_consumed
+from agent.subscriptions._handlers import get_handler
 
 from ._common import (
     SubscriptionSource,
@@ -171,6 +171,7 @@ async def fetch_subscription_item(
         None, lambda: store.get_content_by_id(content_id)
     )
     cfg = subscriptions.SUBSCRIPTIONS[source]
+    handler = get_handler(cfg["type"])
     if cached and cached.content_md:
         logger.info("fetch_subscription_item: cache hit for %s", content_id)
         await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
@@ -179,14 +180,11 @@ async def fetch_subscription_item(
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)
         context.session.say("Fetching the content now.")
 
-        # Tier dispatch is owned by the orchestrator and keyed off the URL.
-        # kp_queue prepends the `kp_queue_cache` tier so a hit on kp's local
-        # extraction cache short-circuits the URL-kind chain. The tier itself
-        # reads `settings.kp_queue_db_path` — same registry contract as every
-        # other tier, just gated by a path-existence env var.
-        tiers: list[str] = list(tiers_for_url(url))
-        if cfg["type"] == "kp_queue":
-            tiers = ["kp_queue_cache", *tiers]
+        # Tier chain = per-source prefix (most sources are no-op) followed
+        # by the URL-kind default. Sources with cache tiers or other
+        # pre-checks register via `_HANDLERS` — the tool layer stays
+        # type-agnostic.
+        tiers: list[str] = [*handler.prefix_tiers(url), *tiers_for_url(url)]
 
         fetch_task = asyncio.ensure_future(
             loop.run_in_executor(
@@ -224,18 +222,10 @@ async def fetch_subscription_item(
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
 
-    # kp_queue: flip the Notion `Consumed` checkbox so the next listing
-    # surfaces only items the user hasn't drilled into yet. Best-effort —
-    # mark_consumed swallows Notion errors so a write failure doesn't break
-    # the fetch path.
-    if cfg["type"] == "kp_queue":
-
-        def _flip_consumed() -> None:
-            page_id = lookup_notion_page_id(url)
-            if page_id:
-                mark_consumed(page_id)
-
-        await loop.run_in_executor(None, _flip_consumed)
+    # Per-source post-fetch hook (most sources are no-op; kp_queue flips
+    # the Notion `Consumed` checkbox here). Run in the executor since
+    # handlers do sync IO.
+    await loop.run_in_executor(None, lambda: handler.post_fetch(url))
 
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context

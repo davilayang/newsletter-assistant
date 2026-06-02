@@ -305,9 +305,9 @@ async def test_fetch_subscription_dispatches_kp_queue():
 
 @pytest.mark.asyncio
 async def test_fetch_subscription_item_kp_queue_prepends_cache_tier():
-    """kp_queue source prepends 'kp_queue_cache' to tier list; non-kp_queue
-    sources keep the URL-kind chain unchanged. Same fetch_and_cache call
-    site as every other source — no special-cased persist branch."""
+    """kp_queue source prepends 'kp_queue_cache' to tier list and runs
+    its post-fetch hook (Notion `Consumed=true`). Tool layer dispatches
+    via the source-handler registry — no per-type conditional inline."""
     captured: dict = {}
 
     def _fake_fetch_and_cache(url, **kwargs):
@@ -333,10 +333,10 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier():
             },
         ),
         patch(
-            "agent.tools.subscriptions.lookup_notion_page_id",
+            "agent.subscriptions._handlers.lookup_notion_page_id",
             return_value="page-A",
         ),
-        patch("agent.tools.subscriptions.mark_consumed") as mock_mark,
+        patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch(
             "core.llm.call",
@@ -363,8 +363,8 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier():
 
 @pytest.mark.asyncio
 async def test_fetch_subscription_item_non_kp_queue_does_not_prepend_cache_tier():
-    """Non-kp_queue subscription drilldown: cache tier is NOT prepended,
-    mark_consumed is NOT called."""
+    """Non-kp_queue subscription drilldown: handler is the no-op default
+    — no cache tier prepend, no post-fetch hook fires."""
     captured: dict = {}
 
     def _fake_fetch_and_cache(url, **kwargs):
@@ -387,7 +387,7 @@ async def test_fetch_subscription_item_non_kp_queue_does_not_prepend_cache_tier(
                 }
             },
         ),
-        patch("agent.tools.subscriptions.mark_consumed") as mock_mark,
+        patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch(
             "core.llm.call",
