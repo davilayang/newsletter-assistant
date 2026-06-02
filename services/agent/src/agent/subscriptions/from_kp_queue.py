@@ -1,11 +1,12 @@
 # agent/subscriptions/from_kp_queue.py
-# kp_queue subscription source.
+# kp_queue subscription source — Notion-facing surface only.
 #
-# Listing comes from knowledge-pipeline's Notion Queue DB (filter Status=Ready,
-# Consumed=false; sort by Created time DESC). Per-item content lookup
-# checks kp's local queue.db cache (extracted_at IS NOT NULL) and
-# returns the composed Topic Card markdown when present; the caller
-# falls through to fetch_and_cache when this returns None.
+# Listing comes from knowledge-pipeline's Notion Queue DB (filter
+# Status=Ready, Consumed=false; sort by Created time DESC). The cache-tier
+# lookup against kp's local queue.db lives in
+# `knowledge/fetcher/kp_queue.py` and reaches `fetch_subscription_item`
+# through the standard `fetch_and_cache` tier chain
+# (tier name: `kp_queue_cache`).
 #
 # Notion API: reads + per-item `Consumed=true` write-back. Reuses kp's
 # integration token + database/data-source ids (see core.config —
@@ -13,23 +14,27 @@
 
 import asyncio
 import functools
-import json
 import logging
-import sqlite3
 
-from pathlib import Path
 from typing import Any
 
 import httpx
 
 from core.config import settings
 from knowledge import store
+from knowledge.fetcher.kp_queue import lookup_notion_page_id
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
 
 from agent.subscriptions._identity import make_subscription_content_id
 
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    "fetch_kp_queue_subscription",
+    "lookup_notion_page_id",
+    "mark_consumed",
+]
 
 
 # ── Notion client ─────────────────────────────────────────────────────────────
@@ -108,7 +113,6 @@ def _query_ready_items(client: NotionClient, page_size: int) -> list[dict[str, A
 
 async def fetch_kp_queue_subscription(
     source_key: str,
-    queue_db_path: str,
     *,
     max_results: int = 10,
     topic: str | None = None,
@@ -116,6 +120,11 @@ async def fetch_kp_queue_subscription(
 ) -> str:
     """Query the Notion Queue DB, persist content stubs, and return a numbered
     listing of Status=Ready items.
+
+    The Notion connection comes from `settings.notion_*` env vars; per-item
+    drilldown into the local `queue.db` is handled by the
+    ``kp_queue_cache`` fetcher tier (in ``knowledge.fetcher.kp_queue``)
+    via the standard `fetch_and_cache` chain — not by this function.
 
     On Notion API failure (network error, auth error, rate limit) returns a
     user-facing message rather than raising — the LLM should speak the
@@ -181,121 +190,6 @@ async def fetch_kp_queue_subscription(
             entry += f"\n   [{row['content_type']}]"
         lines.append(entry)
     return "\n".join(lines)
-
-
-# ── Cache tier: kp queue.db lookup ────────────────────────────────────────────
-
-
-_TOPIC_CARD_FIELDS: tuple[tuple[str, str], ...] = (
-    ("core_mechanism", "Core mechanism"),
-    ("best_example", "Best example"),
-    ("second_example", "Second example"),
-    ("transferable_pattern", "Transferable pattern"),
-    ("main_tension", "Main tension"),
-)
-
-
-def _compose_topic_card_md(payload: dict[str, Any]) -> str:
-    """Render a kp extraction_payload JSON object into Topic Card markdown.
-
-    Mirrors the field order used by NA's sub-agent extract output so
-    `ask_about_content` and downstream consumers see a consistent shape.
-    """
-    sections: list[str] = []
-    title = payload.get("extracted_title") or ""
-    if title:
-        sections.append(f"# {title}")
-    for key, label in _TOPIC_CARD_FIELDS:
-        val = payload.get(key)
-        if isinstance(val, str) and val.strip():
-            sections.append(f"## {label}\n\n{val.strip()}")
-    tie_backs = payload.get("candidate_tie_backs")
-    if isinstance(tie_backs, list) and tie_backs:
-        bullets = "\n".join(f"- {t}" for t in tie_backs if str(t).strip())
-        if bullets:
-            sections.append(f"## Candidate tie-backs\n\n{bullets}")
-    elif isinstance(tie_backs, str) and tie_backs.strip():
-        sections.append(f"## Candidate tie-backs\n\n{tie_backs.strip()}")
-    return "\n\n".join(sections)
-
-
-# TODO: constructt as a client? or reuse ?
-def _connect_ro(queue_db_path: str) -> sqlite3.Connection:
-    """Open kp's queue.db in read-only mode. Uses URI form so SQLite enforces
-    RO — we never want to write to kp's DB from NA."""
-    abs_path = Path(queue_db_path).expanduser().resolve()
-    uri = f"file:{abs_path}?mode=ro"
-    conn = sqlite3.connect(uri, uri=True)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def try_load_cached_extraction(url: str, queue_db_path: str) -> str | None:
-    """Look up `url` in kp's queue.db. Return composed Topic Card markdown if
-    kp already extracted the item, else None (caller falls through to its
-    own fetch path).
-
-    Matches on both `url` and `canonical_url` to handle redirect/normalisation
-    drift between what NA sees and what kp stored.
-    """
-    try:
-        with _connect_ro(queue_db_path) as conn:
-            row = conn.execute(
-                """
-                SELECT extraction_payload
-                FROM queue_items
-                WHERE (url = ? OR canonical_url = ?)
-                  AND extracted_at IS NOT NULL
-                LIMIT 1
-                """,
-                (url, url),
-            ).fetchone()
-    except sqlite3.OperationalError as exc:
-        logger.warning(
-            "try_load_cached_extraction: kp queue.db unreachable at %s — %s",
-            queue_db_path,
-            exc,
-        )
-        return None
-
-    if row is None:
-        return None
-
-    try:
-        payload = json.loads(row["extraction_payload"] or "{}")
-    except json.JSONDecodeError as exc:
-        logger.warning(
-            "try_load_cached_extraction: malformed payload for %s — %s", url, exc
-        )
-        return None
-
-    md = _compose_topic_card_md(payload)
-    return md or None
-
-
-def lookup_notion_page_id_for_url(url: str, queue_db_path: str) -> str | None:
-    """Find the Notion page id kp stored for `url`. None if no triaged row
-    exists (item was never in the kp queue — caller should skip the
-    Consumed write-back)."""
-    try:
-        with _connect_ro(queue_db_path) as conn:
-            row = conn.execute(
-                """
-                SELECT notion_page_id
-                FROM queue_items
-                WHERE url = ? OR canonical_url = ?
-                LIMIT 1
-                """,
-                (url, url),
-            ).fetchone()
-    except sqlite3.OperationalError as exc:
-        logger.warning(
-            "lookup_notion_page_id_for_url: kp queue.db unreachable at %s — %s",
-            queue_db_path,
-            exc,
-        )
-        return None
-    return row["notion_page_id"] if row else None
 
 
 # ── Write-back: flip Consumed=true on Notion ──────────────────────────────────

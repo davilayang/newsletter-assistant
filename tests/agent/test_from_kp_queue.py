@@ -1,31 +1,23 @@
 # tests/agent/test_from_kp_queue.py
-"""Unit tests for the kp_queue subscription source.
+"""Unit tests for the kp_queue subscription source (Notion-facing surface).
 
 Covers:
 - fetch_kp_queue_subscription: Notion query happy path, topic filter,
   empty result, missing-env config error, Notion API failure.
-- try_load_cached_extraction: hit (composes Topic Card markdown), miss,
-  sqlite OperationalError.
-- lookup_notion_page_id_for_url: hit / miss.
 - mark_consumed: writes the right Notion property; swallows API errors.
 - tools/subscriptions.py kp_queue dispatch in both fetch_subscription
-  (listing path) and fetch_subscription_item (cache tier + Consumed
-  write-back).
+  (listing path) and fetch_subscription_item (kp_queue_cache tier prepend
+  + Consumed write-back).
+
+Cache-tier lookup (`knowledge.fetcher.kp_queue.fetch`) and the
+`lookup_notion_page_id` helper are tested separately under
+`tests/knowledge/test_fetcher_kp_queue.py`.
 """
 
-import json
-import sqlite3
-
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 _NOTION_TOKEN = "secret_test"
 _DB_ID = "db-id"
@@ -42,78 +34,6 @@ def kp_env(monkeypatch):
     monkeypatch.setattr(settings, "notion_queue_db_id", _DB_ID)
     monkeypatch.setattr(settings, "notion_queue_data_source_id", _DS_ID)
     yield
-
-
-@pytest.fixture
-def queue_db(tmp_path: Path) -> Path:
-    """Build a minimal kp queue.db fixture with two rows: one extracted,
-    one not."""
-    db_path = tmp_path / "queue.db"
-    conn = sqlite3.connect(db_path)
-    conn.executescript(
-        """
-        CREATE TABLE queue_items (
-            notion_page_id              TEXT PRIMARY KEY,
-            url                         TEXT NOT NULL,
-            canonical_url               TEXT,
-            content_type                TEXT,
-            raw_content                 TEXT,
-            fetched_at                  TEXT,
-            fetch_tier                  TEXT,
-            fetch_tier_log              TEXT,
-            fetched_content_char_count  INTEGER,
-            content_hash                TEXT,
-            extracted_at                TEXT,
-            extraction_prompt_label     TEXT,
-            extraction_model            TEXT,
-            prompt_sha256               TEXT,
-            tokens_in                   INTEGER,
-            tokens_out                  INTEGER,
-            extraction_payload          TEXT,
-            error_text                  TEXT
-        );
-        """
-    )
-    payload = {
-        "extracted_title": "Best paper ever",
-        "core_mechanism": "Henry trains models to do X.",
-        "best_example": "Microsoft used this in production.",
-        "transferable_pattern": "Doing X lets you achieve Y.",
-        "main_tension": "Speed vs accuracy.",
-        "candidate_tie_backs": ["RLHF", "Direct preference optimisation"],
-    }
-    conn.execute(
-        """
-        INSERT INTO queue_items (
-            notion_page_id, url, canonical_url, content_type,
-            extracted_at, extraction_payload
-        ) VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (
-            "page-A",
-            "https://arxiv.org/abs/2605.00001",
-            "https://arxiv.org/abs/2605.00001",
-            "arXiv",
-            "2026-05-30T12:00:00Z",
-            json.dumps(payload),
-        ),
-    )
-    conn.execute(
-        """
-        INSERT INTO queue_items (
-            notion_page_id, url, canonical_url, content_type
-        ) VALUES (?, ?, ?, ?)
-        """,
-        (
-            "page-B",
-            "https://example.com/not-extracted",
-            "https://example.com/not-extracted",
-            "Article",
-        ),
-    )
-    conn.commit()
-    conn.close()
-    return db_path
 
 
 def _make_notion_page(
@@ -141,7 +61,7 @@ def _make_notion_page(
 
 
 @pytest.mark.asyncio
-async def test_fetch_kp_queue_subscription_returns_listing(kp_env, queue_db):
+async def test_fetch_kp_queue_subscription_returns_listing(kp_env):
     """Happy path: Notion query returns rows → numbered listing string +
     one upsert_content_stub call per item."""
     pages = [
@@ -173,15 +93,12 @@ async def test_fetch_kp_queue_subscription_returns_listing(kp_env, queue_db):
     ):
         from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
 
-        result = await fetch_kp_queue_subscription(
-            "kp_queue", str(queue_db), max_results=10
-        )
+        result = await fetch_kp_queue_subscription("kp_queue", max_results=10)
 
     assert "Article One" in result
     assert "Paper Two" in result
     assert "[arXiv]" in result
     assert mock_upsert.call_count == 2
-    # First upsert: content_origin tagged "kp_queue", source_key="kp_queue"
     kwargs = mock_upsert.call_args_list[0].kwargs
     assert kwargs["content_origin"] == "kp_queue"
     assert kwargs["source_key"] == "kp_queue"
@@ -189,7 +106,7 @@ async def test_fetch_kp_queue_subscription_returns_listing(kp_env, queue_db):
 
 
 @pytest.mark.asyncio
-async def test_fetch_kp_queue_subscription_topic_filter(kp_env, queue_db):
+async def test_fetch_kp_queue_subscription_topic_filter(kp_env):
     """Topic filter is case-insensitive substring on the title."""
     pages = [
         _make_notion_page(page_id="p1", name="Apple paper", url="https://x/1"),
@@ -207,16 +124,14 @@ async def test_fetch_kp_queue_subscription_topic_filter(kp_env, queue_db):
     ):
         from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
 
-        result = await fetch_kp_queue_subscription(
-            "kp_queue", str(queue_db), topic="apple"
-        )
+        result = await fetch_kp_queue_subscription("kp_queue", topic="apple")
 
     assert "Apple paper" in result
     assert "Banana paper" not in result
 
 
 @pytest.mark.asyncio
-async def test_fetch_kp_queue_subscription_empty(kp_env, queue_db):
+async def test_fetch_kp_queue_subscription_empty(kp_env):
     """Empty Notion response → user-facing 'no items' string."""
     fake_client = MagicMock()
     fake_client.data_sources.query.return_value = {"results": []}
@@ -227,13 +142,13 @@ async def test_fetch_kp_queue_subscription_empty(kp_env, queue_db):
     ):
         from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
 
-        result = await fetch_kp_queue_subscription("kp_queue", str(queue_db))
+        result = await fetch_kp_queue_subscription("kp_queue")
 
     assert "No kp_queue items found" in result
 
 
 @pytest.mark.asyncio
-async def test_fetch_kp_queue_subscription_missing_env(monkeypatch, queue_db):
+async def test_fetch_kp_queue_subscription_missing_env(monkeypatch):
     """Missing Notion env vars → config-error string, no Notion call."""
     from core.config import settings
 
@@ -243,13 +158,13 @@ async def test_fetch_kp_queue_subscription_missing_env(monkeypatch, queue_db):
 
     from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
 
-    result = await fetch_kp_queue_subscription("kp_queue", str(queue_db))
+    result = await fetch_kp_queue_subscription("kp_queue")
     assert "not configured" in result
     assert "NOTION_INTEGRATION_TOKEN" in result
 
 
 @pytest.mark.asyncio
-async def test_fetch_kp_queue_subscription_api_error(kp_env, queue_db):
+async def test_fetch_kp_queue_subscription_api_error(kp_env):
     """Notion HTTP error → user-facing failure string (matches RSS/YouTube
     error shape)."""
     fake_client = MagicMock()
@@ -261,74 +176,10 @@ async def test_fetch_kp_queue_subscription_api_error(kp_env, queue_db):
     ):
         from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
 
-        result = await fetch_kp_queue_subscription("kp_queue", str(queue_db))
+        result = await fetch_kp_queue_subscription("kp_queue")
 
     assert "Couldn't reach" in result
     assert "kp_queue" in result
-
-
-# ---------------------------------------------------------------------------
-# try_load_cached_extraction
-# ---------------------------------------------------------------------------
-
-
-def test_try_load_cached_extraction_hit(queue_db):
-    from agent.subscriptions.from_kp_queue import try_load_cached_extraction
-
-    md = try_load_cached_extraction("https://arxiv.org/abs/2605.00001", str(queue_db))
-    assert md is not None
-    assert "Best paper ever" in md
-    assert "## Core mechanism" in md
-    assert "Henry trains models" in md
-    assert "## Best example" in md
-    assert "Microsoft used this" in md
-    assert "## Candidate tie-backs" in md
-    assert "- RLHF" in md
-
-
-def test_try_load_cached_extraction_miss_unknown_url(queue_db):
-    from agent.subscriptions.from_kp_queue import try_load_cached_extraction
-
-    md = try_load_cached_extraction("https://nowhere.example/", str(queue_db))
-    assert md is None
-
-
-def test_try_load_cached_extraction_miss_not_yet_extracted(queue_db):
-    """page-B has no extracted_at → cache miss, caller falls through to fetch."""
-    from agent.subscriptions.from_kp_queue import try_load_cached_extraction
-
-    md = try_load_cached_extraction("https://example.com/not-extracted", str(queue_db))
-    assert md is None
-
-
-def test_try_load_cached_extraction_db_missing(tmp_path):
-    """Missing kp queue.db file → None, no exception."""
-    from agent.subscriptions.from_kp_queue import try_load_cached_extraction
-
-    md = try_load_cached_extraction(
-        "https://example.com/x", str(tmp_path / "no-such.db")
-    )
-    assert md is None
-
-
-# ---------------------------------------------------------------------------
-# lookup_notion_page_id_for_url
-# ---------------------------------------------------------------------------
-
-
-def test_lookup_notion_page_id_for_url_hit(queue_db):
-    from agent.subscriptions.from_kp_queue import lookup_notion_page_id_for_url
-
-    page_id = lookup_notion_page_id_for_url(
-        "https://example.com/not-extracted", str(queue_db)
-    )
-    assert page_id == "page-B"
-
-
-def test_lookup_notion_page_id_for_url_miss(queue_db):
-    from agent.subscriptions.from_kp_queue import lookup_notion_page_id_for_url
-
-    assert lookup_notion_page_id_for_url("https://nope/", str(queue_db)) is None
 
 
 # ---------------------------------------------------------------------------
@@ -417,7 +268,8 @@ def _make_sub_agent_result(text: str):
 
 @pytest.mark.asyncio
 async def test_fetch_subscription_dispatches_kp_queue():
-    """fetch_subscription with type=kp_queue calls fetch_kp_queue_subscription."""
+    """fetch_subscription with type=kp_queue calls fetch_kp_queue_subscription
+    (no queue_db_path arg — listing reads Notion via settings)."""
     with (
         patch.dict(
             "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
@@ -425,7 +277,7 @@ async def test_fetch_subscription_dispatches_kp_queue():
                 "kp_queue": {
                     "label": "Knowledge Queue",
                     "type": "kp_queue",
-                    "type_attrs": {"queue_db_path": "/tmp/queue.db"},
+                    "type_attrs": {},
                     "speech_aliases": ["kp queue"],
                 }
             },
@@ -444,46 +296,48 @@ async def test_fetch_subscription_dispatches_kp_queue():
         )
 
     mock_fetch_listing.assert_awaited_once()
-    kwargs = mock_fetch_listing.call_args.kwargs
-    assert kwargs["topic"] is None
     args = mock_fetch_listing.call_args.args
-    assert args[0] == "kp_queue"
-    assert args[1] == "/tmp/queue.db"
+    kwargs = mock_fetch_listing.call_args.kwargs
+    assert args == ("kp_queue",)
+    assert kwargs["topic"] is None
     assert "Hello" in result
 
 
 @pytest.mark.asyncio
-async def test_fetch_subscription_item_kp_queue_cache_hit_skips_fetch(queue_db):
-    """When kp's queue.db has an extracted row for the URL, fetch_and_cache
-    is never called and the composed Topic Card is what we return."""
-    composed_md = "# Title\n\n## Core mechanism\n\nfoo"
+async def test_fetch_subscription_item_kp_queue_prepends_cache_tier():
+    """kp_queue source prepends 'kp_queue_cache' to tier list; non-kp_queue
+    sources keep the URL-kind chain unchanged. Same fetch_and_cache call
+    site as every other source — no special-cased persist branch."""
+    captured: dict = {}
+
+    def _fake_fetch_and_cache(url, **kwargs):
+        captured["tiers"] = kwargs["tiers"]
+        captured["content_origin"] = kwargs["content_origin"]
+        captured["source_key"] = kwargs["source_key"]
+        return "Fetched body content. " * 30
+
     with (
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
             return_value=None,
         ),
-        patch("agent.tools.subscriptions.store.upsert_content_result"),
         patch.dict(
             "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
             {
                 "kp_queue": {
                     "label": "Knowledge Queue",
                     "type": "kp_queue",
-                    "type_attrs": {"queue_db_path": str(queue_db)},
+                    "type_attrs": {},
                     "speech_aliases": ["kp queue"],
                 }
             },
         ),
         patch(
-            "agent.tools.subscriptions.subscriptions.try_load_cached_extraction",
-            return_value=composed_md,
-        ),
-        patch(
-            "agent.tools.subscriptions.subscriptions.lookup_notion_page_id_for_url",
+            "agent.tools.subscriptions.lookup_notion_page_id",
             return_value="page-A",
         ),
-        patch("agent.tools.subscriptions.subscriptions.mark_consumed") as mock_mark,
-        patch("knowledge.fetcher.fetch_and_cache") as mock_fetch,
+        patch("agent.tools.subscriptions.mark_consumed") as mock_mark,
+        patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch(
             "core.llm.call",
             new_callable=AsyncMock,
@@ -498,15 +352,25 @@ async def test_fetch_subscription_item_kp_queue_cache_hit_skips_fetch(queue_db):
             source="kp_queue",
         )
 
-    mock_fetch.assert_not_called()
+    assert captured["tiers"][0] == "kp_queue_cache"
+    # URL-kind default for arxiv URLs follows the cache tier.
+    assert captured["tiers"][1:] == ["arxiv", "jina"]
+    assert captured["source_key"] == "kp_queue"
+    assert captured["content_origin"] == "kp_queue"
     mock_mark.assert_called_once_with("page-A")
     assert result is not None
 
 
 @pytest.mark.asyncio
-async def test_fetch_subscription_item_kp_queue_cache_miss_falls_through(queue_db):
-    """When kp's queue.db has no extracted row for the URL, fetch_and_cache
-    runs as the fallback and Consumed is still flipped on success."""
+async def test_fetch_subscription_item_non_kp_queue_does_not_prepend_cache_tier():
+    """Non-kp_queue subscription drilldown: cache tier is NOT prepended,
+    mark_consumed is NOT called."""
+    captured: dict = {}
+
+    def _fake_fetch_and_cache(url, **kwargs):
+        captured["tiers"] = kwargs["tiers"]
+        return "Fetched body. " * 30
+
     with (
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
@@ -515,27 +379,16 @@ async def test_fetch_subscription_item_kp_queue_cache_miss_falls_through(queue_d
         patch.dict(
             "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
             {
-                "kp_queue": {
-                    "label": "Knowledge Queue",
-                    "type": "kp_queue",
-                    "type_attrs": {"queue_db_path": str(queue_db)},
-                    "speech_aliases": ["kp queue"],
+                "tldr_data": {
+                    "label": "TLDR Data",
+                    "type": "email_listing",
+                    "type_attrs": {"query": "from:tldr"},
+                    "speech_aliases": ["TLDR"],
                 }
             },
         ),
-        patch(
-            "agent.tools.subscriptions.subscriptions.try_load_cached_extraction",
-            return_value=None,
-        ),
-        patch(
-            "agent.tools.subscriptions.subscriptions.lookup_notion_page_id_for_url",
-            return_value="page-B",
-        ),
-        patch("agent.tools.subscriptions.subscriptions.mark_consumed") as mock_mark,
-        patch(
-            "knowledge.fetcher.fetch_and_cache",
-            return_value="Fetched body. " * 50,
-        ) as mock_fetch,
+        patch("agent.tools.subscriptions.mark_consumed") as mock_mark,
+        patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch(
             "core.llm.call",
             new_callable=AsyncMock,
@@ -546,13 +399,10 @@ async def test_fetch_subscription_item_kp_queue_cache_miss_falls_through(queue_d
 
         result = await fetch_subscription_item._func(
             _make_context(),
-            url="https://example.com/not-extracted",
-            source="kp_queue",
+            url="https://example.com/post",
+            source="tldr_data",
         )
 
-    mock_fetch.assert_called_once()
-    kwargs = mock_fetch.call_args.kwargs
-    assert kwargs["source_key"] == "kp_queue"
-    assert kwargs["content_origin"] == "kp_queue"
-    mock_mark.assert_called_once_with("page-B")
+    assert "kp_queue_cache" not in captured["tiers"]
+    mock_mark.assert_not_called()
     assert result is not None

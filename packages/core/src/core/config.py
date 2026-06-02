@@ -10,7 +10,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -109,6 +109,28 @@ class Settings(BaseSettings):
     notion_queue_db_id: str = ""
     notion_queue_data_source_id: str = ""
     # TODO: Should include .env.example
+
+    # kp_queue_cache fetcher tier — reads kp's local SQLite extraction cache
+    # to short-circuit fetch_and_cache when kp has already extracted a URL.
+    # Empty → the kp_queue_cache tier is silently dropped from any chain it
+    # appears in (matches the rapidapi / tavily missing-key behaviour). When
+    # set, the field validator below asserts the file exists so a typo
+    # surfaces at boot rather than as silent tier-drop at request time.
+    kp_queue_db_path: str = ""
+
+    @field_validator("kp_queue_db_path")
+    @classmethod
+    def _validate_kp_queue_db_path(cls, v: str) -> str:
+        if not v:
+            return v
+        resolved = Path(v).expanduser()
+        if not resolved.exists():
+            raise ValueError(
+                f"KP_QUEUE_DB_PATH points at a missing file: {resolved}. "
+                "Either unset the env var (disables kp_queue_cache tier) or "
+                "fix the path."
+            )
+        return v
 
     # ── Filesystem roots ──────────────────────────────────────────────────
     # Override via DATA_DIR / CONFIG_DIR / CREDS_DIR env. In containers these

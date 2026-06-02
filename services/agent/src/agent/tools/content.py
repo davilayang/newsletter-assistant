@@ -10,7 +10,7 @@ from knowledge.fetcher import fetch_and_cache, tiers_for_url
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent.subscriptions import make_subscription_content_id
+from agent.subscriptions._identity import make_subscription_content_id
 
 from ._common import extract_content, validate_url
 

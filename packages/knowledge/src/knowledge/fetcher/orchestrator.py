@@ -21,6 +21,7 @@ from . import (
     facebook_scraper3,
     facebook_scraper_api4,
     jina,
+    kp_queue,
     pdf_fetcher,
     podcast,
     rapid_api,
@@ -160,6 +161,7 @@ _TIER_FETCHERS: dict[TierName, Callable[[str], FetchResult]] = {
     "pdf": pdf_fetcher.fetch,
     "facebook_scraper_api4": facebook_scraper_api4.fetch,
     "facebook_scraper3": facebook_scraper3.fetch,
+    "kp_queue_cache": kp_queue.fetch,
 }
 
 # Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
@@ -172,11 +174,19 @@ assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
 
 
 def _is_tier_available(name: str) -> bool:
-    """Return False when a tier needs an API key that isn't configured."""
+    """Return False when a tier needs configured state that isn't set.
+
+    Path-backed tiers (``kp_queue_cache``) check ``settings`` for the path
+    string; existence of the file is validated by pydantic at boot
+    (``Settings._validate_kp_queue_db_path``) so a non-empty value is
+    sufficient here — no per-request stat call.
+    """
     if name in ("rapidapi", "facebook_scraper_api4", "facebook_scraper3"):
         return bool(settings.rapidapi_key)
     if name == "tavily":
         return bool(settings.tavily_api_key)
+    if name == "kp_queue_cache":
+        return bool(settings.kp_queue_db_path)
     return True
 
 

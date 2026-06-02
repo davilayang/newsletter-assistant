@@ -56,6 +56,7 @@ TierName = Literal[
     "pdf",
     "facebook_scraper_api4",
     "facebook_scraper3",
+    "kp_queue_cache",
 ]
 KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
 
@@ -105,7 +106,7 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
 
     # Reject mis-placed type fields at the top level — common mistake when
     # editing the YAML by hand. Catch it loudly rather than silently ignoring.
-    for misplaced in ("query", "feed_url", "playlist_id", "domains", "queue_db_path"):
+    for misplaced in ("query", "feed_url", "playlist_id", "domains"):
         if misplaced in raw:
             raise _err(
                 f"{misplaced!r} must live under 'type_attrs', not at the top level"
@@ -117,7 +118,6 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     query = type_attrs.get("query")
     feed_url = type_attrs.get("feed_url")
     playlist_id = type_attrs.get("playlist_id")
-    queue_db_path = type_attrs.get("queue_db_path")
 
     def _require_str(name: str, value: Any, hint: str = "") -> None:
         if not isinstance(value, str) or not value:
@@ -134,27 +134,21 @@ def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
     match src_type:
         case "email_listing" | "email_content":
             _require_str("query", query, "Gmail search")
-            _forbid("feed_url", "playlist_id", "queue_db_path")
+            _forbid("feed_url", "playlist_id")
         case "rss_podcast":
             _require_str("feed_url", feed_url)
-            _forbid("query", "playlist_id", "queue_db_path")
+            _forbid("query", "playlist_id")
         case "youtube_playlist":
             _require_str(
                 "playlist_id",
                 playlist_id,
                 "e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco'",
             )
-            _forbid("query", "feed_url", "queue_db_path")
+            _forbid("query", "feed_url")
         case "kp_queue":
-            # Listing comes from Notion (NOTION_QUEUE_* env vars); this path
-            # points at kp's local SQLite cache that short-circuits NA's fetch
-            # when kp already extracted the item.
-            _require_str(
-                "queue_db_path",
-                queue_db_path,
-                "filesystem path to kp's queue.db, e.g. "
-                "'~/GitHub/knowledge-pipeline/data/queue.db'",
-            )
+            # Listing comes from Notion (NOTION_QUEUE_* env vars); the cache
+            # tier reads `settings.kp_queue_db_path` (env var, validated at
+            # boot) — no per-subscription config needed under type_attrs.
             _forbid("query", "feed_url", "playlist_id")
         case _:
             assert_never(src_type)
@@ -194,7 +188,8 @@ def load_subscriptions() -> dict[str, dict[str, Any]]:
         ``email_content``, ``rss_podcast``, ``youtube_playlist``, ``kp_queue``.
       - ``query`` is required for email-backed types; ``feed_url`` is
         required for ``rss_podcast``; ``playlist_id`` is required for
-        ``youtube_playlist``; ``queue_db_path`` is required for ``kp_queue``.
+        ``youtube_playlist``. ``kp_queue`` takes no required ``type_attrs``
+        — the cache path lives in ``settings.kp_queue_db_path``.
       - ``label`` and ``speech_aliases`` are required.
 
     Fetch tier dispatch is no longer a YAML concern — the orchestrator's
