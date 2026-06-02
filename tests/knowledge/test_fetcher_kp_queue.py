@@ -131,16 +131,6 @@ def test_fetch_returns_error_when_row_not_yet_extracted(kp_settings):
     assert "not in kp queue cache" in (result.error or "")
 
 
-def test_fetch_returns_error_when_path_unset(monkeypatch):
-    from core.config import settings
-    from knowledge.fetcher.kp_queue import fetch
-
-    monkeypatch.setattr(settings, "kp_queue_db_path", "")
-    result = fetch("https://example.com/x")
-    assert result.content == ""
-    assert "not configured" in (result.error or "").lower()
-
-
 # ---------------------------------------------------------------------------
 # lookup_notion_page_id — used by the subscription mark-consumed flow
 # ---------------------------------------------------------------------------

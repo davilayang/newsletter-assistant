@@ -40,23 +40,6 @@ __all__ = [
 # ── Notion client ─────────────────────────────────────────────────────────────
 
 
-# TODO: Should raise erorr if those .env is not set? or just do so at config_loader?
-def _notion_client() -> NotionClient | None:
-    """Return a configured Notion client, or None if env is incomplete.
-
-    All three env vars (integration token, DB id, data-source id) are
-    required to talk to the Queue DB; missing any → caller surfaces a
-    user-facing config error.
-    """
-    if not (
-        settings.notion_integration_token
-        and settings.notion_queue_db_id
-        and settings.notion_queue_data_source_id
-    ):
-        return None
-    return NotionClient(auth=settings.notion_integration_token)
-
-
 def _notion_text(prop: dict[str, Any]) -> str:
     """Extract plain text from a Notion title or rich_text property."""
     parts = prop.get("title") or prop.get("rich_text") or []
@@ -86,29 +69,73 @@ def _row_from_notion(page: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-# ── Listing path ──────────────────────────────────────────────────────────────
+class NotionQueueClient:
+    """Lazy wrapper around the Notion SDK client for the kp Queue DB.
 
+    Holds one connection-pooled `notion_client.Client` instance per
+    process and exposes the two surfaces the kp_queue source needs:
+    listing Status=Ready rows, and flipping Consumed=true post-drilldown.
 
-# TODO: construct as a client class?
-def _query_ready_items(client: NotionClient, page_size: int) -> list[dict[str, Any]]:
-    """Query the Notion Queue data source for Status=Ready, Consumed=false rows.
-
-    Sorts by Created time DESC so the listing surfaces most-recently-added
-    items first. The Consumed checkbox must exist on the database — see the
-    `kp_queue` setup notes for the one-time Notion UI step.
+    Configuration partial-ness is already rejected at boot
+    (`core.config.Settings._validate_notion_config`); when none of the
+    Notion env vars are set, ``is_configured`` is False and callers
+    short-circuit instead of touching the SDK.
     """
-    resp: Any = client.data_sources.query(
-        data_source_id=settings.notion_queue_data_source_id,
-        filter={
-            "and": [
-                {"property": "Status", "select": {"equals": "Ready"}},
-                {"property": "Consumed", "checkbox": {"equals": False}},
-            ]
-        },
-        sorts=[{"timestamp": "created_time", "direction": "descending"}],
-        page_size=page_size,
-    )
-    return list(resp.get("results", []))
+
+    def __init__(self) -> None:
+        self._client: NotionClient | None = None
+
+    @property
+    def is_configured(self) -> bool:
+        # All-or-nothing — partial config is rejected by Settings.
+        return bool(settings.notion_integration_token)
+
+    @property
+    def client(self) -> NotionClient:
+        if self._client is None:
+            self._client = NotionClient(auth=settings.notion_integration_token)
+        return self._client
+
+    def list_ready(self, *, page_size: int) -> list[dict[str, Any]]:
+        """Return up to ``page_size`` Status=Ready, Consumed=false rows
+        from the Queue data source, sorted by Created time DESC so the
+        most-recently-added items come first."""
+        resp: Any = self.client.data_sources.query(
+            data_source_id=settings.notion_queue_data_source_id,
+            filter={
+                "and": [
+                    {"property": "Status", "select": {"equals": "Ready"}},
+                    {"property": "Consumed", "checkbox": {"equals": False}},
+                ]
+            },
+            sorts=[{"timestamp": "created_time", "direction": "descending"}],
+            page_size=page_size,
+        )
+        return list(resp.get("results", []))
+
+    def mark_consumed(self, notion_page_id: str) -> None:
+        """Set Consumed=true on the given Queue row. Best-effort: logs
+        and swallows API errors so a Notion outage doesn't break the
+        fetch path."""
+        try:
+            self.client.pages.update(
+                page_id=notion_page_id,
+                properties={"Consumed": {"checkbox": True}},
+            )
+        except (APIResponseError, httpx.HTTPError, httpx.TimeoutException) as exc:
+            logger.warning(
+                "NotionQueueClient.mark_consumed: update failed for %s — %s",
+                notion_page_id,
+                exc,
+            )
+
+
+# Module-level singleton — Notion SDK clients are reusable and benefit
+# from HTTP connection pooling across calls.
+_notion_queue = NotionQueueClient()
+
+
+# ── Listing path ──────────────────────────────────────────────────────────────
 
 
 async def fetch_kp_queue_subscription(
@@ -131,8 +158,7 @@ async def fetch_kp_queue_subscription(
     failure to the user instead of silently retrying.
     """
     loop = asyncio.get_event_loop()
-    client = _notion_client()
-    if client is None:
+    if not _notion_queue.is_configured:
         return (
             "kp_queue is not configured — set NOTION_INTEGRATION_TOKEN, "
             "NOTION_QUEUE_DB_ID, and NOTION_QUEUE_DATA_SOURCE_ID in the "
@@ -144,7 +170,7 @@ async def fetch_kp_queue_subscription(
     page_size = min(max(max_results * 3, max_results), 100)
     try:
         pages = await loop.run_in_executor(
-            None, lambda: _query_ready_items(client, page_size)
+            None, lambda: _notion_queue.list_ready(page_size=page_size)
         )
     except (APIResponseError, httpx.HTTPError, httpx.TimeoutException) as exc:
         logger.warning("fetch_kp_queue_subscription: Notion query failed: %s", exc)
@@ -198,16 +224,7 @@ async def fetch_kp_queue_subscription(
 def mark_consumed(notion_page_id: str) -> None:
     """Set Consumed=true on the given Notion Queue row. Best-effort: logs and
     swallows API errors so a Notion outage doesn't break the fetch path."""
-    client = _notion_client()
-    if client is None:
+    if not _notion_queue.is_configured:
         logger.debug("mark_consumed: Notion env not configured; skip")
         return
-    try:
-        client.pages.update(
-            page_id=notion_page_id,
-            properties={"Consumed": {"checkbox": True}},
-        )
-    except (APIResponseError, httpx.HTTPError, httpx.TimeoutException) as exc:
-        logger.warning(
-            "mark_consumed: Notion update failed for %s — %s", notion_page_id, exc
-        )
+    _notion_queue.mark_consumed(notion_page_id)

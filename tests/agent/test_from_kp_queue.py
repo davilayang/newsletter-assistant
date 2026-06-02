@@ -27,13 +27,18 @@ _DS_ID = "ds-id"
 @pytest.fixture
 def kp_env(monkeypatch):
     """Populate the three Notion env vars on core.settings for the duration
-    of one test."""
+    of one test, and clear the module-level Notion client cache so each
+    test gets a fresh `NotionClient(...)` call (which `patch(NotionClient)`
+    can intercept)."""
+    from agent.subscriptions import from_kp_queue
     from core.config import settings
 
     monkeypatch.setattr(settings, "notion_integration_token", _NOTION_TOKEN)
     monkeypatch.setattr(settings, "notion_queue_db_id", _DB_ID)
     monkeypatch.setattr(settings, "notion_queue_data_source_id", _DS_ID)
+    monkeypatch.setattr(from_kp_queue._notion_queue, "_client", None)
     yield
+    from_kp_queue._notion_queue._client = None
 
 
 def _make_notion_page(
@@ -217,17 +222,18 @@ def test_mark_consumed_swallows_errors(kp_env):
 
 
 def test_mark_consumed_no_env_is_noop(monkeypatch):
+    from agent.subscriptions import from_kp_queue
     from core.config import settings
 
     monkeypatch.setattr(settings, "notion_integration_token", "")
     monkeypatch.setattr(settings, "notion_queue_db_id", "")
     monkeypatch.setattr(settings, "notion_queue_data_source_id", "")
+    monkeypatch.setattr(from_kp_queue._notion_queue, "_client", None)
 
     with patch("agent.subscriptions.from_kp_queue.NotionClient") as mock_ctor:
-        from agent.subscriptions.from_kp_queue import mark_consumed
+        from_kp_queue.mark_consumed("page-A")
 
-        mark_consumed("page-A")
-
+    # is_configured short-circuits before the SDK client is instantiated.
     mock_ctor.assert_not_called()
 
 

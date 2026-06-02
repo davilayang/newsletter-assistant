@@ -146,6 +146,30 @@ class Settings(BaseSettings):
     codebases_dir_override: Path | None = Field(default=None, alias="CODEBASES_DIR")
 
     @model_validator(mode="after")
+    def _validate_notion_config(self) -> Self:
+        """Fail fast if the three Notion env vars are partially set.
+
+        All three together → kp_queue source is fully wired.
+        All three empty → kp_queue source disables gracefully.
+        Anything in between is a misconfig that would surface as a 401 /
+        404 at first listing instead of at boot; raise here so the env
+        gets fixed before the agent starts taking voice traffic.
+        """
+        notion_vars = (
+            self.notion_integration_token,
+            self.notion_queue_db_id,
+            self.notion_queue_data_source_id,
+        )
+        if any(notion_vars) and not all(notion_vars):
+            raise ValueError(
+                "Notion env partially configured — set ALL of "
+                "NOTION_INTEGRATION_TOKEN / NOTION_QUEUE_DB_ID / "
+                "NOTION_QUEUE_DATA_SOURCE_ID, or unset all three to "
+                "disable the kp_queue source."
+            )
+        return self
+
+    @model_validator(mode="after")
     def _resolve_paths(self) -> Self:
         # Force absolute paths so downstream Path arithmetic is unambiguous.
         self.data_dir = self.data_dir.expanduser().resolve()

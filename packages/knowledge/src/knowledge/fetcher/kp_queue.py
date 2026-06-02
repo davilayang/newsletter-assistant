@@ -75,15 +75,11 @@ def fetch(url: str) -> FetchResult:
     ``FetchResult(error=...)`` on miss / unreachable DB so the orchestrator
     falls through to the next tier in the chain.
 
-    Path comes from ``settings.kp_queue_db_path``. ``_is_tier_available``
-    already gates registration; an empty setting here means the orchestrator
-    dropped the tier upstream — this branch is a defence-in-depth no-op
-    return.
+    Path comes from ``settings.kp_queue_db_path`` — validated at boot
+    (file must exist) and tier availability is gated by
+    ``_is_tier_available`` upstream, so this body assumes a usable path.
     """
     db_path = settings.kp_queue_db_path
-    if not db_path:
-        return FetchResult(error="KP_QUEUE_DB_PATH not configured")
-
     try:
         with _connect_ro(db_path) as conn:
             row = conn.execute(
