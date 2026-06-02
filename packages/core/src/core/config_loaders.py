@@ -23,13 +23,14 @@
 # calls return the same parsed object. Tests can call <loader>.cache_clear()
 # to force a re-read.
 
-import copy
 import functools
 
 from pathlib import Path
-from typing import Any, Literal, assert_never, cast, get_args
+from typing import Annotated, Any, Literal, get_args
 
 import yaml
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from core.config import settings
 
@@ -61,115 +62,104 @@ TierName = Literal[
 KNOWN_TIERS: frozenset[str] = frozenset(get_args(TierName))
 
 
-# TODO: should be possible with pydantic validation?
+# Subscription entry schema — pydantic discriminated union over `type`.
+#
+# Each `_*Attrs` model declares the per-type `type_attrs` shape with
+# `extra="forbid"` so cross-type fields (e.g. `feed_url` under an
+# `email_listing` entry) are rejected automatically. The base `_BaseEntry`
+# also forbids unknown top-level keys, catching misplaced fields like
+# `feed_url` at the entry root.
+
+
+class _StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class _EmailAttrs(_StrictModel):
+    query: str = Field(min_length=1, description="Gmail search query")
+    domains: list[str] | None = None
+
+
+class _RssAttrs(_StrictModel):
+    feed_url: str = Field(min_length=1)
+
+
+class _YoutubeAttrs(_StrictModel):
+    playlist_id: str = Field(
+        min_length=1,
+        description="e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco'",
+    )
+
+
+class _KpQueueAttrs(_StrictModel):
+    """Listing comes from Notion (NOTION_QUEUE_* env vars); the cache tier
+    reads `settings.kp_queue_db_path` (derived from KP_DATA_DIR). No
+    per-subscription config needed — empty `type_attrs: {}` is the contract."""
+
+
+class _BaseEntry(_StrictModel):
+    label: str = Field(min_length=1)
+    speech_aliases: list[str] = Field(min_length=1)
+    default_author: str | None = None
+    chip_label: str | None = None
+    favicon_domain: str | None = None
+
+
+class _EmailEntry(_BaseEntry):
+    type: Literal["email_listing", "email_content"]
+    type_attrs: _EmailAttrs
+
+
+class _RssEntry(_BaseEntry):
+    type: Literal["rss_podcast"]
+    type_attrs: _RssAttrs
+
+
+class _YoutubeEntry(_BaseEntry):
+    type: Literal["youtube_playlist"]
+    type_attrs: _YoutubeAttrs
+
+
+class _KpQueueEntry(_BaseEntry):
+    type: Literal["kp_queue"]
+    type_attrs: _KpQueueAttrs
+
+
+SubscriptionEntry = Annotated[
+    _EmailEntry | _RssEntry | _YoutubeEntry | _KpQueueEntry,
+    Field(discriminator="type"),
+]
+_ENTRY_ADAPTER: TypeAdapter[Any] = TypeAdapter(SubscriptionEntry)
+
+
 def _validate_entry(key: str, raw: Any) -> dict[str, Any]:
-    """Validate a raw YAML entry and return it (no defaulting — every required
-    field must be set explicitly; YAML is the schema source of truth).
+    """Validate a raw YAML entry against the `SubscriptionEntry` discriminated
+    union and return a plain dict. ``extra="forbid"`` on every schema rejects
+    unknown keys (top-level misplacements + cross-type `type_attrs` fields)
+    automatically.
 
-    Required-field enforcement happens here so dispatch sites can do direct
-    attribute access (``cfg["type"]``, ``cfg["type_attrs"]["feed_url"]``)
-    without defensive `.get()` defaults masking misconfiguration.
-
-    Raises ValueError with a contextual message on missing or malformed fields.
+    The legacy ``fetch_tiers`` key is rejected ahead of the adapter so the
+    migration message stays actionable instead of the generic
+    "Extra inputs are not permitted".
     """
-
-    def _err(msg: str) -> ValueError:
-        return ValueError(f"subscriptions.yaml[{key!r}]: {msg}")
-
-    if not isinstance(raw, dict):
-        raise _err(f"entry must be a mapping, got {type(raw).__name__}")
-
-    src_type_raw = raw.get("type")
-    if src_type_raw not in SOURCE_TYPES:
-        raise _err(
-            f"missing or unknown 'type' (got {src_type_raw!r}); "
-            f"expected one of {sorted(SOURCE_TYPES)}"
+    if isinstance(raw, dict) and "fetch_tiers" in raw:
+        raise ValueError(
+            f"subscriptions.yaml[{key!r}]: 'fetch_tiers' is no longer a "
+            "subscription field — fetch tier dispatch is owned by the "
+            "orchestrator via URL-kind. Remove the key."
         )
-    # Narrow from `Any` to `SourceType` so the dispatch chain below is
-    # exhaustiveness-checked by mypy. The membership check above guarantees
-    # the value is one of the Literal members.
-    src_type: SourceType = cast(SourceType, src_type_raw)
-
-    label = raw.get("label")
-    if not isinstance(label, str) or not label:
-        raise _err("missing 'label'")
-
-    aliases = raw.get("speech_aliases")
-    if not isinstance(aliases, list) or not all(isinstance(a, str) for a in aliases):
-        raise _err("missing or malformed 'speech_aliases' (must be list[str])")
-
-    # Per-type config lives under `type_attrs` (a nested mapping) — keeps the
-    # top-level shape clean and makes the per-type contract obvious.
-    type_attrs = raw.get("type_attrs")
-    if not isinstance(type_attrs, dict):
-        raise _err("'type_attrs' is required (mapping of type-specific fields)")
-
-    # Reject mis-placed type fields at the top level — common mistake when
-    # editing the YAML by hand. Catch it loudly rather than silently ignoring.
-    for misplaced in ("query", "feed_url", "playlist_id", "domains"):
-        if misplaced in raw:
-            raise _err(
-                f"{misplaced!r} must live under 'type_attrs', not at the top level"
-            )
-
-    # Per-type required field + forbidden-field check. The match exhausts
-    # SourceType so mypy flags any new variant that lands without its own
-    # arm via the assert_never fall-through.
-    query = type_attrs.get("query")
-    feed_url = type_attrs.get("feed_url")
-    playlist_id = type_attrs.get("playlist_id")
-
-    def _require_str(name: str, value: Any, hint: str = "") -> None:
-        if not isinstance(value, str) or not value:
-            suffix = f" ({hint})" if hint else ""
-            raise _err(
-                f"type={src_type} requires non-empty 'type_attrs.{name}'{suffix}"
-            )
-
-    def _forbid(*names: str) -> None:
-        for name in names:
-            if type_attrs.get(name) is not None:
-                raise _err(f"type={src_type} must not set 'type_attrs.{name}'")
-
-    match src_type:
-        case "email_listing" | "email_content":
-            _require_str("query", query, "Gmail search")
-            _forbid("feed_url", "playlist_id")
-        case "rss_podcast":
-            _require_str("feed_url", feed_url)
-            _forbid("query", "playlist_id")
-        case "youtube_playlist":
-            _require_str(
-                "playlist_id",
-                playlist_id,
-                "e.g. 'PLS3615GtilzBoe1fmujEOh8PsKUdnFZco'",
-            )
-            _forbid("query", "feed_url")
-        case "kp_queue":
-            # Listing comes from Notion (NOTION_QUEUE_* env vars); the cache
-            # tier reads `settings.kp_queue_db_path`, derived from KP_DATA_DIR
-            # — no per-subscription config needed under type_attrs.
-            _forbid("query", "feed_url", "playlist_id")
-        case _:
-            assert_never(src_type)
-
-    default_author = raw.get("default_author")
-    if default_author is not None and not isinstance(default_author, str):
-        raise _err("'default_author' must be a string when set")
-
-    if "fetch_tiers" in raw:
-        raise _err(
-            "'fetch_tiers' is no longer a subscription field — fetch tier "
-            "dispatch is owned by the orchestrator via URL-kind. Remove the key."
+    try:
+        model = _ENTRY_ADAPTER.validate_python(raw)
+    except ValidationError as exc:
+        msg = "; ".join(
+            f"{'.'.join(str(p) for p in err['loc']) or '<root>'}: {err['msg']}"
+            for err in exc.errors()
         )
-
-    domains_raw = type_attrs.get("domains")
-    if domains_raw is not None and not isinstance(domains_raw, list):
-        raise _err("'type_attrs.domains' must be a list of strings")
-
-    # Deep-copy so a mutation in one caller (e.g. test patching) doesn't
-    # leak into another via the @functools.cache'd return value.
-    return copy.deepcopy(raw)
+        raise ValueError(f"subscriptions.yaml[{key!r}]: {msg}") from exc
+    # Callers do dict access (`cfg["type"]`, `cfg["type_attrs"]["query"]`),
+    # so emit a dict not a model. `exclude_none=True` keeps optional-unset
+    # fields out of the dict so `.get(key, default)` semantics stay intact.
+    return model.model_dump(mode="python", by_alias=False, exclude_none=True)
 
 
 def _load_yaml(path: Path) -> Any:

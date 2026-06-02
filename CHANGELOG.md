@@ -11,6 +11,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **`packages/knowledge/src/knowledge/fetcher/README.md`** documents the fetcher-tier contract precisely: `Callable[[str], FetchResult]` signature, registration in `TierName` + `_TIER_FETCHERS` (drift `assert` enforced), settings-driven configuration pattern, `_is_tier_available` gating, URL-kind routing vs source-specific prepend, error contract, and a `kp_queue_cache` worked example. (`packages/knowledge/src/knowledge/fetcher/README.md`)
 
+### Changed
+
+- **`config_loaders._validate_entry` migrated to pydantic discriminated union.** Per-type validation is now a declarative schema (`_EmailEntry | _RssEntry | _YoutubeEntry | _KpQueueEntry` with `discriminator="type"`), one strict (`extra="forbid"`) model per `type_attrs` shape, and one strict base entry. Replaces the hand-rolled `_require_str` / `_forbid` closures + `match`/`case` dispatch. `extra="forbid"` automatically rejects misplaced top-level keys and cross-type `type_attrs` fields (so the manual `for misplaced in (...)` loop goes away). Pydantic errors are wrapped in the existing `subscriptions.yaml[key]: …` prefix to preserve call-site error grouping. The legacy `fetch_tiers` migration message is preserved via a pre-adapter check so the actionable wording survives. Adding a new `SourceType` is now two edits (new `_*Entry` class + add to the union) instead of four. (`packages/core/src/core/config_loaders.py`)
+
 ### Removed
 
 - **`KP_QUEUE_DB_PATH` env var collapsed into `KP_DATA_DIR`.** One env var now drives both the runtime cache tier (reads `<kp_data_dir>/queue.db`) and the datasette RO-mount. The settings expose `settings.kp_queue_db_path` as a derived read-only property so all callers stay unchanged. Validator moved to `_validate_kp_data_dir` (asserts `queue.db` exists inside the dir). Users with both vars in `.env` should drop `KP_QUEUE_DB_PATH`. (`packages/core/src/core/config.py`)

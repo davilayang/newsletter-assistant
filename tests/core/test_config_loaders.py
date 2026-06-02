@@ -79,5 +79,8 @@ def test_default_author_absent_gives_empty_string_via_get() -> None:
 
 
 def test_rejects_non_string_default_author() -> None:
-    with pytest.raises(ValueError, match="'default_author' must be a string"):
+    with pytest.raises(ValueError) as ei:
         _load_with({"test": {**_MINIMAL_VALID, "default_author": 123}})
+    msg = str(ei.value)
+    assert "default_author" in msg
+    assert "subscriptions.yaml['test']" in msg
