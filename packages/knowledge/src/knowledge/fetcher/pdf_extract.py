@@ -11,13 +11,15 @@ import tempfile
 import httpx
 import pymupdf4llm
 
-from .data_models import FetchResult  # noqa: F401  (kept for type-symmetry)
-
 logger = logging.getLogger(__name__)
 
-# httpx timeout for the PDF byte download. 60s covers slow CDNs while
-# failing fast on dead hosts.
-_REQUEST_TIMEOUT_S = 60.0
+# httpx timeout for the PDF byte download. 15s is calibrated to the
+# voice-turn budget — orchestrator's tier-level catch surfaces an error
+# at this point and falls through to the next tier (or the user-facing
+# failure string) before the user concludes the agent is stuck. Slow
+# CDNs may legitimately need longer; those URLs are better served by
+# the kp_queue async pipeline anyway.
+_REQUEST_TIMEOUT_S = 15.0
 
 
 def extract_pdf_markdown(url: str) -> str:

@@ -333,7 +333,7 @@ Other PDF:  shared PDF extractor (pymupdf4llm)
 Medium:     Jina Reader → mediumapi.com (RapidAPI)
 Other URLs: Jina Reader → Tavily
 ```
-PDF rendering is centralised in `knowledge/fetcher/pdf_extract.py` — pymupdf4llm only, local + fast. Heavier extractions (multi-page papers with tables / figures) belong upstream in kp's Dagster pipeline; NA surfaces them back via the `kp_queue_cache` fetcher tier when the user adds the URL to the Notion queue.
+PDF rendering is centralised in `knowledge/fetcher/pdf_extract.py` — pymupdf4llm only, local + fast. pymupdf4llm produces *something* for any PDF (prose extracts cleanly; structure on tables / equations / figures is lossy). Heavier extractions are better served by kp's async Dagster pipeline; NA surfaces them asynchronously via the `kp_queue_cache` fetcher tier on *subsequent* drilldowns, once the user has added the URL to the Notion queue and kp has processed it.
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
 **Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) pass raw content through a cheap LLM that extracts multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections) plus a structured Topic Card JSON block — typically ~2-3K chars. Raw content never enters the main agent's ChatContext. Topic Card persists to `topic_attrs` via post-parse pydantic validation. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
