@@ -14,6 +14,11 @@ from pathlib import Path
 
 import pytest
 
+_RAW_BODY = (
+    "Full extracted raw body. Henry trains models to do X. Microsoft used "
+    "this in production. Doing X lets you achieve Y. " * 5
+)
+
 
 @pytest.fixture
 def queue_db(tmp_path: Path) -> Path:
@@ -56,14 +61,15 @@ def queue_db(tmp_path: Path) -> Path:
         """
         INSERT INTO queue_items (
             notion_page_id, url, canonical_url, content_type,
-            extracted_at, extraction_payload
-        ) VALUES (?, ?, ?, ?, ?, ?)
+            raw_content, extracted_at, extraction_payload
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         (
             "page-A",
             "https://arxiv.org/abs/2605.00001",
             "https://arxiv.org/abs/2605.00001",
             "arXiv",
+            _RAW_BODY,
             "2026-05-30T12:00:00Z",
             json.dumps(payload),
         ),
@@ -100,16 +106,16 @@ def kp_settings(monkeypatch, queue_db: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_fetch_returns_topic_card_on_hit(kp_settings):
+def test_fetch_returns_raw_content_on_hit(kp_settings):
+    """Tier returns raw_content (not Topic Card) so NA's content_md holds
+    the full body and ask_about_content can quote exact passages."""
     from knowledge.fetcher.kp_queue import fetch
 
     result = fetch("https://arxiv.org/abs/2605.00001")
     assert result.content
-    assert "Best paper ever" in result.content
-    assert "## Core mechanism" in result.content
-    assert "Henry trains models" in result.content
-    assert "## Candidate tie-backs" in result.content
-    assert "- RLHF" in result.content
+    # Raw body, not the composed Topic Card.
+    assert "Full extracted raw body" in result.content
+    assert "## Core mechanism" not in result.content
     assert result.title == "Best paper ever"
     assert not result.error
 
@@ -129,6 +135,35 @@ def test_fetch_returns_error_when_row_not_yet_extracted(kp_settings):
     result = fetch("https://example.com/not-extracted")
     assert result.content == ""
     assert "not in kp queue cache" in (result.error or "")
+
+
+# ---------------------------------------------------------------------------
+# load_extraction_md — Topic Card markdown used by the handler's extract_override
+# ---------------------------------------------------------------------------
+
+
+def test_load_extraction_md_returns_topic_card(kp_settings):
+    from knowledge.fetcher.kp_queue import load_extraction_md
+
+    md = load_extraction_md("https://arxiv.org/abs/2605.00001")
+    assert md is not None
+    assert "Best paper ever" in md
+    assert "## Core mechanism" in md
+    assert "Henry trains models" in md
+    assert "## Candidate tie-backs" in md
+    assert "- RLHF" in md
+
+
+def test_load_extraction_md_returns_none_for_unknown_url(kp_settings):
+    from knowledge.fetcher.kp_queue import load_extraction_md
+
+    assert load_extraction_md("https://nowhere.example/") is None
+
+
+def test_load_extraction_md_returns_none_for_not_yet_extracted(kp_settings):
+    from knowledge.fetcher.kp_queue import load_extraction_md
+
+    assert load_extraction_md("https://example.com/not-extracted") is None
 
 
 # ---------------------------------------------------------------------------

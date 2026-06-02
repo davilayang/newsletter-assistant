@@ -356,17 +356,21 @@ async def test_fetch_subscription_dispatches_kp_queue():
 
 
 @pytest.mark.asyncio
-async def test_fetch_subscription_item_kp_queue_prepends_cache_tier():
-    """kp_queue source prepends 'kp_queue_cache' to tier list and runs
-    its post-fetch hook (Notion `Consumed=true`). Tool layer dispatches
-    via the source-handler registry — no per-type conditional inline."""
+async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_topic_card():
+    """kp_queue source: handler prepends 'kp_queue_cache' tier, runs
+    post-fetch (Notion `Consumed=true`), and the agent receives kp's
+    pre-composed Topic Card via extract_override — NA's sub-agent extract
+    is skipped entirely (no LLM call). Raw body is still the persisted
+    content_md so ask_about_content can quote later."""
     captured: dict = {}
 
     def _fake_fetch_and_cache(url, **kwargs):
         captured["tiers"] = kwargs["tiers"]
         captured["content_origin"] = kwargs["content_origin"]
         captured["source_key"] = kwargs["source_key"]
-        return "Fetched body content. " * 30
+        return "Raw body content from kp queue.db. " * 20
+
+    kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
 
     with (
         patch(
@@ -385,16 +389,16 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier():
             },
         ),
         patch(
+            "agent.subscriptions._handlers.load_extraction_md",
+            return_value=kp_topic_card,
+        ),
+        patch(
             "agent.subscriptions._handlers.lookup_notion_page_id",
             return_value="page-A",
         ),
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
-        patch(
-            "core.llm.call",
-            new_callable=AsyncMock,
-            return_value=_make_sub_agent_result("Summarised."),
-        ),
+        patch("core.llm.call", new_callable=AsyncMock) as mock_llm,
     ):
         from agent.tools.subscriptions import fetch_subscription_item
 
@@ -410,6 +414,63 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier():
     assert captured["source_key"] == "kp_queue"
     assert captured["content_origin"] == "kp_queue"
     mock_mark.assert_called_once_with("page-A")
+    # extract_override returned the kp Topic Card → sub-agent extract skipped.
+    mock_llm.assert_not_called()
+    assert result == kp_topic_card
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_through():
+    """When load_extraction_md returns None (e.g. cache miss + fallback
+    fetch via Jina), the handler's extract_override yields and NA's
+    standard sub-agent extract runs as usual."""
+
+    def _fake_fetch_and_cache(url, **kwargs):
+        # Long enough to clear extract_content's MIN_EXTRACTION_CHARS gate
+        # so the sub-agent extract actually runs.
+        return "Fetched body content. " * 300
+
+    with (
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=None,
+        ),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {
+                "kp_queue": {
+                    "label": "Knowledge Queue",
+                    "type": "kp_queue",
+                    "type_attrs": {},
+                    "speech_aliases": ["kp queue"],
+                }
+            },
+        ),
+        patch(
+            "agent.subscriptions._handlers.load_extraction_md",
+            return_value=None,  # no kp extraction → fall through
+        ),
+        patch(
+            "agent.subscriptions._handlers.lookup_notion_page_id",
+            return_value="page-A",
+        ),
+        patch("agent.subscriptions._handlers.mark_consumed"),
+        patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
+        patch(
+            "core.llm.call",
+            new_callable=AsyncMock,
+            return_value=_make_sub_agent_result("NA sub-agent summary."),
+        ) as mock_llm,
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            _make_context(),
+            url="https://arxiv.org/abs/2605.00001",
+            source="kp_queue",
+        )
+
+    mock_llm.assert_called()  # sub-agent extract ran
     assert result is not None
 
 

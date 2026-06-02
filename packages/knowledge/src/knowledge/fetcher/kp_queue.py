@@ -70,21 +70,52 @@ def _connect_ro(db_path: str) -> sqlite3.Connection:
 
 
 def fetch(url: str) -> FetchResult:
-    """Look up ``url`` in kp's queue.db. Returns
-    ``FetchResult(content=composed_md, title=extracted_title)`` on hit, or
-    ``FetchResult(error=...)`` on miss / unreachable DB so the orchestrator
-    falls through to the next tier in the chain.
+    """Look up ``url`` in kp's queue.db and return the **raw** fetched
+    content (kp's `raw_content` column) so NA's `raw_store.contents.content_md`
+    holds the full body — `ask_about_content` can quote exact passages, no
+    re-fetch needed.
+
+    The Topic Card (kp's already-computed summary) is surfaced *separately*
+    via :func:`load_extraction_md`, called from the source handler's
+    `extract_override` hook so NA skips the sub-agent extract for kp_queue
+    drilldowns. Splitting "raw body for storage" from "summary for the
+    agent" keeps the tier contract clean and lets `ask_about_content` work.
 
     Path comes from ``settings.kp_queue_db_path`` — validated at boot
     (file must exist) and tier availability is gated by
     ``_is_tier_available`` upstream, so this body assumes a usable path.
+    """
+    row = _read_extracted_row(url)
+    if isinstance(row, FetchResult):
+        return row
+    raw = row["raw_content"] or ""
+    if not raw:
+        return FetchResult(error="empty raw_content in kp queue")
+    # Title comes from extraction_payload when present — gives NA a real
+    # title without forcing a re-extract; falls back to empty so callers
+    # still own the title-default convention.
+    title = ""
+    try:
+        payload = json.loads(row["extraction_payload"] or "{}")
+        title = payload.get("extracted_title") or ""
+    except json.JSONDecodeError:
+        pass
+    return FetchResult(content=raw, title=title)
+
+
+def _read_extracted_row(url: str) -> Any:
+    """Pull the kp queue.db row for ``url`` with `extracted_at IS NOT NULL`.
+
+    Returns a sqlite Row on hit, or a ``FetchResult(error=...)`` on miss /
+    unreachable DB so the tier (and the handler's extract-override hook)
+    can share a single error-shaped return contract.
     """
     db_path = settings.kp_queue_db_path
     try:
         with _connect_ro(db_path) as conn:
             row = conn.execute(
                 """
-                SELECT extraction_payload, extracted_at
+                SELECT raw_content, extraction_payload, extracted_at
                 FROM queue_items
                 WHERE (url = ? OR canonical_url = ?)
                   AND extracted_at IS NOT NULL
@@ -95,22 +126,30 @@ def fetch(url: str) -> FetchResult:
     except sqlite3.OperationalError as exc:
         logger.warning("kp_queue_cache: queue.db unreachable at %s — %s", db_path, exc)
         return FetchResult(error=f"queue.db unreachable: {exc}")
-
     if row is None:
         return FetchResult(error="not in kp queue cache")
+    return row
 
+
+def load_extraction_md(url: str) -> str | None:
+    """Return kp's composed Topic Card markdown for ``url``, or None if
+    no extracted row exists. Used by the source-handler ``extract_override``
+    hook so NA can skip the sub-agent extract when kp already did the work.
+    """
+    row = _read_extracted_row(url)
+    if isinstance(row, FetchResult):
+        return None
     try:
         payload = json.loads(row["extraction_payload"] or "{}")
     except json.JSONDecodeError as exc:
         logger.warning(
-            "kp_queue_cache: malformed extraction_payload for %s — %s", url, exc
+            "kp_queue_cache.load_extraction_md: malformed payload for %s — %s",
+            url,
+            exc,
         )
-        return FetchResult(error=f"malformed extraction payload: {exc}")
-
+        return None
     md = _compose_topic_card_md(payload)
-    if not md:
-        return FetchResult(error="empty topic card")
-    return FetchResult(content=md, title=payload.get("extracted_title") or "")
+    return md or None
 
 
 def lookup_notion_page_id(url: str) -> str | None:

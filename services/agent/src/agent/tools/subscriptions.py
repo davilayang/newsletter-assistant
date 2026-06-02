@@ -229,6 +229,17 @@ async def fetch_subscription_item(
     # it. Run in the executor since handlers do sync IO.
     await loop.run_in_executor(None, lambda: handler.post_fetch(url))
 
+    # Per-source extract override — when a source already has a
+    # precomputed extraction (e.g. kp_queue surfaces kp's Topic Card),
+    # skip NA's sub-agent extract and return the upstream summary
+    # verbatim. `content_md` (the raw body) is still persisted so
+    # `ask_about_content` can quote exact passages later.
+    override = await loop.run_in_executor(
+        None, lambda: handler.extract_override(url, content)
+    )
+    if override is not None:
+        return override
+
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context
     )

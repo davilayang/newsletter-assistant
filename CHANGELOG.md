@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **kp_queue cache tier now returns kp's `raw_content`, not the composed Topic Card.** NA's `raw_store.contents.content_md` holds the full body so `ask_about_content` can quote exact passages later. The pre-composed Topic Card surfaces to the agent via a new `extract_override(url, content)` hook on `SourceHandler` — the kp_queue handler reads `extraction_payload` from queue.db and returns the composed markdown so NA skips its sub-agent extract (kp already did the work). Other sources resolve to a no-op `extract_override` and flow through `extract_content` as before. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/subscriptions/_handlers.py`, `services/agent/src/agent/tools/subscriptions.py`)
+
 ### Fixed
 
 - **kp_queue Notion `Status` filter uses the native `status` property type, not `select`** — kp's queue DB uses Notion's native status field; the old `select` filter would return zero rows in prod (verified against `knowledge-pipeline/packages/orchestrators/src/orchestrators/defs/shared/queue_resources.py`). Added a test asserting the filter shape so future drift fails loudly. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
