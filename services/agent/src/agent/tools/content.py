@@ -14,7 +14,12 @@ from agent import subscriptions
 from agent.subscriptions import make_subscription_content_id
 from agent.subscriptions._handlers import get_handler
 
-from ._common import extract_content, validate_url
+from ._common import (
+    extract_content,
+    persist_topic_card,
+    publish_followups,
+    validate_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +190,13 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
         None, lambda: handler.extract_override(cached.content_id, stub_url, content)
     )
     if override is not None:
-        return override
+        if override.topic_card is not None:
+            persist_topic_card(cached.content_id, override.topic_card)
+        if override.followups is not None:
+            await publish_followups(
+                context, cached.content_id, override.followups.questions
+            )
+        return override.topic_card_md
 
     return await extract_content(
         content, content_id, caller="fetch_user_content", context=context

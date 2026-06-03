@@ -17,6 +17,8 @@ from agent.subscriptions._handlers import get_handler
 from ._common import (
     SubscriptionSource,
     extract_content,
+    persist_topic_card,
+    publish_followups,
     wrap_untrusted,
 )
 
@@ -230,14 +232,22 @@ async def fetch_subscription_item(
     # fetch) — drilling in is the consume signal regardless of layer.
     await loop.run_in_executor(None, lambda: handler.post_fetch(content_id, url))
 
-    # extract_override returns a precomputed extraction (e.g. kp_queue
-    # surfaces kp's Topic Card) so NA can skip its sub-agent extract.
-    # content_md (the raw body) stays persisted for ask_about_content.
+    # extract_override returns precomputed extraction artifacts (e.g.
+    # kp_queue surfaces kp's three-call outputs) so NA can skip its sub-agent
+    # extract. content_md (the raw body) stays persisted for
+    # ask_about_content; the TopicCard is mirrored into NA's raw_store so
+    # the next turn's Topic Card injection fires, and the Followups
+    # questions publish as chips — same downstream wiring as the sub-agent
+    # extraction path.
     override = await loop.run_in_executor(
         None, lambda: handler.extract_override(content_id, url, content)
     )
     if override is not None:
-        return override
+        if override.topic_card is not None:
+            persist_topic_card(content_id, override.topic_card)
+        if override.followups is not None:
+            await publish_followups(context, content_id, override.followups.questions)
+        return override.topic_card_md
 
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context

@@ -6,7 +6,10 @@
 from typing import Protocol
 
 from core.config_loaders import TierName
-from knowledge.fetcher.kp_queue import load_extraction_md_by_page_id
+from knowledge.fetcher.kp_queue import (
+    KpExtractionArtifacts,
+    load_kp_extraction_artifacts_by_page_id,
+)
 
 from agent.subscriptions.from_kp_queue import mark_consumed
 
@@ -20,12 +23,22 @@ class SourceHandler(Protocol):
     via PK lookup instead of URL scan. ``post_fetch`` runs only after
     a non-empty content body has been returned by the orchestrator —
     the tool layer guards on that before calling.
+
+    ``extract_override`` returns precomputed extraction artifacts when the
+    source already has them (kp_queue surfaces kp's three-call outputs);
+    the tool layer persists the TopicCard to `raw_store.topic_attrs` and
+    publishes the Followups questions as frontend chips before returning
+    the markdown to the agent — same downstream wiring as the sub-agent
+    extraction path. Returning None means "no precomputed extraction;
+    run NA's own sub-agent extract".
     """
 
     def prefix_tiers(self, url: str) -> list[TierName]:
         ...
 
-    def extract_override(self, content_id: str, url: str, content: str) -> str | None:
+    def extract_override(
+        self, content_id: str, url: str, content: str
+    ) -> KpExtractionArtifacts | None:
         ...
 
     def post_fetch(self, content_id: str, url: str) -> None:
@@ -36,7 +49,9 @@ class _NoopHandler:
     def prefix_tiers(self, url: str) -> list[TierName]:
         return []
 
-    def extract_override(self, content_id: str, url: str, content: str) -> str | None:
+    def extract_override(
+        self, content_id: str, url: str, content: str
+    ) -> KpExtractionArtifacts | None:
         return None
 
     def post_fetch(self, content_id: str, url: str) -> None:
@@ -77,11 +92,13 @@ class _KpQueueHandler:
     def prefix_tiers(self, url: str) -> list[TierName]:
         return ["kp_queue_cache"]
 
-    def extract_override(self, content_id: str, url: str, content: str) -> str | None:
+    def extract_override(
+        self, content_id: str, url: str, content: str
+    ) -> KpExtractionArtifacts | None:
         page_id = _kp_queue_page_id(content_id)
         if page_id is None:
             return None
-        return load_extraction_md_by_page_id(page_id)
+        return load_kp_extraction_artifacts_by_page_id(page_id)
 
     def post_fetch(self, content_id: str, url: str) -> None:
         page_id = _kp_queue_page_id(content_id)

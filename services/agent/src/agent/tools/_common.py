@@ -111,10 +111,10 @@ async def extract_content(
        voice agent as the tool result. Required for the tool to succeed.
     2. **Topic Card** (parallel with call 3) — `core.llm.call_structured`
        against `topic_card_v1.md`, returns a `TopicCard` pydantic instance.
-       Persisted to `raw_store.topic_attrs` via `_persist_topic_card`.
+       Persisted to `raw_store.topic_attrs` via `persist_topic_card`.
     3. **Follow-ups** (parallel with call 2) — `core.llm.call_structured`
        against `followups_v1.md`, returns a `Followups` instance. Published
-       to the frontend as chip suggestions via `_publish_followups`.
+       to the frontend as chip suggestions via `publish_followups`.
 
     Short content (< MIN_EXTRACTION_CHARS) skips all three calls and returns
     the raw content wrapped in <untrusted_content> tags.
@@ -203,7 +203,7 @@ async def extract_content(
         )
     else:
         topic_card, _ = topic_result
-        _persist_topic_card(content_id, topic_card)
+        persist_topic_card(content_id, topic_card)
 
     if isinstance(followups_result, BaseException):
         logger.warning(
@@ -213,7 +213,7 @@ async def extract_content(
         )
     elif context is not None:
         followups, _ = followups_result
-        await _publish_followups(context, content_id, followups.questions)
+        await publish_followups(context, content_id, followups.questions)
 
     logger.info(
         "%s: extracted %d narrative chars from %d input chars (3-call shape)",
@@ -224,7 +224,7 @@ async def extract_content(
     return f"{prefix}\n\n<extraction>\n{narrative_result.text}\n</extraction>"
 
 
-def _persist_topic_card(content_id: str, card: TopicCard) -> None:
+def persist_topic_card(content_id: str, card: TopicCard) -> None:
     """Persist a TopicCard to raw_store.topic_attrs. Fail-soft on DB errors.
 
     Field-name remap at the boundary: pydantic's `extracted_title` becomes
@@ -253,7 +253,7 @@ def _persist_topic_card(content_id: str, card: TopicCard) -> None:
         )
 
 
-async def _publish_followups(
+async def publish_followups(
     context: RunContext, content_id: str, questions: list[str]
 ) -> None:
     """Push follow-up questions to the frontend over LiveKit's data channel.

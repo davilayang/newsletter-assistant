@@ -403,6 +403,227 @@ def test_lookup_extracted_titles_reads_latest_topic_card(monkeypatch, tmp_path: 
 
 
 # ---------------------------------------------------------------------------
+# load_kp_extraction_artifacts_by_page_id — wires kp's 3-call outputs into NA
+# ---------------------------------------------------------------------------
+
+
+def test_load_kp_extraction_artifacts_returns_topic_card_and_followups(kp_settings):
+    """Happy path on the fixture DB: topic_card row only, no followups row."""
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    artifacts = load_kp_extraction_artifacts_by_page_id("page-A")
+    assert artifacts is not None
+    assert "Best paper ever" in artifacts.topic_card_md
+    assert artifacts.topic_card is not None
+    assert artifacts.topic_card.extracted_title == "Best paper ever"
+    # Fixture has no followups row for page-A.
+    assert artifacts.followups is None
+
+
+def test_load_kp_extraction_artifacts_parses_followups_when_present(
+    monkeypatch, tmp_path: Path
+):
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        (
+            "p-F",
+            "https://f.example/",
+            "https://f.example/",
+            "body",
+            "2026-06-01T00:00:00Z",
+        ),
+    )
+    topic = {
+        "extracted_title": "Title F",
+        "core_mechanism": "mech",
+        "best_example": "ex",
+        "transferable_pattern": "pattern",
+        "main_tension": "tension",
+    }
+    followups = {"questions": ["q1?", "q2?", "q3?", "q4?"]}
+    for kind, output in (("topic_card", topic), ("followups", followups)):
+        conn.execute(
+            "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+            "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "p-F",
+                kind,
+                f"{kind}_v1",
+                "0" * 64,
+                "gpt-4.1-mini",
+                json.dumps(output),
+                1,
+                1,
+                "2026-06-01T00:00:00Z",
+            ),
+        )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    artifacts = load_kp_extraction_artifacts_by_page_id("p-F")
+    assert artifacts is not None
+    assert artifacts.topic_card is not None
+    assert artifacts.topic_card.extracted_title == "Title F"
+    assert artifacts.followups is not None
+    assert artifacts.followups.questions == ["q1?", "q2?", "q3?", "q4?"]
+
+
+def test_load_kp_extraction_artifacts_returns_none_without_topic_card_row(
+    monkeypatch, tmp_path: Path
+):
+    """No topic_card row → no point publishing chips on their own."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        (
+            "p-N",
+            "https://n.example/",
+            "https://n.example/",
+            "body",
+            "2026-06-01T00:00:00Z",
+        ),
+    )
+    conn.execute(
+        "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+        "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "p-N",
+            "narrative",
+            "narrative_v1",
+            "0" * 64,
+            "gpt-4.1-mini",
+            "# Narrative",
+            1,
+            1,
+            "2026-06-01T00:00:00Z",
+        ),
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    assert load_kp_extraction_artifacts_by_page_id("p-N") is None
+
+
+def test_load_kp_extraction_artifacts_tolerates_schema_invalid_followups(
+    monkeypatch, tmp_path: Path
+):
+    """A followups row missing fields shouldn't block the TopicCard path."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        (
+            "p-B",
+            "https://b.example/",
+            "https://b.example/",
+            "body",
+            "2026-06-01T00:00:00Z",
+        ),
+    )
+    valid_topic = {
+        "extracted_title": "Title B",
+        "core_mechanism": "mech",
+        "best_example": "ex",
+        "transferable_pattern": "pattern",
+        "main_tension": "tension",
+    }
+    # Schema-invalid: questions list has only 2 entries (min_length=4).
+    invalid_followups = {"questions": ["q1?", "q2?"]}
+    for kind, output in (("topic_card", valid_topic), ("followups", invalid_followups)):
+        conn.execute(
+            "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+            "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "p-B",
+                kind,
+                f"{kind}_v1",
+                "0" * 64,
+                "gpt-4.1-mini",
+                json.dumps(output),
+                1,
+                1,
+                "2026-06-01T00:00:00Z",
+            ),
+        )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    artifacts = load_kp_extraction_artifacts_by_page_id("p-B")
+    assert artifacts is not None
+    assert artifacts.topic_card is not None
+    assert artifacts.followups is None
+
+
+# ---------------------------------------------------------------------------
 # orchestrator gating — _is_tier_available
 # ---------------------------------------------------------------------------
 

@@ -310,11 +310,11 @@ async def test_three_call_console_mode_skips_chip_publish(
 
     monkeypatch.setattr(store, "DB_PATH", raw_db)
 
-    # If _publish_followups WAS called with context=None it would
+    # If publish_followups WAS called with context=None it would
     # AttributeError on `context.session.room_io.room`. Patch it to a
     # spy so we can assert it's never invoked.
     spy = AsyncMock()
-    monkeypatch.setattr(common_mod, "_publish_followups", spy)
+    monkeypatch.setattr(common_mod, "publish_followups", spy)
 
     with (
         patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
