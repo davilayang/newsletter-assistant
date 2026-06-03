@@ -56,12 +56,6 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             None, lambda: store.get_content_by_url(normalized)
         )
 
-    # If a subscription source already knows this URL (a kp_queue stub, a
-    # podcast episode previously listed, etc.) route through that source's
-    # handler so the cache tier + extract_override + post_fetch fire — same
-    # path fetch_subscription_item takes. Without this, a user-pasted URL
-    # that's already in the kp queue would re-fetch from scratch and bypass
-    # kp's prepared Topic Card.
     if cached and cached.source_key in subscriptions.SUBSCRIPTIONS:
         return await _fetch_via_subscription_handler(context, cached)
 
@@ -124,15 +118,9 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | None:
     """Re-route a user-pasted URL through its known subscription's handler.
 
-    Same shape as `fetch_subscription_item`'s post-resolution path: handler
-    prepends source-specific tiers (eg kp_queue_cache), runs post_fetch
-    (Notion Consumed=true), and uses extract_override if the source has a
-    prepared extract (eg kp's Topic Card).
-
-    Uses the stub's stored ``url`` (not the user's normalised paste) for
-    every handler hook + the fetcher call — kp's queue.db and Notion API
-    are keyed on kp's url, and a normalization-shape mismatch between NA
-    and kp would silently drop the cache hit.
+    Uses ``cached.url`` raw (not the normalised form) — kp's queue.db and
+    Notion API are keyed on the original URL, so any normalisation drift
+    silently drops the cache hit.
     """
     loop = asyncio.get_running_loop()
     source = cached.source_key

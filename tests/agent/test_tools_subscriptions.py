@@ -42,7 +42,6 @@ async def test_drilldown_content_id_round_trips_through_extraction() -> None:
     `ask_about_content` call can use it without rewriting."""
     raw_url = "https://example.com/article?utm_source=tldr"
     source = "tldr_data"
-    # Listing-time content_id (normalised internally — utm strip).
     content_id = make_subscription_content_id(source, raw_url)
     body = "x" * 1500
 
