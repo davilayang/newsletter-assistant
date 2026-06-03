@@ -40,6 +40,7 @@ packages/knowledge/
 │   │   ├── rss_feed.py                ← podcast RSS/Atom (audio enclosures)
 │   │   └── youtube_playlist.py        ← YouTube playlist/channel Atom feed
 │   └── fetcher/
+│       ├── README.md                  ← tier contract + registration recipe
 │       ├── orchestrator.py            ← fetch_and_cache() — single entry point
 │       ├── data_models.py             ← FetchResult dataclass
 │       ├── validator.py               ← is_valid_content() — paywall/Cloudflare detection
@@ -49,6 +50,11 @@ packages/knowledge/
 │       ├── youtube_api.py             ← Tier: youtube-transcript-api
 │       ├── podcast.py                 ← Tier: httpx download → Groq Whisper
 │       ├── arxiv_fetcher.py           ← Tier: arxiv API + pymupdf4llm PDF→markdown
+│       ├── pdf_extract.py             ← Shared pymupdf4llm extractor (used by arxiv + pdf tiers)
+│       ├── pdf_fetcher.py             ← Tier: generic PDF URLs (pymupdf4llm only)
+│       ├── facebook_scraper_api4.py   ← Tier: Facebook posts (RapidAPI scraperapi4)
+│       ├── facebook_scraper3.py       ← Tier: Facebook posts fallback (RapidAPI scraper3)
+│       ├── kp_queue.py                ← Tier: kp's local queue.db extraction cache (kp_queue subscription only)
 │       └── rss.py                     ← Utility: fetch RSS/Atom XML (no parsing)
 └── pyproject.toml
 ```
@@ -85,11 +91,15 @@ Consumers:
 
 | Source | Tier order |
 |---|---|
-| YouTube URLs | `youtube_captions` |
+| YouTube URLs  | `youtube_captions` |
 | Podcast audio | `groq_whisper` (ffmpeg-chunked if >25 MB) |
 | arXiv URLs    | `arxiv` → `jina` |
 | Medium URLs   | `jina` → `rapidapi` |
+| PDF URLs      | `pdf` (pymupdf4llm; heavy PDFs route through kp's async pipeline) |
+| Facebook URLs | `facebook_scraper_api4` → `facebook_scraper3` |
 | Other URLs    | `jina` → `tavily` |
+
+Subscription drilldowns can prepend extra tiers via `SourceHandler.prefix_tiers` — `kp_queue` items prepend `kp_queue_cache` to short-circuit when kp has already extracted the URL. See [`src/knowledge/fetcher/README.md`](src/knowledge/fetcher/README.md) for the tier contract.
 
 State machine on each cached row:
 - `scrape_status`: `pending → snippet_only → partial → full` (advances only, never regresses)
