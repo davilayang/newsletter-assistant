@@ -22,7 +22,10 @@ _RAW_BODY = (
 
 @pytest.fixture
 def queue_db(tmp_path: Path) -> Path:
-    """Build a minimal kp queue.db fixture: one row extracted, one not."""
+    """Build a minimal kp queue.db fixture: one row extracted (with a
+    `topic_card` row in `extraction_calls`), one not extracted. Schema
+    mirrors kp 0.15.0 — `extraction_payload` and friends are gone; the
+    Topic Card lives in `extraction_calls.output` JSON."""
     db_path = tmp_path / "queue.db"
     conn = sqlite3.connect(db_path)
     conn.executescript(
@@ -39,17 +42,33 @@ def queue_db(tmp_path: Path) -> Path:
             fetched_content_char_count  INTEGER,
             content_hash                TEXT,
             extracted_at                TEXT,
-            extraction_prompt_label     TEXT,
             extraction_model            TEXT,
-            prompt_sha256               TEXT,
-            tokens_in                   INTEGER,
-            tokens_out                  INTEGER,
-            extraction_payload          TEXT,
+            extractor_label             TEXT,
+            extractor_sha256            TEXT,
+            tokens_in_total             INTEGER,
+            tokens_out_total            INTEGER,
+            langfuse_trace_id           TEXT,
             error_text                  TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id  TEXT NOT NULL,
+            call_kind       TEXT NOT NULL,
+            prompt_label    TEXT NOT NULL,
+            prompt_sha256   TEXT NOT NULL,
+            schema_name     TEXT,
+            model           TEXT NOT NULL,
+            output          TEXT NOT NULL,
+            tokens_in       INTEGER NOT NULL,
+            tokens_out      INTEGER NOT NULL,
+            cached_tokens   INTEGER,
+            duration_ms     REAL,
+            extracted_at    TEXT NOT NULL,
+            node_metadata   TEXT
         );
         """
     )
-    payload = {
+    topic_card = {
         "extracted_title": "Best paper ever",
         "core_mechanism": "Henry trains models to do X.",
         "best_example": "Microsoft used this in production.",
@@ -61,8 +80,8 @@ def queue_db(tmp_path: Path) -> Path:
         """
         INSERT INTO queue_items (
             notion_page_id, url, canonical_url, content_type,
-            raw_content, extracted_at, extraction_payload
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            raw_content, extracted_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
             "page-A",
@@ -71,7 +90,26 @@ def queue_db(tmp_path: Path) -> Path:
             "arXiv",
             _RAW_BODY,
             "2026-05-30T12:00:00Z",
-            json.dumps(payload),
+        ),
+    )
+    conn.execute(
+        """
+        INSERT INTO extraction_calls (
+            notion_page_id, call_kind, prompt_label, prompt_sha256,
+            schema_name, model, output, tokens_in, tokens_out, extracted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "page-A",
+            "topic_card",
+            "topic_card_v1",
+            "0" * 64,
+            "TopicCard",
+            "gpt-4.1-mini",
+            json.dumps(topic_card),
+            100,
+            50,
+            "2026-05-30T12:00:00Z",
         ),
     )
     conn.execute(
@@ -165,6 +203,203 @@ def test_load_extraction_md_returns_none_for_not_yet_extracted(kp_settings):
     from knowledge.fetcher.kp_queue import load_extraction_md
 
     assert load_extraction_md("https://example.com/not-extracted") is None
+
+
+def test_load_extraction_md_picks_latest_topic_card_row(monkeypatch, tmp_path: Path):
+    """LangGraph refinement can write multiple topic_card rows per page.
+    The reader must use the latest (extracted_at DESC, id DESC tiebreak)."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_extraction_md
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        (
+            "p-X",
+            "https://x.example/",
+            "https://x.example/",
+            "body",
+            "2026-06-01T00:00:00Z",
+        ),
+    )
+    # Two topic_card rows; the second (newer) carries the right title.
+    for title, ts in (
+        ("OLD title", "2026-06-01T00:00:00Z"),
+        ("NEW title", "2026-06-02T00:00:00Z"),
+    ):
+        conn.execute(
+            "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "p-X",
+                "topic_card",
+                "topic_card_v1",
+                "0" * 64,
+                "gpt-4.1-mini",
+                json.dumps({"extracted_title": title}),
+                1,
+                1,
+                ts,
+            ),
+        )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    md = load_extraction_md("https://x.example/")
+    assert md is not None
+    assert "NEW title" in md
+    assert "OLD title" not in md
+
+
+def test_load_extraction_md_returns_none_when_no_topic_card_row(
+    monkeypatch, tmp_path: Path
+):
+    """Page extracted but topic_card call failed: extraction_calls has no
+    topic_card row for the page (kp's three-call shape lets topic_card
+    fail independently of narrative). NA falls back gracefully."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import fetch, load_extraction_md
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        (
+            "p-N",
+            "https://n.example/",
+            "https://n.example/",
+            "body of n",
+            "2026-06-01T00:00:00Z",
+        ),
+    )
+    # Narrative row only; no topic_card row for this page.
+    conn.execute(
+        "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "p-N",
+            "narrative",
+            "narrative_v1",
+            "0" * 64,
+            "gpt-4.1-mini",
+            "# Narrative only",
+            1,
+            1,
+            "2026-06-01T00:00:00Z",
+        ),
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    assert load_extraction_md("https://n.example/") is None
+    # fetch still returns raw content (title falls back to empty).
+    result = fetch("https://n.example/")
+    assert "body of n" in result.content
+    assert result.title == ""
+
+
+def test_lookup_extracted_titles_reads_latest_topic_card(monkeypatch, tmp_path: Path):
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import lookup_extracted_titles
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    for pid in ("p1", "p2", "p3"):
+        conn.execute(
+            "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+            (pid, f"https://{pid}/", f"https://{pid}/", "body", "2026-06-01T00:00:00Z"),
+        )
+    # p1 has two topic_card rows; latest carries "p1 latest". p2 has narrative
+    # only (should be omitted). p3 has one topic_card row.
+    rows = [
+        (
+            "p1",
+            "topic_card",
+            json.dumps({"extracted_title": "p1 old"}),
+            "2026-06-01T00:00:00Z",
+        ),
+        (
+            "p1",
+            "topic_card",
+            json.dumps({"extracted_title": "p1 latest"}),
+            "2026-06-02T00:00:00Z",
+        ),
+        ("p2", "narrative", "# narrative", "2026-06-01T00:00:00Z"),
+        (
+            "p3",
+            "topic_card",
+            json.dumps({"extracted_title": "p3 title"}),
+            "2026-06-01T00:00:00Z",
+        ),
+    ]
+    for pid, kind, output, ts in rows:
+        conn.execute(
+            "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (pid, kind, "x_v1", "0" * 64, "gpt-4.1-mini", output, 1, 1, ts),
+        )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    assert lookup_extracted_titles(["p1", "p2", "p3", "p-missing"]) == {
+        "p1": "p1 latest",
+        "p3": "p3 title",
+    }
 
 
 # ---------------------------------------------------------------------------
