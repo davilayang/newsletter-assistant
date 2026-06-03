@@ -97,7 +97,7 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 
 **Add a new subscription source type:**
 1. Implement the fetcher in `subscriptions/from_<type>.py` — list items + per-item fetch.
-2. Register a `SourceHandler` in `subscriptions/_handlers.py` to keep `tools/subscriptions.py` type-agnostic. Hooks: `prefix_tiers(url)` to prepend tiers (e.g. `kp_queue_cache`), `extract_override(content_id, raw)` to short-circuit sub-agent extraction with prepared markdown, `post_fetch(...)` for source-specific side effects.
+2. Register a `SourceHandler` in `subscriptions/_handlers.py` to keep `tools/subscriptions.py` type-agnostic. Hooks: `prefix_tiers(url)` to prepend tiers (e.g. `kp_queue_cache`), `extract_override(url, content)` to short-circuit sub-agent extraction with prepared markdown, `post_fetch(url)` for source-specific side effects.
 3. Add the new `type:` value to `config/subscriptions.yaml` entries (validated via the discriminated-union shape in `core.config_loaders`).
 
 **Swap LLM or TTS provider:**

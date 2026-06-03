@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.34.2] — 2026-06-03
+
 ### Changed
 
 - **PDF extraction is now pymupdf4llm-only — LlamaParse REST tier removed.** Voice agent prefers latency over polish on PDF rendering: LlamaParse's per-page submit + poll loop pushed multi-page docs to 30–60s, unacceptable for live turns. Heavier extractions (multi-page papers with tables / figures) belong upstream in kp's Dagster pipeline; NA surfaces them back via the `kp_queue_cache` fetcher tier when the user adds the URL to the Notion queue. (`packages/knowledge/src/knowledge/fetcher/pdf_extract.py`, `packages/knowledge/src/knowledge/fetcher/pdf_fetcher.py`, `packages/knowledge/src/knowledge/fetcher/arxiv_fetcher.py`)

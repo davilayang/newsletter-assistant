@@ -265,6 +265,7 @@ config/                   # Runtime config files (not gitignored)
   relations.yaml            # Relation taxonomy for the facts table (loaded by core/relations.py)
   langfuse_scores.yaml      # Score config descriptions for Langfuse dashboard (applied via scripts/setup-langfuse.sh)
   help.yaml                 # Pre-rendered /help response read aloud by the agent (zero token cost per turn)
+  stop.yaml                 # Deterministic stop-bypass triggers (whitelist, ≤3-word cap); agent skips LLM and acks immediately
   themes/                   # UI theme YAML files (e.g. doom-64.yaml) loaded by the frontend
   Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle, /dags → dagster (host)
 
@@ -278,6 +279,7 @@ data/                     # Runtime — gitignored
   chroma/                 # ChromaDB vector index (rebuildable from raw_store.db)
   research_output/        # Markdown documents written by Claude during research sessions
   research_context/       # Temp article files for Claude to Read (auto-generated)
+  research_streams/       # JSONL crash-recovery stream backups for research panel sessions (auto-generated)
   codebases/              # Git repos for research panel context picker (symlinks locally, cloned on deploy)
 
 creds/                    # GCP OAuth credentials — gitignored
