@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.35.2] — 2026-06-03
+
 ### Removed
 
 - **Pruned unnecessary tests** (~790 lines): seven low-value files (`test_profile_vocab`, `test_topic_vocab`, `test_agent_session_config`, `test_llm_fallback`, `test_jina_prelude`, `test_app`, `test_extraction_followups`) plus partial trims (`test_llm_extraction::TestFetchToolExtraction` — superseded by `test_extract_content_topic_card.py`; two pydantic-restatement cases in `test_extraction_schemas`; the DDL substring assertion in `test_session_store_turns_v2`; the parser-contract case in `test_subscription_default_author`).
