@@ -44,9 +44,12 @@ services/agent/
 │   │   ├── context.py                 ← build_chat_context, inject_per_turn, end_session (card composers moved to core.prompts.composers)
 │   │   └── summarize.py               ← python -m agent.memory.summarize <session_id>
 │   ├── subscriptions/
+│   │   ├── __init__.py                ← re-exports make_subscription_content_id + SourceHandler registry
 │   │   ├── from_email.py              ← Gmail → Medium, TLDR, The Batch, Boring Cash Cow
 │   │   ├── from_rss.py                ← RSS/Atom → podcast episodes
 │   │   ├── from_youtube.py            ← YouTube playlist Atom → video listings
+│   │   ├── from_kp_queue.py           ← Notion Queue DB → kp_queue items (uses kp's queue.db cache)
+│   │   ├── _handlers.py               ← SourceHandler Protocol + registry (prefix_tiers / extract_override / post_fetch hooks)
 │   │   ├── registry.py                ← snapshot of core.config_loaders.load_subscriptions()
 │   │   └── _identity.py               ← make_subscription_content_id(source_key, url)
 │   ├── tools/                         ← LLM @function_tool registrations
@@ -93,9 +96,9 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 3. Add it to `_ALL_TOOLS` in `agent.py` so it gets registered with the AgentSession.
 
 **Add a new subscription source type:**
-1. Implement the fetcher in `subscriptions/from_<type>.py` — list episodes + fetch one item.
-2. Wire it into the dispatch in `tools/subscriptions.py`.
-3. Add the new `type:` value to `config/subscriptions.yaml` entries.
+1. Implement the fetcher in `subscriptions/from_<type>.py` — list items + per-item fetch.
+2. Register a `SourceHandler` in `subscriptions/_handlers.py` to keep `tools/subscriptions.py` type-agnostic. Hooks: `prefix_tiers(url)` to prepend tiers (e.g. `kp_queue_cache`), `extract_override(url, content)` to short-circuit sub-agent extraction with prepared markdown, `post_fetch(url)` for source-specific side effects.
+3. Add the new `type:` value to `config/subscriptions.yaml` entries (validated via the discriminated-union shape in `core.config_loaders`).
 
 **Swap LLM or TTS provider:**
 - Edit `config/models.yaml` keys (provider, model, base_url, attempt_timeout). `model_factory.py` handles dispatch.

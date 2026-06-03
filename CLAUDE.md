@@ -265,6 +265,7 @@ config/                   # Runtime config files (not gitignored)
   relations.yaml            # Relation taxonomy for the facts table (loaded by core/relations.py)
   langfuse_scores.yaml      # Score config descriptions for Langfuse dashboard (applied via scripts/setup-langfuse.sh)
   help.yaml                 # Pre-rendered /help response read aloud by the agent (zero token cost per turn)
+  stop.yaml                 # Deterministic stop-bypass triggers (whitelist, ≤3-word cap); agent skips LLM and acks immediately
   themes/                   # UI theme YAML files (e.g. doom-64.yaml) loaded by the frontend
   Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle, /dags → dagster (host)
 
@@ -278,6 +279,7 @@ data/                     # Runtime — gitignored
   chroma/                 # ChromaDB vector index (rebuildable from raw_store.db)
   research_output/        # Markdown documents written by Claude during research sessions
   research_context/       # Temp article files for Claude to Read (auto-generated)
+  research_streams/       # JSONL crash-recovery stream backups for research panel sessions (auto-generated)
   codebases/              # Git repos for research panel context picker (symlinks locally, cloned on deploy)
 
 creds/                    # GCP OAuth credentials — gitignored
@@ -328,12 +330,12 @@ TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallb
 ```
 YouTube:    youtube-transcript-api (captions)
 Podcast:    httpx download → Groq Whisper (+ ffmpeg chunking if >25MB)
-arXiv:      arxiv package (metadata) + shared PDF extractor (LlamaParse agentic_plus → pymupdf4llm)
-Other PDF:  shared PDF extractor (LlamaParse cost_effective → pymupdf4llm)
+arXiv:      arxiv package (metadata) + shared PDF extractor (pymupdf4llm)
+Other PDF:  shared PDF extractor (pymupdf4llm)
 Medium:     Jina Reader → mediumapi.com (RapidAPI)
 Other URLs: Jina Reader → Tavily
 ```
-PDF rendering is centralised in `knowledge/fetcher/pdf_extract.py` (LlamaParse REST primary → pymupdf4llm fallback); the arxiv and generic-PDF tiers both call into it with their own LlamaParse credit tier. Without `LLAMA_CLOUD_API_KEY`, LlamaParse is skipped and pymupdf4llm renders locally.
+PDF rendering is centralised in `knowledge/fetcher/pdf_extract.py` — pymupdf4llm only, local + fast. pymupdf4llm produces *something* for any PDF (prose extracts cleanly; structure on tables / equations / figures is lossy). Heavier extractions are better served by kp's async Dagster pipeline; NA surfaces them asynchronously via the `kp_queue_cache` fetcher tier on *subsequent* drilldowns, once the user has added the URL to the Notion queue and kp has processed it.
 `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
 **Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) pass raw content through a cheap LLM that extracts multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections) plus a structured Topic Card JSON block — typically ~2-3K chars. Raw content never enters the main agent's ChatContext. Topic Card persists to `topic_attrs` via post-parse pydantic validation. `ask_about_content` loads full content from SQLite for deep-dive follow-ups.
@@ -397,10 +399,6 @@ The server exposes:
    - `JINA_API_KEY` *(optional — higher rate limits)*
    - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
    - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
-   - `LLAMA_CLOUD_API_KEY` *(optional — LlamaParse PDF extraction; blank → pymupdf4llm-only fallback)*
-   - `LLAMA_CLOUD_BASE_URL` *(optional — default `https://api.cloud.eu.llamaindex.ai`; switch regions if your key is US)*
-   - `LLAMA_PARSE_TIER_ARXIV` *(optional — default `agentic_plus`; LlamaParse credit tier for arxiv PDFs)*
-   - `LLAMA_PARSE_TIER_PDF` *(optional — default `cost_effective`; LlamaParse credit tier for generic `.pdf` URLs)*
    - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
    - `KP_DATA_DIR` *(optional — host path to kp's `data/` directory; when set, registers the `kp_queue_cache` fetcher tier (reads `<KP_DATA_DIR>/queue.db`) AND is RO-mounted into NA's datasette under the `tools` compose profile. `queue.db` must exist inside it.)*
    - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v3`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
