@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.35.3] — 2026-06-03
+
 ### Changed
 
-- **kp_queue drilldown now persists kp's TopicCard + publishes kp's Followups chips** — `extract_override` returns a `KpExtractionArtifacts` dataclass instead of bare markdown; the call sites mirror the TopicCard into `raw_store.topic_attrs` (so the next-turn Topic Card injection fires) and publish the 4-6 follow-up questions to the frontend as chips. Closes the parity gap where kp-sourced items skipped both downstream consumers. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/subscriptions/_handlers.py`, `services/agent/src/agent/tools/{content,subscriptions}.py`)
+- **kp_queue drilldown now persists Topic Card + publishes follow-up chips** — same downstream wiring as the sub-agent extraction path; `extract_override` returns a `KpExtractionArtifacts` dataclass (markdown + TopicCard + Followups pydantic instances) instead of bare markdown. Closes the parity gap where kp-sourced items skipped both consumers. Dead URL-keyed `load_extraction_md` helpers dropped (zero callers). (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/subscriptions/_handlers.py`, `services/agent/src/agent/tools/{content,subscriptions}.py`)
 
 ---
 
