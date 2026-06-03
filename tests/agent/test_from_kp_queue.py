@@ -388,6 +388,28 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
 
     kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
 
+    from core.extraction.schemas import Followups, TopicCard
+    from knowledge.fetcher.kp_queue import KpExtractionArtifacts
+
+    kp_artifacts = KpExtractionArtifacts(
+        topic_card_md=kp_topic_card,
+        topic_card=TopicCard(
+            extracted_title="kp Title",
+            core_mechanism="kp summary.",
+            best_example="kp specific example.",
+            transferable_pattern="apply elsewhere.",
+            main_tension="speed vs depth.",
+        ),
+        followups=Followups(
+            questions=[
+                "How does kp evaluate quality?",
+                "What's the next step here?",
+                "Which model produced this?",
+                "Where does this generalise?",
+            ]
+        ),
+    )
+
     stub = _make_stub_row(url="https://arxiv.org/abs/2605.00001", source_key="kp_queue")
 
     with (
@@ -407,10 +429,14 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
             },
         ),
         patch(
-            "agent.subscriptions._handlers.load_extraction_md_by_page_id",
-            return_value=kp_topic_card,
+            "agent.subscriptions._handlers.load_kp_extraction_artifacts_by_page_id",
+            return_value=kp_artifacts,
         ),
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
+        patch("agent.tools.subscriptions.persist_topic_card") as mock_persist,
+        patch(
+            "agent.tools.subscriptions.publish_followups", new_callable=AsyncMock
+        ) as mock_publish,
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch("core.llm.call", new_callable=AsyncMock) as mock_llm,
     ):
@@ -429,9 +455,19 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
     # mark_consumed now receives the page_id parsed from content_id directly,
     # no URL→page_id lookup roundtrip.
     mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
-    # extract_override returned the kp Topic Card → sub-agent extract skipped.
+    # extract_override returned kp's artifacts → sub-agent extract skipped.
     mock_llm.assert_not_called()
     assert result == kp_topic_card
+    # TopicCard mirrored into NA's raw_store and chips published — same
+    # downstream wiring as the sub-agent extraction path.
+    mock_persist.assert_called_once()
+    persisted_args = mock_persist.call_args.args
+    assert persisted_args[0] == "kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd"
+    assert persisted_args[1].extracted_title == "kp Title"
+    mock_publish.assert_awaited_once()
+    publish_args = mock_publish.call_args.args
+    assert publish_args[1] == "kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd"
+    assert len(publish_args[2]) == 4
 
 
 @pytest.mark.asyncio
@@ -464,7 +500,7 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
             },
         ),
         patch(
-            "agent.subscriptions._handlers.load_extraction_md_by_page_id",
+            "agent.subscriptions._handlers.load_kp_extraction_artifacts_by_page_id",
             return_value=None,  # no kp extraction → fall through
         ),
         patch("agent.subscriptions._handlers.mark_consumed"),

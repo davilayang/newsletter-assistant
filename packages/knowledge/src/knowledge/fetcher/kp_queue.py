@@ -15,12 +15,33 @@ import json
 import logging
 import sqlite3
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from core.config import settings
+from core.extraction.schemas import Followups, TopicCard
+from pydantic import ValidationError
 
 from .data_models import FetchResult
+
+
+@dataclass(frozen=True)
+class KpExtractionArtifacts:
+    """All three precomputed extraction outputs for a kp queue row.
+
+    `topic_card_md`: rendered markdown for the LLM tool result (composed
+    from the topic_card pydantic instance). `topic_card`: pydantic model
+    for `_persist_topic_card`. `followups`: pydantic model for the chip
+    publisher. Any of the latter two may be None if the corresponding
+    `extraction_calls` row is missing or malformed; the caller skips that
+    side-effect rather than aborting the whole drilldown.
+    """
+
+    topic_card_md: str
+    topic_card: TopicCard | None
+    followups: Followups | None
+
 
 logger = logging.getLogger(__name__)
 
@@ -95,23 +116,12 @@ SELECT q.raw_content, q.extracted_at,
  LIMIT 1
 """
 
-_SELECT_BY_PAGE_ID = """
-SELECT q.raw_content, q.extracted_at,
-       (SELECT ec.output FROM extraction_calls ec
-         WHERE ec.notion_page_id = q.notion_page_id
-           AND ec.call_kind = 'topic_card'
-         ORDER BY ec.extracted_at DESC, ec.id DESC
-         LIMIT 1) AS topic_card_output
-  FROM queue_items q
- WHERE q.notion_page_id = ?
-   AND q.extracted_at IS NOT NULL
-"""
-
 
 def fetch(url: str) -> FetchResult:
     """Return kp's raw_content for ``url`` so ``ask_about_content`` can
-    quote exact passages later. Topic Card surfaces separately via
-    :func:`load_extraction_md`."""
+    quote exact passages later. The Topic Card surfaces separately via
+    :func:`load_kp_extraction_artifacts_by_page_id` (the handler's
+    extract-override path)."""
     row = _read_extracted_row(url)
     if isinstance(row, FetchResult):
         return row
@@ -163,56 +173,95 @@ def _read_extracted_row(url: str) -> Any:
     return row
 
 
-def load_extraction_md(url: str) -> str | None:
-    """Return kp's composed Topic Card markdown for ``url``, or None if
-    no extracted row exists. Used by the source-handler ``extract_override``
-    hook so NA can skip the sub-agent extract when kp already did the work.
-    """
-    row = _read_extracted_row(url)
-    if isinstance(row, FetchResult):
-        return None
-    return _compose_md_from_row(row)
+_SELECT_ARTIFACTS_BY_PAGE_ID = """
+SELECT
+    (SELECT ec.output FROM extraction_calls ec
+      WHERE ec.notion_page_id = q.notion_page_id
+        AND ec.call_kind = 'topic_card'
+      ORDER BY ec.extracted_at DESC, ec.id DESC
+      LIMIT 1) AS topic_card_output,
+    (SELECT ec.output FROM extraction_calls ec
+      WHERE ec.notion_page_id = q.notion_page_id
+        AND ec.call_kind = 'followups'
+      ORDER BY ec.extracted_at DESC, ec.id DESC
+      LIMIT 1) AS followups_output
+  FROM queue_items q
+ WHERE q.notion_page_id = ?
+   AND q.extracted_at IS NOT NULL
+"""
 
 
-def load_extraction_md_by_page_id(notion_page_id: str) -> str | None:
-    """PK-keyed variant of :func:`load_extraction_md`. Used by the
-    kp_queue source handler now that content_ids encode notion_page_id —
-    skips the URL OR canonical_url full-table-scan in favour of an
-    indexed PK seek.
-    """
-    row = _read_extracted_row_by_page_id(notion_page_id)
-    if row is None:
-        return None
-    return _compose_md_from_row(row)
+def load_kp_extraction_artifacts_by_page_id(
+    notion_page_id: str,
+) -> KpExtractionArtifacts | None:
+    """Load topic_card markdown + typed TopicCard + typed Followups in one
+    queue.db round-trip. Returns None when the page isn't extracted yet,
+    when queue.db is unreachable, or when the latest `topic_card` row is
+    missing / has unparseable JSON / composes to an empty markdown body
+    (no point publishing chips without a Topic Card to pair them with for
+    the per-turn injection).
 
-
-def _compose_md_from_row(row: sqlite3.Row) -> str | None:
-    payload = _parse_topic_card_output(row["topic_card_output"])
-    if payload is None:
-        return None
-    md = _compose_topic_card_md(payload)
-    return md or None
-
-
-def _read_extracted_row_by_page_id(notion_page_id: str) -> sqlite3.Row | None:
-    """PK-indexed sibling of :func:`_read_extracted_row`. Returns the row
-    or None on miss / unreachable DB.
+    Degraded-mode contract — the returned `KpExtractionArtifacts.topic_card`
+    is None when the topic_card row's JSON parses but fails pydantic schema
+    validation; `topic_card_md` still ships (composed from the parsed dict)
+    so the agent sees usable markdown even when persistence has to be
+    skipped. `followups` is None on missing OR schema-invalid Followups
+    rows — chips just stay empty in that case.
     """
     db_path = settings.kp_queue_db_path
     if not db_path:
         return None
     try:
         with _connect_ro(db_path) as conn:
-            row = conn.execute(_SELECT_BY_PAGE_ID, (notion_page_id,)).fetchone()
+            row = conn.execute(
+                _SELECT_ARTIFACTS_BY_PAGE_ID, (notion_page_id,)
+            ).fetchone()
     except sqlite3.OperationalError as exc:
         logger.warning(
-            "kp_queue_cache._read_extracted_row_by_page_id: "
+            "kp_queue_cache.load_kp_extraction_artifacts_by_page_id: "
             "queue.db unreachable at %s — %s",
             db_path,
             exc,
         )
         return None
-    return row
+    if row is None:
+        return None
+    topic_payload = _parse_topic_card_output(row["topic_card_output"])
+    if topic_payload is None:
+        return None
+    md = _compose_topic_card_md(topic_payload)
+    if not md:
+        return None
+    topic_card = _validate_topic_card(row["topic_card_output"])
+    followups = _validate_followups(row["followups_output"])
+    return KpExtractionArtifacts(
+        topic_card_md=md, topic_card=topic_card, followups=followups
+    )
+
+
+def _validate_topic_card(output: str | None) -> TopicCard | None:
+    """Parse `extraction_calls.output` JSON into a TopicCard pydantic
+    instance. Returns None on missing or schema-invalid output — the
+    caller skips persistence in that case (e.g. legacy kp rows missing a
+    required field shouldn't break the drilldown).
+    """
+    if not output:
+        return None
+    try:
+        return TopicCard.model_validate_json(output)
+    except ValidationError as exc:
+        logger.warning("kp_queue_cache: TopicCard schema mismatch — %s", exc)
+        return None
+
+
+def _validate_followups(output: str | None) -> Followups | None:
+    if not output:
+        return None
+    try:
+        return Followups.model_validate_json(output)
+    except ValidationError as exc:
+        logger.warning("kp_queue_cache: Followups schema mismatch — %s", exc)
+        return None
 
 
 def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:

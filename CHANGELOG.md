@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.3] — 2026-06-03
+
+### Changed
+
+- **kp_queue drilldown now persists Topic Card + publishes follow-up chips** — same downstream wiring as the sub-agent extraction path; `extract_override` returns a `KpExtractionArtifacts` dataclass (markdown + TopicCard + Followups pydantic instances) instead of bare markdown. Closes the parity gap where kp-sourced items skipped both consumers. Dead URL-keyed `load_extraction_md` helpers dropped (zero callers). (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/subscriptions/_handlers.py`, `services/agent/src/agent/tools/{content,subscriptions}.py`)
+
+---
+
 ## [0.35.2] — 2026-06-03
 
 ### Removed

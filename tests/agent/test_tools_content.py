@@ -99,6 +99,23 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
 
     kp_topic_card = "# Topic Card from kp."
 
+    from core.extraction.schemas import Followups, TopicCard
+    from knowledge.fetcher.kp_queue import KpExtractionArtifacts
+
+    kp_artifacts = KpExtractionArtifacts(
+        topic_card_md=kp_topic_card,
+        topic_card=TopicCard(
+            extracted_title="Topic Card from kp",
+            core_mechanism="kp mechanism.",
+            best_example="kp example.",
+            transferable_pattern="kp pattern.",
+            main_tension="kp tension.",
+        ),
+        followups=Followups(
+            questions=["q1?", "q2?", "q3?", "q4?"],
+        ),
+    )
+
     with (
         patch("agent.tools.content.store.get_content_by_id", return_value=None),
         patch("agent.tools.content.store.get_content_by_url", return_value=stub),
@@ -114,10 +131,14 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
             },
         ),
         patch(
-            "agent.subscriptions._handlers.load_extraction_md_by_page_id",
-            return_value=kp_topic_card,
+            "agent.subscriptions._handlers.load_kp_extraction_artifacts_by_page_id",
+            return_value=kp_artifacts,
         ),
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
+        patch("agent.tools.content.persist_topic_card") as mock_persist,
+        patch(
+            "agent.tools.content.publish_followups", new_callable=AsyncMock
+        ) as mock_publish,
         patch("agent.tools.content.fetch_and_cache", side_effect=_fake_fetch_and_cache),
     ):
         from agent.tools.content import fetch_user_content
@@ -130,6 +151,11 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
     # page_id parsed from content_id directly — no URL→page_id lookup.
     mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
     assert result == kp_topic_card
+    # kp's TopicCard + Followups wired into NA's downstream consumers.
+    mock_persist.assert_called_once()
+    assert mock_persist.call_args.args[1].extracted_title == "Topic Card from kp"
+    mock_publish.assert_awaited_once()
+    assert mock_publish.call_args.args[2] == ["q1?", "q2?", "q3?", "q4?"]
 
 
 @pytest.mark.asyncio
