@@ -14,7 +14,7 @@ import httpx
 
 from core.config import settings
 from knowledge import store
-from knowledge.fetcher.kp_queue import lookup_notion_page_id
+from knowledge.fetcher.kp_queue import lookup_extracted_titles, lookup_notion_page_id
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
 
@@ -107,6 +107,20 @@ class NotionQueueClient:
         )
         return list(resp.get("results", []))
 
+    def list_consumed(self, *, page_size: int) -> list[dict[str, Any]]:
+        """Return up to ``page_size`` Consumed=true rows sorted by
+        Last edited time DESC. Used by the listing's topic-miss fallback
+        so the agent can say "you already viewed X" instead of "no items
+        match" when the user asks for something they previously drilled.
+        """
+        resp: Any = self.client.data_sources.query(
+            data_source_id=settings.notion_queue_data_source_id,
+            filter={"property": "Consumed", "checkbox": {"equals": True}},
+            sorts=[{"timestamp": "last_edited_time", "direction": "descending"}],
+            page_size=page_size,
+        )
+        return list(resp.get("results", []))
+
     def mark_consumed(self, notion_page_id: str) -> None:
         """Set Consumed=true on the given Queue row. Best-effort: logs
         and swallows API errors so a Notion outage doesn't break the
@@ -130,6 +144,49 @@ _notion_queue = NotionQueueClient()
 
 
 # ── Listing path ──────────────────────────────────────────────────────────────
+
+
+async def _find_consumed_match(
+    loop: asyncio.AbstractEventLoop, topic: str, *, max_results: int
+) -> str | None:
+    """Return a "you already viewed X" string if a Consumed row matches
+    ``topic`` (Notion Name or kp's extracted_title); None otherwise.
+
+    Best-effort: any Notion / queue.db error returns None so the caller
+    falls back to the plain "no items match" message.
+    """
+    try:
+        pages = await loop.run_in_executor(
+            None,
+            lambda: _notion_queue.list_consumed(page_size=min(max_results * 5, 100)),
+        )
+    except (APIResponseError, httpx.HTTPError, httpx.TimeoutException) as exc:
+        logger.warning("_find_consumed_match: Notion query failed: %s", exc)
+        return None
+    rows = [r for r in (_row_from_notion(p) for p in pages) if r is not None]
+    if not rows:
+        return None
+    kp_titles = await loop.run_in_executor(
+        None,
+        lambda: lookup_extracted_titles([r["notion_page_id"] for r in rows]),
+    )
+    topic_lower = topic.lower()
+    matches = [
+        r
+        for r in rows
+        if topic_lower in r["title"].lower()
+        or (
+            kp_titles.get(r["notion_page_id"], "")
+            and topic_lower in kp_titles[r["notion_page_id"]].lower()
+        )
+    ]
+    if not matches:
+        return None
+    head = matches[0]
+    return (
+        f"No Ready items match {topic!r}, but you already viewed: "
+        f"{head['title']}. Ask me to fetch it again if you want a refresher."
+    )
 
 
 async def fetch_kp_queue_subscription(
@@ -183,14 +240,40 @@ async def fetch_kp_queue_subscription(
 
     rows = [r for r in (_row_from_notion(p) for p in pages) if r is not None]
 
+    # Bulk-attach kp's inferred title so the topic filter matches either side.
+    kp_titles = await loop.run_in_executor(
+        None,
+        lambda: lookup_extracted_titles([r["notion_page_id"] for r in rows]),
+    )
+    for r in rows:
+        r["kp_title"] = kp_titles.get(r["notion_page_id"], "")
+
     if topic:
         topic_lower = topic.lower()
-        rows = [r for r in rows if topic_lower in r["title"].lower()]
+        rows = [
+            r
+            for r in rows
+            if topic_lower in r["title"].lower()
+            or (r["kp_title"] and topic_lower in r["kp_title"].lower())
+        ]
 
+    total_matching = len(rows)
     rows = rows[:max_results]
     if not rows:
+        # Topic miss against Ready — peek at Consumed so the agent can say
+        # "you already viewed X" instead of "no items match".
+        if topic and _notion_queue.is_configured:
+            consumed_hit = await _find_consumed_match(
+                loop, topic, max_results=max_results
+            )
+            if consumed_hit:
+                return consumed_hit
         suffix = f" matching {topic!r}" if topic else ""
         return f"No {source_key} items found{suffix}."
+
+    # Boundary: a sub-page-size Notion response means we've seen all Ready
+    # rows; otherwise the queue may have more beyond this batch.
+    queue_exhausted = len(pages) < page_size
 
     # Listing uses Notion `Name` (user-given) over kp's `extracted_title`
     # so the agent labels items by what the user typed in Notion.
@@ -212,7 +295,20 @@ async def fetch_kp_queue_subscription(
             ),
         )
 
-    lines = [f"Latest {len(rows)} {source_key} items:\n"]
+    shown = len(rows)
+    if topic:
+        header = (
+            f"{shown} of {total_matching} {source_key} items matching " f"{topic!r}:\n"
+            if shown < total_matching
+            else f"All {shown} {source_key} items matching {topic!r}:\n"
+        )
+    else:
+        header = (
+            f"Latest {shown} {source_key} items (this is all):\n"
+            if queue_exhausted
+            else f"Latest {shown} {source_key} items (queue has more):\n"
+        )
+    lines = [header]
     for i, row in enumerate(rows, 1):
         content_id = make_subscription_content_id(source_key, row["url"])
         entry = f"{i}. {row['title']}\n   id: {content_id}"

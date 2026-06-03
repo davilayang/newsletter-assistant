@@ -82,9 +82,7 @@ async def fetch_subscription(
     # lookup is safe (no fuzzy matching needed).
     cfg = subscriptions.SUBSCRIPTIONS[source]
 
-    context.session.generate_reply(
-        instructions=f"Tell the user you're fetching from {cfg['label']} now."
-    )
+    context.session.say(f"Fetching from {cfg['label']} now.")
 
     match cfg["type"]:
         case "rss_podcast":
