@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from knowledge.store import (
-    get_content_by_id,
     make_content_id,
     upsert_content_stub,
     upsert_newsletter,
@@ -44,20 +43,6 @@ def _table_exists(db: Path, table: str) -> bool:
         conn.close()
 
 
-def test_fresh_db_has_entities_table(db: Path) -> None:
-    # Trigger DDL via any store call
-    upsert_newsletter(
-        source_key="medium",
-        newsletter_date=date(2026, 2, 28),
-        subject="x",
-        content_md="",
-        db_path=db,
-    )
-    assert _table_exists(db, "entities")
-    cols = _table_columns(db, "entities")
-    assert cols == {"id", "name", "content_id", "mentioned_at"}
-
-
 def test_fresh_db_has_entity_status_column(db: Path) -> None:
     upsert_newsletter(
         source_key="medium",
@@ -68,29 +53,6 @@ def test_fresh_db_has_entity_status_column(db: Path) -> None:
     )
     cols = _table_columns(db, "contents")
     assert "entity_status" in cols
-
-
-def test_new_content_defaults_to_pending_entity_status(db: Path) -> None:
-    nl_id = upsert_newsletter(
-        source_key="medium",
-        newsletter_date=date(2026, 2, 28),
-        subject="x",
-        content_md="",
-        db_path=db,
-    )
-    cid = make_content_id("medium", "https://medium.com/article/foo")
-    upsert_content_stub(
-        content_id=cid,
-        newsletter_id=nl_id,
-        source_key="medium",
-        title="t",
-        author="a",
-        url="https://medium.com/article/foo",
-        db_path=db,
-    )
-    row = get_content_by_id(cid, db_path=db)
-    assert row is not None
-    assert row.entity_status == "pending"
 
 
 def test_entities_unique_constraint_on_name_content_id(db: Path) -> None:

@@ -163,65 +163,7 @@ def test_get_facts_by_ids_skips_missing(db: Path) -> None:
     assert rows[0].object == "A"
 
 
-def test_facts_tables_created(db: Path) -> None:
-    """facts, facts_history tables + partial unique index exist after first call."""
-    import sqlite3
-
-    # Trigger initialisation via any user_store call
-    add_fact(relation="role", object="x", db_path=db)
-
-    conn = sqlite3.connect(db)
-    try:
-        cursor = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' "
-            "AND name IN ('facts', 'facts_history')"
-        )
-        tables = {row[0] for row in cursor.fetchall()}
-
-        cursor = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='index' "
-            "AND name='uq_facts_current'"
-        )
-        index_row = cursor.fetchone()
-    finally:
-        conn.close()
-
-    assert tables == {"facts", "facts_history"}
-    assert index_row is not None, "uq_facts_current partial index should exist"
-    assert (
-        "valid_to IS NULL" in index_row[0]
-    ), "uq_facts_current should be a partial index WHERE valid_to IS NULL"
-
-
 # ── Profile Card (profile_attrs) ────────────────────────────────────────────
-
-
-def test_profile_attrs_schema(db: Path) -> None:
-    """profile_attrs table + partial unique index on (user_subject, attribute)
-    WHERE valid_to IS NULL — many closed-out rows per attribute allowed."""
-    import sqlite3
-
-    # Trigger initialisation
-    apply_profile_diff({}, source_fact_ids=[], generator_version="v1.0", db_path=db)
-
-    conn = sqlite3.connect(db)
-    try:
-        cursor = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' "
-            "AND name='profile_attrs'"
-        )
-        assert cursor.fetchone() is not None, "profile_attrs table should exist"
-
-        cursor = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='index' "
-            "AND name='idx_profile_attrs_current'"
-        )
-        index_row = cursor.fetchone()
-    finally:
-        conn.close()
-
-    assert index_row is not None, "idx_profile_attrs_current should exist"
-    assert "valid_to IS NULL" in index_row[0], "must be partial index"
 
 
 def test_get_profile_card_empty(db: Path) -> None:

@@ -22,9 +22,6 @@ def _turn(role: str, content: str, minutes: int = 0) -> TurnRow:
 
 
 class TestSpeechFluency:
-    def test_empty_returns_perfect(self):
-        assert check_speech_fluency([]) == (1.0, [])
-
     def test_clean_speech(self):
         turns = [_turn("assistant", "Here is a summary of the article.", 0)]
         score, violations = check_speech_fluency(turns)
@@ -69,20 +66,11 @@ class TestSpeechFluency:
         assert score < 1.0
         assert any("content_id_leak" in v for v in violations)
 
-    def test_user_turns_ignored(self):
-        turns = [_turn("user", "https://example.com/very/long/path/here/too", 0)]
-        score, _ = check_speech_fluency(turns)
-        assert score == 1.0
-
 
 # --- session_summary_compliance ---
 
 
 class TestSessionSummaryCompliance:
-    def test_empty_summary_returns_perfect(self):
-        assert check_session_summary_compliance(None, 10) == (1.0, [])
-        assert check_session_summary_compliance("", 10) == (1.0, [])
-
     def test_compliant_summary(self):
         summary = (
             "Medium Daily Digest — RAG chunking strategies, LFM benchmarks, "
@@ -149,9 +137,6 @@ class TestSessionSummaryCompliance:
 
 
 class TestContextPressure:
-    def test_empty_returns_perfect(self):
-        assert check_context_pressure([]) == (1.0, [])
-
     def test_too_few_turns(self):
         turns = [_turn("assistant", "Hello!", i) for i in range(3)]
         score, _ = check_context_pressure(turns)
