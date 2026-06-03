@@ -9,9 +9,8 @@ Covers:
   (listing path) and fetch_subscription_item (kp_queue_cache tier prepend
   + Consumed write-back).
 
-Cache-tier lookup (`knowledge.fetcher.kp_queue.fetch`) and the
-`lookup_notion_page_id` helper are tested separately under
-`tests/knowledge/test_fetcher_kp_queue.py`.
+Cache-tier lookup (`knowledge.fetcher.kp_queue.fetch`) is tested
+separately under `tests/knowledge/test_fetcher_kp_queue.py`.
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -408,12 +407,8 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
             },
         ),
         patch(
-            "agent.subscriptions._handlers.load_extraction_md",
+            "agent.subscriptions._handlers.load_extraction_md_by_page_id",
             return_value=kp_topic_card,
-        ),
-        patch(
-            "agent.subscriptions._handlers.lookup_notion_page_id",
-            return_value="page-A",
         ),
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
@@ -423,7 +418,7 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
 
         result = await fetch_subscription_item._func(
             _make_context(),
-            content_id="kp_queue::https://arxiv.org/abs/2605.00001",
+            content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
     assert captured["tiers"][0] == "kp_queue_cache"
@@ -431,7 +426,9 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
     assert captured["tiers"][1:] == ["arxiv", "jina"]
     assert captured["source_key"] == "kp_queue"
     assert captured["content_origin"] == "kp_queue"
-    mock_mark.assert_called_once_with("page-A")
+    # mark_consumed now receives the page_id parsed from content_id directly,
+    # no URL→page_id lookup roundtrip.
+    mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
     # extract_override returned the kp Topic Card → sub-agent extract skipped.
     mock_llm.assert_not_called()
     assert result == kp_topic_card
@@ -467,12 +464,8 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
             },
         ),
         patch(
-            "agent.subscriptions._handlers.load_extraction_md",
+            "agent.subscriptions._handlers.load_extraction_md_by_page_id",
             return_value=None,  # no kp extraction → fall through
-        ),
-        patch(
-            "agent.subscriptions._handlers.lookup_notion_page_id",
-            return_value="page-A",
         ),
         patch("agent.subscriptions._handlers.mark_consumed"),
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
@@ -486,7 +479,7 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
 
         result = await fetch_subscription_item._func(
             _make_context(),
-            content_id="kp_queue::https://arxiv.org/abs/2605.00001",
+            content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
     mock_llm.assert_called()  # sub-agent extract ran

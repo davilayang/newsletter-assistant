@@ -161,6 +161,7 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
                     source_key=source,
                     tiers=tiers,
                     content_origin=cfg["type"],
+                    content_id=cached.content_id,
                 ),
             )
         )
@@ -177,9 +178,11 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
 
-    await loop.run_in_executor(None, lambda: handler.post_fetch(stub_url))
+    await loop.run_in_executor(
+        None, lambda: handler.post_fetch(cached.content_id, stub_url)
+    )
     override = await loop.run_in_executor(
-        None, lambda: handler.extract_override(stub_url, content)
+        None, lambda: handler.extract_override(cached.content_id, stub_url, content)
     )
     if override is not None:
         return override

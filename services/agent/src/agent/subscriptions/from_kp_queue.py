@@ -14,17 +14,14 @@ import httpx
 
 from core.config import settings
 from knowledge import store
-from knowledge.fetcher.kp_queue import lookup_extracted_titles, lookup_notion_page_id
+from knowledge.fetcher.kp_queue import lookup_extracted_titles
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
-
-from agent.subscriptions import make_subscription_content_id
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "fetch_kp_queue_subscription",
-    "lookup_notion_page_id",
     "mark_consumed",
 ]
 
@@ -280,7 +277,7 @@ async def fetch_kp_queue_subscription(
 
     # Stub per item — same shape as RSS/YouTube, no newsletter row.
     for row in rows:
-        content_id = make_subscription_content_id(source_key, row["url"])
+        content_id = store.make_content_id(source_key, row["notion_page_id"])
         await loop.run_in_executor(
             None,
             functools.partial(
@@ -310,7 +307,7 @@ async def fetch_kp_queue_subscription(
         )
     lines = [header]
     for i, row in enumerate(rows, 1):
-        content_id = make_subscription_content_id(source_key, row["url"])
+        content_id = store.make_content_id(source_key, row["notion_page_id"])
         entry = f"{i}. {row['title']}\n   id: {content_id}"
         if row["content_type"]:
             entry += f"\n   [{row['content_type']}]"

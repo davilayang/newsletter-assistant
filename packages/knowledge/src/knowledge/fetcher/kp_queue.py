@@ -125,17 +125,57 @@ def load_extraction_md(url: str) -> str | None:
     row = _read_extracted_row(url)
     if isinstance(row, FetchResult):
         return None
+    return _compose_md_from_row(row)
+
+
+def load_extraction_md_by_page_id(notion_page_id: str) -> str | None:
+    """PK-keyed variant of :func:`load_extraction_md`. Used by the
+    kp_queue source handler now that content_ids encode notion_page_id —
+    skips the URL OR canonical_url full-table-scan in favour of an
+    indexed PK seek.
+    """
+    row = _read_extracted_row_by_page_id(notion_page_id)
+    if row is None:
+        return None
+    return _compose_md_from_row(row)
+
+
+def _compose_md_from_row(row: sqlite3.Row) -> str | None:
     try:
         payload = json.loads(row["extraction_payload"] or "{}")
     except json.JSONDecodeError as exc:
-        logger.warning(
-            "kp_queue_cache.load_extraction_md: malformed payload for %s — %s",
-            url,
-            exc,
-        )
+        logger.warning("kp_queue_cache: malformed payload — %s", exc)
         return None
     md = _compose_topic_card_md(payload)
     return md or None
+
+
+def _read_extracted_row_by_page_id(notion_page_id: str) -> sqlite3.Row | None:
+    """PK-indexed sibling of :func:`_read_extracted_row`. Returns the row
+    or None on miss / unreachable DB.
+    """
+    db_path = settings.kp_queue_db_path
+    if not db_path:
+        return None
+    try:
+        with _connect_ro(db_path) as conn:
+            row = conn.execute(
+                """
+                SELECT raw_content, extraction_payload, extracted_at
+                FROM queue_items
+                WHERE notion_page_id = ? AND extracted_at IS NOT NULL
+                """,
+                (notion_page_id,),
+            ).fetchone()
+    except sqlite3.OperationalError as exc:
+        logger.warning(
+            "kp_queue_cache._read_extracted_row_by_page_id: "
+            "queue.db unreachable at %s — %s",
+            db_path,
+            exc,
+        )
+        return None
+    return row
 
 
 def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:
@@ -174,32 +214,3 @@ def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:
     return {
         r["notion_page_id"]: r["extracted_title"] for r in rows if r["extracted_title"]
     }
-
-
-def lookup_notion_page_id(url: str) -> str | None:
-    """Find the Notion page id kp stored for ``url``. Returns None when no
-    triaged row exists for that URL (caller should skip the ``Consumed``
-    write-back). Used by the subscription layer's mark-consumed flow.
-    """
-    db_path = settings.kp_queue_db_path
-    if not db_path:
-        return None
-    try:
-        with _connect_ro(db_path) as conn:
-            row = conn.execute(
-                """
-                SELECT notion_page_id
-                FROM queue_items
-                WHERE url = ? OR canonical_url = ?
-                LIMIT 1
-                """,
-                (url, url),
-            ).fetchone()
-    except sqlite3.OperationalError as exc:
-        logger.warning(
-            "kp_queue_cache.lookup_notion_page_id: queue.db unreachable at %s — %s",
-            db_path,
-            exc,
-        )
-        return None
-    return row["notion_page_id"] if row else None
