@@ -222,6 +222,124 @@ async def test_three_call_narrative_failure_falls_back_to_raw(
     structured_mock.assert_not_called()
 
 
+@pytest.mark.asyncio
+async def test_three_call_both_parallel_fail_returns_narrative(
+    raw_db: Path, monkeypatch
+) -> None:
+    """Both topic_card AND followups raising → narrative still returns,
+    no topic_attrs row, no chip publish, no exception bubbles out."""
+    from agent.tools import _common as common_mod
+    from knowledge import store
+    from knowledge.store import get_topic_card
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+
+    with (
+        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
+        patch(
+            "core.llm.call_structured",
+            new=AsyncMock(
+                side_effect=[
+                    RuntimeError("topic down"),
+                    RuntimeError("followups down"),
+                ]
+            ),
+        ),
+    ):
+        result = await common_mod.extract_content(
+            content="x" * 3000,
+            content_id="c_both_fail",
+            caller="test",
+        )
+
+    assert "<extraction>" in result
+    assert "Core idea" in result
+    assert get_topic_card("c_both_fail", db_path=raw_db) == {}
+
+
+@pytest.mark.asyncio
+async def test_three_call_persists_topic_card_with_empty_tie_backs(
+    raw_db: Path, monkeypatch
+) -> None:
+    """`candidate_tie_backs=[]` is valid under the schema; the persist
+    path must JSON-encode the empty list cleanly via `_TOPIC_LIST_ATTRIBUTES`
+    handling in `apply_topic_diff`, not skip it or crash."""
+    from agent.tools import _common as common_mod
+    from knowledge import store
+    from knowledge.store import get_topic_card
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+
+    card = _topic_card(candidate_tie_backs=[])
+
+    with (
+        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
+        patch(
+            "core.llm.call_structured",
+            new=AsyncMock(
+                side_effect=[
+                    _stub_structured(card),
+                    _stub_structured(_followups()),
+                ]
+            ),
+        ),
+    ):
+        await common_mod.extract_content(
+            content="x" * 3000,
+            content_id="c_empty_tiebacks",
+            caller="test",
+        )
+
+    persisted = get_topic_card("c_empty_tiebacks", db_path=raw_db)
+    assert persisted["title"] == "Article about X"
+    # The list-typed attribute decodes back to a Python list, not a string.
+    assert persisted["candidate_tie_backs"] == []
+
+
+@pytest.mark.asyncio
+async def test_three_call_console_mode_skips_chip_publish(
+    raw_db: Path, monkeypatch
+) -> None:
+    """`context=None` (console mode / test runner with no LiveKit room)
+    succeeds for topic+followups but skips the chip publish branch —
+    pinned because the `elif context is not None` guard at the gather
+    branch is easy to break under future refactors."""
+    from agent.tools import _common as common_mod
+    from knowledge import store
+    from knowledge.store import get_topic_card
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+
+    # If _publish_followups WAS called with context=None it would
+    # AttributeError on `context.session.room_io.room`. Patch it to a
+    # spy so we can assert it's never invoked.
+    spy = AsyncMock()
+    monkeypatch.setattr(common_mod, "_publish_followups", spy)
+
+    with (
+        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
+        patch(
+            "core.llm.call_structured",
+            new=AsyncMock(
+                side_effect=[
+                    _stub_structured(_topic_card()),
+                    _stub_structured(_followups()),
+                ]
+            ),
+        ),
+    ):
+        await common_mod.extract_content(
+            content="x" * 3000,
+            content_id="c_console",
+            caller="test",
+            context=None,
+        )
+
+    spy.assert_not_called()
+    # Topic Card still persists — only the chip-publish branch is skipped.
+    assert get_topic_card("c_console", db_path=raw_db)["title"] == "Article about X"
+
+
 # ---------------------------------------------------------------------------
 # Active-content-id timing — Fallback A race-window fix
 # ---------------------------------------------------------------------------

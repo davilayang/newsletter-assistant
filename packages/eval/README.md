@@ -185,9 +185,9 @@ Extraction prompts and judge system prompts are stored as **markdown files**, so
 
 | Prompt | File |
 |---|---|
-| Extraction prompts (`v0_legacy`, `v1`, `v2`, `v3`, ...) | `packages/core/src/core/prompts/extraction/<label>.md` — single source of truth, shared with the agent runtime. Loaded via `core.prompts.get_prompt("extraction", label)`. |
-| Production selection | `Settings.extraction_prompt_label` (env: `EXTRACTION_PROMPT_LABEL`, default `v3`) — agent loads this label at startup |
-| `current` meta-label | Resolves at call time to whatever `extraction_prompt_label` is set to — useful for the eval CLI so an A/B against "the current production prompt" doesn't need to track version bumps |
+| Extraction prompts (`v0_legacy`, `v1`–`v5`, `narrative_v1`, `topic_card_v1`, `followups_v1`) | `packages/core/src/core/prompts/extraction/<label>.md` — single source of truth, shared with the agent runtime. Loaded via `core.prompts.get_prompt("extraction", label)`. The `narrative_v1` / `topic_card_v1` / `followups_v1` trio is the three-call shape that replaced the single monolithic v4; `v0_legacy`–`v5` are retained for benchmark A/B against the historical single-call path. |
+| Production selection | Three Settings fields, one per call: `Settings.extraction_narrative_prompt_label` (env `EXTRACTION_NARRATIVE_PROMPT_LABEL`, default `narrative_v1`), `Settings.extraction_topic_card_prompt_label` (env `EXTRACTION_TOPIC_CARD_PROMPT_LABEL`, default `topic_card_v1`), `Settings.extraction_followups_prompt_label` (env `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`, default `followups_v1`). |
+| `current` meta-label | Resolves at call time to `extraction_narrative_prompt_label` (the load-bearing tool-result call of the three). The benchmark A/B harness A/B's full-extraction single-call prompts via `current`-vs-`<label>` — useful for testing the historical `v0_legacy`–`v5` line against itself; the three-call shape is not currently in the benchmark surface. |
 | Judge rubric (`v1`, `v2`, ...) | `packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<version>.md` |
 
 #### File format: design notes + horizontal rule + prompt body
@@ -215,7 +215,7 @@ A header-less file (no `\n---\n` separator) is returned verbatim — useful when
 1. Drop a new file at `packages/core/src/core/prompts/extraction/<label>.md`. Include a design-notes header so future maintainers know why this version exists.
 2. `PROMPT_LABELS` and `get_prompt()` discover it automatically — no registry edit needed.
 3. Run `--a current --b <label>` to A/B against the live production prompt.
-4. To make it production, set `EXTRACTION_PROMPT_LABEL=<label>` (or change the default in `core/config.py`).
+4. To make it production, set the matching three-call env var (`EXTRACTION_NARRATIVE_PROMPT_LABEL` / `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` / `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`) or change the default in `packages/core/src/core/config.py`. Each three-call sub-prompt has its own label — bump them independently as each call's prompt evolves.
 
 ### Adding a new judge rubric
 

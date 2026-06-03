@@ -172,7 +172,11 @@ async def extract_content(
     # without aborting the other — they sink to independent stores.
     # gather() with return_exceptions=True returns the success tuple OR a
     # BaseException for each task; explicit annotation so mypy narrows on
-    # the isinstance(BaseException) branches below.
+    # the isinstance(BaseException) branches below. Note: BaseException
+    # catches CancelledError too, so if `extract_content` is cancelled
+    # mid-gather the cancellation does NOT propagate — we treat both slots
+    # as "failed" and return the narrative result. Acceptable for a
+    # fail-soft side-effect path; surfaces as a logged warning, not a crash.
     topic_result: tuple[TopicCard, LLMCallResult] | BaseException
     followups_result: tuple[Followups, LLMCallResult] | BaseException
     topic_result, followups_result = await asyncio.gather(
