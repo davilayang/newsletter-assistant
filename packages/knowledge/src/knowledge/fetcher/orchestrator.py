@@ -263,25 +263,6 @@ def fetch_and_cache(
     if cached and cached.content_md:
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         store.touch_content(cached.content_id)
-        # Backfill: cache hit landed on a sibling row (different content_id) —
-        # copy the content onto the caller's row so subsequent drilldowns hit
-        # by-id (e.g. kp_queue migrating from URL-embedded to notion_page_id-
-        # keyed content_ids). Only get_content_by_url can return a row whose
-        # content_id differs from the caller's; get_content_by_id can't.
-        if cached.content_id != content_id:
-            store.upsert_content_result(
-                content_id=content_id,
-                content_md=cached.content_md,
-                source_key=src_key,
-                content_origin=content_origin,
-                url=url,
-                title=cached.title or title,
-                author=cached.author or author,
-                content_date=cached.content_date or content_date,
-                newsletter_id=cached.newsletter_id or newsletter_id,
-                fetch_tier=cached.fetch_tier or "",
-                scrape_status=cached.scrape_status or "full",
-            )
         return cached.content_md
 
     tier_specs = _resolve_named_tiers(tiers)
