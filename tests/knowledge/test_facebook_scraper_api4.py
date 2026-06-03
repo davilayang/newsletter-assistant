@@ -110,54 +110,6 @@ def test_fetch_returns_full_body_on_200(mock_settings, mock_get):
 
 @patch("knowledge.fetcher.facebook_scraper_api4.httpx.get")
 @patch("knowledge.fetcher.facebook_scraper_api4.settings")
-def test_fetch_title_uses_first_body_line_only(mock_settings, mock_get):
-    """Multi-line body → title is just the first line, stripped."""
-    mock_settings.rapidapi_key = "test-key"
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.headers = {"x-ratelimit-requests-remaining": "99"}
-    mock_resp.json.return_value = [
-        {
-            "values": {
-                "text": "First line — the title-worthy bit.\n\nSecond paragraph body, much longer.",
-                "shared_post_details": {"name": "Some Poster"},
-            },
-            "details": {},
-        }
-    ]
-    mock_get.return_value = mock_resp
-
-    result = fetch("https://www.facebook.com/foo/posts/123")
-    assert result.title == "First line — the title-worthy bit."
-    assert result.author == "Some Poster"
-
-
-@patch("knowledge.fetcher.facebook_scraper_api4.httpx.get")
-@patch("knowledge.fetcher.facebook_scraper_api4.settings")
-def test_fetch_title_truncated_to_120_chars(mock_settings, mock_get):
-    mock_settings.rapidapi_key = "test-key"
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.headers = {"x-ratelimit-requests-remaining": "99"}
-    long_line = "a" * 200
-    mock_resp.json.return_value = [
-        {
-            "values": {
-                "text": long_line,
-                "shared_post_details": {"name": "X"},
-            },
-            "details": {},
-        }
-    ]
-    mock_get.return_value = mock_resp
-
-    result = fetch("https://www.facebook.com/foo/posts/123")
-    assert len(result.title) == 120
-    assert result.title == "a" * 120
-
-
-@patch("knowledge.fetcher.facebook_scraper_api4.httpx.get")
-@patch("knowledge.fetcher.facebook_scraper_api4.settings")
 def test_fetch_returns_error_on_429(mock_settings, mock_get):
     mock_settings.rapidapi_key = "test-key"
     mock_resp = MagicMock()

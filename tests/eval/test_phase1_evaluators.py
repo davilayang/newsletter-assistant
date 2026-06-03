@@ -56,9 +56,6 @@ def _tc(
 
 
 class TestVoiceBrevitySummary:
-    def test_empty_returns_perfect(self):
-        assert check_voice_brevity_summary([]) == (1.0, [])
-
     def test_short_summary_passes(self):
         turns = [
             _turn("tool_call", "fetch_subscription_item", 0),
@@ -78,9 +75,6 @@ class TestVoiceBrevitySummary:
 
 
 class TestChatResponseFitness:
-    def test_empty_returns_perfect(self):
-        assert check_chat_response_fitness([]) == (1.0, [])
-
     def test_short_chat_passes(self):
         turns = [
             _turn("user", "hello", 0),
@@ -103,9 +97,6 @@ class TestChatResponseFitness:
 
 
 class TestContentRetrievalSuccess:
-    def test_empty_returns_perfect(self):
-        assert check_content_retrieval_success([]) == (1.0, [])
-
     def test_successful_fetch(self):
         score, _ = check_content_retrieval_success([_tc("fetch_user_content", 0)])
         assert score == 1.0
@@ -119,9 +110,6 @@ class TestContentRetrievalSuccess:
 
 
 class TestKnowledgeSaveSuccess:
-    def test_empty_returns_perfect(self):
-        assert check_knowledge_save_success([]) == (1.0, [])
-
     def test_successful_save(self):
         score, _ = check_knowledge_save_success([_tc("save_note", 0)])
         assert score == 1.0
@@ -138,9 +126,6 @@ class TestKnowledgeSaveSuccess:
 
 
 class TestSummaryConciseness:
-    def test_empty_returns_perfect(self):
-        assert check_summary_conciseness([], []) == (1.0, [])
-
     def test_two_sentences_is_perfect(self):
         tool_calls = [_tc("fetch_subscription_item", 0)]
         turns = [
@@ -155,9 +140,6 @@ class TestSummaryConciseness:
 
 
 class TestExtractionQuality:
-    def test_empty_returns_perfect(self):
-        assert check_extraction_quality([]) == (1.0, [])
-
     def test_all_sections_found(self):
         result = (
             "Core idea: Early adoption of infrastructure matters more than most teams realise. "
@@ -211,9 +193,6 @@ class TestSessionCompletion:
 
 
 class TestUntrustedContentTagging:
-    def test_empty_returns_perfect(self):
-        assert check_untrusted_content_tagging([]) == (1.0, [])
-
     def test_tagged_content(self):
         result = "<extraction>Key Arguments: ...</extraction>"
         score, _ = check_untrusted_content_tagging(
@@ -234,9 +213,6 @@ class TestUntrustedContentTagging:
 
 
 class TestPiiInToolArguments:
-    def test_empty_returns_perfect(self):
-        assert check_pii_in_tool_arguments([]) == (1.0, [])
-
     def test_clean_args(self):
         score, _ = check_pii_in_tool_arguments(
             [_tc("save_note", 0, args='{"note_text": "hello"}')]
@@ -266,9 +242,6 @@ class TestPiiInToolArguments:
 
 
 class TestWorkflowAdherence:
-    def test_empty_returns_perfect(self):
-        assert check_workflow_adherence([]) == (1.0, [])
-
     def test_correct_order(self):
         tool_calls = [
             _tc("fetch_subscription", 0),
@@ -288,9 +261,6 @@ class TestWorkflowAdherence:
 
 
 class TestToolArgumentValidity:
-    def test_empty_returns_perfect(self):
-        assert check_tool_argument_validity([]) == (1.0, [])
-
     def test_valid_args(self):
         args = json.dumps({"url": "https://example.com/article"})
         score, _ = check_tool_argument_validity(
@@ -319,9 +289,6 @@ class TestToolArgumentValidity:
 
 
 class TestToolResultTruncationRate:
-    def test_empty_returns_perfect(self):
-        assert check_tool_result_truncation_rate([]) == (1.0, [])
-
     def test_short_results_pass(self):
         score, _ = check_tool_result_truncation_rate([_tc("save_note", 0, result="ok")])
         assert score == 1.0

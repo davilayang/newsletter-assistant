@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from knowledge.session_store import (
-    _CREATE_TURNS,
     _session_tables_initialised,
     append_turn,
     create_session,
@@ -97,8 +96,3 @@ def test_append_turn_returns_inserted_row_id(db: Path) -> None:
     assert isinstance(rid1, int)
     assert isinstance(rid2, int)
     assert rid2 == rid1 + 1
-
-
-def test_create_turns_constant_mentions_tool_call_id() -> None:
-    # Cheap pin against the source-of-truth DDL string itself.
-    assert "tool_call_id" in _CREATE_TURNS

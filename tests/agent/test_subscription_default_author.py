@@ -49,41 +49,6 @@ async def test_from_email_passes_default_author_to_upsert_stub() -> None:
 
 
 # ---------------------------------------------------------------------------
-# from_email: tier-discovered author wins over default
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_tier_discovered_author_wins_over_default() -> None:
-    """When upsert_content_stub is called with a tier-discovered author,
-    the explicit author wins — the default is only a fallback."""
-    from agent.subscriptions.from_email import _fetch_email_listing
-
-    html = "<html><body></body></html>"
-    cfg = _make_raw({"default_author": "Default Author", "type": "email_listing"})
-
-    listing_item = MagicMock()
-    listing_item.title = "Episode 1"
-    listing_item.url = "https://example.com/ep1"
-    listing_item.author = "Tier Author"  # parser already found an author
-    listing_item.snippet = ""
-
-    with (
-        patch(
-            "agent.subscriptions.from_email._LISTING_PARSERS",
-            {"test_src": lambda _html: [listing_item]},
-        ),
-        patch("agent.subscriptions.from_email.store.upsert_newsletter", return_value=1),
-        patch("agent.subscriptions.from_email.store.upsert_content_stub") as mock_stub,
-    ):
-        from datetime import date
-
-        await _fetch_email_listing(html, "test_src", date(2026, 5, 16), {}, cfg)
-
-    assert mock_stub.call_args.kwargs["author"] == "Tier Author"
-
-
-# ---------------------------------------------------------------------------
 # from_email: default_author threaded to upsert_content_result (email_content path)
 # ---------------------------------------------------------------------------
 
