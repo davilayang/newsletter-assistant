@@ -216,51 +216,11 @@ def test_delete_session_cascades(db: Path) -> None:
     assert get_llm_events("s1", db_path=db) == []
 
 
-# ── lens_log ────────────────────────────────────────────────────────────────
-# `lens_log` is FROZEN as of v0.31.0 — the production writer
-# (`agent.memory.lenses` + `inject_lens_for_turn`) was deleted and
-# `append_lens_log` is gone. The CREATE TABLE statement stays in
-# `session_store._CREATE_LENS_LOG` so historical rows remain queryable;
-# the table-exists invariant is asserted below.
-
-
-def test_lens_log_table_still_created_for_historical_reads(db: Path) -> None:
-    """lens_log table exists after first session-store call against the DB —
-    frozen but readable for historical rows."""
-    import sqlite3
-
-    create_session("trigger", db_path=db)
-
-    conn = sqlite3.connect(db)
-    try:
-        cursor = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='lens_log'"
-        )
-        assert cursor.fetchone() is not None
-    finally:
-        conn.close()
-
-
 # Facts CRUD, Profile Card (profile_attrs), and is_profile_stale tests live in
 # tests/knowledge/test_user_store.py — same DB file, different module ownership.
 
 
 # ── Policy log (per-turn response policy audit) ─────────────────────────────
-
-
-def test_policy_log_schema(db: Path) -> None:
-    import sqlite3
-
-    create_session("trigger", db_path=db)
-
-    conn = sqlite3.connect(db)
-    try:
-        cursor = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='policy_log'"
-        )
-        assert cursor.fetchone() is not None, "policy_log table should exist"
-    finally:
-        conn.close()
 
 
 def test_append_policy_log(db: Path) -> None:

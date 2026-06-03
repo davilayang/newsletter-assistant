@@ -178,27 +178,8 @@ def test_parse_extracts_h3_snippet() -> None:
 
 
 # ---------------------------------------------------------------------------
-# is_valid_content (now in fetcher.validator)
+# is_valid_content — Medium-specific shapes (validator owns generic cases)
 # ---------------------------------------------------------------------------
-
-
-def test_valid_content_passes() -> None:
-    md = "# How to Build a RAG Pipeline\n\n" + ("x" * 1100)
-    assert is_valid_content(md) is True
-
-
-def test_too_short_content_is_invalid() -> None:
-    assert is_valid_content("# Short") is False
-    assert is_valid_content("") is False
-
-
-def test_cloudflare_challenge_is_invalid() -> None:
-    cf = (
-        "## Performing security verification\n\n"
-        "This website uses a security service to protect against malicious bots. "
-        "Enable JavaScript and cookies to continue\n\nRay ID: `abc123`"
-    )
-    assert is_valid_content(cf) is False
 
 
 def test_cloudflare_ray_id_marker_is_invalid() -> None:

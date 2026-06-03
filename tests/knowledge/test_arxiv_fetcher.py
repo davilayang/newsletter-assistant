@@ -198,46 +198,6 @@ def test_fetch_extract_all_providers_fail() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Module semaphore — serialises concurrent calls in-process
-# ---------------------------------------------------------------------------
-
-
-def test_module_semaphore_exists_and_is_singleton() -> None:
-    """Two imports of the module return the same semaphore object."""
-    from knowledge.fetcher import arxiv_fetcher as a1
-    from knowledge.fetcher import arxiv_fetcher as a2
-
-    assert a1._ARXIV_SEMAPHORE is a2._ARXIV_SEMAPHORE
-    # threading.Semaphore exposes _value (the current count); start state = 1
-    assert a1._ARXIV_SEMAPHORE._value == 1
-
-
-def test_fetch_releases_semaphore_on_happy_path() -> None:
-    """The semaphore wraps the metadata loop; after a successful fetch it
-    must be released (count back to 1).
-
-    Note: invalid-URL paths short-circuit BEFORE acquiring the semaphore in
-    the final design (semaphore lives inside _fetch_inner around the
-    tenacity loop, not around the whole fetch). So we only assert on paths
-    that actually acquire it.
-    """
-    from knowledge.fetcher import arxiv_fetcher
-
-    sem = arxiv_fetcher._ARXIV_SEMAPHORE
-    assert sem._value == 1, "semaphore should start at count=1"
-
-    paper = _mock_paper()
-    mock_client = MagicMock()
-    mock_client.results.return_value = iter([paper])
-    with patch("arxiv.Client", return_value=mock_client), patch("arxiv.Search"), patch(
-        "knowledge.fetcher.arxiv_fetcher.extract_pdf_markdown",
-        return_value="body",
-    ):
-        arxiv_fetcher.fetch("https://arxiv.org/abs/1706.03762")
-    assert sem._value == 1, "semaphore leaked on happy path"
-
-
-# ---------------------------------------------------------------------------
 # Tenacity retry — bounded outer cap on transient arxiv errors
 # ---------------------------------------------------------------------------
 

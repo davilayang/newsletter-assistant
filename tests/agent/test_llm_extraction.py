@@ -1,13 +1,8 @@
 # tests/agent/test_llm_extraction.py
-"""Tests for fetch-tool extraction integrations.
+"""Tests for ask_about_content tool + short-content extraction skip.
 
-Covers:
-- B2: Fetch tools return extraction instead of raw content
-- B3: ask_about_content tool
-
-Contract tests for `core.llm.call`'s own loop live in
-`tests/core/test_llm.py` — this file only patches `core.llm.call` from
-the outside.
+Fetch-tool three-call extraction coverage lives in
+`tests/agent/test_extract_content_topic_card.py`.
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,7 +13,6 @@ from core.llm import LLMCallResult
 
 
 def _make_result(text: str) -> LLMCallResult:
-    """Create an LLMCallResult with dummy metrics for test mocks."""
     return LLMCallResult(
         text=text,
         model="llm/test",
@@ -26,153 +20,6 @@ def _make_result(text: str) -> LLMCallResult:
         output_tokens=50,
         duration_ms=150.0,
     )
-
-
-# ---------------------------------------------------------------------------
-# B2: Fetch tools return extraction instead of raw content
-# ---------------------------------------------------------------------------
-
-
-class TestFetchToolExtraction:
-    """Verify fetch tools call core.llm for extraction."""
-
-    @pytest.mark.asyncio
-    async def test_fetch_listing_article_returns_extraction_not_raw(self):
-        """fetch_subscription_item should return llm extraction, not raw content."""
-        raw_content = "x" * 20_000  # large article
-        extraction = "Key points: 1. AI is evolving. 2. RAG is important."
-
-        mock_cached = MagicMock()
-        mock_cached.content_md = raw_content
-        mock_cached.title = "Test Article"
-        mock_cached.author = "Author"
-        mock_cached.content_date = None
-        mock_cached.newsletter_id = None
-        mock_cached.url = "https://example.com/article"
-        mock_cached.source_key = "medium"
-
-        mock_context = MagicMock()
-        mock_context.session = MagicMock()
-        mock_context.speech_handle = MagicMock()
-        mock_context.speech_handle.interrupted = False
-        mock_context.speech_handle.wait_if_not_interrupted = AsyncMock()
-
-        with (
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=mock_cached,
-            ),
-            patch("agent.tools.subscriptions.store.touch_content"),
-            patch(
-                "core.llm.call",
-                new_callable=AsyncMock,
-                return_value=_make_result(extraction),
-            ) as mock_sub,
-        ):
-            from agent.tools.subscriptions import fetch_subscription_item
-
-            result = await fetch_subscription_item._func(
-                mock_context, content_id="medium::https://example.com/article"
-            )
-
-        mock_sub.assert_called_once()
-        assert extraction in result
-        assert "[content_id:" in result
-        assert "<extraction>" in result
-        # Raw content should NOT be in the result
-        assert raw_content not in result
-
-    @pytest.mark.asyncio
-    async def test_fetch_falls_back_to_raw_on_extraction_failure(self):
-        """If LLM fails, fetch should fall back to truncated raw content."""
-        raw_content = "x" * 20_000
-        mock_cached = MagicMock()
-        mock_cached.content_md = raw_content
-        mock_cached.title = "Test"
-        mock_cached.author = ""
-        mock_cached.content_date = None
-        mock_cached.newsletter_id = None
-        mock_cached.url = "https://example.com/article"
-        mock_cached.source_key = "medium"
-
-        mock_context = MagicMock()
-        mock_context.session = MagicMock()
-        mock_context.speech_handle = MagicMock()
-        mock_context.speech_handle.interrupted = False
-        mock_context.speech_handle.wait_if_not_interrupted = AsyncMock()
-
-        with (
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=mock_cached,
-            ),
-            patch("agent.tools.subscriptions.store.touch_content"),
-            patch(
-                "core.llm.call",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("LLM timeout"),
-            ),
-        ):
-            from agent.tools.subscriptions import fetch_subscription_item
-
-            result = await fetch_subscription_item._func(
-                mock_context, content_id="medium::https://example.com/article"
-            )
-
-        # Should fall back to truncated raw content
-        assert result is not None
-        assert "untrusted_content" in result
-
-    @pytest.mark.asyncio
-    async def test_full_content_passed_to_sub_agent(self):
-        """Full article content (not truncated) should be passed to the LLM."""
-        raw_content = "x" * 20_000
-        extraction = "Full extraction of all points."
-
-        mock_cached = MagicMock()
-        mock_cached.content_md = raw_content
-        mock_cached.title = "Test"
-        mock_cached.author = ""
-        mock_cached.content_date = None
-        mock_cached.newsletter_id = None
-        mock_cached.url = "https://example.com/article"
-        mock_cached.source_key = "medium"
-
-        mock_context = MagicMock()
-        mock_context.session = MagicMock()
-        mock_context.speech_handle = MagicMock()
-        mock_context.speech_handle.interrupted = False
-        mock_context.speech_handle.wait_if_not_interrupted = AsyncMock()
-
-        with (
-            patch(
-                "agent.tools.subscriptions.store.get_content_by_id",
-                return_value=mock_cached,
-            ),
-            patch("agent.tools.subscriptions.store.touch_content"),
-            patch(
-                "core.llm.call",
-                new_callable=AsyncMock,
-                return_value=_make_result(extraction),
-            ) as mock_sub,
-        ):
-            from agent.tools.subscriptions import fetch_subscription_item
-
-            await fetch_subscription_item._func(
-                mock_context,
-                content_id="medium::https://example.com/article",
-            )
-
-        mock_sub.assert_called_once()
-        # Full content should have been passed to llm (no truncation)
-        call_args = mock_sub.call_args
-        content_arg = call_args.kwargs.get("content") or call_args[0][0]
-        assert len(content_arg) == len(raw_content)
-
-
-# ---------------------------------------------------------------------------
-# B3: ask_about_content tool
-# ---------------------------------------------------------------------------
 
 
 class TestAskAboutArticle:

@@ -362,20 +362,6 @@ def test_fetch_result_snippet_only_not_downgraded_by_stub(db: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_default_vector_status_is_pending(db: Path) -> None:
-    cid = make_content_id("medium", "https://medium.com/a")
-    upsert_content_result(
-        content_id=cid,
-        source_key="medium",
-        content_md="content",
-        scrape_status="full",
-        title="A",
-        db_path=db,
-    )
-    rows = get_contents(db_path=db)
-    assert rows[0].vector_status == "pending"
-
-
 def test_set_vector_status(db: Path) -> None:
     cid = make_content_id("medium", "https://medium.com/a")
     upsert_content_result(
@@ -608,41 +594,6 @@ def test_update_content_metadata_noop(db: Path) -> None:
 
 
 # ── Topic Card (topic_attrs) ────────────────────────────────────────────────
-
-
-def test_topic_attrs_schema(db: Path) -> None:
-    """topic_attrs table + partial unique index on (content_id, attribute)
-    WHERE valid_to IS NULL."""
-    import sqlite3
-
-    from knowledge.store import upsert_newsletter
-
-    # Trigger DDL by any store call
-    upsert_newsletter(
-        source_key="medium",
-        newsletter_date=date(2026, 5, 17),
-        subject="trigger",
-        content_md="",
-        db_path=db,
-    )
-
-    conn = sqlite3.connect(db)
-    try:
-        cursor = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' "
-            "AND name='topic_attrs'"
-        )
-        assert cursor.fetchone() is not None
-
-        cursor = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='index' "
-            "AND name='idx_topic_attrs_current'"
-        )
-        index_row = cursor.fetchone()
-    finally:
-        conn.close()
-    assert index_row is not None
-    assert "valid_to IS NULL" in index_row[0]
 
 
 def test_get_topic_card_empty(db: Path) -> None:

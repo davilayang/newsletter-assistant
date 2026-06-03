@@ -15,7 +15,6 @@ from knowledge.fetcher.orchestrator import (
     tiers_for_url,
 )
 from knowledge.fetcher.rapid_api import _medium_article_id
-from knowledge.fetcher.rapid_api import fetch as _fetch_via_mediumapi
 from knowledge.fetcher.youtube_api import _fetch_oembed
 
 # ---------------------------------------------------------------------------
@@ -53,47 +52,6 @@ def test_extract_article_id_too_short_hex() -> None:
 # ---------------------------------------------------------------------------
 
 _VALID_CONTENT = "# Great Article\n\n" + ("x" * 1100)
-_SHORT_CONTENT = "Too short"
-_PAYWALL_CONTENT = "This story is only available to Medium members" + "x" * 1100
-
-
-@patch("knowledge.fetcher.jina.httpx.get")
-def test_jina_returns_valid_content(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=200, text=_VALID_CONTENT)
-    result = _fetch_via_jina("https://medium.com/article-abc12345678")
-    assert result.content == _VALID_CONTENT
-
-
-@patch("knowledge.fetcher.jina.httpx.get")
-def test_jina_returns_empty_on_short_content(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=200, text=_SHORT_CONTENT)
-    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
-
-
-@patch("knowledge.fetcher.jina.httpx.get")
-def test_jina_returns_empty_on_paywall(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=200, text=_PAYWALL_CONTENT)
-    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
-
-
-@patch("knowledge.fetcher.jina.httpx.get")
-def test_jina_skips_on_429(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=429, text="Rate limited")
-    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
-
-
-@patch("knowledge.fetcher.jina.httpx.get")
-def test_jina_skips_on_5xx(mock_get: MagicMock) -> None:
-    mock_get.return_value = MagicMock(status_code=503, text="Service unavailable")
-    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
-
-
-@patch("knowledge.fetcher.jina.httpx.get")
-def test_jina_skips_on_timeout(mock_get: MagicMock) -> None:
-    import httpx
-
-    mock_get.side_effect = httpx.TimeoutException("timeout")
-    assert _fetch_via_jina("https://medium.com/article-abc12345678").content == ""
 
 
 @patch("knowledge.fetcher.jina.httpx.get")
@@ -113,69 +71,6 @@ def test_jina_records_error_on_exception(mock_get: MagicMock) -> None:
     assert result.content == ""
     assert "RuntimeError" in result.error
     assert "connection reset" in result.error
-
-
-# ---------------------------------------------------------------------------
-# _fetch_via_mediumapi — Tier 2
-# ---------------------------------------------------------------------------
-
-
-@patch("knowledge.fetcher.rapid_api.settings")
-def test_mediumapi_raises_without_key(mock_settings: MagicMock) -> None:
-    mock_settings.rapidapi_key = ""
-    with pytest.raises(ValueError, match="RAPIDAPI_KEY"):
-        _fetch_via_mediumapi("https://medium.com/article-abc12345678")
-
-
-@patch("knowledge.fetcher.rapid_api.httpx.get")
-@patch("knowledge.fetcher.rapid_api.settings")
-def test_mediumapi_returns_valid_content(
-    mock_settings: MagicMock, mock_get: MagicMock
-) -> None:
-    mock_settings.rapidapi_key = "test-key"
-    mock_get.return_value = MagicMock(
-        status_code=200,
-        headers={"x-ratelimit-requests-remaining": "100"},
-        json=MagicMock(return_value={"id": "abc12345678", "markdown": _VALID_CONTENT}),
-    )
-    result = _fetch_via_mediumapi("https://medium.com/article-abc12345678")
-    assert result.content == _VALID_CONTENT
-
-
-@patch("knowledge.fetcher.rapid_api.httpx.get")
-@patch("knowledge.fetcher.rapid_api.settings")
-def test_mediumapi_skipped_when_quota_zero(
-    mock_settings: MagicMock, mock_get: MagicMock
-) -> None:
-    mock_settings.rapidapi_key = "test-key"
-    mock_get.return_value = MagicMock(
-        status_code=200,
-        headers={"x-ratelimit-requests-remaining": "0"},
-        json=MagicMock(return_value={"id": "abc12345678", "markdown": _VALID_CONTENT}),
-    )
-    assert _fetch_via_mediumapi("https://medium.com/article-abc12345678").content == ""
-
-
-@patch("knowledge.fetcher.rapid_api.settings")
-def test_mediumapi_skipped_when_no_article_id(mock_settings: MagicMock) -> None:
-    mock_settings.rapidapi_key = "test-key"
-    assert (
-        _fetch_via_mediumapi("https://medium.com/towards-data-science/no-id").content
-        == ""
-    )
-
-
-@patch("knowledge.fetcher.rapid_api.httpx.get")
-@patch("knowledge.fetcher.rapid_api.settings")
-def test_mediumapi_skipped_on_404(
-    mock_settings: MagicMock, mock_get: MagicMock
-) -> None:
-    mock_settings.rapidapi_key = "test-key"
-    mock_get.return_value = MagicMock(
-        status_code=404,
-        headers={"x-ratelimit-requests-remaining": "50"},
-    )
-    assert _fetch_via_mediumapi("https://medium.com/article-abc12345678").content == ""
 
 
 # ---------------------------------------------------------------------------

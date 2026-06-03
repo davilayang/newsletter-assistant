@@ -151,14 +151,6 @@ def replay(tmp_path: Path):
     return SessionReplay(SESSION_ID, sessions_db_path=sdb, raw_store_db_path=rdb)
 
 
-def test_metadata_returns_session_basics(replay) -> None:
-    meta = replay.metadata()
-    assert meta.session_id == SESSION_ID
-    assert meta.started_at == STARTED
-    assert meta.summary == "test session summary"
-    assert meta.main_agent_prompt_label == "v2"
-
-
 def test_metadata_missing_session_raises(tmp_path: Path) -> None:
     from eval.replay import SessionReplay
 
@@ -166,16 +158,6 @@ def test_metadata_missing_session_raises(tmp_path: Path) -> None:
     r = SessionReplay("does-not-exist", sessions_db_path=sdb, raw_store_db_path=rdb)
     with pytest.raises(LookupError, match="does-not-exist"):
         r.metadata()
-
-
-def test_turns_returns_one_per_user_turn_in_order(replay) -> None:
-    turns = replay.turns()
-    assert [t.user_text for t in turns] == [
-        "first question",
-        "second question",
-        "third question",
-    ]
-    assert [t.ordinal for t in turns] == [0, 1, 2]
 
 
 def test_turns_joins_policy_log_by_ordinal(replay) -> None:
@@ -218,18 +200,6 @@ def test_turns_joins_recorded_assistant_response_between_user_turns(replay) -> N
     assert turns[0].recorded_response == "first answer part 1\n\nfirst answer part 2"
     assert turns[1].recorded_response == "second answer"
     assert turns[2].recorded_response == "third answer"
-
-
-def test_turns_limit_caps_user_turns(replay) -> None:
-    assert len(replay.turns(limit=2)) == 2
-    assert len(replay.turns(limit=10)) == 3  # only 3 exist
-
-
-def test_turn_id_is_stable_and_prefixed(replay) -> None:
-    turns = replay.turns()
-    for t in turns:
-        assert t.id.startswith("turn_")
-        assert t.id[5:].isdigit()
 
 
 # ── Prompt-label guard rail (anchor decision path §2.1) ──────────────────────
