@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-knowledge"
-version = "0.34.6"
+version = "0.35.0"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-core",

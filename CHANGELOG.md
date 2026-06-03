@@ -7,16 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.35.0] — 2026-06-03
+
 ### Added
 
-- **Canonical pydantic schemas for the three-call extraction shape** (`TopicCard`, `Followups`, `ExtractionPayload`) — zero-behaviour first step of the NA + kp three-call extraction refactor. Neither side reads or writes the new shape yet; the schemas are just available to import. Drift against `knowledge-pipeline`'s duplicated copy is caught by a pinned JSON fixture round-trip test (`tests/core/fixtures/extraction_payload_v1.json` — identical bytes in both repos). (`packages/core/src/core/extraction/schemas.py`)
-- **Three new extraction prompts under `prompts/extraction/`**: `narrative_v1.md` (markdown sections returned as the tool result), `topic_card_v1.md` (structured `TopicCard` JSON via `call_structured`, persisted to `topic_attrs`), `followups_v1.md` (structured `Followups` JSON, 4–6 questions, published as chips). v0–v5 single-call prompts retained for rollback; cleanup follow-up retires them once three-call is confirmed in prod.
+- **Canonical pydantic extraction schemas** (`TopicCard`, `Followups`, `ExtractionPayload`) land in `packages/core` — the cross-repo contract between NA and kp for the three-call shape. Drift is caught by a pinned JSON fixture round-trip test (`tests/core/fixtures/extraction_payload_v1.json`, identical bytes in both repos). Three new split prompts (`narrative_v1.md`, `topic_card_v1.md`, `followups_v1.md`) replace the single-call extraction prompt family. (`packages/core/src/core/extraction/schemas.py`, `packages/core/src/core/prompts/extraction/`)
 
 ### Changed
 
-- **`extract_content` rewritten as three-call orchestration** — narrative fires sequentially (primes OpenAI's prefix cache, ~75% input discount when calls 2+3 hit within the 5–10 min TTL); `topic_card` and `followups` fire in parallel via `asyncio.gather(..., return_exceptions=True)`. Narrative is required (its failure falls back to raw content like v4); topic_card and followups are independent — either can fail without aborting the other. Structured outputs replace the regex `parse_topic_card` / `parse_followup_questions` paths, eliminating the malformed-JSON failure mode that surfaced under v4's inline JSON block. (`services/agent/src/agent/tools/_common.py`)
-- **Topic Card persistence remap.** Pydantic's `extracted_title` field becomes `title` in `topic_attrs` at the persistence boundary, preserving parity with v4 consumers (`composers.py:HOOK_ANCHOR_FALLBACKS`, replay session reader, the `contents.title` sync inside `apply_topic_diff`). The pydantic schema keeps `extracted_title` for cross-repo parity with kp.
-- **Three Settings fields replace the old `extraction_prompt_label`**: `extraction_narrative_prompt_label` (default `narrative_v1`), `extraction_topic_card_prompt_label` (default `topic_card_v1`), `extraction_followups_prompt_label` (default `followups_v1`). The `"extraction"` family's `"current"` meta-label now resolves to the narrative setting (it's the load-bearing tool-result of the three). (`packages/core/src/core/config.py`, `packages/core/src/core/prompts/loader.py`)
+- **`extract_content` rewritten as three-call orchestration** — narrative fires first (primes OpenAI prefix-cache; ~75% input discount when calls 2+3 hit within the TTL), then `topic_card` + `followups` fire in parallel. Structured outputs replace regex JSON parsing, eliminating the malformed-JSON failure mode. Three `Settings` fields (`extraction_narrative_prompt_label`, `extraction_topic_card_prompt_label`, `extraction_followups_prompt_label`) replace the single `extraction_prompt_label`. (`services/agent/src/agent/tools/_common.py`, `packages/core/src/core/config.py`)
 
 ---
 
