@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Canonical pydantic schemas for the three-call extraction shape** (`TopicCard`, `Followups`, `ExtractionPayload`) — zero-behaviour first step of the NA + kp three-call extraction refactor. Neither side reads or writes the new shape yet; the schemas are just available to import. Drift against `knowledge-pipeline`'s duplicated copy is caught by a pinned JSON fixture round-trip test (`tests/core/fixtures/extraction_payload_v1.json` — identical bytes in both repos). (`packages/core/src/core/extraction_schemas.py`)
+
 ---
 
 ## [0.34.6] — 2026-06-03
