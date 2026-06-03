@@ -25,16 +25,14 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
-      # Override host SIBLING_DATA_DIR from compose env — Settings
-      # boot-validator reads queue.db from this path inside the container.
-      - SIBLING_DATA_DIR=/kp-data
+      - SIBLING_DATA_DIR=/kp-data  # override host path for in-container validator
     # Hardcode loopback (no APP_HOST): tunnel-only port, must not be public even if APP_HOST=0.0.0.0.
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds:ro
-      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
       - ./creds/gemini:/home/appuser/.gemini
       - ./config:/app/config
       - model-cache:/root/.cache
@@ -57,19 +55,13 @@ services:
       - TTS_BASE_URL=http://kokoro-tts:3000/v1
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
-      # Override host SIBLING_DATA_DIR from compose env — the kp_queue
-      # cache tier and the boot validator both read this path from inside
-      # the container.
-      - SIBLING_DATA_DIR=/kp-data
+      - SIBLING_DATA_DIR=/kp-data  # override host path for in-container validator
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
       - model-cache:/root/.cache
-      # RO bind-mount of kp's data dir so the kp_queue_cache fetcher tier
-      # can read queue.db. Matches the datasette service mount; same
-      # SIBLING_DATA_DIR override shape.
-      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
     mem_limit: 3g  # above job_memory_limit_mb (2.5g) so LiveKit kills first
     logging:
       driver: json-file
@@ -88,16 +80,14 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
-      # Override host SIBLING_DATA_DIR from compose env — Settings
-      # boot-validator reads queue.db from this path inside the container.
-      - SIBLING_DATA_DIR=/kp-data
+      - SIBLING_DATA_DIR=/kp-data  # override host path for in-container validator
     # Hardcode loopback (no APP_HOST): tunnel-only port, must not be public even if APP_HOST=0.0.0.0.
     ports:
       - "127.0.0.1:8082:8082"
     volumes:
       - ./data:/app/data
       - ./config:/app/config
-      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
     logging:
       driver: json-file
       options:
