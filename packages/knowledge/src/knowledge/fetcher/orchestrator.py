@@ -258,18 +258,17 @@ def fetch_and_cache(
     # (e.g. a Medium article fetched via fetch_user_content would have content_id
     # "web::<url>" but may already exist as "medium::<url>")
     cached = store.get_content_by_id(content_id)
-    by_url_fallback = False
     if not cached or not cached.content_md:
         cached = store.get_content_by_url(url)
-        by_url_fallback = cached is not None
     if cached and cached.content_md:
         logger.info("fetch_and_cache: cache hit for %s", cached.content_id)
         store.touch_content(cached.content_id)
-        # Backfill: if the caller's content_id row exists but is empty and the
-        # URL fallback found the content under a sibling row, copy the content
-        # onto the caller's row so subsequent drilldowns hit by-id (e.g. kp_queue
-        # migrating from URL-embedded to notion_page_id-keyed content_ids).
-        if by_url_fallback and cached.content_id != content_id:
+        # Backfill: cache hit landed on a sibling row (different content_id) —
+        # copy the content onto the caller's row so subsequent drilldowns hit
+        # by-id (e.g. kp_queue migrating from URL-embedded to notion_page_id-
+        # keyed content_ids). Only get_content_by_url can return a row whose
+        # content_id differs from the caller's; get_content_by_id can't.
+        if cached.content_id != content_id:
             store.upsert_content_result(
                 content_id=content_id,
                 content_md=cached.content_md,
