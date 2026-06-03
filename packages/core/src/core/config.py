@@ -127,41 +127,41 @@ class Settings(BaseSettings):
         ),
     )
 
-    kp_data_dir: Path | None = Field(
+    sibling_data_dir: Path | None = Field(
         default=None,
-        alias="KP_DATA_DIR",
+        alias="SIBLING_DATA_DIR",
         description=(
-            "Path to kp's `data/` directory. When set, registers the "
-            "`kp_queue_cache` fetcher tier (reads `<kp_data_dir>/queue.db`) "
-            "AND is RO-bind-mounted into NA's datasette under the `tools` "
-            "compose profile. Validated at boot: `queue.db` must exist "
-            "inside it."
+            "Path to a sibling repo's `data/` directory (currently kp's). "
+            "When set, registers the `kp_queue_cache` fetcher tier (reads "
+            "`<sibling_data_dir>/queue.db`) AND is RO-bind-mounted into NA's "
+            "datasette under the `tools` compose profile. Validated at boot: "
+            "`queue.db` must exist inside it."
         ),
     )
 
-    @field_validator("kp_data_dir")
+    @field_validator("sibling_data_dir")
     @classmethod
-    def _validate_kp_data_dir(cls, v: Path | None) -> Path | None:
+    def _validate_sibling_data_dir(cls, v: Path | None) -> Path | None:
         if v is None:
             return v
         resolved = v.expanduser().resolve()
         queue_db = resolved / "queue.db"
         if not queue_db.exists():
             raise ValueError(
-                f"KP_DATA_DIR is set ({resolved}) but `{queue_db}` is "
-                "missing. Point KP_DATA_DIR at the directory containing "
+                f"SIBLING_DATA_DIR is set ({resolved}) but `{queue_db}` is "
+                "missing. Point SIBLING_DATA_DIR at the directory containing "
                 "kp's queue.db, or unset it to disable the kp_queue source."
             )
         return resolved
 
     @property
     def kp_queue_db_path(self) -> str:
-        """Derived: ``<kp_data_dir>/queue.db`` when ``kp_data_dir`` is set,
-        else empty string. Single env var (``KP_DATA_DIR``) drives both
-        the fetcher tier and the datasette bind-mount."""
-        if self.kp_data_dir is None:
+        """Derived: ``<sibling_data_dir>/queue.db`` when set, else empty
+        string. Single env var (``SIBLING_DATA_DIR``) drives both the
+        fetcher tier and the datasette bind-mount."""
+        if self.sibling_data_dir is None:
             return ""
-        return str(self.kp_data_dir / "queue.db")
+        return str(self.sibling_data_dir / "queue.db")
 
     # ── Filesystem roots ──────────────────────────────────────────────────
     data_dir: Path = Field(

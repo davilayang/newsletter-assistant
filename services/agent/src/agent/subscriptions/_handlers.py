@@ -46,7 +46,7 @@ class _KpQueueHandler:
     Topic Card in place of NA's sub-agent extract, and flip Notion
     ``Consumed=true`` post-drilldown. Tier-availability gating means
     this handler can always emit ``kp_queue_cache`` — orchestrator
-    drops it when ``KP_DATA_DIR`` is unset.
+    drops it when ``SIBLING_DATA_DIR`` is unset.
     """
 
     def prefix_tiers(self, url: str) -> list[TierName]:

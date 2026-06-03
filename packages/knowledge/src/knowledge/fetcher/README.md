@@ -49,7 +49,7 @@ pattern across `rapidapi` (API key), `tavily` (API key), `kp_queue_cache`
 When the setting is path-backed, prefer validating at boot via a
 `pydantic.field_validator` on `Settings` so a typo surfaces at startup
 instead of as a silent tier-drop at request time. See
-`core.config.Settings._validate_kp_data_dir` for the pattern.
+`core.config.Settings._validate_sibling_data_dir` for the pattern.
 
 ## URL-kind routing vs source-specific prepend
 
@@ -81,9 +81,9 @@ The matching source-handler at `agent/subscriptions/_handlers.py` decides
   `FetchResult(content=raw_content, title=extracted_title)` when kp has
   extracted the URL; `FetchResult(error="not in kp queue cache")` otherwise.
 - **Configuration:** reads `settings.kp_queue_db_path` (a property
-  derived from `settings.kp_data_dir / "queue.db"`); pydantic boot
-  validator (`Settings._validate_kp_data_dir`) asserts `queue.db`
-  exists inside the directory when `KP_DATA_DIR` is set.
+  derived from `settings.sibling_data_dir / "queue.db"`); pydantic boot
+  validator (`Settings._validate_sibling_data_dir`) asserts `queue.db`
+  exists inside the directory when `SIBLING_DATA_DIR` is set.
 - **Availability:** `_is_tier_available` returns `bool(settings.kp_queue_db_path)`.
   Unset env → orchestrator drops it from any chain.
 - **Source-specific prepend:** `_KpQueueHandler.prefix_tiers` returns

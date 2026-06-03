@@ -9,7 +9,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- **Agent / frontend / mcp_server containers now bind-mount kp's `data/` directory at `/kp-data:ro`.** Without it the Settings boot-validator failed with `KP_DATA_DIR is set but queue.db is missing` and the agent restart-looped on prod after 0.34.0 (the host `KP_DATA_DIR=/home/deploy/knowledge-pipeline/data` in `.env` was meaningless inside the container's filesystem namespace). Each service now also gets `KP_DATA_DIR=/kp-data` as an explicit override in the compose `environment:` block, matching the same shape datasette already used. (`docker-compose.yml`)
+- **Agent / frontend / mcp_server containers now bind-mount kp's `data/` directory at `/kp-data:ro`.** Without it the Settings boot-validator failed and the agent restart-looped on prod after 0.34.0 — the host path from compose env was meaningless inside the container's filesystem namespace. Each service now also gets `SIBLING_DATA_DIR=/kp-data` as an explicit override in the compose `environment:` block, matching the same shape datasette already used. (`docker-compose.yml`)
+- **`KP_DATA_DIR` env var renamed to `SIBLING_DATA_DIR`.** The variable points at a sibling repo's `data/` directory (currently kp's, but the name was over-specific). The pydantic field is now `Settings.sibling_data_dir`; the validator is `_validate_sibling_data_dir`. Users with `KP_DATA_DIR` in their environment should rename it. (`packages/core/src/core/config.py`, `docker-compose.yml`, `.env.example`, `CLAUDE.md`, `config/subscriptions.yaml`)
 
 ---
 
