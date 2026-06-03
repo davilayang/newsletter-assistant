@@ -70,6 +70,15 @@ def normalize_url(url: str) -> str:
     """Strip query parameters and fragments from a URL.
 
     YouTube URLs keep the ``v`` param since it identifies the video.
+
+    Cross-repo contract: knowledge-pipeline's ``canonicalize_url``
+    (``packages/orchestrators/src/orchestrators/defs/triage_queued_items/classify.py``)
+    MUST produce the same string for every input shape kp ingests. Drift
+    breaks the ``kp_queue_cache`` tier's exact-match SQL lookup on
+    ``queue_items.canonical_url`` — silent miss + slow fallback fetch
+    (observed in prod 2026-06-03; see live-session review at session
+    ``pr-review-6d785a0d``). When changing this function, update kp's
+    ``canonicalize_url`` in lockstep AND backfill ``queue_items.canonical_url``.
     """
     parsed = urlparse(url)
     hostname = (parsed.hostname or "").removeprefix("www.")
