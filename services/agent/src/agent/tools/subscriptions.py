@@ -201,6 +201,7 @@ async def fetch_subscription_item(
                     source_key=source,
                     tiers=tiers,
                     content_origin=cfg["type"],
+                    content_id=cached.content_id,
                 ),
             )
         )

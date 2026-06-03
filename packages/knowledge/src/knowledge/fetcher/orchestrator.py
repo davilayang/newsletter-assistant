@@ -235,6 +235,7 @@ def fetch_and_cache(
     newsletter_id: int | None = None,
     source_key: str | None = None,
     content_origin: str = "newsletter",
+    content_id: str | None = None,
 ) -> str:
     """Fetch ``url`` through an ordered tier list, persist, and return content.
 
@@ -242,10 +243,16 @@ def fetch_and_cache(
     (normally derived from ``tiers_for_url(url)``).
 
     ``source_key`` is the value stored on the row (e.g. ``"super_data_science"``).
+
+    ``content_id`` lets the caller dictate the persist key — e.g. kp_queue uses
+    ``kp_queue::<notion_page_id>`` and needs writes to land on the listing stub,
+    not on a derived ``kp_queue::<url>`` sibling row. When omitted, derived from
+    ``source_key`` + ``url`` (the original URL-keyed behaviour).
     """
     url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
-    content_id = store.make_content_id(src_key, url)
+    if content_id is None:
+        content_id = store.make_content_id(src_key, url)
 
     # Check cache — by content_id first, then by URL to catch cross-source duplicates
     # (e.g. a Medium article fetched via fetch_user_content would have content_id

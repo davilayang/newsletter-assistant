@@ -161,6 +161,7 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
                     source_key=source,
                     tiers=tiers,
                     content_origin=cfg["type"],
+                    content_id=cached.content_id,
                 ),
             )
         )
