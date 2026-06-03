@@ -84,7 +84,7 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
     prepend that source's tier chain (eg kp_queue_cache) and run its
     extract_override — NOT take the generic-URL path."""
     stub = MagicMock()
-    stub.content_id = "kp_queue::https://www.youtube.com/watch?v=abc"
+    stub.content_id = "kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd"
     stub.content_md = ""  # stub only, content not fetched yet
     stub.source_key = "kp_queue"
     stub.url = "https://www.youtube.com/watch?v=abc"
@@ -114,12 +114,8 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
             },
         ),
         patch(
-            "agent.subscriptions._handlers.load_extraction_md",
+            "agent.subscriptions._handlers.load_extraction_md_by_page_id",
             return_value=kp_topic_card,
-        ),
-        patch(
-            "agent.subscriptions._handlers.lookup_notion_page_id",
-            return_value="page-A",
         ),
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("agent.tools.content.fetch_and_cache", side_effect=_fake_fetch_and_cache),
@@ -131,7 +127,8 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
     assert captured["tiers"][0] == "kp_queue_cache"
     assert captured["source_key"] == "kp_queue"
     assert captured["content_origin"] == "kp_queue"
-    mock_mark.assert_called_once_with("page-A")
+    # page_id parsed from content_id directly — no URL→page_id lookup.
+    mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
     assert result == kp_topic_card
 
 

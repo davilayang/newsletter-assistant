@@ -14,7 +14,7 @@ import httpx
 
 from core.config import settings
 from knowledge import store
-from knowledge.fetcher.kp_queue import lookup_extracted_titles, lookup_notion_page_id
+from knowledge.fetcher.kp_queue import lookup_extracted_titles
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
 
@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "fetch_kp_queue_subscription",
-    "lookup_notion_page_id",
     "mark_consumed",
 ]
 

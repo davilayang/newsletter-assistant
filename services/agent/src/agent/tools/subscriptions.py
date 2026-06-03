@@ -228,13 +228,13 @@ async def fetch_subscription_item(
 
     # post_fetch fires on every successful drilldown (cache hit or fresh
     # fetch) — drilling in is the consume signal regardless of layer.
-    await loop.run_in_executor(None, lambda: handler.post_fetch(url))
+    await loop.run_in_executor(None, lambda: handler.post_fetch(content_id, url))
 
     # extract_override returns a precomputed extraction (e.g. kp_queue
     # surfaces kp's Topic Card) so NA can skip its sub-agent extract.
     # content_md (the raw body) stays persisted for ask_about_content.
     override = await loop.run_in_executor(
-        None, lambda: handler.extract_override(url, content)
+        None, lambda: handler.extract_override(content_id, url, content)
     )
     if override is not None:
         return override
