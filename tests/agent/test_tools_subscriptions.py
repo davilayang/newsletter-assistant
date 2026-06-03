@@ -36,17 +36,24 @@ def _make_sub_agent_result(text: str):
 
 
 @pytest.mark.asyncio
-async def test_drilldown_content_id_matches_stored_row() -> None:
-    """fetch_subscription_item emits a content_id matching what fetch_and_cache
-    writes — i.e. derived from the *normalised* URL, not the raw caller URL."""
-    url = "https://example.com/article?utm_source=tldr"
+async def test_drilldown_content_id_round_trips_through_extraction() -> None:
+    """The content_id the LLM passes to fetch_subscription_item is the exact
+    string that appears in the extraction output, so a follow-up
+    `ask_about_content` call can use it without rewriting."""
+    raw_url = "https://example.com/article?utm_source=tldr"
     source = "tldr_data"
+    # Listing-time content_id (normalised internally — utm strip).
+    content_id = make_subscription_content_id(source, raw_url)
     body = "x" * 1500
-    captured = {}
 
-    def fake_fetch(u, *, tiers, **kwargs):
-        captured["content_id"] = kwargs.get("source_key")
-        return body
+    stub = MagicMock()
+    stub.content_md = ""
+    stub.title = ""
+    stub.author = ""
+    stub.content_date = None
+    stub.newsletter_id = None
+    stub.url = raw_url
+    stub.source_key = source
 
     with (
         patch.dict(
@@ -55,11 +62,11 @@ async def test_drilldown_content_id_matches_stored_row() -> None:
         ),
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
-            return_value=None,
+            return_value=stub,
         ),
         patch(
             "knowledge.fetcher.fetch_and_cache",
-            side_effect=fake_fetch,
+            return_value=body,
         ),
         patch(
             "core.llm.call",
@@ -70,12 +77,11 @@ async def test_drilldown_content_id_matches_stored_row() -> None:
         from agent.tools.subscriptions import fetch_subscription_item
 
         result = await fetch_subscription_item._func(
-            _make_context(), url=url, source=source
+            _make_context(), content_id=content_id
         )
 
     assert result is not None
-    expected_cid = make_subscription_content_id(source, url)
-    assert f"[content_id: {expected_cid}]" in result, (
-        f"emitted content_id should be normalised; got result starting with "
+    assert f"[content_id: {content_id}]" in result, (
+        f"emitted content_id should match the caller's id; got result starting with "
         f"{result[:120]!r}"
     )

@@ -32,7 +32,12 @@ _NEWSLETTER_ID = 99
 _FETCH_AND_CACHE_PATCH = "knowledge.fetcher.fetch_and_cache"
 
 
-def _make_cached_row(*, content_md: str = "") -> MagicMock:
+def _make_cached_row(
+    *,
+    content_md: str = "",
+    url: str = _AUDIO_URL,
+    source_key: str = _SOURCE_KEY,
+) -> MagicMock:
     """Build a mock ContentRow stub for an episode."""
     row = MagicMock()
     row.content_md = content_md
@@ -40,7 +45,8 @@ def _make_cached_row(*, content_md: str = "") -> MagicMock:
     row.author = "Test Host"
     row.content_date = _EPISODE_DATE
     row.newsletter_id = _NEWSLETTER_ID
-    row.url = _AUDIO_URL
+    row.url = url
+    row.source_key = source_key
     return row
 
 
@@ -127,14 +133,10 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
     """fetch_and_cache is called with content_origin == cfg['type']. Tier
     list is derived from the URL kind via tiers_for_url() — subscription cfg
     no longer carries a tier list."""
-    cached = _make_cached_row()
+    cached = _make_cached_row(url=url)
     fetched = "Body content. " * 200
 
     with (
-        patch(
-            "agent.tools.subscriptions.store.make_content_id",
-            return_value=_CONTENT_ID,
-        ),
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
             return_value=cached,
@@ -158,7 +160,7 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
         from agent.tools.subscriptions import fetch_subscription_item
 
         result = await fetch_subscription_item._func(
-            _make_context(), url=url, source=_SOURCE_KEY
+            _make_context(), content_id=_CONTENT_ID
         )
 
     mock_fetch.assert_called_once()
@@ -198,13 +200,9 @@ async def test_aggregator_subscription_routes_by_url_kind(
 ) -> None:
     """When a subscription aggregates links from many domains (TLDR digest),
     each item's URL kind selects the tier chain."""
-    cached = _make_cached_row()
+    cached = _make_cached_row(url=url, source_key="tldr_data")
 
     with (
-        patch(
-            "agent.tools.subscriptions.store.make_content_id",
-            return_value="tldr_data::" + url,
-        ),
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
             return_value=cached,
@@ -228,7 +226,7 @@ async def test_aggregator_subscription_routes_by_url_kind(
         from agent.tools.subscriptions import fetch_subscription_item
 
         await fetch_subscription_item._func(
-            _make_context(), url=url, source="tldr_data"
+            _make_context(), content_id="tldr_data::" + url
         )
 
     assert mock_fetch.call_args.kwargs["tiers"] == expected_tiers
@@ -237,16 +235,20 @@ async def test_aggregator_subscription_routes_by_url_kind(
 @pytest.mark.asyncio
 async def test_cache_hit_skips_fetch_entirely() -> None:
     """A cache hit short-circuits fetch_and_cache."""
-    cached = _make_cached_row(content_md="Cached article content. " * 10)
+    cached = _make_cached_row(
+        content_md="Cached article content. " * 10,
+        url="https://example.com/art",
+        source_key="medium",
+    )
 
     with (
         patch(
-            "agent.tools.subscriptions.store.make_content_id",
-            return_value="medium::https://example.com/art",
-        ),
-        patch(
             "agent.tools.subscriptions.store.get_content_by_id",
             return_value=cached,
+        ),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {"medium": {"type": "email_listing", "type_attrs": {"query": "x"}}},
         ),
         patch("agent.tools.subscriptions.store.touch_content"),
         patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
@@ -260,8 +262,7 @@ async def test_cache_hit_skips_fetch_entirely() -> None:
 
         await fetch_subscription_item._func(
             _make_context(),
-            url="https://example.com/art",
-            source="medium",
+            content_id="medium::https://example.com/art",
         )
 
     mock_fetch.assert_not_called()
@@ -269,17 +270,21 @@ async def test_cache_hit_skips_fetch_entirely() -> None:
 
 @pytest.mark.asyncio
 async def test_cache_hit_touches_cached_row() -> None:
-    cached = _make_cached_row(content_md="Cached article content. " * 10)
+    cached = _make_cached_row(
+        content_md="Cached article content. " * 10,
+        url="https://example.com/art",
+        source_key="medium",
+    )
     cached.content_id = "medium::https://example.com/art"
 
     with (
         patch(
-            "agent.tools.subscriptions.store.make_content_id",
-            return_value="medium::https://example.com/art",
-        ),
-        patch(
             "agent.tools.subscriptions.store.get_content_by_id",
             return_value=cached,
+        ),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {"medium": {"type": "email_listing", "type_attrs": {"query": "x"}}},
         ),
         patch("agent.tools.subscriptions.store.touch_content") as mock_touch,
         patch(_FETCH_AND_CACHE_PATCH) as mock_fetch,
@@ -293,8 +298,7 @@ async def test_cache_hit_touches_cached_row() -> None:
 
         await fetch_subscription_item._func(
             _make_context(),
-            url="https://example.com/art",
-            source="medium",
+            content_id="medium::https://example.com/art",
         )
 
     mock_touch.assert_called_once_with(cached.content_id)

@@ -401,7 +401,7 @@ The server exposes:
    - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
    - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
    - `SIBLING_DATA_DIR` *(optional — host path to a sibling repo's `data/` directory, currently kp's; when set, registers the `kp_queue_cache` fetcher tier (reads `<SIBLING_DATA_DIR>/queue.db`) AND is RO-mounted into NA's datasette under the `tools` compose profile. `queue.db` must exist inside it.)*
-   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v3`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
+   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
    - `EXTRACTION_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/extraction/` the sub-agent loads)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*

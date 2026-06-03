@@ -12,13 +12,11 @@ from knowledge import store
 from livekit.agents import RunContext, function_tool
 
 from agent import subscriptions
-from agent.subscriptions import make_subscription_content_id
 from agent.subscriptions._handlers import get_handler
 
 from ._common import (
     SubscriptionSource,
     extract_content,
-    validate_url,
     wrap_untrusted,
 )
 
@@ -135,14 +133,13 @@ async def fetch_subscription(
 @function_tool()
 async def fetch_subscription_item(
     context: RunContext,
-    url: str,
-    source: SubscriptionSource,
+    content_id: str,
 ) -> str | None:
-    """Fetch the full text of an item URL from a fetch_subscription listing.
+    """Fetch the full text of an item from a fetch_subscription listing.
 
-    URL provenance: the `url` arg must come from a prior `fetch_subscription`
-    listing — never invent it or accept an arbitrary URL here. For URLs the
-    user provides directly (Arxiv, PDFs, YouTube), call `fetch_user_content`.
+    Pass the `content_id` printed in the listing — never invent it, and never
+    pass a URL here. For URLs the user supplies directly (arbitrary article,
+    PDF, YouTube link), call `fetch_user_content` instead.
 
     Returns a structured extraction with always-present sections (Core idea,
     What's new or non-obvious, Named concepts and entities, Likely follow-up
@@ -150,29 +147,32 @@ async def fetch_subscription_item(
     Actionable takeaways, Key claims, Notable quotes, Concrete examples).
 
     For specifics the extraction doesn't have (exact quotes, named examples,
-    gaps, tradeoffs), call `ask_about_content` with the content_id printed in
-    the extraction header.
+    gaps, tradeoffs), call `ask_about_content` with the same content_id.
 
     Args:
-        url: Article URL or podcast audio URL from the fetch_subscription
-            listing output.
-        source: The subscription this URL came from — selects the
-            ``content_origin`` from the source's cfg. (Fetch tier dispatch
-            is owned by the orchestrator and keyed off the URL itself.)
+        content_id: The id printed in the listing — the source and URL are
+            resolved from the cached stub written when the listing rendered.
     """
-    logger.info("fetch_subscription_item: url=%s source=%s", url, source)
-    validate_url(url)
+    logger.info("fetch_subscription_item: content_id=%s", content_id)
     loop = asyncio.get_running_loop()
 
     from knowledge.fetcher import fetch_and_cache, tiers_for_url
 
-    content_id = make_subscription_content_id(source, url)
     cached = await loop.run_in_executor(
         None, lambda: store.get_content_by_id(content_id)
     )
+    if cached is None or not cached.url or not cached.source_key:
+        logger.warning("fetch_subscription_item: no stub for %s", content_id)
+        return (
+            f"Couldn't resolve {content_id}. Re-run `fetch_subscription` to "
+            "refresh the listing — the id may be stale."
+        )
+
+    url = cached.url
+    source = cached.source_key
     cfg = subscriptions.SUBSCRIPTIONS[source]
     handler = get_handler(cfg["type"])
-    if cached and cached.content_md:
+    if cached.content_md:
         logger.info("fetch_subscription_item: cache hit for %s", content_id)
         await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
         content = cached.content_md
@@ -188,10 +188,10 @@ async def fetch_subscription_item(
                 None,
                 lambda: fetch_and_cache(
                     url,
-                    title=cached.title if cached else "",
-                    author=cached.author if cached else "",
-                    content_date=cached.content_date if cached else None,
-                    newsletter_id=cached.newsletter_id if cached else None,
+                    title=cached.title or "",
+                    author=cached.author or "",
+                    content_date=cached.content_date,
+                    newsletter_id=cached.newsletter_id,
                     source_key=source,
                     tiers=tiers,
                     content_origin=cfg["type"],
@@ -213,9 +213,9 @@ async def fetch_subscription_item(
     if not content:
         # Tell the user — could be rate-limited, paywalled, or just unreachable.
         # The agent should surface this to the user instead of silently returning.
-        logger.warning("fetch_subscription_item: no content for %s", url)
+        logger.warning("fetch_subscription_item: no content for %s", content_id)
         return (
-            f"Could not fetch the item at {url}. It may be rate-limited, "
+            f"Could not fetch {content_id}. It may be rate-limited, "
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
 

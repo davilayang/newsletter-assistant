@@ -456,9 +456,19 @@ def get_content_by_id(content_id: str, db_path: Path = DB_PATH) -> ContentRow | 
 
 
 def get_content_by_url(url: str, db_path: Path = DB_PATH) -> ContentRow | None:
+    """Return the highest-preference row matching ``url``.
+
+    Ordering: subscription rows beat ``content_origin='user'`` rows, then
+    by longest ``content_md`` (richest body wins ties). The source-preference
+    matters when a URL has been fetched both via a subscription drilldown
+    AND a direct user paste — the subscription row knows the source handler
+    chain (eg `kp_queue_cache`), the user row doesn't.
+    """
     with _connect(db_path) as conn:
         row = conn.execute(
-            "SELECT * FROM contents WHERE url = ? ORDER BY length(content_md) DESC LIMIT 1",
+            "SELECT * FROM contents WHERE url = ? "
+            "ORDER BY CASE WHEN content_origin = 'user' THEN 1 ELSE 0 END, "
+            "length(content_md) DESC LIMIT 1",
             (url,),
         ).fetchone()
     if row is None:

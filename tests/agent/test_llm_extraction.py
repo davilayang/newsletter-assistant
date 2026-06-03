@@ -48,6 +48,8 @@ class TestFetchToolExtraction:
         mock_cached.author = "Author"
         mock_cached.content_date = None
         mock_cached.newsletter_id = None
+        mock_cached.url = "https://example.com/article"
+        mock_cached.source_key = "medium"
 
         mock_context = MagicMock()
         mock_context.session = MagicMock()
@@ -60,10 +62,6 @@ class TestFetchToolExtraction:
                 "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value="test_id",
-            ),
             patch("agent.tools.subscriptions.store.touch_content"),
             patch(
                 "core.llm.call",
@@ -74,7 +72,7 @@ class TestFetchToolExtraction:
             from agent.tools.subscriptions import fetch_subscription_item
 
             result = await fetch_subscription_item._func(
-                mock_context, url="https://example.com/article", source="medium"
+                mock_context, content_id="medium::https://example.com/article"
             )
 
         mock_sub.assert_called_once()
@@ -94,6 +92,8 @@ class TestFetchToolExtraction:
         mock_cached.author = ""
         mock_cached.content_date = None
         mock_cached.newsletter_id = None
+        mock_cached.url = "https://example.com/article"
+        mock_cached.source_key = "medium"
 
         mock_context = MagicMock()
         mock_context.session = MagicMock()
@@ -106,10 +106,6 @@ class TestFetchToolExtraction:
                 "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value="test_id",
-            ),
             patch("agent.tools.subscriptions.store.touch_content"),
             patch(
                 "core.llm.call",
@@ -120,7 +116,7 @@ class TestFetchToolExtraction:
             from agent.tools.subscriptions import fetch_subscription_item
 
             result = await fetch_subscription_item._func(
-                mock_context, url="https://example.com/article", source="medium"
+                mock_context, content_id="medium::https://example.com/article"
             )
 
         # Should fall back to truncated raw content
@@ -139,6 +135,8 @@ class TestFetchToolExtraction:
         mock_cached.author = ""
         mock_cached.content_date = None
         mock_cached.newsletter_id = None
+        mock_cached.url = "https://example.com/article"
+        mock_cached.source_key = "medium"
 
         mock_context = MagicMock()
         mock_context.session = MagicMock()
@@ -151,10 +149,6 @@ class TestFetchToolExtraction:
                 "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value="test_id",
-            ),
             patch("agent.tools.subscriptions.store.touch_content"),
             patch(
                 "core.llm.call",
@@ -166,8 +160,7 @@ class TestFetchToolExtraction:
 
             await fetch_subscription_item._func(
                 mock_context,
-                url="https://example.com/article",
-                source="medium",
+                content_id="medium::https://example.com/article",
             )
 
         mock_sub.assert_called_once()
@@ -300,6 +293,8 @@ class TestShortContentSkip:
         mock_cached.author = ""
         mock_cached.content_date = None
         mock_cached.newsletter_id = None
+        mock_cached.url = "https://example.com/short"
+        mock_cached.source_key = "medium"
 
         mock_context = MagicMock()
         mock_context.session = MagicMock()
@@ -312,17 +307,13 @@ class TestShortContentSkip:
                 "agent.tools.subscriptions.store.get_content_by_id",
                 return_value=mock_cached,
             ),
-            patch(
-                "agent.tools.subscriptions.store.make_content_id",
-                return_value="test_id",
-            ),
             patch("agent.tools.subscriptions.store.touch_content"),
             patch("core.llm.call", new_callable=AsyncMock) as mock_sub,
         ):
             from agent.tools.subscriptions import fetch_subscription_item
 
             result = await fetch_subscription_item._func(
-                mock_context, url="https://example.com/short", source="medium"
+                mock_context, content_id="medium::https://example.com/short"
             )
 
         mock_sub.assert_not_called()

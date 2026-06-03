@@ -298,7 +298,8 @@ async def _fetch_email_listing(
     )
     lines = [f"Found {len(listings)} articles{date_str}:\n"]
     for i, item in enumerate(listings, 1):
-        entry = f"{i}. {item.title}\n   {item.url}"
+        content_id = make_subscription_content_id(source_key, item.url)
+        entry = f"{i}. {item.title}\n   id: {content_id}"
         if item.snippet:
             entry += f"\n   {item.snippet}"
         lines.append(entry)

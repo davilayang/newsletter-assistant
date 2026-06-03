@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Subscription drilldown is now `content_id`-anchored, not URL-anchored — fixes prod tool-misrouting on 2026-06-03 (PR #359 fallout).** After a `fetch_subscription(source="kp_queue")` listing, gpt-4.1-mini was reaching for `fetch_user_content(url=…)` instead of `fetch_subscription_item`, bypassing the `kp_queue_cache` tier and kp's prepared Topic Card. v3's prose-only routing rule didn't survive live latency. The fix removes the affordance: listing prose drops URLs and emits `id: <content_id>` per item; `fetch_subscription_item(content_id)` resolves URL + source from the stub (no more `url`/`source` args). `fetch_user_content` gains a defensive URL-resolution layer — if the user pastes a URL already known to a subscription (eg a kp_queue stub), it auto-routes through that source's handler chain so the cache tier + extract_override + post_fetch still fire. (`services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`, `services/agent/src/agent/subscriptions/from_kp_queue.py`, `services/agent/src/agent/subscriptions/from_rss.py`, `services/agent/src/agent/subscriptions/from_youtube.py`, `services/agent/src/agent/subscriptions/from_email.py`)
+- **Main-agent prompt bumped to `v4` by default.** Rewrites the Subscriptions workflow section around `content_id` (drops the URL-from-listing routing rule that v3 prose-coached and 4.1-mini ignored). `MAIN_AGENT_PROMPT_LABEL=v3` rolls back. (`packages/core/src/core/prompts/main_agent/v4.md`, `packages/core/src/core/config.py`, `CLAUDE.md`, `services/agent/README.md`)
+- **`get_content_by_url` now prefers subscription rows over `content_origin='user'` rows.** When the same URL has been fetched both as a subscription item and via `fetch_user_content`, the subscription row wins — its source-handler owns the right tier chain. Previously ordered by `length(content_md) DESC` only, which is unreliable for duplicate URLs under different sources (Codex stress-test finding). (`packages/knowledge/src/knowledge/store.py`)
+
 ---
 
 ## [0.34.2] — 2026-06-03
