@@ -6,11 +6,21 @@ Versioned markdown prompts shared across the OS. Three families today:
   `services/agent/src/agent/agent.py` at import time. The `main_agent` slot
   in `packages/eval/src/eval/benchmark/__init__.py` is queued as a future
   A/B suite — when it lands, it loads from here too.
-- **`extraction/`** — the sub-agent prompt that compresses fetched content
-  into structured markdown sections + a Topic Card JSON block. Consumed by
-  `services/agent/src/agent/tools/_common.py` at runtime and by
-  `packages/eval/src/eval/benchmark/extraction/` for offline A/B
-  prompt-iteration.
+- **`extraction/`** — three focused sub-agent prompts used by the
+  three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
+  `narrative_v1.md` produces the markdown sections returned to the voice agent
+  as the tool result (sequential call 1); `topic_card_v1.md` produces a
+  `TopicCard` pydantic instance via `core.llm.call_structured` (parallel call
+  2, persisted to `raw_store.topic_attrs`); `followups_v1.md` produces a
+  `Followups` instance (parallel call 3, published as chip suggestions to the
+  frontend). Each call has its own `Settings` field:
+  `extraction_narrative_prompt_label` / `extraction_topic_card_prompt_label` /
+  `extraction_followups_prompt_label` (defaults `narrative_v1` / `topic_card_v1`
+  / `followups_v1`). The `"current"` meta-label for this family resolves to
+  `extraction_narrative_prompt_label` only (the load-bearing tool-result call).
+  Historical single-call prompts (`v0_legacy`–`v5`) are retained for benchmark
+  A/B. Also consumed by `packages/eval/src/eval/benchmark/extraction/` for
+  offline A/B prompt-iteration.
 - **`session_summary/`** — the post-session summariser prompt that produces
   the 5-8 sentence recap stored on `sessions.summary`. Consumed by
   `services/agent/src/agent/memory/summarize.py` at module import; audited
@@ -54,8 +64,13 @@ body = get_prompt("main_agent", "v1")          # explicit label
 body = get_prompt("extraction", "current")     # resolves via Settings
 ```
 
-`label="current"` resolves to `settings.<family>_prompt_label` at call
-time — handy for eval CLIs A/B-ing against whatever production runs.
+`label="current"` resolves at call time via a per-family mapping in
+`loader.py` — handy for eval CLIs A/B-ing against whatever production
+runs. For `main_agent` and `session_summary` the mapping is the
+obvious `<family>_prompt_label` field. For `extraction`, `"current"`
+maps specifically to `extraction_narrative_prompt_label` (the
+load-bearing tool-result call of the three); callers that need the
+topic-card or followups label resolve those Settings fields directly.
 The loader doesn't cache: every call re-reads `settings` (so test
 monkeypatching is observed immediately) and re-opens the file (each
 ~5KB read is invisible at the call rates this surface sees — agent
