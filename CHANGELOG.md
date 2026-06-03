@@ -18,6 +18,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **Topic Card persistence remap.** Pydantic's `extracted_title` field becomes `title` in `topic_attrs` at the persistence boundary, preserving parity with v4 consumers (`composers.py:HOOK_ANCHOR_FALLBACKS`, replay session reader, the `contents.title` sync inside `apply_topic_diff`). The pydantic schema keeps `extracted_title` for cross-repo parity with kp.
 - **Three Settings fields replace the old `extraction_prompt_label`**: `extraction_narrative_prompt_label` (default `narrative_v1`), `extraction_topic_card_prompt_label` (default `topic_card_v1`), `extraction_followups_prompt_label` (default `followups_v1`). The `"extraction"` family's `"current"` meta-label now resolves to the narrative setting (it's the load-bearing tool-result of the three). (`packages/core/src/core/config.py`, `packages/core/src/core/prompts/loader.py`)
 
+### Removed
+
+- **Pruned unnecessary tests** (~530 lines): seven low-value files (`test_profile_vocab`, `test_topic_vocab`, `test_agent_session_config`, `test_llm_fallback`, `test_jina_prelude`, `test_app`, `test_extraction_followups`) plus four partial trims (`test_llm_extraction::TestFetchToolExtraction` — superseded by `test_extract_content_topic_card.py`; two pydantic-restatement cases in `test_extraction_schemas`; the DDL substring assertion in `test_session_store_turns_v2`; the parser-contract case in `test_subscription_default_author`).
+- **Dead `core.extraction_followups` module deleted** — the regex `parse_followup_questions` parser had no production callers after the three-call extraction shape switched to `call_structured(schema=Followups)`. (`packages/core/src/core/extraction_followups.py`)
+
 ---
 
 ## [0.34.6] — 2026-06-03

@@ -41,13 +41,6 @@ def test_topic_card_with_optional_fields():
     assert card.candidate_tie_backs == ["OpenAI docs", "Anthropic contract"]
 
 
-def test_topic_card_missing_required_field_rejected():
-    kwargs = _valid_topic_card_kwargs()
-    del kwargs["core_mechanism"]
-    with pytest.raises(ValidationError):
-        TopicCard(**kwargs)
-
-
 def test_topic_card_roundtrip_preserves_all_fields():
     kwargs = _valid_topic_card_kwargs() | {
         "second_example": "Second example here.",
@@ -82,11 +75,6 @@ def test_followups_rejects_three_questions():
 def test_followups_rejects_seven_questions():
     with pytest.raises(ValidationError):
         Followups(questions=[f"Q{i}?" for i in range(7)])
-
-
-def test_followups_rejects_empty_list():
-    with pytest.raises(ValidationError):
-        Followups(questions=[])
 
 
 # ---------------------------------------------------------------------------
