@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Agent / frontend / mcp_server containers now bind-mount kp's `data/` directory at `/kp-data:ro`.** Without it the Settings boot-validator failed with `KP_DATA_DIR is set but queue.db is missing` and the agent restart-looped on prod after 0.34.0 (the host `KP_DATA_DIR=/home/deploy/knowledge-pipeline/data` in `.env` was meaningless inside the container's filesystem namespace). Each service now also gets `KP_DATA_DIR=/kp-data` as an explicit override in the compose `environment:` block, matching the same shape datasette already used. (`docker-compose.yml`)
+
 ---
 
 ## [0.34.2] — 2026-06-03
