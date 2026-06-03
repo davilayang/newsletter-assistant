@@ -63,7 +63,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
     # that's already in the kp queue would re-fetch from scratch and bypass
     # kp's prepared Topic Card.
     if cached and cached.source_key in subscriptions.SUBSCRIPTIONS:
-        return await _fetch_via_subscription_handler(context, cached, normalized)
+        return await _fetch_via_subscription_handler(context, cached)
 
     if cached and cached.content_md:
         logger.info("fetch_user_content: cache hit for %s", content_id)
@@ -121,21 +121,32 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
     )
 
 
-async def _fetch_via_subscription_handler(
-    context: RunContext, cached, normalized_url: str
-) -> str | None:
+async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | None:
     """Re-route a user-pasted URL through its known subscription's handler.
 
     Same shape as `fetch_subscription_item`'s post-resolution path: handler
     prepends source-specific tiers (eg kp_queue_cache), runs post_fetch
     (Notion Consumed=true), and uses extract_override if the source has a
     prepared extract (eg kp's Topic Card).
+
+    Uses the stub's stored ``url`` (not the user's normalised paste) for
+    every handler hook + the fetcher call — kp's queue.db and Notion API
+    are keyed on kp's url, and a normalization-shape mismatch between NA
+    and kp would silently drop the cache hit.
     """
     loop = asyncio.get_running_loop()
     source = cached.source_key
-    cfg = subscriptions.SUBSCRIPTIONS[source]
+    cfg = subscriptions.SUBSCRIPTIONS.get(source)
+    if cfg is None:
+        logger.warning("fetch_user_content: stub references missing source %r", source)
+        return (
+            f"That URL was listed under a subscription ({source}) that's "
+            "no longer configured. Try `fetch_user_content` again after the "
+            "operator re-enables it, or paste another URL."
+        )
     handler = get_handler(cfg["type"])
     content_id = cached.content_id
+    stub_url = cached.url
 
     if cached.content_md:
         logger.info("fetch_user_content: cache hit via subscription %s", content_id)
@@ -143,18 +154,18 @@ async def _fetch_via_subscription_handler(
         content = cached.content_md
     else:
         logger.info(
-            "fetch_user_content: routing %s through %s handler", normalized_url, source
+            "fetch_user_content: routing %s through %s handler", stub_url, source
         )
         context.session.say("Fetching the content now.")
         tiers: list[str] = [
-            *handler.prefix_tiers(normalized_url),
-            *tiers_for_url(normalized_url),
+            *handler.prefix_tiers(stub_url),
+            *tiers_for_url(stub_url),
         ]
         task = asyncio.ensure_future(
             loop.run_in_executor(
                 None,
                 lambda: fetch_and_cache(
-                    normalized_url,
+                    stub_url,
                     title=cached.title or "",
                     author=cached.author or "",
                     content_date=cached.content_date,
@@ -174,13 +185,13 @@ async def _fetch_via_subscription_handler(
 
     if not content:
         return (
-            f"Could not fetch {normalized_url}. It may be rate-limited, "
+            f"Could not fetch {stub_url}. It may be rate-limited, "
             "paywalled, or temporarily unavailable. Try again in a minute."
         )
 
-    await loop.run_in_executor(None, lambda: handler.post_fetch(normalized_url))
+    await loop.run_in_executor(None, lambda: handler.post_fetch(stub_url))
     override = await loop.run_in_executor(
-        None, lambda: handler.extract_override(normalized_url, content)
+        None, lambda: handler.extract_override(stub_url, content)
     )
     if override is not None:
         return override

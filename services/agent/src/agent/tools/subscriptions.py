@@ -64,10 +64,10 @@ async def fetch_subscription(
         follow-up `fetch_subscription_item` call is needed.
       - For podcasts, returns a numbered episode listing.
 
-    For listing-style sources, the user typically picks an item from the
-    listing and you then call `fetch_subscription_item(url, source)` to
-    get the full content. Don't ask for permission between the listing
-    and the item fetch — the user's choice IS the permission.
+    For listing-style sources, each item carries an `id: <content_id>`
+    line — pick the user's choice and call `fetch_subscription_item(content_id)`
+    with that id. Don't ask for permission between the listing and the
+    item fetch — the user's choice IS the permission.
 
     Args:
         source: Subscription key. Call list_subscription_sources for options.
@@ -170,7 +170,15 @@ async def fetch_subscription_item(
 
     url = cached.url
     source = cached.source_key
-    cfg = subscriptions.SUBSCRIPTIONS[source]
+    cfg = subscriptions.SUBSCRIPTIONS.get(source)
+    if cfg is None:
+        logger.warning(
+            "fetch_subscription_item: stub references missing source %r", source
+        )
+        return (
+            f"Couldn't resolve {content_id} — the source ({source}) is no "
+            "longer configured. Run `fetch_subscription` for an active source."
+        )
     handler = get_handler(cfg["type"])
     if cached.content_md:
         logger.info("fetch_subscription_item: cache hit for %s", content_id)
