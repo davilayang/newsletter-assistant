@@ -5,9 +5,17 @@ Each subdirectory under `core/prompts/` is a prompt *family* (`main_agent`,
 markdown — `v1.md`, `v2.md`, etc. The active label per family is selected
 via Settings:
 
-    - main_agent:       Settings.main_agent_prompt_label       (env MAIN_AGENT_PROMPT_LABEL)
-    - extraction:       Settings.extraction_prompt_label       (env EXTRACTION_PROMPT_LABEL)
-    - session_summary:  Settings.session_summary_prompt_label  (env SESSION_SUMMARY_PROMPT_LABEL)
+    - main_agent:       Settings.main_agent_prompt_label                (env MAIN_AGENT_PROMPT_LABEL)
+    - extraction:       Settings.extraction_narrative_prompt_label      (env EXTRACTION_NARRATIVE_PROMPT_LABEL)
+    - session_summary:  Settings.session_summary_prompt_label           (env SESSION_SUMMARY_PROMPT_LABEL)
+
+The "extraction" family contains three labelled prompt sets (narrative,
+topic_card, followups — see `prompts/extraction/`). The "current" meta-label
+above resolves to the *narrative* setting only, since narrative is the
+load-bearing tool-result of the three-call shape. Callers that need the
+topic-card or followups label resolve those Settings fields themselves
+(`settings.extraction_topic_card_prompt_label`,
+`settings.extraction_followups_prompt_label`).
 
 A markdown design-notes header at the top of each `<label>.md` (everything
 above the first `\\n---\\n` separator) is stripped by `get_prompt()` before
@@ -28,7 +36,7 @@ _NOTES_SEPARATOR: Final[str] = "\n---\n"
 _SETTINGS_FIELD_FOR_FAMILY: Final[Mapping[str, str]] = MappingProxyType(
     {
         "main_agent": "main_agent_prompt_label",
-        "extraction": "extraction_prompt_label",
+        "extraction": "extraction_narrative_prompt_label",
         "session_summary": "session_summary_prompt_label",
     }
 )
