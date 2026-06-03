@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.35.1] — 2026-06-03
+
 ### Changed
 
-- **`kp_queue_cache` reader now joins `extraction_calls` instead of reading the dropped `extraction_payload` column** — kp release 0.15.0 (2026-06-03) replaced the single JSON column with a per-call table; NA's reader, the `kp_queue_cache` fetcher tier, and the listing's topic-filter lookup all now select the latest `topic_card` row's `output` JSON per page id (correlated subquery, `extracted_at DESC, id DESC` tiebreak to match kp's own `get_latest_extraction_calls`). The shape inside `output` is byte-identical to NA's `TopicCard.model_dump()`, so `_compose_topic_card_md` is unchanged. New edge case: page extracted but `topic_card` call failed under three-call shape — `load_extraction_md` returns None and `fetch` returns raw content with empty title (degrades gracefully instead of breaking). **Deploy lockstep:** must ship together with kp 0.15.0's prod migration of `queue.db`. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **`kp_queue_cache` reader joins `extraction_calls` instead of the dropped `extraction_payload` column** — tracks kp 0.15.0's three-call schema; selects the latest `topic_card` row's `output` JSON per page id. Falls back to None / empty title when a page has no `topic_card` row. **Deploy lockstep with kp 0.15.0's `queue.db` migration.** (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
 
 ---
 
