@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`kp_queue` content_id now keyed by Notion `page_id` instead of URL.** Was `kp_queue::<normalized_url>` (60-100 chars, brittle — kp PR #75 already had to canonicalise to re-align with NA's `normalize_url`); now `kp_queue::<36-char-uuid>`. URL stays on the stub for tier-chain routing; only the identity source changes. Old URL-embedded prod stubs remain resolvable until re-listed. RSS / YouTube / email keep URL-based content_ids — their identity is URL-stable. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
+
 ---
 
 ## [0.34.5] — 2026-06-03
