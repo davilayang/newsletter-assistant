@@ -25,12 +25,14 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
+      - SIBLING_DATA_DIR=/kp-data  # override host path for in-container validator
     # Hardcode loopback (no APP_HOST): tunnel-only port, must not be public even if APP_HOST=0.0.0.0.
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds:ro
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
       - ./creds/gemini:/home/appuser/.gemini
       - ./config:/app/config
       - model-cache:/root/.cache
@@ -53,11 +55,13 @@ services:
       - TTS_BASE_URL=http://kokoro-tts:3000/v1
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
+      - SIBLING_DATA_DIR=/kp-data  # override host path for in-container validator
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
       - model-cache:/root/.cache
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
     mem_limit: 3g  # above job_memory_limit_mb (2.5g) so LiveKit kills first
     logging:
       driver: json-file
@@ -76,12 +80,14 @@ services:
     environment:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
+      - SIBLING_DATA_DIR=/kp-data  # override host path for in-container validator
     # Hardcode loopback (no APP_HOST): tunnel-only port, must not be public even if APP_HOST=0.0.0.0.
     ports:
       - "127.0.0.1:8082:8082"
     volumes:
       - ./data:/app/data
       - ./config:/app/config
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
     logging:
       driver: json-file
       options:
@@ -115,11 +121,12 @@ services:
       - /data/raw_store.db
       - /data/sessions.db
       - /data/research.db
-      # kp's extraction queue mounted RO via KP_DATA_DIR (defaults to the
-      # sibling knowledge-pipeline checkout). datasette tolerates a missing
-      # file at startup only if we list it absent — so the mount must exist.
-      # When kp isn't checked out locally, override KP_DATA_DIR to a dir
-      # holding a placeholder queue.db, or comment this line out.
+      # kp's extraction queue mounted RO via SIBLING_DATA_DIR (defaults
+      # to the sibling knowledge-pipeline checkout). datasette tolerates
+      # a missing file at startup only if we list it absent — so the
+      # mount must exist. When kp isn't checked out locally, override
+      # SIBLING_DATA_DIR to a dir holding a placeholder queue.db, or
+      # comment this line out.
       # `-i` opens the file with sqlite `immutable=1`; without it sqlite
       # refuses to open a WAL-mode DB on a read-only mount and the
       # container restart-loops with "unable to open database file".
@@ -152,9 +159,9 @@ services:
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
       # RO bind-mount of knowledge-pipeline's data dir so datasette can
       # browse `queue.db` alongside NA's own DBs. Dir-mount (not file-mount)
-      # so SQLite WAL sidecars are visible. Override KP_DATA_DIR in .env
-      # for non-sibling kp checkouts.
-      - ${KP_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro
+      # so SQLite WAL sidecars are visible. Override SIBLING_DATA_DIR for
+      # non-sibling kp checkouts.
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro
     restart: unless-stopped
     profiles:
       - tools

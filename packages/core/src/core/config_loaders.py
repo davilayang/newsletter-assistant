@@ -93,7 +93,7 @@ class _YoutubeAttrs(_StrictModel):
 
 class _KpQueueAttrs(_StrictModel):
     """Listing comes from Notion (NOTION_QUEUE_* env vars); the cache tier
-    reads `settings.kp_queue_db_path` (derived from KP_DATA_DIR). No
+    reads `settings.kp_queue_db_path` (derived from SIBLING_DATA_DIR). No
     per-subscription config needed — empty `type_attrs: {}` is the contract.
 
     Intentionally body-less: the inherited `extra="forbid"` is what

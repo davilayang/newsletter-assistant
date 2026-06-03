@@ -161,7 +161,7 @@ def test_rejects_missing_per_type_required_field() -> None:
 
 def test_kp_queue_accepts_empty_type_attrs() -> None:
     """`kp_queue` carries no required `type_attrs` — listing comes from
-    Notion via env vars, cache path from `KP_DATA_DIR`."""
+    Notion via env vars, cache path from `SIBLING_DATA_DIR`."""
     result = _load_with(
         {
             "test": {
