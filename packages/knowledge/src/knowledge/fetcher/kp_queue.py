@@ -138,6 +138,44 @@ def load_extraction_md(url: str) -> str | None:
     return md or None
 
 
+def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:
+    """Return ``{notion_page_id: extracted_title}`` for the given page ids.
+
+    Bulk lookup against queue.db so the kp_queue listing can filter by kp's
+    inferred title in addition to the Notion ``Name`` property — Notion Name
+    and kp's extracted title can diverge significantly for the same row.
+    Items kp hasn't extracted yet are silently omitted.
+    """
+    if not notion_page_ids:
+        return {}
+    db_path = settings.kp_queue_db_path
+    if not db_path:
+        return {}
+    placeholders = ",".join("?" * len(notion_page_ids))
+    try:
+        with _connect_ro(db_path) as conn:
+            rows = conn.execute(
+                f"""
+                SELECT notion_page_id,
+                       json_extract(extraction_payload, '$.extracted_title') AS extracted_title
+                FROM queue_items
+                WHERE notion_page_id IN ({placeholders})
+                  AND extracted_at IS NOT NULL
+                """,
+                notion_page_ids,
+            ).fetchall()
+    except sqlite3.OperationalError as exc:
+        logger.warning(
+            "kp_queue_cache.lookup_extracted_titles: queue.db unreachable at %s — %s",
+            db_path,
+            exc,
+        )
+        return {}
+    return {
+        r["notion_page_id"]: r["extracted_title"] for r in rows if r["extracted_title"]
+    }
+
+
 def lookup_notion_page_id(url: str) -> str | None:
     """Find the Notion page id kp stored for ``url``. Returns None when no
     triaged row exists for that URL (caller should skip the ``Consumed``

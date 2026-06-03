@@ -9,6 +9,25 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.34.5] — 2026-06-03
+
+### Changed
+
+- **`fetch_subscription` drops the filler `generate_reply` turn — uses `say()` instead.** Saves one LLM call per fetch (3→2 in `llm_events`); same filler audio UX. (`services/agent/src/agent/tools/subscriptions.py`)
+- **`kp_queue` topic filter now matches kp's `extracted_title` alongside Notion `Name`.** Bulk-looks up `extracted_title` from `queue.db` per `notion_page_id` — Notion Name and kp's extracted title often diverge for the same row. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **`kp_queue` listing peeks Consumed when Ready returns no topic match.** Surfaces "you already viewed: X" via new `NotionQueueClient.list_consumed`. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
+- **Subscription listing headers now carry a boundary signal.** kp_queue / RSS / YouTube emit `(this is all)`, `(queue has more)`, `(playlist has N)`, or `X of N matching`; v4 prompt teaches the agent to honour it instead of refetching with a guessed filter. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `from_rss.py`, `from_youtube.py`, `packages/core/src/core/prompts/main_agent/v4.md`)
+
+---
+
+## [0.34.4] — 2026-06-03
+
+### Changed
+
+- **`kp_queue_cache` tier now opens `queue.db` with `immutable=1`** — was failing on prod with `unable to open database file` because the bind-mount is RO and SQLite refuses WAL-mode opens on RO without `immutable=1`. Same fix shape as the datasette `-i` flag in PR #358. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+---
+
 ## [0.34.4] — 2026-06-03
 
 ### Changed

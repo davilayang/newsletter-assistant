@@ -56,10 +56,11 @@ async def fetch_youtube_subscription(
         None, parse_youtube_playlist_feed, xml
     )
 
+    total_unfiltered = len(listings)
     if topic:
         topic_lower = topic.lower()
         listings = [item for item in listings if topic_lower in item.title.lower()]
-
+    total_matching = len(listings)
     listings = listings[:max_results]
     if not listings:
         suffix = f" matching {topic!r}" if topic else ""
@@ -83,7 +84,20 @@ async def fetch_youtube_subscription(
             ),
         )
 
-    lines = [f"Latest {len(listings)} {source_key} videos:\n"]
+    shown = len(listings)
+    if topic:
+        header = (
+            f"{shown} of {total_matching} {source_key} videos matching " f"{topic!r}:\n"
+            if shown < total_matching
+            else f"All {shown} {source_key} videos matching {topic!r}:\n"
+        )
+    else:
+        header = (
+            f"Latest {shown} {source_key} videos (playlist has {total_unfiltered}):\n"
+            if shown < total_unfiltered
+            else f"Latest {shown} {source_key} videos (this is all):\n"
+        )
+    lines = [header]
     for i, item in enumerate(listings, 1):
         content_id = make_subscription_content_id(source_key, item.url)
         entry = f"{i}. {item.title}\n   id: {content_id}"
