@@ -120,6 +120,10 @@ services:
       # file at startup only if we list it absent — so the mount must exist.
       # When kp isn't checked out locally, override KP_DATA_DIR to a dir
       # holding a placeholder queue.db, or comment this line out.
+      # `-i` opens the file with sqlite `immutable=1`; without it sqlite
+      # refuses to open a WAL-mode DB on a read-only mount and the
+      # container restart-loops with "unable to open database file".
+      - "-i"
       - /kp-data/queue.db
       - "--host"
       - "0.0.0.0"
