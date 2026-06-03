@@ -868,3 +868,39 @@ def test_get_topic_card_generator_version_reflects_re_extraction(db: Path) -> No
 
     apply_topic_diff("c1", {"title": "T'"}, generator_version="v5", db_path=db)
     assert get_topic_card_generator_version("c1", db_path=db) == "v5"
+
+
+# ---------------------------------------------------------------------------
+# get_content_by_url — source-preference ordering
+# ---------------------------------------------------------------------------
+
+
+def test_get_content_by_url_prefers_subscription_over_user(db: Path) -> None:
+    """When the same URL has both a subscription row and a content_origin='user'
+    row, return the subscription row — the subscription handler chain owns
+    the right tier routing (e.g. kp_queue_cache for kp_queue items)."""
+    from knowledge.store import get_content_by_url
+
+    url = "https://www.youtube.com/watch?v=abc123"
+
+    upsert_content_stub(
+        content_id="user::" + url,
+        source_key="youtube",
+        title="User-fetched",
+        url=url,
+        content_origin="user",
+        db_path=db,
+    )
+    upsert_content_stub(
+        content_id="kp_queue::" + url,
+        source_key="kp_queue",
+        title="Queue item",
+        url=url,
+        content_origin="kp_queue",
+        db_path=db,
+    )
+
+    row = get_content_by_url(url, db_path=db)
+    assert row is not None
+    assert row.source_key == "kp_queue"
+    assert row.content_origin == "kp_queue"

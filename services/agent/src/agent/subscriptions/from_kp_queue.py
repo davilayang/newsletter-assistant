@@ -214,7 +214,8 @@ async def fetch_kp_queue_subscription(
 
     lines = [f"Latest {len(rows)} {source_key} items:\n"]
     for i, row in enumerate(rows, 1):
-        entry = f"{i}. {row['title']}\n   {row['url']}"
+        content_id = make_subscription_content_id(source_key, row["url"])
+        entry = f"{i}. {row['title']}\n   id: {content_id}"
         if row["content_type"]:
             entry += f"\n   [{row['content_type']}]"
         lines.append(entry)

@@ -85,7 +85,8 @@ async def fetch_rss_subscription(
 
     lines = [f"Latest {len(listings)} {source_key} episodes:\n"]
     for i, item in enumerate(listings, 1):
-        entry = f"{i}. {item.title}\n   {item.url}"
+        content_id = make_subscription_content_id(source_key, item.url)
+        entry = f"{i}. {item.title}\n   id: {content_id}"
         if item.snippet:
             entry += f"\n   {item.snippet}"
         lines.append(entry)

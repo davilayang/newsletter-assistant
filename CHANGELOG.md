@@ -9,6 +9,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.34.3] — 2026-06-03
+
+### Changed
+
+- **`fetch_subscription_item` now takes `content_id` only — fixes prod tool-misrouting (2026-06-03, container `1b3e2ee0ca9b`).** After a `kp_queue` listing, gpt-4.1-mini was picking `fetch_user_content(url=…)` instead of `fetch_subscription_item`, bypassing the `kp_queue_cache` tier and kp's prepared Topic Card. Fix: listing prose drops URLs and emits `id: <content_id>` per item; `fetch_subscription_item(content_id)` resolves URL + source from the cached stub (no `url`/`source` args). (`services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/subscriptions/`)
+- **`fetch_user_content` gains a defensive subscription-reroute.** If the user pastes a URL already known to a subscription, it auto-routes through that source's handler chain so the cache tier, `extract_override`, and `post_fetch` still fire. (`services/agent/src/agent/tools/content.py`)
+- **`get_content_by_url` now ranks subscription rows above `content_origin='user'` rows.** When the same URL exists under both origins, the subscription row wins — its handler chain owns the right tier path. Previously ordered by `length(content_md) DESC` only. (`packages/knowledge/src/knowledge/store.py`)
+- **Main-agent prompt bumped to `v4` (default).** Rewrites the Subscriptions workflow section around `content_id`; the URL-from-listing routing rule in v3 was the root cause of the misrouting. Roll back with `MAIN_AGENT_PROMPT_LABEL=v3`. (`packages/core/src/core/prompts/main_agent/v4.md`, `packages/core/src/core/config.py`)
+
+---
+
 ## [0.34.2] — 2026-06-03
 
 ### Changed

@@ -321,6 +321,20 @@ def _make_sub_agent_result(text: str):
     )
 
 
+def _make_stub_row(*, url: str, source_key: str) -> MagicMock:
+    """Stub ContentRow for fetch_subscription_item — empty content_md so
+    the function takes the fetch path."""
+    row = MagicMock()
+    row.content_md = ""
+    row.title = ""
+    row.author = ""
+    row.content_date = None
+    row.newsletter_id = None
+    row.url = url
+    row.source_key = source_key
+    return row
+
+
 @pytest.mark.asyncio
 async def test_fetch_subscription_dispatches_kp_queue():
     """fetch_subscription with type=kp_queue calls fetch_kp_queue_subscription
@@ -375,10 +389,12 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
 
     kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
 
+    stub = _make_stub_row(url="https://arxiv.org/abs/2605.00001", source_key="kp_queue")
+
     with (
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
-            return_value=None,
+            return_value=stub,
         ),
         patch.dict(
             "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
@@ -407,8 +423,7 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
 
         result = await fetch_subscription_item._func(
             _make_context(),
-            url="https://arxiv.org/abs/2605.00001",
-            source="kp_queue",
+            content_id="kp_queue::https://arxiv.org/abs/2605.00001",
         )
 
     assert captured["tiers"][0] == "kp_queue_cache"
@@ -433,10 +448,12 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
         # so the sub-agent extract actually runs.
         return "Fetched body content. " * 300
 
+    stub = _make_stub_row(url="https://arxiv.org/abs/2605.00001", source_key="kp_queue")
+
     with (
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
-            return_value=None,
+            return_value=stub,
         ),
         patch.dict(
             "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
@@ -469,8 +486,7 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
 
         result = await fetch_subscription_item._func(
             _make_context(),
-            url="https://arxiv.org/abs/2605.00001",
-            source="kp_queue",
+            content_id="kp_queue::https://arxiv.org/abs/2605.00001",
         )
 
     mock_llm.assert_called()  # sub-agent extract ran
@@ -487,10 +503,12 @@ async def test_fetch_subscription_item_non_kp_queue_does_not_prepend_cache_tier(
         captured["tiers"] = kwargs["tiers"]
         return "Fetched body. " * 30
 
+    stub = _make_stub_row(url="https://example.com/post", source_key="tldr_data")
+
     with (
         patch(
             "agent.tools.subscriptions.store.get_content_by_id",
-            return_value=None,
+            return_value=stub,
         ),
         patch.dict(
             "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
@@ -515,8 +533,7 @@ async def test_fetch_subscription_item_non_kp_queue_does_not_prepend_cache_tier(
 
         result = await fetch_subscription_item._func(
             _make_context(),
-            url="https://example.com/post",
-            source="tldr_data",
+            content_id="tldr_data::https://example.com/post",
         )
 
     assert "kp_queue_cache" not in captured["tiers"]

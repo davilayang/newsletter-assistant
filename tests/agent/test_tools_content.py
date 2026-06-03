@@ -78,6 +78,64 @@ async def test_fetch_user_content_cache_hit_touches_cached_row() -> None:
 
 
 @pytest.mark.asyncio
+async def test_fetch_user_content_reroutes_subscription_url_through_handler() -> None:
+    """When the user pastes a URL that's already in raw_store under a
+    subscription source (eg kp_queue stub), fetch_user_content should
+    prepend that source's tier chain (eg kp_queue_cache) and run its
+    extract_override — NOT take the generic-URL path."""
+    stub = MagicMock()
+    stub.content_id = "kp_queue::https://www.youtube.com/watch?v=abc"
+    stub.content_md = ""  # stub only, content not fetched yet
+    stub.source_key = "kp_queue"
+    stub.url = "https://www.youtube.com/watch?v=abc"
+
+    captured: dict = {}
+
+    def _fake_fetch_and_cache(url, **kwargs):
+        captured["tiers"] = kwargs["tiers"]
+        captured["source_key"] = kwargs.get("source_key")
+        captured["content_origin"] = kwargs.get("content_origin")
+        return "Raw body content. " * 100
+
+    kp_topic_card = "# Topic Card from kp."
+
+    with (
+        patch("agent.tools.content.store.get_content_by_id", return_value=None),
+        patch("agent.tools.content.store.get_content_by_url", return_value=stub),
+        patch.dict(
+            "agent.tools.content.subscriptions.SUBSCRIPTIONS",
+            {
+                "kp_queue": {
+                    "label": "Knowledge Queue",
+                    "type": "kp_queue",
+                    "type_attrs": {},
+                    "speech_aliases": ["kp queue"],
+                }
+            },
+        ),
+        patch(
+            "agent.subscriptions._handlers.load_extraction_md",
+            return_value=kp_topic_card,
+        ),
+        patch(
+            "agent.subscriptions._handlers.lookup_notion_page_id",
+            return_value="page-A",
+        ),
+        patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
+        patch("agent.tools.content.fetch_and_cache", side_effect=_fake_fetch_and_cache),
+    ):
+        from agent.tools.content import fetch_user_content
+
+        result = await fetch_user_content._func(_make_context(), url=stub.url)
+
+    assert captured["tiers"][0] == "kp_queue_cache"
+    assert captured["source_key"] == "kp_queue"
+    assert captured["content_origin"] == "kp_queue"
+    mock_mark.assert_called_once_with("page-A")
+    assert result == kp_topic_card
+
+
+@pytest.mark.asyncio
 async def test_ask_about_content_touches_cached_row() -> None:
     cached = MagicMock()
     cached.content_id = "medium::https://example.com/article"
