@@ -7,12 +7,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.34.6] — 2026-06-03
+
 ### Changed
 
-- **`kp_queue` content_id now keyed by Notion `page_id` instead of URL.** Was `kp_queue::<normalized_url>` (60-100 chars, brittle — kp PR #75 already had to canonicalise to re-align with NA's `normalize_url`); now `kp_queue::<36-char-uuid>`. URL stays on the stub for tier-chain routing; only the identity source changes. Old URL-embedded prod stubs remain resolvable until re-listed. RSS / YouTube / email keep URL-based content_ids — their identity is URL-stable. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
-- **`fetch_and_cache` accepts an optional `content_id` override.** Lets callers dictate the persist key (e.g. kp_queue uses `kp_queue::<notion_page_id>` and needs writes to land on the listing's stub, not on a derived URL-keyed sibling row). When omitted, derived from `source_key` + `url` as before. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
-- **One-shot migration script `scripts/migrate_kp_queue_content_ids.py`** rewrites legacy URL-keyed kp_queue rows in `raw_store.contents` to the new page-id form. Empty stubs are dropped; URL-only rows are renamed in place when no UUID counterpart exists, or merged into the existing UUID stub when one does. Orphans (URLs no longer in kp's queue.db) are reported and left alone. Run with `SIBLING_DATA_DIR=<kp data path>` (dry-run by default; pass `--apply` to write). (`scripts/migrate_kp_queue_content_ids.py`)
-- **Source-handler hooks take `content_id` alongside `url`; kp_queue handler now PK-indexed against `queue.db`.** `extract_override` and `post_fetch` previously ran two URL-keyed lookups against queue.db (one for the Topic Card, one URL→page_id lookup for `mark_consumed`). The first did `WHERE url = ? OR canonical_url = ?` which SQLite optimises as a full table scan (`EXPLAIN QUERY PLAN` shows `SCAN queue_items`); the second was an entire roundtrip whose answer was already encoded in `content_id`. Now the handler parses the page_id from `content_id` and hits the `sqlite_autoindex_queue_items_1` PK seek for the Topic Card lookup, eliminating the URL→page_id roundtrip entirely. (`services/agent/src/agent/subscriptions/_handlers.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **`kp_queue` content_id now keyed by Notion `page_id`** (36-char UUID) instead of URL — was brittle under URL canonicalisation drift (kp PR #75). RSS / YouTube / email keep URL-based content_ids. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
+- **kp_queue handler hits queue.db via PK seek instead of URL scan.** `SourceHandler.extract_override` + `post_fetch` now take `content_id`; handler parses page_id from it. Eliminates the `WHERE url = ? OR canonical_url = ?` full-table scan (verified via `EXPLAIN QUERY PLAN`) and the redundant URL→page_id roundtrip for `mark_consumed`. (`services/agent/src/agent/subscriptions/_handlers.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **`fetch_and_cache` accepts optional `content_id` override** so callers dictate the persist key; kp_queue listings now persist drilldown content directly onto the listing's UUID stub. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
+- **Removed dead `lookup_notion_page_id` helper** — no live callers after page-id keying. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+### Added
+
+- **`scripts/migrate_kp_queue_content_ids.py`** rewrites legacy URL-keyed kp_queue rows in `raw_store.contents` to page-id form (rename / merge / drop empty stubs / report orphans). Run with `SIBLING_DATA_DIR=<kp data path>`; dry-run by default, `--apply` to write. Run after deploy and before the next listing turn.
 
 ---
 
