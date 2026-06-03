@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.1] — 2026-06-03
+
+### Changed
+
+- **`kp_queue_cache` reader joins `extraction_calls` instead of the dropped `extraction_payload` column** — tracks kp 0.15.0's three-call schema; selects the latest `topic_card` row's `output` JSON per page id. Falls back to None / empty title when a page has no `topic_card` row. **Deploy lockstep with kp 0.15.0's `queue.db` migration.** (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+---
+
 ## [0.35.0] — 2026-06-03
 
 ### Added

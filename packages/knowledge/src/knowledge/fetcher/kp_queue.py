@@ -4,6 +4,12 @@
 # load_extraction_md() for the source handler's extract_override hook.
 # Config (queue.db path) comes from settings.kp_queue_db_path — same
 # settings-driven pattern as rapidapi / tavily tiers.
+#
+# Storage shape: kp moved from a single `extraction_payload` JSON column on
+# `queue_items` to a per-call `extraction_calls` table (kp release 0.15.0,
+# 2026-06-03). NA reads the latest `topic_card` row's `output` JSON, which
+# carries the same field shape NA's own `TopicCard` schema produces — kp +
+# NA mirror the schema byte-for-byte (see core.extraction.schemas).
 
 import json
 import logging
@@ -29,11 +35,13 @@ _TOPIC_CARD_FIELDS: tuple[tuple[str, str], ...] = (
 
 
 def _compose_topic_card_md(payload: dict[str, Any]) -> str:
-    """Render a kp ``extraction_payload`` JSON object into Topic Card markdown.
+    """Render a `TopicCard`-shaped dict into Topic Card markdown.
 
-    Field order mirrors NA's sub-agent extract output so ``ask_about_content``
-    and downstream consumers see a consistent shape regardless of which side
-    produced the extraction.
+    The dict shape matches `core.extraction.schemas.TopicCard.model_dump()`.
+    kp persists this JSON as `extraction_calls.output` for `call_kind =
+    'topic_card'`. Field order mirrors NA's sub-agent extract output so
+    `ask_about_content` and downstream consumers see a consistent shape
+    regardless of which side produced the extraction.
     """
     sections: list[str] = []
     title = payload.get("extracted_title") or ""
@@ -70,6 +78,36 @@ def _connect_ro(db_path: str) -> sqlite3.Connection:
     return conn
 
 
+# Single-row lookup: queue_items + latest topic_card from extraction_calls.
+# The correlated subquery picks the most-recent topic_card row per page id
+# (LangGraph refinement loops can write multiple rows per call_kind; tiebreak
+# on `id DESC` matches kp's `get_latest_extraction_calls`).
+_SELECT_BY_URL = """
+SELECT q.raw_content, q.extracted_at,
+       (SELECT ec.output FROM extraction_calls ec
+         WHERE ec.notion_page_id = q.notion_page_id
+           AND ec.call_kind = 'topic_card'
+         ORDER BY ec.extracted_at DESC, ec.id DESC
+         LIMIT 1) AS topic_card_output
+  FROM queue_items q
+ WHERE (q.url = ? OR q.canonical_url = ?)
+   AND q.extracted_at IS NOT NULL
+ LIMIT 1
+"""
+
+_SELECT_BY_PAGE_ID = """
+SELECT q.raw_content, q.extracted_at,
+       (SELECT ec.output FROM extraction_calls ec
+         WHERE ec.notion_page_id = q.notion_page_id
+           AND ec.call_kind = 'topic_card'
+         ORDER BY ec.extracted_at DESC, ec.id DESC
+         LIMIT 1) AS topic_card_output
+  FROM queue_items q
+ WHERE q.notion_page_id = ?
+   AND q.extracted_at IS NOT NULL
+"""
+
+
 def fetch(url: str) -> FetchResult:
     """Return kp's raw_content for ``url`` so ``ask_about_content`` can
     quote exact passages later. Topic Card surfaces separately via
@@ -81,34 +119,42 @@ def fetch(url: str) -> FetchResult:
     if not raw:
         return FetchResult(error="empty raw_content in kp queue")
     title = ""
-    try:
-        payload = json.loads(row["extraction_payload"] or "{}")
+    payload = _parse_topic_card_output(row["topic_card_output"])
+    if payload:
         title = payload.get("extracted_title") or ""
-    except json.JSONDecodeError:
-        pass
     return FetchResult(content=raw, title=title)
+
+
+def _parse_topic_card_output(output: str | None) -> dict[str, Any] | None:
+    """Deserialize the latest topic_card row's `output` JSON.
+
+    Returns None on missing row or malformed JSON — the caller treats both
+    as "no Topic Card available" and falls back to raw content only.
+    """
+    if not output:
+        return None
+    try:
+        return json.loads(output)
+    except json.JSONDecodeError as exc:
+        logger.warning("kp_queue_cache: malformed topic_card output — %s", exc)
+        return None
 
 
 def _read_extracted_row(url: str) -> Any:
     """Pull the kp queue.db row for ``url`` with `extracted_at IS NOT NULL`.
 
-    Returns a sqlite Row on hit, or a ``FetchResult(error=...)`` on miss /
-    unreachable DB so the tier (and the handler's extract-override hook)
-    can share a single error-shaped return contract.
+    Returns a sqlite Row on hit (with `raw_content`, `extracted_at`, and
+    `topic_card_output` — the latter is the JSON-encoded TopicCard from the
+    latest matching `extraction_calls` row, or None if kp ran an older
+    extractor that didn't write a topic_card row), or a
+    ``FetchResult(error=...)`` on miss / unreachable DB so the tier (and
+    the handler's extract-override hook) can share a single error-shaped
+    return contract.
     """
     db_path = settings.kp_queue_db_path
     try:
         with _connect_ro(db_path) as conn:
-            row = conn.execute(
-                """
-                SELECT raw_content, extraction_payload, extracted_at
-                FROM queue_items
-                WHERE (url = ? OR canonical_url = ?)
-                  AND extracted_at IS NOT NULL
-                LIMIT 1
-                """,
-                (url, url),
-            ).fetchone()
+            row = conn.execute(_SELECT_BY_URL, (url, url)).fetchone()
     except sqlite3.OperationalError as exc:
         logger.warning("kp_queue_cache: queue.db unreachable at %s — %s", db_path, exc)
         return FetchResult(error=f"queue.db unreachable: {exc}")
@@ -141,10 +187,8 @@ def load_extraction_md_by_page_id(notion_page_id: str) -> str | None:
 
 
 def _compose_md_from_row(row: sqlite3.Row) -> str | None:
-    try:
-        payload = json.loads(row["extraction_payload"] or "{}")
-    except json.JSONDecodeError as exc:
-        logger.warning("kp_queue_cache: malformed payload — %s", exc)
+    payload = _parse_topic_card_output(row["topic_card_output"])
+    if payload is None:
         return None
     md = _compose_topic_card_md(payload)
     return md or None
@@ -159,14 +203,7 @@ def _read_extracted_row_by_page_id(notion_page_id: str) -> sqlite3.Row | None:
         return None
     try:
         with _connect_ro(db_path) as conn:
-            row = conn.execute(
-                """
-                SELECT raw_content, extraction_payload, extracted_at
-                FROM queue_items
-                WHERE notion_page_id = ? AND extracted_at IS NOT NULL
-                """,
-                (notion_page_id,),
-            ).fetchone()
+            row = conn.execute(_SELECT_BY_PAGE_ID, (notion_page_id,)).fetchone()
     except sqlite3.OperationalError as exc:
         logger.warning(
             "kp_queue_cache._read_extracted_row_by_page_id: "
@@ -184,7 +221,13 @@ def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:
     Bulk lookup against queue.db so the kp_queue listing can filter by kp's
     inferred title in addition to the Notion ``Name`` property — Notion Name
     and kp's extracted title can diverge significantly for the same row.
-    Items kp hasn't extracted yet are silently omitted.
+    Items kp hasn't extracted yet (or for which the latest topic_card row
+    is missing) are silently omitted.
+
+    Reads `extracted_title` from the latest `topic_card` row in
+    `extraction_calls` per page id. The correlated subquery picks the
+    newest row per page (matches kp's `get_latest_extraction_calls`
+    tiebreak: `extracted_at DESC, id DESC`).
     """
     if not notion_page_ids:
         return {}
@@ -192,18 +235,22 @@ def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:
     if not db_path:
         return {}
     placeholders = ",".join("?" * len(notion_page_ids))
+    sql = f"""
+        SELECT q.notion_page_id,
+               json_extract((
+                   SELECT ec.output FROM extraction_calls ec
+                    WHERE ec.notion_page_id = q.notion_page_id
+                      AND ec.call_kind = 'topic_card'
+                    ORDER BY ec.extracted_at DESC, ec.id DESC
+                    LIMIT 1
+               ), '$.extracted_title') AS extracted_title
+          FROM queue_items q
+         WHERE q.notion_page_id IN ({placeholders})
+           AND q.extracted_at IS NOT NULL
+    """
     try:
         with _connect_ro(db_path) as conn:
-            rows = conn.execute(
-                f"""
-                SELECT notion_page_id,
-                       json_extract(extraction_payload, '$.extracted_title') AS extracted_title
-                FROM queue_items
-                WHERE notion_page_id IN ({placeholders})
-                  AND extracted_at IS NOT NULL
-                """,
-                notion_page_ids,
-            ).fetchall()
+            rows = conn.execute(sql, notion_page_ids).fetchall()
     except sqlite3.OperationalError as exc:
         logger.warning(
             "kp_queue_cache.lookup_extracted_titles: queue.db unreachable at %s — %s",
