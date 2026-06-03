@@ -7,7 +7,7 @@ against the pinned JSON fixture lives in `test_extraction_schema_drift.py`.
 
 import pytest
 
-from core.extraction_schemas import ExtractionPayload, Followups, TopicCard
+from core.extraction.schemas import ExtractionPayload, Followups, TopicCard
 from pydantic import ValidationError
 
 # ---------------------------------------------------------------------------

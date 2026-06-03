@@ -1,4 +1,4 @@
-# packages/core/src/core/extraction_schemas.py
+# packages/core/src/core/extraction/schemas.py
 """Pydantic schemas for the three-call extraction payload.
 
 DUPLICATED IN knowledge-pipeline at

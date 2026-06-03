@@ -20,7 +20,7 @@ import json
 
 from pathlib import Path
 
-from core.extraction_schemas import ExtractionPayload
+from core.extraction.schemas import ExtractionPayload
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "extraction_payload_v1.json"
 
