@@ -24,6 +24,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.34.4] — 2026-06-03
+
+### Changed
+
+- **`kp_queue_cache` tier now opens `queue.db` with `immutable=1`** — was failing on prod with `unable to open database file` because the bind-mount is RO and SQLite refuses WAL-mode opens on RO without `immutable=1`. Same fix shape as the datasette `-i` flag in PR #358. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+---
+
 ## [0.34.3] — 2026-06-03
 
 ### Changed
