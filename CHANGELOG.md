@@ -7,6 +7,25 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Canonical pydantic schemas for the three-call extraction shape** (`TopicCard`, `Followups`, `ExtractionPayload`) — zero-behaviour first step of the NA + kp three-call extraction refactor. Neither side reads or writes the new shape yet; the schemas are just available to import. Drift against `knowledge-pipeline`'s duplicated copy is caught by a pinned JSON fixture round-trip test (`tests/core/fixtures/extraction_payload_v1.json` — identical bytes in both repos). (`packages/core/src/core/extraction/schemas.py`)
+
+---
+
+## [0.34.6] — 2026-06-03
+
+### Changed
+
+- **`kp_queue` content_id now keyed by Notion `page_id`** (36-char UUID) instead of URL — was brittle under URL canonicalisation drift (kp PR #75). RSS / YouTube / email keep URL-based content_ids. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
+- **kp_queue handler hits queue.db via PK seek instead of URL scan.** `SourceHandler.extract_override` + `post_fetch` now take `content_id`; handler parses page_id from it. Eliminates the `WHERE url = ? OR canonical_url = ?` full-table scan (verified via `EXPLAIN QUERY PLAN`) and the redundant URL→page_id roundtrip for `mark_consumed`. (`services/agent/src/agent/subscriptions/_handlers.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **`fetch_and_cache` accepts optional `content_id` override** so callers dictate the persist key; kp_queue listings now persist drilldown content directly onto the listing's UUID stub. (`packages/knowledge/src/knowledge/fetcher/orchestrator.py`, `services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
+- **Removed dead `lookup_notion_page_id` helper** — no live callers after page-id keying. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+### Added
+
+- **`scripts/migrate_kp_queue_content_ids.py`** rewrites legacy URL-keyed kp_queue rows in `raw_store.contents` to page-id form (rename / merge / drop empty stubs / report orphans). Run with `SIBLING_DATA_DIR=<kp data path>`; dry-run by default, `--apply` to write. Run after deploy and before the next listing turn.
+
 ---
 
 ## [0.34.6] — 2026-06-03
