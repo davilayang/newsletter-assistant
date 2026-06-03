@@ -9,9 +9,8 @@ Covers:
   (listing path) and fetch_subscription_item (kp_queue_cache tier prepend
   + Consumed write-back).
 
-Cache-tier lookup (`knowledge.fetcher.kp_queue.fetch`) and the
-`lookup_notion_page_id` helper are tested separately under
-`tests/knowledge/test_fetcher_kp_queue.py`.
+Cache-tier lookup (`knowledge.fetcher.kp_queue.fetch`) is tested
+separately under `tests/knowledge/test_fetcher_kp_queue.py`.
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch

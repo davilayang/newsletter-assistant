@@ -168,31 +168,6 @@ def test_load_extraction_md_returns_none_for_not_yet_extracted(kp_settings):
 
 
 # ---------------------------------------------------------------------------
-# lookup_notion_page_id — used by the subscription mark-consumed flow
-# ---------------------------------------------------------------------------
-
-
-def test_lookup_notion_page_id_hit(kp_settings):
-    from knowledge.fetcher.kp_queue import lookup_notion_page_id
-
-    assert lookup_notion_page_id("https://example.com/not-extracted") == "page-B"
-
-
-def test_lookup_notion_page_id_miss(kp_settings):
-    from knowledge.fetcher.kp_queue import lookup_notion_page_id
-
-    assert lookup_notion_page_id("https://nope/") is None
-
-
-def test_lookup_notion_page_id_no_path(monkeypatch):
-    from core.config import settings
-    from knowledge.fetcher.kp_queue import lookup_notion_page_id
-
-    monkeypatch.setattr(settings, "sibling_data_dir", None)
-    assert lookup_notion_page_id("https://example.com/x") is None
-
-
-# ---------------------------------------------------------------------------
 # orchestrator gating — _is_tier_available
 # ---------------------------------------------------------------------------
 

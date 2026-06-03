@@ -214,32 +214,3 @@ def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:
     return {
         r["notion_page_id"]: r["extracted_title"] for r in rows if r["extracted_title"]
     }
-
-
-def lookup_notion_page_id(url: str) -> str | None:
-    """Find the Notion page id kp stored for ``url``. Returns None when no
-    triaged row exists for that URL (caller should skip the ``Consumed``
-    write-back). Used by the subscription layer's mark-consumed flow.
-    """
-    db_path = settings.kp_queue_db_path
-    if not db_path:
-        return None
-    try:
-        with _connect_ro(db_path) as conn:
-            row = conn.execute(
-                """
-                SELECT notion_page_id
-                FROM queue_items
-                WHERE url = ? OR canonical_url = ?
-                LIMIT 1
-                """,
-                (url, url),
-            ).fetchone()
-    except sqlite3.OperationalError as exc:
-        logger.warning(
-            "kp_queue_cache.lookup_notion_page_id: queue.db unreachable at %s — %s",
-            db_path,
-            exc,
-        )
-        return None
-    return row["notion_page_id"] if row else None
