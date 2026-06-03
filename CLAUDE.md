@@ -402,7 +402,9 @@ The server exposes:
    - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
    - `SIBLING_DATA_DIR` *(optional — host path to a sibling repo's `data/` directory, currently kp's; when set, registers the `kp_queue_cache` fetcher tier (reads `<SIBLING_DATA_DIR>/queue.db`) AND is RO-mounted into NA's datasette under the `tools` compose profile. `queue.db` must exist inside it.)*
    - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
-   - `EXTRACTION_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/extraction/` the sub-agent loads)*
+   - `EXTRACTION_NARRATIVE_PROMPT_LABEL` *(optional — default `narrative_v1`; narrative call of the three-call extraction shape, produces the markdown tool result)*
+   - `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` *(optional — default `topic_card_v1`; Topic Card call, structured output persisted to `topic_attrs`)*
+   - `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` *(optional — default `followups_v1`; Follow-up questions call, 4–6 chips published to the frontend)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*

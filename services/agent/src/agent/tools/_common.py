@@ -1,6 +1,7 @@
 # tools/_common.py
 # Shared helpers, constants, and types for agent tools.
 
+import asyncio
 import json
 import logging
 
@@ -9,13 +10,18 @@ from urllib.parse import urlparse
 
 from core.config import settings
 from core.config_loaders import load_subscriptions
-from core.extraction_followups import parse_followup_questions
+from core.extraction.schemas import Followups, TopicCard
+from core.llm import LLMCallResult
 from core.prompts import get_prompt
 from livekit.agents import RunContext, ToolError
 
 logger = logging.getLogger(__name__)
 
-EXTRACTION_PROMPT = get_prompt("extraction", settings.extraction_prompt_label)
+NARRATIVE_PROMPT = get_prompt("extraction", settings.extraction_narrative_prompt_label)
+TOPIC_CARD_PROMPT = get_prompt(
+    "extraction", settings.extraction_topic_card_prompt_label
+)
+FOLLOWUPS_PROMPT = get_prompt("extraction", settings.extraction_followups_prompt_label)
 
 
 # Per-session "active content_id" — the most recently extracted content.
@@ -95,22 +101,42 @@ async def extract_content(
     *,
     context: RunContext | None = None,
 ) -> str:
-    """Run extraction sub-agent on content, falling back to raw on error.
+    """Run the three-call extraction sub-agent on content.
 
-    Short content (< MIN_EXTRACTION_CHARS) skips extraction entirely.
-    Results are wrapped in <extraction> tags or <untrusted_content> tags
-    (fallback), with [content_id: ...] prepended.
+    Three focused LLM calls share the same content prefix so calls 2 and 3
+    hit OpenAI's prefix cache (~75% off input tokens after call 1 primes it):
+
+    1. **Narrative** (sequential) — `core.llm.call` against
+       `narrative_v1.md`. Produces the markdown sections returned to the
+       voice agent as the tool result. Required for the tool to succeed.
+    2. **Topic Card** (parallel with call 3) — `core.llm.call_structured`
+       against `topic_card_v1.md`, returns a `TopicCard` pydantic instance.
+       Persisted to `raw_store.topic_attrs` via `_persist_topic_card`.
+    3. **Follow-ups** (parallel with call 2) — `core.llm.call_structured`
+       against `followups_v1.md`, returns a `Followups` instance. Published
+       to the frontend as chip suggestions via `_publish_followups`.
+
+    Short content (< MIN_EXTRACTION_CHARS) skips all three calls and returns
+    the raw content wrapped in <untrusted_content> tags.
+
+    Failure-mode handling: narrative is required (its failure falls back to
+    raw content like v4). Topic Card and Follow-ups are independent —
+    `asyncio.gather(..., return_exceptions=True)` lets either fail without
+    aborting the other. The voice agent has a live latency budget; partial
+    extraction (narrative only, or narrative + one of the two) is strictly
+    better than zero.
 
     Args:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
         caller: Logger label (e.g. "fetch_subscription_item").
-        context: Tool RunContext — when present, the parsed `Likely
-            follow-up questions` section is pushed to the frontend over
-            LiveKit's data channel as chip suggestions. Optional so
-            console/test runners that lack a room still work.
+        context: Tool RunContext — when present, follow-up questions are
+            pushed to the frontend over LiveKit's data channel as chip
+            suggestions. Optional so console/test runners that lack a room
+            still work.
     """
     from core.llm import call as llm_call
+    from core.llm import call_structured
 
     prefix = f"[content_id: {content_id}]"
 
@@ -127,52 +153,98 @@ async def extract_content(
         )
         return f"{prefix}\n\n{wrap_untrusted(content)}"
 
+    # Call 1 (sequential): narrative. Primes the prefix cache for calls 2+3.
     try:
-        result = await llm_call(
+        narrative_result = await llm_call(
             content=content,
-            instruction=EXTRACTION_PROMPT,
-            caller_name="extract_content",
+            instruction=NARRATIVE_PROMPT,
+            caller_name="extract_narrative",
         )
-        logger.info(
-            "%s: extracted %d chars from %d chars",
-            caller,
-            len(result.text),
-            len(content),
-        )
-        _persist_topic_card(content_id, result.text)
-        if context is not None:
-            await _publish_followups(context, content_id, result.text)
-        # Don't append LLM call metrics to the tool result — they leak debug
-        # text into the LLM context and waste tokens. Sub-agent metrics are
-        # already captured in the Langfuse observation via
-        # add_llm_call_observation().
-        return f"{prefix}\n\n<extraction>\n{result.text}\n</extraction>"
     except Exception:
         logger.warning(
-            "%s: extraction failed, falling back to raw content",
+            "%s: narrative call failed, falling back to raw content",
             caller,
             exc_info=True,
         )
         return f"{prefix}\n\n{wrap_untrusted(content)}"
 
+    # Calls 2 + 3 (parallel): topic_card + followups. Either may fail
+    # without aborting the other — they sink to independent stores.
+    # gather() with return_exceptions=True returns the success tuple OR a
+    # BaseException for each task; explicit annotation so mypy narrows on
+    # the isinstance(BaseException) branches below. Note: BaseException
+    # catches CancelledError too, so if `extract_content` is cancelled
+    # mid-gather the cancellation does NOT propagate — we treat both slots
+    # as "failed" and return the narrative result. Acceptable for a
+    # fail-soft side-effect path; surfaces as a logged warning, not a crash.
+    topic_result: tuple[TopicCard, LLMCallResult] | BaseException
+    followups_result: tuple[Followups, LLMCallResult] | BaseException
+    topic_result, followups_result = await asyncio.gather(
+        call_structured(
+            content=content,
+            instruction=TOPIC_CARD_PROMPT,
+            schema=TopicCard,
+            caller_name="extract_topic_card",
+        ),
+        call_structured(
+            content=content,
+            instruction=FOLLOWUPS_PROMPT,
+            schema=Followups,
+            caller_name="extract_followups",
+        ),
+        return_exceptions=True,
+    )
 
-def _persist_topic_card(content_id: str, extraction_text: str) -> None:
-    """Parse the `## Topic Card` JSON block out of an extraction and persist
-    it to `topic_attrs`. Fail-soft: parse / DB errors are logged and
-    swallowed so the surrounding extraction return is never broken."""
+    if isinstance(topic_result, BaseException):
+        logger.warning(
+            "%s: topic_card call failed; skipping topic_attrs persistence",
+            caller,
+            exc_info=topic_result,
+        )
+    else:
+        topic_card, _ = topic_result
+        _persist_topic_card(content_id, topic_card)
+
+    if isinstance(followups_result, BaseException):
+        logger.warning(
+            "%s: followups call failed; skipping chip publish",
+            caller,
+            exc_info=followups_result,
+        )
+    elif context is not None:
+        followups, _ = followups_result
+        await _publish_followups(context, content_id, followups.questions)
+
+    logger.info(
+        "%s: extracted %d narrative chars from %d input chars (3-call shape)",
+        caller,
+        len(narrative_result.text),
+        len(content),
+    )
+    return f"{prefix}\n\n<extraction>\n{narrative_result.text}\n</extraction>"
+
+
+def _persist_topic_card(content_id: str, card: TopicCard) -> None:
+    """Persist a TopicCard to raw_store.topic_attrs. Fail-soft on DB errors.
+
+    Field-name remap at the boundary: pydantic's `extracted_title` becomes
+    `title` in topic_attrs to preserve parity with v4 consumers
+    (`composers.py:HOOK_ANCHOR_FALLBACKS`, replay session reader, plus the
+    `contents.title` update inside `apply_topic_diff` itself). The pydantic
+    schema keeps `extracted_title` for cross-repo parity with kp.
+    """
     try:
         from knowledge import store as raw_store
-        from knowledge.topic_card_parser import parse_topic_card
 
-        card = parse_topic_card(extraction_text)
-        if not card:
-            return
+        card_dict: dict[str, str | list[str]] = card.model_dump(exclude_none=True)
+        if "extracted_title" in card_dict:
+            card_dict["title"] = card_dict.pop("extracted_title")
         # Re-read DB_PATH at call time so test monkeypatches reach this path
         # (default-bound function args capture the value at import).
         raw_store.apply_topic_diff(
             content_id,
-            card,
-            generator_version=settings.extraction_prompt_label,
+            card_dict,
+            generator_version=settings.extraction_topic_card_prompt_label,
             db_path=raw_store.DB_PATH,
         )
     except Exception:
@@ -182,15 +254,14 @@ def _persist_topic_card(content_id: str, extraction_text: str) -> None:
 
 
 async def _publish_followups(
-    context: RunContext, content_id: str, extraction_text: str
+    context: RunContext, content_id: str, questions: list[str]
 ) -> None:
-    """Push the parsed `Likely follow-up questions` to the frontend.
+    """Push follow-up questions to the frontend over LiveKit's data channel.
 
     Fail-soft: a missing room (e.g. console mode) or a publish error
     must never break the surrounding tool return. The frontend renders
     the questions as clickable chips below the transcript.
     """
-    questions = parse_followup_questions(extraction_text)
     if not questions:
         return
     try:

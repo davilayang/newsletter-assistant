@@ -63,8 +63,11 @@ services/agent/
 │       (all versioned prompt families — `main_agent`, `extraction`,
 │        `session_summary` — live in `packages/core/src/core/prompts/` and are
 │        loaded via `core.prompts.get_prompt(family, label)`. Active labels:
-│        `MAIN_AGENT_PROMPT_LABEL` (default `v4`), `EXTRACTION_PROMPT_LABEL`
-│        (default `v4`), `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`).)
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v4`),
+│        `EXTRACTION_NARRATIVE_PROMPT_LABEL` (default `narrative_v1`),
+│        `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` (default `topic_card_v1`),
+│        `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` (default `followups_v1`),
+│        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`).)
 └── pyproject.toml
 ```
 
