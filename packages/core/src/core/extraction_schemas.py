@@ -21,7 +21,9 @@ Drift detection has three layers:
 3. Coordinated CHANGELOG entries on every schema change. Reviewers catch
    unilateral changes during cross-repo review.
 
-Last sync: 2026-06-03 — initial cross-repo schema split.
+Last sync: 2026-06-03 — kp commit `2318efe1` (PR #79). kp shipped the
+three-call refactor end-to-end first; NA mirrors kp's `min_length=1`
+constraints + the pinned drift fixture verbatim from kp's branch.
 """
 
 from pydantic import BaseModel, Field
@@ -38,19 +40,22 @@ class TopicCard(BaseModel):
     """
 
     extracted_title: str = Field(
-        description="Short title — used as the row title in NA's content list."
+        min_length=1,
+        description="Short title — used as the row title in NA's content list.",
     )
     core_mechanism: str = Field(
+        min_length=1,
         description=(
             "Central method/algorithm/system. One sentence, "
             "NAMED-METHOD does VERB to produce OUTCOME shape."
-        )
+        ),
     )
     best_example: str = Field(
+        min_length=1,
         description=(
             "Single most-specific named example. Names an org, person, "
             "or specific number."
-        )
+        ),
     )
     second_example: str | None = Field(
         default=None,
@@ -60,15 +65,17 @@ class TopicCard(BaseModel):
         ),
     )
     transferable_pattern: str = Field(
+        min_length=1,
         description=(
             "Move the listener could apply outside this source's domain. "
             "Empty if it collapses to core_mechanism."
-        )
+        ),
     )
     main_tension: str = Field(
+        min_length=1,
         description=(
-            "One trade-off, disagreement, or unresolved question from " "the source."
-        )
+            "One trade-off, disagreement, or unresolved question from the source."
+        ),
     )
     candidate_tie_backs: list[str] = Field(
         default_factory=list,
@@ -109,10 +116,11 @@ class ExtractionPayload(BaseModel):
     """
 
     narrative_md: str = Field(
+        min_length=1,
         description=(
             "Unstructured markdown — narrative call's output. What the "
             "LLM-callsite sees as the tool result."
-        )
+        ),
     )
     topic_card: TopicCard
     followups: Followups

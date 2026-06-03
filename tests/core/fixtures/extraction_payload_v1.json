@@ -1,25 +1,23 @@
 {
-  "narrative_md": "# Core idea\n\nA test fixture representing the v1 extraction payload shape. This fixture is byte-identical in both newsletter-assistant and knowledge-pipeline — drift between the two surfaces immediately via test_extraction_schema_drift.py.\n\n# What's new or non-obvious\n\nThe payload is composed at read time from three separate LLM call outputs on kp's side, not stored as a single JSON blob.\n",
+  "narrative_md": "# Trust Factory\n\nKent Beck makes the case that pairwise trust is the substrate of engineering velocity. Without it, every interaction pays a verification tax. With it, work compounds.\n\n## What's new or non-obvious\n\nTrust is treated as a renewable resource that small reversible bets can grow.\n\n## Named concepts and entities\n\n- Kent Beck\n- Ron Jeffries (pair flow)\n- Linda Rising (retrospectives)\n",
   "topic_card": {
-    "extracted_title": "Three-call extraction fixture",
-    "core_mechanism": "Three focused LLM calls share a cached content prefix to amortise input tokens while keeping prompts narrow.",
-    "best_example": "OpenAI's prefix-cache gives a 75% input discount when calls 2 and 3 fire within 5 minutes of call 1.",
-    "second_example": "Anthropic exposes the same idea via explicit cache_control breakpoints.",
-    "transferable_pattern": "Split monolithic LLM outputs into focused calls when downstream consumers diverge.",
-    "main_tension": "Output token cost grows ~5% from JSON-wrapping repeated per call; latency wins via parallelism are the real benefit.",
+    "extracted_title": "Trust Factory",
+    "core_mechanism": "Pairwise trust accumulates through small reversible bets that survive feedback.",
+    "best_example": "Pair-programming where one developer trusts the other to refactor without review.",
+    "second_example": null,
+    "transferable_pattern": "Run a small reversible bet on a trust-extending move; repeat if it survives.",
+    "main_tension": "Trust takes weeks to build and seconds to destroy.",
     "candidate_tie_backs": [
-      "OpenAI prompt-cache docs (≥5-min TTL)",
-      "Anthropic cache_control breakpoint contract",
-      "kp's ExtractorRegistry Protocol",
-      "NA's core.llm.call_structured wrapper"
+      "Ron Jeffries on pair flow",
+      "Linda Rising on retrospective trust"
     ]
   },
   "followups": {
     "questions": [
-      "How does the prefix cache behaviour change when the content prefix exceeds 1024 tokens?",
-      "What happens to latency when call 2 succeeds but call 3 times out under the partial-success path?",
-      "How does kp's all-or-nothing Dagster retry compare to NA's tolerant gather pattern at steady state?",
-      "Which call's prompt_label propagates to topic_attrs.generator_version when topic_card and narrative carry different labels?"
+      "What's the smallest reversible bet that builds trust?",
+      "How does Beck distinguish trust from verification overhead?",
+      "Where does the trust model break down in remote teams?",
+      "What rituals signal trust-building vs trust-eroding?"
     ]
   }
 }
