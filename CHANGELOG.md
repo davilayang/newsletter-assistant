@@ -7,12 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.34.5] — 2026-06-03
+
 ### Changed
 
-- **`fetch_subscription` no longer fires a filler `generate_reply` turn.** Previously each call emitted two assistant turns — one LLM-generated "fetching now" filler then the listing response — observed on prod session `newsletter-160600bdbdd4` (2026-06-03). Now uses `context.session.say(f"Fetching from {label} now.")` like `fetch_user_content` does, dropping the extra LLM call and the doubled assistant message in the transcript. (`services/agent/src/agent/tools/subscriptions.py`)
-- **`kp_queue` topic filter now matches against kp's `extracted_title` as well as Notion `Name`.** Same item often shows different titles on each side (Notion's user-given Name vs kp's content-inferred title), so a topic substring that the user remembers from one would miss the other. Bulk-looks up `extracted_title` from `queue.db` for each listing's `notion_page_id` set. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
-- **`kp_queue` listing falls back to Consumed bucket when topic-filtered Ready returns empty.** Previously the agent reported "no items match" when the requested item had been drilled before (already moved to Consumed). Now surfaces "you already viewed: X" so the user can re-fetch. Adds `NotionQueueClient.list_consumed`. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
-- **Subscription listings now carry an honest boundary signal in the header.** `kp_queue` / RSS / YouTube emit `"(this is all)"` when the source is exhausted, `"(queue has more)"` / `"(playlist has N)"` when more is available, and `"X of N matching"` for topic-filtered results. Lets the agent honestly answer "fetch more" instead of refetching with a guessed filter. v4 prompt amended with the matching interpretation rule. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `from_rss.py`, `from_youtube.py`, `packages/core/src/core/prompts/main_agent/v4.md`)
+- **`fetch_subscription` drops the filler `generate_reply` turn — uses `say()` instead.** Saves one LLM call per fetch (3→2 in `llm_events`); same filler audio UX. (`services/agent/src/agent/tools/subscriptions.py`)
+- **`kp_queue` topic filter now matches kp's `extracted_title` alongside Notion `Name`.** Bulk-looks up `extracted_title` from `queue.db` per `notion_page_id` — Notion Name and kp's extracted title often diverge for the same row. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **`kp_queue` listing peeks Consumed when Ready returns no topic match.** Surfaces "you already viewed: X" via new `NotionQueueClient.list_consumed`. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
+- **Subscription listing headers now carry a boundary signal.** kp_queue / RSS / YouTube emit `(this is all)`, `(queue has more)`, `(playlist has N)`, or `X of N matching`; v4 prompt teaches the agent to honour it instead of refetching with a guessed filter. (`services/agent/src/agent/subscriptions/from_kp_queue.py`, `from_rss.py`, `from_youtube.py`, `packages/core/src/core/prompts/main_agent/v4.md`)
 
 ---
 
