@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.8] — 2026-06-04
+
+### Added
+
+- **Regression coverage for `_fetch_via_subscription_handler`'s cache-hit branch and `fetch_subscription_item`'s stale-id paths.** Five new tests pin previously-untested routing branches: cache-hit-via-subscription (with kp_queue override + with fall-through to `extract_content`), plus stale-id surface for unknown content_id, empty stub URL, and orphaned `source_key`. Insurance for the PR #356 routing fix — a refactor of the handler could otherwise silently re-break kp_queue drilldown via cached URL paste. (`tests/agent/test_tools_content.py`, `tests/agent/test_tools_subscriptions.py`)
+
+---
+
 ## [0.35.7] — 2026-06-04
 
 ### Fixed

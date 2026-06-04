@@ -84,3 +84,95 @@ async def test_drilldown_content_id_round_trips_through_extraction() -> None:
         f"emitted content_id should match the caller's id; got result starting with "
         f"{result[:120]!r}"
     )
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_unknown_id_returns_resolve_message() -> None:
+    """LLM hands an id that doesn't exist in raw_store — tool returns a graceful
+    "Couldn't resolve" message instead of crashing, without touching the
+    fetcher or extractor."""
+    content_id = "tldr_data::https://example.com/never-listed"
+
+    with (
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=None,
+        ),
+        patch("knowledge.fetcher.fetch_and_cache") as mock_fetch,
+        patch("core.llm.call", new_callable=AsyncMock) as mock_llm,
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            _make_context(), content_id=content_id
+        )
+
+    assert result is not None
+    assert content_id in result
+    assert "stale" in result.lower() or "couldn't resolve" in result.lower()
+    mock_fetch.assert_not_called()
+    mock_llm.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_stub_missing_url_returns_resolve_message() -> None:
+    """Stub row exists but its `url` is empty — treat as stale (the listing that
+    wrote the stub didn't persist a URL, so we can't drill down)."""
+    content_id = "tldr_data::https://example.com/article"
+    stub = MagicMock()
+    stub.url = ""
+    stub.source_key = "tldr_data"
+    stub.content_md = ""
+
+    with (
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=stub,
+        ),
+        patch("knowledge.fetcher.fetch_and_cache") as mock_fetch,
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            _make_context(), content_id=content_id
+        )
+
+    assert result is not None
+    assert content_id in result
+    assert "stale" in result.lower() or "couldn't resolve" in result.lower()
+    mock_fetch.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_orphaned_source_returns_resolve_message() -> None:
+    """Stub points at a `source_key` that's no longer in SUBSCRIPTIONS (the
+    source was removed from config since the stub was written). Surface a
+    "no longer configured" message and skip the fetch."""
+    content_id = "retired_source::https://example.com/article"
+    stub = MagicMock()
+    stub.url = "https://example.com/article"
+    stub.source_key = "retired_source"
+    stub.content_md = ""
+
+    with (
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=stub,
+        ),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {},
+            clear=True,
+        ),
+        patch("knowledge.fetcher.fetch_and_cache") as mock_fetch,
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            _make_context(), content_id=content_id
+        )
+
+    assert result is not None
+    assert content_id in result
+    assert "no longer configured" in result.lower()
+    mock_fetch.assert_not_called()
