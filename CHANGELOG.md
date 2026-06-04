@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.4] — 2026-06-04
+
+### Changed
+
+- **Topic Card persistence no longer blocks the event loop.** `persist_topic_card` does a synchronous SQLite write (`raw_store.apply_topic_diff`); calling it directly from the per-turn coroutine stalls STT frames, LLM streaming, and TTS chunk delivery during the write. Wrapped all three call sites in `loop.run_in_executor` so the I/O moves to a worker thread, matching the existing `handler.extract_override` pattern next to it. (`services/agent/src/agent/tools/{_common,content,subscriptions}.py`)
+
+---
+
 ## [0.35.3] — 2026-06-03
 
 ### Changed
