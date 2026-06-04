@@ -17,7 +17,7 @@ from agent.subscriptions._handlers import get_handler
 from ._common import (
     extract_content,
     persist_topic_card,
-    publish_followups,
+    spawn_publish_followups,
     validate_url,
 )
 
@@ -195,7 +195,7 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
                 None, persist_topic_card, cached.content_id, override.topic_card
             )
         if override.followups is not None:
-            await publish_followups(
+            spawn_publish_followups(
                 context, cached.content_id, override.followups.questions
             )
         return override.topic_card_md

@@ -136,9 +136,7 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
         ),
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("agent.tools.content.persist_topic_card") as mock_persist,
-        patch(
-            "agent.tools.content.publish_followups", new_callable=AsyncMock
-        ) as mock_publish,
+        patch("agent.tools.content.spawn_publish_followups") as mock_publish,
         patch("agent.tools.content.fetch_and_cache", side_effect=_fake_fetch_and_cache),
     ):
         from agent.tools.content import fetch_user_content
@@ -154,7 +152,7 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
     # kp's TopicCard + Followups wired into NA's downstream consumers.
     mock_persist.assert_called_once()
     assert mock_persist.call_args.args[1].extracted_title == "Topic Card from kp"
-    mock_publish.assert_awaited_once()
+    mock_publish.assert_called_once()
     assert mock_publish.call_args.args[2] == ["q1?", "q2?", "q3?", "q4?"]
 
 

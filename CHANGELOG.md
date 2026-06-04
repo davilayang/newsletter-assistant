@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.5] — 2026-06-04
+
+### Changed
+
+- **Follow-up chip publish is now fire-and-forget.** `publish_followups` writes a small payload over LiveKit's data channel — previously awaited inline between extraction completion and the tool's return, which gates the main agent's next LLM stream (and therefore TTS first-audio). New `spawn_publish_followups` helper schedules the coroutine as a tracked background task (strong-ref set + done-callback discards on completion to defeat the asyncio weak-ref GC trap). The tool returns immediately; chips arrive a few ms later. (`services/agent/src/agent/tools/{_common,content,subscriptions}.py`)
+
+### Added
+
+- **Regression test: tool return survives a publish-followups failure.** Patches the inner `publish_followups` coroutine to raise inside `spawn_publish_followups`'s task and asserts `fetch_subscription_item` still returns the kp Topic Card md — guards the fire-and-forget contract. (`tests/agent/test_from_kp_queue.py`)
+
+---
+
 ## [0.35.4] — 2026-06-04
 
 ### Changed

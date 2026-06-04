@@ -215,7 +215,7 @@ async def extract_content(
         )
     elif context is not None:
         followups, _ = followups_result
-        await publish_followups(context, content_id, followups.questions)
+        spawn_publish_followups(context, content_id, followups.questions)
 
     logger.info(
         "%s: extracted %d narrative chars from %d input chars (3-call shape)",
@@ -286,3 +286,26 @@ async def publish_followups(
         )
     except Exception:
         logger.warning("publish followups: publish failed", exc_info=True)
+
+
+# Strong refs to in-flight fire-and-forget publish tasks. asyncio holds only
+# weak refs to tasks created via `create_task`, so without this set the GC
+# can collect a task mid-await and silently drop the publish. The done
+# callback discards on completion so the set stays bounded.
+_BACKGROUND_PUBLISH_TASKS: set[asyncio.Task[None]] = set()
+
+
+def spawn_publish_followups(
+    context: RunContext, content_id: str, questions: list[str]
+) -> None:
+    """Fire `publish_followups` in the background — caller does not await.
+
+    The LiveKit data-channel write sits between extraction completion and
+    the fetch tool's return, which gates the main agent's next LLM stream
+    and therefore TTS first-audio. `publish_followups` is fail-soft, so
+    nothing in the surrounding flow cares about its result — spawning lets
+    the tool return immediately.
+    """
+    task = asyncio.create_task(publish_followups(context, content_id, questions))
+    _BACKGROUND_PUBLISH_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_PUBLISH_TASKS.discard)

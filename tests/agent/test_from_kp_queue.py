@@ -434,9 +434,7 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
         ),
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("agent.tools.subscriptions.persist_topic_card") as mock_persist,
-        patch(
-            "agent.tools.subscriptions.publish_followups", new_callable=AsyncMock
-        ) as mock_publish,
+        patch("agent.tools.subscriptions.spawn_publish_followups") as mock_publish,
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch("core.llm.call", new_callable=AsyncMock) as mock_llm,
     ):
@@ -464,10 +462,81 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
     persisted_args = mock_persist.call_args.args
     assert persisted_args[0] == "kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd"
     assert persisted_args[1].extracted_title == "kp Title"
-    mock_publish.assert_awaited_once()
+    mock_publish.assert_called_once()
     publish_args = mock_publish.call_args.args
     assert publish_args[1] == "kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd"
     assert len(publish_args[2]) == 4
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_returns_md_when_publish_followups_raises():
+    """The chip publish runs as a background task — a publish failure must
+    not break the tool return. Regression guard for `spawn_publish_followups`:
+    if the inner coroutine raises after the tool has already returned, the
+    exception stays on the orphaned task and never reaches the caller.
+    """
+
+    def _fake_fetch_and_cache(url, **kwargs):
+        return "Raw body content. " * 20
+
+    kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
+
+    from core.extraction.schemas import Followups, TopicCard
+    from knowledge.fetcher.kp_queue import KpExtractionArtifacts
+
+    kp_artifacts = KpExtractionArtifacts(
+        topic_card_md=kp_topic_card,
+        topic_card=TopicCard(
+            extracted_title="kp Title",
+            core_mechanism="kp summary.",
+            best_example="kp specific example.",
+            transferable_pattern="apply elsewhere.",
+            main_tension="speed vs depth.",
+        ),
+        followups=Followups(questions=["q1?", "q2?", "q3?", "q4?"]),
+    )
+
+    stub = _make_stub_row(url="https://arxiv.org/abs/2605.00001", source_key="kp_queue")
+
+    async def _raising_publish(*_args, **_kwargs):
+        raise RuntimeError("simulated publish failure")
+
+    with (
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=stub,
+        ),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {
+                "kp_queue": {
+                    "label": "Knowledge Queue",
+                    "type": "kp_queue",
+                    "type_attrs": {},
+                    "speech_aliases": ["kp queue"],
+                }
+            },
+        ),
+        patch(
+            "agent.subscriptions._handlers.load_kp_extraction_artifacts_by_page_id",
+            return_value=kp_artifacts,
+        ),
+        patch("agent.subscriptions._handlers.mark_consumed"),
+        patch("agent.tools.subscriptions.persist_topic_card"),
+        # Patch the inner coroutine that `spawn_publish_followups` wraps as a
+        # task. The exception fires off the event loop; the caller never sees it.
+        patch("agent.tools._common.publish_followups", side_effect=_raising_publish),
+        patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
+        patch("core.llm.call", new_callable=AsyncMock),
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            _make_context(),
+            content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
+        )
+
+    assert result == kp_topic_card
 
 
 @pytest.mark.asyncio
