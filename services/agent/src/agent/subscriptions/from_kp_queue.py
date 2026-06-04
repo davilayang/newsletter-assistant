@@ -18,6 +18,11 @@ from knowledge.fetcher.kp_queue import lookup_extracted_titles
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
 
+from agent.subscriptions._pagination import (
+    build_capped_header,
+    build_listing_header,
+)
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -192,6 +197,7 @@ async def fetch_kp_queue_subscription(
     max_results: int = 10,
     topic: str | None = None,
     default_author: str = "",
+    page: int = 1,
 ) -> str:
     """Query the Notion Queue DB, persist content stubs, and return a numbered
     listing of Status=Ready items.
@@ -201,10 +207,17 @@ async def fetch_kp_queue_subscription(
     ``kp_queue_cache`` fetcher tier (in ``knowledge.fetcher.kp_queue``)
     via the standard `fetch_and_cache` chain — not by this function.
 
+    Pagination is server-side offset, capped by Notion's 100-row page_size
+    limit. At max_results=10 the reachable ceiling is page 10; when Notion
+    returns exactly 100 rows we can't know the true total, so the header
+    admits the cap rather than inventing a `pages` count.
+
     On Notion API failure (network error, auth error, rate limit) returns a
     user-facing message rather than raising — the LLM should speak the
     failure to the user instead of silently retrying.
     """
+    if page < 1:
+        page = 1
     loop = asyncio.get_event_loop()
     if not _notion_queue.is_configured:
         return (
@@ -213,9 +226,11 @@ async def fetch_kp_queue_subscription(
             "environment to enable this source."
         )
 
-    # Notion query: pull more than we need so a topic filter has rows to whittle.
-    # 3× max_results is a cheap upper bound; Notion caps page_size at 100.
-    page_size = min(max(max_results * 3, max_results), 100)
+    # Pull enough rows to cover the requested page plus topic-filter headroom.
+    # 3× per-page rows preserves headroom for client-side topic shrinkage;
+    # Notion caps page_size at 100, so deep pages hit the cap and the header
+    # admits "can't reach further than this".
+    page_size = min(max(page * max_results * 3, max_results), 100)
     try:
         pages = await loop.run_in_executor(
             None, lambda: _notion_queue.list_ready(page_size=page_size)
@@ -237,6 +252,9 @@ async def fetch_kp_queue_subscription(
 
     rows = [r for r in (_row_from_notion(p) for p in pages) if r is not None]
 
+    # Cap hit when Notion returned exactly its max (100) — true total is unknown.
+    cap_hit = len(pages) >= 100
+
     # Bulk-attach kp's inferred title so the topic filter matches either side.
     kp_titles = await loop.run_in_executor(
         None,
@@ -245,6 +263,7 @@ async def fetch_kp_queue_subscription(
     for r in rows:
         r["kp_title"] = kp_titles.get(r["notion_page_id"], "")
 
+    total_unfiltered = len(rows)
     if topic:
         topic_lower = topic.lower()
         rows = [
@@ -255,10 +274,18 @@ async def fetch_kp_queue_subscription(
         ]
 
     total_matching = len(rows)
-    rows = rows[:max_results]
-    if not rows:
-        # Topic miss against Ready — peek at Consumed so the agent can say
-        # "you already viewed X" instead of "no items match".
+    start = (page - 1) * max_results
+    end = start + max_results
+    page_rows = rows[start:end]
+
+    if not page_rows:
+        if page > 1:
+            suffix = f" matching {topic!r}" if topic else ""
+            return (
+                f"That's beyond the {source_key} queue{suffix} — "
+                f"only {total_matching} items reachable."
+            )
+        # Page 1 with no rows — preserve the Consumed-peek behaviour.
         if topic and _notion_queue.is_configured:
             consumed_hit = await _find_consumed_match(
                 loop, topic, max_results=max_results
@@ -268,15 +295,11 @@ async def fetch_kp_queue_subscription(
         suffix = f" matching {topic!r}" if topic else ""
         return f"No {source_key} items found{suffix}."
 
-    # Boundary: a sub-page-size Notion response means we've seen all Ready
-    # rows; otherwise the queue may have more beyond this batch.
-    queue_exhausted = len(pages) < page_size
-
     # Listing uses Notion `Name` (user-given) over kp's `extracted_title`
     # so the agent labels items by what the user typed in Notion.
 
     # Stub per item — same shape as RSS/YouTube, no newsletter row.
-    for row in rows:
+    for row in page_rows:
         content_id = store.make_content_id(source_key, row["notion_page_id"])
         await loop.run_in_executor(
             None,
@@ -292,21 +315,30 @@ async def fetch_kp_queue_subscription(
             ),
         )
 
-    shown = len(rows)
-    if topic:
-        header = (
-            f"{shown} of {total_matching} {source_key} items matching " f"{topic!r}:\n"
-            if shown < total_matching
-            else f"All {shown} {source_key} items matching {topic!r}:\n"
+    # Header: when the Notion cap was hit AND no topic filter narrowed the
+    # set, we can't claim a real total. Topic-filtered totals are honest
+    # (filter ran client-side over the cap-bounded set).
+    if cap_hit and not topic:
+        header = build_capped_header(
+            source_key=source_key,
+            kind="items",
+            page=page,
+            max_results=max_results,
+            page_slice_len=len(page_rows),
         )
     else:
-        header = (
-            f"Latest {shown} {source_key} items (this is all):\n"
-            if queue_exhausted
-            else f"Latest {shown} {source_key} items (queue has more):\n"
+        header = build_listing_header(
+            source_key=source_key,
+            kind="items",
+            page=page,
+            max_results=max_results,
+            page_slice_len=len(page_rows),
+            total_matching=total_matching,
+            total_unfiltered=total_unfiltered,
+            topic=topic,
         )
     lines = [header]
-    for i, row in enumerate(rows, 1):
+    for i, row in enumerate(page_rows, start + 1):
         content_id = store.make_content_id(source_key, row["notion_page_id"])
         entry = f"{i}. {row['title']}\n   id: {content_id}"
         if row["content_type"]:

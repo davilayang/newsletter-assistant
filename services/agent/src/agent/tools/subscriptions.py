@@ -8,6 +8,9 @@
 import asyncio
 import logging
 
+from typing import Annotated
+
+from annotated_types import Ge
 from knowledge import store
 from livekit.agents import RunContext, function_tool
 
@@ -56,6 +59,7 @@ async def fetch_subscription(
     source: SubscriptionSource,
     when: str = "latest",
     topic: str | None = None,
+    page: Annotated[int, Ge(1)] = 1,
 ) -> str:
     """Fetch content from a subscription.
 
@@ -77,8 +81,22 @@ async def fetch_subscription(
             Ignored for podcasts (always returns latest episodes).
         topic: Optional case-insensitive substring filter — subject line for
             emails, episode title for podcasts.
+        page: 1-indexed page number for sources that paginate (rss_podcast,
+            youtube_playlist, kp_queue). When a listing's header says
+            "more available", call this tool again with `page` set to one
+            higher than the `page` you used on the previous call (or
+            `page=2` if you didn't pass `page` before). Pagination is the
+            right knob for "more" / "older"; don't re-run with a different
+            `when` or `topic` as a substitute. Has no effect on email
+            sources; use `when=` for an older issue.
     """
-    logger.info("fetch_subscription: source=%s when=%s topic=%r", source, when, topic)
+    logger.info(
+        "fetch_subscription: source=%s when=%s topic=%r page=%d",
+        source,
+        when,
+        topic,
+        page,
+    )
 
     # `source` is Literal-constrained to known subscription keys, so direct
     # lookup is safe (no fuzzy matching needed).
@@ -93,6 +111,7 @@ async def fetch_subscription(
                 cfg["type_attrs"]["feed_url"],
                 topic=topic,
                 default_author=cfg.get("default_author", ""),
+                page=page,
             )
             return wrap_untrusted(content)
 
@@ -102,6 +121,7 @@ async def fetch_subscription(
                 cfg["type_attrs"]["playlist_id"],
                 topic=topic,
                 default_author=cfg.get("default_author", ""),
+                page=page,
             )
             return wrap_untrusted(content)
 
@@ -110,13 +130,14 @@ async def fetch_subscription(
                 source,
                 topic=topic,
                 default_author=cfg.get("default_author", ""),
+                page=page,
             )
             return wrap_untrusted(content)
 
         case "email_listing" | "email_content":
             # Email-backed sources: find the matching email, return parsed content.
             content, content_id = await subscriptions.fetch_email_subscription(
-                source, cfg, when=when, topic=topic
+                source, cfg, when=when, topic=topic, page=page
             )
             if content_id:
                 # email_content source — emit content_id so the LLM can call

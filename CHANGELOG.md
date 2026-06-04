@@ -21,6 +21,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.6] — 2026-06-04
+
+### Added
+
+- **`fetch_subscription` now takes a `page` arg.** Listings previously dead-ended at the first `max_results`; `page=N+1` advances on `rss_podcast`, `youtube_playlist`, and `kp_queue` (capped at Notion's 100-row `page_size`; the header admits "can't reach further than this" at the cap). Email accepts `page` for signature parity but redirects `page>1` to the `when=` knob. Headers carry binary `(more available)` / `(this is all)` signals plus an item range — no page index enters the LLM's context, so the model can't accidentally narrate routing markers. Routing guidance lives in the tool docstring; `Annotated[int, Ge(1)]` enforces `page >= 1` at the JSON-schema layer. (`services/agent/src/agent/subscriptions/`, `services/agent/src/agent/tools/subscriptions.py`)
+
+---
+
 ## [0.35.5] — 2026-06-04
 
 ### Changed
