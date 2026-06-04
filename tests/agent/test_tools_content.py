@@ -157,6 +157,119 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
 
 
 @pytest.mark.asyncio
+async def test_fetch_user_content_cache_hit_via_subscription_returns_kp_override() -> None:
+    """Stub exists with content_md AND source_key in SUBSCRIPTIONS — skip fetch,
+    touch row, run handler.extract_override. The kp_queue override path persists
+    its TopicCard and publishes Followups before returning the override markdown."""
+    stub = MagicMock()
+    stub.content_id = "kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd"
+    stub.content_md = "previously fetched body"
+    stub.source_key = "kp_queue"
+    stub.url = "https://www.youtube.com/watch?v=abc"
+
+    from core.extraction.schemas import Followups, TopicCard
+    from knowledge.fetcher.kp_queue import KpExtractionArtifacts
+
+    kp_topic_card_md = "# Topic Card from kp."
+    kp_artifacts = KpExtractionArtifacts(
+        topic_card_md=kp_topic_card_md,
+        topic_card=TopicCard(
+            extracted_title="cached title",
+            core_mechanism="m.",
+            best_example="e.",
+            transferable_pattern="p.",
+            main_tension="t.",
+        ),
+        followups=Followups(questions=["a?", "b?", "c?", "d?"]),
+    )
+
+    with (
+        patch("agent.tools.content.store.get_content_by_id", return_value=None),
+        patch("agent.tools.content.store.get_content_by_url", return_value=stub),
+        patch("agent.tools.content.store.touch_content") as mock_touch,
+        patch("agent.tools.content.fetch_and_cache") as mock_fetch,
+        patch.dict(
+            "agent.tools.content.subscriptions.SUBSCRIPTIONS",
+            {
+                "kp_queue": {
+                    "label": "Knowledge Queue",
+                    "type": "kp_queue",
+                    "type_attrs": {},
+                    "speech_aliases": ["kp queue"],
+                }
+            },
+        ),
+        patch(
+            "agent.subscriptions._handlers.load_kp_extraction_artifacts_by_page_id",
+            return_value=kp_artifacts,
+        ),
+        patch("agent.subscriptions._handlers.mark_consumed"),
+        patch("agent.tools.content.persist_topic_card") as mock_persist,
+        patch("agent.tools.content.spawn_publish_followups") as mock_publish,
+    ):
+        from agent.tools.content import fetch_user_content
+
+        result = await fetch_user_content._func(_make_context(), url=stub.url)
+
+    assert result == kp_topic_card_md
+    mock_touch.assert_called_once_with(stub.content_id)
+    mock_fetch.assert_not_called()
+    mock_persist.assert_called_once()
+    assert mock_persist.call_args.args[1].extracted_title == "cached title"
+    mock_publish.assert_called_once()
+    assert mock_publish.call_args.args[2] == ["a?", "b?", "c?", "d?"]
+
+
+@pytest.mark.asyncio
+async def test_fetch_user_content_cache_hit_via_subscription_no_override_falls_to_extract() -> None:
+    """Stub exists with content_md AND source_key in SUBSCRIPTIONS, but the
+    handler's extract_override returns None — skip fetch, touch row, then
+    fall through to NA's own sub-agent extract_content."""
+    stub = MagicMock()
+    stub.content_id = "tldr_data::https://example.com/article"
+    stub.content_md = "cached body"
+    stub.source_key = "tldr_data"
+    stub.url = "https://example.com/article"
+
+    captured: dict[str, str] = {}
+
+    async def _record_extract(content, content_id, caller, *, context=None):
+        captured["content"] = content
+        captured["content_id"] = content_id
+        captured["caller"] = caller
+        return "extracted-markdown"
+
+    with (
+        patch("agent.tools.content.store.get_content_by_id", return_value=None),
+        patch("agent.tools.content.store.get_content_by_url", return_value=stub),
+        patch("agent.tools.content.store.touch_content") as mock_touch,
+        patch("agent.tools.content.fetch_and_cache") as mock_fetch,
+        patch.dict(
+            "agent.tools.content.subscriptions.SUBSCRIPTIONS",
+            {
+                "tldr_data": {
+                    "label": "TLDR Data",
+                    "type": "email_listing",
+                    "type_attrs": {"query": "from:x"},
+                    "speech_aliases": ["tldr"],
+                }
+            },
+        ),
+        patch("agent.tools.content.extract_content", side_effect=_record_extract),
+    ):
+        from agent.tools.content import fetch_user_content
+
+        result = await fetch_user_content._func(_make_context(), url=stub.url)
+
+    assert result == "extracted-markdown"
+    mock_touch.assert_called_once_with(stub.content_id)
+    mock_fetch.assert_not_called()
+    assert captured["content"] == "cached body"
+    assert captured["content_id"] == stub.content_id
+    assert captured["caller"] == "fetch_user_content"
+
+
+@pytest.mark.asyncio
 async def test_ask_about_content_touches_cached_row() -> None:
     cached = MagicMock()
     cached.content_id = "medium::https://example.com/article"
