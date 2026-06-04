@@ -113,6 +113,12 @@ services:
   datasette:
     image: ${DOCKER_USER:-local}/datasette
     platform: ${PLATFORM:-}
+    # Pin container to UID 1000 so WAL sidecars (.shm/.wal) on the
+    # kp-data bind-mount are created/owned with the same UID as kp's
+    # dagster process. Default root (UID 0) lets datasette write
+    # sidecars that kp then can't update, or read sidecars kp created
+    # but can't itself replace — breaks WAL coordination either way.
+    user: "1000:1000"
     build:
       context: .
       dockerfile: docker/datasette/Dockerfile
@@ -121,16 +127,16 @@ services:
       - /data/raw_store.db
       - /data/sessions.db
       - /data/research.db
-      # kp's extraction queue mounted RO via SIBLING_DATA_DIR (defaults
+      # kp's extraction queue mounted via SIBLING_DATA_DIR (defaults
       # to the sibling knowledge-pipeline checkout). datasette tolerates
       # a missing file at startup only if we list it absent — so the
       # mount must exist. When kp isn't checked out locally, override
       # SIBLING_DATA_DIR to a dir holding a placeholder queue.db, or
       # comment this line out.
-      # `-i` opens the file with sqlite `immutable=1`; without it sqlite
-      # refuses to open a WAL-mode DB on a read-only mount and the
-      # container restart-loops with "unable to open database file".
-      - "-i"
+      # Opened normally (not `-i`/immutable) so reads go through the
+      # live WAL sidecars rather than a frozen snapshot of the main
+      # file — kp writes commit there first and only checkpoint into
+      # the main DB periodically.
       - /kp-data/queue.db
       - "--host"
       - "0.0.0.0"
@@ -157,11 +163,16 @@ services:
     volumes:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
-      # RO bind-mount of knowledge-pipeline's data dir so datasette can
+      # RW bind-mount of knowledge-pipeline's data dir so datasette can
       # browse `queue.db` alongside NA's own DBs. Dir-mount (not file-mount)
-      # so SQLite WAL sidecars are visible. Override SIBLING_DATA_DIR for
-      # non-sibling kp checkouts.
-      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro
+      # so SQLite WAL sidecars are visible. RW (not :ro) because SQLite
+      # in WAL mode needs to create/update `.shm` and `.wal` sidecar
+      # files even on a read-only logical query — a :ro mount makes
+      # those writes fail and datasette can't open the DB. Paired with
+      # the `user: 1000:1000` pin above so sidecars share an owner with
+      # kp's dagster writes. Override SIBLING_DATA_DIR for non-sibling
+      # kp checkouts.
+      - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data
     restart: unless-stopped
     profiles:
       - tools
