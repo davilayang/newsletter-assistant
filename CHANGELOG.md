@@ -26,6 +26,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   2. **Removed the `-i` (`immutable=1`) flag from the `/kp-data/queue.db` command arg** — datasette now opens the DB normally and reads through live WAL sidecars instead of a frozen snapshot of the main file (kp commits land in the WAL first and only checkpoint periodically).
   3. **Changed the `${SIBLING_DATA_DIR}:/kp-data` bind-mount from `:ro` to RW** — SQLite in WAL mode must create/update `.shm` and `.wal` even for read-only logical queries; a `:ro` mount blocks those writes and the open fails. Paired with the UID-1000 pin so the sidecars share ownership with kp's writer.
   Each change alone is insufficient — dropping `-i` without dropping `:ro` restart-loops with `unable to open database file`; dropping `:ro` without pinning UID 1000 reintroduces the UID-0-vs-1000 sidecar lockout. All three together is the configuration SQLite WAL was designed for. (`docker-compose.yml`)
+- **Datasette dashboard nav links now work from any Datasette URL.** Bare `/db` 301-redirects to `/db/` instead of being internally rewritten — `datasette-dashboards` emits relative hrefs like `-/dashboards/<id>` that the browser was resolving against `/` (dropping the `/db` prefix) when the address bar lacked the trailing slash. Internal rewrite kept the upstream happy but never updated the browser URL; the 301 does. (`config/Caddyfile`)
 
 ---
 
