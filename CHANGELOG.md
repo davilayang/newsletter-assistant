@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Datasette dashboard nav links now work from any Datasette URL.** Bare `/db` 301-redirects to `/db/` instead of being internally rewritten — `datasette-dashboards` emits relative hrefs like `-/dashboards/<id>` that the browser was resolving against `/` (dropping the `/db` prefix) when the address bar lacked the trailing slash. Internal rewrite kept the upstream happy but never updated the browser URL; the 301 does. (`config/Caddyfile`)
+
 ---
 
 ## [0.35.8] — 2026-06-04
