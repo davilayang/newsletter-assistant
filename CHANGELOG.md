@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`fetch_subscription` now takes a `page` arg for real pagination.** Listings previously truncated to the first `max_results` (10 podcast/queue items, 15 YouTube videos) with no way past the boundary — the v4 prompt coached the LLM on the "queue has more" / "feed has N" signal but gave it no knob to act on. Server-side offset pagination on `rss_podcast` / `youtube_playlist` (client-side slice over the parsed feed) and `kp_queue` (capped at Notion's 100-row page_size — when the cap is hit the header admits "can't reach further than this" rather than inventing a `pages` count). Email sources accept `page` for tool-signature parity but treat `page>1` as a no-op redirect to the `when=` knob. Headers gain a `(page N of M)` suffix; the v4 prompt's no-tool-names-aloud rule (line 46) is extended to cover page numbers — narrate the count ("the next 10 episodes") or the boundary, never "page 2 of 5". `Annotated[int, Ge(1)]` on the tool signature enforces `page >= 1` at the JSON-schema decoding layer. (`services/agent/src/agent/subscriptions/{from_rss,from_youtube,from_kp_queue,from_email,_pagination}.py`, `services/agent/src/agent/tools/subscriptions.py`, `packages/core/src/core/prompts/main_agent/v4.md`)
+
 ---
 
 ## [0.35.5] — 2026-06-04

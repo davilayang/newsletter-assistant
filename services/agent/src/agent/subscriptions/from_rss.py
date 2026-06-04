@@ -23,6 +23,7 @@ from knowledge.parsers.data_models import SubscriptionItemRef
 from knowledge.parsers.rss_feed import parse_rss_feed
 
 from agent.subscriptions._identity import make_subscription_content_id
+from agent.subscriptions._pagination import build_listing_header
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ async def fetch_rss_subscription(
     max_results: int = 10,
     topic: str | None = None,
     default_author: str = "",
+    page: int = 1,
 ) -> str:
     """Fetch the RSS feed, persist content stubs, and return a numbered listing
     of the latest N episodes (newest first).
@@ -42,6 +44,8 @@ async def fetch_rss_subscription(
     message rather than raising — the LLM should speak the failure to the user
     instead of silently retrying.
     """
+    if page < 1:
+        page = 1
     loop = asyncio.get_event_loop()
     try:
         xml = await loop.run_in_executor(None, fetch_feed, feed_url)
@@ -61,14 +65,23 @@ async def fetch_rss_subscription(
         topic_lower = topic.lower()
         listings = [item for item in listings if topic_lower in item.title.lower()]
     total_matching = len(listings)
-    listings = listings[:max_results]
-    if not listings:
+
+    start = (page - 1) * max_results
+    end = start + max_results
+    page_slice = listings[start:end]
+
+    if not page_slice:
+        if page > 1:
+            suffix = f" matching {topic!r}" if topic else ""
+            return (
+                f"That's beyond the {source_key} feed{suffix} — "
+                f"only {total_matching} episodes total."
+            )
         suffix = f" matching {topic!r}" if topic else ""
         return f"No {source_key} episodes found{suffix}."
 
-    # Persist one content stub per episode. No newsletter row — RSS doesn't
-    # have the email-issue concept; the listing's date range is implicit.
-    for item in listings:
+    # Persist one content stub per episode shown on this page.
+    for item in page_slice:
         content_id = make_subscription_content_id(source_key, item.url)
         await loop.run_in_executor(
             None,
@@ -84,22 +97,18 @@ async def fetch_rss_subscription(
             ),
         )
 
-    shown = len(listings)
-    if topic:
-        header = (
-            f"{shown} of {total_matching} {source_key} episodes matching "
-            f"{topic!r}:\n"
-            if shown < total_matching
-            else f"All {shown} {source_key} episodes matching {topic!r}:\n"
-        )
-    else:
-        header = (
-            f"Latest {shown} {source_key} episodes (feed has {total_unfiltered}):\n"
-            if shown < total_unfiltered
-            else f"Latest {shown} {source_key} episodes (this is all):\n"
-        )
+    header = build_listing_header(
+        source_key=source_key,
+        kind="episodes",
+        page=page,
+        max_results=max_results,
+        page_slice_len=len(page_slice),
+        total_matching=total_matching,
+        total_unfiltered=total_unfiltered,
+        topic=topic,
+    )
     lines = [header]
-    for i, item in enumerate(listings, 1):
+    for i, item in enumerate(page_slice, start + 1):
         content_id = make_subscription_content_id(source_key, item.url)
         entry = f"{i}. {item.title}\n   id: {content_id}"
         if item.snippet:

@@ -111,6 +111,7 @@ async def fetch_email_subscription(
     *,
     when: str = "latest",
     topic: str | None = None,
+    page: int = 1,
 ) -> tuple[str, str | None]:
     """Find the most recent email matching ``when``/``topic`` and return its
     parsed content. For email_listing sources returns a numbered article
@@ -123,7 +124,20 @@ async def fetch_email_subscription(
 
     The first element is a user-facing message ("No <label> email found …")
     if nothing matched.
+
+    `page` is accepted for tool-signature parity with other subscription
+    handlers but has no effect — each email is one issue, already returned
+    whole. When `page > 1`, returns a message redirecting the LLM to the
+    `when=` knob.
     """
+    label = cfg.get("label", source_key)
+    if page > 1:
+        return (
+            f"This source doesn't paginate — each {label} email is one issue. "
+            f"Ask me for an older issue with a date, like 'show me {label} "
+            "from yesterday' or a YYYY-MM-DD via `when=`.",
+            None,
+        )
     loop = asyncio.get_event_loop()
     try:
         query = _build_query(cfg["type_attrs"]["query"], when, topic)
@@ -134,7 +148,6 @@ async def fetch_email_subscription(
             None,
         )
 
-    label = cfg.get("label", source_key)
     try:
         emails = await loop.run_in_executor(
             None,

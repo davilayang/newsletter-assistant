@@ -18,6 +18,7 @@ from knowledge.parsers.data_models import SubscriptionItemRef
 from knowledge.parsers.youtube_playlist import parse_youtube_playlist_feed
 
 from agent.subscriptions._identity import make_subscription_content_id
+from agent.subscriptions._pagination import build_listing_header
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ async def fetch_youtube_subscription(
     max_results: int = 15,
     topic: str | None = None,
     default_author: str = "",
+    page: int = 1,
 ) -> str:
     """Fetch the YouTube playlist Atom feed, persist content stubs, and
     return a numbered listing of recent videos (newest first).
@@ -40,7 +42,13 @@ async def fetch_youtube_subscription(
     On feed-fetch failure (network error, 5xx, timeout) returns a user-facing
     message rather than raising — the LLM should speak the failure to the user
     instead of silently retrying.
+
+    Note: YouTube's public Atom feed returns roughly the 15 most recent
+    items only — there is no cursor in the feed, so `page>1` typically
+    hits the boundary. The plan documents this shallowness.
     """
+    if page < 1:
+        page = 1
     loop = asyncio.get_event_loop()
     feed_url = _playlist_feed_url(playlist_id)
     try:
@@ -61,14 +69,23 @@ async def fetch_youtube_subscription(
         topic_lower = topic.lower()
         listings = [item for item in listings if topic_lower in item.title.lower()]
     total_matching = len(listings)
-    listings = listings[:max_results]
-    if not listings:
+
+    start = (page - 1) * max_results
+    end = start + max_results
+    page_slice = listings[start:end]
+
+    if not page_slice:
+        if page > 1:
+            suffix = f" matching {topic!r}" if topic else ""
+            return (
+                f"That's beyond the {source_key} playlist{suffix} — "
+                f"only {total_matching} videos visible in the feed."
+            )
         suffix = f" matching {topic!r}" if topic else ""
         return f"No {source_key} videos found{suffix}."
 
-    # Persist one content stub per video. Same shape as RSS podcast: no
-    # newsletter row, content_origin tags the row's origin.
-    for item in listings:
+    # Persist one content stub per video shown on this page.
+    for item in page_slice:
         content_id = make_subscription_content_id(source_key, item.url)
         await loop.run_in_executor(
             None,
@@ -84,21 +101,18 @@ async def fetch_youtube_subscription(
             ),
         )
 
-    shown = len(listings)
-    if topic:
-        header = (
-            f"{shown} of {total_matching} {source_key} videos matching " f"{topic!r}:\n"
-            if shown < total_matching
-            else f"All {shown} {source_key} videos matching {topic!r}:\n"
-        )
-    else:
-        header = (
-            f"Latest {shown} {source_key} videos (playlist has {total_unfiltered}):\n"
-            if shown < total_unfiltered
-            else f"Latest {shown} {source_key} videos (this is all):\n"
-        )
+    header = build_listing_header(
+        source_key=source_key,
+        kind="videos",
+        page=page,
+        max_results=max_results,
+        page_slice_len=len(page_slice),
+        total_matching=total_matching,
+        total_unfiltered=total_unfiltered,
+        topic=topic,
+    )
     lines = [header]
-    for i, item in enumerate(listings, 1):
+    for i, item in enumerate(page_slice, start + 1):
         content_id = make_subscription_content_id(source_key, item.url)
         entry = f"{i}. {item.title}\n   id: {content_id}"
         if item.snippet:
