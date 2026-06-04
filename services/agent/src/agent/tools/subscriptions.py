@@ -18,7 +18,7 @@ from ._common import (
     SubscriptionSource,
     extract_content,
     persist_topic_card,
-    publish_followups,
+    spawn_publish_followups,
     wrap_untrusted,
 )
 
@@ -248,7 +248,7 @@ async def fetch_subscription_item(
                 None, persist_topic_card, content_id, override.topic_card
             )
         if override.followups is not None:
-            await publish_followups(context, content_id, override.followups.questions)
+            spawn_publish_followups(context, content_id, override.followups.questions)
         return override.topic_card_md
 
     return await extract_content(
