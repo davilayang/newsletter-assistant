@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.35.6] — 2026-06-04
+
 ### Added
 
-- **`fetch_subscription` now takes a `page` arg for real pagination.** Listings previously truncated to the first `max_results` (10 podcast/queue items, 15 YouTube videos) with no way past the boundary — the v4 prompt coached the LLM on the "queue has more" / "feed has N" signal but gave it no knob to act on. Server-side offset pagination on `rss_podcast` / `youtube_playlist` (client-side slice over the parsed feed) and `kp_queue` (capped at Notion's 100-row page_size — when the cap is hit the header admits "can't reach further than this" rather than inventing a count). Email sources accept `page` for tool-signature parity but treat `page>1` as a no-op redirect to the `when=` knob. Headers carry a binary "more available" / "this is all" signal plus an item range — never a page index. The LLM tracks its own page number across turns from its own prior tool-call args; nothing the model could accidentally narrate ever enters the header (structural fix preferred to prompt-side don't-narrate coaching — the v3→v4 incident is direct evidence prose coaching can fail under live latency). Routing guidance (`page` is the right knob for "more"/"older", increment over your last `page` value) lives in the `fetch_subscription` docstring where it's structurally bound to the tool. `Annotated[int, Ge(1)]` on the tool signature enforces `page >= 1` at the JSON-schema decoding layer. (`services/agent/src/agent/subscriptions/{from_rss,from_youtube,from_kp_queue,from_email,_pagination}.py`, `services/agent/src/agent/tools/subscriptions.py`)
+- **`fetch_subscription` now takes a `page` arg.** Listings previously dead-ended at the first `max_results`; `page=N+1` advances on `rss_podcast`, `youtube_playlist`, and `kp_queue` (capped at Notion's 100-row `page_size`; the header admits "can't reach further than this" at the cap). Email accepts `page` for signature parity but redirects `page>1` to the `when=` knob. Headers carry binary `(more available)` / `(this is all)` signals plus an item range — no page index enters the LLM's context, so the model can't accidentally narrate routing markers. Routing guidance lives in the tool docstring; `Annotated[int, Ge(1)]` enforces `page >= 1` at the JSON-schema layer. (`services/agent/src/agent/subscriptions/`, `services/agent/src/agent/tools/subscriptions.py`)
 
 ---
 
