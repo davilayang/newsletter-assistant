@@ -244,7 +244,9 @@ async def fetch_subscription_item(
     )
     if override is not None:
         if override.topic_card is not None:
-            persist_topic_card(content_id, override.topic_card)
+            await loop.run_in_executor(
+                None, persist_topic_card, content_id, override.topic_card
+            )
         if override.followups is not None:
             await publish_followups(context, content_id, override.followups.questions)
         return override.topic_card_md

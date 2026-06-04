@@ -203,7 +203,9 @@ async def extract_content(
         )
     else:
         topic_card, _ = topic_result
-        persist_topic_card(content_id, topic_card)
+        await asyncio.get_running_loop().run_in_executor(
+            None, persist_topic_card, content_id, topic_card
+        )
 
     if isinstance(followups_result, BaseException):
         logger.warning(
