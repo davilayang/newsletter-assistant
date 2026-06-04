@@ -51,7 +51,8 @@ services/agent/
 │   │   ├── from_kp_queue.py           ← Notion Queue DB → kp_queue items (uses kp's queue.db cache)
 │   │   ├── _handlers.py               ← SourceHandler Protocol + registry (prefix_tiers / extract_override / post_fetch hooks)
 │   │   ├── registry.py                ← snapshot of core.config_loaders.load_subscriptions()
-│   │   └── _identity.py               ← make_subscription_content_id(source_key, url)
+│   │   ├── _identity.py               ← make_subscription_content_id(source_key, url)
+│   │   └── _pagination.py             ← shared header builder for paginated listings (binary "more available" / "this is all" signal, no page index)
 │   ├── tools/                         ← LLM @function_tool registrations
 │   │   ├── content.py                 ← fetch_user_content, ask_about_content
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
