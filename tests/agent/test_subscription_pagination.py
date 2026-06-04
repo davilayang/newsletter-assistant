@@ -57,12 +57,13 @@ class TestRssPagination:
             assert f"Episode {i:02d}" in listing
         assert "Episode 10" not in listing
         assert "Episode 21" not in listing
-        # Header enumerates the range and the page-of-pages
+        # Header enumerates the range and signals more available — no page index
         assert "11" in listing and "20" in listing
-        assert "page 2 of 3" in listing
+        assert "more available" in listing
+        assert "page" not in listing.lower()
 
     @pytest.mark.asyncio
-    async def test_page_1_with_more_available_shows_page_of_pages(self):
+    async def test_page_1_with_more_available_signals_continuation(self):
         items = _make_items(25)
         with (
             patch(_FETCH_FEED_PATCH_RSS, return_value="<xml/>"),
@@ -73,15 +74,16 @@ class TestRssPagination:
 
             listing = await fetch_rss_subscription("test", "https://example.com/feed")
 
-        assert "page 1 of 3" in listing
+        assert "more available" in listing
+        assert "feed has 25" in listing
+        assert "page" not in listing.lower()
         assert "Episode 01" in listing
         assert "Episode 10" in listing
         assert "Episode 11" not in listing
 
     @pytest.mark.asyncio
-    async def test_single_page_omits_page_of_pages(self):
-        """When the feed fits in one page, the header keeps the legacy
-        'this is all' shape — no page-of-pages noise."""
+    async def test_single_page_uses_this_is_all(self):
+        """When the feed fits in one page, the header reads 'this is all'."""
         items = _make_items(3)
         with (
             patch(_FETCH_FEED_PATCH_RSS, return_value="<xml/>"),
@@ -93,7 +95,7 @@ class TestRssPagination:
             listing = await fetch_rss_subscription("test", "https://example.com/feed")
 
         assert "this is all" in listing
-        assert "page " not in listing.lower()  # no page-of-pages on a single-page feed
+        assert "page" not in listing.lower()  # no page index ever leaks into the header
 
     @pytest.mark.asyncio
     async def test_page_past_end_returns_boundary_message(self):
@@ -136,11 +138,12 @@ class TestRssPagination:
 
         # 15 AI episodes total, page 2 = items 11–15
         # AI items are at positions 2,4,6,...,30 → titles AI Episode 02..30
-        # Page 2 of AI-only set: 11th–15th AI episodes
+        # Page 2 of AI-only set: 11th–15th AI episodes — also the last page
         ai_titles = [f"AI Episode {i:02d}" for i in [22, 24, 26, 28, 30]]
         for title in ai_titles:
             assert title in listing
-        assert "page 2 of 2" in listing
+        assert "this is all" in listing
+        assert "page" not in listing.lower()
 
     @pytest.mark.asyncio
     async def test_page_persists_only_current_page_stubs(self):
@@ -181,11 +184,13 @@ class TestYouTubePagination:
 
             listing = await fetch_youtube_subscription("test", "PLfake", page=2)
 
-        # YouTube max_results default is 15
+        # YouTube max_results default is 15; 30 items / 15 = 2 pages exactly,
+        # so page 2 is the last page.
         for i in range(16, 31):
             assert f"Video {i:02d}" in listing
         assert "Video 15" not in listing
-        assert "page 2 of 2" in listing
+        assert "this is all" in listing
+        assert "page" not in listing.lower()
 
     @pytest.mark.asyncio
     async def test_page_past_atom_feed_returns_boundary(self):
@@ -223,7 +228,7 @@ class TestKpQueuePagination:
     @pytest.mark.asyncio
     async def test_page_2_slices_notion_rows(self):
         pages = [
-            _notion_page(f"page-{i:03d}", f"Item {i:02d}", f"https://example.com/{i}")
+            _notion_page(f"row-{i:03d}", f"Item {i:02d}", f"https://example.com/{i}")
             for i in range(1, 21)
         ]
         client = MagicMock()
@@ -242,18 +247,19 @@ class TestKpQueuePagination:
 
             listing = await fetch_kp_queue_subscription("kp_queue", page=2)
 
-        # Page 2 = items 11–20 from the Notion result
+        # Page 2 = items 11–20 from the Notion result — also the last page
         for i in range(11, 21):
             assert f"Item {i:02d}" in listing
         assert "Item 10" not in listing
-        assert "page 2 of 2" in listing
+        assert "this is all" in listing
+        assert "page" not in listing.lower()
 
     @pytest.mark.asyncio
     async def test_at_notion_cap_admits_uncertain_total(self):
         """When Notion returns exactly 100 rows we can't know the true total;
         the header must not invent a 'pages' count."""
         pages = [
-            _notion_page(f"p-{i:03d}", f"Item {i:03d}", f"https://e.com/{i}")
+            _notion_page(f"r-{i:03d}", f"Item {i:03d}", f"https://e.com/{i}")
             for i in range(1, 101)  # exactly 100 rows = at the cap
         ]
         client = MagicMock()
@@ -274,8 +280,9 @@ class TestKpQueuePagination:
                 "kp_queue", page=10  # last reachable page at max_results=10
             )
 
-        # Must NOT claim a final page count (could be more beyond the cap)
-        assert "page 10 of 10" not in listing
+        # Must NOT claim a page-of-pages count (could be more beyond the cap)
+        # and must NOT leak a page index of any form
+        assert "page" not in listing.lower()
         # Must admit the cap
         assert "can't reach further" in listing or "cap" in listing.lower()
 
@@ -285,7 +292,7 @@ class TestKpQueuePagination:
         to 5, page=2 must return a boundary message, not a silent empty page."""
         pages = [
             _notion_page(
-                f"p-{i:03d}",
+                f"r-{i:03d}",
                 f"{'AI' if i in (1, 2, 3, 4, 5) else 'Other'} Item {i:02d}",
                 f"https://e.com/{i}",
             )

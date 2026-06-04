@@ -82,13 +82,13 @@ async def fetch_subscription(
         topic: Optional case-insensitive substring filter — subject line for
             emails, episode title for podcasts.
         page: 1-indexed page number for sources that paginate (rss_podcast,
-            youtube_playlist, kp_queue). When a listing's header says more
-            items are available (e.g. "page 1 of 5", "queue has more"),
-            call this tool again with the next page number — if the header
-            showed "page 2 of 5", that's `page=3`. Pagination is the right
-            knob for "more" / "older"; don't re-run with a different `when`
-            or `topic` as a substitute. Has no effect on email sources;
-            use `when=` for an older issue.
+            youtube_playlist, kp_queue). When a listing's header says
+            "more available", call this tool again with `page` set to one
+            higher than the `page` you used on the previous call (or
+            `page=2` if you didn't pass `page` before). Pagination is the
+            right knob for "more" / "older"; don't re-run with a different
+            `when` or `topic` as a substitute. Has no effect on email
+            sources; use `when=` for an older issue.
     """
     logger.info(
         "fetch_subscription: source=%s when=%s topic=%r page=%d",

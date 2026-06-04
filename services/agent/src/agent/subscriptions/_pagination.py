@@ -1,11 +1,12 @@
 # agent/subscriptions/_pagination.py
 # Shared header-building helper for paginated subscription listings.
 #
-# The header's "page N of M" suffix is for the LLM's routing — the v4
-# main-agent prompt's no-tool-names-aloud rule (line 46) covers it; the
-# agent must never narrate "page 2 of 5" to the user. The plan
-# (ai-plannings/2026-06-04_fetch-subscription-pagination.md) documents
-# the full header shape.
+# Headers carry a binary "more available" / "this is all" signal and an
+# item range — never a page index. The LLM tracks its own page number
+# across turns from its own prior tool-call args; the header doesn't
+# need to expose a routing identifier the model could accidentally
+# narrate (the v3->v4 prompt incident is direct evidence that
+# don't-narrate prose coaching can fail under live latency).
 
 
 def build_listing_header(
@@ -22,37 +23,37 @@ def build_listing_header(
     """Build the header line for a paginated listing.
 
     Shape:
-    - Single-page listings (total fits in one page): legacy "this is all"
-      framing — no page-of-pages suffix.
-    - Page 1 with more available: "Latest N <kind> (... has T, page 1 of P):"
-    - Page N>1: "<source> <kind> S–E of T (page N of P):"
+    - Total fits in one page: ``Latest N <source> <kind> (this is all):``
+    - Last page of multi-page set: ``<source> <kind> S–E of T (this is all):``
+    - Non-last page, multi-page set: ``<source> <kind> S–E of T (more available):``
+    - Page 1 of multi-page set: ``Latest N <source> <kind> (feed has T, more
+      available):``
     - Topic-filtered variants mirror the above with a "matching <topic>" clause.
     """
     start = (page - 1) * max_results + 1
     end = start + page_slice_len - 1
     total = total_matching if topic else total_unfiltered
-    pages = max(1, (total + max_results - 1) // max_results)
-    single_page = pages == 1
+    last_page = end >= total
 
     if topic:
         topic_clause = f" matching {topic!r}"
-        if single_page:
+        if last_page and page == 1:
             return f"All {page_slice_len} {source_key} {kind}{topic_clause}:\n"
+        boundary = "this is all" if last_page else "more available"
         return (
             f"{source_key} {kind}{topic_clause} — {start}–{end} of "
-            f"{total} (page {page} of {pages}):\n"
+            f"{total} ({boundary}):\n"
         )
 
-    if single_page:
+    if last_page and page == 1:
         return f"Latest {page_slice_len} {source_key} {kind} (this is all):\n"
     if page == 1:
         return (
             f"Latest {page_slice_len} {source_key} {kind} "
-            f"(feed has {total}, page 1 of {pages}):\n"
+            f"(feed has {total}, more available):\n"
         )
-    return (
-        f"{source_key} {kind} {start}–{end} of {total} " f"(page {page} of {pages}):\n"
-    )
+    boundary = "this is all" if last_page else "more available"
+    return f"{source_key} {kind} {start}–{end} of {total} ({boundary}):\n"
 
 
 def build_capped_header(
@@ -67,7 +68,4 @@ def build_capped_header(
     is unknown, so the header admits the cap rather than inventing a count."""
     start = (page - 1) * max_results + 1
     end = start + page_slice_len - 1
-    return (
-        f"{source_key} {kind} {start}–{end} (page {page}, "
-        "can't reach further than this):\n"
-    )
+    return f"{source_key} {kind} {start}–{end} " "(can't reach further than this):\n"
