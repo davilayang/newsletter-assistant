@@ -1,0 +1,41 @@
+# stt_rewrites.yaml
+# Post-STT input normalisation rules applied to user_text before it reaches
+# the LLM, /help bypass, and /stop bypass. Each entry is a regex pattern →
+# replacement string.
+#
+# Symmetric to speech_replacements.yaml (which fixes TTS output) — same shape,
+# opposite direction. Add new entries here as you encounter STT garbles that
+# routinely send the agent to the wrong tool or misread an intent.
+#
+# Pattern syntax: Python regex (re module).
+# All patterns are applied case-insensitively at the rule level via (?i).
+
+# ---------------------------------------------------------------------------
+# "knowledge queue" variants. Whisper garbles "queue" into Q / QE / kill (you),
+# breaking subscription routing and the LLM's understanding of which source
+# the user asked about. Canonical surface: "knowledge queue" — the kp_queue
+# subscription's user-facing label, NOT the internal source_key.
+# ---------------------------------------------------------------------------
+
+# Rules considered and DROPPED after false-positive audit (do not re-add
+# without re-thinking the collision):
+#   - `knowledge cue`   → collides with cognitive-science "memory/knowledge cue",
+#     a load-bearing term in this project's own framing
+#   - `knowledge QA`    → collides with legitimate "knowledge Q&A" / quality-assurance
+#   - `knowledge Q.E.`  → collides with "knowledge Q.E.D." (proof shorthand) and the
+#     pattern had no trailing anchor, so it would chomp into "...Q.E.D" too
+#   - `knowledge cube`  → possibly a real product / metaphor in the domain
+#   - `knowledge KPQA`  → false positive risk too high relative to garble frequency
+#   - `noledge queue`   → swallowed-k variants too varied to pattern reliably
+#   - `KP queue` / `KP Q` → unlikely to be the user's actual phrasing; the canonical
+#     "knowledge queue" is what speakers reach for in practice
+
+- pattern: '(?i)\bknowledge\s+kill\b'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bknowledge\s+QE\b'
+  replacement: 'knowledge queue'
+
+# Single-letter `Q` / `Q.` only at sentence end (lookahead blocks Q1/Q2/QED/etc.)
+- pattern: '(?i)\bknowledge\s+Q\.?(?=\s|$)'
+  replacement: 'knowledge queue'

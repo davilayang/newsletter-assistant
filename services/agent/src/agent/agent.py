@@ -31,6 +31,7 @@ from livekit.rtc import AudioFrame
 
 from . import tracing
 from .help import is_help_request, load_help
+from .input import normalize_stt_input
 from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
 from .model_factory import build_agent_llm, build_agent_tts, model_config
 from .speech import buffered_normalize_stream
@@ -279,7 +280,17 @@ class NewsletterAssistant(Agent):
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
-        user_text = getattr(new_message, "text_content", "") or ""
+        raw_text = getattr(new_message, "text_content", "") or ""
+
+        # Rewrite STT garbles (e.g. "knowledge QE" → "knowledge queue") BEFORE
+        # the help/stop matchers and the LLM see the text. `text_content` is a
+        # read-only property in livekit-agents; mutating `content` is what
+        # persists to the ChatContext + transcript. Mutate only when the
+        # rewrite actually changes something to avoid invalidating LiveKit's
+        # speculative response on every turn.
+        user_text = normalize_stt_input(raw_text)
+        if user_text != raw_text:
+            new_message.content = [user_text]
 
         # /help bypass — pre-rendered, no LLM call.
         # Must `raise StopResponse()` to actually skip the LLM; just returning
@@ -620,10 +631,14 @@ async def session(ctx: JobContext):
         except RuntimeError:
             pass
 
-        if await _try_help_bypass(sess, ev.text, source="text"):
+        # Typed input is canonical by definition — no STT garbles to rewrite.
+        # Skipping avoids surprising the typist if a rule false-matches.
+        text = ev.text
+
+        if await _try_help_bypass(sess, text, source="text"):
             return
 
-        if await _try_stop_bypass(sess, ev.text, source="text"):
+        if await _try_stop_bypass(sess, text, source="text"):
             return
 
         # Pre-allocate trace_id BEFORE sub-agent calls fire (same reason
@@ -638,13 +653,11 @@ async def session(ctx: JobContext):
         if isinstance(agent, NewsletterAssistant):
             new_ctx = agent.chat_ctx.copy()
             current_turn = agent._turn_index
-            await agent.inject_context_for_turn(
-                new_ctx, ev.text, turn_index=current_turn
-            )
+            await agent.inject_context_for_turn(new_ctx, text, turn_index=current_turn)
             agent._turn_index += 1
             await agent.update_chat_ctx(new_ctx)
 
-        sess.generate_reply(user_input=ev.text)
+        sess.generate_reply(user_input=text)
 
     await agent_session.start(
         room=ctx.room,
