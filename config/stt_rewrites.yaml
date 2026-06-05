@@ -1,0 +1,56 @@
+# stt_rewrites.yaml
+# Post-STT input normalisation rules applied to user_text before it reaches
+# the LLM, /help bypass, and /stop bypass. Each entry is a regex pattern →
+# replacement string.
+#
+# Symmetric to speech_replacements.yaml (which fixes TTS output) — same shape,
+# opposite direction. Add new entries here as you encounter STT garbles that
+# routinely send the agent to the wrong tool or misread an intent.
+#
+# Pattern syntax: Python regex (re module).
+# All patterns are applied case-insensitively at the rule level via (?i).
+
+# ---------------------------------------------------------------------------
+# "knowledge queue" variants. STT routinely garbles "queue" into Q / QE /
+# Q.A. / KPQA / kill you / cue / cube, breaking subscription routing and
+# the LLM's understanding of which source the user asked about.
+# Canonical surface: "knowledge queue" — the kp_queue subscription's
+# user-facing label, NOT the internal source_key.
+# ---------------------------------------------------------------------------
+
+# Multi-word garbles that must run BEFORE single-letter rules so they win.
+- pattern: '(?i)\bknowledge\s+kill\s+you\b'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bknowledge\s+KPQA\b'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bknowledge\s+Q\.E\.?'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bknowledge\s+QE\b'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bknowledge\s+QA\b'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bknowledge\s+Q\.?(?=\s|$)'
+  replacement: 'knowledge queue'
+
+# Homophones / phonetic mishears
+- pattern: '(?i)\bknowledge\s+cue\b'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bknowledge\s+cube\b'
+  replacement: 'knowledge queue'
+
+# Swallowed initial "k" — Whisper occasionally drops the leading plosive.
+- pattern: '(?i)\bnoledge\s+queue\b'
+  replacement: 'knowledge queue'
+
+# KP-prefixed variants (the internal source_key sometimes leaks into speech).
+- pattern: '(?i)\bKP\s+queue\b'
+  replacement: 'knowledge queue'
+
+- pattern: '(?i)\bKP\s+Q\b'
+  replacement: 'knowledge queue'

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Post-STT input rewrite layer.** Voice transcripts and typed input now flow through `normalize_stt_input` before the help/stop bypass matchers and the LLM. Catches common Whisper mistranscriptions of "knowledge queue" (`Knowledge Q.`, `knowledge QE`, `knowledge KPQA`, `knowledge kill you`, `knowledge cue`, `knowledge cube`, `noledge queue`, `KP Q`, …) so the agent routes to the `kp_queue` subscription instead of guessing. Rules live in `config/stt_rewrites.yaml` (same shape as `speech_replacements.yaml`, opposite direction). Voice path mutates `new_message.content` (the read-only `text_content` property reflects the rewrite) so the LiveKit ChatContext + Langfuse transcript + sessions.db all see canonical text; text path substitutes inline. Mutation is conditional (only fires when the rewrite actually changes the input) to avoid invalidating LiveKit's speculative response on every turn. (`config/stt_rewrites.yaml`, `services/agent/src/agent/input.py`, `services/agent/src/agent/agent.py`, `packages/core/src/core/config_loaders.py`, `packages/core/src/core/config.py`)
+
 ---
 
 ## [0.35.9] — 2026-06-05

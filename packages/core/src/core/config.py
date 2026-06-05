@@ -329,6 +329,10 @@ class Paths:
         return self.config / "speech_replacements.yaml"
 
     @property
+    def stt_rewrites_yaml(self) -> Path:
+        return self.config / "stt_rewrites.yaml"
+
+    @property
     def quick_replies_yaml(self) -> Path:
         return self.config / "quick_replies.yaml"
 

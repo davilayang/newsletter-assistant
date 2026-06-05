@@ -236,6 +236,26 @@ def load_speech_replacements() -> list[dict[str, Any]]:
 
 
 @functools.cache
+def load_stt_rewrites() -> list[dict[str, Any]]:
+    """Return the parsed config/stt_rewrites.yaml as a list of rules.
+
+    Symmetric to ``load_speech_replacements`` — same shape, opposite
+    direction: speech rules normalise *output* before TTS; STT rewrites
+    normalise *input* after STT so the LLM (and help/stop bypass matchers)
+    see canonical text. An empty file is valid and returns ``[]``; a
+    malformed file (not a list) raises ValueError so misconfiguration
+    surfaces fast.
+    """
+    path = settings.paths.stt_rewrites_yaml
+    raw = _load_yaml(path)
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError(f"stt_rewrites.yaml at {path} must be a list of rules")
+    return raw
+
+
+@functools.cache
 def load_quick_replies() -> list[dict[str, Any]]:
     """Return the parsed config/quick_replies.yaml as a list of chip presets.
 
