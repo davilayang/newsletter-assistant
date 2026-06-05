@@ -631,10 +631,9 @@ async def session(ctx: JobContext):
         except RuntimeError:
             pass
 
-        # Rewrite STT-style garbles on typed input too — users habituated to
-        # voice phrasings ("knowledge Q") type them too, and the rewrite is
-        # cheap on canonical typed text (returns the input unchanged).
-        text = normalize_stt_input(ev.text)
+        # Typed input is canonical by definition — no STT garbles to rewrite.
+        # Skipping avoids surprising the typist if a rule false-matches.
+        text = ev.text
 
         if await _try_help_bypass(sess, text, source="text"):
             return

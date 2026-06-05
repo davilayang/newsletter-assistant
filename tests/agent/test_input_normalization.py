@@ -19,9 +19,6 @@ class TestKnowledgeQueueGarbles:
     def test_qe(self):
         assert normalize_stt_input("knowledge QE") == "knowledge queue"
 
-    def test_qe_with_period(self):
-        assert normalize_stt_input("knowledge Q.E.") == "knowledge queue"
-
     def test_kpqa(self):
         assert (
             normalize_stt_input("fetch from knowledge KPQA")
@@ -33,12 +30,6 @@ class TestKnowledgeQueueGarbles:
             normalize_stt_input("check knowledge kill you") == "check knowledge queue"
         )
 
-    def test_cue_homophone(self):
-        assert normalize_stt_input("knowledge cue please") == "knowledge queue please"
-
-    def test_cube(self):
-        assert normalize_stt_input("knowledge cube") == "knowledge queue"
-
     def test_kp_q(self):
         assert (
             normalize_stt_input("KP Q has new items") == "knowledge queue has new items"
@@ -49,14 +40,43 @@ class TestKnowledgeQueueGarbles:
         # 'knowledge queue' surface so downstream sees one form.
         assert normalize_stt_input("KP queue") == "knowledge queue"
 
-    def test_qa_variant(self):
-        assert normalize_stt_input("knowledge QA") == "knowledge queue"
-
     def test_noledge_swallowed_k(self):
         assert normalize_stt_input("noledge queue") == "knowledge queue"
 
     def test_already_canonical_unchanged(self):
         assert normalize_stt_input("knowledge queue") == "knowledge queue"
+
+
+class TestFalsePositiveGuards:
+    """Pins for phrases dropped after the false-positive audit.
+
+    If any of these starts rewriting again, a rule was re-added without thought.
+    """
+
+    def test_memory_cue_unchanged(self):
+        # "memory cue" / "knowledge cue" are real cognitive-science terms in
+        # this project's domain — must not be rewritten to "queue".
+        assert normalize_stt_input("the knowledge cue triggered recall") == (
+            "the knowledge cue triggered recall"
+        )
+
+    def test_knowledge_qa_unchanged(self):
+        # "knowledge Q&A" / "knowledge quality assurance" are legitimate uses.
+        assert normalize_stt_input("knowledge QA session") == "knowledge QA session"
+
+    def test_knowledge_qed_unchanged(self):
+        # "Q.E.D." (proof shorthand) must not chomp into "queueD."
+        assert normalize_stt_input("knowledge Q.E.D. proof") == "knowledge Q.E.D. proof"
+
+    def test_knowledge_cube_unchanged(self):
+        # Possibly a real product / metaphor; not rewriting is safer.
+        assert normalize_stt_input("the knowledge cube product") == (
+            "the knowledge cube product"
+        )
+
+    def test_knowledge_q1_quarterly_unchanged(self):
+        # `(?=\s|$)` lookahead must block Q1/Q2 quarterly references.
+        assert normalize_stt_input("knowledge Q1 review") == "knowledge Q1 review"
 
 
 class TestPassthrough:
