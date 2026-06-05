@@ -7,10 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+---
 
-- **TTS no longer drops the decimal point in `98.3%` or mangles `OpenAI` when LLM stream chunks split a token mid-rule.** `tts_node` previously ran `normalize_for_speech` per streaming chunk; the LLM emits `98` | `.3` | `%` and `Open` | `AI` across separate chunks, defeating `(\d+)\.(\d+)%` and `\bOpenAI\b` regexes — TTS then spoke "ninety-eight three percent" and a garbled "OpenAI". New `buffered_normalize_stream` keeps a 32-char trailing holdback so cross-chunk rules can match, and flushes head text at the last whitespace inside the safe zone (force-flushes past 256 chars to cap TTS latency). Holdback-only flushing — no sentence-boundary detection — sidesteps abbreviation false-flushes (`Mr.`, `Inc.`, `e.g.`) that a `[.!?]` boundary regex would catch, and keeps perceived latency low without waiting for the first sentence-ending period. (`services/agent/src/agent/speech.py`, `services/agent/src/agent/agent.py`)
-- **Letter-spelled acronyms switched from bare-space style (`Open A I`) to period style (`Open A.I.`).** Bare letters were ambiguous for Kokoro/OpenAI TTS — solo `A` got read as the article "uh", solo `I` as the pronoun "eye". Periods force the TTS to spell letters cleanly. Applies to `OpenAI`, `ChatGPT`, `LLM`/`LLMs`, `NLP`, `MLOps`, `BI`. Plural `LLMs` and `RAGs` split into their own rules so the trailing `s` reads as a plural marker rather than being absorbed (`L L Ms` → "L L Mzz"). `SQL` keeps `sequel` and `RAG` keeps `rag` — both are industry-standard word pronunciations. Rules made case-insensitive (`(?i)`) so lowercase variants like `openai` or `chatgpt` in LLM output also match, except `BI` which stays case-sensitive to avoid clobbering words like `bi-weekly`. (`config/speech_replacements.yaml`)
+## [0.35.9] — 2026-06-05
+
+### Changed
+
+- **TTS no longer drops the decimal in `98.3%` or mangles `OpenAI`.** Per-chunk normalization defeated cross-chunk regexes (`Open` + `AI`, `98` + `.3` + `%`). New `buffered_normalize_stream` keeps a 32-char trailing holdback so both sides of a rule survive LLM chunk boundaries; 256-char force-flush caps latency. (`services/agent/src/agent/speech.py`, `services/agent/src/agent/agent.py`)
+- **Letter-spelled acronyms switched from `Open A I` to `Open A.I.` style** — bare letters in Kokoro/OpenAI TTS read as the article "uh" / pronoun "eye"; periods force clean spelling. Plurals split into own rules (`LLMs` → `L.L.M.s`); rules made case-insensitive except `BI` (would clobber `bi-weekly`). (`config/speech_replacements.yaml`)
 
 ---
 
