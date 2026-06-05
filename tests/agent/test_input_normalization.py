@@ -19,29 +19,17 @@ class TestKnowledgeQueueGarbles:
     def test_qe(self):
         assert normalize_stt_input("knowledge QE") == "knowledge queue"
 
-    def test_kpqa(self):
+    def test_kill_bare(self):
+        # Drop trailing "you" requirement — rewrites on "knowledge kill" alone.
+        assert normalize_stt_input("check knowledge kill") == "check knowledge queue"
+
+    def test_kill_with_trailing_you(self):
+        # `\bknowledge\s+kill\b` matches the prefix; trailing " you" is left
+        # intact. LLM still infers intent from "knowledge queue you".
         assert (
-            normalize_stt_input("fetch from knowledge KPQA")
-            == "fetch from knowledge queue"
+            normalize_stt_input("check knowledge kill you")
+            == "check knowledge queue you"
         )
-
-    def test_kill_you(self):
-        assert (
-            normalize_stt_input("check knowledge kill you") == "check knowledge queue"
-        )
-
-    def test_kp_q(self):
-        assert (
-            normalize_stt_input("KP Q has new items") == "knowledge queue has new items"
-        )
-
-    def test_kp_queue_passthrough(self):
-        # Canonical KP Queue form already routes correctly; rewrite to canonical
-        # 'knowledge queue' surface so downstream sees one form.
-        assert normalize_stt_input("KP queue") == "knowledge queue"
-
-    def test_noledge_swallowed_k(self):
-        assert normalize_stt_input("noledge queue") == "knowledge queue"
 
     def test_already_canonical_unchanged(self):
         assert normalize_stt_input("knowledge queue") == "knowledge queue"
@@ -77,6 +65,22 @@ class TestFalsePositiveGuards:
     def test_knowledge_q1_quarterly_unchanged(self):
         # `(?=\s|$)` lookahead must block Q1/Q2 quarterly references.
         assert normalize_stt_input("knowledge Q1 review") == "knowledge Q1 review"
+
+    def test_knowledge_kpqa_unchanged(self):
+        # Dropped — not rewriting.
+        assert normalize_stt_input("knowledge KPQA") == "knowledge KPQA"
+
+    def test_noledge_queue_unchanged(self):
+        # Dropped — swallowed-k variants too varied to pattern reliably.
+        assert normalize_stt_input("noledge queue") == "noledge queue"
+
+    def test_kp_queue_unchanged(self):
+        # Dropped — speakers reach for "knowledge queue", not "KP queue".
+        assert normalize_stt_input("KP queue has new items") == "KP queue has new items"
+
+    def test_kp_q_unchanged(self):
+        # Dropped with KP queue.
+        assert normalize_stt_input("KP Q has new items") == "KP Q has new items"
 
 
 class TestPassthrough:

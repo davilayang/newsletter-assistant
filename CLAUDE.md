@@ -226,6 +226,7 @@ services/
     agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, per-turn Topic/Profile injection)
     model_factory.py      # Voice-loop LLM/TTS FallbackAdapter chains from config/models.yaml (single-turn chains moved to core.llm)
     help.py               # /help response loader (reads config/help.yaml)
+    input.py              # Post-STT input rewrite (voice path only) — fixes Whisper garbles before /help, /stop, and LLM see them; reads config/stt_rewrites.yaml
     speech.py             # TTS speech pipeline helpers
     tracing.py            # Langfuse / OpenTelemetry tracing setup
     memory/               # context, summarize
@@ -263,6 +264,7 @@ config/                   # Runtime config files (not gitignored)
                           #   default_author: optional — overrides the author field when no author is found during fetch
   quick_replies.yaml      # UI quick-reply chip labels and messages
   speech_replacements.yaml  # TTS normalisation regex rules (markdown stripping, acronym expansion)
+  stt_rewrites.yaml         # Post-STT input rewrite regex rules (Whisper garble fixes); symmetric to speech_replacements.yaml, opposite direction
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
   relations.yaml            # Relation taxonomy for the facts table (loaded by core/relations.py)
   langfuse_scores.yaml      # Score config descriptions for Langfuse dashboard (applied via scripts/setup-langfuse.sh)
