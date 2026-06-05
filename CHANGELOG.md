@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.9] — 2026-06-05
+
+### Changed
+
+- **TTS no longer drops the decimal in `98.3%` or mangles `OpenAI`.** Per-chunk normalization defeated cross-chunk regexes (`Open` + `AI`, `98` + `.3` + `%`). New `buffered_normalize_stream` keeps a 32-char trailing holdback so both sides of a rule survive LLM chunk boundaries; 256-char force-flush caps latency. (`services/agent/src/agent/speech.py`, `services/agent/src/agent/agent.py`)
+- **Letter-spelled acronyms switched from `Open A I` to `Open A.I.` style** — bare letters in Kokoro/OpenAI TTS read as the article "uh" / pronoun "eye"; periods force clean spelling. Plurals split into own rules (`LLMs` → `L.L.M.s`); rules made case-insensitive except `BI` (would clobber `bi-weekly`). (`config/speech_replacements.yaml`)
+
+---
+
 ## [0.35.8] — 2026-06-04
 
 ### Added

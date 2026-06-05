@@ -1,7 +1,17 @@
 """Tests for TTS speech normalisation rules (markdown stripping + existing rules)."""
 
+from collections.abc import AsyncIterable
 
-from agent.speech import normalize_for_speech
+from agent.speech import buffered_normalize_stream, normalize_for_speech
+
+
+async def _collect(stream: AsyncIterable[str]) -> str:
+    return "".join([chunk async for chunk in stream])
+
+
+async def _from_chunks(chunks: list[str]) -> AsyncIterable[str]:
+    for c in chunks:
+        yield c
 
 
 class TestMarkdownStripping:
@@ -69,10 +79,101 @@ class TestExistingRules:
         assert normalize_for_speech("RAG") == "rag"
 
     def test_rags_plural(self):
-        assert normalize_for_speech("RAGs") == "rag"
+        assert normalize_for_speech("RAGs") == "rags"
 
     def test_dollar_billions(self):
         assert normalize_for_speech("$5B") == "5 billion dollars"
 
     def test_multiplier(self):
         assert normalize_for_speech("10x") == "10 times"
+
+
+class TestAcronymPeriodStyle:
+    """Letter-spelled acronyms use periods (TTS pronounces letters cleanly)."""
+
+    def test_openai(self):
+        assert normalize_for_speech("OpenAI") == "Open A.I."
+
+    def test_chatgpt(self):
+        assert normalize_for_speech("ChatGPT") == "Chat G.P.T."
+
+    def test_llm_singular(self):
+        assert normalize_for_speech("LLM") == "L.L.M."
+
+    def test_llm_plural(self):
+        assert normalize_for_speech("LLMs") == "L.L.M.s"
+
+    def test_nlp(self):
+        assert normalize_for_speech("NLP") == "N.L.P."
+
+    def test_bi(self):
+        assert normalize_for_speech("BI") == "B.I."
+
+    def test_mlops(self):
+        assert normalize_for_speech("MLOps") == "M.L. ops"
+
+    def test_sql_stays_sequel(self):
+        assert normalize_for_speech("SQL") == "sequel"
+
+
+class TestBufferedNormalizeStream:
+    """Trailing-holdback buffer rescues rules that span chunk boundaries."""
+
+    async def test_openai_split_across_chunks(self):
+        result = await _collect(
+            buffered_normalize_stream(_from_chunks(["Open", "AI", " is fast."]))
+        )
+        assert "Open A.I." in result
+        assert "OpenAI" not in result
+
+    async def test_decimal_percent_split_across_chunks(self):
+        result = await _collect(
+            buffered_normalize_stream(
+                _from_chunks(["Recall hit 98", ".3", "% on the bench."])
+            )
+        )
+        assert "98 point 3 percent" in result
+
+    async def test_abbreviation_does_not_split_mid_sentence(self):
+        # Mr. / Inc. / e.g. would have falsely flushed under sentence-boundary
+        # detection; trailing-holdback ignores punctuation entirely.
+        result = await _collect(
+            buffered_normalize_stream(_from_chunks(["Mr. Smith from Acme Inc. spoke."]))
+        )
+        assert result == "Mr. Smith from Acme Inc. spoke."
+
+    async def test_flushes_remainder_at_stream_end(self):
+        result = await _collect(
+            buffered_normalize_stream(_from_chunks(["trailing text no period"]))
+        )
+        assert result == "trailing text no period"
+
+    async def test_full_sentence_round_trips_intact(self):
+        result = await _collect(
+            buffered_normalize_stream(
+                _from_chunks(["First sentence. Second sentence."])
+            )
+        )
+        assert result == "First sentence. Second sentence."
+
+    async def test_decimal_in_one_chunk_still_works(self):
+        result = await _collect(
+            buffered_normalize_stream(_from_chunks(["Hit 98.3% recall."]))
+        )
+        assert "98 point 3 percent" in result
+
+    async def test_long_input_flushes_mid_stream(self):
+        # Long sentence past the holdback window emits incremental chunks
+        # rather than waiting for stream end (latency floor stays low).
+        emitted: list[str] = []
+        long_text = ("word " * 100).strip()
+        async for c in buffered_normalize_stream(_from_chunks([long_text])):
+            emitted.append(c)
+        assert len(emitted) > 1, "expected mid-stream flush for long input"
+        assert "".join(emitted) == long_text
+
+    async def test_max_buffer_force_flush(self):
+        # A long run with no whitespace must still drain (no deadlock).
+        long_word = "a" * 500
+        result = await _collect(buffered_normalize_stream(_from_chunks([long_word])))
+        assert result == long_word

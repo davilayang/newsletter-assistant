@@ -33,7 +33,7 @@ from . import tracing
 from .help import is_help_request, load_help
 from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
 from .model_factory import build_agent_llm, build_agent_tts, model_config
-from .speech import normalize_for_speech
+from .speech import buffered_normalize_stream
 
 logger = logging.getLogger(__name__)
 
@@ -307,13 +307,14 @@ class NewsletterAssistant(Agent):
     async def tts_node(
         self, text: AsyncIterable[str], model_settings: ModelSettings
     ) -> AsyncIterable[AudioFrame]:
-        """Normalise text before synthesis to fix common TTS mispronunciations."""
+        """Normalise text before synthesis to fix common TTS mispronunciations.
 
-        async def _normalised() -> AsyncIterable[str]:
-            async for chunk in text:
-                yield normalize_for_speech(chunk)
-
-        return Agent.default.tts_node(self, _normalised(), model_settings)
+        Uses a sentence-boundary buffer so regex rules survive LLM stream chunks
+        that split tokens like ``OpenAI`` or ``98.3%`` mid-pattern.
+        """
+        return Agent.default.tts_node(
+            self, buffered_normalize_stream(text), model_settings
+        )
 
 
 # Suppress noisy "no request_id provided for TTS" warning from livekit.agents.

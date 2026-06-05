@@ -38,42 +38,57 @@
   replacement: ''
 
 # ---------------------------------------------------------------------------
-# Acronyms and abbreviations that TTS mispronounces
+# Acronyms and abbreviations that TTS mispronounces.
+# Letter-spelled acronyms use periods (A.I., not A I) — TTS engines pronounce
+# letters-with-periods reliably; bare letters often get read as words ("uh", "eye").
 - pattern: '\bQ&A\b'
   replacement: 'Q and A'
 
-- pattern: '\bLLMs?\b'
-  replacement: 'L L Ms'
+# Case-insensitive rules catch both canonical and lowercase forms — LLMs may
+# emit either depending on context (markdown vs. prose, fenced code vs. body).
+# `BI` is intentionally case-sensitive to avoid matching bare "bi" inside words
+# like "bi-weekly" or "bilateral".
 
-- pattern: '\bSQL\b'
+# LLM split into singular / plural so the trailing 's' stays a plural marker
+# rather than being absorbed into "Ms" ("emzz") by the TTS.
+- pattern: '(?i)\bLLMs\b'
+  replacement: 'L.L.M.s'
+
+- pattern: '(?i)\bLLM\b'
+  replacement: 'L.L.M.'
+
+- pattern: '(?i)\bSQL\b'
   replacement: 'sequel'
 
-- pattern: '\bRAGs?\b'
+- pattern: '(?i)\bRAGs\b'
+  replacement: 'rags'
+
+- pattern: '(?i)\bRAG\b'
   replacement: 'rag'
 
-- pattern: '\bNLP\b'
-  replacement: 'N L P'
+- pattern: '(?i)\bNLP\b'
+  replacement: 'N.L.P.'
 
-- pattern: '\bMLOps\b'
-  replacement: 'M L ops'
+- pattern: '(?i)\bMLOps\b'
+  replacement: 'M.L. ops'
 
 - pattern: '\bBI\b'
-  replacement: 'B I'
+  replacement: 'B.I.'
 
 # CamelCase names with awkward splits
 - pattern: '(?i)\bOpenAI\b'
-  replacement: 'Open A I'
+  replacement: 'Open A.I.'
 
-- pattern: '\bChatGPT\b'
-  replacement: 'Chat G P T'
+- pattern: '(?i)\bChatGPT\b'
+  replacement: 'Chat G.P.T.'
 
-- pattern: '\bGitHub\b'
+- pattern: '(?i)\bGitHub\b'
   replacement: 'Git Hub'
 
-- pattern: '\bDeepMind\b'
+- pattern: '(?i)\bDeepMind\b'
   replacement: 'Deep Mind'
 
-- pattern: '\bHuggingFace\b'
+- pattern: '(?i)\bHuggingFace\b'
   replacement: 'Hugging Face'
 
 # Currency shorthand
