@@ -85,20 +85,12 @@ def _compose_topic_card_md(payload: dict[str, Any]) -> str:
 def _connect_ro(db_path: str) -> sqlite3.Connection:
     """Open kp's queue.db in read-only mode, reading through the live WAL.
 
-    Uses ``mode=ro`` (no ``immutable=1``). ``mode=ro`` enforces no writes
-    from NA; dropping ``immutable=1`` lets SQLite see the ``-wal``/``-shm``
-    sidecars so kp's writes are visible immediately instead of waiting for
-    a checkpoint to fold into the main file. Mirrors the datasette
-    container in ``docker-compose.yml`` which also opens without ``-i``.
-
-    The 2026-06-03 ``immutable=1`` fix worked around a cold-start race
-    where the agent container booted before dagster had ever created the
-    ``-shm`` sidecar; that race is rare in steady state and the existing
-    graceful-fallback in ``_handlers.py`` (next-tier on ``OperationalError``)
-    covers it. Re-introducing ``immutable=1`` would silently revive the
-    WAL-invisibility bug (kp bug 376d130d, 2026-06-08).
+    Uses ``mode=ro`` to connect with read-only mode
     """
     abs_path = Path(db_path).expanduser().resolve()
+
+    # `immutable` read is disabled, which could lead to database locking
+    # and missing recent records (before checkpoints merged)
     uri = f"file:{abs_path}?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     conn.row_factory = sqlite3.Row
