@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.35.11] — 2026-06-08
+
+### Changed
+
+- Disable non-immutable read with sqlite queue datastore to allow accessing data not in main sqlite file
+- Change speech replacements to read "LLM" or "LLMs" as "Language Model" or "Language Models"
+
 ## [0.35.10] — 2026-06-05
 
 ### Added
