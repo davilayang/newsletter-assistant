@@ -49,13 +49,12 @@
 # `BI` is intentionally case-sensitive to avoid matching bare "bi" inside words
 # like "bi-weekly" or "bilateral".
 
-# LLM split into singular / plural so the trailing 's' stays a plural marker
-# rather than being absorbed into "Ms" ("emzz") by the TTS.
+# LLM is harder to pronounce, so just use language models
 - pattern: '(?i)\bLLMs\b'
-  replacement: 'L.L.M.s'
+  replacement: 'Language Model'
 
 - pattern: '(?i)\bLLM\b'
-  replacement: 'L.L.M.'
+  replacement: 'Language Models'
 
 - pattern: '(?i)\bSQL\b'
   replacement: 'sequel'
