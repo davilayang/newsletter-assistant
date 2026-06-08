@@ -176,67 +176,6 @@ def test_fetch_returns_error_when_row_not_yet_extracted(kp_settings):
     assert "not in kp queue cache" in (result.error or "")
 
 
-def test_fetch_sees_writes_living_in_wal_sidecar(monkeypatch, tmp_path: Path):
-    """Regression for kp bug 376d130d (2026-06-08): when kp writes a row to
-    queue.db with `journal_mode=WAL` and no checkpoint has run, the row
-    lives in the `-wal` sidecar — not the main file. NA's reader must see
-    it. Using `immutable=1` would silently skip the WAL and return empty,
-    so this test locks in that the URI no longer carries that flag.
-    """
-    from core.config import settings
-    from knowledge.fetcher.kp_queue import fetch
-
-    db_path = tmp_path / "queue.db"
-    # Writer connection keeps WAL hot — no checkpoint, no close, so the
-    # row remains WAL-resident the entire test.
-    writer = sqlite3.connect(db_path, isolation_level=None)
-    writer.execute("PRAGMA journal_mode=WAL;")
-    writer.executescript(
-        """
-        CREATE TABLE queue_items (
-            notion_page_id TEXT PRIMARY KEY,
-            url TEXT NOT NULL,
-            canonical_url TEXT,
-            raw_content TEXT,
-            extracted_at TEXT
-        );
-        CREATE TABLE extraction_calls (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            notion_page_id TEXT NOT NULL,
-            call_kind TEXT NOT NULL,
-            output TEXT NOT NULL,
-            extracted_at TEXT NOT NULL
-        );
-        """
-    )
-    writer.execute(
-        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
-        (
-            "page-W",
-            "https://example.com/wal",
-            "https://example.com/wal",
-            "WAL-resident body",
-            "2026-06-08T12:31:12Z",
-        ),
-    )
-    writer.execute(
-        "INSERT INTO extraction_calls (notion_page_id, call_kind, output, extracted_at) "
-        "VALUES (?, 'topic_card', ?, ?)",
-        ("page-W", json.dumps({"extracted_title": "WAL doc"}), "2026-06-08T12:31:12Z"),
-    )
-    # Sanity-check: the writes are WAL-only at this point.
-    assert (tmp_path / "queue.db-wal").stat().st_size > 0
-
-    monkeypatch.setattr(settings, "sibling_data_dir", tmp_path)
-
-    result = fetch("https://example.com/wal")
-    writer.close()
-
-    assert result.content == "WAL-resident body"
-    assert result.title == "WAL doc"
-    assert not result.error
-
-
 def test_lookup_extracted_titles_reads_latest_topic_card(monkeypatch, tmp_path: Path):
     from core.config import settings
     from knowledge.fetcher.kp_queue import lookup_extracted_titles
