@@ -49,7 +49,7 @@ members = [
 [dependency-groups]
 dev = [
     "poethepoet>=0.29.0,<1.0.0",
-    "black==23.7.0",
+    "black[jupyter]==23.7.0",
     "mypy>=1.1.1,<2.0.0",
     "pytest>=9.0.2,<10.0.0",
     "pytest-asyncio>=1.3.0",
