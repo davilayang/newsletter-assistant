@@ -433,6 +433,12 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/32/df/1d4ca6b76b0a077599b133b9c9dceea0b465938170043d886d4821809d40/black-23.7.0-py3-none-any.whl", hash = "sha256:9fd59d418c60c0348505f2ddf9609c1e1de8e7493eab96198fc89d9f865e7a96", size = 181130, upload-time = "2023-07-11T00:21:20.056Z" },
 ]
 
+[package.optional-dependencies]
+jupyter = [
+    { name = "ipython" },
+    { name = "tokenize-rt" },
+]
+
 [[package]]
 name = "bleach"
 version = "6.3.0"
@@ -2877,7 +2883,7 @@ wheels = [
 
 [[package]]
 name = "newsletter-agent"
-version = "0.35.10"
+version = "0.35.11"
 source = { editable = "services/agent" }
 dependencies = [
     { name = "langfuse" },
@@ -2908,7 +2914,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-assistant"
-version = "0.35.10"
+version = "0.35.11"
 source = { virtual = "." }
 dependencies = [
     { name = "newsletter-agent" },
@@ -2935,7 +2941,7 @@ notebooks = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "black" },
+    { name = "black", extra = ["jupyter"] },
     { name = "coloraide" },
     { name = "deepeval" },
     { name = "mypy" },
@@ -2974,7 +2980,7 @@ provides-extras = ["notebooks"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "black", specifier = "==23.7.0" },
+    { name = "black", extras = ["jupyter"], specifier = "==23.7.0" },
     { name = "coloraide", specifier = "==8.8.1" },
     { name = "deepeval", specifier = ">=3.9.5" },
     { name = "mypy", specifier = ">=1.1.1,<2.0.0" },
@@ -2993,7 +2999,7 @@ dev = [
 
 [[package]]
 name = "newsletter-core"
-version = "0.35.10"
+version = "0.35.11"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "google-api-python-client" },
@@ -3020,7 +3026,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-eval"
-version = "0.35.10"
+version = "0.35.11"
 source = { editable = "packages/eval" }
 dependencies = [
     { name = "anthropic" },
@@ -3041,7 +3047,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-frontend"
-version = "0.35.10"
+version = "0.35.11"
 source = { editable = "services/frontend" }
 dependencies = [
     { name = "livekit-api" },
@@ -3060,7 +3066,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-knowledge"
-version = "0.35.10"
+version = "0.35.11"
 source = { editable = "packages/knowledge" }
 dependencies = [
     { name = "arxiv" },
@@ -3101,7 +3107,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-mcp"
-version = "0.35.10"
+version = "0.35.11"
 source = { editable = "packages/mcp" }
 dependencies = [
     { name = "mcp", extra = ["cli"] },
@@ -5226,6 +5232,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/7a/fd/7a5ee21fd08ff70d3d33a5781c255cbe779659bd03278feb98b19ee550f4/tinycss2-1.4.0.tar.gz", hash = "sha256:10c0972f6fc0fbee87c3edb76549357415e94548c1ae10ebccdea16fb404a9b7", size = 87085, upload-time = "2024-10-24T14:58:29.895Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e6/34/ebdc18bae6aa14fbee1a08b63c015c72b64868ff7dae68808ab500c492e2/tinycss2-1.4.0-py3-none-any.whl", hash = "sha256:3a49cf47b7675da0b15d0c6e1df8df4ebd96e9394bb905a5775adb0d884c5289", size = 26610, upload-time = "2024-10-24T14:58:28.029Z" },
+]
+
+[[package]]
+name = "tokenize-rt"
+version = "6.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/69/ed/8f07e893132d5051d86a553e749d5c89b2a4776eb3a579b72ed61f8559ca/tokenize_rt-6.2.0.tar.gz", hash = "sha256:8439c042b330c553fdbe1758e4a05c0ed460dbbbb24a606f11f0dee75da4cad6", size = 5476, upload-time = "2025-05-23T23:48:00.035Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/33/f0/3fe8c6e69135a845f4106f2ff8b6805638d4e85c264e70114e8126689587/tokenize_rt-6.2.0-py2.py3-none-any.whl", hash = "sha256:a152bf4f249c847a66497a4a95f63376ed68ac6abf092a2f7cfb29d044ecff44", size = 6004, upload-time = "2025-05-23T23:47:58.812Z" },
 ]
 
 [[package]]

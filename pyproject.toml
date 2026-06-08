@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.35.10"
+version = "0.35.11"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -49,7 +49,7 @@ members = [
 [dependency-groups]
 dev = [
     "poethepoet>=0.29.0,<1.0.0",
-    "black==23.7.0",
+    "black[jupyter]==23.7.0",
     "mypy>=1.1.1,<2.0.0",
     "pytest>=9.0.2,<10.0.0",
     "pytest-asyncio>=1.3.0",

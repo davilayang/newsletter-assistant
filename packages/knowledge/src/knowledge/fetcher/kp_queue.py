@@ -83,17 +83,15 @@ def _compose_topic_card_md(payload: dict[str, Any]) -> str:
 
 
 def _connect_ro(db_path: str) -> sqlite3.Connection:
-    """Open kp's queue.db in read-only mode.
+    """Open kp's queue.db in read-only mode, reading through the live WAL.
 
-    Uses ``mode=ro&immutable=1``: ``ro`` enforces no writes from NA;
-    ``immutable=1`` tells SQLite the file lives on a read-only mount and
-    skips the journal/WAL-sidecar creation step. Without ``immutable=1``,
-    SQLite fails with "unable to open database file" on prod where the
-    bind-mount is RO (Hetzner agent container, observed 2026-06-03). Same
-    fix shape as the datasette `-i` flag in `docker-compose.yml`.
+    Uses ``mode=ro`` to connect with read-only mode
     """
     abs_path = Path(db_path).expanduser().resolve()
-    uri = f"file:{abs_path}?mode=ro&immutable=1"
+
+    # `immutable` read is disabled, which could lead to database locking
+    # and missing recent records (before checkpoints merged)
+    uri = f"file:{abs_path}?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     conn.row_factory = sqlite3.Row
     return conn
