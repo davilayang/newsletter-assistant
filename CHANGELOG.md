@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- Track upstream rename in `data-context-builder` PR #47: `documents/personal-knowledge-os/` → `documents/knowledge-os/`. Updated the `@`-imported framing + per-repo trajectory paths and inline references in `CLAUDE.md`. (`CLAUDE.md`)
+
 ---
 
 ## [0.35.11] — 2026-06-08
