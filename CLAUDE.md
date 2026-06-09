@@ -10,17 +10,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-@/Users/cyyang/GitHub/data-context-builder/documents/personal-knowledge-os/framing.md
+@/Users/cyyang/GitHub/data-context-builder/documents/knowledge-os/framing.md
 
-@/Users/cyyang/GitHub/data-context-builder/documents/personal-knowledge-os/trajectories/newsletter-assistant.md
+@/Users/cyyang/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md
 
 Two `@`-imports above (both into the personal-knowledge-OS hub):
 
-- **OS-wide framing (canonical):** `~/GitHub/data-context-builder/documents/personal-knowledge-os/framing.md`
+- **OS-wide framing (canonical):** `~/GitHub/data-context-builder/documents/knowledge-os/framing.md`
   — system overview, exit ramps, thinking-partner front door, decision
   rubric. Shared across both repos in the personal-knowledge-OS. Edit
   there when the OS-wide concept evolves.
-- **This repo's per-repo trajectory:** `~/GitHub/data-context-builder/documents/personal-knowledge-os/trajectories/newsletter-assistant.md`
+- **This repo's per-repo trajectory:** `~/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md`
   — newsletter-assistant's role, current journey state ("working today"
   / "aspirational" / "in flight" / etc.), highest-leverage open gaps,
   pointers to subsystem-specific design docs. Edit there when this
@@ -30,7 +30,7 @@ Two `@`-imports above (both into the personal-knowledge-OS hub):
 For the OS-wide system architecture (data flow, cross-repo split,
 depth-signal taxonomy, architectural rules, compounding loop, wave
 sequencing across repos): see
-`~/GitHub/data-context-builder/documents/personal-knowledge-os/architecture.md`.
+`~/GitHub/data-context-builder/documents/knowledge-os/architecture.md`.
 Loaded on demand, not auto-imported.
 
 ## Decision rubric for future work
