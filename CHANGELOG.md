@@ -10,6 +10,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Changed
 
 - Track upstream rename in `data-context-builder` PR #47: `documents/personal-knowledge-os/` → `documents/knowledge-os/`. Updated the `@`-imported framing + per-repo trajectory paths and inline references in `CLAUDE.md`. (`CLAUDE.md`)
+- **Datasette path renamed `/db` → `/databases`.** Caddy mount + Datasette `base_url` updated together; dashboards now reachable at `https://<vm-tailnet-host>/databases/-/dashboards/<id>`. Stale `/db/` refs in `pyproject.toml` (`poe tunnel` echo), `docs/README.md`, `docs/schema/README.md`, `packages/eval/src/eval/replay/README.md`, `CLAUDE.md`, and `README.md` all updated. (`config/Caddyfile`, `docker-compose.yml`)
+
+### Added
+
+- **`/fetcher` Caddy route.** Reverse-proxies to `kp-fetcher:8000` (FastAPI URL→markdown service in the knowledge-pipeline compose project, attached to `kos_network`). Swagger UI reachable at `https://<vm-tailnet-host>/fetcher/docs` without publishing the container port on the host. Fetcher must run with `--root-path /fetcher` so openapi.json resolves. (`config/Caddyfile`)
 
 ---
 

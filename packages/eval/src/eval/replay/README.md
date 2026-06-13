@@ -179,7 +179,7 @@ sessions live on the Hetzner VM. Two ways to load one:
    `/tmp/prod_*.db`.
 
 2. **Datasette JSON API** (single-session, no full file copy):
-   Tunnel via `uv run poe tunnel` (or hit `https://<vm-tailnet-host>/db/`
+   Tunnel via `uv run poe tunnel` (or hit `https://<vm-tailnet-host>/databases/`
    directly on Tailscale), then `urllib`-fetch the rows for that
    session into a synthetic local DB matching the SessionReplay schema.
    Pattern is shown end-to-end in this repo's commit history (search

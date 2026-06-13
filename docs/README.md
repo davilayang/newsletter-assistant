@@ -29,7 +29,7 @@ docs/
 DBML source-of-truth for all three local SQLite DBs (`sessions.db`,
 `raw_store.db`, `research.db`). Each DB has its own `.dbml` file and a
 published [dbdiagram.io](https://dbdiagram.io) render linked from the
-matching Datasette page (`/db/<db>`).
+matching Datasette page (`/databases/<db>`).
 
 Drift between source `CREATE TABLE` and the in-repo dbml is guarded by
 `uv run poe schema-check` (see `scripts/check_schema.sh`). Drift between
