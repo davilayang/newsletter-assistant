@@ -212,12 +212,25 @@ services:
     # No /data or /config volumes: Caddy is fully stateless here. The
     # Caddyfile is bind-mounted as the source of truth, auto_https is off
     # (Tailscale terminates TLS), and admin is off (no admin-API autosave).
+    networks:
+      # NA's default network — keeps frontend/mcp_server/datasette/etc.
+      # reachable by container name from inside the Caddyfile.
+      default: {}
+      # kos-network is declared by the knowledge-pipeline compose project;
+      # attach Caddy so it can resolve kp-fetcher:8000 for the /fetcher
+      # route. The network is declared `external` below so Compose won't
+      # try to (re)create it.
+      kos-network: {}
     logging:
       driver: json-file
       options:
         max-size: "20m"
         max-file: "5"
     restart: unless-stopped
+
+networks:
+  kos-network:
+    external: true
 
 volumes:
   model-cache:
