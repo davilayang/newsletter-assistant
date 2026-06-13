@@ -76,7 +76,7 @@
 
 # CamelCase names with awkward splits
 - pattern: '(?i)\bOpenAI\b'
-  replacement: 'Open A.I.'
+  replacement: 'Open A I'
 
 - pattern: '(?i)\bChatGPT\b'
   replacement: 'Chat G.P.T.'
