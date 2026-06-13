@@ -47,15 +47,16 @@
 	# always "http" here because `datasette serve` doesn't enable uvicorn's
 	# proxy_headers. The Datasette container sets `force_https_urls=1` to
 	# rewrite the scheme directly — see docker-compose.yml.
-	# Datasette's base_url=/db/ requires the trailing slash. Internal rewrite
-	# was insufficient — browser URL stays at /db, breaking relative-href
-	# resolution in datasette-dashboards (hrefs like "-/dashboards/x" then
-	# resolve to /-/dashboards/x instead of /db/-/dashboards/x). 301 so the
-	# address bar updates to /db/ before Datasette renders.
-	redir /db /db/ 301
+	# Datasette's base_url=/databases/ requires the trailing slash. Internal
+	# rewrite was insufficient — browser URL stays at /databases, breaking
+	# relative-href resolution in datasette-dashboards (hrefs like
+	# "-/dashboards/x" then resolve to /-/dashboards/x instead of
+	# /databases/-/dashboards/x). 301 so the address bar updates to
+	# /databases/ before Datasette renders.
+	redir /databases /databases/ 301
 
-	@db path /db/*
-	handle @db {
+	@databases path /databases/*
+	handle @databases {
 		reverse_proxy datasette:8081 {
 			import stream_proxy
 			header_up Host {host}
@@ -71,6 +72,22 @@
 	handle @dags {
 		reverse_proxy host.docker.internal:3030 {
 			import force_https_redirect
+			header_up Host {host}
+		}
+	}
+
+	# Fetcher service — FastAPI URL→markdown fetch service running in the
+	# knowledge-pipeline compose project, attached to kos_network with alias
+	# `kp-fetcher`. Exposed here so /docs (Swagger UI) is reachable from the
+	# Tailnet without publishing the container port on the host. The fetcher
+	# is started with `--root-path /fetcher` so Swagger UI generates the
+	# right openapi.json URL; without that, /fetcher/docs loads but can't
+	# fetch its spec. handle_path strips the prefix before forwarding.
+	redir /fetcher /fetcher/ 301
+
+	@fetcher path /fetcher/*
+	handle_path /fetcher/* {
+		reverse_proxy kp-fetcher:8000 {
 			header_up Host {host}
 		}
 	}

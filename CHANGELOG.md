@@ -7,9 +7,23 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.35.12] — 2026-06-13
+
 ### Changed
 
-- Track upstream rename in `data-context-builder` PR #47: `documents/personal-knowledge-os/` → `documents/knowledge-os/`. Updated the `@`-imported framing + per-repo trajectory paths and inline references in `CLAUDE.md`. (`CLAUDE.md`)
+- Datasette path renamed `/db` → `/databases`. Caddy mount + Datasette `base_url` updated together; dashboards now at `https://<vm-tailnet-host>/databases/-/dashboards/<id>`. Stale `/db/` refs across `pyproject.toml`, `CLAUDE.md`, `README.md`, `docs/README.md`, `docs/schema/README.md`, `packages/eval/src/eval/replay/README.md` updated alongside. (`config/Caddyfile`, `docker-compose.yml`)
+- Track upstream rename in `data-context-builder` PR #47: `documents/personal-knowledge-os/` → `documents/knowledge-os/`. (`CLAUDE.md`)
+- `OpenAI` speech replacement now expands to `Open A I` (was `Open A.I.`) — trailing periods made Kokoro emit a stutter between letters. (`config/speech_replacements.yaml`)
+
+### Added
+
+- `/fetcher` Caddy route reverse-proxies to `kp-fetcher:8000` (FastAPI URL→markdown service in the knowledge-pipeline compose project, attached to `kos_network`). Swagger UI reachable at `/fetcher/docs` over Tailnet without publishing the container port. Fetcher must run with `--root-path /fetcher`. (`config/Caddyfile`)
+
+### Removed
+
+- `tests/agent/test_speech_normalization.py` — speech-replacement rules are config-driven and don't carry meaningful logic to assert on.
 
 ---
 

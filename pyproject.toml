@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.35.11"
+version = "0.35.12"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -149,8 +149,8 @@ help = """
 shell = """
 echo "Frontend:    http://localhost:8080/"
 echo "MCP:         http://localhost:8082/mcp/"
-echo "Datasette:   http://localhost:8081/db/        (--profile tools)"
-echo "Dashboards:  http://localhost:8081/db/-/dashboards"
+echo "Datasette:   http://localhost:8081/databases/        (--profile tools)"
+echo "Dashboards:  http://localhost:8081/databases/-/dashboards"
 echo "Dozzle:      http://localhost:9999/logs/      (--profile tools)"
 echo "Dagster:     http://localhost:3030/           (knowledge-pipeline webserver on host)"
 ssh -L 8080:127.0.0.1:8080 \\

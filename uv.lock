@@ -2914,7 +2914,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-assistant"
-version = "0.35.11"
+version = "0.35.12"
 source = { virtual = "." }
 dependencies = [
     { name = "newsletter-agent" },

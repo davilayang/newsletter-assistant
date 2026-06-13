@@ -151,8 +151,8 @@ Datasette serves `raw_store.db`, `sessions.db`, `research.db`, and (RO-mounted f
 # Local: start via Docker
 docker compose --profile tools up datasette
 
-# Remote (Tailscale): https://<vm-tailnet-host>/db
-# (Datasette is mounted under the /db/ prefix — `base_url` is set in
+# Remote (Tailscale): https://<vm-tailnet-host>/databases
+# (Datasette is mounted under the /databases/ prefix — `base_url` is set in
 # docker-compose.yml so generated links stay under that path. Path routing
 # is done by Caddy — see config/Caddyfile.)
 
@@ -160,13 +160,13 @@ docker compose --profile tools up datasette
 uv run poe tunnel datasette
 ```
 
-Dashboards (defined in `config/datasette-metadata.yaml`; paths shown with the `/db/` Caddy-mount prefix that docker-compose sets via `--setting base_url /db/`):
-- **`/db/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
-- **`/db/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (raw_store only).
-- **`/db/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
-- **`/db/-/dashboards/frontdoor-health`** — substrate-health monitor for Topic Card + Response Policy; mirrors `uv run poe check-frontdoor-health`.
+Dashboards (defined in `config/datasette-metadata.yaml`; paths shown with the `/databases/` Caddy-mount prefix that docker-compose sets via `--setting base_url /databases/`):
+- **`/databases/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
+- **`/databases/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (raw_store only).
+- **`/databases/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
+- **`/databases/-/dashboards/frontdoor-health`** — substrate-health monitor for Topic Card + Response Policy; mirrors `uv run poe check-frontdoor-health`.
 
-JSON API endpoints (once running at `http://localhost:8083/db`, e.g. `http://localhost:8083/db/-/databases.json`):
+JSON API endpoints (once running at `http://localhost:8083/databases`, e.g. `http://localhost:8083/databases/-/databases.json`):
 ```
 GET /-/databases.json                              # List databases
 GET /sessions/-/tables.json                        # List tables in sessions db

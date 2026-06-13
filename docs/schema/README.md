@@ -14,7 +14,7 @@ Canonical schema documentation for the three SQLite databases used by
 
 Each DB has a published dbdiagram.io render — see the **Rendered** column
 in the table above for the direct URL. These are also linked from each
-DB's page in Datasette (`/db/<db>` → "📄 Schema: view diagram ↗").
+DB's page in Datasette (`/databases/<db>` → "📄 Schema: view diagram ↗").
 
 The rendered URLs are **manually-uploaded snapshots** of the DBML — they
 do not auto-sync. After editing a `.dbml` file, paste the new contents

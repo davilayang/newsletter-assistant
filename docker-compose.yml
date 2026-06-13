@@ -7,7 +7,7 @@
 # Direct (via tunnel) URLs:
 #   open  http://localhost:8080/        # frontend
 #   curl  http://localhost:8082/mcp/    # mcp_server
-#   curl  http://localhost:8081/db/     # datasette  (start with: --profile tools)
+#   curl  http://localhost:8081/databases/  # datasette  (start with: --profile tools)
 #   open  http://localhost:9999/logs/   # dozzle     (start with: --profile tools)
 #
 # Caddy itself defaults to 127.0.0.1; do NOT override APP_HOST to 0.0.0.0
@@ -149,7 +149,7 @@ services:
       - "50"
       - "--setting"
       - "base_url"
-      - "/db/"
+      - "/databases/"
       # Datasette's `absolute_url` is built from request.scheme, but `datasette
       # serve` doesn't pass `proxy_headers=True` to uvicorn, so X-Forwarded-Proto
       # from Caddy is ignored. force_https_urls rewrites every self-referential
