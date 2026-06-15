@@ -4,6 +4,7 @@
 import asyncio
 import hashlib
 import logging
+import sqlite3
 import uuid
 
 from pathlib import Path
@@ -501,7 +502,21 @@ async def session(ctx: JobContext):
         text = item.text_content
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
-            session_store.append_turn(session_id, role, text)
+            try:
+                session_store.append_turn(session_id, role, text)
+            except sqlite3.IntegrityError:
+                # Frontend can delete a session via the UI trash button after
+                # the user disconnects but before LiveKit drains its event
+                # queue — a late `conversation_item_added` then tries to
+                # append against a sessions row that no longer exists. Race
+                # is benign (the session is gone on purpose); log and drop.
+                logger.warning(
+                    "append_turn: dropping late %s turn for session %s "
+                    "(sessions row gone — frontend likely deleted it)",
+                    role,
+                    session_id,
+                )
+                return
             # Pass LiveKit per-turn data from ChatMessage
             turn_metrics = dict(item.metrics) if hasattr(item, "metrics") else None
             tracing.emit_turn_trace(
