@@ -330,21 +330,9 @@ LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama qwen3.5:cloud (fallba
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
 
-**Content fetcher tiers** (`knowledge/fetcher/orchestrator.py`):
-```
-YouTube:    youtube-transcript-api (captions)
-Podcast:    delegated to kp's standalone fetcher service (Phase 5b)
-arXiv:      arxiv package (metadata) + shared PDF extractor (pymupdf4llm)
-Other PDF:  shared PDF extractor (pymupdf4llm)
-Medium:     Jina Reader → mediumapi.com (RapidAPI)
-Other URLs: Jina Reader → Tavily
-```
-PDF rendering is centralised in `knowledge/fetcher/pdf_extract.py` — pymupdf4llm only, local + fast. pymupdf4llm produces *something* for any PDF (prose extracts cleanly; structure on tables / equations / figures is lossy). Heavier extractions are better served by kp's async Dagster pipeline; NA surfaces them asynchronously via the `kp_queue_cache` fetcher tier on *subsequent* drilldowns, once the user has added the URL to the Notion queue and kp has processed it.
-`fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
+**Content fetcher** (`knowledge/fetcher/orchestrator.py`): Every URL kind (article/web, arxiv, youtube, medium, pdf, facebook, podcast) dispatches to kp's standalone fetcher service via `POST {FETCHER_URL}/v1/fetch` over the shared `kos-network` Docker network. NA only owns the URL classification (`url_kinds.py`), the dispatcher (`orchestrator.py`), and one local tier — `kp_queue_cache` — which reads kp's `queue.db` directly via the `SIBLING_DATA_DIR` bind mount for the cross-repo Notion-queue subscription. Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's env, not NA's. `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
 
 **Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) run a three-call extraction pipeline. Call 1 (sequential): narrative — produces multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections), ~2-3K chars, returned to the main agent's ChatContext as the tool result; primes the prefix cache. Calls 2 + 3 (parallel, either may fail gracefully): topic_card — structured output against `TopicCard` pydantic schema, persisted to `raw_store.topic_attrs`; followups — structured output against `Followups` pydantic schema (4–6 questions), published to the frontend as chip suggestions. All three prompts are versioned and selectable via `EXTRACTION_NARRATIVE_PROMPT_LABEL`, `EXTRACTION_TOPIC_CARD_PROMPT_LABEL`, `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`. Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups. Schemas live in `core.extraction.schemas` — cross-repo contract mirrored in knowledge-pipeline.
-
-**YouTube proxy** *(cloud deployments only)*: YouTube blocks caption requests from cloud IPs. Run `scripts/setup-youtube-proxy.sh` on the Pi to set up a SOCKS proxy, then set `YOUTUBE_PROXY_URL` in the server's `.env`.
 
 **Research panel** (frontend Research tab):
 ```
@@ -398,11 +386,8 @@ The server exposes:
    - `GROQ_API_KEY` *(STT — Groq Whisper)*
    - `OPENAI_API_KEY` *(LLM/TTS fallback)*
    - `STORAGE_SECRET` *(signs NiceGUI browser session cookies — generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`)*
-   - `RAPIDAPI_KEY` *(required for Tier 2 mediumapi.com fetcher)*
    - `OLLAMA_API_KEY` *(optional — if Ollama instance requires auth)*
-   - `JINA_API_KEY` *(optional — higher rate limits)*
-   - `TAVILY_API_KEY` *(optional — fallback fetcher for non-Medium URLs)*
-   - `YOUTUBE_PROXY_URL` *(optional — SOCKS proxy for YouTube on cloud, e.g. `socks5://<pi-tailscale-ip>:1080`)*
+   - `FETCHER_URL` *(optional — default `http://kp-fetcher:8000`; kp fetcher service base URL. Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's `.env`, not NA's.)*
    - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
    - `SIBLING_DATA_DIR` *(optional — host path to a sibling repo's `data/` directory, currently kp's; when set, registers the `kp_queue_cache` fetcher tier (reads `<SIBLING_DATA_DIR>/queue.db`) AND is RO-mounted into NA's datasette under the `tools` compose profile. `queue.db` must exist inside it.)*
    - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
