@@ -27,11 +27,13 @@ When **not** to use it:
 ```
 replay/
 ├── __init__.py
-├── session.py     SessionReplay + ReplayTurn (loaders, point-in-time cards)
-├── runner.py      run_ab + build_messages (SDK-agnostic invoke)
-├── overrides.py   reclassify_intent + rotate_anchor + TurnOverride type
-├── render.py      column_html + display_columns (side-by-side notebook renderer)
-└── README.md      this file
+├── session.py            SessionReplay + ReplayTurn (loaders, point-in-time cards)
+├── runner.py             run_ab + build_messages (SDK-agnostic invoke); TurnResponse + ToolCall for tool-aware replays
+├── overrides.py          reclassify_intent + rotate_anchor + TurnOverride type
+├── render.py             column_html + display_columns (side-by-side notebook renderer; tool-call aware)
+├── tools.py              ToolStub + recorded_tool_result (canned-result lookup from sessions.db.core_llm_calls)
+├── sub_agent_lookup.py   get_core_llm_call + CallSource (live vs backfilled) for sessions.db.core_llm_calls reads
+└── README.md             this file
 ```
 
 Composers (`compose_policy_message`, `compose_topic_card_message`,
@@ -69,9 +71,41 @@ result = await run_ab(
     ),
 )
 
-# Each result.turns[i] carries:
+# Tool-aware A/B — surface tool selections + args per variant
+from eval.replay import TurnResponse, recorded_tool_result
+
+async def invoke_with_tools(messages):
+    """Notebook adapts its SDK's tool_calls into TurnResponse."""
+    completion = await client.chat.completions.create(
+        model=..., messages=messages, tools=openai_tool_schemas
+    )
+    msg = completion.choices[0].message
+    return TurnResponse(
+        text=msg.content or "",
+        tool_calls=[
+            ToolCall(name=tc.function.name, arguments=json.loads(tc.function.arguments))
+            for tc in (msg.tool_calls or [])
+        ],
+    )
+
+result = await run_ab(
+    replay,
+    {"v4": v4_body, "v5": v5_body},
+    invoke=invoke_with_tools,
+    tools=[
+        # Faithful canned result — what the live agent actually saw.
+        ("ask_about_content", recorded_tool_result(replay, "ask_about_content")),
+        # Hardcoded literal works too when faithfulness isn't critical.
+        ("save_note", "Note saved."),
+    ],
+)
+# Each result.responses[label] is a TurnResponse:
+#   .text         -> generated prose
+#   .tool_calls   -> list[ToolCall(name, arguments)] in fired order
+
+# Each result.turns[i] carries (without tools):
 #   .turn_id, .ordinal, .user_text, .intent
-#   .responses[variant_label] -> generated text
+#   .responses[variant_label] -> generated text (str) | TurnResponse
 #   .recorded_response        -> what production actually said
 ```
 
@@ -103,7 +137,7 @@ substrate calls plus a render cell.
 | Session-rejoin memory context (recent summaries + timestamp) | ✓ — via `SessionReplay.session_context()`, mirrors `build_chat_context` (timestamp pinned at recorded `started_at`, not `datetime.now`) |
 | Same OpenAI / LiveKit LLM model snapshot | ✗ — model may have moved since the recorded session |
 | `temperature` stochasticity | ✗ — `temp>0` makes lexical reproduction non-deterministic |
-| Tool calls (`role='tool_call'` rows) | ✗ — skipped; replay tests prose, not tool selection |
+| Tool calls (`role='tool_call'` rows) | ✓ — when `run_ab(..., tools=[...])` is passed; `invoke` returns `TurnResponse(text, tool_calls)` and the runner threads fired-tool selections + args into `TurnResult.responses` for downstream rendering / assertion. The substrate itself doesn't execute tools — the notebook adapter wires its SDK's tool-call surface into the `TurnResponse` shape and resolves each fire to the matching `(name, canned_result)` stub from `tools=`. `recorded_tool_result(replay, caller_name)` reads the production session's actual tool output from `sessions.db.core_llm_calls` so the canned result on a fire matches what the live agent saw. Stubs are simple `(name, str)` only — callable-shape stubs (`(name, lambda args: ...)`) remain in the deferred list. |
 | STT artifacts (Whisper transcription noise) | n/a — user_text is read after STT |
 
 **Topic Card caveat:** the loader fetches the *current* `topic_attrs`
@@ -192,8 +226,8 @@ Per advisor review during PR #320:
 - **In:** loader, composer sharing, cumulative-history runner,
   predicate-style overrides for intent + anchor rotation.
 - **Out (defer until a real consumer needs it):** `persist.py` (JSON
-  result snapshots), tool-binding runner (`tools=[...]` stubs),
-  built-in drift-CI job, dict-keyed override variants.
+  result snapshots), built-in drift-CI job, dict-keyed override
+  variants, callable-shape tool stubs.
 - **Promoted from deferred (2026-06-01):** `render.py` — was originally
   deferred under the "keep render inline" guidance. Four notebooks
   (`dump__turn`, `dump_exact__turn`, `ab_prompt__session`,
@@ -202,6 +236,20 @@ Per advisor review during PR #320:
   `eval.replay.render` with `column_html` / `columns_row_html` /
   `display_columns` (`ab_subagent__turn` uses a different grid layout
   and stays inline by design).
+- **Promoted from deferred (2026-06-15):** `tools.py` + `tools=[...]`
+  kwarg on `run_ab` — was originally deferred ("tool-binding runner
+  (`tools=[...]` stubs)") because no consumer needed tool-selection
+  signal. Consumer that crossed the bar: Notion bug
+  `380d130d-6131-81d0-…f98` (Summary Exhaustivity Bias). Both failure
+  modes A (confabulated denial — "did v5 fire `ask_about_content`?")
+  and B (save_note insertion under source attribution — "did the
+  body derive from the Topic Card or from the user's earlier prompt?")
+  need tool-call args in the result. Stub-shape kept simple per the
+  original spec: `(name, canned_result_str)` only. `TurnResponse(text,
+  tool_calls)` is the structured return; `render.column_html` handles
+  it alongside the legacy `str` return without breaking notebook
+  back-compat. `sub_agent_lookup` already-existed module documented
+  on this pass (was missing from the module surface).
 
 If you find yourself reaching for one of the deferred pieces twice in
 a row, that's the signal to build it.

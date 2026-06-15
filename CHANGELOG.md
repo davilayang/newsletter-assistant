@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Tool-aware replay** — `eval.replay.run_ab(..., tools=[...])` promotes the deferred tool-binding shape (`tools=[(name, canned_result_str)]`) from the substrate's "Out" list into the substrate proper. When `tools` is non-empty, the notebook's `invoke` adapter returns a `TurnResponse(text, tool_calls)` instead of a plain string; the runner threads fired tool selections + arguments through `TurnResult.responses[label]` so downstream rendering and assertions can read which variant fired which tool with what args. `eval.replay.recorded_tool_result(replay, caller_name)` reads the production session's actual tool output from `sessions.db.core_llm_calls` so the canned result on a fire matches what the live agent saw. `column_html` / `display_columns` accept the new `TurnResponse` shape and render fired tool calls as a compact `🔧 name(args)` list under the prose, with a `(no tool calls)` placeholder so side-by-side variants surface routing deltas at a glance. Existing notebooks that pass `str`-returning `invoke` are unchanged (default `tools=()` keeps the legacy contract). Consumer that crossed the bar: Notion bug `380d130d-6131-81d0-…f98` (mode A "did v5 fire `ask_about_content`?" and mode B "did the save_note body derive from source?") — both needed tool-call args the prose-only contract didn't carry. (`packages/eval/src/eval/replay/tools.py`, `packages/eval/src/eval/replay/runner.py`, `packages/eval/src/eval/replay/render.py`, `packages/eval/src/eval/replay/__init__.py`, `packages/eval/src/eval/replay/README.md`)
+
 ---
 
 ## [0.37.0] — 2026-06-15

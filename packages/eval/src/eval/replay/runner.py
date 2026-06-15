@@ -5,13 +5,21 @@
 # all variants see the same context the live agent saw.
 #
 # Decoupled from any LLM SDK: callers pass an `invoke` callable
-# (`list[Message] -> Awaitable[str]`). Notebooks adapt langchain /
-# openai-sdk / anthropic-sdk in two lines; tests pass a fake.
+# (`list[Message] -> Awaitable[str | TurnResponse]`). Notebooks adapt
+# langchain / openai-sdk / anthropic-sdk in two lines; tests pass a fake.
+#
+# Tool-binding mode: when `tools=[...]` is passed to `run_ab`, callers
+# return a `TurnResponse(text, tool_calls)` and the runner threads the
+# stub list through `TurnResult.responses` so downstream rendering /
+# assertion can read fired tool selections and arguments. Stub-shape
+# discipline lives in `tools.py` (`(name, canned_result_str)` only —
+# callable stubs deferred per README scope guidance).
 
 import asyncio
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from core.prompts.assembly import (
     assemble_full_context,
@@ -20,9 +28,45 @@ from core.prompts.assembly import (
 
 from .overrides import TurnOverride
 from .session import ReplayTurn, SessionContext, SessionReplay
+from .tools import ToolStub
 
 Message = dict[str, str]  # {"role": "system"|"user"|"assistant", "content": ...}
-InvokeFn = Callable[[list[Message]], Awaitable[str]]
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    """One tool invocation surfaced by the notebook adapter's `invoke` fn.
+
+    `arguments` is the parsed dict the model emitted (notebooks parse the
+    raw JSON / SDK-specific shape before constructing this). Empty dict
+    when the model fires a no-arg tool.
+    """
+
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class TurnResponse:
+    """Structured response for tool-aware replays.
+
+    Notebooks adapt their SDK's tool-call surface (OpenAI's
+    `choice.message.tool_calls`, Anthropic's `content[*].type=='tool_use'`,
+    LangChain's `AIMessage.tool_calls`) into this minimal shape before
+    returning from `invoke`. Substrate stays SDK-agnostic.
+
+    `text` is the user-visible prose for the turn — may be empty when the
+    model produced only tool calls (no spoken / written response).
+    """
+
+    text: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+
+
+# Notebooks may return either a plain string (prose-only legacy contract)
+# or a `TurnResponse` (tool-aware). The runner branches on `tools=()` vs
+# `tools=(...)` to decide which contract to honour.
+InvokeFn = Callable[[list[Message]], Awaitable[str | TurnResponse]]
 
 
 @dataclass(frozen=True)
@@ -31,7 +75,12 @@ class TurnResult:
     ordinal: int
     user_text: str
     intent: str | None
-    responses: dict[str, str]  # variant label → generated text
+    # Variant label → generated response. When `run_ab` is called WITHOUT
+    # `tools=[...]`, values are plain `str` (prose-only legacy contract);
+    # when called WITH `tools=[...]`, values are `TurnResponse(text,
+    # tool_calls)`. Branching at the runner edge keeps existing notebooks
+    # working unchanged while letting tool-aware consumers opt in.
+    responses: dict[str, str | TurnResponse]
     recorded_response: str
 
 
@@ -105,6 +154,7 @@ async def run_ab(
     limit: int | None = None,
     overrides: tuple[TurnOverride, ...] = (),
     include_session_context: bool = True,
+    tools: tuple[ToolStub, ...] | list[ToolStub] = (),
 ) -> ReplayResult:
     """Replay every user turn against each prompt variant in parallel.
 
@@ -121,6 +171,19 @@ async def run_ab(
     prepends them to every variant's message list, matching production's
     `build_chat_context`. Set False to reproduce the legacy substrate
     behaviour (no session-rejoin block).
+
+    `tools` (default `()`) is the tool-binding stub list — `(name,
+    canned_result_str)` tuples promoted from the deferred-features list
+    (README §"Scope deliberately kept narrow"). When empty, `invoke`
+    returns `str` (prose-only legacy contract) and `TurnResult.responses`
+    values are strings. When non-empty, `invoke` returns `TurnResponse`
+    (text + tool_calls) and `TurnResult.responses` values are
+    `TurnResponse` objects so downstream rendering / assertion can read
+    fired tool selections. The substrate itself doesn't execute tools —
+    the notebook's `invoke` adapter wires its SDK's tool-call surface
+    into the `TurnResponse` shape and (where multi-step is needed)
+    resolves each fired tool's canned result from `tools` before
+    continuing the turn.
     """
     if not prompts:
         raise ValueError("run_ab requires at least one prompt variant")
