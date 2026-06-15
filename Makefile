@@ -12,6 +12,10 @@ TTS_REMOTE_PORT ?= 8880
 TTS_LOCAL_PORT  ?= 3000
 _SSH_TARGET     := $(or $(DEPLOY_TARGET),$(HETZNER_SERVER))
 _SSH_ID         := $(if $(IDENTITY_FILE),-i $(IDENTITY_FILE))
+# Fetcher service URL for `make dev` — derived from TAILNET_HOST in
+# .env.deploy. Unset → falls back to FETCHER_URL in .env (the in-cluster
+# kp-fetcher:8000 alias, which won't resolve outside docker compose).
+FETCHER_REMOTE_URL ?= $(if $(TAILNET_HOST),https://$(TAILNET_HOST)/fetcher)
 
 build:  ## Build images for local dev
 	docker compose build
@@ -25,7 +29,7 @@ down:  ## Stop all services
 logs:  ## Tail logs for all services
 	docker compose logs -f
 
-dev:  ## Run frontend + agent with Kokoro TTS via SSH tunnel to server
+dev:  ## Run frontend + agent against remote Kokoro TTS (SSH tunnel) + remote fetcher (Tailscale).
 
 	@-lsof -ti tcp:$(TTS_LOCAL_PORT) -sTCP:LISTEN | xargs kill 2>/dev/null
 	@echo "Opening SSH tunnel $(_SSH_TARGET):$(TTS_REMOTE_PORT) \
@@ -43,7 +47,13 @@ dev:  ## Run frontend + agent with Kokoro TTS via SSH tunnel to server
 	 done
 	@echo "Kokoro TTS ready."
 
-	uv run poe frontend & uv run poe agent dev & wait
+	@echo "Checking remote fetcher at $(FETCHER_REMOTE_URL)/healthz…"
+	@curl -sf $(FETCHER_REMOTE_URL)/healthz > /dev/null || { \
+	  echo "ERROR: fetcher not reachable at $(FETCHER_REMOTE_URL)/healthz — is TAILNET_HOST set in .env.deploy and the Tailnet up?"; exit 1; }
+	@echo "Remote fetcher ready."
+
+	FETCHER_URL=$(FETCHER_REMOTE_URL) uv run poe frontend & \
+	FETCHER_URL=$(FETCHER_REMOTE_URL) uv run poe agent dev & wait
 
 	@echo "Closing SSH tunnel on port $(TTS_LOCAL_PORT)…"
 	@-lsof -ti tcp:$(TTS_LOCAL_PORT) -sTCP:LISTEN | xargs kill 2>/dev/null
