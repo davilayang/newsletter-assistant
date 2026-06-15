@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.37.1] — 2026-06-16
+
 ### Changed
 
 - **Replay substrate survives the post-0.31.0 `policy_log` freeze.** When 0.31.0 (2026-06-01) deleted the per-turn intent classifier and stopped writing `policy_log` rows in production, `SessionReplay.turns()` was left silently broken — every post-freeze session loaded as zero turns because the loader joined `turns` to `policy_log` by ordinal and short-circuited on the empty side of the join. Bug `380d130d-…f98` (Summary Exhaustivity Bias, session `newsletter-ec3b4f18e8a7` 2026-06-15, two weeks after the freeze) caught it as load-zero-turns. `turns()` now walks user turns from `turns` directly when `policy_log` is empty, synthesises a neutral default `ResponsePolicy(opening_angle="explain", hook_anchor="", next_move_type="paraphrase_check")`, and derives `topic_content_id` for each turn from the most recent preceding `fetch_subscription_item` / `fetch_user_content` tool_call's args — mirrors production's `set_active_content_id` write path in `services/agent/src/agent/tools/_common.py`. Pre-0.31.0 sessions still use the `policy_log` join path. (`packages/eval/src/eval/replay/session.py`, `packages/eval/src/eval/replay/README.md`)
