@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.37.1] — 2026-06-16
+
+### Changed
+
+- **Agent no longer logs a misleading `ERROR` when a late LiveKit turn lands after the frontend has deleted the session.** `on_conversation_item` now catches `sqlite3.IntegrityError` from `append_turn` and logs a single-line WARN identifying the dropped turn; the underlying race is benign (the sessions row is gone on purpose). Trace observed in prod 2026-06-15 22:44:09 (session `newsletter-df0dd42f5dec`): user disconnected at 22:43:48, clicked delete in the UI at 22:43:50, LiveKit emitted a stale `conversation_item_added` 19 s later, the FK insert on `turns` failed, and the event-emitter surfaced the traceback at ERROR level. (`services/agent/src/agent/agent.py`, `tests/knowledge/test_session_store_turns_v2.py`)
+
+---
+
 ## [0.37.0] — 2026-06-15
 
 ### Changed
