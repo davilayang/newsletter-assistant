@@ -30,6 +30,8 @@ logs:  ## Tail logs for all services
 	docker compose logs -f
 
 dev:  ## Run frontend + agent against remote Kokoro TTS (SSH tunnel) + remote fetcher (Tailscale).
+	@if [ -z "$(TAILNET_HOST)" ]; then \
+	  echo "ERROR: TAILNET_HOST not set in .env.deploy — required for fetcher routing"; exit 1; fi
 
 	@-lsof -ti tcp:$(TTS_LOCAL_PORT) -sTCP:LISTEN | xargs kill 2>/dev/null
 	@echo "Opening SSH tunnel $(_SSH_TARGET):$(TTS_REMOTE_PORT) \
