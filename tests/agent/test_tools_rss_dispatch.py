@@ -93,12 +93,12 @@ def _make_sub_agent_result(text: str):
 @pytest.mark.parametrize(
     "src_type,type_attrs,url,expected_tiers",
     [
-        # .mp3 URL → groq_whisper (NA-local; podcast not yet service-backed).
+        # .mp3 URL → service-backed (kp Phase 5b); tier list empty.
         (
             "rss_podcast",
             {"feed_url": _FEED_URL},
             _AUDIO_URL,
-            ["groq_whisper"],
+            [],
         ),
         # YouTube URL → service-backed; tier list empty (cascade lives in kp).
         (
@@ -190,8 +190,8 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
         ("https://medium.com/data-science-at-microsoft/x", []),
         ("https://arxiv.org/abs/2605.08538", []),
         ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", []),
-        # NA-local kind: podcast still cascades through groq_whisper locally.
-        ("https://feed.example.com/episode-1.mp3", ["groq_whisper"]),
+        # Podcast cut over with kp Phase 5b; service-backed → empty tier list.
+        ("https://feed.example.com/episode-1.mp3", []),
         # Generic web URL is service-backed.
         ("https://generic-blog.example/post", []),
     ],

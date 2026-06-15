@@ -1,15 +1,15 @@
-# tests/knowledge/test_arxiv_fetcher.py
-# Unit tests for arXiv URL helpers + orchestrator routing/normalisation.
-# Fetch itself runs in kp's standalone fetcher service after Phase 4; the
-# arxiv_fetcher module is helpers-only here.
+# tests/knowledge/test_url_kinds.py
+# Unit tests for URL classifiers + ID extractors in `knowledge.fetcher.url_kinds`,
+# plus the related orchestrator routing/normalisation passes. The fetch
+# logic itself runs in kp's standalone fetcher service.
 
 import pytest
 
-from knowledge.fetcher.arxiv_fetcher import (
+from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
+from knowledge.fetcher.url_kinds import (
     extract_arxiv_id,
     is_arxiv_url,
 )
-from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 
 # ---------------------------------------------------------------------------
 # is_arxiv_url

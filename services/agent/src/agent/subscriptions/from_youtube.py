@@ -13,8 +13,8 @@ import logging
 import httpx
 
 from knowledge import store
-from knowledge.fetcher.rss import fetch_feed
 from knowledge.parsers.data_models import SubscriptionItemRef
+from knowledge.parsers.rss_feed import fetch_feed
 from knowledge.parsers.youtube_playlist import parse_youtube_playlist_feed
 
 from agent.subscriptions._identity import make_subscription_content_id

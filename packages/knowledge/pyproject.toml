@@ -10,7 +10,6 @@ dependencies = [
     "markdownify>=1.2.2,<2.0.0",
     "httpx>=0.28.1,<1.0.0",
     "pyyaml>=6.0.3,<7.0.0",
-    "groq>=0.25.0,<1.0.0",
     "feedparser>=6.0.11,<7.0.0",
 ]
 

@@ -333,7 +333,7 @@ TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallb
 **Content fetcher tiers** (`knowledge/fetcher/orchestrator.py`):
 ```
 YouTube:    youtube-transcript-api (captions)
-Podcast:    httpx download → Groq Whisper (+ ffmpeg chunking if >25MB)
+Podcast:    delegated to kp's standalone fetcher service (Phase 5b)
 arXiv:      arxiv package (metadata) + shared PDF extractor (pymupdf4llm)
 Other PDF:  shared PDF extractor (pymupdf4llm)
 Medium:     Jina Reader → mediumapi.com (RapidAPI)
@@ -418,6 +418,6 @@ The server exposes:
    - `JUPYTER_SERVER_TOKEN` *(optional — dev-only; auth token for `poe jupyter` JupyterLab server and jupyter MCP client)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
-4. `ffmpeg` installed *(required for podcast audio chunking via pydub)*
+4. (no longer required) ~~`ffmpeg`~~ — podcast cutover delegates audio handling to kp's fetcher service
 5. Ollama running with `qwen3.5:cloud` model pulled (fallback LLM)
 6. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*

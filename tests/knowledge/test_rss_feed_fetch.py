@@ -1,18 +1,16 @@
-# tests/knowledge/test_rss_fetcher.py
-# Unit tests for the RSS feed HTTP fetcher.
-# All HTTP calls are mocked — no network access required.
+# tests/knowledge/test_rss_feed_fetch.py
+# Tests for the RSS feed HTTP wrapper now living in parsers/rss_feed.py.
 
 from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 
-from knowledge.fetcher.rss import fetch_feed
+from knowledge.parsers.rss_feed import fetch_feed
 
 
-@patch("knowledge.fetcher.rss.httpx.Client")
+@patch("knowledge.parsers.rss_feed.httpx.Client")
 def test_fetch_feed_returns_xml(mock_client_cls: MagicMock) -> None:
-    """fetch_feed returns the response text on success."""
     xml = "<rss><channel><title>Test</title></channel></rss>"
     mock_resp = MagicMock(text=xml)
     mock_resp.raise_for_status = MagicMock()
@@ -22,14 +20,11 @@ def test_fetch_feed_returns_xml(mock_client_cls: MagicMock) -> None:
     mock_client.get.return_value = mock_resp
     mock_client_cls.return_value = mock_client
 
-    result = fetch_feed("https://example.com/feed.xml")
-
-    assert result == xml
+    assert fetch_feed("https://example.com/feed.xml") == xml
 
 
-@patch("knowledge.fetcher.rss.httpx.Client")
+@patch("knowledge.parsers.rss_feed.httpx.Client")
 def test_fetch_feed_raises_on_http_error(mock_client_cls: MagicMock) -> None:
-    """A 500 response must propagate as an httpx error."""
     mock_resp = MagicMock()
     mock_resp.raise_for_status.side_effect = httpx.HTTPStatusError(
         "500 Internal Server Error",

@@ -54,7 +54,7 @@ def _bypass_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
 def test_service_backed_kinds_constant() -> None:
     """Lock in the cutover set so accidental edits surface in CI."""
     assert _SERVICE_BACKED_KINDS == frozenset(
-        {"arxiv", "web", "youtube", "pdf", "medium", "facebook"}
+        {"arxiv", "web", "youtube", "pdf", "medium", "facebook", "podcast"}
     )
 
 
@@ -64,9 +64,10 @@ def test_tiers_for_url_empty_for_service_kinds() -> None:
     assert tiers_for_url("https://www.youtube.com/watch?v=abc12345678") == []
 
 
-def test_tiers_for_url_returns_local_for_podcast() -> None:
-    # podcast URLs still go through groq_whisper locally
-    assert tiers_for_url("https://example.com/episode.mp3") == ["groq_whisper"]
+def test_tiers_for_url_is_empty_for_all_kinds() -> None:
+    """Every URL kind is service-backed; caller tier list is always empty."""
+    assert tiers_for_url("https://example.com/episode.mp3") == []
+    assert tiers_for_url("https://arxiv.org/abs/1234.56789") == []
 
 
 @patch("knowledge.fetcher.orchestrator._fetch_via_service_sync")
@@ -122,9 +123,14 @@ def test_web_dispatches_via_service_with_tier_override_warn(
     assert content == "hello world"
     mock_svc.assert_called_once()
     warns = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    # Service-handled tier names in the caller list get dropped with a WARN
+    # in `_resolve_named_tiers` before service dispatch runs.
     assert any(
-        "ignoring caller tiers" in m and "service-backed kind 'web'" in m for m in warns
-    ), f"missing tier-override warn; got: {warns}"
+        "tier 'jina' is service-handled" in m for m in warns
+    ), f"missing tier-override warn for 'jina'; got: {warns}"
+    assert any(
+        "tier 'tavily' is service-handled" in m for m in warns
+    ), f"missing tier-override warn for 'tavily'; got: {warns}"
 
 
 @patch("knowledge.fetcher.orchestrator._fetch_via_service_sync")
