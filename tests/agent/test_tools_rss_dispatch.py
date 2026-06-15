@@ -93,33 +93,33 @@ def _make_sub_agent_result(text: str):
 @pytest.mark.parametrize(
     "src_type,type_attrs,url,expected_tiers",
     [
-        # .mp3 URL → groq_whisper.
+        # .mp3 URL → groq_whisper (NA-local; podcast not yet service-backed).
         (
             "rss_podcast",
             {"feed_url": _FEED_URL},
             _AUDIO_URL,
             ["groq_whisper"],
         ),
-        # YouTube URL → youtube_captions.
+        # YouTube URL → service-backed; tier list empty (cascade lives in kp).
         (
             "youtube_playlist",
             {"playlist_id": "PLabc"},
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            ["youtube_captions"],
+            [],
         ),
-        # Generic-web URL inside an email_listing → URL-kind default [jina, tavily].
+        # Generic-web URL → service-backed; tier list empty.
         (
             "email_listing",
             {"query": "from:medium"},
             "https://example.com/article-1",
-            ["jina", "tavily"],
+            [],
         ),
-        # Same for email_content.
+        # Same for email_content (also web).
         (
             "email_content",
             {"query": "from:thebatch"},
             "https://example.com/full-issue",
-            ["jina", "tavily"],
+            [],
         ),
     ],
 )
@@ -185,12 +185,15 @@ async def test_fetch_subscription_item_tags_content_origin_per_source_type(
         # chain. Production case 2026-05-15: TLDR digest linked to medium.com,
         # mediumapi tier never ran because the (then-defunct) subscription
         # tier list shadowed the URL-kind dispatch.
-        ("https://medium.com/data-science-at-microsoft/x", ["jina", "rapidapi"]),
-        ("https://arxiv.org/abs/2605.08538", ["arxiv", "jina"]),
-        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ["youtube_captions"]),
+        # Service-backed kinds (medium/arxiv/youtube/pdf/web) → empty tier list;
+        # the orchestrator dispatches the URL to kp's fetcher service.
+        ("https://medium.com/data-science-at-microsoft/x", []),
+        ("https://arxiv.org/abs/2605.08538", []),
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", []),
+        # NA-local kind: podcast still cascades through groq_whisper locally.
         ("https://feed.example.com/episode-1.mp3", ["groq_whisper"]),
-        # Generic-web link inside the same aggregator → URL-kind web default.
-        ("https://generic-blog.example/post", ["jina", "tavily"]),
+        # Generic web URL is service-backed.
+        ("https://generic-blog.example/post", []),
     ],
 )
 @pytest.mark.asyncio

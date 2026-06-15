@@ -1,28 +1,13 @@
 # knowledge/fetcher/youtube_api.py
-# Fetch video transcripts from YouTube via youtube-transcript-api.
-#
-# Sync functions to match the other fetcher modules.
+# URL helpers for YouTube URLs. The transcript fetch itself runs in kp's
+# standalone fetcher service after the Phase 4 cutover; this module is
+# helpers-only. Kept (not deleted) because `orchestrator.source_key_for_url`
+# and `orchestrator.normalize_url` need to classify YouTube URLs at dispatch
+# time, before any HTTP call.
 
-import logging
 import re
 
-from urllib.parse import parse_qs, quote, urlparse
-
-import httpx
-
-from youtube_transcript_api import (
-    AgeRestricted,
-    IpBlocked,
-    NoTranscriptFound,
-    RequestBlocked,
-    TranscriptsDisabled,
-    VideoUnavailable,
-    VideoUnplayable,
-)
-
-from knowledge.fetcher.data_models import FetchResult
-
-logger = logging.getLogger(__name__)
+from urllib.parse import parse_qs, urlparse
 
 # After removeprefix("www."), hostnames are checked against this set.
 _YOUTUBE_DOMAINS = {"youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
@@ -55,89 +40,3 @@ def extract_video_id(url: str) -> str | None:
         return None
 
     return video_id if _YOUTUBE_VIDEO_RE.match(video_id) else None
-
-
-def _build_api():  # -> YouTubeTranscriptApi
-    """Build API client, with optional SOCKS proxy for cloud deployments."""
-    from core.config import settings
-    from youtube_transcript_api import YouTubeTranscriptApi
-
-    if settings.youtube_proxy_url:
-        from youtube_transcript_api.proxies import GenericProxyConfig
-
-        proxy = GenericProxyConfig(https_url=settings.youtube_proxy_url)
-        logger.info("Using YouTube proxy: %s", settings.youtube_proxy_url)
-        return YouTubeTranscriptApi(proxy_config=proxy)
-
-    return YouTubeTranscriptApi()
-
-
-def _fetch_oembed(url: str) -> dict:
-    """Fetch oEmbed metadata for a YouTube video (no API key needed).
-
-    Returns the parsed JSON dict, or empty dict on failure.
-    """
-    try:
-        resp = httpx.get(
-            f"https://www.youtube.com/oembed?url={quote(url, safe='')}&format=json",
-            timeout=10,
-        )
-        if resp.status_code != 200:
-            logger.warning("_fetch_oembed: returned %d for %s", resp.status_code, url)
-            return {}
-        return resp.json()
-    except Exception as exc:
-        logger.warning("_fetch_oembed: failed for %s: %s", url, exc)
-        return {}
-
-
-def fetch(url: str) -> FetchResult:
-    """Fetch transcript + metadata from a YouTube video.
-
-    Returns a FetchResult with transcript text, title, and author (channel name).
-    The transcript is fetched via youtube-transcript-api (routed through
-    YOUTUBE_PROXY_URL if configured). Metadata comes from YouTube oEmbed.
-    """
-    video_id = extract_video_id(url)
-    if not video_id:
-        logger.warning("fetch: could not extract video ID from %s", url)
-        return FetchResult(error="invalid YouTube URL")
-
-    try:
-        api = _build_api()
-        transcript = api.fetch(video_id)
-        text = " ".join(snippet.text for snippet in transcript.snippets)
-        logger.info(
-            "fetch: got %d chars (lang=%s, generated=%s)",
-            len(text),
-            transcript.language_code,
-            transcript.is_generated,
-        )
-    except (NoTranscriptFound, TranscriptsDisabled) as exc:
-        # Expected dead end — this video has no captions to fetch.
-        reason = f"{type(exc).__name__}: {exc}"[:300]
-        logger.info("fetch: no transcript for %s (%s)", url, reason)
-        return FetchResult(error=reason)
-    except (IpBlocked, RequestBlocked) as exc:
-        # Systemic — every future fetch from this IP will fail until proxy/VPN swap.
-        reason = f"{type(exc).__name__}: {exc}"[:300]
-        logger.warning("fetch: blocked by youtube for %s — %s", url, reason)
-        return FetchResult(error=reason)
-    except (AgeRestricted, VideoUnplayable, VideoUnavailable) as exc:
-        # Per-video policy — won't affect other URLs.
-        reason = f"{type(exc).__name__}: {exc}"[:300]
-        logger.warning("fetch: video unavailable for %s — %s", url, reason)
-        return FetchResult(error=reason)
-    except Exception as exc:
-        reason = f"{type(exc).__name__}: {exc}"[:300]
-        logger.error("fetch: unexpected error for %s — %s", url, reason, exc_info=True)
-        return FetchResult(error=reason)
-
-    # Fetch metadata via oEmbed (best-effort, won't fail the fetch)
-    oembed = _fetch_oembed(url)
-
-    return FetchResult(
-        content=text,
-        title=oembed.get("title", ""),
-        author=oembed.get("author_name", ""),
-    )

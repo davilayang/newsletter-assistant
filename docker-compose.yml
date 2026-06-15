@@ -56,12 +56,20 @@ services:
       - DATA_DIR=/app/data
       - CONFIG_DIR=/app/config
       - SIBLING_DATA_DIR=/kp-data  # override host path for in-container validator
+      # Content fetching is delegated to kp's standalone fetcher service over the
+      # shared kos-network. The container reaches it via the kp-fetcher alias.
+      - FETCHER_URL=http://kp-fetcher:8000
     volumes:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
       - model-cache:/root/.cache
       - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
+    networks:
+      # NA's default network for intra-stack DNS.
+      default: {}
+      # kp's fetcher service lives on kos-network (declared external below).
+      kos-network: {}
     mem_limit: 3g  # above job_memory_limit_mb (2.5g) so LiveKit kills first
     logging:
       driver: json-file

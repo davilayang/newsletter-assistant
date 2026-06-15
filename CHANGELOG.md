@@ -9,6 +9,25 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.36.0] — 2026-06-15
+
+### Changed
+
+- Content fetching cut over to kp's standalone fetcher service. URL kinds `arxiv`, `web`, `youtube`, `pdf`, `medium`, and `facebook` now dispatch via `POST {FETCHER_URL}/v1/fetch` over the shared `kos-network` Docker network; NA-local cascade kept only for `podcast` (Groq Whisper cost stays NA-side until kp Phase 5b) and `kp_queue_cache` (cross-repo SQLite read). Empirical validation: 14/15 sample URLs across kinds returned equal-or-cleaner content via service vs NA's historical scrapes; medium URLs now produce ~50% smaller rows because the service strips Medium nav chrome that NA's old jina-only path captured; facebook live-tested 2/2 against NA-history post URLs (3859 + 2288 chars via `facebook_api4`). (`packages/knowledge/src/knowledge/fetcher/`, `services/agent/src/agent/subscriptions/from_email.py`, `docker-compose.yml`, `.env.example`)
+- `core.config.Settings.fetcher_url` introduced (default `http://kp-fetcher:8000`). Caller-supplied tier overrides for service-backed kinds are silently dropped with a WARN log — keeps old subscription configs referencing tier names like `"jina"`/`"rapidapi"`/`"facebook_scraper_api4"` parsing cleanly during cutover. (`packages/core/src/core/config.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`)
+- `FetchResult` dataclass expanded with `tier_log: list[dict]`, `etag: str`, and `fetch_tier: str` fields so service-backed fetches preserve kp's per-tier provenance and content-keyed cache identity. `tier_log` and `etag` flow through but are not yet consulted by NA's local cache layer (future staleness-guard work). (`packages/knowledge/src/knowledge/fetcher/data_models.py`)
+
+### Removed
+
+- Deleted NA-local fetcher modules now handled service-side: `jina.py`, `tavily.py`, `validator.py`, `pdf_fetcher.py`, `pdf_extract.py`, `rapid_api.py`, `facebook_scraper3.py`; `arxiv_fetcher.py`, `youtube_api.py`, and `facebook_scraper_api4.py` slimmed to URL-classification helpers (`is_arxiv_url`/`extract_arxiv_id`, `is_youtube_url`/`extract_video_id`, `is_facebook_url`). Dependencies dropped from `packages/knowledge/pyproject.toml`: `tavily-python`, `youtube-transcript-api`, `pysocks`, `arxiv`, `pymupdf4llm`, `tenacity` (transitive: `pymupdf`, `defusedxml`). (`packages/knowledge/`)
+- Deleted `scripts/backfill_metadata.py` (one-off backfill that called `jina.fetch` directly); future metadata backfills should re-fetch via `fetch_and_cache` which now sources metadata from the service's `metadata` envelope.
+
+### Added
+
+- `knowledge.fetcher.service_client` — sync (`_fetch_via_service_sync`) and async (`fetch_via_service`) entry points wrapping `POST /v1/fetch`. Maps kp's wire shape to NA's `FetchResult`. Exception types: `ServiceUnreachable` (transport failure) and `ServiceFetchFailed(retryable: bool)` (problem+json non-200). Sync wrapper uses a thread-local `httpx.Client` rather than `asyncio.run()` per call. (`packages/knowledge/src/knowledge/fetcher/service_client.py`)
+
+---
+
 ## [0.35.12] — 2026-06-13
 
 ### Changed

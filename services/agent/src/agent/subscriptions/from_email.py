@@ -13,7 +13,11 @@ from zoneinfo import ZoneInfo
 from core.gmail import ops as gmail_ops
 from googleapiclient.errors import HttpError
 from knowledge import store
-from knowledge.fetcher.jina import fetch as jina_fetch
+from knowledge.fetcher.service_client import (
+    ServiceFetchFailed,
+    ServiceUnreachable,
+    _fetch_via_service_sync,
+)
 from knowledge.parsers.medium import parse_medium_newsletter
 from knowledge.parsers.the_batch import extract_web_view_url, parse_the_batch_html
 from knowledge.parsers.tldr import parse_tldr_newsletter, resolve_shortlinks
@@ -332,12 +336,24 @@ async def _fetch_email_content(
     content_md = ""
     web_url: str | None = None  # TODO: extract web view URL for other content emails
 
-    # For The Batch: try fetching from web view URL via Jina first
+    # For The Batch: try fetching from web view URL via kp's fetcher service first.
+    # Falls through to email-HTML parsing on any service error so The Batch
+    # ingestion stays resilient to a transient service outage.
     if source_key == "the_batch":
         web_url = extract_web_view_url(html)
         if web_url:
-            result = await loop.run_in_executor(None, jina_fetch, web_url)
-            content_md = result.content
+            try:
+                result = await loop.run_in_executor(
+                    None,
+                    lambda: _fetch_via_service_sync(url=web_url, kind="web"),
+                )
+                content_md = result.content
+            except (ServiceUnreachable, ServiceFetchFailed) as exc:
+                logger.warning(
+                    "the_batch web-view fetch via service failed (%s); "
+                    "falling back to email HTML parse",
+                    exc,
+                )
 
     # Fall back to email HTML parsing
     if not content_md:

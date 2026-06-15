@@ -1,9 +1,19 @@
 # knowledge/fetcher/orchestrator.py
-# Waterfall fetch logic for article/media content.
+# Dispatcher: URL kind → (kp fetcher service | NA-local tier cascade).
 #
 # Single entry point: fetch_and_cache(url, *, tiers, ...) → str
-# Tier order is the caller's responsibility — both subscription and ad-hoc
-# callers derive it from `tiers_for_url(url)`.
+#
+# For service-backed kinds (arxiv, web, youtube, pdf, medium), NA POSTs to
+# kp's standalone fetcher service over the shared `kos-network` Docker
+# network and the local `tiers` arg is ignored (a WARN is logged when a
+# caller passes a non-default override — useful while subscription configs
+# still reference the old tier names).
+#
+# For NA-local kinds (podcast, facebook, kp_queue_cache), NA cascades through
+# its own fetcher modules as before. The cascade lives here because each of
+# those kinds has NA-specific concerns the service doesn't (yet) own:
+# Whisper transcription cost, Facebook image extraction, cross-repo SQLite
+# direct-read.
 
 import logging
 
@@ -18,18 +28,17 @@ from knowledge import store
 
 from . import (
     arxiv_fetcher,
-    facebook_scraper3,
     facebook_scraper_api4,
-    jina,
     kp_queue,
-    pdf_fetcher,
     podcast,
-    rapid_api,
-    tavily,
     youtube_api,
 )
 from .data_models import FetchResult
-from .validator import is_likely_truncated
+from .service_client import (
+    ServiceFetchFailed,
+    ServiceUnreachable,
+    _fetch_via_service_sync,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -130,85 +139,98 @@ def source_key_for_url(url: str) -> str:
 FetchTier = tuple[TierName, Callable[[str], FetchResult]]
 
 
-# URL kind → ordered tier list. Single source of truth for "what tiers handle
-# this URL kind" — consulted by both ad-hoc callers (fetch_user_content) and
-# the subscription drilldown path (fetch_subscription_item). "web" is the
-# catch-all for URLs with no specialised handler.
+# Service-backed URL kinds. NA dispatches these to kp's fetcher service
+# (POST /v1/fetch) instead of running its own tier cascade. The mapping of
+# kind → tier order lives server-side in kp's handlers.
+_SERVICE_BACKED_KINDS: frozenset[str] = frozenset(
+    {"arxiv", "web", "youtube", "pdf", "medium", "facebook"}
+)
+
+
+# NA-local URL kinds → ordered tier list. Used only for kinds NOT in
+# `_SERVICE_BACKED_KINDS`: podcast (Whisper cost owned by NA until kp
+# Phase 5b), kp_queue (cross-repo SQLite direct read).
 _TIERS_BY_URL_KIND: dict[str, list[TierName]] = {
-    "youtube": ["youtube_captions"],
     "podcast": ["groq_whisper"],
-    "medium": ["jina", "rapidapi"],
-    "arxiv": ["arxiv", "jina"],
-    "pdf": ["pdf"],
-    "facebook": ["facebook_scraper_api4", "facebook_scraper3"],
-    "web": ["jina", "tavily"],
 }
 
 
 def tiers_for_url(url: str) -> list[TierName]:
-    """Return the ordered tier list for ``url`` based on its URL kind.
+    """Return the ordered tier list for ``url``.
 
-    `_TIERS_BY_URL_KIND` is the single source of truth — there is no
-    per-caller override. Always returns a fresh list so callers may mutate.
+    For service-backed kinds, returns an empty list — the orchestrator
+    short-circuits to the service and ignores any caller-supplied tier
+    override. For NA-local kinds, returns the registered list (always a
+    fresh copy so callers may mutate).
     """
     kind = source_key_for_url(normalize_url(url))
-    return list(_TIERS_BY_URL_KIND[kind])
+    if kind in _SERVICE_BACKED_KINDS:
+        return []
+    return list(_TIERS_BY_URL_KIND.get(kind, []))
 
 
-# Tier name → fetcher function. `_TIERS_BY_URL_KIND` (above) and ad-hoc
-# callers reference tiers by these names; the orchestrator looks them up
-# here at fetch time. The set of valid tier names lives in
-# core.config_loaders.KNOWN_TIERS; the assert below catches drift between
-# the two at startup.
-_TIER_FETCHERS: dict[TierName, Callable[[str], FetchResult]] = {
-    "youtube_captions": youtube_api.fetch,
+# NA-local tier name → fetcher function. Service-backed kinds are handled
+# by the dispatch branch in `fetch_and_cache` and do NOT appear here.
+# The cross-check against `KNOWN_TIERS` below catches drift between this
+# registry and the tier-name vocabulary in `core.config_loaders` (the
+# vocabulary still includes service-backed names so subscription configs
+# referencing them parse cleanly during the cutover; the soft override
+# guard in `fetch_and_cache` then logs a WARN at fetch time).
+_LOCAL_TIER_FETCHERS: dict[TierName, Callable[[str], FetchResult]] = {
     "groq_whisper": podcast.fetch,
-    "jina": jina.fetch,
-    "rapidapi": rapid_api.fetch,
-    "tavily": tavily.fetch,
-    "arxiv": arxiv_fetcher.fetch,
-    "pdf": pdf_fetcher.fetch,
-    "facebook_scraper_api4": facebook_scraper_api4.fetch,
-    "facebook_scraper3": facebook_scraper3.fetch,
     "kp_queue_cache": kp_queue.fetch,
 }
 
-# Drift check — fail loudly at module load if KNOWN_TIERS and _TIER_FETCHERS
-# disagree. Adding/removing a tier must touch both in the same commit.
-assert set(_TIER_FETCHERS.keys()) == KNOWN_TIERS, (
+
+# Tier-name vocabulary cross-check. Service-backed tier names still live in
+# `KNOWN_TIERS` so old subscription configs referencing them parse cleanly;
+# they are intentionally absent from `_LOCAL_TIER_FETCHERS`. This assertion
+# verifies that every locally-implemented tier is recognised by the config
+# loader (catches typos and stale entries), but tolerates names that exist
+# only as service-handled placeholders.
+_SERVICE_TIER_NAMES: frozenset[str] = frozenset(
+    {
+        "jina",
+        "tavily",
+        "rapidapi",
+        "arxiv",
+        "pdf",
+        "youtube_captions",
+        "facebook_scraper_api4",
+        "facebook_scraper3",
+    }
+)
+assert set(_LOCAL_TIER_FETCHERS.keys()) | _SERVICE_TIER_NAMES == KNOWN_TIERS, (
     f"tier registry drift between core.config_loaders.KNOWN_TIERS "
-    f"({sorted(KNOWN_TIERS)}) and orchestrator._TIER_FETCHERS "
-    f"({sorted(_TIER_FETCHERS.keys())})"
+    f"({sorted(KNOWN_TIERS)}) and orchestrator local + service tier names "
+    f"({sorted(set(_LOCAL_TIER_FETCHERS.keys()) | _SERVICE_TIER_NAMES)})"
 )
 
 
 def _is_tier_available(name: str) -> bool:
-    """Return False when a tier needs configured state that isn't set.
-
-    Path-backed tiers (``kp_queue_cache``) check ``settings`` for the path
-    string; existence of the file is validated by pydantic at boot
-    (``Settings._validate_sibling_data_dir``) so a non-empty value is
-    sufficient here — no per-request stat call.
-    """
-    if name in ("rapidapi", "facebook_scraper_api4", "facebook_scraper3"):
-        return bool(settings.rapidapi_key)
-    if name == "tavily":
-        return bool(settings.tavily_api_key)
+    """Return False when a tier needs configured state that isn't set."""
     if name == "kp_queue_cache":
         return bool(settings.kp_queue_db_path)
     return True
 
 
 def _resolve_named_tiers(names: list[TierName]) -> list[FetchTier]:
-    """Map tier names to (name, fetcher) pairs, raising on unknown names and
-    dropping tiers whose API key isn't configured.
+    """Map tier names to (name, fetcher) pairs.
 
-    Unknown names are caught at YAML load via core.config_loaders's validator; this
-    raise is a backstop for ad-hoc callers (tests, internal direct calls).
+    Unknown tier names raise ValueError. Tier names that reference
+    service-handled fetchers (jina/tavily/rapidapi/...) are silently
+    dropped here — those URLs should already have been routed through
+    the service dispatch branch by the caller. Tiers whose API key is
+    unset are also dropped (with an info log).
     """
     result: list[FetchTier] = []
     for name in names:
-        fetcher = _TIER_FETCHERS.get(name)
+        if name in _SERVICE_TIER_NAMES:
+            logger.warning(
+                "tier %r is service-handled — drop from caller tier list", name
+            )
+            continue
+        fetcher = _LOCAL_TIER_FETCHERS.get(name)
         if fetcher is None:
             raise ValueError(
                 f"unknown fetch tier {name!r}; valid tiers: {sorted(KNOWN_TIERS)}"
@@ -237,26 +259,26 @@ def fetch_and_cache(
     content_origin: str = "newsletter",
     content_id: str | None = None,
 ) -> str:
-    """Fetch ``url`` through an ordered tier list, persist, and return content.
+    """Fetch ``url``, persist, and return content.
 
-    ``tiers`` is required — every caller passes its tier list explicitly
-    (normally derived from ``tiers_for_url(url)``).
+    For service-backed kinds (arxiv, web, youtube, pdf, medium), the
+    ``tiers`` argument is informational — the orchestrator dispatches to
+    kp's fetcher service which owns the cascade. Passing a non-empty
+    ``tiers`` for a service-backed kind logs a WARN and is otherwise
+    ignored. This soft guard exists so subscription configs referencing
+    old tier names ("jina", "rapidapi", ...) don't break during cutover.
 
-    ``source_key`` is the value stored on the row (e.g. ``"super_data_science"``).
+    For NA-local kinds (podcast, facebook), ``tiers`` is the cascade order.
 
-    ``content_id`` lets the caller dictate the persist key — e.g. kp_queue uses
-    ``kp_queue::<notion_page_id>`` and needs writes to land on the listing stub,
-    not on a derived ``kp_queue::<url>`` sibling row. When omitted, derived from
-    ``source_key`` + ``url`` (the original URL-keyed behaviour).
+    ``content_id`` lets the caller dictate the persist key — e.g. kp_queue
+    uses ``kp_queue::<notion_page_id>`` and needs writes to land on the
+    listing stub, not on a derived ``kp_queue::<url>`` sibling row.
     """
     url = normalize_url(url)
     src_key = source_key or source_key_for_url(url)
     if content_id is None:
         content_id = store.make_content_id(src_key, url)
 
-    # Check cache — by content_id first, then by URL to catch cross-source duplicates
-    # (e.g. a Medium article fetched via fetch_user_content would have content_id
-    # "web::<url>" but may already exist as "medium::<url>")
     cached = store.get_content_by_id(content_id)
     if not cached or not cached.content_md:
         cached = store.get_content_by_url(url)
@@ -265,10 +287,115 @@ def fetch_and_cache(
         store.touch_content(cached.content_id)
         return cached.content_md
 
+    if src_key in _SERVICE_BACKED_KINDS:
+        if tiers:
+            logger.warning(
+                "fetch_and_cache: ignoring caller tiers=%s for service-backed "
+                "kind %r (%s)",
+                tiers,
+                src_key,
+                url,
+            )
+        return _fetch_via_service_and_persist(
+            url=url,
+            kind=src_key,
+            content_id=content_id,
+            src_key=src_key,
+            title=title,
+            author=author,
+            content_date=content_date,
+            newsletter_id=newsletter_id,
+            content_origin=content_origin,
+        )
+
+    return _fetch_via_local_cascade_and_persist(
+        url=url,
+        tiers=tiers,
+        content_id=content_id,
+        src_key=src_key,
+        title=title,
+        author=author,
+        content_date=content_date,
+        newsletter_id=newsletter_id,
+        content_origin=content_origin,
+    )
+
+
+def _fetch_via_service_and_persist(
+    *,
+    url: str,
+    kind: str,
+    content_id: str,
+    src_key: str,
+    title: str,
+    author: str,
+    content_date: date | None,
+    newsletter_id: int | None,
+    content_origin: str,
+) -> str:
+    logger.info("fetch_and_cache: dispatching %s (%s) via fetcher service", url, kind)
+    content = ""
+    successful_tier: str | None = None
+    error_reason = ""
+    try:
+        result = _fetch_via_service_sync(url=url, kind=kind)
+        content = result.content
+        successful_tier = result.fetch_tier or None
+        if not title and result.title:
+            title = result.title
+        if not author and result.author:
+            author = result.author
+        if content_date is None and result.content_date:
+            content_date = result.content_date
+        if content:
+            logger.info(
+                "fetch_and_cache: service returned %d chars (tier=%s) for %s",
+                len(content),
+                successful_tier,
+                url,
+            )
+        else:
+            error_reason = "service returned empty content"
+            logger.warning("fetch_and_cache: %s for %s", error_reason, url)
+    except ServiceUnreachable as exc:
+        error_reason = f"service unreachable: {exc}"[:300]
+        logger.error("fetch_and_cache: %s (%s)", error_reason, url)
+    except ServiceFetchFailed as exc:
+        error_reason = f"service returned {exc.status} (retryable={exc.retryable})"
+        logger.warning("fetch_and_cache: %s for %s", error_reason, url)
+
+    scrape_status = "full" if content else "snippet_only"
+    store.upsert_content_result(
+        content_id=content_id,
+        source_key=src_key,
+        content_date=content_date,
+        title=title,
+        content_md=content,
+        author=author,
+        url=url,
+        scrape_status=scrape_status,
+        fetch_tier=successful_tier,
+        fetch_attempts=1,
+        newsletter_id=newsletter_id,
+        content_origin=content_origin,
+    )
+    return content
+
+
+def _fetch_via_local_cascade_and_persist(
+    *,
+    url: str,
+    tiers: list[str],
+    content_id: str,
+    src_key: str,
+    title: str,
+    author: str,
+    content_date: date | None,
+    newsletter_id: int | None,
+    content_origin: str,
+) -> str:
     tier_specs = _resolve_named_tiers(tiers)
     content = ""
-    # Pre-initialise loop vars so the persist step below stays defined even if
-    # tiers is empty (would only happen on a misconfigured routing key).
     tier_name: str | None = None
     i = -1
     tier_errors: dict[str, str] = {}
@@ -278,9 +405,6 @@ def fetch_and_cache(
         try:
             result = fetcher(url)
         except Exception as exc:
-            # Safety net: tiers should catch their own exceptions and return
-            # FetchResult(error=…). This path means a tier leaked.
-            # Cap reason — see jina.py for rationale.
             reason = f"{type(exc).__name__}: {exc}"[:300]
             logger.error(
                 "fetch_and_cache: tier %s raised for %s — %s",
@@ -306,17 +430,6 @@ def fetch_and_cache(
                 url,
                 len(content),
             )
-            # Surface silent truncation from general-purpose fetchers (Jina,
-            # Tavily) on sites that gate full content behind auth (Facebook,
-            # X, LinkedIn). Doesn't reject — agent still gets *something*.
-            if is_likely_truncated(content):
-                logger.warning(
-                    "fetch_and_cache: tier %s content for %s looks truncated "
-                    "(ends mid-sentence or with 'see more'). Consider a "
-                    "dedicated fetcher for this domain.",
-                    tier_name,
-                    url,
-                )
             break
         else:
             tier_errors[tier_name] = result.error or "empty result"
@@ -329,7 +442,7 @@ def fetch_and_cache(
 
     scrape_status = "full" if content else "snippet_only"
     successful_tier = tier_name if content else None
-    attempts = i + 1  # number of tiers tried
+    attempts = i + 1
 
     if not content:
         summary = (
@@ -337,7 +450,6 @@ def fetch_and_cache(
         )
         logger.warning("fetch_and_cache: all tiers failed for %s — %s", url, summary)
 
-    # Persist to store (even on failure, to record the attempt with metadata)
     store.upsert_content_result(
         content_id=content_id,
         source_key=src_key,

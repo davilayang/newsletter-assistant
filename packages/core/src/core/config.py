@@ -64,6 +64,15 @@ class Settings(BaseSettings):
     ollama_api_key: str = ""
 
     # Content fetcher
+    fetcher_url: str = Field(
+        default="http://kp-fetcher:8000",
+        description=(
+            "Base URL for kp's standalone fetcher service. NA dispatches "
+            "article/arxiv/youtube/medium/pdf URLs to `POST {fetcher_url}/v1/fetch`. "
+            "Default targets the kp-fetcher alias on the shared `kos-network` "
+            "Docker network; override locally with e.g. http://localhost:8001."
+        ),
+    )
     youtube_proxy_url: str = (
         ""  # optional — SOCKS proxy for YouTube (cloud IP workaround)
     )
