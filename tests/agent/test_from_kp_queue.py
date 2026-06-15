@@ -446,8 +446,10 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
         )
 
     assert captured["tiers"][0] == "kp_queue_cache"
-    # URL-kind default for arxiv URLs follows the cache tier.
-    assert captured["tiers"][1:] == ["arxiv", "jina"]
+    # Arxiv is service-backed post-Phase-4; the orchestrator dispatches a
+    # cache-miss to kp's fetcher service rather than cascading NA-local
+    # arxiv/jina tiers, so no fallback tier names follow the cache tier.
+    assert captured["tiers"][1:] == []
     assert captured["source_key"] == "kp_queue"
     assert captured["content_origin"] == "kp_queue"
     # mark_consumed now receives the page_id parsed from content_id directly,

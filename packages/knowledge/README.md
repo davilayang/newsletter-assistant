@@ -6,8 +6,8 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 
 | Subsystem | What it does | Outputs to |
 |---|---|---|
-| `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings | (returned as Python objects) |
-| `fetcher/`  | Tiered article + podcast + YouTube fetch with waterfall fallback | `data/raw_store.db` (auto-cached) |
+| `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings; also exposes `fetch_feed()` for the RSS-XML HTTP wrapper | (returned as Python objects) |
+| `fetcher/`  | URL classification + dispatch to kp's standalone fetcher service over the shared `kos-network` (plus one local tier, `kp_queue_cache`) | `data/raw_store.db` (auto-cached) |
 | `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/raw_store.db` |
 | `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, policy log, core.llm call payloads (input + output); `lens_log` table is frozen as of v0.31.0 (no new rows written) | `data/sessions.db` |
 | `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
@@ -37,25 +37,15 @@ packages/knowledge/
 │   │   ├── tldr.py
 │   │   ├── the_batch.py
 │   │   ├── boring_cashcow.py
-│   │   ├── rss_feed.py                ← podcast RSS/Atom (audio enclosures)
+│   │   ├── rss_feed.py                ← RSS/Atom parse + fetch_feed() HTTP wrapper
 │   │   └── youtube_playlist.py        ← YouTube playlist/channel Atom feed
 │   └── fetcher/
-│       ├── README.md                  ← tier contract + registration recipe
-│       ├── orchestrator.py            ← fetch_and_cache() — single entry point
+│       ├── README.md                  ← dispatcher contract + extension recipe
+│       ├── orchestrator.py            ← fetch_and_cache() — single entry point, dispatches to kp service
+│       ├── service_client.py          ← HTTP client for kp's POST /v1/fetch (sync + async)
+│       ├── url_kinds.py               ← URL classifiers (arxiv/youtube/facebook/pdf/audio) + ID extractors
 │       ├── data_models.py             ← FetchResult dataclass
-│       ├── validator.py               ← is_valid_content() — paywall/Cloudflare detection
-│       ├── jina.py                    ← Tier: Jina Reader (r.jina.ai)
-│       ├── rapid_api.py               ← Tier: mediumapi.com (Medium-only)
-│       ├── tavily.py                  ← Tier: Tavily Extract (non-Medium fallback)
-│       ├── youtube_api.py             ← Tier: youtube-transcript-api
-│       ├── podcast.py                 ← Tier: httpx download → Groq Whisper
-│       ├── arxiv_fetcher.py           ← Tier: arxiv API + pymupdf4llm PDF→markdown
-│       ├── pdf_extract.py             ← Shared pymupdf4llm extractor (used by arxiv + pdf tiers)
-│       ├── pdf_fetcher.py             ← Tier: generic PDF URLs (pymupdf4llm only)
-│       ├── facebook_scraper_api4.py   ← Tier: Facebook posts (RapidAPI scraperapi4)
-│       ├── facebook_scraper3.py       ← Tier: Facebook posts fallback (RapidAPI scraper3)
-│       ├── kp_queue.py                ← Tier: kp's local queue.db extraction cache (kp_queue subscription only)
-│       └── rss.py                     ← Utility: fetch RSS/Atom XML (no parsing)
+│       └── kp_queue.py                ← Local tier: kp's queue.db extraction cache (kp_queue subscription only)
 └── pyproject.toml
 ```
 
@@ -85,35 +75,22 @@ Consumers:
 - **`packages/mcp/`** — `vector_store.search_*`, `store.get_content_by_id`, `session_store.get_session*`
 - **`scripts/`** — `fetch_and_cache`, `store` upsert helpers (re-embed, backfill jobs)
 
-## Fetcher tiers
+## Fetcher dispatch
 
-`fetch_and_cache(url)` routes by content type and walks tiers in order, returning the first success and recording which tier won + how many attempts.
+`fetch_and_cache(url)` checks the local cache first; on miss it dispatches to kp's standalone fetcher service (`POST {FETCHER_URL}/v1/fetch`) for every URL kind kp handles — article/web, arxiv, youtube, medium, pdf, facebook, podcast. The service owns the tier cascade; NA receives `markdown`, `tier_used`, `tier_log`, `etag`, and metadata back. The one NA-local tier left is `kp_queue_cache`, which the kp_queue subscription handler prepends to short-circuit when kp has already extracted a URL into its `queue.db`.
 
-| Source | Tier order |
-|---|---|
-| YouTube URLs  | `youtube_captions` |
-| Podcast audio | `groq_whisper` (ffmpeg-chunked if >25 MB) |
-| arXiv URLs    | `arxiv` → `jina` |
-| Medium URLs   | `jina` → `rapidapi` |
-| PDF URLs      | `pdf` (pymupdf4llm; heavy PDFs route through kp's async pipeline) |
-| Facebook URLs | `facebook_scraper_api4` → `facebook_scraper3` |
-| Other URLs    | `jina` → `tavily` |
+Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's env, not NA's. Failures during a kp deploy window surface as `ServiceFetchFailed(retryable=True)`; the orchestrator writes a `snippet_only` row instead of crashing.
 
-Subscription drilldowns can prepend extra tiers via `SourceHandler.prefix_tiers` — `kp_queue` items prepend `kp_queue_cache` to short-circuit when kp has already extracted the URL. See [`src/knowledge/fetcher/README.md`](src/knowledge/fetcher/README.md) for the tier contract.
+See [`src/knowledge/fetcher/README.md`](src/knowledge/fetcher/README.md) for the dispatch contract.
 
 State machine on each cached row:
 - `scrape_status`: `pending → snippet_only → partial → full` (advances only, never regresses)
 - `vector_status`: `pending → indexing → indexed → skip`
-- `fetch_tier`: which tier won
+- `fetch_tier`: which tier won (set by kp's service for service-backed kinds)
 - `fetch_attempts`: how many tries (escalation log)
-
-Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAVILY_API_KEY`, `RAPIDAPI_KEY` only for tiers you want available.
 
 ## Notable quirks
 
-- **`ffmpeg` required** for podcast tier (audio chunking; without it, Groq Whisper would OOM on >25 MB MP3s).
-- **YouTube SOCKS proxy** — cloud IPs are blocked from caption API. Set `YOUTUBE_PROXY_URL=socks5://<pi>:1080` to route via a residential proxy.
-- **Content validator** rejects Cloudflare challenge pages, "member-only story" paywalls, and bodies <1000 chars — protects downstream embedding pipeline from junk.
 - **Deterministic content IDs** — `source_key::identity` format keeps re-fetches idempotent across runs.
 - **Vector chunking** — 800 tokens (~3200 chars) with 100-token overlap; embedding model `all-mpnet-base-v2` (768-dim).
 
@@ -125,10 +102,8 @@ Tiers gracefully skip when their API key is missing — set `JINA_API_KEY`, `TAV
 3. Wire it from `services/agent/subscriptions/` (one fetcher per source type).
 4. Add the subscription to `config/subscriptions.yaml`.
 
-**Add a new fetcher tier:**
-1. New module in `src/knowledge/fetcher/`. Return `FetchResult` (`content`, `title`, `author`, `content_date`, `error`).
-2. Register in `orchestrator._TIER_FETCHERS` and in `core/config_loaders.KNOWN_TIERS`.
-3. Tag with an `error` string on failure — the orchestrator emits an aggregated `all tiers failed for <url> — t1=…, t2=…` log line for diagnosis.
+**Add a new URL kind / fetcher tier:**
+Default: add it kp-side (the standalone fetcher service). NA picks it up automatically — register a new classifier in `url_kinds.py`, map it in `orchestrator.source_key_for_url`, add the name to `_SERVICE_BACKED_KINDS`. Only add an NA-local tier (like `kp_queue_cache`) if the work genuinely doesn't belong in the service (cross-repo direct read, NA-specific cache, etc.) — then register in `orchestrator._LOCAL_TIER_FETCHERS` + `core/config_loaders.KNOWN_TIERS`.
 
 **Query content:**
 - By URL/ID: `store.get_content_by_id()` / `store.get_content_by_url()`

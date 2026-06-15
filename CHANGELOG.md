@@ -9,6 +9,26 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.37.0] — 2026-06-15
+
+### Changed
+
+- Content fetching cut over to kp's standalone fetcher service. URL kinds `arxiv`, `web`, `youtube`, `pdf`, `medium`, `facebook`, AND `podcast` now dispatch via `POST {FETCHER_URL}/v1/fetch` over the shared `kos-network` Docker network; only `kp_queue_cache` (cross-repo SQLite direct read on kp's `queue.db`) stays NA-local. Podcast was the last cutover and went out ahead of kp Phase 5b's deploy — podcast fetches may surface `ServiceFetchFailed(retryable=True)` during kp's deploy window; subscription drilldown stays soft (writes a `snippet_only` row with empty `content_md` and the service's `tier_log` is captured in logs). Empirical validation: 14/15 sample URLs across kinds returned equal-or-cleaner content via service vs NA's historical scrapes; medium URLs now produce ~50% smaller rows because the service strips Medium nav chrome that NA's old jina-only path captured; facebook live-tested 2/2 against NA-history post URLs (3859 + 2288 chars via `facebook_api4`). (`packages/knowledge/src/knowledge/fetcher/`, `services/agent/src/agent/subscriptions/from_email.py`, `docker-compose.yml`, `.env.example`)
+- `core.config.Settings.fetcher_url` introduced (default `http://kp-fetcher:8000`). Caller-supplied tier overrides for service-backed kinds are silently dropped with a WARN log — keeps old subscription configs referencing tier names like `"jina"`/`"rapidapi"`/`"facebook_scraper_api4"` parsing cleanly during cutover. (`packages/core/src/core/config.py`, `packages/knowledge/src/knowledge/fetcher/orchestrator.py`)
+- `FetchResult` dataclass gains a `fetch_tier: str` field so service-backed fetches can attribute the winning tier (kp's `tier_used`) to the `raw_store.contents.fetch_tier` column. `etag` and `tier_log` from the service payload are intentionally dropped at the mapping layer — NA's contents table has no columns for them, and a future staleness-guard PR will plumb them in lockstep with the schema migration that needs them. (`packages/knowledge/src/knowledge/fetcher/data_models.py`, `packages/knowledge/src/knowledge/fetcher/service_client.py`)
+
+### Removed
+
+- Deleted NA-local fetcher modules now handled service-side: `jina.py`, `tavily.py`, `validator.py`, `pdf_fetcher.py`, `pdf_extract.py`, `rapid_api.py`, `facebook_scraper3.py`, `facebook_scraper_api4.py`, `arxiv_fetcher.py`, `youtube_api.py`, `podcast.py`. URL classifiers + ID extractors consolidated into a single new `url_kinds.py` (`is_arxiv_url`/`extract_arxiv_id`, `is_youtube_url`/`extract_video_id`, `is_facebook_url`, `is_pdf_url`, `is_audio_url`). `fetcher/rss.py` (the tiny HTTP wrapper for feed XML) merged into `parsers/rss_feed.py` next to the feed parser. Final `packages/knowledge/src/knowledge/fetcher/` shape: 6 Python files (was 17). Dependencies dropped from `packages/knowledge/pyproject.toml`: `tavily-python`, `youtube-transcript-api`, `pysocks`, `arxiv`, `pymupdf4llm`, `tenacity`, `groq` (transitive: `pymupdf`, `defusedxml`); `ffmpeg` removed from `docker/agent/Dockerfile`. (`packages/knowledge/`, `docker/agent/Dockerfile`, `CLAUDE.md`)
+- Dropped dead per-tier env vars that NA no longer reads (they live in kp's env now): `YOUTUBE_PROXY_URL`, `JINA_API_KEY`, `TAVILY_API_KEY`, `RAPIDAPI_KEY`. Removed corresponding `Settings` fields, `.env.example` lines, `k8s/secret.env.template` lines, `scripts/setup-youtube-proxy.sh`, and the stale `packages/knowledge/src/knowledge/fetcher/README.md` (tier contract doc no longer reflects the codebase). (`packages/core/src/core/config.py`, `.env.example`, `CLAUDE.md`, `packages/knowledge/README.md`, `k8s/secret.env.template`)
+- Deleted `scripts/backfill_metadata.py` (one-off backfill that called `jina.fetch` directly); future metadata backfills should re-fetch via `fetch_and_cache` which now sources metadata from the service's `metadata` envelope.
+
+### Added
+
+- `knowledge.fetcher.service_client` — sync (`_fetch_via_service_sync`) and async (`fetch_via_service`) entry points wrapping `POST /v1/fetch`. Maps kp's wire shape to NA's `FetchResult`. Exception types: `ServiceUnreachable` (transport failure) and `ServiceFetchFailed(retryable: bool)` (problem+json non-200). Sync wrapper uses a thread-local `httpx.Client` rather than `asyncio.run()` per call. (`packages/knowledge/src/knowledge/fetcher/service_client.py`)
+
+---
+
 ## [0.35.13] — 2026-06-15
 
 ### Changed

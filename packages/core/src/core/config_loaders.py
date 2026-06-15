@@ -42,11 +42,14 @@ SourceType = Literal[
 ]
 SOURCE_TYPES: frozenset[str] = frozenset(get_args(SourceType))
 
-# Names of valid fetch tiers. The orchestrator
-# (`knowledge.fetcher.orchestrator._TIER_FETCHERS`) imports `KNOWN_TIERS` and
-# asserts at module load that every name has an implementation; otherwise
-# startup fails with "tier registry drift". Adding a new tier means adding a
-# name here AND a fetcher implementation there in the same commit.
+# Names of valid fetch tiers. Cross-checked at orchestrator import time
+# against `_LOCAL_TIER_FETCHERS` (locally-implemented tiers) ∪
+# `_SERVICE_TIER_NAMES` (service-handled tier names kept here as
+# placeholders so old subscription configs still parse). Drift trips a
+# module-load assertion. Adding a new local tier means adding both a name
+# here and a fetcher implementation in the orchestrator's local registry
+# in the same commit; adding a service-handled name only needs an entry
+# here plus `_SERVICE_TIER_NAMES`.
 TierName = Literal[
     "youtube_captions",
     "groq_whisper",

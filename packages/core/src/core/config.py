@@ -63,13 +63,19 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ollama_api_key: str = ""
 
-    # Content fetcher
-    youtube_proxy_url: str = (
-        ""  # optional — SOCKS proxy for YouTube (cloud IP workaround)
+    # Content fetcher — fetching itself runs in kp's standalone service.
+    # Per-tier API keys (jina, rapidapi, tavily, llamaparse, youtube proxy)
+    # live in kp's env, not NA's.
+    fetcher_url: str = Field(
+        default="http://kp-fetcher:8000",
+        description=(
+            "Base URL for kp's standalone fetcher service. NA dispatches "
+            "article/arxiv/youtube/medium/pdf/facebook/podcast URLs to "
+            "`POST {fetcher_url}/v1/fetch`. Default targets the kp-fetcher "
+            "alias on the shared `kos-network` Docker network; override "
+            "locally with e.g. http://localhost:8001."
+        ),
     )
-    jina_api_key: str = ""  # optional — higher rate limits on Jina Reader
-    rapidapi_key: str = ""  # required for Tier 2 (mediumapi.com)
-    tavily_api_key: str = ""  # optional — Tavily Extract for generic URLs
 
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies

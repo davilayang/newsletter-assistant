@@ -1,6 +1,7 @@
 # knowledge/parsers/rss_feed.py
 # Parse RSS/Atom feeds (currently tuned for podcast feeds with audio enclosures). — extract episode listings.
-# Pure parsing logic only; no network access, no database writes.
+# Also exposes `fetch_feed` — a tiny HTTP wrapper to GET the feed XML — for
+# callers (subscription drilldowns) that need both the fetch and the parse.
 
 import logging
 import re
@@ -10,6 +11,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 import feedparser
+import httpx
 
 from knowledge.parsers.data_models import SubscriptionItemRef
 
@@ -17,6 +19,20 @@ logger = logging.getLogger(__name__)
 
 _MAX_EPISODES = 20
 _SNIPPET_MAX_LENGTH = 280
+_USER_AGENT = "Mozilla/5.0 (compatible; FeedFetcher)"
+
+
+def fetch_feed(feed_url: str, *, timeout: float = 10.0) -> str:
+    """Fetch an RSS/Atom feed and return the raw XML string.
+
+    Raises ``httpx.HTTPError`` on transport failures and
+    ``httpx.HTTPStatusError`` on non-2xx responses.
+    """
+    with httpx.Client(follow_redirects=True, timeout=timeout) as client:
+        resp = client.get(feed_url, headers={"User-Agent": _USER_AGENT})
+        resp.raise_for_status()
+        return resp.text
+
 
 # Audio MIME type prefix or common audio file extensions.
 _AUDIO_MIME_RE = re.compile(r"^audio/", re.IGNORECASE)

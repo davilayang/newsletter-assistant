@@ -39,14 +39,14 @@ async def main() -> int:
 
     from agent.sub_agent import sub_agent_call
     from core.prompts import get_prompt
-    from knowledge.fetcher.arxiv_fetcher import fetch as fetch_arxiv
+    from knowledge.fetcher.service_client import _fetch_via_service_sync
 
-    print("Fetching arxiv content...")
+    print("Fetching arxiv content via fetcher service...")
     fetch_start = asyncio.get_event_loop().time()
-    fetch_result = fetch_arxiv(url)
+    fetch_result = _fetch_via_service_sync(url=url, kind="arxiv")
     fetch_dur = (asyncio.get_event_loop().time() - fetch_start) * 1000
-    if fetch_result.error or not fetch_result.content:
-        print(f"FAILED: arxiv fetch errored: {fetch_result.error}")
+    if not fetch_result.content:
+        print("FAILED: arxiv fetch via service returned empty content")
         return 1
     content = fetch_result.content
     print(f"  fetched {len(content):,} chars in {fetch_dur:.0f}ms\n")

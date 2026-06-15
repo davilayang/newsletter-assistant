@@ -18,9 +18,8 @@ import logging
 import httpx
 
 from knowledge import store
-from knowledge.fetcher.rss import fetch_feed
 from knowledge.parsers.data_models import SubscriptionItemRef
-from knowledge.parsers.rss_feed import parse_rss_feed
+from knowledge.parsers.rss_feed import fetch_feed, parse_rss_feed
 
 from agent.subscriptions._identity import make_subscription_content_id
 from agent.subscriptions._pagination import build_listing_header

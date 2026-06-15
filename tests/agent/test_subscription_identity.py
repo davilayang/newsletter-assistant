@@ -37,7 +37,9 @@ def test_youtube_preserves_v_param() -> None:
 @patch("knowledge.fetcher.orchestrator.store.upsert_content_result")
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_url", return_value=None)
 @patch("knowledge.fetcher.orchestrator.store.get_content_by_id", return_value=None)
+@patch("knowledge.fetcher.orchestrator._fetch_via_service_sync")
 def test_matches_what_fetch_and_cache_writes(
+    mock_svc: MagicMock,
     _mock_by_id: MagicMock,
     _mock_by_url: MagicMock,
     mock_upsert: MagicMock,
@@ -48,11 +50,12 @@ def test_matches_what_fetch_and_cache_writes(
     url = "https://example.com/article?utm_source=x"
     source = "medium"
 
-    fake = MagicMock(return_value=FetchResult(content="x" * 1500))
-    with patch.dict("knowledge.fetcher.orchestrator._TIER_FETCHERS", {"jina": fake}):
-        fetch_and_cache(url, tiers=["jina"], source_key=source, content_origin="user")
+    mock_svc.return_value = FetchResult(content="x" * 1500, fetch_tier="jina")
+    fetch_and_cache(url, tiers=[], source_key=source, content_origin="user")
 
-    fake.assert_called_once_with(normalize_url(url))
+    mock_svc.assert_called_once()
+    # The orchestrator passes the normalised URL to the service client.
+    assert mock_svc.call_args.kwargs["url"] == normalize_url(url)
     written_cid = mock_upsert.call_args.kwargs["content_id"]
     assert written_cid == make_subscription_content_id(source, url)
 

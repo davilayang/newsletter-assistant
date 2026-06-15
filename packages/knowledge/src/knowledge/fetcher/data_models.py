@@ -11,16 +11,15 @@ class FetchResult:
             Empty string signals the tier failed.
         title: Article/video title extracted by the tier, when available.
         author: Author/channel name extracted by the tier, when available.
-        error: Short reason string when ``content`` is empty. Conventions:
-
-            - HTTP failures: ``"HTTP 403"``, ``"HTTP 429 (rate limited)"``
-            - Library exceptions: ``f"{type(exc).__name__}: {exc}"`` —
-              e.g. ``"IpBlocked: YouTube is blocking requests..."``,
-              ``"TimeoutException"``
-            - Validation failures: ``"invalid content (123 chars)"``,
-              ``"empty markdown"``, ``"no results returned"``
-            - Configuration: ``"TAVILY_API_KEY not configured"``,
-              ``"quota exhausted"``
+        error: Short reason string when ``content`` is empty. Used by
+            NA-local tiers (today, only ``kp_queue_cache``); service-backed
+            fetches surface failures through ``ServiceFetchFailed`` exceptions
+            in ``service_client`` instead.
+        content_date: Publication date when the tier surfaces it.
+        fetch_tier: Tier-name attribution. Set by service-backed fetches
+            from kp's ``tier_used`` (e.g. ``"jina"``, ``"rapidapi"``,
+            ``"pymupdf4llm"``). Empty for local fetches — the orchestrator
+            attributes the local tier name externally before persisting.
     """
 
     content: str = ""
@@ -28,3 +27,4 @@ class FetchResult:
     author: str = ""
     error: str = ""
     content_date: date | None = None
+    fetch_tier: str = ""
