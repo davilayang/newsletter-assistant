@@ -24,8 +24,11 @@ Wire shape from kp (see ``knowledge-pipeline/services/fetcher/src/fetcher/types.
     }
 
 Mapped to NA's ``FetchResult``. ``metadata.title`` → ``title``,
-``metadata.author`` → ``author``, ``metadata.content_date`` → ``content_date``,
-``etag`` and ``tier_log`` preserved directly.
+``metadata.author`` → ``author``, ``metadata.content_date`` →
+``content_date``, ``tier_used`` → ``fetch_tier``. ``etag`` and
+``tier_log`` are dropped — NA's ``raw_store.contents`` has no columns
+for them; a future staleness-guard PR will plumb them in lockstep with
+the schema migration that needs them.
 
 Failure mapping:
 
@@ -96,14 +99,19 @@ def _parse_content_date(raw: object) -> date | None:
 
 
 def _map_response(payload: dict[str, Any]) -> FetchResult:
+    """Map kp's wire shape to NA's `FetchResult`.
+
+    `etag` and `tier_log` from the payload are intentionally dropped:
+    NA's `raw_store.contents` has no columns for them. A future
+    staleness-guard PR will re-add the fields in lockstep with a schema
+    migration and the actual cache-invalidation logic.
+    """
     metadata = payload.get("metadata") or {}
     return FetchResult(
         content=payload.get("markdown") or "",
         title=str(metadata.get("title") or ""),
         author=str(metadata.get("author") or ""),
         content_date=_parse_content_date(metadata.get("content_date")),
-        tier_log=list(payload.get("tier_log") or []),
-        etag=str(payload.get("etag") or ""),
         fetch_tier=str(payload.get("tier_used") or ""),
     )
 

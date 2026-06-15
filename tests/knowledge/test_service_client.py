@@ -56,8 +56,7 @@ async def test_fetch_via_service_maps_200_to_fetchresult() -> None:
     assert r.title == "Hello"
     assert r.author == "Smith"
     assert r.content_date is not None
-    assert r.etag == "abc123etag"
-    assert r.tier_log == payload["tier_log"]
+    assert r.fetch_tier == "pymupdf4llm"
     assert r.error == ""
 
 
@@ -154,4 +153,4 @@ def test_sync_wrapper_returns_fetchresult(monkeypatch: pytest.MonkeyPatch) -> No
 
     r = _fetch_via_service_sync(url="https://example.com/page", kind="web")
     assert r.content == payload["markdown"]
-    assert r.etag == payload["etag"]
+    assert r.fetch_tier == "jina"

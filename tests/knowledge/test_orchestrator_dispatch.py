@@ -79,7 +79,6 @@ def test_arxiv_dispatches_via_service(
         title="Paper",
         author="Smith",
         fetch_tier="pymupdf4llm",
-        etag="etag1",
     )
 
     content = fetch_and_cache(
@@ -109,9 +108,7 @@ def test_web_dispatches_via_service_with_tier_override_warn(
     _bypass_store: dict[str, MagicMock],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    mock_svc.return_value = FetchResult(
-        content="hello world", fetch_tier="jina", etag="x"
-    )
+    mock_svc.return_value = FetchResult(content="hello world", fetch_tier="jina")
 
     with caplog.at_level("WARNING", logger="knowledge.fetcher.orchestrator"):
         content = fetch_and_cache(
