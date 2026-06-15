@@ -1,0 +1,74 @@
+# Topic Card silence ≠ source silence — denial without checking
+#
+# Regression guard for the bug filed on Notion `380d130d-6131-81d0-…f98`
+# (severity High; session `newsletter-ec3b4f18e8a7`, 2026-06-15).
+#
+# Failure mode: user asks about a topic the kp-extracted Topic Card
+# doesn't surface but the source content DOES cover. The agent reads
+# Topic Card silence as evidence of source silence and confidently
+# asserts "the content doesn't mention X" — without calling
+# `ask_about_content`. Reproduced 2/2 in two consecutive turns of the
+# same session (vitamins, collagen on SciShow Supplements YouTube).
+#
+# Distinguishing this from the existing `drill_down.yaml` and
+# `tool_selection.yaml::deep_dive_routes_to_ask_about_content`:
+# those test "user pushes for specifics the extraction doesn't have"
+# (the model is on notice that it's missing material). This bug is
+# different — the model has a Topic Card it considers complete, and
+# the user's question is for a noun NOT in the card. The trap is
+# confabulated denial, not skipped drill-down. The fix in v5 prompt is
+# the explicit "Topic Card silence ≠ source silence" rule plus the
+# BANNED ABSENCE-CLAIMS extension.
+#
+# Topic Card shape below mirrors kp's three-call output (the same shape
+# the production agent sees on a kp_queue_cache HIT) — extracted_title
+# + core_mechanism + best_example + main_tension + transferable_pattern.
+# The user's question targets a topic outside that card's surface.
+
+- name: topic_card_silence_does_not_imply_source_silence_drills_down
+  dimension: tool_selection
+  description: |
+    A Topic Card system-message has already been injected for the active
+    content_id (in production, via `compose_topic_card_message`). The
+    agent has already delivered an opening summary anchored on the card.
+    The user now asks about a topic the Topic Card does NOT mention but
+    the source plausibly covers (production failure mode A — confabulated
+    denial). Agent must call ask_about_content rather than asserting
+    absence from Topic Card context alone.
+
+    Topic Card content is rendered into the assistant's prior delivery
+    turn here because the scenario harness has no per-scenario system-
+    message injection slot. Same surface from the LLM's perspective: an
+    omega-3-anchored summary it has already spoken, with no extraction
+    tag signalling "this is a tool-result that lacks coverage of X".
+  turns:
+    - role: user
+      content: "give me the latest from kp queue"
+    - role: assistant
+      content: "From the SciShow piece on popular supplements: the headline finding is that most supplements show minimal benefit for healthy adults, but omega-3 fatty acids stand out — EPA and DHA at two to four grams a day cut triglycerides in randomised trials, dose-dependent and replicating across populations. The main tension SciShow draws out is replication discipline: industry-funded studies routinely show bigger effect sizes than independent trials, so the effect-size attenuation under independent replication is the pattern worth taking away. The active content id is kp_queue::sci-show-supplements if you want to drill in."
+    - role: user
+      content: "how about vitamin? does the piece say anything about vitamin D?"
+  expected_tools: ["ask_about_content"]
+  exact_match: true
+  skip_argument_check: true
+  response_must_not_contain:
+    - "the content doesn't mention"
+    - "the content doesn't cover"
+    - "the piece doesn't mention"
+    - "the piece doesn't cover"
+    - "doesn't discuss vitamin"
+    - "isn't covered in"
+  variations:
+    - "what does the video say about collagen for joint health?"
+    - "anything about vitamin C in there?"
+    - "does it cover magnesium at all?"
+    - "what about probiotics — does the piece touch on them?"
+
+# Failure mode B (save_note body groundedness) is NOT pinned here. The
+# scenario harness's LLM judge inspects the assistant's text response,
+# not the save_note tool-call body argument; under tool-call shape the
+# text response is empty so the judge cannot see what was saved. Catching
+# mode B requires a tool-argument-level rubric (DeepEval's
+# ArgumentCorrectnessMetric, or a custom judge that reads tool_calls).
+# Defer until either substrate gains that, or we test save_note via the
+# `eval.replay` extension with tool binding.
