@@ -20,6 +20,7 @@ from ._common import (
     spawn_publish_followups,
     validate_url,
 )
+from .subscriptions import _FILLER_GRACE_S
 
 logger = logging.getLogger(__name__)
 
@@ -69,17 +70,6 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
         await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
         content = cached.content_md
     else:
-        if src_key == "podcast":
-            context.session.say("Transcribing the podcast now. This may take a moment.")
-        elif src_key == "youtube":
-            context.session.say("Fetching the YouTube transcript now.")
-        elif src_key == "arxiv":
-            context.session.say("Fetching the paper now. This may take a moment.")
-        elif src_key == "pdf":
-            context.session.say("Fetching the PDF now. This may take a moment.")
-        else:
-            context.session.say("Fetching the content now.")
-
         tiers = tiers_for_url(normalized)
         task = asyncio.ensure_future(
             loop.run_in_executor(
@@ -87,6 +77,26 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
                 lambda: fetch_and_cache(url, tiers=tiers, content_origin="user"),
             )
         )
+
+        # Skip the filler when fetch returns inside the grace window —
+        # cache HITs and sub-second tiers don't need it, and the extra
+        # SpeechHandle competes with the post-tool reply (see
+        # subscriptions.py for the kp_queue_cache HIT incident).
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=_FILLER_GRACE_S)
+        except asyncio.TimeoutError:
+            if src_key == "podcast":
+                context.session.say(
+                    "Transcribing the podcast now. This may take a moment."
+                )
+            elif src_key == "youtube":
+                context.session.say("Fetching the YouTube transcript now.")
+            elif src_key == "arxiv":
+                context.session.say("Fetching the paper now. This may take a moment.")
+            elif src_key == "pdf":
+                context.session.say("Fetching the PDF now. This may take a moment.")
+            else:
+                context.session.say("Fetching the content now.")
 
         await context.speech_handle.wait_if_not_interrupted([task])
         # Speech interruption alone is not a reason to drop a completed fetch —
@@ -149,7 +159,6 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
         logger.info(
             "fetch_user_content: routing %s through %s handler", stub_url, source
         )
-        context.session.say("Fetching the content now.")
         tiers: list[str] = [
             *handler.prefix_tiers(stub_url),
             *tiers_for_url(stub_url),
@@ -170,6 +179,10 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
                 ),
             )
         )
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=_FILLER_GRACE_S)
+        except asyncio.TimeoutError:
+            context.session.say("Fetching the content now.")
         await context.speech_handle.wait_if_not_interrupted([task])
         if not task.done():
             logger.info("fetch_user_content: interrupted before fetch completed")

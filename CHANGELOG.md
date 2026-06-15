@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Subscription drilldown filler no longer fires on fast cache HITs.** `fetch_subscription_item`, `fetch_user_content`, and `_fetch_via_subscription_handler` now race the fetch against a 400 ms grace window; the "Fetching the content now." / source-specific filler only speaks if the fetch is still pending past the window. kp_queue_cache HITs return in ~2 ms, so the filler is suppressed entirely on that path — eliminating the useless utterance and removing the extra SpeechHandle that competed with the post-tool content-delivery reply in the LiveKit speech queue (correlated with consecutive-drilldown stalls observed in session `newsletter-ec3b4f18e8a7`, 2026-06-15: 4 stalls in 6 drilldowns, ~1m37s of user-facing silence on the worst case). Slow MISS fetches (Medium, podcast) still hear the filler. (`services/agent/src/agent/tools/subscriptions.py`, `services/agent/src/agent/tools/content.py`)
+
 ---
 
 ## [0.35.12] — 2026-06-13

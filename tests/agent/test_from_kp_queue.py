@@ -637,3 +637,142 @@ async def test_fetch_subscription_item_non_kp_queue_does_not_prepend_cache_tier(
     assert "kp_queue_cache" not in captured["tiers"]
     mock_mark.assert_not_called()
     assert result is not None
+
+
+# ---------------------------------------------------------------------------
+# Filler-reply suppression on fast (cache-HIT) drilldowns
+#
+# Production incident 2026-06-15 (Notion bug 380d130d…11b): when
+# kp_queue_cache HIT lands in <1s, the "Fetching the content now." filler
+# is useless and the extra SpeechHandle competing for the post-tool
+# scheduling window correlates with a missed content-delivery LLM
+# dispatch on consecutive drilldowns (~60% repro rate in session
+# newsletter-ec3b4f18e8a7). Suppress the filler when fetch returns within
+# the grace window — keep it for slow MISS-branch fetches where the user
+# would otherwise hear seconds of silence.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_skips_filler_on_fast_cache_hit():
+    """Fast fetch (kp_queue_cache HIT, returns ~instantly) must NOT fire the
+    "Fetching the content now." filler. The filler is for user reassurance
+    during multi-second fetches; on a sub-second cache HIT it's noise that
+    plays AFTER the actual content has already been prepared, and it
+    contends for the post-tool scheduling slot with the content-delivery
+    reply."""
+
+    def _fake_fetch_and_cache(url, **kwargs):
+        return "Raw body content from kp queue.db. " * 20
+
+    kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
+
+    from core.extraction.schemas import Followups, TopicCard
+    from knowledge.fetcher.kp_queue import KpExtractionArtifacts
+
+    kp_artifacts = KpExtractionArtifacts(
+        topic_card_md=kp_topic_card,
+        topic_card=TopicCard(
+            extracted_title="kp Title",
+            core_mechanism="kp summary.",
+            best_example="kp specific example.",
+            transferable_pattern="apply elsewhere.",
+            main_tension="speed vs depth.",
+        ),
+        followups=Followups(questions=["q1?", "q2?", "q3?", "q4?"]),
+    )
+
+    stub = _make_stub_row(url="https://arxiv.org/abs/2605.00001", source_key="kp_queue")
+    ctx = _make_context()
+
+    with (
+        patch("agent.tools.subscriptions.store.get_content_by_id", return_value=stub),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {
+                "kp_queue": {
+                    "label": "Knowledge Queue",
+                    "type": "kp_queue",
+                    "type_attrs": {},
+                    "speech_aliases": ["kp queue"],
+                }
+            },
+        ),
+        patch(
+            "agent.subscriptions._handlers.load_kp_extraction_artifacts_by_page_id",
+            return_value=kp_artifacts,
+        ),
+        patch("agent.subscriptions._handlers.mark_consumed"),
+        patch("agent.tools.subscriptions.persist_topic_card"),
+        patch("agent.tools.subscriptions.spawn_publish_followups"),
+        patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            ctx,
+            content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
+        )
+
+    assert result == kp_topic_card
+
+    # No filler — the fetch completed inside the grace window.
+    say_texts = [call.args[0] for call in ctx.session.say.call_args_list]
+    assert (
+        "Fetching the content now." not in say_texts
+    ), f"expected no filler on fast cache-HIT, got: {say_texts!r}"
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_item_says_filler_on_slow_fetch():
+    """Slow fetch (cache MISS) — the filler MUST still fire so the user
+    knows the agent is working. The grace window must be short enough that
+    a multi-second fetch is announced before the user assumes the agent
+    has stalled."""
+    import time
+
+    def _slow_fetch_and_cache(url, **kwargs):
+        # Blocks the executor thread, not the event loop — exceeds the
+        # grace window so the filler should fire.
+        time.sleep(0.6)
+        return "Raw body content from slow fetch. " * 20
+
+    stub = _make_stub_row(url="https://example.com/post", source_key="tldr_data")
+    ctx = _make_context()
+
+    with (
+        patch("agent.tools.subscriptions.store.get_content_by_id", return_value=stub),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {
+                "tldr_data": {
+                    "label": "TLDR Data",
+                    "type": "email_listing",
+                    "type_attrs": {"query": "from:tldr"},
+                    "speech_aliases": ["TLDR"],
+                }
+            },
+        ),
+        patch("agent.subscriptions._handlers.mark_consumed"),
+        patch("knowledge.fetcher.fetch_and_cache", side_effect=_slow_fetch_and_cache),
+        patch(
+            "core.llm.call",
+            new_callable=AsyncMock,
+            return_value=_make_sub_agent_result("Summarised."),
+        ),
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            ctx,
+            content_id="tldr_data::https://example.com/post",
+        )
+
+    assert result is not None
+
+    # Slow fetch — filler fires exactly once (no duplicates).
+    say_texts = [call.args[0] for call in ctx.session.say.call_args_list]
+    filler_count = say_texts.count("Fetching the content now.")
+    assert (
+        filler_count == 1
+    ), f"expected exactly one filler on slow fetch, got {filler_count}: {say_texts!r}"

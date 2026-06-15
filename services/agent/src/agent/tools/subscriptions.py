@@ -27,6 +27,12 @@ from ._common import (
 
 logger = logging.getLogger(__name__)
 
+# Grace period before the "Fetching the content now." filler fires. Cache-tier
+# HITs (kp_queue_cache, raw_store) return in <100ms; slow tiers take seconds.
+# Skipping the filler on fast fetches avoids a useless utterance and removes
+# a competing SpeechHandle from the post-tool scheduling window.
+_FILLER_GRACE_S = 0.4
+
 
 @function_tool()
 async def list_subscription_sources(context: RunContext) -> str:
@@ -207,7 +213,6 @@ async def fetch_subscription_item(
         content = cached.content_md
     else:
         logger.info("fetch_subscription_item: cache miss, fetching %s", url)
-        context.session.say("Fetching the content now.")
 
         # Tier chain = per-source prefix (noop for most) + URL-kind default.
         tiers: list[str] = [*handler.prefix_tiers(url), *tiers_for_url(url)]
@@ -228,6 +233,18 @@ async def fetch_subscription_item(
                 ),
             )
         )
+
+        # Race the fetch against a short grace window. Sub-second tiers
+        # (kp_queue_cache HIT, raw_store HIT via a peer tier) return before
+        # the user could notice silence — emitting "Fetching the content
+        # now." in that window queues a useless SpeechHandle that competes
+        # with the post-tool content-delivery reply (Notion bug
+        # 380d130d…11b: consecutive cache-HIT drilldowns stalled when the
+        # filler raced the next reply through the scheduler).
+        try:
+            await asyncio.wait_for(asyncio.shield(fetch_task), timeout=_FILLER_GRACE_S)
+        except asyncio.TimeoutError:
+            context.session.say("Fetching the content now.")
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         # Speech interruption alone is not a reason to drop a completed fetch —
