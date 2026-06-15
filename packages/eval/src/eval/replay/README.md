@@ -132,7 +132,7 @@ substrate calls plus a render cell.
 | Turn ordering + cumulative `ChatContext` history | ✓ |
 | Point-in-time Profile Card (SCD-2 from `profile_attrs`) | ✓ |
 | Topic Card per content (current snapshot from `topic_attrs`) | ✓ — see caveat |
-| Response Policy reconstructed from `policy_log` | ✓ |
+| Response Policy reconstructed from `policy_log` | ✓ for pre-0.31.0 sessions. Post-0.31.0 (CHANGELOG 2026-06-01: `policy_log` frozen — production stopped writing rows when the per-turn intent classifier was deleted) `turns()` falls back to a neutral default `ResponsePolicy(opening_angle="explain", hook_anchor="", next_move_type="paraphrase_check")` and derives `topic_content_id` from the most recent preceding `fetch_subscription_item` / `fetch_user_content` tool_call's args (mirrors production's `set_active_content_id` write path in `services/agent/src/agent/tools/_common.py`). Faithful to current production behaviour — production no longer composes a policy message per turn either. |
 | Composer outputs (system-message text) | ✓ (shared with prod via `core.prompts.composers`) |
 | Session-rejoin memory context (recent summaries + timestamp) | ✓ — via `SessionReplay.session_context()`, mirrors `build_chat_context` (timestamp pinned at recorded `started_at`, not `datetime.now`) |
 | Same OpenAI / LiveKit LLM model snapshot | ✗ — model may have moved since the recorded session |

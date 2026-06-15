@@ -77,6 +77,103 @@ async def test_run_ab_with_tools_threads_tool_calls_into_result(replay) -> None:
         assert call.arguments["question"] == "vitamin?"
 
 
+def test_turns_survives_missing_policy_log(tmp_path: Path) -> None:
+    """Post-0.31.0 (CHANGELOG: `policy_log` frozen 2026-06-01), production
+    sessions have zero `policy_log` rows. `SessionReplay.turns()` must
+    walk user turns from `turns` directly, synthesise a default policy,
+    and derive `topic_content_id` from the most recent fetch tool_call's
+    args (mirrors production's `set_active_content_id` write path).
+    Without this, every post-0.31.0 prod session loads as zero turns and
+    the substrate is unusable.
+    """
+    import sqlite3
+
+    from datetime import datetime, timedelta, timezone
+
+    from eval.replay import SessionReplay
+
+    from .test_replay_session import _CREATE_RAW_STORE_DB, _CREATE_SESSIONS_DB
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw_store.db"
+    session_id = "post-0.31.0-no-policy-log"
+    started = "2026-06-15T19:47:56+00:00"
+
+    with sqlite3.connect(sdb) as con:
+        con.executescript(_CREATE_SESSIONS_DB)
+        con.execute(
+            "INSERT INTO sessions (session_id, started_at, summary, "
+            "main_agent_prompt_label) VALUES (?, ?, ?, ?)",
+            (session_id, started, "post-freeze session", "v4"),
+        )
+        ts = datetime(2026, 6, 15, 19, 47, 56, tzinfo=timezone.utc)
+        plan = [
+            ("user", "fetch latest from kp queue"),
+            ("tool_call", 'fetch_subscription({"source":"kp_queue"})'),
+            ("tool", "Latest 10 kp_queue items..."),
+            ("assistant", "Here are the latest items..."),
+            ("user", "first item"),
+            (
+                "tool_call",
+                'fetch_subscription_item({"content_id":"kp_queue::scishow-supplements"})',
+            ),
+            ("tool", "# SciShow Explores Effectiveness of Popular Supplements..."),
+            ("assistant", "The next piece explores omega-3 supplements..."),
+            ("user", "how about vitamin?"),
+            ("assistant", "The content doesn't mention vitamins."),
+        ]
+        for i, (role, content) in enumerate(plan):
+            con.execute(
+                "INSERT INTO turns (session_id, role, content, timestamp) "
+                "VALUES (?, ?, ?, ?)",
+                (session_id, role, content, (ts + timedelta(seconds=i)).isoformat()),
+            )
+        # No policy_log rows — production stopped writing them on 0.31.0.
+
+    with sqlite3.connect(rdb) as con:
+        con.executescript(_CREATE_RAW_STORE_DB)
+        con.execute(
+            "INSERT INTO topic_attrs (content_id, attribute, value, generated_at, "
+            "generator_version, valid_from) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                "kp_queue::scishow-supplements",
+                "core_mechanism",
+                "Omega-3 efficacy on cardiovascular health.",
+                started,
+                "kp_v1",
+                started,
+            ),
+        )
+
+    replay = SessionReplay(session_id, sessions_db_path=sdb, raw_store_db_path=rdb)
+    turns = replay.turns()
+
+    # Three user turns walked from `turns` table without any policy_log join.
+    assert len(turns) == 3
+    user_texts = [t.user_text for t in turns]
+    assert user_texts == [
+        "fetch latest from kp queue",
+        "first item",
+        "how about vitamin?",
+    ]
+
+    # Topic content_id derived from the most recent preceding tool_call's
+    # args. Turns 0 & 1 precede the SciShow drilldown — no Topic Card.
+    # Turn 2 ("how about vitamin?") follows the kp_queue fetch_subscription_item
+    # — Topic Card for `kp_queue::scishow-supplements` lands.
+    assert turns[0].topic_content_id is None
+    assert turns[1].topic_content_id is None
+    assert turns[2].topic_content_id == "kp_queue::scishow-supplements"
+    assert turns[2].topic_card == {
+        "core_mechanism": "Omega-3 efficacy on cardiovascular health.",
+    }
+
+    # Default policy synthesised (no policy_log row to read from).
+    for turn in turns:
+        assert turn.policy is not None
+        assert turn.intent is None  # no classifier rows post-0.31.0
+
+
 def test_recorded_tool_result_returns_session_call_output(tmp_path: Path) -> None:
     """`recorded_tool_result(replay, caller_name)` reads the production
     session's actual tool output from `core_llm_calls` so the canned
