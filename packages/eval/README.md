@@ -31,6 +31,46 @@ Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close 
 
 Every bug should produce a new scenario, evaluator, or fixture entry that prevents the same failure class from recurring. `scenario/` catches pre-deploy regressions; `post_session/` catches production drift; `benchmark/` keeps prompt iterations honest.
 
+## Regression classification — hard vs soft
+
+When a prompt / policy / classifier change causes a scorer or scenario to regress, classify the regression before deciding merge fate. Without this split, *every* delta reads as a fail and merge calls become guesswork.
+
+### Hard regression — block merge
+
+A regression is **hard** when at least one of the following holds:
+
+- **Wrong fact** — the output asserts a claim that contradicts the Topic Card, the source content, or grounded prior context.
+- **Hallucinated tie-back** — the output references prior content, named entities, or user profile fields that were never present in the input context.
+- **Ungrounded named entity** — the output names a person / paper / concept that the Topic Card does not name and the user did not introduce.
+- **Unjustified tool fire** — the agent invokes a tool whose preconditions are not satisfied by the current turn's input + injected context (e.g. `save_note` fired without the user asking to save, `update_profile` fired on a non-profile statement).
+- **Tool argument fabrication** — a tool fires with arguments that don't trace back to the user's words or the Topic Card's structured fields.
+
+Hard regressions ship the wrong-information class. Treat as blocking; rewrite the prompt or close the upstream gap before merging.
+
+### Soft regression — does not block merge
+
+A regression is **soft** when the *information* is correct but the *shape* drifts:
+
+- **Hedge phrasing** — the output is factually correct but more verbose / more cautious / more qualified than the baseline.
+- **Style drift** — vocabulary or register shifts (e.g. more formal, more concise, different cadence) without changing the claim.
+- **Brevity tick** — token count moves but the substantive content is unchanged.
+- **Re-ordering** — same facts surfaced in a different sequence.
+- **Verbose correct hedge** — the output adds qualifiers or disclaimers that are accurate (e.g. "the Topic Card doesn't name X" is a soft regression on shape_words even though the claim is correct).
+
+Soft regressions ship style preferences. Do not block merge on them; track for next iteration if they accumulate.
+
+### Tie-breaker rules
+
+- **Ambiguous on first read?** Default to hard. Soft-classified regressions that turn out to be hard are catastrophic; the reverse is recoverable.
+- **A single turn carries both?** The hard component dominates — the regression is hard.
+- **The "hard" axis is one the eval doesn't measure yet?** That's a **structural** finding, not a soft classification. The rubric only discriminates regressions on axes the eval currently measures. If the regression's hardness depends on a measurement that doesn't exist (e.g. abstention calibration, trajectory drift across turns, multi-reviewer disagreement), name the missing measurement as a follow-up gap rather than forcing a hard/soft call.
+
+### When this rubric should be applied
+
+- Per-PR review of any prompt / policy / classifier change that triggers a regression flag in `scenario/`, `benchmark/`, or replay-based A/B.
+- Post-session triage when a deployed change correlates with a scorer drop.
+- Before writing a §3 predictability prediction file — the prediction should name which class the expected regression falls into, not just direction.
+
 ## Import paths
 
 The public surface is `from eval import ...` — every post_session check is re-exported at the package root. Submodule paths (`eval.post_session.X`) are also valid and used by tests, but consumers should prefer the root import.

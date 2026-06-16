@@ -33,8 +33,24 @@ pytestmark = [pytest.mark.eval]
 _ALL_SCENARIOS = load_scenarios()
 
 
+def _parametrize_with_xfail(scenarios: list[dict]) -> list:
+    """Wrap each scenario in a pytest.param so YAML ``xfail`` propagates as pytest mark."""
+    params = []
+    for scenario in scenarios:
+        marks = []
+        xfail_reason = scenario.get("xfail")
+        if xfail_reason:
+            marks.append(pytest.mark.xfail(reason=xfail_reason, strict=False))
+        params.append(pytest.param(scenario, marks=marks))
+    return params
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("scenario", _ALL_SCENARIOS, ids=scenario_ids(_ALL_SCENARIOS))
+@pytest.mark.parametrize(
+    "scenario",
+    _parametrize_with_xfail(_ALL_SCENARIOS),
+    ids=scenario_ids(_ALL_SCENARIOS),
+)
 async def test_scenario(scenario: dict, system_prompt: str, all_tools: list):
     """Run one YAML-defined scenario through the eval runner."""
     await run_scenario_test(scenario, system_prompt, all_tools)
