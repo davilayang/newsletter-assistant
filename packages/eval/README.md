@@ -281,6 +281,9 @@ See [`src/eval/replay/README.md`](src/eval/replay/README.md) for the full API, f
 
 ```python
 from eval.replay import SessionReplay, reclassify_intent, rotate_anchor, run_ab
+# Tool-binding mode (notebook's `invoke` returns TurnResponse, runner threads
+# fired tool selections + args into TurnResult.responses):
+from eval.replay import ToolCall, TurnResponse, recorded_tool_result
 ```
 
 **When to reach for it:**

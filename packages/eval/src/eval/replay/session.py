@@ -212,9 +212,15 @@ class SessionReplay:
     def turns(self, *, limit: int | None = None) -> list[ReplayTurn]:
         """Load every user turn with its full per-turn context.
 
-        Joins policy_log to user turns by ordinal index (the same way
-        production writes them — one policy_log row per user turn). The
-        Topic Card is freshly fetched per turn from raw_store.db so
+        Joins policy_log to user turns by ordinal index when available
+        (pre-0.31.0 sessions). For post-0.31.0 sessions (CHANGELOG:
+        `policy_log` frozen 2026-06-01), no rows exist — walks the user
+        turns directly from `turns`, synthesises a default `ResponsePolicy`
+        per turn, and derives `topic_content_id` from the most recent
+        preceding `fetch_subscription_item` / `fetch_user_content` tool
+        call (mirrors production's `set_active_content_id` write path).
+
+        The Topic Card is freshly fetched per turn from raw_store.db so
         replays always see the card as it stands today (acceptable in
         practice — Topic Cards rarely move, and historic-card replay
         would need its own snapshot machinery).
@@ -241,29 +247,47 @@ class SessionReplay:
         if limit is not None:
             user_indices = user_indices[:limit]
 
+        has_policy_log = bool(policy_rows)
         out: list[ReplayTurn] = []
         for ord_i, ti in enumerate(user_indices):
-            if ord_i >= len(policy_rows):
-                break
             t = all_turns[ti]
             if not t["content"] or not t["content"].strip():
                 continue
-            p = policy_rows[ord_i]
 
             recorded = _join_assistant_responses(all_turns, ti, user_indices, ord_i)
 
-            topic_content_id = p["topic_content_id"]
+            if has_policy_log and ord_i < len(policy_rows):
+                # Pre-0.31.0 path: policy_log + topic_prompt_label live.
+                p = policy_rows[ord_i]
+                topic_content_id = p["topic_content_id"]
+                policy = ResponsePolicy(
+                    opening_angle=p["opening_angle"] or "explain",
+                    hook_anchor=p["hook_anchor"] or "",
+                    next_move_type=p["next_move_type"] or "paraphrase_check",
+                    topic_content_id=topic_content_id,
+                )
+                topic_prompt_label = p["topic_prompt_label"]
+                intent: str | None = p["intent"]
+            else:
+                # Post-0.31.0 path: no policy_log row. Derive active
+                # content_id by scanning backward from this user turn
+                # for the most recent fetch tool_call; synthesise a
+                # neutral default policy (matches production behaviour
+                # — no intent classifier fires either).
+                topic_content_id = _derive_active_content_id(all_turns, ti)
+                policy = ResponsePolicy(
+                    opening_angle="explain",
+                    hook_anchor="",
+                    next_move_type="paraphrase_check",
+                    topic_content_id=topic_content_id,
+                )
+                topic_prompt_label = None
+                intent = None
+
             topic_card: dict[str, str | list[str]] = (
                 get_topic_card(topic_content_id, db_path=self.raw_store_db_path)
                 if topic_content_id
                 else {}
-            )
-
-            policy = ResponsePolicy(
-                opening_angle=p["opening_angle"] or "explain",
-                hook_anchor=p["hook_anchor"] or "",
-                next_move_type=p["next_move_type"] or "paraphrase_check",
-                topic_content_id=topic_content_id,
             )
 
             out.append(
@@ -272,15 +296,63 @@ class SessionReplay:
                     ordinal=ord_i,
                     user_text=t["content"].strip(),
                     topic_content_id=topic_content_id,
-                    topic_prompt_label=p["topic_prompt_label"],
+                    topic_prompt_label=topic_prompt_label,
                     topic_card=topic_card,
                     profile_card=profile_card,
                     policy=policy,
-                    intent=p["intent"],
+                    intent=intent,
                     recorded_response=recorded,
                 )
             )
         return out
+
+
+import json as _json
+import re as _re
+
+# Tool calls that set `_ACTIVE_CONTENT_ID_BY_SESSION` in production
+# (`services/agent/src/agent/tools/_common.py:set_active_content_id`).
+# Replay mirrors that write path when policy_log is unavailable so the
+# Topic Card injection still fires on post-0.31.0 sessions.
+_FETCH_TOOLS_WITH_CONTENT_ID = ("fetch_subscription_item", "fetch_user_content")
+_CONTENT_ID_ARG_RE = _re.compile(r'"content_id"\s*:\s*"([^"]+)"')
+
+
+def _derive_active_content_id(
+    all_turns: list[sqlite3.Row],
+    user_ti: int,
+) -> str | None:
+    """Scan backward from the user turn at `user_ti` for the most recent
+    fetch tool_call's content_id. Returns None when no preceding fetch
+    has been observed yet (e.g. session opener before any drilldown).
+
+    The tool_call row's `content` column stores the args JSON inline
+    (see `agent.py:on_tools_executed` writing `f"{call.name}({call.arguments}..."`).
+    Cheapest robust extraction: regex on `"content_id":"..."`. Falls back
+    to a full `json.loads` of the parenthesised args when the regex
+    misses (defensive — shouldn't happen on production-shape rows).
+    """
+    for i in range(user_ti - 1, -1, -1):
+        row = all_turns[i]
+        if row["role"] != "tool_call":
+            continue
+        content = row["content"] or ""
+        if not any(tool in content for tool in _FETCH_TOOLS_WITH_CONTENT_ID):
+            continue
+        match = _CONTENT_ID_ARG_RE.search(content)
+        if match:
+            return match.group(1)
+        # Fallback — parse JSON inside the `tool_name(<json>)` form.
+        open_paren = content.find("(")
+        close_paren = content.rfind(")")
+        if open_paren != -1 and close_paren > open_paren:
+            try:
+                args = _json.loads(content[open_paren + 1 : close_paren])
+                if isinstance(args, dict) and isinstance(args.get("content_id"), str):
+                    return args["content_id"]
+            except _json.JSONDecodeError:
+                pass
+    return None
 
 
 def _join_assistant_responses(

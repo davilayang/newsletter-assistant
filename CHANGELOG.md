@@ -7,13 +7,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Agent no longer logs a misleading `ERROR` when a late LiveKit turn lands after the frontend has deleted the session.** `on_conversation_item` now catches `sqlite3.IntegrityError` from `append_turn` and logs a single-line WARN identifying the dropped turn; the underlying race is benign (the sessions row is gone on purpose). Trace observed in prod 2026-06-15 22:44:09 (session `newsletter-df0dd42f5dec`): user disconnected at 22:43:48, clicked delete in the UI at 22:43:50, LiveKit emitted a stale `conversation_item_added` 19 s later, the FK insert on `turns` failed, and the event-emitter surfaced the traceback at ERROR level. (`services/agent/src/agent/agent.py`, `tests/knowledge/test_session_store_turns_v2.py`)
+
 ---
 
 ## [0.37.1] — 2026-06-16
 
 ### Changed
 
-- **Agent no longer logs a misleading `ERROR` when a late LiveKit turn lands after the frontend has deleted the session.** `on_conversation_item` now catches `sqlite3.IntegrityError` from `append_turn` and logs a single-line WARN identifying the dropped turn; the underlying race is benign (the sessions row is gone on purpose). Trace observed in prod 2026-06-15 22:44:09 (session `newsletter-df0dd42f5dec`): user disconnected at 22:43:48, clicked delete in the UI at 22:43:50, LiveKit emitted a stale `conversation_item_added` 19 s later, the FK insert on `turns` failed, and the event-emitter surfaced the traceback at ERROR level. (`services/agent/src/agent/agent.py`, `tests/knowledge/test_session_store_turns_v2.py`)
+- **Replay substrate survives the post-0.31.0 `policy_log` freeze.** When 0.31.0 (2026-06-01) deleted the per-turn intent classifier and stopped writing `policy_log` rows in production, `SessionReplay.turns()` was left silently broken — every post-freeze session loaded as zero turns because the loader joined `turns` to `policy_log` by ordinal and short-circuited on the empty side of the join. Bug `380d130d-…f98` (Summary Exhaustivity Bias, session `newsletter-ec3b4f18e8a7` 2026-06-15, two weeks after the freeze) caught it as load-zero-turns. `turns()` now walks user turns from `turns` directly when `policy_log` is empty, synthesises a neutral default `ResponsePolicy(opening_angle="explain", hook_anchor="", next_move_type="paraphrase_check")`, and derives `topic_content_id` for each turn from the most recent preceding `fetch_subscription_item` / `fetch_user_content` tool_call's args — mirrors production's `set_active_content_id` write path in `services/agent/src/agent/tools/_common.py`. Pre-0.31.0 sessions still use the `policy_log` join path. (`packages/eval/src/eval/replay/session.py`, `packages/eval/src/eval/replay/README.md`)
+
+### Added
+
+- **Tool-aware replay** — `eval.replay.run_ab(..., tools=[...])` promotes the deferred tool-binding shape (`tools=[(name, canned_result_str)]`) from the substrate's "Out" list into the substrate proper. When `tools` is non-empty, the notebook's `invoke` adapter returns a `TurnResponse(text, tool_calls)` instead of a plain string; the runner threads fired tool selections + arguments through `TurnResult.responses[label]` so downstream rendering and assertions can read which variant fired which tool with what args. `eval.replay.recorded_tool_result(replay, caller_name)` reads the production session's actual tool output from `sessions.db.core_llm_calls` so the canned result on a fire matches what the live agent saw. `column_html` / `display_columns` accept the new `TurnResponse` shape and render fired tool calls as a compact `🔧 name(args)` list under the prose, with a `(no tool calls)` placeholder so side-by-side variants surface routing deltas at a glance. Existing notebooks that pass `str`-returning `invoke` are unchanged (default `tools=()` keeps the legacy contract). Consumer that crossed the bar: Notion bug `380d130d-6131-81d0-…f98` (mode A "did v5 fire `ask_about_content`?" and mode B "did the save_note body derive from source?") — both needed tool-call args the prose-only contract didn't carry. (`packages/eval/src/eval/replay/tools.py`, `packages/eval/src/eval/replay/runner.py`, `packages/eval/src/eval/replay/render.py`, `packages/eval/src/eval/replay/__init__.py`, `packages/eval/src/eval/replay/README.md`)
 
 ---
 
