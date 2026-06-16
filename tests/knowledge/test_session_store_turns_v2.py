@@ -96,3 +96,17 @@ def test_append_turn_returns_inserted_row_id(db: Path) -> None:
     assert isinstance(rid1, int)
     assert isinstance(rid2, int)
     assert rid2 == rid1 + 1
+
+
+def test_append_turn_raises_integrity_error_when_session_missing(db: Path) -> None:
+    # FK guard on turns(session_id) — `agent.on_conversation_item` catches
+    # this to handle the race where the frontend's "delete session" UI
+    # button removes the sessions row before LiveKit drains its event
+    # queue. Production trace 2026-06-15 22:44:09 (session
+    # `newsletter-df0dd42f5dec`): delete fired at 22:43:50, late
+    # conversation_item_added at 22:44:09 → FOREIGN KEY constraint failed.
+    # If this assertion ever stops holding, the FK guard goes silent and
+    # the catch in agent.py is dead code.
+    _session_tables_initialised.discard(db)
+    with pytest.raises(sqlite3.IntegrityError):
+        append_turn("s-never-created", "user", "ghost", db_path=db)

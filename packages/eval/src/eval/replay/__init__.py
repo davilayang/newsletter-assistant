@@ -17,6 +17,8 @@ from .runner import (
     InvokeFn,
     Message,
     ReplayResult,
+    ToolCall,
+    TurnResponse,
     TurnResult,
     build_messages,
     run_ab,
@@ -28,6 +30,7 @@ from .sub_agent_lookup import (
     CoreLLMCallNotFound,
     get_core_llm_call,
 )
+from .tools import ToolStub, recorded_tool_result
 
 __all__ = [
     "DEFAULT_ACCENTS",
@@ -40,7 +43,10 @@ __all__ = [
     "SessionContext",
     "SessionMetadata",
     "SessionReplay",
+    "ToolCall",
+    "ToolStub",
     "TurnOverride",
+    "TurnResponse",
     "TurnResult",
     "V032_DEPLOY_TS",
     "build_messages",
@@ -48,6 +54,7 @@ __all__ = [
     "columns_row_html",
     "display_columns",
     "get_core_llm_call",
+    "recorded_tool_result",
     "reclassify_intent",
     "rotate_anchor",
     "run_ab",
