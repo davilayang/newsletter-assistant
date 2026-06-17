@@ -17,11 +17,11 @@
 # # Extraction-shape A/B — does enriching the Topic Card stop summary-exhaustivity confabulation?
 #
 # Same `eval.replay` substrate as `ab_prompt__session.ipynb`. Difference:
-# the **prompt is pinned** (typically `v5`) and **Topic Card shape varies**
-# across four variants via overrides. Hypothesis under test: the
-# "Summary Exhaustivity Bias" bug (agent treats absence from Topic Card
-# as absence from source) is fixable by carrying exhaustiveness semantics
-# in the extraction data shape rather than in the prompt rules.
+# the **prompt is pinned** (default `v4` — production) and **Topic Card
+# shape varies** across variants via overrides. Hypothesis under test:
+# the "Summary Exhaustivity Bias" bug (agent treats absence from Topic
+# Card as absence from source) is fixable by carrying exhaustiveness
+# semantics in the extraction data shape rather than in the prompt rules.
 #
 # **Four variants per turn:**
 #
@@ -36,7 +36,7 @@
 #    cheapest reinforcement.
 # 4. **`section_markers`** — rewrites each field's value with `[highlights]`
 #    or `[exhaustive]` prefix. Tests whether **structured exhaustiveness
-#    semantics in the data** can replace the v5 Source Verification block.
+#    semantics in the data** can replace prompt-side absence-claim rules.
 #
 # **Tool bindings active:** `ask_about_content` + `save_note` bound via the
 # openai SDK directly so the decisive signal (does the model FIRE the
@@ -51,7 +51,6 @@
 # %% tags=["config", "parameters"]
 # Configuration — edit and re-run all cells.
 SESSION_ID: str = "newsletter-ec3b4f18e8a7"  # Summary Exhaustivity Bias session
-PROMPT_LABEL: str = "v5"
 MODEL: str = "gpt-4.1-mini"
 TEMPERATURE: float = 0.0
 MAX_TOKENS: int = 1024
@@ -315,25 +314,16 @@ _META_NOTE = (
 # replay + tool bindings; this dict picks both the prompt body and the
 # topic_card overrides per variant.
 #
-# Two rounds of evaluation:
-#   Round 1 (2026-06-17 morning) — pure-data overrides on v5: entities /
-#   meta_note / section_markers all failed to flip the bug behaviour on
-#   ord 32. Model ignored entities_mentioned field. Kept here only as
-#   historical control; comment out when iterating on the hybrid round.
-#
-#   Round 2 (2026-06-17 afternoon) — HYBRID. Tests whether one explicit
-#   prompt rule about `entities_mentioned` semantic + the data field
-#   together beat either alone.
+# Default config compares the production prompt label (v4) against itself
+# with each of the three Topic Card override variants. Replace any
+# `"v4"` entry with a candidate label to A/B a candidate prompt against
+# the production baseline; replace overrides with `()` when comparing
+# prompts only.
 VARIANT_CONFIG: dict[str, tuple[str, tuple[TurnOverride, ...]]] = {
-    "v5_control": ("v5", ()),
-    "v5_hybrid_c_subst": (
-        "v5_hybrid_c",
-        (add_entities_override(ENTITY_LIST_BY_CONTENT),),
-    ),
-    "v5_hybrid_d_strict": (
-        "v5_hybrid_d",
-        (add_entities_override(ENTITY_LIST_BY_CONTENT),),
-    ),
+    "control": ("v4", ()),
+    "entities": ("v4", (add_entities_override(ENTITY_LIST_BY_CONTENT),)),
+    "meta_note": ("v4", (add_meta_note_override(_META_NOTE),)),
+    "section_markers": ("v4", (add_section_markers_override(EXHAUSTIVE_FIELDS),)),
 }
 
 # %% [markdown]
@@ -598,11 +588,11 @@ if RUN_GROUNDING_JUDGE:
 # - **❌ Speculative fire** — fires `ask_about_content` on a topic the Topic
 #   Card explicitly marks empty.
 #
-# Decision rule for the planning doc:
+# Decision rule:
 # - If `entities` clearly beats `control` on the bug session → ship entity-list
 #   enrichment in kp's extraction schema (Wave 1).
 # - If `section_markers` beats both → ship per-section markers in the
-#   extraction shape, then prune v5's Source Verification block (Wave 2).
+#   extraction shape, then prune prompt-side absence-claim rules (Wave 2).
 # - If `meta_note` alone is sufficient → cheapest fix; patch extraction
 #   composer with the disclaimer and skip the schema migration.
 # - If nothing beats `control` → the bug is not extraction-shape-shifted;
