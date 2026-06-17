@@ -6,6 +6,12 @@
 # library; production composers live in `core.prompts.composers` and are
 # imported by both sides so replay cannot silently drift from prod.
 
+from .grounding import (
+    GroundingReport,
+    JudgeInvokeFn,
+    judge_grounding,
+    judge_variants_batch,
+)
 from .overrides import TurnOverride, reclassify_intent, rotate_anchor
 from .render import (
     DEFAULT_ACCENTS,
@@ -23,7 +29,15 @@ from .runner import (
     build_messages,
     run_ab,
 )
-from .session import ReplayTurn, SessionContext, SessionMetadata, SessionReplay
+from .session import (
+    PreflightContentStatus,
+    PreflightFailure,
+    PreflightReport,
+    ReplayTurn,
+    SessionContext,
+    SessionMetadata,
+    SessionReplay,
+)
 from .sub_agent_lookup import (
     V032_DEPLOY_TS,
     CallSource,
@@ -36,8 +50,13 @@ __all__ = [
     "DEFAULT_ACCENTS",
     "CallSource",
     "CoreLLMCallNotFound",
+    "GroundingReport",
     "InvokeFn",
+    "JudgeInvokeFn",
     "Message",
+    "PreflightContentStatus",
+    "PreflightFailure",
+    "PreflightReport",
     "ReplayResult",
     "ReplayTurn",
     "SessionContext",
@@ -54,6 +73,8 @@ __all__ = [
     "columns_row_html",
     "display_columns",
     "get_core_llm_call",
+    "judge_grounding",
+    "judge_variants_batch",
     "recorded_tool_result",
     "reclassify_intent",
     "rotate_anchor",
