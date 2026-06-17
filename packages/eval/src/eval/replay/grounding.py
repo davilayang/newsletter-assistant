@@ -141,30 +141,95 @@ def _parse_judge_response(raw: str) -> GroundingReport:
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
         cleaned = re.sub(r"\s*```$", "", cleaned)
-    # Find the JSON object
-    m = re.search(r"\{.*\}", cleaned, re.DOTALL)
-    if not m:
-        return GroundingReport(
-            grounded=False,
-            confidence=0.0,
-            flagged_claims=("(judge response unparseable)",),
-            judge_notes=f"could not extract JSON from: {raw[:200]!r}",
-        )
+
+    # Try whole-string parse first (cleanest path when judge follows the
+    # contract). Fall back to brace-bounded scan that handles nested
+    # objects properly — start at the first `{`, walk braces with string
+    # awareness, take the slice that closes the outer object. Avoids the
+    # greedy-`{.*}` trap where trailing prose with a stray `}` would
+    # confuse a regex.
     try:
-        data = json.loads(m.group(0))
-    except json.JSONDecodeError as e:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        slice_ = _extract_outer_json_object(cleaned)
+        if slice_ is None:
+            return GroundingReport(
+                grounded=False,
+                confidence=0.0,
+                flagged_claims=("(judge response unparseable)",),
+                judge_notes=f"could not locate JSON object in: {raw[:200]!r}",
+            )
+        try:
+            data = json.loads(slice_)
+        except json.JSONDecodeError as e:
+            return GroundingReport(
+                grounded=False,
+                confidence=0.0,
+                flagged_claims=("(judge JSON malformed)",),
+                judge_notes=f"json parse error: {e}",
+            )
+
+    # Field-by-field validation — surface signal when fields are missing
+    # rather than silently coalescing to defaults. `flagged_claims=null`
+    # in the source emits a distinct flagged span so callers can spot a
+    # judge contract drift instead of treating it as "no claims".
+    missing = [k for k in ("grounded", "confidence", "judge_notes") if k not in data]
+    if missing:
         return GroundingReport(
             grounded=False,
             confidence=0.0,
-            flagged_claims=("(judge JSON malformed)",),
-            judge_notes=f"json parse error: {e}",
+            flagged_claims=tuple(f"(missing field: {k})" for k in missing),
+            judge_notes=f"judge response missing required fields: {missing}",
+        )
+    flagged_raw = data.get("flagged_claims")
+    if flagged_raw is None:
+        flagged: tuple[str, ...] = ("(flagged_claims=null in judge response)",)
+    elif isinstance(flagged_raw, list):
+        flagged = tuple(str(c) for c in flagged_raw)
+    else:
+        flagged = (
+            f"(flagged_claims has unexpected type {type(flagged_raw).__name__})",
         )
     return GroundingReport(
-        grounded=bool(data.get("grounded", False)),
-        confidence=float(data.get("confidence", 0.0)),
-        flagged_claims=tuple(data.get("flagged_claims", []) or []),
-        judge_notes=str(data.get("judge_notes", "") or ""),
+        grounded=bool(data["grounded"]),
+        confidence=float(data["confidence"]),
+        flagged_claims=flagged,
+        judge_notes=str(data["judge_notes"] or ""),
     )
+
+
+def _extract_outer_json_object(text: str) -> str | None:
+    """Return the substring spanning the first balanced `{...}` block, or None.
+
+    Tracks string boundaries to avoid mis-counting braces inside quoted
+    strings (e.g. `"judge_notes": "the model said {foo}"`). Lazy regex
+    + greedy regex both fail this case.
+    """
+    start = text.find("{")
+    if start < 0:
+        return None
+    depth = 0
+    in_str = False
+    escape = False
+    for i, ch in enumerate(text[start:], start=start):
+        if escape:
+            escape = False
+            continue
+        if ch == "\\":
+            escape = True
+            continue
+        if ch == '"':
+            in_str = not in_str
+            continue
+        if in_str:
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : i + 1]
+    return None
 
 
 async def judge_variants_batch(

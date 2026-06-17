@@ -82,6 +82,14 @@ class PreflightReport:
 
     @property
     def ok(self) -> bool:
+        """True when every content_id in the slice has a populated Topic Card.
+
+        Empty `content_statuses` (the slice walks no turns with
+        `topic_content_id`, e.g. zero fetches in the render window)
+        returns `True` — vacuously clean, nothing to validate. Callers
+        worried about silently checking nothing should inspect
+        `len(content_statuses)` directly.
+        """
         return all(s.ok for s in self.content_statuses)
 
     @property
