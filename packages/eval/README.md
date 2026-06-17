@@ -7,7 +7,7 @@ Evaluation harness for the voice-AI knowledge assistant. Three categories live h
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over the transcript + tool-call timeline | `services/agent/evaluators/run.py` → Langfuse traces + `sessions.db` |
 | `eval.benchmark`    | Offline, on demand        | A/B prompt comparisons with LLM-as-judge for prompt iteration | `scripts/run_extraction_eval.py` |
 | `eval.scenario`     | CI / pre-merge            | DeepEval YAML scenarios that drive the live agent with mocked tools | `tests/agent/test_scenarios.py` (pytest shim) |
-| `eval.replay`       | On demand, forensic       | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants for human-in-the-loop diagnosis | Jupyter notebooks (`notebooks/ab_prompt__session.ipynb`, `notebooks/ab_policy__session.ipynb`, `notebooks/ab_subagent__turn.ipynb`, `notebooks/dump__turn.ipynb`, `notebooks/dump_exact__turn.ipynb`) |
+| `eval.replay`       | On demand, forensic       | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants for human-in-the-loop diagnosis | Jupyter notebooks (`notebooks/ab_prompt__session.ipynb`, `notebooks/ab_policy__session.ipynb`, `notebooks/ab_extraction__session.ipynb`, `notebooks/ab_subagent__turn.ipynb`, `notebooks/dump__turn.ipynb`, `notebooks/dump_exact__turn.ipynb`) |
 
 The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `scenario` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
@@ -64,6 +64,7 @@ packages/eval/
 │   ├── ab_prompt__session.ipynb          prompt-body A/B against a recorded session (thin consumer of eval.replay)
 │   ├── ab_policy__session.ipynb          policy + intent-classifier A/B for diagnosing lock-in / anchor symptoms (thin consumer of eval.replay)
 │   ├── ab_anchor__session.ipynb          anchor-mechanism measurement: 4-leg A/B (leg1 current/suppressed, leg2 anchor-on, leg3 no-policy, leg4 no-policy + v4-no-policy prompt) with per-leg prompt-label support; single-module monkey-patch via composers (thin consumer of eval.replay)
+│   ├── ab_extraction__session.ipynb      extraction-shape A/B: pin the prompt, vary Topic Card shape (entities_mentioned / meta_note / section_markers) to diagnose Summary Exhaustivity Bias — uses judge_variants_batch for grounding validation (thin consumer of eval.replay)
 │   ├── dump__turn.ipynb                  single-turn ground-truth dump + faithfulness check (thin consumer of eval.replay)
 │   └── dump_exact__turn.ipynb            exact-replay variant: row-by-row walk of sessions.db.turns incl. tool_call (reconstructs tool result from raw_store)
 ├── scenarios/                         ← YAML fixtures for eval.scenario
@@ -75,6 +76,7 @@ packages/eval/
 │   ├── shape_words.yaml
 │   ├── stt_robustness.yaml
 │   ├── tool_selection.yaml
+│   ├── topic_card_silence_drilldown.yaml   3 base scenarios × phrasings (SciShow × 5 + tech podcast × 3 + science article × 3) — Summary Exhaustivity Bias regression panel
 │   └── write_gate_safety.yaml
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports the post_session checks
@@ -91,9 +93,10 @@ packages/eval/
 │   │   └── runner.py                  ← DeepEval bridging + response-text assertions
 │   ├── replay/                        ← session-replay substrate (see src/eval/replay/README.md)
 │   │   ├── __init__.py
-│   │   ├── session.py                     SessionReplay + ReplayTurn (loaders, point-in-time cards)
+│   │   ├── session.py                     SessionReplay + ReplayTurn + preflight() → PreflightReport (loaders, point-in-time cards, data-integrity check)
 │   │   ├── runner.py                      run_ab + build_messages (SDK-agnostic invoke)
 │   │   ├── overrides.py                   reclassify_intent + rotate_anchor + TurnOverride type
+│   │   ├── grounding.py                   judge_grounding + judge_variants_batch + GroundingReport (LLM-judge for fabrication detection)
 │   │   └── README.md
 │   └── benchmark/                     ← offline prompt-iteration suites
 │       └── extraction/
@@ -242,9 +245,12 @@ The harness lives in `src/eval/scenario/`; the YAML fixtures live in `scenarios/
 ### Running
 
 ```bash
-uv run poe test-eval                    # all scenarios (requires .env.eval)
-uv run poe test-eval-one stt            # filter by name (substring match)
+uv run poe test-eval                                         # all scenarios against the active prompt (requires .env.eval)
+uv run poe test-eval-one stt                                 # filter by name (substring match)
+MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-eval  # run the full suite once per label; pytest prints per-(label, scenario) results
 ```
+
+`MAIN_AGENT_PROMPT_LABELS` is a comma-separated list of `main_agent/<label>.md` labels to exercise in one pytest run. When unset, falls back to `settings.main_agent_prompt_label` (the production-active label) — matches the original single-label behaviour. Multi-label mode is useful when comparing a candidate prompt against the production baseline without swapping env vars and re-running manually.
 
 The pytest shim skips the whole module if `EVAL_MODEL` or `EVAL_API_KEY` is missing, so plain `uv run poe test` does not try to collect scenarios.
 
@@ -284,6 +290,10 @@ from eval.replay import SessionReplay, reclassify_intent, rotate_anchor, run_ab
 # Tool-binding mode (notebook's `invoke` returns TurnResponse, runner threads
 # fired tool selections + args into TurnResult.responses):
 from eval.replay import ToolCall, TurnResponse, recorded_tool_result
+# Data-integrity preflight before burning API budget:
+from eval.replay import PreflightReport, PreflightFailure  # raised by report.raise_if_not_ok()
+# Fabrication-detection LLM-judge (grounding module):
+from eval.replay import judge_grounding, judge_variants_batch, GroundingReport, JudgeInvokeFn
 ```
 
 **When to reach for it:**
@@ -298,6 +308,7 @@ The notebooks are thin consumers — each exercises one knob. Naming follows `<m
 | `notebooks/ab_prompt__session.ipynb` | A/B | prompt body (`main_agent/<label>.md` variants) | one session |
 | `notebooks/ab_policy__session.ipynb` | A/B | policy + intent classifier (diagnosing lock-in / anchor symptoms) | one session |
 | `notebooks/ab_anchor__session.ipynb` | A/B | anchor-mechanism (4 legs: current, anchor-on, no-policy, no-policy+v4 prompt) — measures whether anchor injection earns its keep | one session |
+| `notebooks/ab_extraction__session.ipynb` | A/B | Topic Card shape (control / entities / meta_note / section_markers) — diagnoses Summary Exhaustivity Bias; uses `judge_variants_batch` for grounding validation | one session (render window) |
 | `notebooks/ab_subagent__turn.ipynb` | A/B | sub-agent `instruction` body (e.g. `ask_about_content`, `extract_content`) | one turn (single content × N questions) |
 | `notebooks/dump__turn.ipynb` | dump | none (faithfulness check) | one turn |
 | `notebooks/dump_exact__turn.ipynb` | dump | none (literal generation-time view; lossy on tool results) | one turn |

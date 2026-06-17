@@ -49,6 +49,108 @@ class SessionContext:
 
 
 @dataclass(frozen=True)
+class PreflightContentStatus:
+    """One content_id's freshness check."""
+
+    content_id: str
+    topic_card_rows: int  # rows in raw_store.topic_attrs (valid_to IS NULL)
+    latest_generated_at: str | None
+    ok: bool  # populated and not deprecated
+
+
+@dataclass(frozen=True)
+class PreflightReport:
+    """Summary of `SessionReplay.preflight()` — workbench data-integrity check.
+
+    Caller pattern:
+
+        report = replay.preflight(render_window=(28, 34))
+        report.raise_if_not_ok()  # or report.print_summary() for visual
+
+    Designed for the failure mode that bit the entity-list experiment on
+    2026-06-17: replay ran against a `/tmp/prod_*.db` dump frozen 36min
+    before the bug content's Topic Card was written, producing empty
+    Topic Cards in replay. Two full A/B rounds (~hundreds of API calls)
+    drew false negative conclusions. Preflight makes the staleness loud
+    before the experiment burns budget.
+    """
+
+    session_id: str
+    sessions_started_at: str
+    raw_store_latest: str | None
+    content_statuses: tuple[PreflightContentStatus, ...]
+
+    @property
+    def ok(self) -> bool:
+        """True when every content_id in the slice has a populated Topic Card.
+
+        Empty `content_statuses` (the slice walks no turns with
+        `topic_content_id`, e.g. zero fetches in the render window)
+        returns `True` — vacuously clean, nothing to validate. Callers
+        worried about silently checking nothing should inspect
+        `len(content_statuses)` directly.
+        """
+        return all(s.ok for s in self.content_statuses)
+
+    @property
+    def stale_vs_session(self) -> bool:
+        """True when raw_store's freshest row predates the session start.
+
+        Useful proxy for "this dump was taken before the session's
+        topic_card was written". Not authoritative — a session can fire
+        before its topic_card lands (extraction is async). But a `True`
+        here is a strong signal the dump is old.
+        """
+        if not self.raw_store_latest:
+            return True
+        return self.raw_store_latest < self.sessions_started_at
+
+    def print_summary(self) -> None:
+        """Human-readable summary — call from notebook cells."""
+        print(f"PreflightReport — session {self.session_id}")
+        print(f"  session started:      {self.sessions_started_at}")
+        print(f"  raw_store latest:     {self.raw_store_latest or '(empty)'}")
+        if self.stale_vs_session:
+            print(
+                "  ⚠️  raw_store appears STALE vs session "
+                "(dump may predate Topic Card writes)"
+            )
+        print(f"  content statuses ({len(self.content_statuses)}):")
+        for s in self.content_statuses:
+            mark = "✅" if s.ok else "❌"
+            print(
+                f"    {mark} {s.content_id}: rows={s.topic_card_rows} "
+                f"latest={s.latest_generated_at or '(none)'}"
+            )
+        print(f"  overall: {'OK' if self.ok else 'FAIL — see ❌ rows above'}")
+
+    def raise_if_not_ok(self) -> None:
+        """Raise PreflightFailure when any content_id has empty Topic Card."""
+        if self.ok:
+            return
+        broken = [s for s in self.content_statuses if not s.ok]
+        msg = (
+            f"PreflightFailure: {len(broken)} content_id(s) have empty "
+            f"Topic Card in {len(self.content_statuses)} required. "
+            "This usually means the raw_store DB is stale or the sub-agent "
+            "extraction hasn't run for these content_ids yet. Refresh the "
+            "DB from prod (datasette or tailnet) or pick a different session. "
+            "Empty: " + ", ".join(s.content_id for s in broken)
+        )
+        if self.stale_vs_session:
+            msg += (
+                f"\n\nFreshness check: raw_store latest "
+                f"({self.raw_store_latest}) predates session start "
+                f"({self.sessions_started_at}) — strongly suggests stale dump."
+            )
+        raise PreflightFailure(msg)
+
+
+class PreflightFailure(RuntimeError):
+    """Raised by `PreflightReport.raise_if_not_ok()` when data integrity fails."""
+
+
+@dataclass(frozen=True)
 class ReplayTurn:
     """One user turn from a recorded session, with everything needed to
     rebuild the system-message stack the agent saw at that point.
@@ -191,6 +293,69 @@ class SessionReplay:
                 (self.user_subject, when, when),
             ).fetchall()
         return {r["attribute"]: r["value"] for r in rows}
+
+    def preflight(
+        self,
+        *,
+        render_window: tuple[int, int] | None = None,
+        limit: int | None = None,
+    ) -> PreflightReport:
+        """Verify the data this experiment needs is actually populated.
+
+        Walks the user turns (clipped to `render_window` if given as
+        `(from_ordinal, to_ordinal)`, otherwise the whole session up to
+        `limit`) and for each unique `topic_content_id`, checks that
+        `raw_store.topic_attrs` has at least one active row (`valid_to IS
+        NULL`). Also reports `raw_store`'s freshest `generated_at` so
+        callers can spot stale prod-dump conditions.
+
+        Use BEFORE running A/B variants — it's the cheapest catch for
+        the "ran against degenerate Topic Card" failure mode.
+        """
+        meta = self.metadata()
+        turns = self.turns(limit=limit)
+        if render_window:
+            lo, hi = render_window
+            turns = [t for t in turns if lo <= t.ordinal <= hi]
+
+        seen: dict[str, None] = {}
+        for t in turns:
+            cid = t.topic_content_id
+            if cid and cid not in seen:
+                seen[cid] = None
+        content_ids = list(seen.keys())
+
+        with sqlite3.connect(self.raw_store_db_path) as con:
+            con.row_factory = sqlite3.Row
+            raw_latest_row = con.execute(
+                "SELECT MAX(generated_at) AS m FROM topic_attrs"
+            ).fetchone()
+            raw_latest = raw_latest_row["m"] if raw_latest_row else None
+
+            statuses: list[PreflightContentStatus] = []
+            for cid in content_ids:
+                rows = con.execute(
+                    "SELECT COUNT(*) AS n, MAX(generated_at) AS latest "
+                    "FROM topic_attrs "
+                    "WHERE content_id = ? AND valid_to IS NULL",
+                    (cid,),
+                ).fetchone()
+                n = rows["n"] if rows else 0
+                latest = rows["latest"] if rows else None
+                statuses.append(
+                    PreflightContentStatus(
+                        content_id=cid,
+                        topic_card_rows=n,
+                        latest_generated_at=latest,
+                        ok=n > 0,
+                    )
+                )
+        return PreflightReport(
+            session_id=self.session_id,
+            sessions_started_at=meta.started_at,
+            raw_store_latest=raw_latest,
+            content_statuses=tuple(statuses),
+        )
 
     def turns_with_tool_results(self) -> list[dict]:
         """Walk `sessions.db.turns` row-by-row, surfacing `tool_call_id`.

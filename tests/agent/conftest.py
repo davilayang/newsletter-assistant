@@ -16,14 +16,42 @@ from agent.tools import (
 from core.config import settings as _settings
 from core.prompts import get_prompt
 
-# Mirror the agent's load: same family + label, design-notes already stripped.
-_PROMPT_TEXT = get_prompt("main_agent", _settings.main_agent_prompt_label)
+
+def _prompt_labels_under_test() -> list[str]:
+    """Which main_agent prompt labels to run scenarios against.
+
+    `MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d` runs the full scenario suite
+    once per label. Falls back to `settings.main_agent_prompt_label` (the
+    production-active label) when unset — matches the original single-
+    label behaviour for plain `poe test-eval` invocations.
+
+    Cross-prompt sweep mode added 2026-06-17 to address gap G9 from the
+    eval-suite dust-test: prompt iteration cycle was "swap env var, rerun,
+    eyeball" with zero pass/fail matrix. Now `pytest -v` prints per-(label,
+    scenario) result so a hybrid candidate's regression footprint is
+    visible before merge.
+    """
+    raw = os.getenv("MAIN_AGENT_PROMPT_LABELS", "")
+    if raw.strip():
+        return [label.strip() for label in raw.split(",") if label.strip()]
+    return [_settings.main_agent_prompt_label]
 
 
-@pytest.fixture
-def system_prompt() -> str:
-    """System prompt as it ships in production."""
-    return _PROMPT_TEXT
+_LABELS_UNDER_TEST = _prompt_labels_under_test()
+
+
+@pytest.fixture(
+    params=_LABELS_UNDER_TEST,
+    ids=[f"prompt={label}" for label in _LABELS_UNDER_TEST],
+)
+def system_prompt(request) -> str:
+    """System prompt body for the current parametrised label.
+
+    Single-label mode (unset env var) → one value, behaves like the old
+    static fixture. Multi-label mode (`MAIN_AGENT_PROMPT_LABELS=v5,v6`)
+    → pytest runs every test that consumes this fixture once per label.
+    """
+    return get_prompt("main_agent", request.param)
 
 
 @pytest.fixture
