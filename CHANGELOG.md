@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **MCP exit-ramp brief substrate** — `data/briefs.db` lands the storage layer for the MCP-as-exit-ramp doctrine (ADR-014, plan `ai-plannings/2026-06-10_mcp-exit-ramp-substrate.md`). New `knowledge.briefs` submodule provides eight tables (briefs, brief_content_links, brief_runs, brief_run_events, brief_artifacts, followups, extraction_revisions, voice_eval_findings, note_provenance) plus three views (`v_brief_summary`, `v_voice_eval_open_findings`, `v_stale_runs`). Brief body is frozen after `save_brief` (enforced by the absence of an `update_brief_body` write path); brief lifecycle transitions validated in `briefs.state_machine` (app layer — no DB CHECK). Operational-kind payload validation (`pr`, `finding`, `child_brief`, `voice_eval`) in `briefs.artifacts`; decorative kinds accept open dicts. `register_artifact` rejects writes against terminal-state briefs unless `force=True`. `brief_content_links` side index auto-populated on `save_brief` is the primary path for `briefs://by-content/<id>` (avoids JSON1 scan). `brief_runs.last_event_at` powers the `v_stale_runs` SLA probe for silently-abandoned CLI consumption attempts. `voice_eval_findings(extraction_prompt_label, failure_mode)` UNIQUE INDEX enables idempotent reducer upsert via `ON CONFLICT DO UPDATE`; `improve_extraction(eval_finding_id=...)` flips finding `status` from `open` → `actioned` in the same transaction (closes the voice_eval loop, per plan §11 DoD #4–5). 77 tests across 5 test files covering round-trip, state machine, payload validation, queries, and views. MCP server tools/resources land in a follow-up PR. (`packages/knowledge/src/knowledge/briefs/__init__.py`, `briefs/state_machine.py`, `briefs/artifacts.py`, `packages/core/src/core/config.py` (`paths.briefs_db`), `docs/schema/briefs.dbml`, `scripts/check_schema.sh`, `tests/knowledge/test_briefs*.py`)
+
 ---
 
 ## [0.37.2] — 2026-06-17

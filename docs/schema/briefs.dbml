@@ -1,0 +1,257 @@
+// briefs.db — MCP exit-ramp brief lifecycle + consumption ledger.
+//
+// Source-of-truth: packages/knowledge/src/knowledge/briefs/__init__.py
+//                  (DDL constants + dataclass rows + CRUD)
+//                  packages/knowledge/src/knowledge/briefs/state_machine.py
+//                  (app-layer transition validator; no DB CHECK/trigger)
+//                  packages/knowledge/src/knowledge/briefs/artifacts.py
+//                  (operational-kind payload validators)
+// Live path:       data/briefs.db
+// Rendered:        https://dbdiagram.io/d/briefs (TODO: paste & link)
+//
+// After editing this file, re-paste the contents into the rendered URL above
+// so the dbdiagram.io snapshot stays in sync (manual step — no auto-sync).
+// Drift check: `uv run poe schema-check` (see docs/schema/README.md).
+
+Project briefs_db {
+  database_type: 'SQLite'
+  Note: '''
+    MCP exit-ramp substrate. The voice agent writes briefs at reception time;
+    an agentic CLI (Claude Code / Codex / Gemini CLI) loads them via the MCP
+    server, executes against the user's codebase, and writes back artefacts
+    + voice_eval feedback. See ai-plannings/2026-06-10_mcp-exit-ramp-substrate.md.
+  '''
+}
+
+Table briefs {
+  brief_id TEXT [pk, note: 'UUID v7']
+  title TEXT [not null]
+  slug TEXT [not null]
+  body TEXT [not null, note: 'Frozen after save_brief — no update path.']
+  question TEXT [not null]
+  content_ids TEXT [not null, note: 'JSON array; CHECK json_array_length(content_ids) <= 25']
+  target_path TEXT
+  citations TEXT [note: 'JSON array']
+  opening_moves TEXT [note: 'JSON array']
+  related_artifacts TEXT [note: 'JSON array of {uri, why}']
+  status TEXT [not null, default: 'published', note: 'published | claimed | executed | abandoned | superseded']
+  drafted_at TIMESTAMP [not null]
+  published_at TIMESTAMP
+  claimed_at TIMESTAMP
+  claimed_by TEXT [note: 'Free-form caller identifier; CHECK length(claimed_by) <= 128']
+  executed_at TIMESTAMP
+  superseded_by TEXT [ref: > briefs.brief_id]
+  abandoned_reason TEXT
+
+  Indexes {
+    (`date(drafted_at)`, slug) [unique, name: 'idx_briefs_drafted_slug']
+    status [name: 'idx_briefs_status']
+    drafted_at [name: 'idx_briefs_drafted_at', note: 'DESC']
+  }
+
+  Note: '''
+    briefs._CREATE_BRIEFS — one row per brief. State transitions enforced in
+    briefs.state_machine.validate_transition (app layer — no DB CHECK).
+    Body immutability is enforced by the absence of any update_brief_body
+    write path. CHECK constraints cap content_ids array length (≤25, matches
+    content://batch limit) and claimed_by length (≤128, multi-user-future
+    relax-not-rewrite guard).
+  '''
+}
+
+Table brief_content_links {
+  brief_id TEXT [not null, ref: > briefs.brief_id, note: 'ON DELETE CASCADE']
+  content_id TEXT [not null]
+
+  Indexes {
+    (brief_id, content_id) [pk]
+    content_id [name: 'idx_brief_content_links_content']
+  }
+
+  Note: '''
+    briefs._CREATE_BRIEF_CONTENT_LINKS — side index auto-populated by
+    save_brief in the same transaction. Primary path for
+    briefs://by-content/<content_id>; avoids JSON1 scan of briefs.content_ids.
+    Per data-engineer review.
+  '''
+}
+
+Table brief_runs {
+  run_id TEXT [pk, note: 'UUID v7']
+  brief_id TEXT [not null, ref: > briefs.brief_id]
+  started_at TIMESTAMP [not null]
+  ended_at TIMESTAMP
+  last_event_at TIMESTAMP [note: 'Updated by record_brief_run_event — SLA probe.']
+  run_status TEXT [not null, default: 'in_progress', note: 'in_progress | done | abandoned']
+  device_id TEXT [note: 'Free-form v1; multi-device future structured identity.']
+
+  Indexes {
+    brief_id [name: 'idx_brief_runs_brief']
+    (run_status, last_event_at) [name: 'idx_brief_runs_in_progress', note: 'Partial: WHERE run_status = in_progress']
+  }
+
+  Note: '''
+    briefs._CREATE_BRIEF_RUNS — one row per agentic-CLI consumption attempt.
+    last_event_at is bumped on every record_brief_run_event write to power
+    v_stale_runs (silently-abandoned-mid-execution detection per
+    data-engineer review).
+  '''
+}
+
+Table brief_run_events {
+  event_id INTEGER [pk, increment]
+  run_id TEXT [not null, ref: > brief_runs.run_id, note: 'ON DELETE CASCADE']
+  event_type TEXT [not null]
+  refs TEXT [note: 'JSON array of URIs touched']
+  summary TEXT
+  ts TEXT [not null]
+
+  Indexes {
+    (run_id, ts) [name: 'idx_brief_run_events_run_ts']
+  }
+
+  Note: '''
+    briefs._CREATE_BRIEF_RUN_EVENTS — append-only consumption ledger. Codex
+    pass 3 verdict: this is the substrate backbone — 30-day instrumentation
+    (§5 in the plan) cannot work without it. event_type enum (initial set):
+    brief_loaded | content_loaded | raw_loaded | extract_loaded |
+    artifact_registered | voice_eval_written | voice_eval_skipped |
+    status_changed | note.
+    retention: no policy in v1; reassess at 100k rows (~decade at 5 briefs/wk
+    × 30 events/consumption per data-engineer review).
+  '''
+}
+
+Table brief_artifacts {
+  artifact_id INTEGER [pk, increment]
+  brief_id TEXT [not null, ref: > briefs.brief_id, note: 'ON DELETE CASCADE']
+  run_id TEXT [ref: > brief_runs.run_id]
+  kind TEXT [not null, note: 'pr | finding | child_brief | voice_eval (operational) | note | sketch | draft | … (decorative)']
+  payload TEXT [not null, note: 'JSON; operational kinds validated by briefs.artifacts.validate_artifact_payload']
+  uri TEXT [not null]
+  summary TEXT [not null]
+  created_at TEXT [not null]
+
+  Indexes {
+    brief_id [name: 'idx_brief_artifacts_brief']
+    (brief_id, kind) [name: 'idx_brief_artifacts_brief_kind']
+  }
+
+  Note: '''
+    briefs._CREATE_BRIEF_ARTIFACTS — CLI outputs registered against a brief.
+    Operational-kind payload schemas (briefs.artifacts):
+      pr           → url, branch, repo (required); additions, deletions,
+                     merged_at, merge_commit_sha (optional)
+      finding      → path, category, summary, severity (required);
+                     evidence_uri (optional)
+      child_brief  → child_brief_id, relationship ∈ {spawned-from, refined, superseded}
+      voice_eval   → content_id, extraction_prompt_label, verdict, severity,
+                     failure_modes (non-empty when verdict != accurate)
+    Decorative kinds (anything not in OPERATIONAL_KINDS) accept open dicts.
+    register_artifact rejects writes against terminal-state briefs unless
+    force=True (per data-engineer data-quality guard).
+  '''
+}
+
+Table followups {
+  followup_id TEXT [pk]
+  session_id TEXT [not null, note: 'Cross-DB ref to sessions.db.sessions; NOT FK-enforced']
+  turn_index INTEGER
+  text TEXT [not null]
+  content_ids TEXT [note: 'JSON array']
+  status TEXT [not null, default: 'open', note: 'open | promoted_to_brief | resolved | dropped']
+  promoted_brief_id TEXT [ref: > briefs.brief_id]
+  created_at TIMESTAMP [not null]
+  resolved_at TIMESTAMP
+
+  Indexes {
+    status [name: 'idx_followups_status']
+  }
+
+  Note: '''
+    briefs._CREATE_FOLLOWUPS — pre-brief flagged items the voice agent or
+    user wants to come back to. Producer is voice-agent work (out of scope
+    for the MCP substrate PR); v1 ships schema only.
+  '''
+}
+
+Table extraction_revisions {
+  revision_id INTEGER [pk, increment]
+  content_id TEXT [not null]
+  schema TEXT [not null]
+  new_extraction TEXT [not null, note: 'JSON payload']
+  model_used TEXT [not null]
+  source_kind TEXT [not null]
+  source_uri TEXT
+  eval_finding_id INTEGER [ref: > voice_eval_findings.finding_id]
+  created_at TEXT [not null]
+
+  Indexes {
+    (content_id, schema, created_at) [name: 'idx_extraction_revisions_content_schema', note: 'DESC']
+  }
+
+  Note: '''
+    briefs._CREATE_EXTRACTION_REVISIONS — CLI-time revisions to voice-time
+    extractions. Dominant write path = improve_extraction(eval_finding_id=...)
+    from the voice_eval closure loop; the table is neutral storage so
+    ambient CLI re-extractions, batch reprocesses, and multi-angle
+    re-extractions land here too.
+
+    For topic_card schema: revisions here DUPLICATE the bitemporal writes
+    to raw_store.topic_attrs from voice-time extraction. The voice-time
+    read path queries extraction_revisions first (latest by created_at),
+    then falls back to raw_store.topic_attrs WHERE valid_to IS NULL — see
+    packages/mcp/README.md decision tree.
+  '''
+}
+
+Table voice_eval_findings {
+  finding_id INTEGER [pk, increment]
+  extraction_prompt_label TEXT [not null]
+  failure_mode TEXT [not null]
+  severity TEXT [not null]
+  frequency INTEGER [not null]
+  sample_content_ids TEXT [not null, note: 'JSON array; capped at 50 most-recent by the reducer']
+  status TEXT [not null, default: 'open', note: 'open | actioned | wont_fix']
+  actioned_by TEXT
+  wont_fix_reason TEXT
+  first_seen TEXT [not null]
+  last_seen TEXT [not null]
+
+  Indexes {
+    (extraction_prompt_label, failure_mode) [unique, name: 'idx_voice_eval_findings_dedup']
+  }
+
+  Note: '''
+    briefs._CREATE_VOICE_EVAL_FINDINGS — reducer output, grouped by
+    (extraction_prompt_label, failure_mode). UNIQUE INDEX enables
+    idempotent upsert in upsert_voice_eval_finding (ON CONFLICT DO UPDATE);
+    safe under reducer reruns concurrent with new voice_eval artifact
+    writes. Full audit trail stays in brief_artifacts WHERE kind=voice_eval.
+    Closure rule: improve_extraction(eval_finding_id=...) flips status to
+    actioned. open findings with severity >= medium and age > 14 days are
+    flagged in §5 instrumentation.
+  '''
+}
+
+Table note_provenance {
+  note_id TEXT [pk]
+  date TEXT [not null]
+  file_path TEXT [not null]
+  session_id TEXT [not null, note: 'Cross-DB ref to sessions.db.sessions; NOT FK-enforced — validate at save_note write path']
+  source_turns TEXT [note: 'JSON array']
+  content_ids TEXT [note: 'JSON array']
+  span TEXT
+  created_at TEXT [not null]
+
+  Indexes {
+    (date, session_id) [name: 'idx_note_provenance_date_session']
+  }
+
+  Note: '''
+    briefs._CREATE_NOTE_PROVENANCE — provenance for saved notes
+    (data/notes/<date>_notes.md). Powers content://<id>/saves MCP resource
+    via join to session_id. Producer is voice-agent save_note work (out of
+    scope for this substrate PR); v1 ships schema only.
+  '''
+}

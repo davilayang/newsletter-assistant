@@ -297,6 +297,10 @@ class Paths:
         return self.data / "research.db"
 
     @property
+    def briefs_db(self) -> Path:
+        return self.data / "briefs.db"
+
+    @property
     def chroma(self) -> Path:
         return self.data / "chroma"
 

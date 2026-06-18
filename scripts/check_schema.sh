@@ -27,6 +27,7 @@ PAIRS=(
   "sessions:sessions.dbml"
   "raw_store:raw_store.dbml"
   "research:research.dbml"
+  "briefs:briefs.dbml"
 )
 
 extract_dbml_tables() {
