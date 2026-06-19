@@ -40,6 +40,22 @@ def _connect(
         conn.close()
 
 
+def _resolve_default(default_db_path: Path | Callable[[], Path]) -> Path:
+    return default_db_path() if callable(default_db_path) else default_db_path
+
+
+def _apply_migrations(
+    conn: sqlite3.Connection, migrations: list[list[str]] | None
+) -> None:
+    """Run ALTER-TABLE chains; swallow `column already exists` per project idiom."""
+    for stmts in migrations or []:
+        for stmt in stmts:
+            try:
+                conn.execute(stmt)
+            except sqlite3.OperationalError:
+                pass
+
+
 def make_lazy_connect(
     *,
     ddl: str,
@@ -62,27 +78,21 @@ def make_lazy_connect(
     initialised: set[Path] = set()
     lock = threading.Lock()
 
+    def _ensure_init(conn: sqlite3.Connection, path: Path) -> None:
+        with lock:
+            if path in initialised:
+                return
+            conn.executescript(ddl)
+            _apply_migrations(conn, migrations)
+            initialised.add(path)
+
     @contextmanager
     def lazy_connect(
         db_path: Path | None = None,
     ) -> Generator[sqlite3.Connection, None, None]:
-        if db_path is not None:
-            path = db_path
-        elif callable(default_db_path):
-            path = default_db_path()
-        else:
-            path = default_db_path
+        path = db_path if db_path is not None else _resolve_default(default_db_path)
         with _connect(path) as conn:
-            with lock:
-                if path not in initialised:
-                    conn.executescript(ddl)
-                    for stmts in migrations or []:
-                        for stmt in stmts:
-                            try:
-                                conn.execute(stmt)
-                            except sqlite3.OperationalError:
-                                pass  # column already exists / idempotent
-                    initialised.add(path)
+            _ensure_init(conn, path)
             yield conn
 
     return lazy_connect
