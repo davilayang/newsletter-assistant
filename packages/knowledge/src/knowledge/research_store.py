@@ -5,12 +5,13 @@
 import sqlite3
 import uuid
 
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from core.config import settings
+
+from knowledge._db import make_lazy_connect
 
 DB_PATH: Path = settings.paths.research_db
 
@@ -128,37 +129,11 @@ class DocumentRow:
 
 # ── Connection ───────────────────────────────────────────────────────────────
 
-# Tracks which DB files have already had their schema initialised so we only
-# run DDL once per process, not on every connection open.
-_initialised: set[Path] = set()
-
-
-@contextmanager
-def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
-    """Open a fresh per-call connection, yield it inside a transaction, then close.
-
-    Using a new connection per call eliminates all shared-mutable-state races
-    when multiple threads (NiceGUI run.io_bound / ThreadPoolExecutor) call store
-    functions concurrently.  WAL mode means concurrent readers never block each
-    other, and SQLite serialises writers at the file level.
-    """
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA foreign_keys=ON;")
-    if db_path not in _initialised:
-        # Documents must be created before messages (FK dependency).
-        conn.executescript(
-            _CREATE_SESSIONS + _CREATE_DOCUMENTS + _CREATE_MESSAGES + _CREATE_CONTEXTS
-        )
-        conn.commit()
-        _initialised.add(db_path)
-    try:
-        with conn:  # commits on success, rolls back on exception
-            yield conn
-    finally:
-        conn.close()
+# Documents must be created before messages (FK dependency).
+_connect = make_lazy_connect(
+    ddl=_CREATE_SESSIONS + _CREATE_DOCUMENTS + _CREATE_MESSAGES + _CREATE_CONTEXTS,
+    default_db_path=DB_PATH,
+)
 
 
 def _now() -> str:
@@ -168,7 +143,7 @@ def _now() -> str:
 # ── Sessions ─────────────────────────────────────────────────────────────────
 
 
-def create_session(provider: str = "gemini", db_path: Path = DB_PATH) -> str:
+def create_session(provider: str = "gemini", db_path: Path | None = None) -> str:
     """Create a new research session. Returns the research_session_id."""
     research_session_id = uuid.uuid4().hex
     now = _now()
@@ -188,7 +163,7 @@ def update_session(
     research_session_id: str,
     *,
     claude_session: str | None | object = _UNSET,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Update session fields. Only provided kwargs are written. Always bumps updated_at.
 
@@ -210,7 +185,9 @@ def update_session(
         )
 
 
-def get_session(research_session_id: str, db_path: Path = DB_PATH) -> SessionRow | None:
+def get_session(
+    research_session_id: str, db_path: Path | None = None
+) -> SessionRow | None:
     """Return a single session by ID, or None if not found."""
     with _connect(db_path) as conn:
         row = conn.execute(
@@ -222,7 +199,9 @@ def get_session(research_session_id: str, db_path: Path = DB_PATH) -> SessionRow
     return _row_to_session(row)
 
 
-def get_recent_sessions(limit: int = 20, db_path: Path = DB_PATH) -> list[SessionRow]:
+def get_recent_sessions(
+    limit: int = 20, db_path: Path | None = None
+) -> list[SessionRow]:
     """Return the most recently active sessions, newest first."""
     with _connect(db_path) as conn:
         rows = conn.execute(
@@ -233,7 +212,7 @@ def get_recent_sessions(limit: int = 20, db_path: Path = DB_PATH) -> list[Sessio
 
 
 def get_recent_sessions_with_preview(
-    limit: int = 20, db_path: Path = DB_PATH
+    limit: int = 20, db_path: Path | None = None
 ) -> list[SessionPreview]:
     """Return recent sessions with first question and article title in a single query."""
     with _connect(db_path) as conn:
@@ -272,7 +251,7 @@ def get_recent_sessions_with_preview(
     ]
 
 
-def delete_session(research_session_id: str, db_path: Path = DB_PATH) -> None:
+def delete_session(research_session_id: str, db_path: Path | None = None) -> None:
     """Delete a session. Messages, contexts, and documents cascade."""
     with _connect(db_path) as conn:
         conn.execute(
@@ -302,7 +281,7 @@ def add_message(
     role: str,
     content: str,
     document_id: int | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> int:
     """Append a message to a session. Returns the new message id."""
     if role not in _VALID_ROLES:
@@ -323,7 +302,9 @@ def add_message(
     return cur.lastrowid  # type: ignore[return-value]
 
 
-def get_messages(research_session_id: str, db_path: Path = DB_PATH) -> list[MessageRow]:
+def get_messages(
+    research_session_id: str, db_path: Path | None = None
+) -> list[MessageRow]:
     """Return all messages for a session, ordered chronologically."""
     with _connect(db_path) as conn:
         rows = conn.execute(
@@ -357,7 +338,7 @@ def add_context(
     source_id: str | None = None,
     url: str | None = None,
     content_preview: str | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> int | None:
     """Add a context item to a session. Returns the new context id.
 
@@ -398,7 +379,9 @@ def add_context(
     return cur.lastrowid  # type: ignore[return-value]
 
 
-def get_contexts(research_session_id: str, db_path: Path = DB_PATH) -> list[ContextRow]:
+def get_contexts(
+    research_session_id: str, db_path: Path | None = None
+) -> list[ContextRow]:
     """Return all context items for a session, ordered by creation."""
     with _connect(db_path) as conn:
         rows = conn.execute(
@@ -408,7 +391,7 @@ def get_contexts(research_session_id: str, db_path: Path = DB_PATH) -> list[Cont
     return [_row_to_context(r) for r in rows]
 
 
-def remove_context(context_id: int, db_path: Path = DB_PATH) -> None:
+def remove_context(context_id: int, db_path: Path | None = None) -> None:
     """Remove a single context item."""
     with _connect(db_path) as conn:
         conn.execute("DELETE FROM contexts WHERE id = ?", (context_id,))
@@ -435,7 +418,7 @@ def add_document(
     file_path: str,
     content: str,
     title: str | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> int:
     """Store a document Claude wrote. Returns the new document id."""
     now = _now()
@@ -450,7 +433,7 @@ def add_document(
 
 
 def get_documents(
-    research_session_id: str, db_path: Path = DB_PATH
+    research_session_id: str, db_path: Path | None = None
 ) -> list[DocumentRow]:
     """Return all documents for a session, ordered by creation."""
     with _connect(db_path) as conn:
@@ -462,7 +445,7 @@ def get_documents(
 
 
 def get_latest_document(
-    research_session_id: str, db_path: Path = DB_PATH
+    research_session_id: str, db_path: Path | None = None
 ) -> DocumentRow | None:
     """Return the most recently written document for a session, or None."""
     with _connect(db_path) as conn:
