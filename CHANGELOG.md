@@ -9,6 +9,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.38.0] — 2026-06-19
+
+### Added
+
+- **Brief substrate for MCP-exposed exit-ramp prompts** — new `core.briefs` module (`save_brief`, `read_brief`, `list_briefs`, `count_briefs`) writes YAML-frontmatter markdown files under `data/briefs/<date>_<slug>.md`. Writes are atomic via `tempfile.mkstemp` + `os.replace`, so a partial-write failure leaves no half-written file. Brief identity uses RFC 9562 UUID v7 (hand-rolled; swap to `uuid.uuid7()` when Python 3.14 is the floor). Two new MCP resources wire in: `brief://<brief_id>` returns full content; `briefs://list` returns metadata-only listing, newest first. `corpus://stats` now includes a `briefs` count. `Settings.paths.briefs_dir` (`data/briefs/`) added alongside the existing `notes_dir`. SQLite graduation deferred until volume or write-back demand surfaces (Phase 2 trigger conditions: linear scan >100ms past ~500 briefs, status-mutation races, CLI write-back demand). (`packages/core/src/core/briefs.py`, `packages/core/src/core/config.py`, `packages/mcp/src/mcp_server/resources.py`, `packages/mcp/src/mcp_server/app.py`, `tests/core/test_briefs.py`, `tests/mcp/test_resources.py`)
+
+### Changed
+
+- **`corpus://stats` brief count now agrees with `briefs://list`** — the initial implementation used `glob("*.md")` which overcounted stray files (PLAN.md, README.md) and leftover atomic-write tempfiles. Count now routes through `core.briefs.count_briefs()`, which parses frontmatter and silently skips non-brief `.md` files, so both surfaces report the same number. (`packages/mcp/src/mcp_server/resources.py`)
+- **Brief listing no longer crashes on hand-edited `drafted_at` without timezone.** `_row_from` now normalises a tz-naive `drafted_at` (ISO string parsed by PyYAML as a plain string, or a naive `datetime`) to UTC before comparison, so a manually-edited brief no longer aborts the entire `list_briefs` / `briefs://list` call. (`packages/core/src/core/briefs.py`)
+- **Slug derivation handles non-ASCII questions.** The slug generator now NFKD-normalises the question to ASCII first (`évaluer` → `evaluer`, `modèles` → `modeles`) and falls back to a Unicode word match for CJK and other scripts that produce no ASCII characters — preventing CJK questions from collapsing silently to `brief-<id8>`. (`packages/core/src/core/briefs.py`)
+
+---
+
 ## [0.37.2] — 2026-06-17
 
 ### Added

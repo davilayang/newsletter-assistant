@@ -186,6 +186,131 @@ def test_note_resource_unknown_date_raises(tmp_path: Path):
         resources.note_resource(date="1999-01-01", notes_dir=notes_dir)
 
 
+# ── brief_resource / briefs_list_resource ────────────────────────────────
+
+
+def _seed_brief(briefs_dir: Path, **overrides):
+    from core import briefs
+
+    payload = dict(
+        title="Test brief",
+        question="How does X work?",
+        body="# Test\nBody.",
+        content_ids=["c1"],
+        briefs_dir=briefs_dir,
+    )
+    payload.update(overrides)
+    return briefs.save_brief(**payload)
+
+
+def test_brief_resource_returns_full_brief(tmp_path: Path):
+    briefs_dir = tmp_path / "briefs"
+    row = _seed_brief(briefs_dir)
+    out = resources.brief_resource(brief_id=row.brief_id, briefs_dir=briefs_dir)
+    assert out["brief_id"] == row.brief_id
+    assert out["title"] == "Test brief"
+    assert out["status"] == "published"
+    assert out["question"] == "How does X work?"
+    assert out["content_ids"] == ["c1"]
+    assert out["content"].startswith("# Test")
+    assert out["char_count"] == len(row.body)
+    assert "drafted_at" in out
+
+
+def test_brief_resource_unknown_id_raises(tmp_path: Path):
+    briefs_dir = tmp_path / "briefs"
+    briefs_dir.mkdir()
+    with pytest.raises(LookupError):
+        resources.brief_resource(
+            brief_id="018f0000-0000-7000-0000-000000000000",
+            briefs_dir=briefs_dir,
+        )
+
+
+def test_briefs_list_resource_returns_metadata_only(tmp_path: Path):
+    briefs_dir = tmp_path / "briefs"
+    a = _seed_brief(briefs_dir, title="A", question="how A?")
+    b = _seed_brief(briefs_dir, title="B", question="how B?")
+    out = resources.briefs_list_resource(briefs_dir=briefs_dir)
+    assert out["count"] == 2
+    # newest first
+    assert out["briefs"][0]["brief_id"] == b.brief_id
+    assert out["briefs"][1]["brief_id"] == a.brief_id
+    # metadata only — no body
+    assert "content" not in out["briefs"][0]
+
+
+def test_briefs_list_resource_status_filter(tmp_path: Path):
+    briefs_dir = tmp_path / "briefs"
+    a = _seed_brief(briefs_dir, title="A", question="how A?")
+    b = _seed_brief(briefs_dir, title="B", question="how B?")
+    # Manually rewrite a's status.
+    text = a.path.read_text()
+    a.path.write_text(text.replace("status: published", "status: executed"))
+    out = resources.briefs_list_resource(status="executed", briefs_dir=briefs_dir)
+    assert out["count"] == 1
+    assert out["briefs"][0]["brief_id"] == a.brief_id
+    _ = b
+
+
+def test_corpus_stats_counts_briefs(
+    raw_store_path: Path,
+    chroma_path: Path,
+    sessions_path: Path,
+    tmp_path: Path,
+):
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    briefs_dir = tmp_path / "briefs"
+    _seed_brief(briefs_dir)
+    _seed_brief(briefs_dir, question="how B?")
+
+    out = resources.corpus_stats(
+        raw_store_path=raw_store_path,
+        chroma_path=chroma_path,
+        notes_dir=notes_dir,
+        briefs_dir=briefs_dir,
+        sessions_path=sessions_path,
+    )
+    assert out["briefs"] == 2
+
+
+def test_corpus_stats_ignores_tempfiles_and_strays(
+    raw_store_path: Path,
+    chroma_path: Path,
+    sessions_path: Path,
+    tmp_path: Path,
+):
+    """F11+F16: corpus_stats count must match briefs_list count — interrupted
+    saves (`.tmp_*.md`) and stray markdown files (README.md) must not inflate
+    the brief count."""
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    briefs_dir = tmp_path / "briefs"
+    _seed_brief(briefs_dir)
+
+    # Simulate interrupted save (atomic-write tempfile left behind on SIGKILL).
+    import os
+    import tempfile
+
+    fd, _ = tempfile.mkstemp(prefix=".tmp_", suffix=".tmp", dir=str(briefs_dir))
+    os.close(fd)
+    # Stray markdown file (e.g. user-dropped working file).
+    (briefs_dir / "PLAN.md").write_text("just a stray markdown file")
+
+    out = resources.corpus_stats(
+        raw_store_path=raw_store_path,
+        chroma_path=chroma_path,
+        notes_dir=notes_dir,
+        briefs_dir=briefs_dir,
+        sessions_path=sessions_path,
+    )
+    from mcp_server.resources import briefs_list_resource
+
+    listing = briefs_list_resource(briefs_dir=briefs_dir)
+    assert out["briefs"] == listing["count"] == 1
+
+
 # ── extract_resource ──────────────────────────────────────────────────────
 
 

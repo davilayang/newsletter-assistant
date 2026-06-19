@@ -305,6 +305,10 @@ class Paths:
         return self.data / "notes"
 
     @property
+    def briefs_dir(self) -> Path:
+        return self.data / "briefs"
+
+    @property
     def research_output(self) -> Path:
         return self.data / "research_output"
 

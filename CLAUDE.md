@@ -188,6 +188,7 @@ packages/
       client.py           # OAuth 2.0 auth flow + Gmail service client
       ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
+    briefs.py             # File-based brief store — save_brief, read_brief, list_briefs, count_briefs; BriefRow; writes to data/briefs/<uuid7>_<slug>.md
     extraction/           # Pydantic schemas for the three-call extraction payload — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)
       schemas.py
     extraction_followups.py  # Legacy markdown parser for the `Likely follow-up questions` section from v3 text-based extraction; superseded by structured-output Followups schema — kept for backward compat, has TODO to remove
@@ -215,7 +216,7 @@ packages/
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`
-    resources.py          # 6 resource URI schemes (corpus, article, vector, session, note, extract)
+    resources.py          # 8 resource URI schemes (corpus, article, vector, session, note, extract, brief, briefs-list)
     tools.py              # `search_knowledge` tool
     prompts.py            # /deep-dive, /extract-session-todos prompt handlers
     prompt_templates/     # Text templates for MCP prompts (deep_dive, extract_session_todos, extract_*)
@@ -280,6 +281,7 @@ data/                     # Runtime — gitignored
   sessions.db             # Voice session transcripts + user preferences
   research.db             # Research panel sessions, messages, contexts, documents
   notes/                  # Saved voice session notes (markdown per day)
+  briefs/                 # MCP exit-ramp briefs — one .md file per brief (<uuid7>_<slug>.md)
   chroma/                 # ChromaDB vector index (rebuildable from raw_store.db)
   research_output/        # Markdown documents written by Claude during research sessions
   research_context/       # Temp article files for Claude to Read (auto-generated)
@@ -374,7 +376,7 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 - `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline runs as a separate compose project; webserver is exposed on the host at 127.0.0.1:3030 and Caddy reaches it via `host.docker.internal:3030`. Dagster must be started with `--path-prefix=/dags`)
 
 The server exposes:
-- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`
+- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`, `brief://{brief_id}`, `briefs://list`
 - **Tools:** `search_knowledge` (articles + sessions + notes)
 - **Prompts:** `/deep-dive`, `/extract-session-todos`
 
