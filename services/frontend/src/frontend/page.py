@@ -1,6 +1,7 @@
 # src/frontend/page.py
 # NiceGUI page layout, refresh callbacks, and timers.
 
+import asyncio
 import functools
 import html
 import json
@@ -443,6 +444,7 @@ async def main_page() -> None:
     ) as tabs:
         voice_tab = ui.tab("Voice", icon="mic")
         research_tab = ui.tab("Research", icon="science")
+        briefs_tab = ui.tab("Briefs", icon="psychology")
 
     with ui.tab_panels(tabs, value=voice_tab).classes("w-full flex-grow").props(
         "keep-alive"
@@ -466,6 +468,25 @@ async def main_page() -> None:
             from .research import build_research_panel
 
             research_panel = build_research_panel()
+
+        with ui.tab_panel(briefs_tab).style("padding: 0"):
+            from .briefs_panel import build_briefs_panel
+
+            def _open_brief_in_research(brief) -> None:  # noqa: ANN001
+                asyncio.create_task(research_panel.attach_brief(brief))
+                tabs.set_value(research_tab)
+
+            briefs_panel = build_briefs_panel(
+                on_open_in_research=_open_brief_in_research
+            )
+
+    # Reload briefs list when tab activates (filesystem may have new briefs
+    # written by the voice agent since last visit; no live event bus).
+    def _on_tab_change(e) -> None:  # noqa: ANN001
+        if e.value == "Briefs":
+            asyncio.create_task(briefs_panel.reload())
+
+    tabs.on_value_change(_on_tab_change)
 
     # ── Search handler ─────────────────────────────────────────────────────────
 

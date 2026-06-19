@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.38.2] — 2026-06-19
+
+### Added
+
+- **Briefs tab on the frontend** — new top-level tab alongside Voice + Research surfaces the briefs the voice agent wrote during reception turns. List pane has filter chips (All / Published / Executed); detail card renders title, status, drafted_at, and the brief's opening moves; **Copy body** writes the body to clipboard (the load-bearing exit-ramp action); **Open in Research** writes the brief body to `data/research_context/` and registers it as a `text`-typed context on the active research session — the input stays empty for the user's actual question rather than pre-filling it. Mobile layout stacks into a single column at ≤600 px for the Capacitor Android wrapper. (`services/frontend/src/frontend/briefs_panel.py`, `services/frontend/src/frontend/page.py`, `services/frontend/src/frontend/data.py`, `services/frontend/src/frontend/research.py`, `services/frontend/src/frontend/prompt.py`, `services/frontend/src/frontend/list_detail_panel.py`, `services/frontend/src/frontend/styles.css`)
+
+---
+
 ## [0.38.1] — 2026-06-19
 
 ### Changed

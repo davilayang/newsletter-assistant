@@ -12,6 +12,7 @@ import logging
 
 from datetime import date
 
+from core import briefs as _briefs
 from knowledge import research_store, session_store, store, user_store, vector_store
 from nicegui import run
 
@@ -261,3 +262,20 @@ async def add_research_document(
     return await run.io_bound(
         research_store.add_document, session_id, file_path, content, title=title
     )
+
+
+# ── Briefs (data/briefs/*.md) ────────────────────────────────────────────────
+
+
+async def list_briefs(
+    *,
+    status: str | None = None,
+    content_id: str | None = None,
+) -> list[_briefs.BriefRow]:
+    """List briefs newest-first; thin facade over `core.briefs.list_briefs`."""
+    return await run.io_bound(_briefs.list_briefs, status=status, content_id=content_id)
+
+
+async def read_brief(brief_id: str) -> _briefs.BriefRow | None:
+    """Fetch a single brief by id."""
+    return await run.io_bound(_briefs.read_brief, brief_id)
