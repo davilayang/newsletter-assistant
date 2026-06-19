@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Briefs tab on the frontend.** New top-level tab alongside Voice + Research shows the briefs the voice agent wrote during reception turns. List pane has filter chips (All / Published / Executed); detail pane renders title, status, drafted_at, the brief's question in an accent-bordered card (reuses `.research-context-card` token), content-id refs, target path, opening moves, primary **Copy body** action (writes the body to clipboard via `navigator.clipboard.writeText` — the load-bearing exit-ramp UX hook), secondary **Open in Research** action, and the full markdown body collapsed by default so the actions stay above the fold. Reloads on tab activation; no live event bus yet. Stacks into a single column at <=600px width for the Capacitor Android wrapper. (`services/frontend/src/frontend/briefs_panel.py`, `services/frontend/src/frontend/page.py`, `services/frontend/src/frontend/data.py`, `services/frontend/src/frontend/styles.css`)
+- **"Open in Research" attaches the brief as a research-session context** rather than dumping the body into the input textarea. The brief body is written to `data/research_context/brief_<brief_id>.md` and registered with `context_type='text'` on the active research session, the research panel switches tabs, and the input stays empty for the user's actual question. `prompt.py` learned to surface text-typed contexts as `Read <path>` instructions to the agentic CLI alongside articles and codebases. New public method `ResearchPanel.attach_brief(brief)`. (`services/frontend/src/frontend/research.py`, `services/frontend/src/frontend/prompt.py`)
+- **Generic `ListDetailPanel` abstraction** powers the Briefs tab and is reusable for future migrations (notes / articles to their own top-level tabs). Takes a `ListDetailConfig` with `fetch_list` / `fetch_detail` / `render_row` / `render_detail` / `filters`; a follow-up PR could move notes off the drawer and onto a `NotesPanel` config in ~100 LOC without touching the abstraction. (`services/frontend/src/frontend/list_detail_panel.py`)
+
 ---
 
 ## [0.38.1] — 2026-06-19

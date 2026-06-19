@@ -203,6 +203,26 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 }
 .followup-row-icon { opacity: 0.65; font-size: 1.1rem; margin-right: 2px; }
 
+/* Briefs filter + status chips — match .quick-reply-chip / .followup-chip
+   typography (no uppercase, 0.8rem, focus ring). */
+.brief-filter-chip,
+.brief-status-chip { text-transform: none !important; font-size: 0.8rem !important; }
+.brief-filter-chip:focus-visible,
+.brief-status-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
+
+/* List row — title ellipsis on overflow inside the 35% list pane */
+.brief-row .brief-row-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Briefs full-body expansion — accent icon, mirrors .research-doc-expansion */
+.brief-body-expansion .q-expansion-item .q-item__section--avatar .q-icon {
+  color: var(--clr-accent) !important;
+  opacity: 0.85;
+}
+
 /* Newsletter dropdown — compact trigger, theme-aware */
 .newsletter-dropdown {
   max-width: 320px;
@@ -406,6 +426,14 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   /* Thinner accent borders on mobile — 3px feels heavy at 375px */
   .research-context-card { border-left-width: 2px !important; }
   .chat-msg-error .q-message-text { border-left-width: 2px !important; }
+
+  /* Briefs splitter — stack into single column on mobile.
+     35:65 split @ 360px = ~126px list pane = unreadable. */
+  .briefs-splitter,
+  .briefs-splitter .q-splitter__panel { width: 100% !important; min-width: 0 !important; }
+  .briefs-splitter .q-splitter__before { width: 100% !important; max-height: 50vh; overflow-y: auto; }
+  .briefs-splitter .q-splitter__after { width: 100% !important; }
+  .briefs-splitter .q-splitter__separator { display: none !important; }
 
   /* Provider toggle — collapse to initials on mobile to prevent header wrap */
   .research-provider-toggle .q-btn {
