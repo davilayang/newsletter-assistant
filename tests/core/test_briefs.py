@@ -62,6 +62,21 @@ def test_save_brief_slug_derived_from_question(tmp_path: Path) -> None:
     assert row.brief_id[:8] in row.slug
 
 
+def test_save_brief_slug_strips_accents(tmp_path: Path) -> None:
+    """F8: NFKD-normalise accented Latin so slugs read cleanly."""
+    row = _save(tmp_path, question="Comment évaluer les modèles français")
+    assert row.slug.startswith("comment-evaluer-les-modeles-francais")
+
+
+def test_save_brief_slug_preserves_cjk(tmp_path: Path) -> None:
+    """F8: CJK questions must produce a meaningful slug rather than collapsing
+    to the 'brief-<id8>' fallback."""
+    row = _save(tmp_path, question="如何理解概念框架")
+    # Unicode word match keeps the CJK chars; fallback 'brief-' is the failure case.
+    assert "如何理解概念框架" in row.slug
+    assert not row.slug.startswith("brief-")
+
+
 def test_save_brief_returns_populated_row(tmp_path: Path) -> None:
     row = _save(tmp_path)
     assert row.title == "Vincent Chen eval framework"
@@ -153,3 +168,26 @@ def test_list_briefs_limit(tmp_path: Path) -> None:
 
 def test_list_briefs_empty_dir(tmp_path: Path) -> None:
     assert list_briefs(briefs_dir=tmp_path) == []
+
+
+def test_list_briefs_survives_tz_naive_drafted_at(tmp_path: Path) -> None:
+    """A brief whose hand-edited drafted_at lacks a timezone must not crash the
+    whole listing (F7) — _row_from normalises naive datetimes to UTC."""
+    _save(tmp_path)
+    bad = tmp_path / "2026-06-19_naive.md"
+    bad.write_text(
+        "---\n"
+        "brief_id: 019ee000-0000-7000-0000-000000000001\n"
+        "slug: naive\n"
+        "title: naive\n"
+        "status: published\n"
+        "question: q\n"
+        "content_ids: []\n"
+        "drafted_at: '2026-06-19T12:00:00'\n"
+        "---\n"
+        "body\n"
+    )
+    rows = list_briefs(briefs_dir=tmp_path)
+    assert len(rows) == 2
+    rows_with_since = list_briefs(since="2026-06-18", briefs_dir=tmp_path)
+    assert len(rows_with_since) == 2

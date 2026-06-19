@@ -275,6 +275,42 @@ def test_corpus_stats_counts_briefs(
     assert out["briefs"] == 2
 
 
+def test_corpus_stats_ignores_tempfiles_and_strays(
+    raw_store_path: Path,
+    chroma_path: Path,
+    sessions_path: Path,
+    tmp_path: Path,
+):
+    """F11+F16: corpus_stats count must match briefs_list count — interrupted
+    saves (`.tmp_*.md`) and stray markdown files (README.md) must not inflate
+    the brief count."""
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    briefs_dir = tmp_path / "briefs"
+    _seed_brief(briefs_dir)
+
+    # Simulate interrupted save (atomic-write tempfile left behind on SIGKILL).
+    import os
+    import tempfile
+
+    fd, _ = tempfile.mkstemp(prefix=".tmp_", suffix=".tmp", dir=str(briefs_dir))
+    os.close(fd)
+    # Stray markdown file (e.g. user-dropped working file).
+    (briefs_dir / "PLAN.md").write_text("just a stray markdown file")
+
+    out = resources.corpus_stats(
+        raw_store_path=raw_store_path,
+        chroma_path=chroma_path,
+        notes_dir=notes_dir,
+        briefs_dir=briefs_dir,
+        sessions_path=sessions_path,
+    )
+    from mcp_server.resources import briefs_list_resource
+
+    listing = briefs_list_resource(briefs_dir=briefs_dir)
+    assert out["briefs"] == listing["count"] == 1
+
+
 # ── extract_resource ──────────────────────────────────────────────────────
 
 

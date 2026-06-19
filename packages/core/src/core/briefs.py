@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import tempfile
+import unicodedata
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -48,12 +49,26 @@ class BriefRow:
 # ── Slug generation ──────────────────────────────────────────────────────────
 
 
-_SLUG_WORD_RE = re.compile(r"[a-z0-9]+")
+_SLUG_ASCII_WORD_RE = re.compile(r"[a-z0-9]+")
+_SLUG_UNICODE_WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 
 def _slugify_question(question: str, *, brief_id: str) -> str:
-    """Generate kebab-case slug from question's first ~6 content words + 8-char brief_id suffix."""
-    words = _SLUG_WORD_RE.findall(question.lower())[:6]
+    """Kebab-case slug from question's first ~6 content words + 8-char brief_id suffix.
+
+    Tries NFKD-normalised ASCII first so accented Latin transliterates cleanly
+    (`évaluer` → `evaluer`). Falls back to a Unicode word match for CJK / other
+    scripts so the slug stays meaningful instead of collapsing to `brief-<id8>`.
+    """
+    ascii_text = (
+        unicodedata.normalize("NFKD", question)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .lower()
+    )
+    words = _SLUG_ASCII_WORD_RE.findall(ascii_text)[:6]
+    if not words:
+        words = _SLUG_UNICODE_WORD_RE.findall(question)[:6]
     stem = "-".join(words) if words else "brief"
     return f"{stem}-{brief_id[:8]}"
 
@@ -99,7 +114,7 @@ def _row_from(fm: dict, body: str, path: Path) -> BriefRow:
     drafted = fm["drafted_at"]
     if isinstance(drafted, str):
         drafted = datetime.fromisoformat(drafted)
-    elif isinstance(drafted, datetime) and drafted.tzinfo is None:
+    if isinstance(drafted, datetime) and drafted.tzinfo is None:
         drafted = drafted.replace(tzinfo=timezone.utc)
     return BriefRow(
         brief_id=fm["brief_id"],
@@ -162,7 +177,7 @@ def save_brief(
     }
     text = _serialise(fm, body)
 
-    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=".md", dir=str(target_dir))
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=".tmp", dir=str(target_dir))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
@@ -205,6 +220,17 @@ def _iter_briefs(briefs_dir: Path) -> list[BriefRow]:
         except (OSError, ValueError, KeyError) as exc:
             log.warning("skipping malformed brief %s: %s", path, exc)
     return out
+
+
+def count_briefs(*, briefs_dir: Path | None = None) -> int:
+    """Return the number of parseable briefs in `briefs_dir`.
+
+    Used by corpus://stats so the count agrees with briefs://list (which
+    drops malformed / stray .md files). Naive `glob('*.md')` overcounts
+    PLAN.md / README.md / leftover tempfiles.
+    """
+    target_dir = briefs_dir if briefs_dir is not None else BRIEFS_DIR
+    return len(_iter_briefs(target_dir))
 
 
 def read_brief(brief_id: str, *, briefs_dir: Path | None = None) -> BriefRow | None:

@@ -49,9 +49,9 @@ def corpus_stats(
     if notes_dir.exists():
         notes_files = len(list(notes_dir.glob("*_notes.md")))
 
-    briefs_count = 0
-    if briefs_dir.exists():
-        briefs_count = len(list(briefs_dir.glob("*.md")))
+    briefs_count = (
+        _briefs.count_briefs(briefs_dir=briefs_dir) if briefs_dir.exists() else 0
+    )
 
     return {
         "articles": articles,

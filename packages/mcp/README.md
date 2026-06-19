@@ -6,12 +6,14 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 
 | Surface | Item | What it returns |
 |---|---|---|
-| Resource | `corpus://stats`                          | Corpus-wide counts + last-updated timestamps |
+| Resource | `corpus://stats`                          | Corpus-wide counts + last-updated timestamps; includes a `briefs` count |
 | Resource | `article://{source}/{id}`                 | Article metadata + 2.5k summary; `?content=full` for up to 200k |
 | Resource | `vector://neighbors/{article_id}`         | Top-10 semantic neighbours + similarity scores |
 | Resource | `session://transcript/{session_id}`       | PII-scrubbed transcript + summary + redaction count |
 | Resource | `note://daily/{date}`                     | Daily markdown notes (YYYY-MM-DD) |
 | Resource | `extract://{schema}/{article_id}`         | Cached sub-agent extractions (`claims`, `quotes`, `data`, `conclusions`) |
+| Resource | `briefs://list`                           | Metadata-only listing of all briefs, newest first (no body) |
+| Resource | `brief://{brief_id}`                      | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md` |
 | Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles + notes + sessions |
 | Prompt   | `/deep-dive {article_id}`                 | System+user messages for structured analysis |
 | Prompt   | `/extract-session-todos [{session_id}]`   | Action-item extraction from a session transcript |
@@ -23,7 +25,7 @@ packages/mcp/
 ├── README.md                          ← this file
 ├── src/mcp_server/
 │   ├── app.py                         ← FastMCP entry — `python -m mcp_server.app`
-│   ├── resources.py                   ← pure handler functions for the 6 resource URIs
+│   ├── resources.py                   ← pure handler functions for the 8 resource URIs
 │   ├── tools.py                       ← search_knowledge handler
 │   ├── prompts.py                     ← /deep-dive, /extract-session-todos handlers
 │   ├── prompt_templates/              ← LLM-facing prompts (8 .txt files)
