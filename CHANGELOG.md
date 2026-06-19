@@ -9,7 +9,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
-## [0.39.0] — 2026-06-19
+## [0.38.2] — 2026-06-19
 
 ### Added
 
