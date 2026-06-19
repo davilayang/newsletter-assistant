@@ -8,12 +8,13 @@
 import json
 import sqlite3
 
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 from core.config import settings
+
+from knowledge._db import make_lazy_connect
 
 DB_PATH: Path = settings.paths.raw_store_db
 
@@ -132,32 +133,7 @@ class ContentRow:
 # ── Connection ────────────────────────────────────────────────────────────────
 
 
-_initialised: set[Path] = set()
-
-
-@contextmanager
-def _connect(db_path: Path = DB_PATH):  # type: ignore[return]
-    """Open a fresh per-call connection, yield it inside a transaction, then close.
-
-    Using a new connection per call eliminates all shared-mutable-state races
-    when multiple threads (NiceGUI run.io_bound / ThreadPoolExecutor) call store
-    functions concurrently.  WAL mode means concurrent readers never block each
-    other, and SQLite serialises writers at the file level.
-    """
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA foreign_keys=ON;")
-    if db_path not in _initialised:
-        conn.executescript(_DDL)
-        conn.commit()
-        _initialised.add(db_path)
-    try:
-        with conn:  # commits on success, rolls back on exception
-            yield conn
-    finally:
-        conn.close()
+_connect = make_lazy_connect(ddl=_DDL, default_db_path=lambda: DB_PATH)
 
 
 # ── Row parsers ───────────────────────────────────────────────────────────────
@@ -222,7 +198,7 @@ def upsert_newsletter(
     subject: str,
     content_md: str,
     gmail_message_id: str | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> int:
     """Insert or update a newsletter email. Idempotent on (source_key, newsletter_date).
 
@@ -263,7 +239,7 @@ def upsert_newsletter(
 def get_newsletters(
     source_key: str | None = None,
     since: date | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> list[NewsletterRow]:
     clauses: list[str] = []
     params: list[str] = []
@@ -296,7 +272,7 @@ def upsert_content_stub(
     url: str | None = None,
     content_date: date | None = None,
     content_origin: str = "newsletter",
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Register an article seen in a newsletter listing. Safe to call repeatedly.
 
@@ -353,7 +329,7 @@ def upsert_content_result(
     content_date: date | None = None,
     newsletter_id: int | None = None,
     content_origin: str = "newsletter",
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Record the result of a fetch attempt for a content item.
 
@@ -435,7 +411,7 @@ def upsert_content_result(
         )
 
 
-def touch_content(content_id: str, db_path: Path = DB_PATH) -> None:
+def touch_content(content_id: str, db_path: Path | None = None) -> None:
     with _connect(db_path) as conn:
         conn.execute(
             "UPDATE contents "
@@ -445,7 +421,9 @@ def touch_content(content_id: str, db_path: Path = DB_PATH) -> None:
         )
 
 
-def get_content_by_id(content_id: str, db_path: Path = DB_PATH) -> ContentRow | None:
+def get_content_by_id(
+    content_id: str, db_path: Path | None = None
+) -> ContentRow | None:
     with _connect(db_path) as conn:
         row = conn.execute(
             "SELECT * FROM contents WHERE content_id = ?", (content_id,)
@@ -455,7 +433,7 @@ def get_content_by_id(content_id: str, db_path: Path = DB_PATH) -> ContentRow | 
     return _row_to_content(row)
 
 
-def get_content_by_url(url: str, db_path: Path = DB_PATH) -> ContentRow | None:
+def get_content_by_url(url: str, db_path: Path | None = None) -> ContentRow | None:
     """Return the highest-preference row matching ``url``.
 
     Ordering: subscription rows beat ``content_origin='user'`` rows, then
@@ -482,7 +460,7 @@ def get_contents(
     scrape_status: str | None = None,
     vector_status: str | None = None,
     limit: int | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> list[ContentRow]:
     clauses: list[str] = []
     params: list[str | int] = []
@@ -512,7 +490,9 @@ def get_contents(
     return [_row_to_content(r) for r in rows]
 
 
-def set_vector_status(content_id: str, status: str, db_path: Path = DB_PATH) -> None:
+def set_vector_status(
+    content_id: str, status: str, db_path: Path | None = None
+) -> None:
     with _connect(db_path) as conn:
         conn.execute(
             "UPDATE contents SET vector_status = ? WHERE content_id = ?",
@@ -520,7 +500,7 @@ def set_vector_status(content_id: str, status: str, db_path: Path = DB_PATH) -> 
         )
 
 
-def delete_content(content_id: str, db_path: Path = DB_PATH) -> None:
+def delete_content(content_id: str, db_path: Path | None = None) -> None:
     """Delete a content record by its primary key."""
     with _connect(db_path) as conn:
         conn.execute("DELETE FROM contents WHERE content_id = ?", (content_id,))
@@ -532,7 +512,7 @@ def update_content_metadata(
     title: str | None = None,
     author: str | None = None,
     content_date: date | None = None,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Update editable metadata fields for a content record.
 
@@ -561,7 +541,7 @@ def update_content_metadata(
         )
 
 
-def count_contents(source_key: str | None = None, db_path: Path = DB_PATH) -> int:
+def count_contents(source_key: str | None = None, db_path: Path | None = None) -> int:
     clauses = ["scrape_status != 'pending'"]
     params: list[str] = []
     if source_key:
@@ -587,7 +567,7 @@ _TOPIC_LIST_ATTRIBUTES: set[str] = {"candidate_tie_backs"}
 
 
 def get_topic_card_generator_version(
-    content_id: str, *, db_path: Path = DB_PATH
+    content_id: str, *, db_path: Path | None = None
 ) -> str | None:
     """Return the `generator_version` of the currently-valid Topic Card.
 
@@ -610,7 +590,7 @@ def get_topic_card_generator_version(
 
 
 def get_topic_card(
-    content_id: str, *, db_path: Path = DB_PATH
+    content_id: str, *, db_path: Path | None = None
 ) -> dict[str, str | list[str]]:
     """Return the currently-valid Topic Card for `content_id`.
 
@@ -640,7 +620,7 @@ def apply_topic_diff(
     new_card: dict[str, str | list[str]],
     *,
     generator_version: str,
-    db_path: Path = DB_PATH,
+    db_path: Path | None = None,
 ) -> None:
     """Apply a regenerated Topic Card via diff-and-close semantics.
 

@@ -1,8 +1,12 @@
+import json
 import sqlite3
+import threading
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from core.config import settings
 
@@ -34,3 +38,81 @@ def _connect(
             yield conn
     finally:
         conn.close()
+
+
+def _resolve_default(default_db_path: Path | Callable[[], Path]) -> Path:
+    return default_db_path() if callable(default_db_path) else default_db_path
+
+
+def _apply_migrations(
+    conn: sqlite3.Connection, migrations: list[list[str]] | None
+) -> None:
+    """Run ALTER-TABLE chains; swallow `column already exists` per project idiom."""
+    for stmts in migrations or []:
+        for stmt in stmts:
+            try:
+                conn.execute(stmt)
+            except sqlite3.OperationalError:
+                pass
+
+
+def make_lazy_connect(
+    *,
+    ddl: str,
+    default_db_path: Path | Callable[[], Path],
+    migrations: list[list[str]] | None = None,
+) -> Callable[..., Any]:
+    """Factory: returns a `(db_path=None) -> ctxmgr` that wraps `_connect` with
+    lazy DDL initialisation guarded by a per-factory set+lock.
+
+    `ddl` is run once per DB file (via `executescript`). `migrations` is a list
+    of ALTER-TABLE statement lists run AFTER the DDL; each statement is wrapped
+    in a try/except that swallows `sqlite3.OperationalError` (matching the
+    "column already exists" idempotency pattern used across the project).
+
+    `default_db_path` may be a `Path` (captured at factory-call time) or a
+    `Callable[[], Path]` looked up at every call. Per-store modules that want
+    monkeypatchable `DB_PATH` should pass `lambda: DB_PATH` — the lambda's
+    free variable resolves against the current module attribute on each call.
+    """
+    initialised: set[Path] = set()
+    lock = threading.Lock()
+
+    def _ensure_init(conn: sqlite3.Connection, path: Path) -> None:
+        with lock:
+            if path in initialised:
+                return
+            conn.executescript(ddl)
+            _apply_migrations(conn, migrations)
+            initialised.add(path)
+
+    @contextmanager
+    def lazy_connect(
+        db_path: Path | None = None,
+    ) -> Generator[sqlite3.Connection, None, None]:
+        path = db_path if db_path is not None else _resolve_default(default_db_path)
+        with _connect(path) as conn:
+            _ensure_init(conn, path)
+            yield conn
+
+    return lazy_connect
+
+
+def now_iso() -> str:
+    """ISO 8601 UTC timestamp string — matches the project's persisted-timestamp shape."""
+    return datetime.now(tz=timezone.utc).isoformat()
+
+
+def parse_iso(s: str | None) -> datetime | None:
+    """Parse an ISO 8601 timestamp string; `None` passes through."""
+    return datetime.fromisoformat(s) if s else None
+
+
+def json_encode_optional(x: Any) -> str | None:
+    """`json.dumps(x)` when `x is not None`; otherwise `None` (for nullable TEXT-JSON columns)."""
+    return json.dumps(x) if x is not None else None
+
+
+def json_decode_optional(s: str | None) -> Any:
+    """`json.loads(s)` when `s` is truthy; otherwise `None`."""
+    return json.loads(s) if s else None
