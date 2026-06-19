@@ -91,7 +91,9 @@ def _render_brief_detail(
         with ui.row().classes("items-center gap-2 q-mb-sm"):
             ui.label("Refs:").classes("text-caption text-grey")
             for cid in brief.content_ids:
-                ui.chip(cid, icon="article").classes("brief-status-chip").props("dense")
+                ui.chip(cid, icon="article").classes("brief-status-chip").props(
+                    "dense outline color=accent"
+                )
 
     if brief.target_path:
         ui.label(f"Target: {brief.target_path}").classes(
@@ -112,13 +114,13 @@ def _render_brief_detail(
             ui.notify("Brief body copied", type="positive")
 
         ui.button("Copy body", icon="content_copy", on_click=_copy_body).props(
-            "unelevated color=primary"
+            "unelevated color=accent"
         )
         ui.button(
             "Open in Research",
             icon="science",
             on_click=lambda _e: on_open_in_research(brief),
-        ).props("flat")
+        ).props("flat color=accent")
 
     # Collapsed body — keeps actions above the fold.
     with ui.expansion("Full brief", icon="article").classes(

@@ -101,8 +101,24 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
         state["detail"] = await config.fetch_detail(item_id)
         detail_view.refresh()
 
+    @ui.refreshable
+    def filters_view() -> None:
+        if not config.filters:
+            return
+        with ui.row().classes("gap-1 q-mb-sm"):
+            for i, fc in enumerate(config.filters):
+                active = i == state["filter_idx"]
+                cls = "brief-filter-chip" + (" brief-filter-active" if active else "")
+                ui.button(fc.label, on_click=lambda _e, _i=i: _set_filter(_i)).classes(
+                    cls
+                ).props(
+                    "dense no-caps "
+                    + ("unelevated color=accent" if active else "outline color=accent")
+                )
+
     def _set_filter(idx: int) -> None:
         state["filter_idx"] = idx
+        filters_view.refresh()
         list_view.refresh()
 
     async def reload() -> None:
@@ -130,12 +146,7 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
     )
     with splitter.before:
         with ui.column().classes("w-full gap-2 q-pa-md"):
-            if config.filters:
-                with ui.row().classes("gap-1 q-mb-sm"):
-                    for i, fc in enumerate(config.filters):
-                        ui.button(
-                            fc.label, on_click=lambda _e, _i=i: _set_filter(_i)
-                        ).classes("brief-filter-chip").props("flat dense no-caps")
+            filters_view()
             list_view()
     with splitter.after:
         with ui.column().classes("w-full q-pa-md"):
