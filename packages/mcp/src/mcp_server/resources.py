@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from core import briefs as _briefs
 from core.config import settings
 from knowledge import session_store, store, vector_store
 
@@ -26,9 +27,10 @@ def corpus_stats(
     raw_store_path: Path = store.DB_PATH,
     chroma_path: Path = vector_store.CHROMA_PATH,
     notes_dir: Path = settings.paths.notes_dir,
+    briefs_dir: Path = settings.paths.briefs_dir,
     sessions_path: Path = session_store.DB_PATH,
 ) -> dict[str, Any]:
-    """Corpus-wide counts: articles by source, voice sessions, vector index sizes, notes files."""
+    """Corpus-wide counts: articles by source, voice sessions, vector index sizes, notes files, briefs."""
     articles: dict[str, int] = {}
     for src in _KNOWN_SOURCES:
         articles[src] = store.count_contents(source_key=src, db_path=raw_store_path)
@@ -47,10 +49,15 @@ def corpus_stats(
     if notes_dir.exists():
         notes_files = len(list(notes_dir.glob("*_notes.md")))
 
+    briefs_count = 0
+    if briefs_dir.exists():
+        briefs_count = len(list(briefs_dir.glob("*.md")))
+
     return {
         "articles": articles,
         "voice_sessions": _voice_session_stats(db_path=sessions_path),
         "notes_files": notes_files,
+        "briefs": briefs_count,
         "vector_index": {
             "contents": contents_count,
             "conversations": conv_count,
@@ -200,6 +207,61 @@ def session_transcript(
         "turns": cleaned_turns,
         "pii_redactions": total_pii,
         "truncated": truncated,
+    }
+
+
+def brief_resource(
+    *,
+    brief_id: str,
+    briefs_dir: Path = settings.paths.briefs_dir,
+) -> dict[str, Any]:
+    """Single brief by brief_id — resolves a ``brief://{brief_id}`` URI."""
+    row = _briefs.read_brief(brief_id, briefs_dir=briefs_dir)
+    if row is None:
+        raise LookupError(f"brief not found: {brief_id}")
+    return {
+        "brief_id": row.brief_id,
+        "slug": row.slug,
+        "title": row.title,
+        "status": row.status,
+        "question": row.question,
+        "content_ids": row.content_ids,
+        "target_path": row.target_path,
+        "opening_moves": row.opening_moves,
+        "related_artifacts": row.related_artifacts,
+        "drafted_at": row.drafted_at.isoformat(),
+        "path": str(row.path),
+        "char_count": len(row.body),
+        "content": row.body,
+    }
+
+
+def briefs_list_resource(
+    *,
+    status: str | None = None,
+    briefs_dir: Path = settings.paths.briefs_dir,
+) -> dict[str, Any]:
+    """Brief metadata listing — resolves the ``briefs://list`` URI.
+
+    Returns metadata only (no body) so the caller can pick which to fetch
+    in full via ``brief://<brief_id>``. Optional ``status`` filter accepts
+    a comma-separated list (e.g. ``published,executed``).
+    """
+    rows = _briefs.list_briefs(status=status, briefs_dir=briefs_dir)
+    return {
+        "count": len(rows),
+        "briefs": [
+            {
+                "brief_id": r.brief_id,
+                "slug": r.slug,
+                "title": r.title,
+                "status": r.status,
+                "question": r.question,
+                "content_ids": r.content_ids,
+                "drafted_at": r.drafted_at.isoformat(),
+            }
+            for r in rows
+        ],
     }
 
 

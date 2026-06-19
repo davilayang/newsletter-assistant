@@ -88,6 +88,18 @@ def note(date: str) -> dict[str, Any]:
     return _resources.note_resource(date=date)
 
 
+@mcp.resource("brief://{brief_id}")
+def brief(brief_id: str) -> dict[str, Any]:
+    """Single brief by brief_id — voice-agent-authored exit-ramp prompt."""
+    return _resources.brief_resource(brief_id=brief_id)
+
+
+@mcp.resource("briefs://list")
+def briefs_list() -> dict[str, Any]:
+    """Brief metadata listing, newest first; fetch full body via brief://<id>."""
+    return _resources.briefs_list_resource()
+
+
 @mcp.resource("extract://{schema}/{article_id}")
 async def extract(schema: str, article_id: str) -> dict[str, Any]:
     """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""

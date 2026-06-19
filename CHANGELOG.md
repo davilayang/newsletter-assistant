@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **File-based brief MVP** — minimal substrate enabling the voice agent to save exit-ramp briefs and the MCP server to expose them, mirroring the existing `core.notes` + `note://daily/<date>` pattern. New `core.briefs` module (`save_brief`, `read_brief`, `list_briefs`) writes YAML-frontmatter markdown files under `data/briefs/<date>_<slug>.md`. New MCP resources `brief://<brief_id>` and `briefs://list` (metadata-only) wire into `mcp_server/resources.py`; `corpus://stats` now counts briefs. `save_brief` writes atomically via `tempfile.mkstemp` + `os.replace` so a partial-write failure leaves no half-written file (a gap `core.notes.save_note` still has). Brief identity is RFC 9562 UUID v7 — hand-rolled because stdlib `uuid.uuid7` lands in Python 3.14; swap to `uuid.uuid7()` when that's the floor. Pivoted from the larger SQLite substrate (closed PR #388) — the 9-table design is sound but premature for save+expose-only; deferred to a Phase 2 graduation per `ai-plannings/2026-06-19_briefs-mvp-file-based.md` §6 (trigger conditions: linear scan >100ms past ~500 briefs, status-mutation races, CLI write-back demand). 15 core tests + 5 MCP resource tests; full `uv run poe check` clean. (`packages/core/src/core/briefs.py`, `packages/core/src/core/config.py` (`paths.briefs_dir`), `packages/mcp/src/mcp_server/resources.py`, `packages/mcp/src/mcp_server/app.py`, `tests/core/test_briefs.py`, `tests/mcp/test_resources.py`)
+
 ---
 
 ## [0.37.2] — 2026-06-17

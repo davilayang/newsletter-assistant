@@ -1,0 +1,155 @@
+# tests/core/test_briefs.py
+"""core.briefs — file-based brief substrate (mirror of core.notes)."""
+
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+from uuid import UUID
+
+import pytest
+
+from core.briefs import BriefRow, list_briefs, read_brief, save_brief
+
+
+def _save(briefs_dir: Path, **overrides) -> BriefRow:
+    payload: dict = dict(
+        title="Vincent Chen eval framework",
+        question="How does Vincent Chen frame eval rubric design?",
+        body="# Vincent Chen eval\n\nBody markdown.",
+        content_ids=["c_abc123", "c_def456"],
+        target_path="packages/eval",
+        opening_moves=["Read packages/mcp/README.md"],
+        related_artifacts=None,
+        briefs_dir=briefs_dir,
+    )
+    payload.update(overrides)
+    return save_brief(**payload)
+
+
+# ── save_brief ───────────────────────────────────────────────────────────────
+
+
+def test_save_brief_writes_file(tmp_path: Path) -> None:
+    row = _save(tmp_path)
+    assert row.path.exists()
+    assert row.path.parent == tmp_path
+    assert row.path.suffix == ".md"
+
+
+def test_save_brief_filename_includes_date_and_slug(tmp_path: Path) -> None:
+    row = _save(tmp_path)
+    name = row.path.name
+    assert name.startswith(datetime.now().date().isoformat())
+    assert name.endswith(".md")
+    assert row.slug in name
+
+
+def test_save_brief_generates_uuid_v7(tmp_path: Path) -> None:
+    row = _save(tmp_path)
+    parsed = UUID(row.brief_id)
+    assert parsed.version == 7
+
+
+def test_save_brief_status_defaults_to_published(tmp_path: Path) -> None:
+    row = _save(tmp_path)
+    assert row.status == "published"
+
+
+def test_save_brief_slug_derived_from_question(tmp_path: Path) -> None:
+    row = _save(tmp_path, question="How does Vincent Chen frame eval rubrics?")
+    # First 6 content words + brief_id suffix.
+    assert row.slug.startswith("how-does-vincent-chen-frame-eval")
+    assert row.brief_id[:8] in row.slug
+
+
+def test_save_brief_returns_populated_row(tmp_path: Path) -> None:
+    row = _save(tmp_path)
+    assert row.title == "Vincent Chen eval framework"
+    assert row.question == "How does Vincent Chen frame eval rubric design?"
+    assert row.content_ids == ["c_abc123", "c_def456"]
+    assert row.target_path == "packages/eval"
+    assert row.opening_moves == ["Read packages/mcp/README.md"]
+    assert row.body.startswith("# Vincent Chen eval")
+    assert row.drafted_at.tzinfo is not None
+
+
+def test_save_brief_file_contains_yaml_frontmatter_and_body(tmp_path: Path) -> None:
+    row = _save(tmp_path)
+    text = row.path.read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    head, _, tail = text[4:].partition("\n---\n")
+    assert "brief_id:" in head
+    assert "title: Vincent Chen eval framework" in head
+    assert tail.lstrip().startswith("# Vincent Chen eval")
+
+
+def test_save_brief_atomic_replace_on_partial_write_failure(
+    tmp_path: Path,
+) -> None:
+    """Failed os.replace must NOT leave a half-written brief at the final path."""
+    with patch("core.briefs.os.replace", side_effect=OSError("disk full")):
+        with pytest.raises(OSError):
+            _save(tmp_path)
+    assert list(tmp_path.glob("*.md")) == []
+
+
+# ── read_brief ───────────────────────────────────────────────────────────────
+
+
+def test_read_brief_round_trips(tmp_path: Path) -> None:
+    saved = _save(tmp_path)
+    read = read_brief(saved.brief_id, briefs_dir=tmp_path)
+    assert read is not None
+    assert read.brief_id == saved.brief_id
+    assert read.title == saved.title
+    assert read.question == saved.question
+    assert read.content_ids == saved.content_ids
+    assert read.opening_moves == saved.opening_moves
+    assert read.body.startswith("# Vincent Chen eval")
+    assert read.status == "published"
+    assert read.drafted_at == saved.drafted_at
+
+
+def test_read_brief_unknown_id_returns_none(tmp_path: Path) -> None:
+    assert (
+        read_brief("018f0000-0000-7000-0000-000000000000", briefs_dir=tmp_path) is None
+    )
+
+
+# ── list_briefs ──────────────────────────────────────────────────────────────
+
+
+def test_list_briefs_newest_first(tmp_path: Path) -> None:
+    a = _save(tmp_path, title="A", question="how A?")
+    b = _save(tmp_path, title="B", question="how B?")
+    rows = list_briefs(briefs_dir=tmp_path)
+    assert [r.brief_id for r in rows] == [b.brief_id, a.brief_id]
+
+
+def test_list_briefs_filter_by_status(tmp_path: Path) -> None:
+    _save(tmp_path, title="A", question="how A?")
+    b = _save(tmp_path, title="B", question="how B?")
+    # Manually rewrite b to status=executed.
+    text = b.path.read_text(encoding="utf-8")
+    b.path.write_text(text.replace("status: published", "status: executed"))
+    rows = list_briefs(status="executed", briefs_dir=tmp_path)
+    assert [r.brief_id for r in rows] == [b.brief_id]
+
+
+def test_list_briefs_filter_by_content_id(tmp_path: Path) -> None:
+    a = _save(tmp_path, title="A", question="how A?", content_ids=["x", "y"])
+    b = _save(tmp_path, title="B", question="how B?", content_ids=["y", "z"])
+    _ = _save(tmp_path, title="C", question="how C?", content_ids=["q"])
+    rows = list_briefs(content_id="y", briefs_dir=tmp_path)
+    assert {r.brief_id for r in rows} == {a.brief_id, b.brief_id}
+
+
+def test_list_briefs_limit(tmp_path: Path) -> None:
+    for i in range(5):
+        _save(tmp_path, title=f"T{i}", question=f"q{i}?")
+    rows = list_briefs(limit=2, briefs_dir=tmp_path)
+    assert len(rows) == 2
+
+
+def test_list_briefs_empty_dir(tmp_path: Path) -> None:
+    assert list_briefs(briefs_dir=tmp_path) == []
