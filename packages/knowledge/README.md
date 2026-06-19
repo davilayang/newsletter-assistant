@@ -11,7 +11,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/raw_store.db` |
 | `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, policy log, core.llm call payloads (input + output); `lens_log` table is frozen as of v0.31.0 (no new rows written) | `data/sessions.db` |
 | `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
-| `_db.py` | Shared sqlite3 connection helper (WAL + FK pragmas) for `session_store` and `user_store` against `data/sessions.db` | — |
+| `_db.py` | `make_lazy_connect` factory (lazy DDL init + migrations, one lock per store) + `_connect` context manager (WAL + FK pragmas, per-call connection) + four shared helpers (`now_iso`, `parse_iso`, `json_encode_optional`, `json_decode_optional`). Used by all five stores. | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
 | `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
 | `research_store.py` | Research panel sessions + documents | `data/research.db` |
@@ -24,7 +24,7 @@ packages/knowledge/
 ├── README.md                          ← this file
 ├── src/knowledge/
 │   ├── store.py                       ← raw_store.db (newsletters + contents + entities)
-│   ├── _db.py                         ← shared sqlite3 connection primitive for sessions.db
+│   ├── _db.py                         ← make_lazy_connect factory + _connect primitive + shared helpers (now_iso / parse_iso / json_encode_optional / json_decode_optional); used by all five stores
 │   ├── session_store.py               ← sessions.db audit side (sessions, turns, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0)
 │   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
