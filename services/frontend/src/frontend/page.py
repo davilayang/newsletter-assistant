@@ -444,7 +444,7 @@ async def main_page() -> None:
     ) as tabs:
         voice_tab = ui.tab("Voice", icon="mic")
         research_tab = ui.tab("Research", icon="science")
-        briefs_tab = ui.tab("Briefs", icon="description")
+        briefs_tab = ui.tab("Briefs", icon="bolt")
 
     with ui.tab_panels(tabs, value=voice_tab).classes("w-full flex-grow").props(
         "keep-alive"
