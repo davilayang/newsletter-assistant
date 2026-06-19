@@ -1,14 +1,15 @@
 # src/core/briefs.py
 # File-based brief substrate — mirror of core.notes.
 #
-# Per ai-plannings/2026-06-19_briefs-mvp-file-based.md, briefs live as
-# YAML-frontmatter markdown files under data/briefs/<date>_<slug>.md. The
-# voice agent writes them at reception time; the MCP server exposes them
-# via brief://<brief_id> and briefs://list.
+# Briefs live as YAML-frontmatter markdown files under
+# data/briefs/<date>_<slug>.md. The voice agent writes them at reception
+# time as exit-ramp prompts; the MCP server exposes them via
+# brief://<brief_id> and briefs://list.
 #
-# DB layer deferred until volume / lifecycle / write-back demands surface
-# (see plan §6 graduation triggers). The full SQLite design lives in plan
-# 2026-06-10_mcp-exit-ramp-substrate.md (closed PR #388, kept as reference).
+# A SQLite layer (lifecycle state machine, consumption ledger, CLI
+# write-back, voice_eval reducer) is deferred until volume justifies it
+# — graduation triggers include `list_briefs` linear scan >100ms past
+# ~500 briefs, status-mutation races, and CLI write-back demand.
 
 import logging
 import os
