@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`knowledge.store` (raw_store) and `knowledge.research_store` connection setup now matches `session_store` / `user_store` / `core.briefs`.** The two old-idiom stores each had an inline `_connect` context manager duplicating WAL / foreign-keys / autocommit setup, and used a set-only init guard with a race window between concurrent first-callers (NiceGUI's `run.io_bound` ThreadPoolExecutor can fire the path). They now go through a shared `knowledge._db.make_lazy_connect(*, ddl, default_db_path, migrations=None)` factory that wraps `_connect`, owns a per-DB set+lock for the DDL bootstrap, and runs migrations under the same lock. CRUD signatures changed from `db_path: Path = DB_PATH` (positional default captured at module import) to `db_path: Path | None = None` (resolved against module-level `DB_PATH` at call time), so monkeypatching `store.DB_PATH` after import in tests now actually takes effect. Pure refactor: existing 939-test suite green before/after, no behaviour change at any call site (`store.DB_PATH` / `research_store.DB_PATH` are still importable and still drive the production path). Also folds three small project-wide helpers into `_db.py` for future store migrations: `now_iso()`, `parse_iso()`, `json_encode_optional()`, `json_decode_optional()`. (`packages/knowledge/src/knowledge/_db.py`, `packages/knowledge/src/knowledge/store.py`, `packages/knowledge/src/knowledge/research_store.py`)
+
 ---
 
 ## [0.38.0] — 2026-06-19
