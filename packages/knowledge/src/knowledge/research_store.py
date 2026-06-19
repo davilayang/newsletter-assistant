@@ -132,7 +132,7 @@ class DocumentRow:
 # Documents must be created before messages (FK dependency).
 _connect = make_lazy_connect(
     ddl=_CREATE_SESSIONS + _CREATE_DOCUMENTS + _CREATE_MESSAGES + _CREATE_CONTEXTS,
-    default_db_path=DB_PATH,
+    default_db_path=lambda: DB_PATH,
 )
 
 

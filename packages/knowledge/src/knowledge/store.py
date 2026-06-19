@@ -133,7 +133,7 @@ class ContentRow:
 # ── Connection ────────────────────────────────────────────────────────────────
 
 
-_connect = make_lazy_connect(ddl=_DDL, default_db_path=DB_PATH)
+_connect = make_lazy_connect(ddl=_DDL, default_db_path=lambda: DB_PATH)
 
 
 # ── Row parsers ───────────────────────────────────────────────────────────────

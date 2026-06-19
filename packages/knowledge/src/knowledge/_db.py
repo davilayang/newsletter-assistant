@@ -43,7 +43,7 @@ def _connect(
 def make_lazy_connect(
     *,
     ddl: str,
-    default_db_path: Path,
+    default_db_path: Path | Callable[[], Path],
     migrations: list[list[str]] | None = None,
 ) -> Callable[..., Any]:
     """Factory: returns a `(db_path=None) -> ctxmgr` that wraps `_connect` with
@@ -54,9 +54,10 @@ def make_lazy_connect(
     in a try/except that swallows `sqlite3.OperationalError` (matching the
     "column already exists" idempotency pattern used across the project).
 
-    Each per-store module obtains its own `_connect` via this factory and a
-    module-level `DB_PATH`; the returned function honours an explicit
-    `db_path` override (used by tests).
+    `default_db_path` may be a `Path` (captured at factory-call time) or a
+    `Callable[[], Path]` looked up at every call. Per-store modules that want
+    monkeypatchable `DB_PATH` should pass `lambda: DB_PATH` — the lambda's
+    free variable resolves against the current module attribute on each call.
     """
     initialised: set[Path] = set()
     lock = threading.Lock()
@@ -65,7 +66,12 @@ def make_lazy_connect(
     def lazy_connect(
         db_path: Path | None = None,
     ) -> Generator[sqlite3.Connection, None, None]:
-        path = db_path if db_path is not None else default_db_path
+        if db_path is not None:
+            path = db_path
+        elif callable(default_db_path):
+            path = default_db_path()
+        else:
+            path = default_db_path
         with _connect(path) as conn:
             with lock:
                 if path not in initialised:
