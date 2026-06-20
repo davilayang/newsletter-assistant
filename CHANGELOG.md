@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`make dev` now runs preflight checks before launching frontend + agent**, extracted out of the Makefile into `scripts/dev-preflight.sh`. The script validates `TAILNET_HOST`, ensures the LiveKit turn-detector ONNX model is cached (auto-runs `python -m agent.agent download-files` on miss — also pulls Silero VAD), opens the Kokoro SSH tunnel + waits for readiness, and confirms the remote fetcher `/healthz`. Adding a new preflight is now a single function + append to the `CHECKS` array. First failure exits non-zero with a labelled message; the Makefile `dev` target shrinks from ~30 lines of shell to a single `bash scripts/dev-preflight.sh` call. (`scripts/dev-preflight.sh`, `Makefile`)
+
 ---
 
 ## [0.38.3] — 2026-06-20
