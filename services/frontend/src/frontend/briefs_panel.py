@@ -73,7 +73,9 @@ def _render_brief_row(brief: BriefRow) -> None:
     """Two-line list row: title + meta (status chip · refs · relative time)."""
     ui.label(brief.title).classes("brief-row-title text-weight-medium")
     with ui.row().classes("items-center gap-2 q-mt-xs"):
-        ui.chip(brief.status).classes(
+        # color=None suppresses NiceGUI's default color="primary" — otherwise
+        # Quasar adds .bg-primary which !important-beats our state classes.
+        ui.chip(brief.status, color=None).classes(
             f"brief-status-chip {_status_class(brief.status)}"
         ).props("dense")
         ui.label(
@@ -103,7 +105,7 @@ def _render_status_chip_menu(
     the handler raises "current slot cannot be determined".
     """
     chip = (
-        ui.chip(brief.status)
+        ui.chip(brief.status, color=None)
         .classes(f"brief-status-chip cursor-pointer {_status_class(brief.status)}")
         .props("dense")
     )
