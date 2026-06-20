@@ -131,11 +131,7 @@ async def _replay_turns(
                     session_store.append_tool_call,
                     session_id=session_id,
                     tool_name=tool_name,
-                    arguments=(
-                        arguments_raw
-                        if isinstance(arguments_raw, str)
-                        else json.dumps(arguments_raw)
-                    ),
+                    arguments=json.dumps(arguments),
                     result=result,
                 )
 

@@ -91,6 +91,18 @@ async def test_run_fixture_persists_session_rows(tmp_path: Path, healthy_fixture
 
 
 @pytest.mark.asyncio
+async def test_run_fixture_persisted_args_match_captured_args_on_malformed_json(
+    tmp_path: Path, healthy_fixture: dict
+):
+    healthy_fixture["turns"][1]["tool_calls"][0]["arguments"] = "not valid json {"
+    result = await run_fixture(healthy_fixture, tmp_dir=tmp_path)
+    persisted = session_store.get_tool_calls(
+        result.session_id, db_path=result.paths.sessions_db
+    )[0].arguments
+    assert json.loads(persisted) == result.captured[0].arguments
+
+
+@pytest.mark.asyncio
 async def test_run_fixture_with_empty_mock_result_still_completes(
     tmp_path: Path, healthy_fixture: dict
 ):
