@@ -210,8 +210,21 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .brief-filter-chip:focus-visible,
 .brief-status-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
-/* List row — title ellipsis on overflow inside the 35% list pane */
+/* List row — title ellipsis on overflow inside the 35% list pane.
+   ui.card is a flex column; flex children default to min-width: auto so a
+   long title pushes the card wider than its splitter pane. min-width:0 on
+   the row + the card-section (the implicit inner wrapper Quasar uses for
+   .tight() cards) lets the title shrink and ellipsis can take over. */
+.brief-row {
+  min-width: 0;
+}
+.brief-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
 .brief-row .brief-row-title {
+  display: block;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
