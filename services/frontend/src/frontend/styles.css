@@ -210,6 +210,46 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .brief-filter-chip:focus-visible,
 .brief-status-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
+/* Brief status chips — Doom-64 oklch tokens (not Quasar named colors). The
+   chip selector overrides both `ui.chip` (Quasar QChip) and `ui.button`
+   (Quasar QBtn). drafted = sickly green (awaiting user); done = mid-grey
+   (settled); dropped = warm brown (stepped away). */
+.brief-chip-drafted.q-chip,
+.brief-chip-drafted.q-btn--unelevated {
+  background-color: var(--clr-secondary) !important;
+  color: var(--clr-secondary-foreground) !important;
+}
+.brief-chip-done.q-chip,
+.brief-chip-done.q-btn--unelevated {
+  background-color: var(--clr-muted-foreground) !important;
+  color: var(--clr-background) !important;
+}
+.brief-chip-dropped.q-chip,
+.brief-chip-dropped.q-btn--unelevated {
+  background-color: var(--clr-chart-5) !important;
+  color: var(--clr-background) !important;
+}
+
+/* Outline variants used by edit-mode status buttons for the inactive state. */
+.brief-chip-drafted-outline.q-btn--outline {
+  color: var(--clr-secondary) !important;
+  border: 1px solid var(--clr-secondary) !important;
+}
+.brief-chip-done-outline.q-btn--outline {
+  color: var(--clr-muted-foreground) !important;
+  border: 1px solid var(--clr-muted-foreground) !important;
+}
+.brief-chip-dropped-outline.q-btn--outline {
+  color: var(--clr-chart-5) !important;
+  border: 1px solid var(--clr-chart-5) !important;
+}
+
+/* Status quick-action menu items in read-mode — colour the foreground so the
+   3 options read at-a-glance even though the menu background stays neutral. */
+.brief-status-menu .q-item.brief-chip-drafted { color: var(--clr-secondary) !important; }
+.brief-status-menu .q-item.brief-chip-done    { color: var(--clr-muted-foreground) !important; }
+.brief-status-menu .q-item.brief-chip-dropped { color: var(--clr-chart-5) !important; }
+
 /* List row — title ellipsis on overflow inside the 35% list pane.
    ui.card is a flex column; flex children default to min-width: auto so a
    long title pushes the card wider than its splitter pane. min-width:0 on

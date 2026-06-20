@@ -24,22 +24,34 @@ from frontend.list_detail_panel import (
 
 log = logging.getLogger(__name__)
 
-# Map brief status → Quasar chip color. Three states (past-participle tense):
-# drafted = agent wrote it, awaiting user (positive/green); done = user
-# finished it (grey-6); dropped = user won't pursue it (grey-7).
-# Doom-64 negative (vivid orange) reserved for actual errors, not stale
-# briefs.
-_STATUS_COLORS: dict[str, str] = {
-    "drafted": "positive",
-    "done": "grey-6",
-    "dropped": "grey-7",
+# Map brief status → CSS class names backed by Doom-64 oklch theme tokens
+# (defined in styles.css). Three states (past-participle tense):
+#   drafted = agent wrote it, awaiting user — `--clr-secondary` (sickly green)
+#   done    = user finished it             — `--clr-muted-foreground` (mid-grey)
+#   dropped = user won't pursue it         — `--clr-chart-5` (warm brown)
+# Doom-64 `--clr-primary` (blood red) reserved for save commits + destructive;
+# `--clr-destructive` (orange) reserved for actual errors.
+_STATUS_CLASSES: dict[str, str] = {
+    "drafted": "brief-chip-drafted",
+    "done": "brief-chip-done",
+    "dropped": "brief-chip-dropped",
 }
 
-_STATUS_OPTIONS: list[str] = list(_STATUS_COLORS.keys())
+_STATUS_OUTLINE_CLASSES: dict[str, str] = {
+    "drafted": "brief-chip-drafted-outline",
+    "done": "brief-chip-done-outline",
+    "dropped": "brief-chip-dropped-outline",
+}
+
+_STATUS_OPTIONS: list[str] = list(_STATUS_CLASSES.keys())
 
 
-def _status_color(status: str) -> str:
-    return _STATUS_COLORS.get(status, "grey-6")
+def _status_class(status: str) -> str:
+    return _STATUS_CLASSES.get(status, "brief-chip-done")
+
+
+def _status_outline_class(status: str) -> str:
+    return _STATUS_OUTLINE_CLASSES.get(status, "brief-chip-done-outline")
 
 
 def _relative_time(dt: datetime) -> str:
@@ -61,8 +73,8 @@ def _render_brief_row(brief: BriefRow) -> None:
     """Two-line list row: title + meta (status chip · refs · relative time)."""
     ui.label(brief.title).classes("brief-row-title text-weight-medium")
     with ui.row().classes("items-center gap-2 q-mt-xs"):
-        ui.chip(brief.status, color=_status_color(brief.status)).classes(
-            "brief-status-chip"
+        ui.chip(brief.status).classes(
+            f"brief-status-chip {_status_class(brief.status)}"
         ).props("dense")
         ui.label(
             f"{len(brief.content_ids)} ref{'s' if len(brief.content_ids) != 1 else ''}"
@@ -91,17 +103,17 @@ def _render_status_chip_menu(
     the handler raises "current slot cannot be determined".
     """
     chip = (
-        ui.chip(brief.status, color=_status_color(brief.status))
-        .classes("brief-status-chip cursor-pointer")
+        ui.chip(brief.status)
+        .classes(f"brief-status-chip cursor-pointer {_status_class(brief.status)}")
         .props("dense")
     )
     with chip:
-        with ui.menu():
+        with ui.menu().classes("brief-status-menu"):
             for s in _STATUS_OPTIONS:
                 ui.menu_item(
                     s,
                     on_click=lambda _e, _s=s: on_status_change(_s),
-                ).props(f"dense color={_status_color(s)}")
+                ).classes(_status_class(s)).props("dense")
 
 
 def _render_read_mode(
@@ -178,16 +190,10 @@ def _render_edit_mode(
         with status_row:
             for s in _STATUS_OPTIONS:
                 active = s == edit_state["status"]
+                cls = _status_class(s) if active else _status_outline_class(s)
                 ui.button(s, on_click=lambda _e, _s=s: _set_status(_s)).classes(
-                    "brief-status-chip"
-                ).props(
-                    "dense no-caps "
-                    + (
-                        f"unelevated color={_status_color(s)}"
-                        if active
-                        else f"outline color={_status_color(s)}"
-                    )
-                )
+                    f"brief-status-chip {cls}"
+                ).props("dense no-caps " + ("unelevated" if active else "outline"))
 
     def _set_status(s: str) -> None:
         edit_state["status"] = s
