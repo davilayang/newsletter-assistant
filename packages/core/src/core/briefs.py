@@ -111,6 +111,38 @@ def _parse(text: str) -> tuple[dict, str]:
     return fm, body
 
 
+def _build_fm(
+    *,
+    brief_id: str,
+    slug: str,
+    title: str,
+    status: str,
+    question: str,
+    content_ids: list[str],
+    opening_moves: list[str] | None,
+    related_artifacts: list[dict] | None,
+    drafted_at: datetime,
+) -> dict:
+    """Single source of truth for the brief frontmatter shape.
+
+    Both `save_brief` (new file) and `update_brief` (rewrite) emit
+    frontmatter via this helper. Adding a new brief field means changing
+    one dict here, not chasing two character-for-character identical
+    constructions in two functions.
+    """
+    return {
+        "brief_id": brief_id,
+        "slug": slug,
+        "title": title,
+        "status": status,
+        "question": question,
+        "content_ids": content_ids,
+        "opening_moves": opening_moves,
+        "related_artifacts": related_artifacts,
+        "drafted_at": drafted_at.isoformat(),
+    }
+
+
 def _atomic_write_text(final_path: Path, text: str) -> None:
     """Write `text` to `final_path` atomically via tempfile + os.replace.
 
@@ -183,17 +215,17 @@ def save_brief(
     filename = f"{drafted_at.date().isoformat()}_{slug}.md"
     final_path = target_dir / filename
 
-    fm = {
-        "brief_id": brief_id,
-        "slug": slug,
-        "title": title,
-        "status": "drafted",
-        "question": question,
-        "content_ids": content_ids,
-        "opening_moves": opening_moves,
-        "related_artifacts": related_artifacts,
-        "drafted_at": drafted_at.isoformat(),
-    }
+    fm = _build_fm(
+        brief_id=brief_id,
+        slug=slug,
+        title=title,
+        status="drafted",
+        question=question,
+        content_ids=content_ids,
+        opening_moves=opening_moves,
+        related_artifacts=related_artifacts,
+        drafted_at=drafted_at,
+    )
     text = _serialise(fm, body)
     _atomic_write_text(final_path, text)
 
@@ -269,17 +301,17 @@ def update_brief(
         existing.related_artifacts if related_artifacts is _UNSET else related_artifacts
     )
 
-    fm = {
-        "brief_id": existing.brief_id,
-        "slug": existing.slug,
-        "title": new_title,
-        "status": new_status,
-        "question": new_question,
-        "content_ids": new_content_ids,
-        "opening_moves": new_opening_moves,
-        "related_artifacts": new_related_artifacts,
-        "drafted_at": existing.drafted_at.isoformat(),
-    }
+    fm = _build_fm(
+        brief_id=existing.brief_id,
+        slug=existing.slug,
+        title=new_title,
+        status=new_status,
+        question=new_question,
+        content_ids=new_content_ids,
+        opening_moves=new_opening_moves,
+        related_artifacts=new_related_artifacts,
+        drafted_at=existing.drafted_at,
+    )
     text = _serialise(fm, new_body)
     _atomic_write_text(existing.path, text)
 

@@ -282,8 +282,27 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 }
 
 /* Briefs edit-mode body textarea — cap autogrow so 5K-char briefs don't
-   push Save off-screen. Browser falls back to internal scroll past max. */
+   push Save off-screen. Browser falls back to internal scroll past max.
+   Tighter cap on mobile (35vh on a 640px landscape phone = 224px, still
+   useful for a long body while keeping Save reachable). */
 .brief-body-editor textarea { max-height: 60vh; }
+@media (max-width: 768px) {
+  .brief-body-editor textarea { max-height: 35vh; }
+}
+
+/* Refs chips — quieter metadata badges (content IDs from raw_store).
+   Doom-64 muted-foreground reads as content-not-action; avoids competing
+   with the accent-blue action row buttons. */
+.brief-status-chip.brief-ref-chip {
+  background: transparent !important;
+  color: var(--clr-muted-foreground) !important;
+  border: 1px solid var(--clr-muted-foreground) !important;
+}
+
+/* Status quick-action menu items — bump min-height to 44px so touch users
+   on the Capacitor Android wrapper get a comfortable tap target (Quasar's
+   default dense item is ~32px, below Material 48dp / Apple 44pt). */
+.brief-status-menu .q-item { min-height: 44px; }
 
 /* Newsletter dropdown — compact trigger, theme-aware */
 .newsletter-dropdown {

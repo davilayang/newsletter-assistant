@@ -110,7 +110,12 @@ def _render_status_chip_menu(
         .props("dense")
     )
     with chip:
-        with ui.menu().classes("brief-status-menu"):
+        # anchor/self pair plus Quasar's built-in viewport-edge avoidance keep
+        # the menu from clipping when the chip sits near the bottom of a
+        # narrow viewport (mobile via Capacitor wrapper).
+        with ui.menu().classes("brief-status-menu").props(
+            "anchor='bottom left' self='top left'"
+        ):
             for s in _STATUS_OPTIONS:
                 ui.menu_item(
                     s,
@@ -140,9 +145,12 @@ def _render_read_mode(
         with ui.row().classes("items-center gap-2 q-mb-sm"):
             ui.label("Refs:").classes("text-caption text-grey")
             for cid in brief.content_ids:
-                ui.chip(cid, icon="article").classes("brief-status-chip").props(
-                    "dense outline color=accent"
-                )
+                # Refs are metadata (content-IDs from raw_store), not
+                # interactive — render as quiet grey badges instead of
+                # accent-blue so they don't compete with the action row.
+                ui.chip(cid, icon="article", color=None).classes(
+                    "brief-status-chip brief-ref-chip"
+                ).props("dense outline")
 
     if brief.opening_moves:
         ui.label("Opening moves:").classes("text-caption text-grey q-mt-sm")
@@ -193,9 +201,14 @@ def _render_edit_mode(
             for s in _STATUS_OPTIONS:
                 active = s == edit_state["status"]
                 cls = _status_class(s) if active else _status_outline_class(s)
-                ui.button(s, on_click=lambda _e, _s=s: _set_status(_s)).classes(
-                    f"brief-status-chip {cls}"
-                ).props("dense no-caps " + ("unelevated" if active else "outline"))
+                # color=None suppresses NiceGUI's default color="primary" —
+                # otherwise Quasar adds .bg-primary / .text-primary which
+                # !important-beats our oklch token classes.
+                ui.button(
+                    s, color=None, on_click=lambda _e, _s=s: _set_status(_s)
+                ).classes(f"brief-status-chip {cls}").props(
+                    "dense no-caps " + ("unelevated" if active else "outline")
+                )
 
     def _set_status(s: str) -> None:
         edit_state["status"] = s
@@ -237,7 +250,9 @@ def _render_edit_mode(
     )
 
     # ── Save / Cancel row ──
-    with ui.row().classes("items-center gap-2 q-mt-md"):
+    # q-mt-sm (not q-mt-md) — fields above already carry q-mb-md, so q-mt-md
+    # here doubles the gap. Matches the Profile dialog save-row spacing.
+    with ui.row().classes("items-center gap-2 q-mt-sm"):
 
         async def _on_save_click() -> None:
             patches: dict = {
@@ -259,8 +274,10 @@ def _render_edit_mode(
             if asyncio.iscoroutine(result):
                 await result
 
+        # color=primary matches every other Save commit in the app (Profile
+        # dialog, Add Fact, etc.). Accent-blue Save here was a one-off.
         ui.button("Save", icon="save", on_click=_on_save_click).props(
-            "unelevated color=accent"
+            "unelevated color=primary"
         )
         ui.button("Cancel", icon="close", on_click=lambda _e: on_cancel()).props("flat")
 

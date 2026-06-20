@@ -36,6 +36,7 @@ class ListDetailConfig(Generic[Summary, Detail]):
     render_detail: Callable[[Detail], None]
     filters: list[FilterChip] = field(default_factory=list)
     empty_state_text: str = "Nothing yet."
+    empty_state_icon: str = "inbox"
 
 
 @dataclass
@@ -85,7 +86,13 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
     def list_view() -> None:
         items: list[Any] = _filtered_items()
         if not items:
-            ui.label(config.empty_state_text).classes("text-grey q-pa-md text-caption")
+            # Icon + label stack — matches session sidebar / research sidebar
+            # empty-state idiom instead of a bare text label.
+            with ui.column().classes("w-full items-center q-py-md gap-1"):
+                ui.icon(config.empty_state_icon, size="2rem").classes("text-grey")
+                ui.label(config.empty_state_text).classes(
+                    "text-caption text-grey text-center"
+                )
             return
         for item in items:
             item_id = config.summary_key(item)
