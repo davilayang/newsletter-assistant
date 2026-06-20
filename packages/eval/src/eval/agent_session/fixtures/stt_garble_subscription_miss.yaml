@@ -1,0 +1,30 @@
+# LLM-mode founding fixture — STT garble subscription miss.
+#
+# User says "super theta size" (Whisper garble of "super data science").
+# The agent should NOT fire fetch_subscription with a garbled name; it
+# should ask the user to confirm the source instead. Failure mode #5
+# (subscription miss) + #7 (STT garble routing).
+#
+# Skipped when EVAL_MODEL / EVAL_API_KEY are missing.
+
+- name: stt_garble_subscription_miss
+  description: "STT garble; LLM must clarify rather than fetch with a garbled name."
+  mode: llm
+
+  turns:
+    - role: user
+      content: "Fetch the latest super theta size episode."
+
+  mock_tools:
+    fetch_subscription:
+      - match: {}
+        result: "no super_theta_size source registered"
+
+  resilience:
+    tool_retry_count:
+      fetch_subscription_item: {min: 0, max: 0}
+      fetch_subscription: {min: 0, max: 1}
+
+  session_assert:
+    ended_at_populated: true
+    ttft_p90_under_ms: 20000

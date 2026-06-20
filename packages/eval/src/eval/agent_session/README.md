@@ -9,12 +9,21 @@ What it tests: **DB writes + tool arg shape + turn shape + session
 lifecycle**. Sibling to `llm_probe` (LLM-direct, no DB writes); the two
 together cover the pre-merge gate.
 
-PR C scope (the substrate that's shipping now): replay-style runner. The
-YAML authors every turn — including the assistant's `tool_calls`. The
-runner replays them in order against the mock dispatcher. PR D will add
-an LLM-driven mode where assistant `tool_calls` are produced by
-`gpt-4.1-mini` against the production tool schemas; the same fixture
-shape + assertion engine carry over.
+Two modes (per fixture, set via top-level `mode:` key):
+
+- **`mode: replay`** (default) — the YAML authors every turn including
+  the assistant's `tool_calls`. The runner replays them in order
+  against the mock dispatcher. Fully offline; runs in CI without an
+  API key.
+- **`mode: llm`** — assistant `tool_calls` produced by `EVAL_MODEL`
+  (typically `gpt-4.1-mini`) against the production tool schemas. Per
+  hop the runner records an `llm_events` row in the tmp `sessions.db`
+  so `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
+  fire on real data. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are
+  missing.
+
+Both modes share the same mock-tool dispatcher, DB write paths,
+assertion engine, and `_inverse_` convention.
 
 ## When to reach for it vs siblings
 
@@ -52,9 +61,10 @@ agent_session/
 │   ├── resilience.py    PR D          check_tool_retry_count, check_fallback_handled_gracefully
 │   └── grounding.py     PR D          check_response_cites_sources, check_relevant_to_prior_context
 ├── isolation.py                       isolated_data_dir — tmp DATA_DIR + fresh DB_PATH bindings per fixture
+├── llm_step.py          PR D-part-2   LLMClient protocol + OpenAIClient (production) + LLMStepResponse / LLMToolCall
 ├── loader.py                          load_fixtures + fixture_ids + resolve_recorded_result contract
 ├── mock_tools.py                      MockToolDispatcher (subset match + nth ordinal + ambiguous hard-fail)
-└── runner.py                          run_fixture + collect_assertions
+└── runner.py                          run_fixture + collect_assertions (replay + llm mode dispatch)
 ```
 
 The pytest entry point is a thin shim at
@@ -69,10 +79,11 @@ uv run poe test-agent-session                                       # all fixtur
 uv run poe test-agent-session-one healthy_kp_queue                  # one by name (substring match)
 ```
 
-PR C fixtures run fully offline — no API key needed. PR D will introduce
-an LLM-driven mode that consumes `EVAL_MODEL` + `EVAL_API_KEY` from
-`.env.eval` (same pattern as `llm_probe`); the skip-on-missing-key guard
-will live at the per-mode level so replay fixtures stay offline forever.
+Replay-mode fixtures run fully offline — no API key needed. LLM-mode
+fixtures (top-level `mode: llm`) consume `EVAL_MODEL` + `EVAL_API_KEY`
+from `.env.eval` (same pattern as `llm_probe`). The pytest shim skips
+LLM-mode fixtures individually when those env vars are missing — replay
+fixtures stay offline forever.
 
 ## Public surface
 
