@@ -47,11 +47,15 @@ _STATUS_OPTIONS: list[str] = list(_STATUS_CLASSES.keys())
 
 
 def _status_class(status: str) -> str:
-    return _STATUS_CLASSES.get(status, "brief-chip-done")
+    # No `.get()` fallback — `_VALID_STATUSES` in core.briefs is the exhaustive
+    # set, and the frontend never constructs status values independently. A
+    # KeyError here surfaces schema drift (typo / new status not wired) at
+    # render time instead of silently miscoloring the chip as `done`.
+    return _STATUS_CLASSES[status]
 
 
 def _status_outline_class(status: str) -> str:
-    return _STATUS_OUTLINE_CLASSES.get(status, "brief-chip-done-outline")
+    return _STATUS_OUTLINE_CLASSES[status]
 
 
 def _relative_time(dt: datetime) -> str:
@@ -373,6 +377,7 @@ def build_briefs_panel() -> ListDetailPanel:
             empty_state_text=(
                 "No briefs yet — they appear here after a voice reception session."
             ),
+            empty_state_icon="notes",
         )
     )
 

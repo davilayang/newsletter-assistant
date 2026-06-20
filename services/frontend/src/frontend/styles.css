@@ -210,6 +210,13 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .brief-filter-chip:focus-visible,
 .brief-status-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
+/* Edit-mode status chip-buttons are ui.button (q-btn) — Quasar's q-btn--dense
+   defaults to ~32px height, below the Material 48dp / Apple 44pt touch
+   target. The :is(button) selector scopes this only to the button variant
+   so read-mode ui.chip (which is a <div>-based QChip) keeps its compact
+   row-meta height. */
+.brief-status-chip.q-btn { min-height: 44px; }
+
 /* Brief status chips — Doom-64 oklch tokens (not Quasar named colors).
    Quasar's QChip default falls back to var(--q-primary) (Doom red) when no
    color= prop is set, so we chain .brief-status-chip with the state class
@@ -221,9 +228,12 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   background: var(--clr-secondary) !important;
   color: var(--clr-secondary-foreground) !important;
 }
+/* `done` uses --clr-border (one step quieter than muted-foreground) so
+   muted-foreground stays reserved for metadata badges like .brief-ref-chip
+   — two distinct semantic roles get two distinct tokens. */
 .brief-status-chip.brief-chip-done {
-  background: var(--clr-muted-foreground) !important;
-  color: var(--clr-background) !important;
+  background: var(--clr-border) !important;
+  color: var(--clr-foreground) !important;
 }
 .brief-status-chip.brief-chip-dropped {
   background: var(--clr-chart-5) !important;
@@ -238,10 +248,13 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   color: var(--clr-secondary) !important;
   border: 1px solid var(--clr-secondary) !important;
 }
+/* 1.5px border on done-outline (vs 1px on the others) — mid-grey on a dark
+   card surface is easy to miss at 1px; bumping the weight restores parity
+   with the higher-chroma drafted / dropped outlines. */
 .brief-status-chip.brief-chip-done-outline {
   background: transparent !important;
-  color: var(--clr-muted-foreground) !important;
-  border: 1px solid var(--clr-muted-foreground) !important;
+  color: var(--clr-foreground) !important;
+  border: 1.5px solid var(--clr-border) !important;
 }
 .brief-status-chip.brief-chip-dropped-outline {
   background: transparent !important;
@@ -250,10 +263,16 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 }
 
 /* Status quick-action menu items in read-mode — colour the foreground so the
-   3 options read at-a-glance even though the menu background stays neutral. */
+   3 options read at-a-glance even though the menu background stays neutral.
+   `done` uses --clr-foreground for legibility on light-mode (--clr-muted-
+   foreground was near-invisible there). Hover gives a clearer "tap to
+   change" affordance vs naked text rows. */
 .brief-status-menu .q-item.brief-chip-drafted { color: var(--clr-secondary) !important; }
-.brief-status-menu .q-item.brief-chip-done    { color: var(--clr-muted-foreground) !important; }
+.brief-status-menu .q-item.brief-chip-done    { color: var(--clr-foreground) !important; }
 .brief-status-menu .q-item.brief-chip-dropped { color: var(--clr-chart-5) !important; }
+.brief-status-menu .q-item:hover {
+  background: color-mix(in oklch, var(--clr-foreground) 6%, transparent) !important;
+}
 
 /* List row — title ellipsis on overflow inside the 35% list pane.
    ui.card is a flex column; flex children default to min-width: auto so a
