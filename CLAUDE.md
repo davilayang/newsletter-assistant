@@ -125,8 +125,8 @@ See [`packages/eval/README.md`](packages/eval/README.md) for full documentation 
 
 Quick start:
 ```bash
-uv run poe test-eval                              # Run all eval scenarios
-uv run poe test-eval-one stt                      # Run by name (substring match)
+uv run poe test-llm-probe                         # Run all llm_probe evals
+uv run poe test-llm-probe-one stt                 # Run by name (substring match)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
@@ -310,17 +310,17 @@ k8s/                      # Kubernetes deployment manifests (K3s)
 docs/                     # Tracked reference docs — see docs/README.md
   schema/                 # SQLite DBML source-of-truth + dbdiagram.io render links
 
-results/                  # Eval JSON output (gitignored) — written by `uv run poe test-eval`
+results/                  # Eval JSON output (gitignored) — written by `uv run poe test-llm-probe`
 
 scripts/                  # Deployment, migration, and utility scripts — see scripts/README.md
 
 tests/                    # Tests (stay at root)
   agent/
-    test_scenarios.py     # Thin pytest shim — imports from eval.scenario
+    test_llm_probes.py    # Thin pytest shim — imports from eval.llm_probe
     conftest.py           # Fixtures: system_prompt, all_tools
 
-# YAML scenario fixtures and the DeepEval harness live in packages/eval/ —
-# see packages/eval/scenarios/ and packages/eval/src/eval/scenario/.
+# YAML llm_probe fixtures and the DeepEval harness live in packages/eval/ —
+# see packages/eval/src/eval/llm_probe/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (raw_store, vector_store) for the UI sidebar.

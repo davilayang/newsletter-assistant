@@ -3,7 +3,7 @@
 Faithfully re-run recorded voice-agent sessions through arbitrary
 prompt / policy / intent / tool-binding variants. Designed for
 human-in-the-loop forensics on real production turns — not for CI
-regression (use scenarios) or aggregate metrics (use benchmark).
+regression (use llm_probe) or aggregate metrics (use benchmark).
 
 ## When to use this
 
@@ -19,7 +19,7 @@ When **not** to use it:
 
 - Aggregate metrics across many sessions → `eval.benchmark`.
 - Declarative CI tests (e.g. "agent must call `save_note` when user says X") →
-  `eval.scenario`.
+  `eval.llm_probe`.
 - Comparing replay output to a rubric → `eval.post_session` (criteria-based scorers).
 
 ## Module surface

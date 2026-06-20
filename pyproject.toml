@@ -196,7 +196,7 @@ help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed serve
 cmd = "pytest -m 'not eval' -n auto"
 help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n0 to debug)"
 
-[tool.poe.tasks.test-eval]
+[tool.poe.tasks.test-llm-probe]
 shell = """
   model="${EVAL_MODEL:-unknown}"
   safe_model=$(echo "$model" | tr ':/' '-')
@@ -208,14 +208,14 @@ shell = """
   echo "Results saved to $outfile"
 """
 envfile = ".env.eval"
-help = "Run LLM evaluation tests, save results to results/eval_<model>_<timestamp>.json"
+help = "Run LLM-probe evals, save results to results/eval_<model>_<timestamp>.json"
 
-[tool.poe.tasks.test-eval-one]
-cmd = "pytest tests/agent/test_scenarios.py -v -m eval -k ${name}"
+[tool.poe.tasks.test-llm-probe-one]
+cmd = "pytest tests/agent/test_llm_probes.py -v -m eval -k ${name}"
 envfile = ".env.eval"
-help = "Run a single eval scenario by name (e.g. uv run poe test-eval-one newsletter_name)"
+help = "Run a single llm_probe by name (e.g. uv run poe test-llm-probe-one newsletter_name)"
 
-  [[tool.poe.tasks.test-eval-one.args]]
+  [[tool.poe.tasks.test-llm-probe-one.args]]
   name = "name"
   positional = true
   required = true

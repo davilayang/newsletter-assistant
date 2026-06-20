@@ -6,22 +6,22 @@ Evaluation harness for the voice-AI knowledge assistant. Three categories live h
 |---|---|---|---|
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over the transcript + tool-call timeline | `services/agent/evaluators/run.py` → Langfuse traces + `sessions.db` |
 | `eval.benchmark`    | Offline, on demand        | A/B prompt comparisons with LLM-as-judge for prompt iteration | `scripts/run_extraction_eval.py` |
-| `eval.scenario`     | CI / pre-merge            | DeepEval YAML scenarios that drive the live agent with mocked tools | `tests/agent/test_scenarios.py` (pytest shim) |
+| `eval.llm_probe`    | CI / pre-merge            | DeepEval YAML probes that hit the LLM directly with tool schemas (no agent boot, no tool execution) | `tests/agent/test_llm_probes.py` (pytest shim) |
 | `eval.replay`       | On demand, forensic       | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants for human-in-the-loop diagnosis | Jupyter notebooks (`notebooks/ab_prompt__session.ipynb`, `notebooks/ab_policy__session.ipynb`, `notebooks/ab_extraction__session.ipynb`, `notebooks/ab_subagent__turn.ipynb`, `notebooks/dump__turn.ipynb`, `notebooks/dump_exact__turn.ipynb`) |
 
-The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `scenario` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
+The split is structural, not just organisational: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `llm_probe` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
 ## Quick start
 
 ```bash
-uv run poe test-eval                                                # all scenarios (requires .env.eval)
-uv run poe test-eval-one stt                                        # filter by name (substring match)
+uv run poe test-llm-probe                                                # all probes (requires .env.eval)
+uv run poe test-llm-probe-one stt                                        # filter by name (substring match)
 uv run pytest tests/eval/ -v                                        # post_session unit tests
 uv run python scripts/compare_eval.py results/a.json results/b.json # N-way model comparison
 uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limit 1 --no-anthropic  # benchmark A/B smoke
 ```
 
-Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `scenario` and `benchmark` workflows (see `.env.eval.example`).
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe` and `benchmark` workflows (see `.env.eval.example`).
 
 ## Improvement flywheel
 
@@ -29,7 +29,7 @@ Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `scenario` and `benc
 Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close the gap
 ```
 
-Every bug should produce a new scenario, evaluator, or fixture entry that prevents the same failure class from recurring. `scenario/` catches pre-deploy regressions; `post_session/` catches production drift; `benchmark/` keeps prompt iterations honest.
+Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `llm_probe/` catches pre-deploy regressions; `post_session/` catches production drift; `benchmark/` keeps prompt iterations honest.
 
 ## Import paths
 
@@ -67,17 +67,6 @@ packages/eval/
 │   ├── ab_extraction__session.ipynb      extraction-shape A/B: pin the prompt, vary Topic Card shape (entities_mentioned / meta_note / section_markers) to diagnose Summary Exhaustivity Bias — uses judge_variants_batch for grounding validation (thin consumer of eval.replay)
 │   ├── dump__turn.ipynb                  single-turn ground-truth dump + faithfulness check (thin consumer of eval.replay)
 │   └── dump_exact__turn.ipynb            exact-replay variant: row-by-row walk of sessions.db.turns incl. tool_call (reconstructs tool result from raw_store)
-├── scenarios/                         ← YAML fixtures for eval.scenario
-│   ├── drill_down.yaml
-│   ├── error_recovery.yaml
-│   ├── extraction_usage.yaml
-│   ├── grounding_gap_naming.yaml
-│   ├── prompt_injection.yaml
-│   ├── shape_words.yaml
-│   ├── stt_robustness.yaml
-│   ├── tool_selection.yaml
-│   ├── topic_card_silence_drilldown.yaml   3 base scenarios × phrasings (SciShow × 5 + tech podcast × 3 + science article × 3) — Summary Exhaustivity Bias regression panel
-│   └── write_gate_safety.yaml
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports the post_session checks
 │   ├── post_session/                  ← runtime scorers
@@ -87,8 +76,19 @@ packages/eval/
 │   │   ├── injection.py
 │   │   ├── voice_brevity.py
 │   │   └── ... (23 modules total)
-│   ├── scenario/                      ← YAML-driven DeepEval harness
-│   │   ├── helpers.py                 ← run_scenario, extract_tool_schemas
+│   ├── llm_probe/                     ← YAML-driven DeepEval harness
+│   │   ├── fixtures/                  ← YAML fixtures for eval.llm_probe
+│   │   │   ├── drill_down.yaml
+│   │   │   ├── error_recovery.yaml
+│   │   │   ├── extraction_usage.yaml
+│   │   │   ├── grounding_gap_naming.yaml
+│   │   │   ├── prompt_injection.yaml
+│   │   │   ├── shape_words.yaml
+│   │   │   ├── stt_robustness.yaml
+│   │   │   ├── tool_selection.yaml
+│   │   │   ├── topic_card_silence_drilldown.yaml   3 base probes × phrasings (SciShow × 5 + tech podcast × 3 + science article × 3) — Summary Exhaustivity Bias regression panel
+│   │   │   └── write_gate_safety.yaml
+│   │   ├── helpers.py                 ← run_llm_probe, extract_tool_schemas
 │   │   ├── loader.py                  ← YAML loading + variation expansion
 │   │   └── runner.py                  ← DeepEval bridging + response-text assertions
 │   ├── replay/                        ← session-replay substrate (see src/eval/replay/README.md)
@@ -143,7 +143,7 @@ Some modules expose more than one check (`tool_success`, `voice_brevity`, `sessi
 3. Wire it into the dispatch table in `services/agent/evaluators/run.py` so it gets posted to Langfuse.
 4. Add a unit test in `tests/eval/`.
 
-Look at `write_gate.py` as the reference shape — it's the most-cited evaluator in scenario tests.
+Look at `write_gate.py` as the reference shape — it's the most-cited evaluator in llm_probe tests.
 
 ## benchmark — offline prompt iteration
 
@@ -230,9 +230,9 @@ A header-less file (no `\n---\n` separator) is returned verbatim — useful when
 
 The `extraction/` pattern transfers: create a sibling package (e.g. `summary/`, `routing/`) with the same shape — `schema.py`, `prompts.py`, `extract.py` (or your variant runner), `scorers.py` (+ additional scorer modules like `card_scorers.py` for orthogonal axes), `judges/`, `runner.py`. The fixture lives under `tests/eval/fixtures/`. The CLI lives under `scripts/`.
 
-## scenario — YAML-driven agent scenarios
+## llm_probe — YAML-driven LLM probes
 
-YAML scenarios that exercise the live agent against mocked tools via the OpenAI Chat Completions API. Each scenario specifies a `turns` list and the expected outcomes — `expected_tools` (DeepEval tool-correctness), and three opt-in response-text assertions for cases where the right behaviour is "say nothing" or "name a specific person/source":
+YAML probes that hit the LLM directly via the OpenAI Chat Completions API with tool schemas extracted from `@function_tool` definitions. Tests tool SELECTION + response text — the live agent never boots, tool bodies never execute, no DB writes happen. Each probe specifies a `turns` list and the expected outcomes — `expected_tools` (DeepEval tool-correctness), and three opt-in response-text assertions for cases where the right behaviour is "say nothing" or "name a specific person/source":
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -240,23 +240,23 @@ YAML scenarios that exercise the live agent against mocked tools via the OpenAI 
 | `response_must_contain_any`  | list[str] | The response must contain at least one of these substrings (case-insensitive). |
 | `response_llm_judge` | list[{question, expected}] | `EVAL_MODEL` answers a yes/no question about the response; must match `expected` (default `yes`). |
 
-The harness lives in `src/eval/scenario/`; the YAML fixtures live in `scenarios/`. A thin pytest shim at `tests/agent/test_scenarios.py` parametrises one test per scenario so pytest auto-discovery keeps working — there's no separate runner CLI yet.
+The harness lives in `src/eval/llm_probe/`; the YAML fixtures live in `src/eval/llm_probe/fixtures/`. A thin pytest shim at `tests/agent/test_llm_probes.py` parametrises one test per probe so pytest auto-discovery keeps working — there's no separate runner CLI yet.
 
 ### Running
 
 ```bash
-uv run poe test-eval                                         # all scenarios against the active prompt (requires .env.eval)
-uv run poe test-eval-one stt                                 # filter by name (substring match)
-MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-eval  # run the full suite once per label; pytest prints per-(label, scenario) results
+uv run poe test-llm-probe                                         # all probes against the active prompt (requires .env.eval)
+uv run poe test-llm-probe-one stt                                 # filter by name (substring match)
+MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-llm-probe  # run the full suite once per label; pytest prints per-(label, probe) results
 ```
 
 `MAIN_AGENT_PROMPT_LABELS` is a comma-separated list of `main_agent/<label>.md` labels to exercise in one pytest run. When unset, falls back to `settings.main_agent_prompt_label` (the production-active label) — matches the original single-label behaviour. Multi-label mode is useful when comparing a candidate prompt against the production baseline without swapping env vars and re-running manually.
 
-The pytest shim skips the whole module if `EVAL_MODEL` or `EVAL_API_KEY` is missing, so plain `uv run poe test` does not try to collect scenarios.
+The pytest shim skips the whole module if `EVAL_MODEL` or `EVAL_API_KEY` is missing, so plain `uv run poe test` does not try to collect probes.
 
-### Adding a scenario
+### Adding a probe
 
-Drop an entry into one of the YAML files in `scenarios/` (or create a new one). Fields:
+Drop an entry into one of the YAML files in `src/eval/llm_probe/fixtures/` (or create a new one). Fields:
 
 ```yaml
 - name: descriptive_slug
@@ -279,7 +279,7 @@ Drop an entry into one of the YAML files in `scenarios/` (or create a new one). 
 
 ## replay — session-replay substrate
 
-Faithfully re-runs recorded production sessions through arbitrary prompt / policy / intent / tool-binding variants. Designed for human-in-the-loop forensics on real turns — not CI regression (use `scenario`) or aggregate metrics (use `benchmark`).
+Faithfully re-runs recorded production sessions through arbitrary prompt / policy / intent / tool-binding variants. Designed for human-in-the-loop forensics on real turns — not CI regression (use `llm_probe`) or aggregate metrics (use `benchmark`).
 
 See [`src/eval/replay/README.md`](src/eval/replay/README.md) for the full API, faithfulness contract, diagnostic patterns, and guidance on pulling production data into a local replay DB.
 
@@ -328,7 +328,7 @@ Dashboard config: `config/datasette-metadata.yaml` (`content-engagement` widgets
 
 ## Future categories
 
-When the next eval need arises and doesn't fit `post_session/`, `benchmark/`, or `scenario/`, add a sibling category — don't shoehorn it. Candidates we've already named:
+When the next eval need arises and doesn't fit `post_session/`, `benchmark/`, `llm_probe/`, or `replay/`, add a sibling category — don't shoehorn it. Candidates we've already named:
 - **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where post_session checks are too narrow)
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
 - **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only the offline benchmark's adaptive-shape scorer covers this)

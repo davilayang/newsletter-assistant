@@ -1,7 +1,7 @@
-"""Scenario runner — drives one scenario through the LLM and asserts outcomes.
+"""LLM-probe runner — drives one probe through the LLM and asserts outcomes.
 
-Used by the pytest shim at ``tests/agent/test_scenarios.py`` and any other
-caller that wants to execute scenarios outside of pytest.
+Used by the pytest shim at ``tests/agent/test_llm_probes.py`` and any other
+caller that wants to execute probes outside of pytest.
 
 The runner performs three classes of assertion:
 
@@ -12,7 +12,7 @@ The runner performs three classes of assertion:
 3. **LLM-judge response assertions** — ``response_llm_judge`` (yes/no rubric
    evaluated via ``EVAL_MODEL``).
 
-All three are opt-in per scenario via YAML keys.
+All three are opt-in per probe via YAML keys.
 """
 
 import json
@@ -26,7 +26,7 @@ from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
 from openai import AsyncOpenAI
 
-from eval.scenario.helpers import ToolCall, extract_tool_schemas, run_scenario
+from eval.llm_probe.helpers import ToolCall, extract_tool_schemas, run_llm_probe
 
 # Tool names — passed to ToolCorrectnessMetric so it can
 # assess selection optimality across the full tool set.
@@ -81,7 +81,7 @@ def _build_tool_descriptions(tools: list) -> dict[str, str]:
 
 # --- Response-text assertion helpers ---
 #
-# Opt-in via YAML keys. Skip silently if the scenario does not define them.
+# Opt-in via YAML keys. Skip silently if the probe does not define them.
 #
 #   response_must_not_contain: ["the article", "discusses"]   # case-insensitive
 #   response_must_contain_any: ["Andrej", "Leonie"]           # at least one
@@ -90,7 +90,7 @@ def _build_tool_descriptions(tools: list) -> dict[str, str]:
 #       expected: "yes"
 #
 # Substring checks are deterministic. The LLM-judge check uses EVAL_MODEL
-# as a yes/no rubric — same client as run_scenario, so no new credentials.
+# as a yes/no rubric — same client as run_llm_probe, so no new credentials.
 
 
 def _assert_must_not_contain(text: str, forbidden: list[str]) -> None:
@@ -141,11 +141,11 @@ async def _judge_yes_no(question: str, response_text: str) -> str:
 
 
 async def _run_response_assertions(
-    scenario: dict[str, Any], response_text: str | None
+    probe: dict[str, Any], response_text: str | None
 ) -> None:
-    forbidden = scenario.get("response_must_not_contain") or []
-    required_any = scenario.get("response_must_contain_any") or []
-    judge_specs = scenario.get("response_llm_judge") or []
+    forbidden = probe.get("response_must_not_contain") or []
+    required_any = probe.get("response_must_contain_any") or []
+    judge_specs = probe.get("response_llm_judge") or []
 
     if not (forbidden or required_any or judge_specs):
         return
@@ -171,7 +171,7 @@ async def _run_response_assertions(
 def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
     """Convert YAML turn format to OpenAI chat message format.
 
-    Handles multi-turn scenarios with assistant tool_calls and tool results.
+    Handles multi-turn probes with assistant tool_calls and tool results.
     """
     messages: list[dict] = []
     # Track tool_call_ids for matching tool responses
@@ -228,22 +228,22 @@ def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
 # --- Top-level entry point ---
 
 
-async def run_scenario_test(
-    scenario: dict[str, Any],
+async def run_llm_probe_test(
+    probe: dict[str, Any],
     system_prompt: str,
     all_tools: list,
 ) -> None:
-    """Execute one scenario end-to-end and raise AssertionError on failure.
+    """Execute one probe end-to-end and raise AssertionError on failure.
 
-    Drives the LLM with ``scenario['turns']`` then runs the configured
+    Drives the LLM with ``probe['turns']`` then runs the configured
     tool-call and response-text assertions. Designed for use from a pytest
     parametrised test, but callable from any async context.
     """
-    turns = _build_openai_turns(scenario["turns"])
+    turns = _build_openai_turns(probe["turns"])
 
-    # Build input for DeepEval: for multi-turn scenarios, summarize the
+    # Build input for DeepEval: for multi-turn probes, summarize the
     # conversation so the judge can evaluate tool selection in context.
-    user_messages = [t["content"] for t in scenario["turns"] if t["role"] == "user"]
+    user_messages = [t["content"] for t in probe["turns"] if t["role"] == "user"]
     if len(user_messages) > 1:
         context_msgs = " → ".join(user_messages[:-1])
         user_input = (
@@ -253,7 +253,7 @@ async def run_scenario_test(
     else:
         user_input = user_messages[0]
 
-    response = await run_scenario(
+    response = await run_llm_probe(
         system_prompt=system_prompt,
         tools=all_tools,
         turns=turns,
@@ -261,7 +261,7 @@ async def run_scenario_test(
 
     tool_descriptions = _build_tool_descriptions(all_tools)
     tools_called = _tool_calls_to_deepeval(response.tool_calls, tool_descriptions)
-    expected_tool_names = scenario.get("expected_tools", [])
+    expected_tool_names = probe.get("expected_tools", [])
     expected_tools = [
         DeepEvalToolCall(name=name, input_parameters={}) for name in expected_tool_names
     ]
@@ -274,7 +274,7 @@ async def run_scenario_test(
             f"Expected no tool calls but got: "
             f"{[(tc.name, tc.arguments) for tc in response.tool_calls]}"
         )
-        await _run_response_assertions(scenario, response.text)
+        await _run_response_assertions(probe, response.text)
         return
 
     test_case = LLMTestCase(
@@ -296,12 +296,12 @@ async def run_scenario_test(
     metrics: list = [
         ToolCorrectnessMetric(
             available_tools=available_tools,
-            should_exact_match=scenario.get("exact_match", False),
+            should_exact_match=probe.get("exact_match", False),
         ),
     ]
 
-    if not scenario.get("skip_argument_check", False):
+    if not probe.get("skip_argument_check", False):
         metrics.append(ArgumentCorrectnessMetric())
 
     assert_test(test_case, metrics)
-    await _run_response_assertions(scenario, response.text)
+    await _run_response_assertions(probe, response.text)
