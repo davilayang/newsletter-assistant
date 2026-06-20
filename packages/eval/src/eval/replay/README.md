@@ -5,24 +5,27 @@ prompt / policy / intent / tool-binding variants. Designed for
 human-in-the-loop forensics on real production turns — not for CI
 regression (use llm_probe) or aggregate metrics (use benchmark).
 
-## When to use this
+## When to reach for it vs siblings
 
-- A production turn went wrong; you want to A/B candidate fixes against
-  the exact context the live agent saw, in 10 seconds rather than 30
-  minutes of `datasette` spelunking.
-- You're iterating on a prompt / policy / intent classifier change and
-  want eyeball signal on real sessions before shipping.
+| Need | Category |
+|---|---|
+| Score a completed voice session after it ends | `post_session` |
+| Catch a pre-merge regression on tool selection or response text | `llm_probe` |
+| Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` (in flight) |
+| Compare prompt A vs prompt B on a held-out corpus | `benchmark` |
+| **Re-run one production turn through prompt / policy / intent / tool-binding variants** | `replay` |
+
+Reach for replay when:
+
+- A production turn went wrong and you want to A/B candidate fixes
+  against the exact context the live agent saw, in 10 seconds rather
+  than 30 minutes of `datasette` spelunking.
+- You're iterating on a prompt / policy / intent-classifier change
+  and want eyeball signal on real sessions before shipping.
 - You want to localise a bug to a layer (prompt vs policy vs
   classifier) without writing production code.
 
-When **not** to use it:
-
-- Aggregate metrics across many sessions → `eval.benchmark`.
-- Declarative CI tests (e.g. "agent must call `save_note` when user says X") →
-  `eval.llm_probe`.
-- Comparing replay output to a rubric → `eval.post_session` (criteria-based scorers).
-
-## Module surface
+## Layout
 
 ```
 replay/
@@ -218,6 +221,30 @@ sessions live on the Hetzner VM. Two ways to load one:
    session into a synthetic local DB matching the SessionReplay schema.
    Pattern is shown end-to-end in this repo's commit history (search
    for `ds_query` in the notebooks).
+
+## Adding a new variant or override
+
+Most replay work is done from a notebook — the substrate is small on
+purpose. Two extension shapes worth knowing:
+
+1. **New A/B knob (prompt / policy / intent / shape variant).** Add a
+   notebook under `packages/eval/notebooks/` named
+   `<mode>_<knob>__<scope>.ipynb` (see `packages/eval/notebooks/README.md`).
+   It should be ~15 lines of substrate calls — load `SessionReplay`,
+   pass variant labels into `run_ab`, render via `eval.replay.render`.
+   Don't fork the substrate.
+
+2. **New override predicate** (e.g. you want to rotate a *third* anchor
+   slot, or reclassify under a new rule). Add a function in
+   `overrides.py` that returns a `TurnOverride`; export it from
+   `__init__.py`; notebooks import it from `eval.replay`. The two
+   reference shapes are `reclassify_intent` and `rotate_anchor`.
+
+When the same logic appears in 2+ notebooks, **promote it into the
+substrate** — that's the rule that brought `render.py` (2026-06-01) and
+`tools.py` + `tools=[...]` (2026-06-15) over from "deferred" to
+shipped. The "Scope deliberately kept narrow" section below is the
+inverse rule: don't ship substrate for a single notebook's convenience.
 
 ## Scope deliberately kept narrow
 
