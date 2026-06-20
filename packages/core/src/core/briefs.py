@@ -361,8 +361,8 @@ def count_briefs(*, briefs_dir: Path | None = None) -> int:
 def read_brief(brief_id: str, *, briefs_dir: Path | None = None) -> BriefRow | None:
     """Return a brief by id, or None if not found.
 
-    Linear scan + frontmatter parse. Fine at <500 briefs (plan §6 trigger
-    point). Past that, add an index file before reaching for a DB.
+    Linear scan + frontmatter parse. Fine at <500 briefs. Past that, add an
+    index file before reaching for a DB.
     """
     target_dir = briefs_dir if briefs_dir is not None else BRIEFS_DIR
     for row in _iter_briefs(target_dir):

@@ -281,8 +281,8 @@ def test_corpus_stats_ignores_tempfiles_and_strays(
     sessions_path: Path,
     tmp_path: Path,
 ):
-    """F11+F16: corpus_stats count must match briefs_list count — interrupted
-    saves (`.tmp_*.md`) and stray markdown files (README.md) must not inflate
+    """corpus_stats count must match briefs_list count — interrupted saves
+    (`.tmp_*.md`) and stray markdown files (README.md) must not inflate
     the brief count."""
     notes_dir = tmp_path / "notes"
     notes_dir.mkdir()

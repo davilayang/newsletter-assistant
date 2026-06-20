@@ -62,13 +62,13 @@ def test_save_brief_slug_derived_from_question(tmp_path: Path) -> None:
 
 
 def test_save_brief_slug_strips_accents(tmp_path: Path) -> None:
-    """F8: NFKD-normalise accented Latin so slugs read cleanly."""
+    """NFKD-normalise accented Latin so slugs read cleanly."""
     row = _save(tmp_path, question="Comment évaluer les modèles français")
     assert row.slug.startswith("comment-evaluer-les-modeles-francais")
 
 
 def test_save_brief_slug_preserves_cjk(tmp_path: Path) -> None:
-    """F8: CJK questions must produce a meaningful slug rather than collapsing
+    """CJK questions must produce a meaningful slug rather than collapsing
     to the 'brief-<id8>' fallback."""
     row = _save(tmp_path, question="如何理解概念框架")
     # Unicode word match keeps the CJK chars; fallback 'brief-' is the failure case.
@@ -259,7 +259,7 @@ def test_update_brief_partial_keeps_other_fields(tmp_path: Path) -> None:
 
 def test_list_briefs_survives_tz_naive_drafted_at(tmp_path: Path) -> None:
     """A brief whose hand-edited drafted_at lacks a timezone must not crash the
-    whole listing (F7) — _row_from normalises naive datetimes to UTC."""
+    whole listing — _row_from normalises naive datetimes to UTC."""
     _save(tmp_path)
     bad = tmp_path / "2026-06-19_naive.md"
     bad.write_text(

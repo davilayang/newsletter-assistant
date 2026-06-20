@@ -98,7 +98,7 @@ def _render_status_chip_menu(
     *,
     on_status_change: Callable[[str], object],
 ) -> None:
-    """Status chip in read-mode header; click opens a small menu of 5 options.
+    """Status chip in read-mode header; click opens a menu of status options.
 
     Selecting one calls `on_status_change(new_status)` — handler does the
     `data.update_brief(...)` call + refresh.
@@ -188,7 +188,7 @@ def _render_edit_mode(
     on_cancel: Callable[[], None],
 ) -> None:
     """Right pane in edit-mode: two sections (Identity / Desk context) +
-    Save/Cancel row. Status renders as 5 selectable chips (not ui.select).
+    Save/Cancel row. Status renders as selectable chips (not ui.select).
     """
     edit_state: dict = {"status": brief.status}
 
