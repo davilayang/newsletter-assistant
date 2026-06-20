@@ -210,36 +210,41 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .brief-filter-chip:focus-visible,
 .brief-status-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
-/* Brief status chips — Doom-64 oklch tokens (not Quasar named colors). The
-   chip selector overrides both `ui.chip` (Quasar QChip) and `ui.button`
-   (Quasar QBtn). drafted = sickly green (awaiting user); done = mid-grey
-   (settled); dropped = warm brown (stepped away). */
-.brief-chip-drafted.q-chip,
-.brief-chip-drafted.q-btn--unelevated {
-  background-color: var(--clr-secondary) !important;
+/* Brief status chips — Doom-64 oklch tokens (not Quasar named colors).
+   Quasar's QChip default falls back to var(--q-primary) (Doom red) when no
+   color= prop is set, so we chain .brief-status-chip with the state class
+   for higher specificity and use `background` shorthand to clobber the
+   cascade. The same selector applies to ui.button in edit-mode (Quasar
+   QBtn renders `.q-btn`). drafted = sickly green; done = mid-grey;
+   dropped = warm brown. */
+.brief-status-chip.brief-chip-drafted {
+  background: var(--clr-secondary) !important;
   color: var(--clr-secondary-foreground) !important;
 }
-.brief-chip-done.q-chip,
-.brief-chip-done.q-btn--unelevated {
-  background-color: var(--clr-muted-foreground) !important;
+.brief-status-chip.brief-chip-done {
+  background: var(--clr-muted-foreground) !important;
   color: var(--clr-background) !important;
 }
-.brief-chip-dropped.q-chip,
-.brief-chip-dropped.q-btn--unelevated {
-  background-color: var(--clr-chart-5) !important;
+.brief-status-chip.brief-chip-dropped {
+  background: var(--clr-chart-5) !important;
   color: var(--clr-background) !important;
 }
 
-/* Outline variants used by edit-mode status buttons for the inactive state. */
-.brief-chip-drafted-outline.q-btn--outline {
+/* Outline variants used by edit-mode status buttons for the inactive state.
+   Quasar's q-btn--outline keeps transparent bg by default; we just need to
+   recolour the border + foreground to the matching state token. */
+.brief-status-chip.brief-chip-drafted-outline {
+  background: transparent !important;
   color: var(--clr-secondary) !important;
   border: 1px solid var(--clr-secondary) !important;
 }
-.brief-chip-done-outline.q-btn--outline {
+.brief-status-chip.brief-chip-done-outline {
+  background: transparent !important;
   color: var(--clr-muted-foreground) !important;
   border: 1px solid var(--clr-muted-foreground) !important;
 }
-.brief-chip-dropped-outline.q-btn--outline {
+.brief-status-chip.brief-chip-dropped-outline {
+  background: transparent !important;
   color: var(--clr-chart-5) !important;
   border: 1px solid var(--clr-chart-5) !important;
 }
