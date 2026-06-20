@@ -30,7 +30,7 @@ logs:  ## Tail logs for all services
 	docker compose logs -f
 
 dev:  ## Run frontend + agent against remote Kokoro TTS (SSH tunnel) + remote fetcher (Tailscale).
-	@bash scripts/dev-preflight.sh
+	@bash scripts/prepare-dev.sh
 
 	FETCHER_URL=$(FETCHER_REMOTE_URL) uv run poe frontend & \
 	FETCHER_URL=$(FETCHER_REMOTE_URL) uv run poe agent dev & wait
