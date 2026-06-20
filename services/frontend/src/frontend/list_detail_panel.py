@@ -36,14 +36,26 @@ class ListDetailConfig(Generic[Summary, Detail]):
     render_detail: Callable[[Detail], None]
     filters: list[FilterChip] = field(default_factory=list)
     empty_state_text: str = "Nothing yet."
+    empty_state_icon: str = "inbox"
 
 
 @dataclass
 class ListDetailPanel:
-    """Returned handle. `reload()` re-fetches the list (e.g. on tab focus)."""
+    """Returned handle.
+
+    `reload()` re-fetches the list (e.g. on tab focus).
+    `refresh_detail()` re-renders the right pane without re-fetching the list
+    or the detail object — used when caller mutates its own per-detail state
+    (e.g. toggling read/edit mode) and needs the pane to redraw.
+    `on_select` is fired (when set) right after the user selects a new row;
+    callers use it to reset per-detail state like edit-mode flags.
+    """
 
     root: ui.element
     reload: Callable[[], Awaitable[None]]
+    refresh_detail: Callable[..., Any]
+    refetch_detail: Callable[[], Awaitable[None]]
+    on_select: Callable[[], None] | None = None
 
 
 def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
@@ -74,11 +86,21 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
     def list_view() -> None:
         items: list[Any] = _filtered_items()
         if not items:
-            ui.label(config.empty_state_text).classes("text-grey q-pa-md text-caption")
+            # Icon + label stack — matches session sidebar / research sidebar
+            # empty-state idiom instead of a bare text label.
+            with ui.column().classes("w-full items-center q-py-md gap-1"):
+                ui.icon(config.empty_state_icon, size="2rem").classes("text-grey")
+                ui.label(config.empty_state_text).classes(
+                    "text-caption text-grey text-center"
+                )
             return
         for item in items:
             item_id = config.summary_key(item)
-            row = ui.card().tight().classes("cursor-pointer brief-row q-pa-sm q-mb-xs")
+            row = (
+                ui.card()
+                .tight()
+                .classes("cursor-pointer brief-row q-pa-sm q-mb-xs w-full")
+            )
             with row:
                 config.render_row(item)
             row.on("click", lambda _e, _id=item_id: asyncio.create_task(_select(_id)))
@@ -99,6 +121,8 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
     async def _select(item_id: str) -> None:
         state["selected_id"] = item_id
         state["detail"] = await config.fetch_detail(item_id)
+        if panel.on_select is not None:
+            panel.on_select()
         detail_view.refresh()
 
     @ui.refreshable
@@ -120,6 +144,16 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
         state["filter_idx"] = idx
         filters_view.refresh()
         list_view.refresh()
+
+    async def refetch_detail() -> None:
+        """Re-fetch the currently-selected detail from `config.fetch_detail`
+        and refresh the right pane. Used after a save that mutated the
+        underlying record so the read-mode view shows the new state.
+        """
+        if state["selected_id"] is None:
+            return
+        state["detail"] = await config.fetch_detail(state["selected_id"])
+        detail_view.refresh()
 
     async def reload() -> None:
         try:
@@ -152,4 +186,10 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
         with ui.column().classes("w-full q-pa-md"):
             detail_view()
 
-    return ListDetailPanel(root=splitter, reload=reload)
+    panel = ListDetailPanel(
+        root=splitter,
+        reload=reload,
+        refresh_detail=detail_view.refresh,
+        refetch_detail=refetch_detail,
+    )
+    return panel

@@ -7,9 +7,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.38.3] — 2026-06-20
+
+### Added
+
+- **Briefs are now editable in the frontend.** The detail pane gains two mutation entry points: a **status chip menu** in the read-mode header (click chip → 3-option menu → status persists without entering the form, covering the common "mark done" / "mark dropped" path), and an **Edit button** that toggles the pane into an inline form with two sections (Identity: title / status / question / opening moves; Desk context: body / content IDs). `core.briefs.update_brief()` backs both paths — sentinel-based partial-patch API distinguishes "skip" from "clear-to-None"; empty `title` / `question` / `body` raises `ValueError`; identity fields (`brief_id`, `slug`, `path`, `drafted_at`) are frozen post-creation. Body textarea uses `autogrow` capped at `60vh` so long briefs don't push Save off-screen. (`packages/core/src/core/briefs.py`, `services/frontend/src/frontend/briefs_panel.py`, `services/frontend/src/frontend/data.py`, `services/frontend/src/frontend/list_detail_panel.py`, `services/frontend/src/frontend/styles.css`, `tests/core/test_briefs.py`)
+
 ### Changed
 
-- **Test suite now runs in parallel via `pytest-xdist`.** `poe test` (and `poe check`, which sequences it) default to `-n auto`, one worker process per CPU core; the full 884-test non-eval suite drops 52.1s → 20.2s (~2.6x, 939 passed / 1 skipped unchanged, no new flakiness — fixtures were already worker-safe via `tmp_path`). `test-eval` stays serial (rate-limited APIs); use `-n0` to debug a single test with serial output + `--pdb`. (`pyproject.toml`, `pytest-xdist>=3.8.0`)
+- **Brief status whitelist consolidated from 5 → 3** (`drafted` / `done` / `dropped`). The original five-state lifecycle was designed for a SQLite phase-2 state machine that was scrapped in favour of the file-based MVP; in a single-user system `claimed` rarely transitions cleanly and `abandoned` vs `superseded` is a distinction without action. New briefs default to `drafted`. Filter chips renamed (All / Drafted / Done). (`packages/core/src/core/briefs.py`, `services/frontend/src/frontend/briefs_panel.py`, `tests/core/test_briefs.py`, `tests/mcp/test_resources.py`)
+- **`ListDetailPanel` gains `refresh_detail`, `refetch_detail`, and `on_select` handles** so callers can drive read↔edit mode toggles and re-fetch after a save mutation without re-building the whole panel. List-row cards now fill pane width with title ellipsis-truncation. (`services/frontend/src/frontend/list_detail_panel.py`, `services/frontend/src/frontend/styles.css`)
+- **Test suite now runs in parallel via `pytest-xdist`.** `poe test` defaults to `-n auto` (one worker per CPU core); full 884-test non-eval suite drops 52.1s → 20.2s (~2.6×). `test-eval` stays serial. Use `-n0` for serial output + `--pdb`. (`pyproject.toml`, `pytest-xdist>=3.8.0`)
+
+### Removed
+
+- **Brief `target_path` field dropped.** The voice agent has no access to repo paths or function names (only Topic Card + Profile Card + ChatContext + content), so the field was perpetually empty. The agentic CLI finds its own working directory at the desk — no upstream signal source justifies keeping it. Stale brief files with `target_path:` in frontmatter still parse (field silently skipped); no migration needed. (`packages/core/src/core/briefs.py`, `packages/mcp/src/mcp_server/resources.py`, `services/frontend/src/frontend/briefs_panel.py`, `tests/core/test_briefs.py`)
+- **"Open in Research" action removed from the Briefs detail pane.** MCP (`brief://{id}` and `briefs://list`) is the load-bearing consumer path for exit-ramp briefs; routing them through the research panel added a fragile in-app hop and the research panel is being deprecated. Removed the button, the `on_open_in_research` parameter chain in `briefs_panel.py`, `attach_brief` in `research.py`, `_open_brief_in_research` in `page.py`, and the `text` context-type branch in `prompt.py`. No migration needed — nothing writes `'text'`-typed context rows anymore. (`services/frontend/src/frontend/briefs_panel.py`, `services/frontend/src/frontend/research.py`, `services/frontend/src/frontend/page.py`, `services/frontend/src/frontend/prompt.py`)
 
 ---
 

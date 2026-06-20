@@ -1084,31 +1084,6 @@ class ResearchPanel:
         self._set_session_id(sid)
         return sid
 
-    async def attach_brief(self, brief) -> None:  # type: ignore[no-untyped-def]
-        """Attach a `BriefRow` as a text context in the current session.
-
-        The brief body is written to `data/research_context/brief_<id>.md`
-        so the agentic CLI can `Read` it (matches the article-context
-        idiom). Called by the Briefs tab's "Open in Research" action —
-        keeps the research textarea empty for the user's actual question.
-        """
-        sid = await self._ensure_session()
-        _CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
-        path = _CONTEXT_DIR / f"brief_{brief.brief_id}.md"
-        path.write_text(
-            f"# {brief.title}\n\n> {brief.question}\n\n{brief.body}",
-            encoding="utf-8",
-        )
-        await data.add_research_context(
-            sid,
-            context_type="text",
-            title=f"Brief: {brief.title}",
-            source_id=str(path.resolve()),
-            content_preview=brief.body[:200],
-        )
-        await self._restore_contexts()
-        ui.notify(f"Brief '{brief.title}' added as context", type="positive")
-
     # ── Send ─────────────────────────────────────────────────────────────────
 
     @staticmethod

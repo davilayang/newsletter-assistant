@@ -472,13 +472,7 @@ async def main_page() -> None:
         with ui.tab_panel(briefs_tab).style("padding: 0"):
             from .briefs_panel import build_briefs_panel
 
-            def _open_brief_in_research(brief) -> None:  # noqa: ANN001
-                asyncio.create_task(research_panel.attach_brief(brief))
-                tabs.set_value(research_tab)
-
-            briefs_panel = build_briefs_panel(
-                on_open_in_research=_open_brief_in_research
-            )
+            briefs_panel = build_briefs_panel()
 
     # Reload briefs list when tab activates (filesystem may have new briefs
     # written by the voice agent since last visit; no live event bus).

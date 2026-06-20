@@ -210,8 +210,85 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 .brief-filter-chip:focus-visible,
 .brief-status-chip:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
 
-/* List row — title ellipsis on overflow inside the 35% list pane */
+/* Edit-mode status chip-buttons are ui.button (q-btn) — Quasar's q-btn--dense
+   defaults to ~32px height, below the Material 48dp / Apple 44pt touch
+   target. The :is(button) selector scopes this only to the button variant
+   so read-mode ui.chip (which is a <div>-based QChip) keeps its compact
+   row-meta height. */
+.brief-status-chip.q-btn { min-height: 44px; }
+
+/* Brief status chips — Doom-64 oklch tokens (not Quasar named colors).
+   Quasar's QChip default falls back to var(--q-primary) (Doom red) when no
+   color= prop is set, so we chain .brief-status-chip with the state class
+   for higher specificity and use `background` shorthand to clobber the
+   cascade. The same selector applies to ui.button in edit-mode (Quasar
+   QBtn renders `.q-btn`). drafted = sickly green; done = mid-grey;
+   dropped = warm brown. */
+.brief-status-chip.brief-chip-drafted {
+  background: var(--clr-secondary) !important;
+  color: var(--clr-secondary-foreground) !important;
+}
+/* `done` uses --clr-border (one step quieter than muted-foreground) so
+   muted-foreground stays reserved for metadata badges like .brief-ref-chip
+   — two distinct semantic roles get two distinct tokens. */
+.brief-status-chip.brief-chip-done {
+  background: var(--clr-border) !important;
+  color: var(--clr-foreground) !important;
+}
+.brief-status-chip.brief-chip-dropped {
+  background: var(--clr-chart-5) !important;
+  color: var(--clr-background) !important;
+}
+
+/* Outline variants used by edit-mode status buttons for the inactive state.
+   Quasar's q-btn--outline keeps transparent bg by default; we just need to
+   recolour the border + foreground to the matching state token. */
+.brief-status-chip.brief-chip-drafted-outline {
+  background: transparent !important;
+  color: var(--clr-secondary) !important;
+  border: 1px solid var(--clr-secondary) !important;
+}
+/* 1.5px border on done-outline (vs 1px on the others) — mid-grey on a dark
+   card surface is easy to miss at 1px; bumping the weight restores parity
+   with the higher-chroma drafted / dropped outlines. */
+.brief-status-chip.brief-chip-done-outline {
+  background: transparent !important;
+  color: var(--clr-foreground) !important;
+  border: 1.5px solid var(--clr-border) !important;
+}
+.brief-status-chip.brief-chip-dropped-outline {
+  background: transparent !important;
+  color: var(--clr-chart-5) !important;
+  border: 1px solid var(--clr-chart-5) !important;
+}
+
+/* Status quick-action menu items in read-mode — colour the foreground so the
+   3 options read at-a-glance even though the menu background stays neutral.
+   `done` uses --clr-foreground for legibility on light-mode (--clr-muted-
+   foreground was near-invisible there). Hover gives a clearer "tap to
+   change" affordance vs naked text rows. */
+.brief-status-menu .q-item.brief-chip-drafted { color: var(--clr-secondary) !important; }
+.brief-status-menu .q-item.brief-chip-done    { color: var(--clr-foreground) !important; }
+.brief-status-menu .q-item.brief-chip-dropped { color: var(--clr-chart-5) !important; }
+.brief-status-menu .q-item:hover {
+  background: color-mix(in oklch, var(--clr-foreground) 6%, transparent) !important;
+}
+
+/* List row — title ellipsis on overflow inside the 35% list pane.
+   ui.card is a flex column; flex children default to min-width: auto so a
+   long title pushes the card wider than its splitter pane. min-width:0 on
+   the row + the card-section (the implicit inner wrapper Quasar uses for
+   .tight() cards) lets the title shrink and ellipsis can take over. */
+.brief-row {
+  min-width: 0;
+}
+.brief-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
 .brief-row .brief-row-title {
+  display: block;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -222,6 +299,29 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   color: var(--clr-accent) !important;
   opacity: 0.85;
 }
+
+/* Briefs edit-mode body textarea — cap autogrow so 5K-char briefs don't
+   push Save off-screen. Browser falls back to internal scroll past max.
+   Tighter cap on mobile (35vh on a 640px landscape phone = 224px, still
+   useful for a long body while keeping Save reachable). */
+.brief-body-editor textarea { max-height: 60vh; }
+@media (max-width: 768px) {
+  .brief-body-editor textarea { max-height: 35vh; }
+}
+
+/* Refs chips — quieter metadata badges (content IDs from raw_store).
+   Doom-64 muted-foreground reads as content-not-action; avoids competing
+   with the accent-blue action row buttons. */
+.brief-status-chip.brief-ref-chip {
+  background: transparent !important;
+  color: var(--clr-muted-foreground) !important;
+  border: 1px solid var(--clr-muted-foreground) !important;
+}
+
+/* Status quick-action menu items — bump min-height to 44px so touch users
+   on the Capacitor Android wrapper get a comfortable tap target (Quasar's
+   default dense item is ~32px, below Material 48dp / Apple 44pt). */
+.brief-status-menu .q-item { min-height: 44px; }
 
 /* Newsletter dropdown — compact trigger, theme-aware */
 .newsletter-dropdown {

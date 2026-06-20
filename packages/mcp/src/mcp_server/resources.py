@@ -226,7 +226,6 @@ def brief_resource(
         "status": row.status,
         "question": row.question,
         "content_ids": row.content_ids,
-        "target_path": row.target_path,
         "opening_moves": row.opening_moves,
         "related_artifacts": row.related_artifacts,
         "drafted_at": row.drafted_at.isoformat(),
@@ -245,7 +244,7 @@ def briefs_list_resource(
 
     Returns metadata only (no body) so the caller can pick which to fetch
     in full via ``brief://<brief_id>``. Optional ``status`` filter accepts
-    a comma-separated list (e.g. ``published,executed``).
+    a comma-separated list (e.g. ``drafted,done``).
     """
     rows = _briefs.list_briefs(status=status, briefs_dir=briefs_dir)
     return {
