@@ -7,6 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`core.briefs.update_brief()` — patch fields of an existing brief atomically.** Sentinel-based partial-patch API distinguishes "skip" from "clear-to-None" across all 8 mutable fields (`title`, `question`, `body`, `status`, `content_ids`, `target_path`, `opening_moves`, `related_artifacts`). Status mutations validated against the 5-value whitelist (`published` / `claimed` / `executed` / `abandoned` / `superseded`); empty `title` / `question` / `body` patches raise `ValueError`. Identity fields (`brief_id`, `slug`, `path`, `drafted_at`) remain frozen post-creation — slug staleness on question edit is the accepted trade for path-stability. Atomic rewrite extracted into a shared `_atomic_write_text(path, text)` helper used by both `save_brief` and `update_brief`. 6 new tests cover happy path, partial patch, validation, missing-brief None return, and temp-file cleanup on `os.replace` failure. (`packages/core/src/core/briefs.py`, `tests/core/test_briefs.py`)
+- **Briefs tab inline edit mode + status quick-action.** Replaces the original read-only detail pane with two mutation entry points: (1) **status chip menu** in the read-mode header — click the chip → 5-option menu → status persists without entering edit form (covers the highest-frequency "mark executed" / "mark abandoned" path); (2) **Edit button** toggles the same detail pane into an inline edit form, splitting fields into two visually-grouped sections (Identity: title / status chips / question / opening moves; Desk context: body / content_ids / target_path) separated by `.separator-subtle`. Status chips in the edit form mirror the read-view colour treatment (`_STATUS_COLORS` map; active = `unelevated`, inactive = `outline`). Body textarea uses `autogrow` capped at `60vh` so 5K-char briefs do not push Save off-screen. Save handler wraps `data.update_brief` in `try/except ValueError` + `ui.notify(type="negative")` — NiceGUI event handlers silently swallow uncaught exceptions otherwise. Inline edit means mobile + visual-restraint problems are solved without dialog chrome — the right pane already stacks full-column at ≤600 px via the existing `.briefs-splitter` rule. (`services/frontend/src/frontend/briefs_panel.py`, `services/frontend/src/frontend/list_detail_panel.py`, `services/frontend/src/frontend/data.py`, `services/frontend/src/frontend/styles.css`)
+
+### Changed
+
+- **`ListDetailPanel` gains `refresh_detail`, `refetch_detail`, and `on_select` handles** so caller code can drive read↔edit toggles + re-fetch after a save mutation. `refresh_detail` re-renders the right pane without re-fetching the underlying record (used to flip the editing flag). `refetch_detail` re-fetches via `config.fetch_detail` and refreshes the pane (used after a save so read-mode shows the freshly-persisted state). `on_select` fires when the user clicks a new row — briefs use it to reset the per-detail `editing` flag so a half-edited brief does not keep the next one stuck in edit mode. (`services/frontend/src/frontend/list_detail_panel.py`)
+
 ---
 
 ## [0.38.2] — 2026-06-19

@@ -279,3 +279,14 @@ async def list_briefs(
 async def read_brief(brief_id: str) -> _briefs.BriefRow | None:
     """Fetch a single brief by id."""
     return await run.io_bound(_briefs.read_brief, brief_id)
+
+
+async def update_brief(brief_id: str, **patches) -> _briefs.BriefRow | None:
+    """Patch fields of an existing brief; thin facade over `core.briefs.update_brief`.
+
+    Raises ValueError on invalid status or empty title/question/body. Callers
+    in `briefs_panel.py` MUST wrap calls in try/except — NiceGUI event
+    handlers silently swallow uncaught exceptions, so a ValueError would
+    never reach the user otherwise.
+    """
+    return await run.io_bound(_briefs.update_brief, brief_id, **patches)

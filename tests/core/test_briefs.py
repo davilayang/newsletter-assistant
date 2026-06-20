@@ -8,7 +8,7 @@ from uuid import UUID
 
 import pytest
 
-from core.briefs import BriefRow, list_briefs, read_brief, save_brief
+from core.briefs import BriefRow, list_briefs, read_brief, save_brief, update_brief
 
 
 def _save(briefs_dir: Path, **overrides) -> BriefRow:
@@ -168,6 +168,96 @@ def test_list_briefs_limit(tmp_path: Path) -> None:
 
 def test_list_briefs_empty_dir(tmp_path: Path) -> None:
     assert list_briefs(briefs_dir=tmp_path) == []
+
+
+# ── update_brief ─────────────────────────────────────────────────────────────
+
+
+def test_update_brief_happy_path_changes_title(tmp_path: Path) -> None:
+    saved = _save(tmp_path)
+    updated = update_brief(saved.brief_id, title="Revised title", briefs_dir=tmp_path)
+    assert updated is not None
+    assert updated.title == "Revised title"
+    assert updated.question == saved.question
+    assert updated.body == saved.body
+    # Re-read from disk to confirm the patch persisted.
+    fresh = read_brief(saved.brief_id, briefs_dir=tmp_path)
+    assert fresh is not None
+    assert fresh.title == "Revised title"
+
+
+def test_update_brief_unknown_id_returns_none(tmp_path: Path) -> None:
+    _save(tmp_path)
+    result = update_brief(
+        "018f0000-0000-7000-0000-000000000000",
+        title="never written",
+        briefs_dir=tmp_path,
+    )
+    assert result is None
+
+
+def test_update_brief_rejects_invalid_status(tmp_path: Path) -> None:
+    saved = _save(tmp_path)
+    with pytest.raises(ValueError, match="status"):
+        update_brief(saved.brief_id, status="bogus", briefs_dir=tmp_path)
+    # File untouched.
+    fresh = read_brief(saved.brief_id, briefs_dir=tmp_path)
+    assert fresh is not None
+    assert fresh.status == "published"
+
+
+def test_update_brief_rejects_empty_body(tmp_path: Path) -> None:
+    saved = _save(tmp_path)
+    with pytest.raises(ValueError, match="body"):
+        update_brief(saved.brief_id, body="", briefs_dir=tmp_path)
+
+
+def test_update_brief_rejects_empty_title(tmp_path: Path) -> None:
+    saved = _save(tmp_path)
+    with pytest.raises(ValueError, match="title"):
+        update_brief(saved.brief_id, title="   ", briefs_dir=tmp_path)
+
+
+def test_update_brief_rejects_empty_question(tmp_path: Path) -> None:
+    saved = _save(tmp_path)
+    with pytest.raises(ValueError, match="question"):
+        update_brief(saved.brief_id, question="", briefs_dir=tmp_path)
+
+
+def test_update_brief_temp_file_cleanup_on_failure(tmp_path: Path) -> None:
+    """`os.replace` is OS-level atomic and untestable; verify the testable
+    case — temp-file cleanup on replace failure, original file intact."""
+    saved = _save(tmp_path)
+    original_text = saved.path.read_text(encoding="utf-8")
+    with patch("core.briefs.os.replace", side_effect=OSError("disk full")):
+        with pytest.raises(OSError):
+            update_brief(saved.brief_id, title="never persists", briefs_dir=tmp_path)
+    # Original file unchanged.
+    assert saved.path.read_text(encoding="utf-8") == original_text
+    # No leftover temp file.
+    assert [p.name for p in tmp_path.glob(".tmp_*.tmp")] == []
+
+
+def test_update_brief_partial_keeps_other_fields(tmp_path: Path) -> None:
+    """Patching status alone must leave all other fields intact AND must
+    distinguish 'not patched' from 'patched to None' for target_path."""
+    saved = _save(tmp_path, target_path="packages/eval")
+    updated = update_brief(saved.brief_id, status="executed", briefs_dir=tmp_path)
+    assert updated is not None
+    assert updated.status == "executed"
+    assert updated.title == saved.title
+    assert updated.question == saved.question
+    assert updated.body == saved.body
+    assert updated.content_ids == saved.content_ids
+    assert updated.target_path == "packages/eval"
+    assert updated.opening_moves == saved.opening_moves
+
+    # Now patch target_path explicitly to None — must clear the field.
+    cleared = update_brief(saved.brief_id, target_path=None, briefs_dir=tmp_path)
+    assert cleared is not None
+    assert cleared.target_path is None
+    # Status from previous patch must persist.
+    assert cleared.status == "executed"
 
 
 def test_list_briefs_survives_tz_naive_drafted_at(tmp_path: Path) -> None:

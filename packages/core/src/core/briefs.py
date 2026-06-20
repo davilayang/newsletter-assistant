@@ -20,6 +20,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import yaml
@@ -111,6 +112,27 @@ def _parse(text: str) -> tuple[dict, str]:
     return fm, body
 
 
+def _atomic_write_text(final_path: Path, text: str) -> None:
+    """Write `text` to `final_path` atomically via tempfile + os.replace.
+
+    On any failure between mkstemp and replace, the temp file is removed and
+    `final_path` is left untouched (`os.replace` is OS-level atomic).
+    """
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=".tmp_", suffix=".tmp", dir=str(final_path.parent)
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp_name, final_path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def _row_from(fm: dict, body: str, path: Path) -> BriefRow:
     drafted = fm["drafted_at"]
     if isinstance(drafted, str):
@@ -151,9 +173,9 @@ def save_brief(
 ) -> BriefRow:
     """Write a new brief under <briefs_dir>/<date>_<slug>.md (atomic).
 
-    Returns the populated BriefRow. Body + frontmatter frozen post-write —
-    there is no `update_brief_body` path. Status mutations rewrite the
-    whole file (caller's responsibility; v1 doesn't enforce transitions).
+    Returns the populated BriefRow. Mutations after creation go through
+    `update_brief()` (same atomic-rewrite pattern). `save_brief` does not
+    accept a `status` arg — new briefs always start as 'published'.
     """
     target_dir = briefs_dir if briefs_dir is not None else BRIEFS_DIR
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -177,18 +199,7 @@ def save_brief(
         "drafted_at": drafted_at.isoformat(),
     }
     text = _serialise(fm, body)
-
-    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=".tmp", dir=str(target_dir))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp_name, final_path)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    _atomic_write_text(final_path, text)
 
     return BriefRow(
         brief_id=brief_id,
@@ -203,6 +214,98 @@ def save_brief(
         drafted_at=drafted_at,
         body=body,
         path=final_path,
+    )
+
+
+# ── update_brief ─────────────────────────────────────────────────────────────
+
+
+# Sentinel distinguishes "field not patched" from "field patched to None"
+# (the latter is the only way to clear optional fields like target_path).
+_UNSET: Any = object()
+
+_VALID_STATUSES: frozenset[str] = frozenset(
+    {"published", "claimed", "executed", "abandoned", "superseded"}
+)
+
+
+def update_brief(
+    brief_id: str,
+    *,
+    title: str = _UNSET,
+    question: str = _UNSET,
+    body: str = _UNSET,
+    status: str = _UNSET,
+    content_ids: list[str] = _UNSET,
+    target_path: str | None = _UNSET,
+    opening_moves: list[str] | None = _UNSET,
+    related_artifacts: list[dict] | None = _UNSET,
+    briefs_dir: Path | None = None,
+) -> BriefRow | None:
+    """Patch fields of an existing brief; atomic rewrite. Returns updated row,
+    or None if brief_id not found.
+
+    Path-stability rule: slug and filename remain tied to the original question
+    even when question text is later patched — slug staleness is acceptable.
+    Sharing a brief by file path stays stable across edits.
+    """
+    target_dir = briefs_dir if briefs_dir is not None else BRIEFS_DIR
+    existing = read_brief(brief_id, briefs_dir=target_dir)
+    if existing is None:
+        return None
+
+    if title is not _UNSET and not title.strip():
+        raise ValueError("title must be non-empty")
+    if question is not _UNSET and not question.strip():
+        raise ValueError("question must be non-empty")
+    if body is not _UNSET and not body.strip():
+        raise ValueError("body must be non-empty")
+    if status is not _UNSET and status not in _VALID_STATUSES:
+        raise ValueError(
+            f"status must be one of {sorted(_VALID_STATUSES)}, got {status!r}"
+        )
+
+    new_title = existing.title if title is _UNSET else title
+    new_question = existing.question if question is _UNSET else question
+    new_body = existing.body if body is _UNSET else body
+    new_status = existing.status if status is _UNSET else status
+    new_content_ids = existing.content_ids if content_ids is _UNSET else content_ids
+    new_target_path = existing.target_path if target_path is _UNSET else target_path
+    new_opening_moves = (
+        existing.opening_moves if opening_moves is _UNSET else opening_moves
+    )
+    new_related_artifacts = (
+        existing.related_artifacts if related_artifacts is _UNSET else related_artifacts
+    )
+
+    fm = {
+        "brief_id": existing.brief_id,
+        "slug": existing.slug,
+        "title": new_title,
+        "status": new_status,
+        "question": new_question,
+        "content_ids": new_content_ids,
+        "target_path": new_target_path,
+        "opening_moves": new_opening_moves,
+        "related_artifacts": new_related_artifacts,
+        "drafted_at": existing.drafted_at.isoformat(),
+    }
+    text = _serialise(fm, new_body)
+    _atomic_write_text(existing.path, text)
+
+    return BriefRow(
+        brief_id=existing.brief_id,
+        slug=existing.slug,
+        title=new_title,
+        status=new_status,
+        question=new_question,
+        content_ids=new_content_ids,
+        target_path=new_target_path,
+        opening_moves=new_opening_moves,
+        related_artifacts=new_related_artifacts,
+        drafted_at=existing.drafted_at,
+        body=new_body,
+        path=existing.path,
     )
 
 

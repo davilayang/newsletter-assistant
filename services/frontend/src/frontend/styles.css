@@ -223,6 +223,10 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   opacity: 0.85;
 }
 
+/* Briefs edit-mode body textarea — cap autogrow so 5K-char briefs don't
+   push Save off-screen. Browser falls back to internal scroll past max. */
+.brief-body-editor textarea { max-height: 60vh; }
+
 /* Newsletter dropdown — compact trigger, theme-aware */
 .newsletter-dropdown {
   max-width: 320px;
