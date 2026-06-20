@@ -20,10 +20,11 @@ shape, session lifecycle. Those need the real agent to boot — see
 | "Agent must NOT call any tool when user says Y" | `llm_probe` |
 | "Response must contain a specific person's name" | `llm_probe` |
 | "Response must not contain shape words like 'discusses'" | `llm_probe` |
-| "Tool call must write the correct row into `topic_attrs`" | `agent_session` |
-| "Sub-agent extraction fallback must complete in <Xs" | `agent_session` |
+| "Tool call must write the correct row into `topic_attrs`" | `agent_session` (in flight) |
+| "Sub-agent extraction fallback must complete in <Xs" | `agent_session` (in flight) |
 | "Forensic replay of one production turn through prompt variants" | `replay` |
 | "Aggregate prompt A/B with judge scoring" | `benchmark` |
+| "Score a completed voice session after it ends" | `post_session` |
 
 ## Layout
 
@@ -61,6 +62,24 @@ MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-llm-probe  # run the ful
 `.env.eval` must define `EVAL_MODEL` + `EVAL_API_KEY`. The pytest shim
 skips the whole module if either is missing, so plain `uv run poe test`
 never collects probes.
+
+## Public surface
+
+```python
+from eval.llm_probe import (
+    load_probes,           # YAML loader with variation expansion
+    probe_ids,             # parametrise-id helper
+    run_llm_probe,         # one-shot LLM call against tool schemas
+    run_llm_probe_test,    # pytest-shim entry point
+    LlmProbeResponse,      # text + tool_calls dataclass
+    ToolCall,              # name + arguments dataclass
+    extract_tool_schemas,  # @function_tool → OpenAI JSON schema
+)
+```
+
+Rule: **llm_probe is a structured library, not a flat public API.**
+Import directly from `eval.llm_probe` — the root `eval.*` re-export is
+reserved for `post_session` checks only.
 
 ## YAML schema
 

@@ -15,7 +15,8 @@ the per-session `Score` rows, and writes a few rollups back to
 | Need | Category |
 |---|---|
 | Score a real session after it ends | `post_session` |
-| Catch a regression before merge | `llm_probe` (tool selection) / `agent_session` (DB writes / latency / shape) |
+| Catch a pre-merge regression on tool selection or response text | `llm_probe` |
+| Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` (in flight) |
 | Compare prompt A vs prompt B on a held-out corpus | `benchmark` |
 | Re-run one production turn through prompt / policy variants | `replay` |
 
@@ -74,6 +75,27 @@ from eval import check_write_gate_compliance, check_pii_leakage
 Rule: **post_session is a flat public API.** A new check must be
 re-exported from `packages/eval/src/eval/__init__.py` so the agent
 service can import it from the package root.
+
+## Running
+
+These scorers run automatically against every completed voice session
+via `services/agent/src/agent/evaluators/run.py`. No manual invocation
+in production.
+
+For development / debugging:
+
+```bash
+# Run the unit tests for every scorer module
+uv run pytest tests/eval/ -v
+
+# Run one scorer's tests
+uv run pytest tests/eval/test_write_gate.py -v
+```
+
+Posted scores land on the matching Langfuse trace + `sessions.db`
+`Score` rows. There is no standalone "score one session" CLI — to
+re-score a recorded session, replay it through the agent or call the
+scorer functions directly against the loaded turn / tool-call rows.
 
 ## Adding a new evaluator
 

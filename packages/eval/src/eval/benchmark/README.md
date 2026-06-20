@@ -13,7 +13,8 @@ ChatContext.
 | Need | Category |
 |---|---|
 | Score a real session after it ends | `post_session` |
-| Catch a pre-merge regression | `llm_probe` / `agent_session` |
+| Catch a pre-merge regression on tool selection or response text | `llm_probe` |
+| Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` (in flight) |
 | **Compare prompt A vs prompt B on a held-out corpus** | `benchmark` |
 | Re-run one production turn through prompt / policy variants | `replay` |
 
