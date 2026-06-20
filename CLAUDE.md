@@ -97,7 +97,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — `post_session` scorers, `benchmark` A/B, `llm_probe` YAML probes, `replay` session forensics |
+| `newsletter-eval` | `packages/eval` | Eval harness — `post_session` scorers, `benchmark` A/B, `llm_probe` YAML probes, `agent_session` full-agent fixtures, `replay` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -121,12 +121,13 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the four current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B, `llm_probe` declarative LLM-direct probes, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. A fifth category (`agent_session` — full-agent harness) is in flight.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B, `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` ships PR C in replay mode (1 fixture + 1 inverse, no API key); PR D will layer an LLM-driven mode + a 12-fixture founding corpus on top of the same dispatcher / assertion engine.
 
 Quick start:
 ```bash
 uv run poe test-llm-probe                         # Run all llm_probe evals
 uv run poe test-llm-probe-one stt                 # Run by name (substring match)
+uv run poe test-agent-session                     # Run all agent_session fixtures (no API key for PR C)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
@@ -208,6 +209,9 @@ packages/
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
     post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
     benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
+    llm_probe/            # LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
+    agent_session/        # Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (PR C: replay mode, no API key; PR D: LLM-driven mode + 12-fixture corpus)
+    replay/               # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
   eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb` — see notebooks/README.md
     ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
     ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)
@@ -317,10 +321,11 @@ scripts/                  # Deployment, migration, and utility scripts — see s
 tests/                    # Tests (stay at root)
   agent/
     test_llm_probes.py    # Thin pytest shim — imports from eval.llm_probe
+    test_agent_sessions.py # Thin pytest shim — imports from eval.agent_session
     conftest.py           # Fixtures: system_prompt, all_tools
 
-# YAML llm_probe fixtures and the DeepEval harness live in packages/eval/ —
-# see packages/eval/src/eval/llm_probe/.
+# YAML llm_probe + agent_session fixtures and their harnesses live in packages/eval/ —
+# see packages/eval/src/eval/llm_probe/ + packages/eval/src/eval/agent_session/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (raw_store, vector_store) for the UI sidebar.

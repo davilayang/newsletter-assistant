@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`eval.agent_session` is now the fifth eval surface** (PR C of substrate reorg) — a full-agent harness that dispatches authored fixture turns through a mock-tool dispatcher at the fetcher boundary, writes to a tmp `sessions.db` / `raw_store.db`, and asserts on DB rows + tool argument shape + session lifecycle. Ships **replay mode** (the YAML authors every turn including the assistant's `tool_calls`; no API key needed) with three assertion classes — `check_tool_result_non_empty` (failure mode #1), `check_forbid_string_booleans` (failure mode #10), `check_ended_at_populated` + `check_topic_attrs_populated_for_content` (failure modes #3 + #6). Founding fixture `healthy_kp_queue.yaml` exercises all three assertion classes in one replay; inverse fixture `_inverse_empty_tool_result.yaml` proves the harness catches regressions through the fixture path (a fixture name starting with `_inverse_` MUST fail at least one assertion). Mock-tool matching is decoded-JSON subset matching + `nth` ordinal walk-through, with ambiguous match = `AmbiguousMockMatch` hard-fail and no-match = `NoMockMatch` hard-fail. `resolve_recorded_result()` ships the signature but raises `NotImplementedError("from_session: lookup wired in PR E; use inline literal in mock_tools.<tool_name>.result for now")` until PR E flips it on — fixture authors who write `from_session:` early get a visible error rather than a silent empty result. New poe tasks `test-agent-session` + `test-agent-session-one <name>`, gated behind the new `agent_session` pytest marker (excluded from default `poe test` like `eval` already is). PR D will layer an LLM-driven mode on top (assistant `tool_calls` produced by `gpt-4.1-mini` against production tool schemas) using the same dispatcher + assertion engine, plus the 12 remaining founding-corpus fixtures. (`packages/eval/src/eval/agent_session/`, `tests/agent/test_agent_sessions.py`, `tests/eval/test_agent_session_*.py`, `pyproject.toml`, `packages/eval/README.md`, `CLAUDE.md`)
+
 ---
 
 ## [0.38.4] — 2026-06-20

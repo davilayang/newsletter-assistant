@@ -16,7 +16,7 @@ the per-session `Score` rows, and writes a few rollups back to
 |---|---|
 | Score a real session after it ends | `post_session` |
 | Catch a pre-merge regression on tool selection or response text | `llm_probe` |
-| Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` (in flight) |
+| Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` |
 | Compare prompt A vs prompt B on a held-out corpus | `benchmark` |
 | Re-run one production turn through prompt / policy variants | `replay` |
 
