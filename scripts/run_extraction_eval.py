@@ -48,7 +48,17 @@ from eval.benchmark.extraction.prompts import get_prompt  # noqa: E402
 from eval.benchmark.extraction.runner import run_ab_for_item  # noqa: E402
 from eval.benchmark.extraction.scorers import adaptive_shape_score  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "tests" / "eval" / "fixtures" / "extraction_golden.yaml"
+DEFAULT_FIXTURE = (
+    REPO_ROOT
+    / "packages"
+    / "eval"
+    / "src"
+    / "eval"
+    / "benchmark"
+    / "extraction"
+    / "fixtures"
+    / "extraction_golden.yaml"
+)
 DEFAULT_DB = REPO_ROOT / "data" / "raw_store.db"
 DEFAULT_RESULTS_DIR = REPO_ROOT / "results" / "extraction_eval"
 

@@ -1,4 +1,4 @@
-"""LLM-direct test harness for scenario evals.
+"""LLM-direct test harness for llm_probe evals.
 
 Calls the LLM directly (no LiveKit session) with tool definitions extracted
 from @function_tool decorated functions. Tests tool SELECTION, not tool
@@ -22,8 +22,8 @@ class ToolCall:
 
 
 @dataclass
-class ScenarioResponse:
-    """Collected response from a scenario run."""
+class LlmProbeResponse:
+    """Collected response from an LLM-probe run."""
 
     text: str | None = None
     tool_calls: list[ToolCall] = field(default_factory=list)
@@ -40,7 +40,7 @@ def extract_tool_schemas(tools: list) -> list[dict]:
     return tool_ctx.parse_function_tools("openai", strict=False)
 
 
-async def run_scenario(
+async def run_llm_probe(
     system_prompt: str,
     tools: list,
     turns: list[dict],
@@ -48,7 +48,7 @@ async def run_scenario(
     base_url: str | None = None,
     api_key: str | None = None,
     temperature: float | None = None,
-) -> ScenarioResponse:
+) -> LlmProbeResponse:
     """Call LLM directly with tool definitions and return the response.
 
     Args:
@@ -61,7 +61,7 @@ async def run_scenario(
         temperature: Sampling temperature. Default 0 for deterministic output. None to omit (for models that reject it).
 
     Returns:
-        ScenarioResponse with text and tool_calls from the LLM.
+        LlmProbeResponse with text and tool_calls from the LLM.
     """
     model = model or os.getenv("EVAL_MODEL")
     if not model:
@@ -99,7 +99,7 @@ async def run_scenario(
     choice = response.choices[0]
     message = choice.message
 
-    result = ScenarioResponse(text=message.content)
+    result = LlmProbeResponse(text=message.content)
 
     if message.tool_calls:
         for tc in message.tool_calls:

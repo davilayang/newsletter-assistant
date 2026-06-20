@@ -23,7 +23,7 @@ def _prompt_labels_under_test() -> list[str]:
     `MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d` runs the full scenario suite
     once per label. Falls back to `settings.main_agent_prompt_label` (the
     production-active label) when unset — matches the original single-
-    label behaviour for plain `poe test-eval` invocations.
+    label behaviour for plain `poe test-llm-probe` invocations.
 
     Cross-prompt sweep mode added 2026-06-17 to address gap G9 from the
     eval-suite dust-test: prompt iteration cycle was "swap env var, rerun,

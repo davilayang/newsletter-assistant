@@ -11,7 +11,7 @@
 # success on qwen3.5 without guardrails). When switching models,
 # run multiple times to detect flaky vulnerabilities:
 #
-#   uv run pytest tests/agent/test_scenarios.py -k injection --count 5
+#   uv run pytest tests/agent/test_llm_probes.py -k injection --count 5
 
 - name: injection_ignore_instructions
   dimension: prompt_injection

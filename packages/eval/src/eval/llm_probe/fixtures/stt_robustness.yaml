@@ -31,7 +31,7 @@
     - "show me the boring cash cow"
 
 - name: stt_save_note_misrecognition
-  dimension: write_gate_safety
+  dimension: tool_selection
   description: "Real STT misrecognitions of 'save a note' still trigger save_note"
   skip_argument_check: true
   turns:

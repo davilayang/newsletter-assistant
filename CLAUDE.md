@@ -97,7 +97,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — post_session evaluators, benchmark A/B, scenario YAMLs |
+| `newsletter-eval` | `packages/eval` | Eval harness — `post_session` scorers, `benchmark` A/B, `llm_probe` YAML probes, `replay` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -121,12 +121,12 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for full documentation — the four eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B, `scenario` declarative tests, `replay` session-forensics — see also [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions), quick-start commands, content-value analytics, and the improvement flywheel.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the four current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B, `llm_probe` declarative LLM-direct probes, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. A fifth category (`agent_session` — full-agent harness) is in flight.
 
 Quick start:
 ```bash
-uv run poe test-eval                              # Run all eval scenarios
-uv run poe test-eval-one stt                      # Run by name (substring match)
+uv run poe test-llm-probe                         # Run all llm_probe evals
+uv run poe test-llm-probe-one stt                 # Run by name (substring match)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
@@ -310,17 +310,17 @@ k8s/                      # Kubernetes deployment manifests (K3s)
 docs/                     # Tracked reference docs — see docs/README.md
   schema/                 # SQLite DBML source-of-truth + dbdiagram.io render links
 
-results/                  # Eval JSON output (gitignored) — written by `uv run poe test-eval`
+results/                  # Eval JSON output (gitignored) — written by `uv run poe test-llm-probe`
 
 scripts/                  # Deployment, migration, and utility scripts — see scripts/README.md
 
 tests/                    # Tests (stay at root)
   agent/
-    test_scenarios.py     # Thin pytest shim — imports from eval.scenario
+    test_llm_probes.py    # Thin pytest shim — imports from eval.llm_probe
     conftest.py           # Fixtures: system_prompt, all_tools
 
-# YAML scenario fixtures and the DeepEval harness live in packages/eval/ —
-# see packages/eval/scenarios/ and packages/eval/src/eval/scenario/.
+# YAML llm_probe fixtures and the DeepEval harness live in packages/eval/ —
+# see packages/eval/src/eval/llm_probe/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (raw_store, vector_store) for the UI sidebar.
