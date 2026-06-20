@@ -89,7 +89,11 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
             return
         for item in items:
             item_id = config.summary_key(item)
-            row = ui.card().tight().classes("cursor-pointer brief-row q-pa-sm q-mb-xs")
+            row = (
+                ui.card()
+                .tight()
+                .classes("cursor-pointer brief-row q-pa-sm q-mb-xs w-full")
+            )
             with row:
                 config.render_row(item)
             row.on("click", lambda _e, _id=item_id: asyncio.create_task(_select(_id)))
