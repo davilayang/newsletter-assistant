@@ -17,7 +17,6 @@ def _save(briefs_dir: Path, **overrides) -> BriefRow:
         question="How does Vincent Chen frame eval rubric design?",
         body="# Vincent Chen eval\n\nBody markdown.",
         content_ids=["c_abc123", "c_def456"],
-        target_path="packages/eval",
         opening_moves=["Read packages/mcp/README.md"],
         related_artifacts=None,
         briefs_dir=briefs_dir,
@@ -82,7 +81,6 @@ def test_save_brief_returns_populated_row(tmp_path: Path) -> None:
     assert row.title == "Vincent Chen eval framework"
     assert row.question == "How does Vincent Chen frame eval rubric design?"
     assert row.content_ids == ["c_abc123", "c_def456"]
-    assert row.target_path == "packages/eval"
     assert row.opening_moves == ["Read packages/mcp/README.md"]
     assert row.body.startswith("# Vincent Chen eval")
     assert row.drafted_at.tzinfo is not None
@@ -240,8 +238,8 @@ def test_update_brief_temp_file_cleanup_on_failure(tmp_path: Path) -> None:
 
 def test_update_brief_partial_keeps_other_fields(tmp_path: Path) -> None:
     """Patching status alone must leave all other fields intact AND must
-    distinguish 'not patched' from 'patched to None' for target_path."""
-    saved = _save(tmp_path, target_path="packages/eval")
+    distinguish 'not patched' from 'patched to None' for opening_moves."""
+    saved = _save(tmp_path)
     updated = update_brief(saved.brief_id, status="done", briefs_dir=tmp_path)
     assert updated is not None
     assert updated.status == "done"
@@ -249,13 +247,12 @@ def test_update_brief_partial_keeps_other_fields(tmp_path: Path) -> None:
     assert updated.question == saved.question
     assert updated.body == saved.body
     assert updated.content_ids == saved.content_ids
-    assert updated.target_path == "packages/eval"
     assert updated.opening_moves == saved.opening_moves
 
-    # Now patch target_path explicitly to None — must clear the field.
-    cleared = update_brief(saved.brief_id, target_path=None, briefs_dir=tmp_path)
+    # Now patch opening_moves explicitly to None — must clear the field.
+    cleared = update_brief(saved.brief_id, opening_moves=None, briefs_dir=tmp_path)
     assert cleared is not None
-    assert cleared.target_path is None
+    assert cleared.opening_moves is None
     # Status from previous patch must persist.
     assert cleared.status == "done"
 

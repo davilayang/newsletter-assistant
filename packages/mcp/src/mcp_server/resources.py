@@ -226,7 +226,6 @@ def brief_resource(
         "status": row.status,
         "question": row.question,
         "content_ids": row.content_ids,
-        "target_path": row.target_path,
         "opening_moves": row.opening_moves,
         "related_artifacts": row.related_artifacts,
         "drafted_at": row.drafted_at.isoformat(),

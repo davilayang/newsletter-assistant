@@ -40,7 +40,6 @@ class BriefRow:
     status: str
     question: str
     content_ids: list[str]
-    target_path: str | None
     opening_moves: list[str] | None
     related_artifacts: list[dict] | None
     drafted_at: datetime
@@ -146,7 +145,6 @@ def _row_from(fm: dict, body: str, path: Path) -> BriefRow:
         status=fm["status"],
         question=fm["question"],
         content_ids=list(fm.get("content_ids") or []),
-        target_path=fm.get("target_path"),
         opening_moves=list(fm["opening_moves"]) if fm.get("opening_moves") else None,
         related_artifacts=list(fm["related_artifacts"])
         if fm.get("related_artifacts")
@@ -166,7 +164,6 @@ def save_brief(
     question: str,
     body: str,
     content_ids: list[str],
-    target_path: str | None = None,
     opening_moves: list[str] | None = None,
     related_artifacts: list[dict] | None = None,
     briefs_dir: Path | None = None,
@@ -193,7 +190,6 @@ def save_brief(
         "status": "drafted",
         "question": question,
         "content_ids": content_ids,
-        "target_path": target_path,
         "opening_moves": opening_moves,
         "related_artifacts": related_artifacts,
         "drafted_at": drafted_at.isoformat(),
@@ -208,7 +204,6 @@ def save_brief(
         status="drafted",
         question=question,
         content_ids=content_ids,
-        target_path=target_path,
         opening_moves=opening_moves,
         related_artifacts=related_artifacts,
         drafted_at=drafted_at,
@@ -221,7 +216,7 @@ def save_brief(
 
 
 # Sentinel distinguishes "field not patched" from "field patched to None"
-# (the latter is the only way to clear optional fields like target_path).
+# (the latter is the only way to clear optional fields like opening_moves).
 _UNSET: Any = object()
 
 _VALID_STATUSES: frozenset[str] = frozenset({"drafted", "done", "dropped"})
@@ -235,7 +230,6 @@ def update_brief(
     body: str = _UNSET,
     status: str = _UNSET,
     content_ids: list[str] = _UNSET,
-    target_path: str | None = _UNSET,
     opening_moves: list[str] | None = _UNSET,
     related_artifacts: list[dict] | None = _UNSET,
     briefs_dir: Path | None = None,
@@ -268,7 +262,6 @@ def update_brief(
     new_body = existing.body if body is _UNSET else body
     new_status = existing.status if status is _UNSET else status
     new_content_ids = existing.content_ids if content_ids is _UNSET else content_ids
-    new_target_path = existing.target_path if target_path is _UNSET else target_path
     new_opening_moves = (
         existing.opening_moves if opening_moves is _UNSET else opening_moves
     )
@@ -283,7 +276,6 @@ def update_brief(
         "status": new_status,
         "question": new_question,
         "content_ids": new_content_ids,
-        "target_path": new_target_path,
         "opening_moves": new_opening_moves,
         "related_artifacts": new_related_artifacts,
         "drafted_at": existing.drafted_at.isoformat(),
@@ -298,7 +290,6 @@ def update_brief(
         status=new_status,
         question=new_question,
         content_ids=new_content_ids,
-        target_path=new_target_path,
         opening_moves=new_opening_moves,
         related_artifacts=new_related_artifacts,
         drafted_at=existing.drafted_at,

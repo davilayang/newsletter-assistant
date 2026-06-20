@@ -131,11 +131,6 @@ def _render_read_mode(
                     "dense outline color=accent"
                 )
 
-    if brief.target_path:
-        ui.label(f"Target: {brief.target_path}").classes(
-            "text-caption font-mono q-mb-sm"
-        )
-
     if brief.opening_moves:
         ui.label("Opening moves:").classes("text-caption text-grey q-mt-sm")
         ui.markdown("\n".join(f"- {m}" for m in brief.opening_moves)).classes("q-mb-md")
@@ -239,11 +234,6 @@ def _render_edit_mode(
         .props("dense")
     )
 
-    _field_label("Target path (optional)")
-    target_path_input = (
-        ui.input(value=brief.target_path or "").classes("w-full q-mb-md").props("dense")
-    )
-
     # ── Save / Cancel row ──
     with ui.row().classes("items-center gap-2 q-mt-md"):
 
@@ -256,7 +246,6 @@ def _render_edit_mode(
                 "content_ids": [
                     c.strip() for c in content_ids_input.value.split(",") if c.strip()
                 ],
-                "target_path": target_path_input.value.strip() or None,
                 "opening_moves": [
                     line.strip()
                     for line in opening_input.value.split("\n")
