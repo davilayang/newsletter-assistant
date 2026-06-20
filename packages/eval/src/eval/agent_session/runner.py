@@ -31,9 +31,22 @@ from eval.agent_session.assertions.db_writes import (
     check_ended_at_populated,
     check_topic_attrs_populated_for_content,
 )
+from eval.agent_session.assertions.grounding import (
+    check_relevant_to_prior_context,
+    check_response_cites_sources,
+)
+from eval.agent_session.assertions.latency import (
+    check_total_duration_under_ms,
+    check_ttft_p90_under_ms,
+)
+from eval.agent_session.assertions.resilience import (
+    check_fallback_handled_gracefully,
+    check_tool_retry_count,
+)
 from eval.agent_session.assertions.tool_arg_shape import (
     check_forbid_string_booleans,
 )
+from eval.agent_session.assertions.turn_shape import check_no_orphan_placeholder
 from eval.agent_session.isolation import IsolatedPaths, isolated_data_dir
 from eval.agent_session.mock_tools import (
     MockToolDispatcher,
@@ -160,10 +173,15 @@ def collect_assertions(
 ) -> list[AssertionResult]:
     """Run every assertion the fixture YAML opts into and return all results.
 
-    PR C surface: `tool_result_non_empty` (always), `forbid_string_booleans`
-    (`tool_argument_shape:` block), `ended_at_populated`
-    (`session_assert.ended_at_populated`), `topic_attrs_populated_for_content`
-    (`db_assert.topic_attrs_populated_for_content:`).
+    PR C surface: `tool_result_non_empty` (always), `forbid_string_booleans`,
+    `ended_at_populated`, `topic_attrs_populated_for_content`.
+
+    PR D extensions (opt-in per fixture):
+
+    - `turn_shape.no_orphan_placeholder`
+    - `session_assert.ttft_p90_under_ms` / `session_assert.total_duration_under_ms`
+    - `resilience.tool_retry_count` / `resilience.fallback_handled_gracefully`
+    - `grounding.response_cites_sources` / `grounding.relevant_to_prior_context`
     """
     assertions: list[AssertionResult] = [check_tool_result_non_empty(result.captured)]
 
@@ -184,4 +202,125 @@ def collect_assertions(
             conn.row_factory = sqlite3.Row
             assertions.append(check_topic_attrs_populated_for_content(conn, content_id))
 
+    turn_shape_spec = fixture.get("turn_shape") or {}
+    if turn_shape_spec.get("no_orphan_placeholder"):
+        assistant_contents = _load_assistant_contents(
+            result.paths.sessions_db, result.session_id
+        )
+        assertions.append(check_no_orphan_placeholder(assistant_contents))
+
+    ttft_threshold = session_spec.get("ttft_p90_under_ms")
+    if ttft_threshold is not None:
+        ttft_samples = _load_ttft_samples(result.paths.sessions_db, result.session_id)
+        assertions.append(check_ttft_p90_under_ms(ttft_samples, float(ttft_threshold)))
+
+    total_threshold = session_spec.get("total_duration_under_ms")
+    if total_threshold is not None:
+        duration = _load_session_duration_ms(
+            result.paths.sessions_db, result.session_id
+        )
+        assertions.append(
+            check_total_duration_under_ms(duration, float(total_threshold))
+        )
+
+    resilience_spec = fixture.get("resilience") or {}
+    retry_spec = resilience_spec.get("tool_retry_count")
+    if retry_spec:
+        assertions.append(check_tool_retry_count(result.captured, retry_spec))
+
+    if resilience_spec.get("fallback_handled_gracefully"):
+        llm_events = _load_llm_events(result.paths.sessions_db, result.session_id)
+        assistant_count = len(
+            _load_assistant_contents(result.paths.sessions_db, result.session_id)
+        )
+        assertions.append(
+            check_fallback_handled_gracefully(llm_events, assistant_count)
+        )
+
+    grounding_spec = fixture.get("grounding") or {}
+    cites_spec = grounding_spec.get("response_cites_sources")
+    if cites_spec:
+        assistant_contents = _load_assistant_contents(
+            result.paths.sessions_db, result.session_id
+        )
+        joined = "\n".join(assistant_contents)
+        assertions.append(
+            check_response_cites_sources(
+                joined,
+                cites_spec.get("expected_phrases") or [],
+                int(cites_spec.get("min_hits", 1)),
+            )
+        )
+
+    relevance_spec = grounding_spec.get("relevant_to_prior_context")
+    if relevance_spec:
+        user_contents = _load_user_contents(result.paths.sessions_db, result.session_id)
+        assistant_contents = _load_assistant_contents(
+            result.paths.sessions_db, result.session_id
+        )
+        last_user = user_contents[-1] if user_contents else ""
+        last_assistant = assistant_contents[-1] if assistant_contents else ""
+        assertions.append(
+            check_relevant_to_prior_context(
+                last_user,
+                last_assistant,
+                relevance_spec.get("topic_keywords") or [],
+            )
+        )
+
     return assertions
+
+
+def _load_assistant_contents(sessions_db: Path, session_id: str) -> list[str]:
+    with sqlite3.connect(sessions_db) as conn:
+        rows = conn.execute(
+            "SELECT content FROM turns WHERE session_id = ? AND role = 'assistant' "
+            "ORDER BY id",
+            (session_id,),
+        ).fetchall()
+    return [r[0] for r in rows if r[0]]
+
+
+def _load_user_contents(sessions_db: Path, session_id: str) -> list[str]:
+    with sqlite3.connect(sessions_db) as conn:
+        rows = conn.execute(
+            "SELECT content FROM turns WHERE session_id = ? AND role = 'user' "
+            "ORDER BY id",
+            (session_id,),
+        ).fetchall()
+    return [r[0] for r in rows if r[0]]
+
+
+def _load_ttft_samples(sessions_db: Path, session_id: str) -> list[float | None]:
+    with sqlite3.connect(sessions_db) as conn:
+        rows = conn.execute(
+            "SELECT ttft_ms FROM llm_events WHERE session_id = ?",
+            (session_id,),
+        ).fetchall()
+    return [r[0] for r in rows]
+
+
+def _load_llm_events(sessions_db: Path, session_id: str) -> list[dict[str, Any]]:
+    with sqlite3.connect(sessions_db) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT model_label, is_fallback, ttft_ms FROM llm_events "
+            "WHERE session_id = ?",
+            (session_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def _load_session_duration_ms(sessions_db: Path, session_id: str) -> float | None:
+    with sqlite3.connect(sessions_db) as conn:
+        row = conn.execute(
+            "SELECT started_at, ended_at FROM sessions WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+    if row is None or row[0] is None or row[1] is None:
+        return None
+    from datetime import datetime
+
+    started = datetime.fromisoformat(row[0])
+    ended = datetime.fromisoformat(row[1])
+    return (ended - started).total_seconds() * 1000.0
