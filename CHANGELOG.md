@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Test suite now runs in parallel via `pytest-xdist`.** `poe test` (and `poe check`, which sequences it) default to `-n auto`, one worker process per CPU core; the full 884-test non-eval suite drops 52.1s → 20.2s (~2.6x, 939 passed / 1 skipped unchanged, no new flakiness — fixtures were already worker-safe via `tmp_path`). `test-eval` stays serial (rate-limited APIs); use `-n0` to debug a single test with serial output + `--pdb`. (`pyproject.toml`, `pytest-xdist>=3.8.0`)
+
 ---
 
 ## [0.38.2] — 2026-06-19
