@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.38.4] — 2026-06-20
+
 ### Changed
 
 - **Eval suite now follows "one fixture home + one README per category"** (PR B of substrate reorg). The benchmark fixture moves from `tests/eval/fixtures/extraction_golden.yaml` to `packages/eval/src/eval/benchmark/extraction/fixtures/extraction_golden.yaml` — co-located with the runner, matching the `llm_probe/fixtures/` pattern from PR A. Every load-bearing category (`post_session`, `benchmark`, `llm_probe`) now has its own `README.md` describing its mechanism, public surface, and "when to reach for this vs siblings" table; the top-level `packages/eval/README.md` is rewritten as a cross-category index that links out instead of duplicating. The consistency contract is spelled out — fixtures under `src/eval/<category>/fixtures/`, docs per category, tests split between `tests/agent/` (harness shims) and `tests/eval/` (module unit tests). Removes the historical three-pattern fixture split (`packages/eval/scenarios/` + `tests/eval/fixtures/` + ad-hoc). (`packages/eval/README.md`, `packages/eval/src/eval/post_session/README.md`, `packages/eval/src/eval/benchmark/README.md`, `packages/eval/src/eval/benchmark/extraction/fixtures/`, `scripts/run_extraction_eval.py`, `CLAUDE.md`)
