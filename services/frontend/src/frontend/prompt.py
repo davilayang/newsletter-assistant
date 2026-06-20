@@ -129,12 +129,6 @@ def build_prompt(
         elif ctx.context_type == "codebase" and ctx.source_id:
             add_dirs.append(ctx.source_id)
             codebase_entries.append((ctx.title, ctx.source_id))
-        elif ctx.context_type == "text" and ctx.source_id:
-            # source_id is an absolute path to a pre-written markdown file
-            # (briefs use this: the panel writes the brief body to
-            # data/research_context/brief_<id>.md before attaching).
-            if Path(ctx.source_id).exists():
-                read_instructions.append(f"Read {ctx.source_id} ({ctx.title})")
 
         newly_seen.add(ctx.id)
 

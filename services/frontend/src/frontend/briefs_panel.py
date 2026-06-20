@@ -107,7 +107,6 @@ def _render_status_chip_menu(
 def _render_read_mode(
     brief: BriefRow,
     *,
-    on_open_in_research: Callable[[BriefRow], None],
     on_enter_edit: Callable[[], None],
     on_status_change: Callable[[str], object],
 ) -> None:
@@ -146,11 +145,6 @@ def _render_read_mode(
         ui.button("Copy body", icon="content_copy", on_click=_copy_body).props(
             "unelevated color=accent"
         )
-        ui.button(
-            "Open in Research",
-            icon="science",
-            on_click=lambda _e: on_open_in_research(brief),
-        ).props("flat color=accent")
         ui.button("Edit", icon="edit", on_click=lambda _e: on_enter_edit()).props(
             "flat color=accent"
         )
@@ -267,7 +261,6 @@ def _render_brief_detail(
     brief: BriefRow,
     *,
     state: dict,
-    on_open_in_research: Callable[[BriefRow], None],
     panel_reload: Callable[[], Awaitable[None]],
     panel_refetch_detail: Callable[[], Awaitable[None]],
     detail_refresh: Callable[[], None],
@@ -314,15 +307,12 @@ def _render_brief_detail(
     else:
         _render_read_mode(
             brief,
-            on_open_in_research=on_open_in_research,
             on_enter_edit=_enter_edit,
             on_status_change=_on_status_change,
         )
 
 
-def build_briefs_panel(
-    *, on_open_in_research: Callable[[BriefRow], None]
-) -> ListDetailPanel:
+def build_briefs_panel() -> ListDetailPanel:
     """Briefs tab panel — generic ListDetailPanel + brief-specific renderers.
 
     `detail_state["editing"]` tracks read/edit mode for the currently-selected
@@ -337,7 +327,6 @@ def build_briefs_panel(
         _render_brief_detail(
             b,
             state=detail_state,
-            on_open_in_research=on_open_in_research,
             panel_reload=panel.reload,
             panel_refetch_detail=panel.refetch_detail,
             detail_refresh=panel.refresh_detail,
