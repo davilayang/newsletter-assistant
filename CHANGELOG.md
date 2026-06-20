@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.38.5] — 2026-06-21
+
 ### Added
 
 - **`eval.agent_session` gains LLM-driven mode + two new fixtures** (PR D-part-2 of substrate reorg). Adds a top-level `mode:` key to the fixture YAML — `replay` (default) keeps the offline contract from PR C, and `mode: llm` drives assistant `tool_calls` from `EVAL_MODEL` (typically `gpt-4.1-mini`) against the production tool schemas extracted via `eval.llm_probe.helpers.extract_tool_schemas`. The runner wraps the LLM call in an `LLMClient` protocol so unit tests inject a stub returning canned `LLMStepResponse` objects; production uses `OpenAIClient` (wall-clock timed; populates `sessions.db.llm_events` per hop so `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully` fire on real data). Tool loop is capped via `max_tool_hops` (default 10) to bound runaway-retry test cases. The pytest shim auto-injects `OpenAIClient` + `system_prompt` + tool schemas for LLM-mode fixtures and **skips the individual fixture** when `EVAL_MODEL` / `EVAL_API_KEY` are missing (replay-mode fixtures stay offline). Two new fixtures land: `stt_garble_subscription_miss.yaml` (LLM mode — Whisper garble "super theta size"; LLM must clarify, not fetch with garbled name; failure modes #5 + #7) and `_inverse_mock_tool_edge_case.yaml` (replay mode — covers the gemini-advisor delta where the mock returns an empty string and the harness must still catch the regression via `tool_result_non_empty`). Fixture corpus is now 8 (3 positive + 5 inverse; 7 replay + 1 LLM). 3 new unit tests across `test_agent_session_llm_mode.py`. PR E will wire `recorded_tool_result` via `resolve_recorded_result()` (currently raises `NotImplementedError`) so 3-4 fixtures can borrow real `core_llm_calls` rows from recorded production sessions. (`packages/eval/src/eval/agent_session/llm_step.py`, `packages/eval/src/eval/agent_session/runner.py`, `packages/eval/src/eval/agent_session/fixtures/{stt_garble_subscription_miss,_inverse_mock_tool_edge_case}.yaml`, `tests/agent/test_agent_sessions.py`, `tests/eval/test_agent_session_llm_mode.py`)
