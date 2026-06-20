@@ -50,9 +50,9 @@ def test_save_brief_generates_uuid_v7(tmp_path: Path) -> None:
     assert parsed.version == 7
 
 
-def test_save_brief_status_defaults_to_published(tmp_path: Path) -> None:
+def test_save_brief_status_defaults_to_drafted(tmp_path: Path) -> None:
     row = _save(tmp_path)
-    assert row.status == "published"
+    assert row.status == "drafted"
 
 
 def test_save_brief_slug_derived_from_question(tmp_path: Path) -> None:
@@ -121,7 +121,7 @@ def test_read_brief_round_trips(tmp_path: Path) -> None:
     assert read.content_ids == saved.content_ids
     assert read.opening_moves == saved.opening_moves
     assert read.body.startswith("# Vincent Chen eval")
-    assert read.status == "published"
+    assert read.status == "drafted"
     assert read.drafted_at == saved.drafted_at
 
 
@@ -144,10 +144,10 @@ def test_list_briefs_newest_first(tmp_path: Path) -> None:
 def test_list_briefs_filter_by_status(tmp_path: Path) -> None:
     _save(tmp_path, title="A", question="how A?")
     b = _save(tmp_path, title="B", question="how B?")
-    # Manually rewrite b to status=executed.
+    # Manually rewrite b to status=done.
     text = b.path.read_text(encoding="utf-8")
-    b.path.write_text(text.replace("status: published", "status: executed"))
-    rows = list_briefs(status="executed", briefs_dir=tmp_path)
+    b.path.write_text(text.replace("status: drafted", "status: done"))
+    rows = list_briefs(status="done", briefs_dir=tmp_path)
     assert [r.brief_id for r in rows] == [b.brief_id]
 
 
@@ -203,7 +203,7 @@ def test_update_brief_rejects_invalid_status(tmp_path: Path) -> None:
     # File untouched.
     fresh = read_brief(saved.brief_id, briefs_dir=tmp_path)
     assert fresh is not None
-    assert fresh.status == "published"
+    assert fresh.status == "drafted"
 
 
 def test_update_brief_rejects_empty_body(tmp_path: Path) -> None:
@@ -242,9 +242,9 @@ def test_update_brief_partial_keeps_other_fields(tmp_path: Path) -> None:
     """Patching status alone must leave all other fields intact AND must
     distinguish 'not patched' from 'patched to None' for target_path."""
     saved = _save(tmp_path, target_path="packages/eval")
-    updated = update_brief(saved.brief_id, status="executed", briefs_dir=tmp_path)
+    updated = update_brief(saved.brief_id, status="done", briefs_dir=tmp_path)
     assert updated is not None
-    assert updated.status == "executed"
+    assert updated.status == "done"
     assert updated.title == saved.title
     assert updated.question == saved.question
     assert updated.body == saved.body
@@ -257,7 +257,7 @@ def test_update_brief_partial_keeps_other_fields(tmp_path: Path) -> None:
     assert cleared is not None
     assert cleared.target_path is None
     # Status from previous patch must persist.
-    assert cleared.status == "executed"
+    assert cleared.status == "done"
 
 
 def test_list_briefs_survives_tz_naive_drafted_at(tmp_path: Path) -> None:
@@ -270,7 +270,7 @@ def test_list_briefs_survives_tz_naive_drafted_at(tmp_path: Path) -> None:
         "brief_id: 019ee000-0000-7000-0000-000000000001\n"
         "slug: naive\n"
         "title: naive\n"
-        "status: published\n"
+        "status: drafted\n"
         "question: q\n"
         "content_ids: []\n"
         "drafted_at: '2026-06-19T12:00:00'\n"

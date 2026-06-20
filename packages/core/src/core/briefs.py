@@ -175,7 +175,7 @@ def save_brief(
 
     Returns the populated BriefRow. Mutations after creation go through
     `update_brief()` (same atomic-rewrite pattern). `save_brief` does not
-    accept a `status` arg — new briefs always start as 'published'.
+    accept a `status` arg — new briefs always start as 'drafted'.
     """
     target_dir = briefs_dir if briefs_dir is not None else BRIEFS_DIR
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -190,7 +190,7 @@ def save_brief(
         "brief_id": brief_id,
         "slug": slug,
         "title": title,
-        "status": "published",
+        "status": "drafted",
         "question": question,
         "content_ids": content_ids,
         "target_path": target_path,
@@ -205,7 +205,7 @@ def save_brief(
         brief_id=brief_id,
         slug=slug,
         title=title,
-        status="published",
+        status="drafted",
         question=question,
         content_ids=content_ids,
         target_path=target_path,
@@ -224,9 +224,7 @@ def save_brief(
 # (the latter is the only way to clear optional fields like target_path).
 _UNSET: Any = object()
 
-_VALID_STATUSES: frozenset[str] = frozenset(
-    {"published", "claimed", "executed", "abandoned", "superseded"}
-)
+_VALID_STATUSES: frozenset[str] = frozenset({"drafted", "done", "dropped"})
 
 
 def update_brief(

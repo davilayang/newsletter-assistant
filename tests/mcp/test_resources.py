@@ -209,7 +209,7 @@ def test_brief_resource_returns_full_brief(tmp_path: Path):
     out = resources.brief_resource(brief_id=row.brief_id, briefs_dir=briefs_dir)
     assert out["brief_id"] == row.brief_id
     assert out["title"] == "Test brief"
-    assert out["status"] == "published"
+    assert out["status"] == "drafted"
     assert out["question"] == "How does X work?"
     assert out["content_ids"] == ["c1"]
     assert out["content"].startswith("# Test")
@@ -246,8 +246,8 @@ def test_briefs_list_resource_status_filter(tmp_path: Path):
     b = _seed_brief(briefs_dir, title="B", question="how B?")
     # Manually rewrite a's status.
     text = a.path.read_text()
-    a.path.write_text(text.replace("status: published", "status: executed"))
-    out = resources.briefs_list_resource(status="executed", briefs_dir=briefs_dir)
+    a.path.write_text(text.replace("status: drafted", "status: done"))
+    out = resources.briefs_list_resource(status="done", briefs_dir=briefs_dir)
     assert out["count"] == 1
     assert out["briefs"][0]["brief_id"] == a.brief_id
     _ = b

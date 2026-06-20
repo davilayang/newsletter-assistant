@@ -2,7 +2,7 @@
 # Briefs tab — list of YAML-frontmatter briefs the voice agent wrote
 # during reception turns. Detail pane toggles between read-mode and inline
 # edit-mode in-place (no modal); a status chip menu covers the most common
-# mutation ("mark executed") without entering edit mode at all.
+# mutation ("mark done") without entering edit mode at all.
 
 import asyncio
 import json
@@ -24,15 +24,15 @@ from frontend.list_detail_panel import (
 
 log = logging.getLogger(__name__)
 
-# Map brief status → Quasar chip color. Doom-64 negative is vivid orange =
-# urgency, so abandoned/superseded use grey-7 (stale, not broken). Reserve
-# negative for actual errors.
+# Map brief status → Quasar chip color. Three states (past-participle tense):
+# drafted = agent wrote it, awaiting user (positive/green); done = user
+# finished it (grey-6); dropped = user won't pursue it (grey-7).
+# Doom-64 negative (vivid orange) reserved for actual errors, not stale
+# briefs.
 _STATUS_COLORS: dict[str, str] = {
-    "published": "positive",
-    "claimed": "warning",
-    "executed": "grey-6",
-    "abandoned": "grey-7",
-    "superseded": "grey-7",
+    "drafted": "positive",
+    "done": "grey-6",
+    "dropped": "grey-7",
 }
 
 _STATUS_OPTIONS: list[str] = list(_STATUS_COLORS.keys())
@@ -364,8 +364,8 @@ def build_briefs_panel(
             render_detail=_render,
             filters=[
                 FilterChip("All", lambda _b: True),
-                FilterChip("Published", lambda b: b.status == "published"),
-                FilterChip("Executed", lambda b: b.status == "executed"),
+                FilterChip("Drafted", lambda b: b.status == "drafted"),
+                FilterChip("Done", lambda b: b.status == "done"),
             ],
             empty_state_text=(
                 "No briefs yet — they appear here after a voice reception session."
