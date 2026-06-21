@@ -94,6 +94,8 @@ reserved for `post_session` checks only.
   expected_tools: [fetch_subscription_item]   # omitted/empty → "must NOT call any tool"
   exact_match: false                          # require exact ordering of expected_tools
   skip_argument_check: false                  # drop ArgumentCorrectnessMetric for this case
+  samples: 3                                  # optional — run the probe N times for stability
+  pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
   variations:                                 # optional — N+1 expansion: one extra case per phrasing
     - "Alternative phrasing of the user message"
   response_must_not_contain: ["the article", "discusses"]
@@ -102,6 +104,13 @@ reserved for `post_session` checks only.
     - question: "Does the response name a specific person?"
       expected: yes
 ```
+
+`samples` and `pass_threshold` can also be set globally via the
+`PROBE_SAMPLES` and `PROBE_PASS_THRESHOLD` env vars — useful for ad-hoc
+N-sample sweeps (`PROBE_SAMPLES=3 uv run poe test-llm-probe-one foo`)
+without editing fixtures. Per-probe YAML keys override the env. When
+`samples > 1`, the runner reports failures as `N-sample stability fail:
+P/S passed (threshold=T)` with the first line of each failing sample.
 
 `variations` replaces the last `user` turn's content per variation,
 producing one extra parametrised case per entry.

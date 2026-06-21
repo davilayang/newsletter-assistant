@@ -228,16 +228,15 @@ def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
 # --- Top-level entry point ---
 
 
-async def run_llm_probe_test(
+async def _run_llm_probe_single(
     probe: dict[str, Any],
     system_prompt: str,
     all_tools: list,
 ) -> None:
-    """Execute one probe end-to-end and raise AssertionError on failure.
+    """Run one sample of the probe. Raises AssertionError on failure.
 
-    Drives the LLM with ``probe['turns']`` then runs the configured
-    tool-call and response-text assertions. Designed for use from a pytest
-    parametrised test, but callable from any async context.
+    Extracted from ``run_llm_probe_test`` so the multi-sample wrapper can
+    invoke it per sample and aggregate outcomes.
     """
     turns = _build_openai_turns(probe["turns"])
 
@@ -305,3 +304,54 @@ async def run_llm_probe_test(
 
     assert_test(test_case, metrics)
     await _run_response_assertions(probe, response.text)
+
+
+def _resolve_sample_config(probe: dict[str, Any]) -> tuple[int, int]:
+    """Read samples + pass_threshold from probe YAML or env.
+
+    Probe YAML keys win over env. Env var defaults: PROBE_SAMPLES=1,
+    PROBE_PASS_THRESHOLD = samples (strict — all samples must pass).
+    """
+    samples = int(probe.get("samples", os.getenv("PROBE_SAMPLES", "1")))
+    if samples < 1:
+        samples = 1
+    raw_threshold = probe.get("pass_threshold", os.getenv("PROBE_PASS_THRESHOLD"))
+    threshold = int(raw_threshold) if raw_threshold is not None else samples
+    threshold = max(1, min(threshold, samples))
+    return samples, threshold
+
+
+async def run_llm_probe_test(
+    probe: dict[str, Any],
+    system_prompt: str,
+    all_tools: list,
+) -> None:
+    """Execute one probe end-to-end with optional N-sample stability.
+
+    Single-sample (default) behaves exactly as before. Multi-sample runs
+    the probe ``samples`` times and passes only if at least
+    ``pass_threshold`` samples succeed — surfaces flaky borderline
+    behaviour that single-sample masks under temp=0 noise. Sample count
+    + threshold are configurable per-probe via YAML keys (``samples``,
+    ``pass_threshold``) or globally via ``PROBE_SAMPLES`` /
+    ``PROBE_PASS_THRESHOLD`` env vars; YAML overrides env.
+    """
+    samples, threshold = _resolve_sample_config(probe)
+    if samples == 1:
+        await _run_llm_probe_single(probe, system_prompt, all_tools)
+        return
+
+    failures: list[tuple[int, str]] = []
+    for sample_idx in range(samples):
+        try:
+            await _run_llm_probe_single(probe, system_prompt, all_tools)
+        except AssertionError as exc:
+            failures.append((sample_idx + 1, str(exc).splitlines()[0][:200]))
+    passes = samples - len(failures)
+    if passes < threshold:
+        summary = (
+            f"N-sample stability fail: {passes}/{samples} passed "
+            f"(threshold={threshold}). Failed samples:\n"
+            + "\n".join(f"  #{idx}: {msg}" for idx, msg in failures)
+        )
+        raise AssertionError(summary)
