@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.39.3] — 2026-06-21
+
+### Changed
+
+- **`MAIN_AGENT_PROMPT_LABEL` default flipped from `v4` → `v5` in `core/config.py` — v5 is now the production prompt on fresh boot.** Caps the Phase A–C-1 main_agent minimalism cycle: v5 ships with the trimmed 3-sentence Save-rubric (0.39.2), 5/8 v4 rule cuts validated as regression-free, and the ambiguous-save bug stably fixed under PROBE_SAMPLES=3. Two remaining regressions are accepted: `reach_mode_on_quiz_cue` (Reach not fully built) and `research_prompt::I_want_to_dig_into_this_in_code_later` (research-panel slated for deprecation). Existing deployments using `MAIN_AGENT_PROMPT_LABEL` env var override continue to honour their pinned label. (`packages/core/src/core/config.py`)
+
+---
+
 ## [0.39.2] — 2026-06-21
 
 ### Changed
