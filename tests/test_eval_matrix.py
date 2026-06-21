@@ -78,6 +78,32 @@ def test_detects_regression_when_candidate_fails_baseline_pass(tmp_path: Path) -
     assert "+0 fixed, 1 regressed" in out
 
 
+def test_hyphenated_labels_with_known_list(tmp_path: Path) -> None:
+    """`v5-heavy` and `v5` coexist — longest-prefix match avoids mangling."""
+    report = tmp_path / "sweep.json"
+    _write_report(
+        report,
+        [
+            {
+                "nodeid": "x::test_llm_probe[prompt=v5-probe_a]",
+                "outcome": "passed",
+            },
+            {
+                "nodeid": "x::test_llm_probe[prompt=v5-heavy-probe_a]",
+                "outcome": "failed",
+            },
+        ],
+    )
+
+    out = _run(report, "--labels", "v4,v5,v5-heavy", "--baseline", "v5")
+
+    assert "v5-heavy" in out
+    # If hyphenated parsing was wrong, `heavy-probe_a` would appear as a probe id.
+    assert "heavy-probe_a" not in out
+    assert "probe_a" in out
+    assert "+0 fixed, 1 regressed" in out
+
+
 def test_handles_variation_suffix_in_probe_id(tmp_path: Path) -> None:
     """probe::variation IDs are preserved as separate rows."""
     report = tmp_path / "sweep.json"

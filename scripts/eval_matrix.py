@@ -26,27 +26,47 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-
 _PARAM_RE = re.compile(r"\[(?P<param>[^\]]+)\]$")
-_PROMPT_PREFIX_RE = re.compile(r"^prompt=(?P<label>[^-]+)-(?P<rest>.+)$")
+_PROMPT_PREFIX_RE = re.compile(r"^prompt=(?P<rest>.+)$")
 
 
-def _parse_nodeid(nodeid: str) -> tuple[str | None, str]:
+def _parse_nodeid(
+    nodeid: str, known_labels: list[str] | None = None
+) -> tuple[str | None, str]:
     """Return (label, probe_id) from a pytest nodeid.
 
     - `test_llm_probes.py::test_llm_probe[prompt=v4-document_keep::write_this_down]`
       → ('v4', 'document_keep::write_this_down')
     - `test_agent_sessions.py::test_agent_session_fixture[save_brief_lands_on]`
       → (None, 'save_brief_lands_on')
+
+    When `known_labels` is provided, prefer the longest-matching prefix —
+    correct for hyphenated labels like `v5-heavy` or `v4-no-policy` that
+    a greedy first-hyphen split would mangle. Otherwise fall back to
+    first-hyphen split (works for hyphen-free labels like `v4` / `v5`).
     """
     m = _PARAM_RE.search(nodeid)
     if not m:
         return (None, nodeid)
     param = m.group("param")
     pm = _PROMPT_PREFIX_RE.match(param)
-    if pm:
-        return (pm.group("label"), pm.group("rest"))
-    return (None, param)
+    if not pm:
+        return (None, param)
+    rest = pm.group("rest")
+    if known_labels:
+        # Longest-prefix match first — `v5-heavy` beats `v5`.
+        for label in sorted(known_labels, key=len, reverse=True):
+            if rest == label:
+                return (label, "")
+            if rest.startswith(f"{label}-"):
+                return (label, rest[len(label) + 1 :])
+        return (None, rest)
+    # Fallback: first-hyphen split. Wrong for hyphenated labels — use
+    # --labels to disambiguate when those are in play.
+    if "-" in rest:
+        label, probe = rest.split("-", 1)
+        return (label, probe)
+    return (rest, "")
 
 
 def _load_results(path: Path) -> list[dict]:
@@ -55,7 +75,9 @@ def _load_results(path: Path) -> list[dict]:
 
 
 def _collect(
-    paths: list[Path], fallback_label_from_filename: bool
+    paths: list[Path],
+    fallback_label_from_filename: bool,
+    known_labels: list[str] | None = None,
 ) -> tuple[dict[tuple[str, str], str], set[str], set[str]]:
     """Return (cells, labels, probes).
 
@@ -68,7 +90,7 @@ def _collect(
         for test in _load_results(path):
             nodeid = test.get("nodeid", "")
             outcome = test.get("outcome", "unknown")
-            label, probe = _parse_nodeid(nodeid)
+            label, probe = _parse_nodeid(nodeid, known_labels)
             if label is None and fallback_label_from_filename:
                 label = path.stem
             if label is None:
@@ -104,7 +126,7 @@ def render(cells: dict, labels: set, probes: set, baseline: str | None) -> str:
     sorted_labels = sorted(labels)
     if baseline is None:
         baseline = sorted_labels[0]
-    others = [l for l in sorted_labels if l != baseline]
+    others = [label for label in sorted_labels if label != baseline]
     cols = [baseline, *others]
 
     sorted_probes = sorted(probes)
@@ -179,14 +201,31 @@ def main() -> int:
             "JSON's filename stem as the label (useful for per-label runs)."
         ),
     )
+    ap.add_argument(
+        "--labels",
+        default=None,
+        help=(
+            "Comma-separated list of known prompt labels (e.g. "
+            "`v4,v5,v5-heavy`). Required when any label contains a hyphen "
+            "— greedy first-hyphen splitting mangles `v5-heavy`. With this "
+            "flag the parser uses longest-prefix matching against the list."
+        ),
+    )
     args = ap.parse_args()
+    known_labels = (
+        [label.strip() for label in args.labels.split(",") if label.strip()]
+        if args.labels
+        else None
+    )
 
     for path in args.results:
         if not path.is_file():
             print(f"eval_matrix: not a file: {path}", file=sys.stderr)
             return 2
 
-    cells, labels, probes = _collect(args.results, args.label_from_filename)
+    cells, labels, probes = _collect(
+        args.results, args.label_from_filename, known_labels
+    )
     if not cells:
         print("eval_matrix: no tests found in inputs", file=sys.stderr)
         return 2
