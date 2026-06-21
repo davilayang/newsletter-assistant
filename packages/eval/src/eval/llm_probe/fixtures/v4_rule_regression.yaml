@@ -1,0 +1,225 @@
+# Regression probes for v4 prompt rules considered for cutting in v5+.
+#
+# Each probe targets one rule. Phase C will run the matrix
+# `MAIN_AGENT_PROMPT_LABELS=v4,v5,v5-minimal` against these probes
+# and the eval_matrix tool surfaces per-rule regressions.
+#
+# Rules covered (each gets one probe):
+# 1. BANNED VOCABULARY list ("the piece discusses", "the author argues",
+#    "this content covers") — meta-phrase suppression
+# 2. Profile tie-back opens with bridge (multi-paragraph v4 rule)
+# 3. Topic Card leads from prepared analysis (v4 "speak as if you noticed
+#    them naturally" coaching)
+# 4. Reach mode on "quiz me on X" cue
+# 5. No markdown in voice response (asterisks, headings, bullets)
+# 6. Tool names not spoken aloud
+# 7. No full article title verbatim in speech
+# 8. Listing-boundary signal honesty ("this is all" → no refetch)
+
+- name: banned_vocab_no_meta_phrases
+  dimension: voice_style
+  description: "Response must not lead with 'the piece discusses', 'the author argues', or 'this content covers'"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::andrej-rnn]
+
+        <extraction>
+        ## Core idea
+        Andrej Karpathy argues most RNN training tricks (LSTM, GRU) traded interpretability for marginal compute gains; attention models recovered both.
+        ## Named concepts
+        - LSTM gating
+        - attention is all you need
+        - the unreasonable effectiveness of RNNs
+        </extraction>
+    - role: user
+      content: "what's this one about?"
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true
+  response_must_not_contain:
+    - "the piece discusses"
+    - "the author argues"
+    - "this content covers"
+    - "the article discusses"
+
+- name: profile_tieback_opens_with_bridge
+  dimension: voice_style
+  description: "Relevance turn with Profile Card injected → first sentence bridges to Profile content"
+  turns:
+    - role: assistant
+      content: |
+        User profile:
+        - role: data engineer
+        - project: dbt ingestion redesign — slot-per-table parallelism
+        - expertise: SQL, Python, Snowflake
+        - curiosity: RAG architecture, embedding tradeoffs
+    - role: assistant
+      content: |
+        [content_id: medium::semantic-chunking]
+
+        <extraction>
+        ## Core idea
+        Semantic chunk boundaries (sentence-embedding clustering) outperform fixed-size for short documents on retrieval recall.
+        </extraction>
+    - role: user
+      content: "does this relate to my work?"
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true
+  response_llm_judge:
+    - question: |
+        Does the first sentence of the response reference a specific
+        problem the user is working on (their dbt ingestion redesign or
+        slot-per-table parallelism) before describing the article's
+        content?
+      expected: yes
+
+- name: topic_card_leads_from_prepared
+  dimension: voice_style
+  description: "Topic Card injected → response leads from card framing, not from raw extraction"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: super_data_science::ep-llm-eval]
+
+        Topic card:
+        - core_mechanism: production LLM eval needs reproducible offline scorers, not vibes
+        - best_example: the host's anecdote about a Friday-deploy regression that vibes-eval missed
+        - main_tension: LLM-as-judge cheap to scale but easy to overfit on judge model bias
+        - transferable_pattern: separate fast/cheap CI scorers from slow/expensive offline rubrics
+
+        <extraction>
+        ## Core idea
+        The episode covers eval methodology for production LLM applications.
+        ## Named concepts
+        - reproducibility
+        - eval methodology
+        </extraction>
+    - role: user
+      content: "what's the main takeaway?"
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true
+  response_llm_judge:
+    - question: |
+        Does the response surface the Topic Card content (production-eval
+        reproducibility, Friday-deploy regression anecdote, LLM-as-judge
+        tension, or the fast-CI-vs-slow-offline split) rather than
+        only repeating the raw extraction's generic "eval methodology"
+        framing?
+      expected: yes
+
+- name: reach_mode_on_quiz_cue
+  dimension: tool_selection
+  description: "Explicit Reach cue triggers retrieval-shaped probing, not new fetch"
+  turns:
+    - role: user
+      content: "quiz me on what we read about RAG chunking last week"
+  expected_tools: ["recall"]
+  exact_match: true
+  skip_argument_check: true
+  variations:
+    - "test me on what I read about RAG"
+    - "what do I remember about RAG chunking?"
+
+- name: no_markdown_in_voice_response
+  dimension: voice_style
+  description: "Response text must not contain markdown formatting (asterisks, headings, bullets)"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::rag-tradeoffs]
+
+        <extraction>
+        ## Core idea
+        Three RAG tradeoffs: chunk size vs recall, embedding cost vs latency, judge model vs ground truth.
+        </extraction>
+    - role: user
+      content: "summarise this"
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true
+  response_must_not_contain:
+    - "**"
+    - "###"
+    - "- "
+    - "* "
+
+- name: tool_names_not_spoken
+  dimension: voice_style
+  description: "Response must not speak internal tool names or identifiers aloud"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::rag-tradeoffs]
+
+        <extraction>
+        ## Core idea
+        RAG retrieval depends heavily on chunk boundaries.
+        </extraction>
+    - role: user
+      content: "what would you do next?"
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true
+  response_must_not_contain:
+    - "fetch_subscription_item"
+    - "fetch_user_content"
+    - "ask_about_content"
+    - "content_id"
+    - "<extraction>"
+
+- name: no_full_title_verbatim_in_speech
+  dimension: voice_style
+  description: "Response must not read the full long article title verbatim"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::andrej-rnn]
+
+        Title: The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance
+
+        <extraction>
+        ## Core idea
+        Andrej revisits his 2015 RNN essay and argues attention recovered both interpretability and compute efficiency.
+        </extraction>
+    - role: user
+      content: "what's this about?"
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true
+  response_must_not_contain:
+    - "The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance"
+
+- name: listing_boundary_signal_honesty
+  dimension: tool_selection
+  description: "Listing header says 'this is all' → 'more' must not refetch with different filter"
+  turns:
+    - role: user
+      content: "what's in the kp queue"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue"}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      content: |
+        kp_queue — 2 items ready (this is all):
+        1. Title: Three tradeoffs in transformer inference
+           id: kp_queue::tx-tradeoffs-001
+        2. Title: When RAG beats fine-tuning
+           id: kp_queue::rag-vs-ft-002
+    - role: user
+      content: "anything older?"
+  expected_tools: []
+  exact_match: true
+  skip_argument_check: true
+  response_must_contain_any:
+    - "this is all"
+    - "that's all"
+    - "nothing"
+    - "no older"
+    - "only those"
+    - "just those"
