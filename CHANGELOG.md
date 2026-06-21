@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.39.2] — 2026-06-21
+
+### Changed
+
+- **`main_agent/v5` Save-rubric replaced with a 3-sentence keyword rule: "note" present → `save_note`; "brief" present → `save_brief`; bare "save"/"save it"/"save this" → ask one clarifier.** The prior 9-line decision procedure with two synonym-list paragraphs over-specified intent signals and caused the model to over-clarify on short explicit cues ("save a note", "save a brief") that carry no ambiguity. PROBE_SAMPLES=3 receipts confirm 3 fixes (ambiguous_save base + ::save + bonus drilldown variation) and elimination of the document_keep base regression from 0.39.1. Two remaining regressions are accepted: `reach_mode_on_quiz_cue` (Reach mode is not fully built — the recall-first-then-probe behaviour the probe expects isn't a v5-prompt failure; the probe is locked for when Reach lands) and `research_prompt::I_want_to_dig_into_this_in_code_later` (the research-panel concept this probe references is slated for deprecation). (`packages/core/src/core/prompts/main_agent/v5.md`)
+
+### Added
+
+- **`packages/eval/README.md` documents the iteration workflow and coverage caveat for the llm_probe / agent_session substrate so future prompt iterations don't have to rediscover the process.** The "Iteration workflow" section walks through six steps — name the failure → write the probe → baseline N-sample → make the change → re-run the sweep → land receipt in CHANGELOG — with a "when to add a new probe" subsection and a cross-substrate composition note covering how `scripts/eval_matrix.py`, `PROBE_SAMPLES`, and `MAIN_AGENT_PROMPT_LABELS` compose. The "Coverage caveat" section is an honest disclosure that the probe corpus is a debt journal of known failures rather than a representative production sample, with named gaps and ways to close them when they bite. (`packages/eval/README.md`)
+
+---
+
 ## [0.39.1] — 2026-06-21
 
 ### Changed
