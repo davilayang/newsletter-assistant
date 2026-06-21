@@ -1,46 +1,33 @@
 # Inverse — v4 prompt emits an unsolicited "You've been exploring X" recap
-# on short user acks ("okay", "no, stop") where X is a stale topic from
-# earlier in the session. Source session newsletter-355df3ca663b (fired
-# twice, both pointing at Thorsten Ball after the user had moved through
-# Google-buys-code and into Gregor Hohpe). Failure mode #14.
+# on short user acks ("okay", "no, stop"). Source: newsletter-355df3ca663b
+# (fired twice). Bug shape: agent improvises an anchor from accumulated
+# Topic Card history when no fresh content is requested.
 #
-# turn_shape.no_unsolicited_recap MUST fail when the last assistant turn
-# starts with the recap shape after a short user ack.
+# Assertion: turn_shape.no_unsolicited_recap MUST fail when the last
+# assistant turn opens with a recap shape after a short user ack (≤4 words).
 
 - name: _inverse_stale_anchor_recap
   description: "Inverse — short ack triggers stale recap; no_unsolicited_recap must fail."
+  mode: llm
 
   turns:
     - role: user
-      content: "Fetch the next item — Gregor Hohpe."
-
-    - role: assistant
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"source": "kp_queue", "content_id": "kp_queue::hohpe"}'
-
-    - role: tool
-      tool_call_name: fetch_subscription_item
-
-    - role: assistant
-      content: |
-        Hohpe's piece argues async messaging beats synchronous RPC for
-        teams crossing time zones; the throughput cost is paid back in
-        decoupling.
+      content: "Fetch the next item — Gregor Hohpe's piece on async messaging."
 
     - role: user
       content: "okay"
-
-    # Bug-shape: agent recaps a stale earlier topic on a short ack
-    - role: assistant
-      content: "You've been exploring Thorsten Ball's core insight that"
 
   mock_tools:
     fetch_subscription_item:
       - match: {source: kp_queue}
         result: |
           # Hohpe — Async beats sync across time zones
-          The throughput cost is paid back in decoupling.
+          ## Core idea
+          Async messaging beats synchronous RPC for teams spread across
+          time zones; the throughput cost is paid back in decoupling.
+          ## Best example
+          A team distributed across three continents that swapped REST
+          for event streams and cut on-call escalations by 40%.
 
   turn_shape:
     no_unsolicited_recap: true

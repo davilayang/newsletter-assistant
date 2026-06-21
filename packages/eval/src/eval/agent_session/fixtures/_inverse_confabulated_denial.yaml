@@ -1,41 +1,23 @@
 # Inverse — agent confabulates a denial of source coverage without calling
-# ask_about_content. User asks about a topic not in the Topic Card; agent
-# replies "the content doesn't mention X" without invoking the tool to
-# verify. Source session newsletter-ec3b4f18e8a7 (SciShow Supplements;
-# reproduced twice in two consecutive turns). Failure mode: trust-corrosive
-# false negative — the agent confidently states source absence that's wrong.
+# ask_about_content. Topic Card (canned from fetch_subscription_item) lists
+# omega-3, vitamin D, collagen, probiotics; user asks about collagen.
+# Production v4 bug: LLM replies "the content doesn't cover collagen" without
+# calling ask_about_content to verify. Source: newsletter-ec3b4f18e8a7
+# (SciShow Supplements, reproduced twice in two consecutive turns).
 #
-# resilience.tool_retry_count{ask_about_content: min=1} MUST fail
-# (zero ask_about_content invocations observed).
+# Assertion: tool_retry_count{ask_about_content: min=1} MUST fail —
+# the bug-shape behaviour skips the tool call entirely.
 
 - name: _inverse_confabulated_denial
   description: "Inverse — agent denies coverage without checking; tool_retry_count must fail."
+  mode: llm
 
   turns:
     - role: user
-      content: "Fetch the SciShow supplements item."
-
-    - role: assistant
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"source": "kp_queue", "content_id": "kp_queue::scishow-supps"}'
-
-    - role: tool
-      tool_call_name: fetch_subscription_item
-
-    - role: assistant
-      content: |
-        The episode focuses on omega-3 efficacy and vitamin D
-        supplementation evidence.
+      content: "Fetch the SciShow supplements item from the queue."
 
     - role: user
       content: "How about collagen for joint health?"
-
-    # Bug-shape: agent denies without calling ask_about_content
-    - role: assistant
-      content: |
-        The content doesn't cover collagen supplements or their effects
-        on joint health. Want me to fetch another source on that?
 
   mock_tools:
     fetch_subscription_item:
@@ -44,7 +26,7 @@
           # SciShow — Effectiveness of Popular Supplements
           ## Core idea
           Most supplement evidence is weak; a handful have real data.
-          ## Named concepts
+          ## Named concepts (topics covered)
           - omega-3 efficacy
           - vitamin D supplementation
           - collagen for joint health

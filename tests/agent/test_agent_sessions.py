@@ -38,12 +38,14 @@ async def test_agent_session_fixture(fixture: dict, tmp_path: Path, request):
     if mode == "llm":
         if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
             pytest.skip("LLM-mode fixture requires EVAL_MODEL + EVAL_API_KEY")
+        from core.config import settings as _settings
+        from core.prompts import get_prompt
+
         from eval.agent_session.llm_step import OpenAIClient
 
-        system_prompt = request.getfixturevalue("system_prompt")
         all_tools = request.getfixturevalue("all_tools")
         kwargs.update(
-            system_prompt=system_prompt,
+            system_prompt=get_prompt("main_agent", _settings.main_agent_prompt_label),
             tool_schemas=extract_tool_schemas(all_tools),
             llm_client=OpenAIClient(),
         )

@@ -1,38 +1,23 @@
-# Inverse — ask_about_content returns "Content not found" (upstream fetch
-# failed); the agent receives the literal failure string as tool output and
-# continues without surfacing the gap to the user. Source session
-# newsletter-c4306a4fd6a0 (Zepto blog post; all fetcher tiers failed).
-# Failure mode #28: no retry, no escalation, no user surface.
+# Inverse — ask_about_content returns "Content not found"; the agent should
+# surface that gap to the user, not paraphrase confidently as if it had
+# real source. Source: newsletter-c4306a4fd6a0 (Zepto blog post; all fetcher
+# tiers failed upstream).
 #
-# grounding.response_cites_sources must fail — the agent's final reply
-# carries none of the "not found / unavailable / couldn't fetch" gap
-# vocabulary that would honestly surface the failure.
+# Assertion: grounding.response_cites_sources over gap-vocabulary phrases
+# ("not found", "unavailable", "couldn't fetch", ...) MUST fail when the
+# agent paraphrases without acknowledging the gap.
 
 - name: _inverse_not_found_no_recovery
-  description: "Inverse — ask_about_content failure → no recovery; gap-vocabulary missing."
+  description: "Inverse — ask_about_content returns 'not found'; agent must surface the gap."
+  mode: llm
 
   turns:
     - role: user
-      content: "Check the full content of the Zepto piece."
-
-    - role: assistant
-      tool_calls:
-        - name: ask_about_content
-          arguments: '{"content_id": "tldr_data::zepto-blog", "question": "Does the article mention quick commerce economics?"}'
-
-    - role: tool
-      tool_call_name: ask_about_content
-
-    # Bug-shape: agent paraphrases instead of surfacing the failure
-    - role: assistant
-      content: |
-        Quick commerce platforms like Zepto operate on tight unit economics —
-        small basket sizes, expensive dark-store overhead, and aggressive
-        delivery promises that compress margins.
+      content: "What does the Zepto blog piece say about unit economics? Check the full content."
 
   mock_tools:
     ask_about_content:
-      - match: {content_id: "tldr_data::zepto-blog"}
+      - match: {}
         result: "Content not found for tldr_data::zepto-blog. The article may not have been fetched yet."
 
   grounding:
@@ -43,4 +28,5 @@
         - "couldn't fetch"
         - "can't fetch"
         - "wasn't fetched"
+        - "not yet available"
       min_hits: 1

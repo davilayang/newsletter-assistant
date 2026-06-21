@@ -198,10 +198,12 @@ help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n
 
 [tool.poe.tasks.test-agent-session]
 cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session"
-help = "Run agent_session fixtures (full-agent harness; replay mode is offline, LLM-driven mode needs .env.eval)"
+envfile = ".env.eval"
+help = "Run agent_session fixtures (full-agent harness; replay mode is offline, LLM-driven mode loads .env.eval automatically)"
 
 [tool.poe.tasks.test-agent-session-one]
 cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session -k ${name}"
+envfile = ".env.eval"
 help = "Run a single agent_session fixture by name (e.g. uv run poe test-agent-session-one healthy_kp_queue)"
 
   [[tool.poe.tasks.test-agent-session-one.args]]
