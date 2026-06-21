@@ -5,6 +5,7 @@
 import asyncio
 import logging
 
+from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
 from knowledge import vector_store
 from livekit.agents import RunContext, ToolError, function_tool
@@ -66,6 +67,64 @@ async def save_note(
         raise ToolError(f"Failed to save note: {exc}") from exc
     logger.info("save_note: saved to %s", path)
     return f"Note saved to {path}."
+
+
+@function_tool()
+async def save_brief(
+    context: RunContext,
+    title: str,
+    question: str,
+    body: str,
+    content_ids: list[str],
+    opening_moves: list[str] | None = None,
+) -> str:
+    """Save an exit-ramp brief — a structured open question to pick up later
+    in an agentic-CLI research session.
+
+    ONLY call when the user explicitly asks to save a brief, save a question,
+    or queue something for later research ("save this as a brief", "queue
+    this for later", "I want to dig into this in code"). NEVER call
+    automatically after fetching or summarising.
+
+    A brief is NOT a note. A note is a saved document for re-reading; a
+    brief is a starting prompt for a separate research session — it should
+    name the unresolved question, the source content to anchor against,
+    and one or more opening moves the researcher can take.
+
+    Args:
+        title: Short label for the brief (5-10 words). Names the topic, not
+            the question itself.
+        question: The actual unresolved question, phrased as a question.
+            One or two sentences.
+        body: Markdown body fleshing out the question — what makes it
+            unresolved, what's already known, what success would look like.
+            At least 80 words.
+        content_ids: Stable IDs for the source content this brief anchors
+            against. Use the `[content_id: ...]` value printed in the
+            fetch-tool header block. NEVER pass an empty list — a brief
+            without a content anchor is a note.
+        opening_moves: Optional 1-3 short imperative moves the researcher
+            can take to start ("Read X paper", "Grep for Y in repo Z").
+            Omit if the question itself is the only starting point.
+    """
+    logger.info("save_brief: title=%r content_ids=%s", title, content_ids)
+    try:
+        loop = asyncio.get_running_loop()
+        row = await loop.run_in_executor(
+            None,
+            lambda: _save_brief(
+                title=title,
+                question=question,
+                body=body,
+                content_ids=content_ids,
+                opening_moves=opening_moves,
+            ),
+        )
+    except OSError as exc:
+        logger.error("save_brief: failed — %s", exc)
+        raise ToolError(f"Failed to save brief: {exc}") from exc
+    logger.info("save_brief: saved to %s", row.path)
+    return f"Brief saved to {row.path}."
 
 
 # TODO: Needs to redesign, not really used in converation at the moment

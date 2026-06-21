@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Voice agent gains `save_brief` function-tool — exit-ramp brief substrate now reachable from a voice turn.** Wraps `core.briefs.save_brief` (the file-based brief store shipped in 9a743979) behind a `@function_tool()`-decorated async coroutine that runs the write in an executor, surfaces filesystem failures as `ToolError`, and returns a `Brief saved to <path>.` confirmation string. Tool docstring distinguishes brief from note: a note is a saved document for re-reading, a brief is a starting prompt for a separate research session — naming the unresolved question, the source content anchor (`content_ids`, required — empty list rejected), and optional opening moves. Trigger guidance pins the call to explicit user intent ("save this as a brief", "queue this for later", "I want to dig into this in code") and forbids automatic firing after a fetch/summary. Tool added to `_ALL_TOOLS` and the conftest `all_tools` fixture, so it now contributes to `sessions.prompt_n_docstrings_hash` and is visible to every agent-session test that uses the production toolset. The matching prompt rubric that teaches the model when to pick `save_brief` over `save_note` is intentionally deferred — this PR ships the wiring; trigger heuristics land in main_agent v5. (`services/agent/src/agent/tools/knowledge.py`, `services/agent/src/agent/tools/__init__.py`, `services/agent/src/agent/agent.py`, `tests/agent/conftest.py`, `tests/agent/test_save_brief.py`)
+
 ---
 
 ## [0.38.7] — 2026-06-21
