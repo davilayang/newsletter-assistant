@@ -40,7 +40,6 @@ async def test_agent_session_fixture(fixture: dict, tmp_path: Path, request):
             pytest.skip("LLM-mode fixture requires EVAL_MODEL + EVAL_API_KEY")
         from core.config import settings as _settings
         from core.prompts import get_prompt
-
         from eval.agent_session.llm_step import OpenAIClient
 
         all_tools = request.getfixturevalue("all_tools")

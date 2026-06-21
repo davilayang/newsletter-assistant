@@ -9,8 +9,16 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over transcript + tool timeline | [`src/eval/post_session/README.md`](src/eval/post_session/README.md) |
 | `eval.benchmark`    | Offline, on demand | A/B prompt comparisons with LLM-as-judge for prompt iteration | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
 | `eval.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/llm_probe/README.md`](src/eval/llm_probe/README.md) |
-| `eval.replay`       | On demand, forensic | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
-| `eval.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports replay mode (fully offline) and LLM-driven mode (`mode: llm`; needs `.env.eval`) | [`src/eval/agent_session/README.md`](src/eval/agent_session/README.md) |
+| `eval.replay`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
+| `eval.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports two per-fixture modes: `replay` (YAML hand-authors every turn — used for harness self-test + founding-corpus turn-shape docs; fully offline) and `llm` (LLM produces assistant turns against production tool schemas — used for actual bug detection and prompt iteration; needs `.env.eval`) | [`src/eval/agent_session/README.md`](src/eval/agent_session/README.md) |
+
+> **Naming note.** `eval.replay` (forensic re-run of *recorded production
+> sessions*) is distinct from `agent_session.mode: replay` (YAML-authored
+> turn-by-turn playback inside the agent_session harness). Different
+> categories, different mechanisms — same word reused. When in doubt: if
+> the source is a real `session_id` from production, that's
+> `eval.replay`; if the source is a YAML fixture, that's
+> `agent_session`.
 
 ## Consistency contract — one rule per axis
 

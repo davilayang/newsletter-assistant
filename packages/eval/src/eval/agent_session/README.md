@@ -25,6 +25,79 @@ Two modes (per fixture, set via top-level `mode:` key):
 Both modes share the same mock-tool dispatcher, DB write paths,
 assertion engine, and `_inverse_` convention.
 
+### When to use which mode
+
+| Question | Use mode |
+|---|---|
+| "Does the assertion engine catch this bug shape?" (harness self-test) | replay |
+| "Does this fixture's YAML wiring reach the right check_* function?" (regression-guard against future refactor) | replay |
+| "What does a healthy production session look like as turn-shape documentation?" | replay (founding corpus uses this) |
+| **"Does the production agent under the current `main_agent` prompt still emit this bug?"** | **llm** |
+| **"Did a `main_agent` prompt change fix bug X without regressing bug Y?"** | **llm** |
+| "Does a tool-docstring rewrite still route the LLM to the right tool?" | llm |
+| "Does the Topic Card structure mislead the LLM into wrong behaviour?" | llm |
+
+Rule of thumb: **replay = scaffolding (harness-correctness); llm =
+measurement (production-correctness).** Bug-detection fixtures
+shipped today live in llm mode; replay fixtures stay for harness
+self-test + production turn-shape documentation.
+
+Bug fixtures are never *both* — pick the load-bearing mode. If a bug
+fixture is replay-only, its assertion engine is being tested but the
+production agent is not, so the fixture doesn't gate a prompt change.
+If a bug fixture is llm-only, the production agent is being measured.
+Don't author both versions of the same bug — duplicated effort with no
+extra signal.
+
+### LLM-mode confidence ladder for prompt / tool-docstring iteration
+
+LLM-mode signal is real but bounded. Four levels of confidence; today's
+harness sits at level 2.
+
+1. **Single-sample LLM run.** What ships today. Catches gross
+   regressions ("v5 still emits 'What stuck?' every time"). Stochastic
+   misses possible.
+2. **Multi-prompt-label sweep.** `MAIN_AGENT_PROMPT_LABELS=v4,v5 uv run
+   poe test-agent-session` runs the suite once per label. Compares
+   bug-rate at single-sample resolution across labels.
+3. **N-sample per fixture.** Not yet wired. Each fixture runs N=5
+   times; reports rate per fixture per label. Catches partial
+   regressions ("v5 only emits the bug 40% of the time vs v4's 100%").
+   One-line extension to the pytest shim.
+4. **Per-turn card injection + recorded source content.** Not yet
+   wired. Production injects per-turn Topic Card + Profile Card system
+   messages via `inject_per_turn`; today's harness sends only the
+   `main_agent` prompt + user turns. Closing the gap requires wiring
+   `inject_per_turn` into `_llm_turns` in `runner.py` and using
+   `from_session:` to borrow real production Topic Cards (PR E shipped
+   the lookup; fixtures just need to opt in).
+
+**What today's LLM-mode harness CAN tell you:**
+
+- "Bug #X is currently live under prompt label Y" (yes/no, single-sample).
+- "Prompt label v5 closes the most-obvious bug-shape variations of bugs
+  #A, #B, #C compared to v4" (sweep mode, single-sample per pair).
+- "Tool-docstring rewrite Z routed the LLM differently on this fixture"
+  (substring assertions, single-sample).
+
+**What today's LLM-mode harness CANNOT tell you:**
+
+- The bug rate (need level 3 N-sample).
+- Whether the production-prompt-shape including per-turn cards still
+  triggers the bug (need level 4).
+- Whether the bug appears under live source-content variance (need
+  level 4's `from_session:` opt-in).
+
+Practical guidance for shipping a prompt iteration:
+
+- **Sanity-check the iteration** with today's harness — quick yes/no
+  signal that the gross bug shape is gone.
+- **Before merging to production**, escalate to level 3 (N-sample) so
+  the bug rate is measurable, not just the bug presence.
+- **For high-stakes shifts** (e.g. main_agent v4 → v5 default flip),
+  also escalate to level 4 (production-prompt-shape with cards +
+  recorded source content) so the harness sees what production sees.
+
 ## When to reach for it vs siblings
 
 | Need | Category |
@@ -32,11 +105,20 @@ assertion engine, and `_inverse_` convention.
 | "Tool call must write the correct row into `topic_attrs`" | `agent_session` |
 | "Tool result must be non-empty after this fetch" | `agent_session` |
 | "Tool arg `bypass_truncation` must be a real bool, not the string `'true'`" | `agent_session` |
+| "Does the agent emit bug-shape X under the current `main_agent` prompt?" | `agent_session` (mode: llm) |
+| "Did the v4→v5 prompt iteration fix bug X without regressing Y?" | `agent_session` (mode: llm; sweep `MAIN_AGENT_PROMPT_LABELS`) |
 | "Agent must pick `save_note` when user says X" | `llm_probe` |
 | "Response must contain a specific person's name" | `llm_probe` |
-| "Forensic replay of one production turn through prompt variants" | `replay` |
+| "Re-run **one recorded production session** through prompt variants for forensic diagnosis" | `replay` |
 | "Aggregate prompt A/B with judge scoring" | `benchmark` |
 | "Score a completed voice session after it ends" | `post_session` |
+
+> **Naming overlap warning.** `eval.replay` (a separate sibling category)
+> handles forensic re-runs of **recorded production sessions** — source
+> data is real `sessions.db` rows. `agent_session.mode: replay` (the
+> default mode inside this category) handles **YAML-authored turn-by-turn
+> playback** — source data is a fixture file. They share the word "replay"
+> but solve different problems with different inputs.
 
 ## Layout
 
