@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.39.1] — 2026-06-21
+
 ### Changed
 
 - **`main_agent/v5.md` Save-rubric reordered to qualifier-driven discriminator with explicit decision procedure.** Phase A receipts surfaced v5's original Save-rubric over-clarifying on explicit "save this as a note" (phrase list put "save this" under Ambiguous, ignoring the trailing qualifier). The fix replaces the phrase-list with a 3-step decision procedure: (1) brief-shaped qualifier → `save_brief`, (2) note-shaped qualifier → `save_note`, (3) neither → ask one short discriminator question. PROBE_SAMPLES=3 receipt: v4 stably wrong 3/3 on ambiguous-save, v5 base + ::save stably right 3/3, v5 ::save_it 1/3 — the load-bearing fix is real but not strictly robust. (`packages/core/src/core/prompts/main_agent/v5.md`)
