@@ -109,7 +109,7 @@ class Settings(BaseSettings):
         ),
     )
     main_agent_prompt_label: str = Field(
-        default="v4",
+        default="v5",
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
