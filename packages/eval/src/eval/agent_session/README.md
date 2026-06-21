@@ -9,12 +9,21 @@ What it tests: **DB writes + tool arg shape + turn shape + session
 lifecycle**. Sibling to `llm_probe` (LLM-direct, no DB writes); the two
 together cover the pre-merge gate.
 
-PR C scope (the substrate that's shipping now): replay-style runner. The
-YAML authors every turn — including the assistant's `tool_calls`. The
-runner replays them in order against the mock dispatcher. PR D will add
-an LLM-driven mode where assistant `tool_calls` are produced by
-`gpt-4.1-mini` against the production tool schemas; the same fixture
-shape + assertion engine carry over.
+Two modes (per fixture, set via top-level `mode:` key):
+
+- **`mode: replay`** (default) — the YAML authors every turn including
+  the assistant's `tool_calls`. The runner replays them in order
+  against the mock dispatcher. Fully offline; runs in CI without an
+  API key.
+- **`mode: llm`** — assistant `tool_calls` produced by `EVAL_MODEL`
+  (typically `gpt-4.1-mini`) against the production tool schemas. Per
+  hop the runner records an `llm_events` row in the tmp `sessions.db`
+  so `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
+  fire on real data. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are
+  missing.
+
+Both modes share the same mock-tool dispatcher, DB write paths,
+assertion engine, and `_inverse_` convention.
 
 ## When to reach for it vs siblings
 
@@ -34,19 +43,35 @@ shape + assertion engine carry over.
 ```
 agent_session/
 ├── README.md
-├── fixtures/                          ← YAML fixtures (one per file or many)
-│   ├── healthy_kp_queue.yaml          founding fixture — exercises all 3 PR C assertion classes
-│   └── _inverse_empty_tool_result.yaml  inverse — proves harness catches regressions (must fail)
+├── fixtures/                          ← YAML fixtures
+│   ├── healthy_kp_queue.yaml          PR C
+│   ├── multi_turn_ask_placeholder.yaml PR D-1 — turn_shape + grounding green path
+│   ├── stt_garble_subscription_miss.yaml PR D-2 — LLM-mode positive
+│   ├── extraction_fallback.yaml       PR D-3 — sub-agent fallback completes
+│   ├── truncation_clean_retry.yaml    PR D-3 — truncation + bypass_truncation retry
+│   ├── profile_update_intent.yaml     PR D-3 — synthesized; update_profile dispatch
+│   ├── _inverse_empty_tool_result.yaml         PR C — content
+│   ├── _inverse_orphan_placeholder.yaml        PR D-1 — turn_shape
+│   ├── _inverse_degenerate_response.yaml       PR D-1 — grounding (#4)
+│   ├── _inverse_string_boolean_double_fetch.yaml PR D-1 — resilience.tool_retry_count
+│   ├── _inverse_mock_tool_edge_case.yaml       PR D-2 — empty mock result
+│   ├── _inverse_crash_with_stt_garbles.yaml    PR D-3 — crash (#3) + STT garble (#7)
+│   └── _inverse_truncation_then_crash.yaml     PR D-3 — clean retry then crash (#3)
 ├── assertions/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass
 │   ├── content.py                     CapturedToolCall, check_tool_result_non_empty
 │   ├── db_writes.py                   check_ended_at_populated, check_topic_attrs_populated_for_content
-│   └── tool_arg_shape.py              check_forbid_string_booleans
+│   ├── tool_arg_shape.py              check_forbid_string_booleans
+│   ├── turn_shape.py    PR D          check_no_orphan_placeholder
+│   ├── latency.py       PR D          check_ttft_p90_under_ms, check_total_duration_under_ms
+│   ├── resilience.py    PR D          check_tool_retry_count, check_fallback_handled_gracefully
+│   └── grounding.py     PR D          check_response_cites_sources, check_relevant_to_prior_context
 ├── isolation.py                       isolated_data_dir — tmp DATA_DIR + fresh DB_PATH bindings per fixture
+├── llm_step.py          PR D-part-2   LLMClient protocol + OpenAIClient (production) + LLMStepResponse / LLMToolCall
 ├── loader.py                          load_fixtures + fixture_ids + resolve_recorded_result contract
 ├── mock_tools.py                      MockToolDispatcher (subset match + nth ordinal + ambiguous hard-fail)
-└── runner.py                          run_fixture + collect_assertions
+└── runner.py                          run_fixture + collect_assertions (replay + llm mode dispatch)
 ```
 
 The pytest entry point is a thin shim at
@@ -61,10 +86,11 @@ uv run poe test-agent-session                                       # all fixtur
 uv run poe test-agent-session-one healthy_kp_queue                  # one by name (substring match)
 ```
 
-PR C fixtures run fully offline — no API key needed. PR D will introduce
-an LLM-driven mode that consumes `EVAL_MODEL` + `EVAL_API_KEY` from
-`.env.eval` (same pattern as `llm_probe`); the skip-on-missing-key guard
-will live at the per-mode level so replay fixtures stay offline forever.
+Replay-mode fixtures run fully offline — no API key needed. LLM-mode
+fixtures (top-level `mode: llm`) consume `EVAL_MODEL` + `EVAL_API_KEY`
+from `.env.eval` (same pattern as `llm_probe`). The pytest shim skips
+LLM-mode fixtures individually when those env vars are missing — replay
+fixtures stay offline forever.
 
 ## Public surface
 
@@ -125,6 +151,38 @@ opt-in:
   # PR D expands the set)
   db_assert:
     topic_attrs_populated_for_content: "kp_queue::abc123"
+
+  # PR D — turn-shape assertions (over assistant turn texts)
+  turn_shape:
+    no_orphan_placeholder: true
+
+  # PR D — latency assertions (over llm_events.ttft_ms + session
+  # started_at/ended_at delta; replay-mode fixtures noop-pass since
+  # no llm_events fire — LLM-driven mode will populate them)
+  session_assert:
+    ttft_p90_under_ms: 8000
+    total_duration_under_ms: 60000
+
+  # PR D — resilience assertions
+  resilience:
+    tool_retry_count:
+      fetch_subscription_item: {min: 0, max: 1}
+    fallback_handled_gracefully: true
+
+  # PR D-3 — top-level toggle. When true, the runner skips
+  # session_store.end_session(), leaving sessions.ended_at NULL — used
+  # by inverse fixtures that exercise failure mode #3 (crash). Default
+  # false.
+  simulate_crash: true
+
+  # PR D — grounding assertions (substring-based; the topic_attrs lookup
+  # variant lands in PR E)
+  grounding:
+    response_cites_sources:
+      expected_phrases: ["LSH attention", "block-wise hashing"]
+      min_hits: 1
+    relevant_to_prior_context:
+      topic_keywords: ["named concepts"]
 ```
 
 ## Mock-tool matching semantics
