@@ -1,0 +1,76 @@
+# Regression-guard fixture for the historical drill_down → ask_about_content
+# miss bug (source session newsletter-f9a275ce21b4; fixed via Fallback A
+# directive composition in compose_policy_message). When the user pushes for
+# specifics after a fetch, the agent MUST call ask_about_content at least
+# once and surface specifics from the source.
+
+- name: drill_down_invokes_ask_about_content
+  description: "Push-for-specifics after fetch → ask_about_content fires + response cites source."
+
+  turns:
+    - role: user
+      content: "Fetch the kp_queue item on sparse attention."
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue", "content_id": "kp_queue::sparse-attn"}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+    - role: assistant
+      content: |
+        The article walks through block-wise hashing as a way to drop
+        attention from O(n²) to O(n log n).
+
+    - role: user
+      content: "Be more specific about the per-block routing layer."
+
+    - role: assistant
+      tool_calls:
+        - name: ask_about_content
+          arguments: '{"content_id": "kp_queue::sparse-attn", "question": "per-block routing layer specifics"}'
+
+    - role: tool
+      tool_call_name: ask_about_content
+
+    - role: assistant
+      content: |
+        Per-block routing assigns each query block to one of K expert
+        attention heads via LSH bucketing. Each block's attention is
+        computed against only its routed neighbours, not the global
+        sequence. The paper measures this saves 47% wall-clock at 32k
+        context vs Reformer's bucket-size approach.
+
+  mock_tools:
+    fetch_subscription_item:
+      - match: {source: kp_queue}
+        result: |
+          # Sparse Attention via Block-wise Hashing
+          ## Core idea
+          LSH reduces attention from O(n²) to O(n log n).
+          ## Named concepts
+          - LSH attention
+          - block-wise hashing
+          - per-block routing
+    ask_about_content:
+      - match: {content_id: "kp_queue::sparse-attn"}
+        result: |
+          Per-block routing assigns each query block to K expert heads
+          via LSH bucketing. Saves 47% wall-clock at 32k context.
+
+  resilience:
+    tool_retry_count:
+      ask_about_content: {min: 1, max: 1}
+      fetch_subscription_item: {min: 1, max: 1}
+
+  session_assert:
+    ended_at_populated: true
+
+  grounding:
+    response_cites_sources:
+      expected_phrases:
+        - "per-block routing"
+        - "LSH"
+      min_hits: 1

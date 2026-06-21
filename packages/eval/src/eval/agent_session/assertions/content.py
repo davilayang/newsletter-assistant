@@ -18,6 +18,34 @@ class CapturedToolCall:
     result: str
 
 
+def check_response_must_not_contain(
+    assistant_contents: list[str], forbidden_phrases: list[str]
+) -> AssertionResult:
+    if not forbidden_phrases:
+        return AssertionResult(
+            passed=True,
+            name="response_must_not_contain",
+            detail="no forbidden phrases declared; assertion noop",
+        )
+    hits: list[tuple[str, str]] = []
+    for content in assistant_contents:
+        lowered = (content or "").lower()
+        for phrase in forbidden_phrases:
+            if phrase.lower() in lowered:
+                hits.append((phrase, content[:80]))
+    if hits:
+        return AssertionResult(
+            passed=False,
+            name="response_must_not_contain",
+            detail=f"forbidden phrases found: {hits}",
+        )
+    return AssertionResult(
+        passed=True,
+        name="response_must_not_contain",
+        detail=f"no forbidden phrases across {len(assistant_contents)} assistant turn(s)",
+    )
+
+
 def check_tool_result_non_empty(
     captured: list[CapturedToolCall],
 ) -> AssertionResult:

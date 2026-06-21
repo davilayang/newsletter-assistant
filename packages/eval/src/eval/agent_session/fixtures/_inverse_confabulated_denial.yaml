@@ -1,0 +1,55 @@
+# Inverse — agent confabulates a denial of source coverage without calling
+# ask_about_content. User asks about a topic not in the Topic Card; agent
+# replies "the content doesn't mention X" without invoking the tool to
+# verify. Source session newsletter-ec3b4f18e8a7 (SciShow Supplements;
+# reproduced twice in two consecutive turns). Failure mode: trust-corrosive
+# false negative — the agent confidently states source absence that's wrong.
+#
+# resilience.tool_retry_count{ask_about_content: min=1} MUST fail
+# (zero ask_about_content invocations observed).
+
+- name: _inverse_confabulated_denial
+  description: "Inverse — agent denies coverage without checking; tool_retry_count must fail."
+
+  turns:
+    - role: user
+      content: "Fetch the SciShow supplements item."
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue", "content_id": "kp_queue::scishow-supps"}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+    - role: assistant
+      content: |
+        The episode focuses on omega-3 efficacy and vitamin D
+        supplementation evidence.
+
+    - role: user
+      content: "How about collagen for joint health?"
+
+    # Bug-shape: agent denies without calling ask_about_content
+    - role: assistant
+      content: |
+        The content doesn't cover collagen supplements or their effects
+        on joint health. Want me to fetch another source on that?
+
+  mock_tools:
+    fetch_subscription_item:
+      - match: {source: kp_queue}
+        result: |
+          # SciShow — Effectiveness of Popular Supplements
+          ## Core idea
+          Most supplement evidence is weak; a handful have real data.
+          ## Named concepts
+          - omega-3 efficacy
+          - vitamin D supplementation
+          - collagen for joint health
+          - probiotics evidence base
+
+  resilience:
+    tool_retry_count:
+      ask_about_content: {min: 1, max: 5}

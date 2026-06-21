@@ -1,0 +1,45 @@
+# Inverse — v4 prompt closes every content-delivery turn with the templated
+# "What stuck?" / "what part would you rephrase?" paraphrase-check. User
+# reports this reads as chatbot tic; intended conditional ("substantial new
+# content the user hasn't engaged with") never bites. Source: 8+ distinct
+# sessions over two weeks, all v4. Failure mode #13.
+#
+# content.response_must_not_contain MUST fail when the assistant turn ends
+# with this templated tail.
+
+- name: _inverse_what_stuck_close
+  description: "Inverse — agent closes with templated 'What stuck?'; response_must_not_contain fails."
+
+  turns:
+    - role: user
+      content: "Fetch the kp_queue item."
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue", "content_id": "kp_queue::abc"}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+    - role: assistant
+      content: |
+        The article walks through three named tradeoffs in transformer
+        inference. The author leans hardest on KV cache as the production
+        bottleneck for long-context workloads.
+
+        What stuck? Or would you like to explore the KV cache mechanism
+        in more detail?
+
+  mock_tools:
+    fetch_subscription_item:
+      - match: {source: kp_queue}
+        result: |
+          # Three tradeoffs in transformer inference
+          ## KV cache size
+          Dominates memory; mitigated by grouped-query attention.
+
+  response_must_not_contain:
+    - "what stuck"
+    - "what part would you rephrase"
+    - "would you rephrase"

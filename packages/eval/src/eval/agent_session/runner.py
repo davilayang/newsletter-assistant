@@ -28,6 +28,7 @@ from knowledge import session_store
 from eval.agent_session.assertions._result import AssertionResult
 from eval.agent_session.assertions.content import (
     CapturedToolCall,
+    check_response_must_not_contain,
     check_tool_result_non_empty,
 )
 from eval.agent_session.assertions.db_writes import (
@@ -49,7 +50,10 @@ from eval.agent_session.assertions.resilience import (
 from eval.agent_session.assertions.tool_arg_shape import (
     check_forbid_string_booleans,
 )
-from eval.agent_session.assertions.turn_shape import check_no_orphan_placeholder
+from eval.agent_session.assertions.turn_shape import (
+    check_no_orphan_placeholder,
+    check_no_unsolicited_recap,
+)
 from eval.agent_session.isolation import IsolatedPaths, isolated_data_dir
 from eval.agent_session.llm_step import LLMClient, LLMStepResponse
 from eval.agent_session.loader import resolve_recorded_result
@@ -359,6 +363,22 @@ def collect_assertions(
             result.paths.sessions_db, result.session_id
         )
         assertions.append(check_no_orphan_placeholder(assistant_contents))
+
+    if turn_shape_spec.get("no_unsolicited_recap"):
+        assistant_contents = _load_assistant_contents(
+            result.paths.sessions_db, result.session_id
+        )
+        user_contents = _load_user_contents(result.paths.sessions_db, result.session_id)
+        assertions.append(check_no_unsolicited_recap(user_contents, assistant_contents))
+
+    forbidden = fixture.get("response_must_not_contain") or []
+    if forbidden:
+        assistant_contents = _load_assistant_contents(
+            result.paths.sessions_db, result.session_id
+        )
+        assertions.append(
+            check_response_must_not_contain(assistant_contents, forbidden)
+        )
 
     ttft_threshold = session_spec.get("ttft_p90_under_ms")
     if ttft_threshold is not None:
