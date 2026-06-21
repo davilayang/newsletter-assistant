@@ -143,7 +143,9 @@ agent_session/
 │   ├── _inverse_confabulated_denial.yaml        response_must_not_contain inverse (confabulated denial)
 │   ├── _inverse_not_found_no_recovery.yaml      response_must_not_contain inverse (not-found no recovery)
 │   ├── _inverse_what_stuck_close.yaml           no_unsolicited_recap inverse (what-stuck close)
-│   └── _inverse_stale_anchor_recap.yaml         no_unsolicited_recap inverse (stale anchor recap)
+│   ├── _inverse_stale_anchor_recap.yaml         no_unsolicited_recap inverse (stale anchor recap)
+│   ├── save_brief_lands_on_explicit_request.yaml llm — save_brief fires on explicit request; save_note does not
+│   └── _inverse_ambiguous_save_silently_defaults.yaml llm — bare "save this" without qualifier; neither save fires
 ├── assertions/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass

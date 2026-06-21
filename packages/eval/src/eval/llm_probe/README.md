@@ -41,7 +41,8 @@ llm_probe/
 │   ├── stt_robustness.yaml
 │   ├── tool_selection.yaml
 │   ├── topic_card_silence_drilldown.yaml
-│   └── write_gate_safety.yaml
+│   ├── write_gate_safety.yaml
+│   └── save_rubric.yaml               ← 6 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save; 2 v4 regression guards (subscription content_id routing + drilldown→ask_about_content); dimensions: tool_selection + write_gate_safety
 ├── helpers.py                         ← run_llm_probe, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
 └── runner.py                          ← run_llm_probe_test — DeepEval bridging + response-text assertions

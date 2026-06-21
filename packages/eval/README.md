@@ -121,11 +121,11 @@ packages/eval/
 │   │       ├── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
 │   ├── llm_probe/                     ← LLM-direct probes — see llm_probe/README.md
 │   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML probes (10 files)
+│   │   ├── fixtures/                  ← YAML probes (11 files)
 │   │   ├── helpers.py, loader.py, runner.py
 │   ├── agent_session/                  ← full-agent harness — see agent_session/README.md
 │   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML fixtures (6 positive + 12 inverse)
+│   │   ├── fixtures/                  ← YAML fixtures (7 positive + 13 inverse)
 │   │   ├── assertions/                ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   └── isolation.py, loader.py, mock_tools.py, runner.py
 │   └── replay/                        ← session-replay substrate — see replay/README.md
