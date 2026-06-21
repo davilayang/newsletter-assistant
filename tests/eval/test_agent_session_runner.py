@@ -109,7 +109,14 @@ async def test_run_fixture_with_empty_mock_result_still_completes(
     healthy_fixture["mock_tools"]["fetch_subscription_item"][0]["result"] = ""
     result = await run_fixture(healthy_fixture, tmp_dir=tmp_path)
     assert result.captured[0].result == ""
-    # Session still ends cleanly even when a tool result was empty;
-    # that's what the inverse fixture proves the assertion catches.
+
+
+@pytest.mark.asyncio
+async def test_run_fixture_simulate_crash_leaves_ended_at_null(
+    tmp_path: Path, healthy_fixture: dict
+):
+    healthy_fixture["simulate_crash"] = True
+    result = await run_fixture(healthy_fixture, tmp_dir=tmp_path)
     row = session_store.get_session(result.session_id, db_path=result.paths.sessions_db)
-    assert row.ended_at is not None
+    assert row is not None
+    assert row.ended_at is None

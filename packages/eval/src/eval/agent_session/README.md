@@ -44,12 +44,19 @@ assertion engine, and `_inverse_` convention.
 agent_session/
 ├── README.md
 ├── fixtures/                          ← YAML fixtures
-│   ├── healthy_kp_queue.yaml          PR C — three PR C assertion classes
-│   ├── multi_turn_ask_placeholder.yaml PR D — turn_shape + grounding green path
+│   ├── healthy_kp_queue.yaml          PR C
+│   ├── multi_turn_ask_placeholder.yaml PR D-1 — turn_shape + grounding green path
+│   ├── stt_garble_subscription_miss.yaml PR D-2 — LLM-mode positive
+│   ├── extraction_fallback.yaml       PR D-3 — sub-agent fallback completes
+│   ├── truncation_clean_retry.yaml    PR D-3 — truncation + bypass_truncation retry
+│   ├── profile_update_intent.yaml     PR D-3 — synthesized; update_profile dispatch
 │   ├── _inverse_empty_tool_result.yaml         PR C — content
-│   ├── _inverse_orphan_placeholder.yaml        PR D — turn_shape
-│   ├── _inverse_degenerate_response.yaml       PR D — grounding (failure modes #4)
-│   └── _inverse_string_boolean_double_fetch.yaml  PR D — resilience.tool_retry_count
+│   ├── _inverse_orphan_placeholder.yaml        PR D-1 — turn_shape
+│   ├── _inverse_degenerate_response.yaml       PR D-1 — grounding (#4)
+│   ├── _inverse_string_boolean_double_fetch.yaml PR D-1 — resilience.tool_retry_count
+│   ├── _inverse_mock_tool_edge_case.yaml       PR D-2 — empty mock result
+│   ├── _inverse_crash_with_stt_garbles.yaml    PR D-3 — crash (#3) + STT garble (#7)
+│   └── _inverse_truncation_then_crash.yaml     PR D-3 — clean retry then crash (#3)
 ├── assertions/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass
@@ -161,6 +168,12 @@ opt-in:
     tool_retry_count:
       fetch_subscription_item: {min: 0, max: 1}
     fallback_handled_gracefully: true
+
+  # PR D-3 — top-level toggle. When true, the runner skips
+  # session_store.end_session(), leaving sessions.ended_at NULL — used
+  # by inverse fixtures that exercise failure mode #3 (crash). Default
+  # false.
+  simulate_crash: true
 
   # PR D — grounding assertions (substring-based; the topic_attrs lookup
   # variant lands in PR E)
