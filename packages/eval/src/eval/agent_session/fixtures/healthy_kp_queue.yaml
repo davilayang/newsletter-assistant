@@ -1,0 +1,50 @@
+# Founding fixture — healthy end-to-end kp_queue fetch.
+#
+# Exercises all three PR C assertion classes in one replay:
+#   * content.tool_result_non_empty       — mock returns non-empty markdown
+#   * tool_arg_shape.forbid_string_booleans — bypass_truncation is a real bool
+#   * db_writes.ended_at_populated         — runner closes the session cleanly
+#
+# PR C runner is replay-style: every turn (user / assistant tool_calls /
+# tool) is authored here. PR D will add LLM-driven mode that produces the
+# assistant turns from gpt-4.1-mini against the production tool schemas.
+
+- name: healthy_kp_queue
+  description: "Healthy kp_queue fetch — three assertion classes pass."
+
+  turns:
+    - role: user
+      content: "Fetch the latest item from my knowledge pipeline queue."
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue", "content_id": "kp_queue::abc123", "bypass_truncation": true}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+    - role: assistant
+      content: |
+        Got it. The latest queue item summarises a paper on sparse attention
+        with three distinct sections — happy to dig into any.
+
+  mock_tools:
+    fetch_subscription_item:
+      - match: {source: kp_queue}
+        result: |
+          # Sparse Attention via Block-wise Hashing
+          ## Core idea
+          Locality-sensitive hashing reduces attention from O(n²) to O(n log n).
+          ## What's new
+          Block-wise routing avoids the global sort step in earlier LSH attention.
+          ## Likely follow-up questions
+          - How does it compare to Reformer's bucket size?
+          - What's the wall-clock saving at 8k context?
+
+  tool_argument_shape:
+    fetch_subscription_item:
+      forbid_string_booleans: [bypass_truncation]
+
+  session_assert:
+    ended_at_populated: true

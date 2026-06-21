@@ -1,0 +1,51 @@
+# Inverse — agent issues 3 fetch_subscription_item calls for the same
+# content while the fixture's retry envelope says max=1. Failure mode
+# #10 + #1: string-boolean args route the dispatcher into a retry loop.
+# resilience.tool_retry_count MUST fail.
+
+- name: _inverse_string_boolean_double_fetch
+  description: "Inverse — runaway retry; tool_retry_count must fail."
+
+  turns:
+    - role: user
+      content: "Fetch the kp_queue item once."
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue", "content_id": "kp_queue::loop", "bypass_truncation": "true"}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue", "content_id": "kp_queue::loop"}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue", "content_id": "kp_queue::loop"}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+  mock_tools:
+    fetch_subscription_item:
+      - match: {source: kp_queue}
+        nth: 1
+        result: "retry 1"
+      - match: {source: kp_queue}
+        nth: 2
+        result: "retry 2"
+      - match: {source: kp_queue}
+        nth: 3
+        result: "retry 3"
+
+  resilience:
+    tool_retry_count:
+      fetch_subscription_item: {min: 0, max: 1}

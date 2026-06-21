@@ -1,0 +1,26 @@
+# Inverse — session crashes mid-conversation with STT garbles still
+# coming in. Source session newsletter-9fdd450171f3. The agent never
+# emits a clean assistant close, the harness simulates the crash via
+# `simulate_crash: true`, and `ended_at_populated` MUST fail.
+# Failure mode #3 (crash) + #7 (STT garble injection).
+
+- name: _inverse_crash_with_stt_garbles
+  description: "Inverse — crash leaves ended_at NULL; assertion must fail."
+  simulate_crash: true
+
+  turns:
+    - role: user
+      content: "What does the latest super theta size episode say?"
+
+    - role: assistant
+      content: "I'm not finding 'super theta size' as a registered source. Did you mean Super Data Science?"
+
+    - role: user
+      content: "yes that one"
+
+    # No assistant turn — session dies here. simulate_crash skips end_session.
+
+  mock_tools: {}
+
+  session_assert:
+    ended_at_populated: true

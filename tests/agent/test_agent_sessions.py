@@ -1,0 +1,66 @@
+"""Pytest shim — parametrises one test per `agent_session` fixture.
+
+Fixtures live in `packages/eval/src/eval/agent_session/fixtures/`. Each
+YAML sets `mode: replay` (default) or `mode: llm` at the top level.
+
+- **replay mode** runs fully offline — the YAML authors every assistant
+  `tool_calls` and the runner dispatches them through the mock-tool
+  dispatcher.
+- **LLM mode** drives assistant `tool_calls` from a real LLM
+  (`EVAL_MODEL` via the `OpenAIClient` adapter) against production tool
+  schemas. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are missing.
+
+Fixture names prefixed with `_inverse_` are special — they MUST fail
+at least one assertion, proving the harness detects regressions through
+the fixture path (not just unit-test mocks).
+"""
+
+import os
+
+from pathlib import Path
+
+import pytest
+
+from eval.agent_session.loader import fixture_ids, load_fixtures
+from eval.agent_session.runner import collect_assertions, run_fixture
+from eval.llm_probe.helpers import extract_tool_schemas
+
+_FIXTURES = load_fixtures()
+
+
+@pytest.mark.agent_session
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fixture", _FIXTURES, ids=fixture_ids(_FIXTURES))
+async def test_agent_session_fixture(fixture: dict, tmp_path: Path, request):
+    mode = fixture.get("mode", "replay")
+    kwargs = {"tmp_dir": tmp_path}
+
+    if mode == "llm":
+        if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
+            pytest.skip("LLM-mode fixture requires EVAL_MODEL + EVAL_API_KEY")
+        from eval.agent_session.llm_step import OpenAIClient
+
+        system_prompt = request.getfixturevalue("system_prompt")
+        all_tools = request.getfixturevalue("all_tools")
+        kwargs.update(
+            system_prompt=system_prompt,
+            tool_schemas=extract_tool_schemas(all_tools),
+            llm_client=OpenAIClient(),
+        )
+
+    result = await run_fixture(fixture, **kwargs)
+    assertions = collect_assertions(fixture, result)
+
+    if fixture["name"].startswith("_inverse_"):
+        failed = [a for a in assertions if not a.passed]
+        assert failed, (
+            f"inverse fixture {fixture['name']!r} expected at least one "
+            f"assertion to fail; all {len(assertions)} passed."
+        )
+        return
+
+    failed = [a for a in assertions if not a.passed]
+    assert not failed, (
+        f"fixture {fixture['name']!r} had {len(failed)} failed assertion(s): "
+        + "; ".join(f"{a.name}: {a.detail}" for a in failed)
+    )

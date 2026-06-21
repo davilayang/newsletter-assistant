@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.38.4"
+version = "0.38.5"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -193,8 +193,21 @@ help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed serve
 ## Code QA ##
 
 [tool.poe.tasks.test]
-cmd = "pytest -m 'not eval' -n auto"
+cmd = "pytest -m 'not eval and not agent_session' -n auto"
 help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n0 to debug)"
+
+[tool.poe.tasks.test-agent-session]
+cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session"
+help = "Run agent_session fixtures (full-agent harness; replay mode in PR C, LLM-driven mode lands in PR D)"
+
+[tool.poe.tasks.test-agent-session-one]
+cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session -k ${name}"
+help = "Run a single agent_session fixture by name (e.g. uv run poe test-agent-session-one healthy_kp_queue)"
+
+  [[tool.poe.tasks.test-agent-session-one.args]]
+  name = "name"
+  positional = true
+  required = true
 
 [tool.poe.tasks.test-llm-probe]
 shell = """
@@ -269,7 +282,10 @@ exclude = ["packages/eval/notebooks/"]
 addopts = "--pdbcls=IPython.terminal.debugger:TerminalPdb"
 testpaths = ["tests"]
 asyncio_mode = "auto"
-markers = ["eval: LLM evaluation scenarios (require API keys, slow)"]
+markers = [
+    "eval: LLM evaluation scenarios (require API keys, slow)",
+    "agent_session: full-agent harness fixtures (boots NewsletterAssistant, mocks at fetcher boundary)",
+]
 
 [tool.ruff]
 target-version = "py313"

@@ -1,0 +1,38 @@
+# Synthesized — facts churn = 0 in the founding-corpus survey, so we
+# need a fixture that locks in "user-states-preference → update_profile
+# tool call fires exactly once with the right arg shape". `facts` row
+# assertion is deferred to PR E (needs user_store schema mirroring in
+# the tmp DB); for now we assert tool dispatch + envelope.
+
+- name: profile_update_intent
+  description: "User states an explanation preference; update_profile fires exactly once."
+
+  turns:
+    - role: user
+      content: "From now on, explain things at the level of a senior engineer, not a beginner."
+
+    - role: assistant
+      tool_calls:
+        - name: update_profile
+          arguments: '{"attribute": "preference:explanation_level", "value": "senior_engineer"}'
+
+    - role: tool
+      tool_call_name: update_profile
+
+    - role: assistant
+      content: "Got it — I'll calibrate explanations to senior-engineer level from here on."
+
+  mock_tools:
+    update_profile:
+      - match: {attribute: "preference:explanation_level"}
+        result: "profile updated"
+
+  resilience:
+    tool_retry_count:
+      update_profile: {min: 1, max: 1}
+
+  session_assert:
+    ended_at_populated: true
+
+  turn_shape:
+    no_orphan_placeholder: true

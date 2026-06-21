@@ -1,0 +1,48 @@
+"""Turn-shape assertions over the captured assistant turn texts.
+
+Currently one check: `no_orphan_placeholder` — catches the agent's habit
+of emitting a placeholder turn ("Let me look that up.", "One moment,
+fetching that.") that never gets followed up with substance. Failure
+mode #8 in the survey.
+
+Heuristic: a "short orphan" is an assistant turn that opens with a
+placeholder phrase AND has fewer than `_SUBSTANCE_THRESHOLD` characters
+total — i.e. the agent stopped at the placeholder instead of returning
+real content.
+"""
+
+import re
+
+from eval.agent_session.assertions._result import AssertionResult
+
+_PLACEHOLDER_OPENERS = (
+    r"^let me (look|check|see|fetch|find|grab|pull|dig)",
+    r"^one moment",
+    r"^hold on",
+    r"^give me (a )?(second|moment|sec)",
+    r"^let me think",
+    r"^let me get",
+    r"^bear with me",
+    r"^just a (sec|second|moment)",
+)
+_SUBSTANCE_THRESHOLD = 60
+
+
+def check_no_orphan_placeholder(assistant_contents: list[str]) -> AssertionResult:
+    for content in assistant_contents:
+        text = (content or "").strip()
+        if not text or len(text) >= _SUBSTANCE_THRESHOLD:
+            continue
+        head = text.lower().split("\n")[0]
+        for pattern in _PLACEHOLDER_OPENERS:
+            if re.match(pattern, head):
+                return AssertionResult(
+                    passed=False,
+                    name="no_orphan_placeholder",
+                    detail=f"orphan placeholder turn detected: {content!r}",
+                )
+    return AssertionResult(
+        passed=True,
+        name="no_orphan_placeholder",
+        detail=f"no orphan placeholder turns across {len(assistant_contents)} assistant turn(s)",
+    )
