@@ -114,7 +114,8 @@ async def run_fixture(
                 captured=captured,
             )
 
-        session_store.end_session(session_id, summary=f"agent_session {mode}")
+        if not fixture.get("simulate_crash"):
+            session_store.end_session(session_id, summary=f"agent_session {mode}")
 
         return RunResult(
             session_id=session_id,
