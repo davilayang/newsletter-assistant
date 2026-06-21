@@ -48,6 +48,7 @@ from eval.agent_session.assertions.tool_arg_shape import (
 )
 from eval.agent_session.assertions.turn_shape import check_no_orphan_placeholder
 from eval.agent_session.isolation import IsolatedPaths, isolated_data_dir
+from eval.agent_session.llm_step import LLMClient, LLMStepResponse
 from eval.agent_session.mock_tools import (
     MockToolDispatcher,
     NoMockMatch,
@@ -69,25 +70,52 @@ async def run_fixture(
     *,
     tmp_dir: Path,
     session_id: str | None = None,
+    system_prompt: str | None = None,
+    tool_schemas: list[dict[str, Any]] | None = None,
+    llm_client: LLMClient | None = None,
+    max_tool_hops: int = 10,
+    main_agent_prompt_label: str | None = None,
 ) -> RunResult:
     session_id = session_id or f"agent_session_{uuid.uuid4().hex[:8]}"
     captured: list[CapturedToolCall] = []
+    mode = fixture.get("mode", "replay")
+    label = main_agent_prompt_label or (
+        "agent_session_replay" if mode == "replay" else "agent_session_llm"
+    )
 
     with isolated_data_dir(tmp_dir) as paths:
         session_store.create_session(
-            session_id=session_id,
-            main_agent_prompt_label="agent_session_replay",
+            session_id=session_id, main_agent_prompt_label=label
         )
 
         dispatcher = MockToolDispatcher(rules_from_yaml(fixture))
-        await _replay_turns(
-            fixture=fixture,
-            session_id=session_id,
-            dispatcher=dispatcher,
-            captured=captured,
-        )
 
-        session_store.end_session(session_id, summary="agent_session replay")
+        if mode == "llm":
+            if llm_client is None:
+                raise ValueError("LLM mode requires llm_client")
+            if system_prompt is None:
+                raise ValueError("LLM mode requires system_prompt")
+            await _llm_turns(
+                fixture=fixture,
+                session_id=session_id,
+                dispatcher=dispatcher,
+                captured=captured,
+                system_prompt=system_prompt,
+                tool_schemas=tool_schemas or [],
+                llm_client=llm_client,
+                max_tool_hops=max_tool_hops,
+                prompt_label=label,
+            )
+        else:
+            await _replay_turns(
+                fixture=fixture,
+                session_id=session_id,
+                dispatcher=dispatcher,
+                captured=captured,
+            )
+
+        if not fixture.get("simulate_crash"):
+            session_store.end_session(session_id, summary=f"agent_session {mode}")
 
         return RunResult(
             session_id=session_id,
@@ -166,6 +194,106 @@ async def _replay_turns(
             # canned content already landed via the assistant turn's
             # dispatcher call above.
             _ = pending_tool_call
+
+
+async def _llm_turns(
+    *,
+    fixture: dict[str, Any],
+    session_id: str,
+    dispatcher: MockToolDispatcher,
+    captured: list[CapturedToolCall],
+    system_prompt: str,
+    tool_schemas: list[dict[str, Any]],
+    llm_client: LLMClient,
+    max_tool_hops: int,
+    prompt_label: str,
+) -> None:
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+
+    for turn in fixture.get("turns", []):
+        if turn.get("role") != "user":
+            continue
+        user_text = turn["content"]
+        messages.append({"role": "user", "content": user_text})
+        await asyncio.to_thread(
+            session_store.append_turn,
+            session_id=session_id,
+            role="user",
+            content=user_text,
+        )
+
+        for _ in range(max_tool_hops):
+            response: LLMStepResponse = await llm_client.step(
+                messages=messages, tool_schemas=tool_schemas
+            )
+            await asyncio.to_thread(
+                session_store.append_llm_event,
+                session_id=session_id,
+                model_label=response.model_label,
+                is_fallback=response.is_fallback,
+                ttft_ms=response.ttft_ms,
+                total_ms=response.total_ms,
+                input_tokens=response.input_tokens,
+                output_tokens=response.output_tokens,
+                prompt_label=prompt_label,
+            )
+
+            if response.tool_calls:
+                assistant_msg: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": response.text,
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "type": "function",
+                            "function": {"name": tc.name, "arguments": tc.arguments},
+                        }
+                        for tc in response.tool_calls
+                    ],
+                }
+                messages.append(assistant_msg)
+
+                for tc in response.tool_calls:
+                    try:
+                        arguments = json.loads(tc.arguments) if tc.arguments else {}
+                    except json.JSONDecodeError:
+                        arguments = {}
+
+                    try:
+                        result_str = dispatcher.dispatch(tc.name, arguments)
+                    except NoMockMatch:
+                        result_str = ""
+
+                    captured.append(
+                        CapturedToolCall(
+                            name=tc.name, arguments=arguments, result=result_str
+                        )
+                    )
+                    await asyncio.to_thread(
+                        session_store.append_tool_call,
+                        session_id=session_id,
+                        tool_name=tc.name,
+                        arguments=json.dumps(arguments),
+                        result=result_str,
+                    )
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc.id,
+                            "content": result_str,
+                        }
+                    )
+                continue
+
+            text = response.text or ""
+            messages.append({"role": "assistant", "content": text})
+            await asyncio.to_thread(
+                session_store.append_turn,
+                session_id=session_id,
+                role="assistant",
+                content=text,
+            )
+            break
 
 
 def collect_assertions(

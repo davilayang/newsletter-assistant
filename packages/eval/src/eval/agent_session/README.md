@@ -9,12 +9,21 @@ What it tests: **DB writes + tool arg shape + turn shape + session
 lifecycle**. Sibling to `llm_probe` (LLM-direct, no DB writes); the two
 together cover the pre-merge gate.
 
-PR C scope (the substrate that's shipping now): replay-style runner. The
-YAML authors every turn — including the assistant's `tool_calls`. The
-runner replays them in order against the mock dispatcher. PR D will add
-an LLM-driven mode where assistant `tool_calls` are produced by
-`gpt-4.1-mini` against the production tool schemas; the same fixture
-shape + assertion engine carry over.
+Two modes (per fixture, set via top-level `mode:` key):
+
+- **`mode: replay`** (default) — the YAML authors every turn including
+  the assistant's `tool_calls`. The runner replays them in order
+  against the mock dispatcher. Fully offline; runs in CI without an
+  API key.
+- **`mode: llm`** — assistant `tool_calls` produced by `EVAL_MODEL`
+  (typically `gpt-4.1-mini`) against the production tool schemas. Per
+  hop the runner records an `llm_events` row in the tmp `sessions.db`
+  so `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
+  fire on real data. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are
+  missing.
+
+Both modes share the same mock-tool dispatcher, DB write paths,
+assertion engine, and `_inverse_` convention.
 
 ## When to reach for it vs siblings
 
@@ -35,12 +44,19 @@ shape + assertion engine carry over.
 agent_session/
 ├── README.md
 ├── fixtures/                          ← YAML fixtures
-│   ├── healthy_kp_queue.yaml          PR C — three PR C assertion classes
-│   ├── multi_turn_ask_placeholder.yaml PR D — turn_shape + grounding green path
+│   ├── healthy_kp_queue.yaml          PR C
+│   ├── multi_turn_ask_placeholder.yaml PR D-1 — turn_shape + grounding green path
+│   ├── stt_garble_subscription_miss.yaml PR D-2 — LLM-mode positive
+│   ├── extraction_fallback.yaml       PR D-3 — sub-agent fallback completes
+│   ├── truncation_clean_retry.yaml    PR D-3 — truncation + bypass_truncation retry
+│   ├── profile_update_intent.yaml     PR D-3 — synthesized; update_profile dispatch
 │   ├── _inverse_empty_tool_result.yaml         PR C — content
-│   ├── _inverse_orphan_placeholder.yaml        PR D — turn_shape
-│   ├── _inverse_degenerate_response.yaml       PR D — grounding (failure modes #4)
-│   └── _inverse_string_boolean_double_fetch.yaml  PR D — resilience.tool_retry_count
+│   ├── _inverse_orphan_placeholder.yaml        PR D-1 — turn_shape
+│   ├── _inverse_degenerate_response.yaml       PR D-1 — grounding (#4)
+│   ├── _inverse_string_boolean_double_fetch.yaml PR D-1 — resilience.tool_retry_count
+│   ├── _inverse_mock_tool_edge_case.yaml       PR D-2 — empty mock result
+│   ├── _inverse_crash_with_stt_garbles.yaml    PR D-3 — crash (#3) + STT garble (#7)
+│   └── _inverse_truncation_then_crash.yaml     PR D-3 — clean retry then crash (#3)
 ├── assertions/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass
@@ -52,9 +68,10 @@ agent_session/
 │   ├── resilience.py    PR D          check_tool_retry_count, check_fallback_handled_gracefully
 │   └── grounding.py     PR D          check_response_cites_sources, check_relevant_to_prior_context
 ├── isolation.py                       isolated_data_dir — tmp DATA_DIR + fresh DB_PATH bindings per fixture
+├── llm_step.py          PR D-part-2   LLMClient protocol + OpenAIClient (production) + LLMStepResponse / LLMToolCall
 ├── loader.py                          load_fixtures + fixture_ids + resolve_recorded_result contract
 ├── mock_tools.py                      MockToolDispatcher (subset match + nth ordinal + ambiguous hard-fail)
-└── runner.py                          run_fixture + collect_assertions
+└── runner.py                          run_fixture + collect_assertions (replay + llm mode dispatch)
 ```
 
 The pytest entry point is a thin shim at
@@ -69,10 +86,11 @@ uv run poe test-agent-session                                       # all fixtur
 uv run poe test-agent-session-one healthy_kp_queue                  # one by name (substring match)
 ```
 
-PR C fixtures run fully offline — no API key needed. PR D will introduce
-an LLM-driven mode that consumes `EVAL_MODEL` + `EVAL_API_KEY` from
-`.env.eval` (same pattern as `llm_probe`); the skip-on-missing-key guard
-will live at the per-mode level so replay fixtures stay offline forever.
+Replay-mode fixtures run fully offline — no API key needed. LLM-mode
+fixtures (top-level `mode: llm`) consume `EVAL_MODEL` + `EVAL_API_KEY`
+from `.env.eval` (same pattern as `llm_probe`). The pytest shim skips
+LLM-mode fixtures individually when those env vars are missing — replay
+fixtures stay offline forever.
 
 ## Public surface
 
@@ -150,6 +168,12 @@ opt-in:
     tool_retry_count:
       fetch_subscription_item: {min: 0, max: 1}
     fallback_handled_gracefully: true
+
+  # PR D-3 — top-level toggle. When true, the runner skips
+  # session_store.end_session(), leaving sessions.ended_at NULL — used
+  # by inverse fixtures that exercise failure mode #3 (crash). Default
+  # false.
+  simulate_crash: true
 
   # PR D — grounding assertions (substring-based; the topic_attrs lookup
   # variant lands in PR E)

@@ -1,0 +1,33 @@
+# Inverse — mock dispatcher returns an empty string, but the YAML
+# declares `tool_result_non_empty` implicitly (always runs). The
+# orchestration completes the session cleanly (ended_at populated) yet
+# tool_result_non_empty MUST fail.
+#
+# Covers the gemini-advisor delta: edge case where mock tool returns
+# empty / malformed and the harness must still detect the regression.
+
+- name: _inverse_mock_tool_edge_case
+  description: "Inverse — mock returns empty; session still ends cleanly; content assertion catches it."
+
+  turns:
+    - role: user
+      content: "Fetch the kp_queue item."
+
+    - role: assistant
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"source": "kp_queue"}'
+
+    - role: tool
+      tool_call_name: fetch_subscription_item
+
+    - role: assistant
+      content: "I checked but no content was returned. Want me to try another source?"
+
+  mock_tools:
+    fetch_subscription_item:
+      - match: {source: kp_queue}
+        result: ""
+
+  session_assert:
+    ended_at_populated: true

@@ -34,8 +34,8 @@ def check_tool_retry_count(
     violations: list[str] = []
     for tool_name, bounds in spec.items():
         observed = counts.get(tool_name, 0)
-        lo = bounds.get("min", 0)
-        hi = bounds.get("max", float("inf"))
+        lo = float(bounds.get("min", 0))
+        hi = float(bounds.get("max", float("inf")))
         if observed < lo or observed > hi:
             violations.append(f"{tool_name}: observed={observed} not in [{lo}, {hi}]")
     if violations:
