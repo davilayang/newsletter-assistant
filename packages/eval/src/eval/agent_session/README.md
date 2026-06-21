@@ -132,20 +132,25 @@ agent_session/
 │   ├── extraction_fallback.yaml                 replay — sub-agent fallback completes
 │   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
 │   ├── profile_update_intent.yaml               replay — update_profile dispatch
+│   ├── drill_down_invokes_ask_about_content.yaml llm — drill-down routes to ask_about_content
 │   ├── _inverse_empty_tool_result.yaml          content assertion inverse
 │   ├── _inverse_orphan_placeholder.yaml         turn_shape assertion inverse
 │   ├── _inverse_degenerate_response.yaml        grounding inverse (#4)
 │   ├── _inverse_string_boolean_double_fetch.yaml resilience.tool_retry_count inverse
 │   ├── _inverse_mock_tool_edge_case.yaml        empty mock result inverse
 │   ├── _inverse_crash_with_stt_garbles.yaml     crash (#3) + STT garble (#7) inverse
-│   └── _inverse_truncation_then_crash.yaml      clean retry then crash (#3) inverse
+│   ├── _inverse_truncation_then_crash.yaml      clean retry then crash (#3) inverse
+│   ├── _inverse_confabulated_denial.yaml        response_must_not_contain inverse (confabulated denial)
+│   ├── _inverse_not_found_no_recovery.yaml      response_must_not_contain inverse (not-found no recovery)
+│   ├── _inverse_what_stuck_close.yaml           no_unsolicited_recap inverse (what-stuck close)
+│   └── _inverse_stale_anchor_recap.yaml         no_unsolicited_recap inverse (stale anchor recap)
 ├── assertions/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass
-│   ├── content.py                     CapturedToolCall, check_tool_result_non_empty
+│   ├── content.py                     CapturedToolCall, check_tool_result_non_empty, check_response_must_not_contain
 │   ├── db_writes.py                   check_ended_at_populated, check_topic_attrs_populated_for_content
 │   ├── tool_arg_shape.py              check_forbid_string_booleans
-│   ├── turn_shape.py                  check_no_orphan_placeholder
+│   ├── turn_shape.py                  check_no_orphan_placeholder, check_no_unsolicited_recap
 │   ├── latency.py                     check_ttft_p90_under_ms, check_total_duration_under_ms
 │   ├── resilience.py                  check_tool_retry_count, check_fallback_handled_gracefully
 │   └── grounding.py                   check_response_cites_sources, check_relevant_to_prior_context
@@ -184,8 +189,11 @@ from eval.agent_session.mock_tools import (
     MockToolDispatcher, MockRule, NoMockMatch, AmbiguousMockMatch, rules_from_yaml,
 )
 from eval.agent_session.assertions import AssertionResult
-from eval.agent_session.assertions.content import CapturedToolCall, check_tool_result_non_empty
+from eval.agent_session.assertions.content import (
+    CapturedToolCall, check_tool_result_non_empty, check_response_must_not_contain,
+)
 from eval.agent_session.assertions.tool_arg_shape import check_forbid_string_booleans
+from eval.agent_session.assertions.turn_shape import check_no_orphan_placeholder, check_no_unsolicited_recap
 from eval.agent_session.assertions.db_writes import (
     check_ended_at_populated, check_topic_attrs_populated_for_content,
 )
@@ -238,9 +246,15 @@ opt-in:
   db_assert:
     topic_attrs_populated_for_content: "kp_queue::abc123"
 
+  # Content assertions (over assistant turn texts)
+  response_must_not_contain:
+    - "What stuck with you"
+    - "What's the one thing"
+
   # Turn-shape assertions (over assistant turn texts)
   turn_shape:
     no_orphan_placeholder: true
+    no_unsolicited_recap: true
 
   # Resilience assertions
   resilience:

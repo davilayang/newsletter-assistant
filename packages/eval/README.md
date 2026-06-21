@@ -125,7 +125,7 @@ packages/eval/
 │   │   ├── helpers.py, loader.py, runner.py
 │   ├── agent_session/                  ← full-agent harness — see agent_session/README.md
 │   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML fixtures (6 positive + 7 inverse)
+│   │   ├── fixtures/                  ← YAML fixtures (6 positive + 12 inverse)
 │   │   ├── assertions/                ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   └── isolation.py, loader.py, mock_tools.py, runner.py
 │   └── replay/                        ← session-replay substrate — see replay/README.md
