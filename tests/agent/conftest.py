@@ -11,6 +11,7 @@ from agent.tools import (
     fetch_subscription_item,
     fetch_user_content,
     recall,
+    save_brief,
     save_note,
 )
 from core.config import settings as _settings
@@ -65,6 +66,7 @@ def all_tools() -> list:
         fetch_user_content,
         ask_about_content,
         save_note,
+        save_brief,
         recall,
     ]
 
