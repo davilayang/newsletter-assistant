@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.38.5"
+version = "0.38.6"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -198,7 +198,7 @@ help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n
 
 [tool.poe.tasks.test-agent-session]
 cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session"
-help = "Run agent_session fixtures (full-agent harness; replay mode in PR C, LLM-driven mode lands in PR D)"
+help = "Run agent_session fixtures (full-agent harness; replay mode is offline, LLM-driven mode needs .env.eval)"
 
 [tool.poe.tasks.test-agent-session-one]
 cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session -k ${name}"

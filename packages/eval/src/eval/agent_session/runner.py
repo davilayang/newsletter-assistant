@@ -1,14 +1,17 @@
-"""Deterministic replay runner for `agent_session` fixtures.
+"""Runner for `agent_session` fixtures.
 
-PR C scope: the YAML authors every turn (user / assistant with
-`tool_calls` / tool). The runner replays them in order, dispatches each
-assistant `tool_calls` entry through `MockToolDispatcher`, captures the
-result, and persists `session_store` rows (sessions / turns /
-tool_calls).
+Two modes (selected via top-level `mode:` in the fixture YAML):
 
-PR D will layer a real LLM-driven mode (assistant tool_calls produced by
-`gpt-4.1-mini` against the production tool schemas), reusing the same
-mock dispatch + DB write paths. The integration contract stays stable.
+- **Replay mode** (default, `mode: replay`) — the YAML authors every
+  turn (user / assistant with `tool_calls` / tool). The runner replays
+  them in order, dispatches each assistant `tool_calls` entry through
+  `MockToolDispatcher`, captures the result, and persists
+  `session_store` rows (sessions / turns / tool_calls). Fully offline;
+  runs in CI without an API key.
+- **LLM-driven mode** (`mode: llm`) — assistant `tool_calls` produced
+  by `EVAL_MODEL` against the production tool schemas. Reuses the same
+  mock dispatch + DB write paths. Skipped when `EVAL_MODEL` /
+  `EVAL_API_KEY` are missing.
 """
 
 import asyncio
@@ -49,6 +52,7 @@ from eval.agent_session.assertions.tool_arg_shape import (
 from eval.agent_session.assertions.turn_shape import check_no_orphan_placeholder
 from eval.agent_session.isolation import IsolatedPaths, isolated_data_dir
 from eval.agent_session.llm_step import LLMClient, LLMStepResponse
+from eval.agent_session.loader import resolve_recorded_result
 from eval.agent_session.mock_tools import (
     MockToolDispatcher,
     NoMockMatch,
@@ -75,6 +79,7 @@ async def run_fixture(
     llm_client: LLMClient | None = None,
     max_tool_hops: int = 10,
     main_agent_prompt_label: str | None = None,
+    source_sessions_db: Path | None = None,
 ) -> RunResult:
     session_id = session_id or f"agent_session_{uuid.uuid4().hex[:8]}"
     captured: list[CapturedToolCall] = []
@@ -83,12 +88,30 @@ async def run_fixture(
         "agent_session_replay" if mode == "replay" else "agent_session_llm"
     )
 
+    if source_sessions_db is None:
+        # Capture the production sessions.db path BEFORE isolation_data_dir
+        # swaps DB_PATH onto the tmp DB. Recorded-result lookup reads from
+        # the production DB; the tmp DB is empty.
+        from knowledge._db import DB_PATH as _PRODUCTION_SESSIONS_DB
+
+        source_sessions_db = _PRODUCTION_SESSIONS_DB
+
+    def _resolver(*, tool_name: str, session_id: str, turn_ordinal: int) -> str:
+        return resolve_recorded_result(
+            tool_name=tool_name,
+            session_id=session_id,
+            turn_ordinal=turn_ordinal,
+            db_path=source_sessions_db,
+        )
+
     with isolated_data_dir(tmp_dir) as paths:
         session_store.create_session(
             session_id=session_id, main_agent_prompt_label=label
         )
 
-        dispatcher = MockToolDispatcher(rules_from_yaml(fixture))
+        dispatcher = MockToolDispatcher(
+            rules_from_yaml(fixture), recorded_result_resolver=_resolver
+        )
 
         if mode == "llm":
             if llm_client is None:
@@ -188,7 +211,7 @@ async def _replay_turns(
                 )
 
         elif role == "tool":
-            # PR C: tool results are sourced from the dispatcher when the
+            # Tool results are sourced from the dispatcher when the
             # preceding assistant turn fired them. A bare `role: tool` row
             # in YAML is a no-op marker for replay completeness; the
             # canned content already landed via the assistant turn's
@@ -301,10 +324,10 @@ def collect_assertions(
 ) -> list[AssertionResult]:
     """Run every assertion the fixture YAML opts into and return all results.
 
-    PR C surface: `tool_result_non_empty` (always), `forbid_string_booleans`,
+    Always runs: `tool_result_non_empty`, `forbid_string_booleans`,
     `ended_at_populated`, `topic_attrs_populated_for_content`.
 
-    PR D extensions (opt-in per fixture):
+    Opt-in per fixture (set via YAML keys):
 
     - `turn_shape.no_orphan_placeholder`
     - `session_assert.ttft_p90_under_ms` / `session_assert.total_duration_under_ms`
