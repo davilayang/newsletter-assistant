@@ -1,8 +1,8 @@
 # Synthesized — facts churn = 0 in the founding-corpus survey, so we
 # need a fixture that locks in "user-states-preference → update_profile
-# tool call fires exactly once with the right arg shape". `facts` row
-# assertion is deferred to PR E (needs user_store schema mirroring in
-# the tmp DB); for now we assert tool dispatch + envelope.
+# tool call fires exactly once with the right arg shape". Asserts tool
+# dispatch + retry envelope; `facts` row assertion requires user_store
+# schema mirroring in the tmp DB (not yet wired).
 
 - name: profile_update_intent
   description: "User states an explanation preference; update_profile fires exactly once."

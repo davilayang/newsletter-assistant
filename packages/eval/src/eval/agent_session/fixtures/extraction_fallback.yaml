@@ -5,8 +5,8 @@
 # arrives non-empty.
 #
 # Replay mode authors the assistant turn that the fallback chain
-# eventually produces; PR D-part-2's LLM mode will exercise the real
-# fallback timing once a long-running source-content fixture lands.
+# eventually produces; use `mode: llm` to exercise real fallback timing
+# once a long-running source-content fixture lands.
 
 - name: extraction_fallback
   description: "Sub-agent extraction fallback completes; tool_result_non_empty + grounding hold."

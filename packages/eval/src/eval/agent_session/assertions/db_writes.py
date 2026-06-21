@@ -1,6 +1,6 @@
 """DB-write assertions over the tmp `sessions.db` + `raw_store.db`.
 
-Two checks here (PR C scope):
+Two checks:
 
 - `check_ended_at_populated` — failure mode #3 (crash with `ended_at` NULL).
 - `check_topic_attrs_populated_for_content` — failure mode #6 (sub-agent

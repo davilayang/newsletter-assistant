@@ -5,7 +5,7 @@ Covers failure modes #4 (degenerate `ask_about_content`) and #6
 content). Upgrades the proxy `response_min_length` check on those modes
 to explicit grounding checks.
 
-Two checks in PR D (substring-based; no LLM judge needed):
+Two checks (substring-based; no LLM judge needed):
 
 - `check_response_cites_sources` — the response must mention at least
   `min_hits` of the expected source phrases (typically the

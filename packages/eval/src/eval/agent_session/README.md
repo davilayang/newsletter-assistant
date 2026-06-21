@@ -44,31 +44,31 @@ assertion engine, and `_inverse_` convention.
 agent_session/
 ├── README.md
 ├── fixtures/                          ← YAML fixtures
-│   ├── healthy_kp_queue.yaml          PR C
-│   ├── multi_turn_ask_placeholder.yaml PR D-1 — turn_shape + grounding green path
-│   ├── stt_garble_subscription_miss.yaml PR D-2 — LLM-mode positive
-│   ├── extraction_fallback.yaml       PR D-3 — sub-agent fallback completes
-│   ├── truncation_clean_retry.yaml    PR D-3 — truncation + bypass_truncation retry
-│   ├── profile_update_intent.yaml     PR D-3 — synthesized; update_profile dispatch
-│   ├── _inverse_empty_tool_result.yaml         PR C — content
-│   ├── _inverse_orphan_placeholder.yaml        PR D-1 — turn_shape
-│   ├── _inverse_degenerate_response.yaml       PR D-1 — grounding (#4)
-│   ├── _inverse_string_boolean_double_fetch.yaml PR D-1 — resilience.tool_retry_count
-│   ├── _inverse_mock_tool_edge_case.yaml       PR D-2 — empty mock result
-│   ├── _inverse_crash_with_stt_garbles.yaml    PR D-3 — crash (#3) + STT garble (#7)
-│   └── _inverse_truncation_then_crash.yaml     PR D-3 — clean retry then crash (#3)
+│   ├── healthy_kp_queue.yaml                    replay — content + tool_arg_shape + db_writes
+│   ├── multi_turn_ask_placeholder.yaml          replay — turn_shape + grounding green path
+│   ├── stt_garble_subscription_miss.yaml        llm — STT garble positive
+│   ├── extraction_fallback.yaml                 replay — sub-agent fallback completes
+│   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
+│   ├── profile_update_intent.yaml               replay — update_profile dispatch
+│   ├── _inverse_empty_tool_result.yaml          content assertion inverse
+│   ├── _inverse_orphan_placeholder.yaml         turn_shape assertion inverse
+│   ├── _inverse_degenerate_response.yaml        grounding inverse (#4)
+│   ├── _inverse_string_boolean_double_fetch.yaml resilience.tool_retry_count inverse
+│   ├── _inverse_mock_tool_edge_case.yaml        empty mock result inverse
+│   ├── _inverse_crash_with_stt_garbles.yaml     crash (#3) + STT garble (#7) inverse
+│   └── _inverse_truncation_then_crash.yaml      clean retry then crash (#3) inverse
 ├── assertions/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass
 │   ├── content.py                     CapturedToolCall, check_tool_result_non_empty
 │   ├── db_writes.py                   check_ended_at_populated, check_topic_attrs_populated_for_content
 │   ├── tool_arg_shape.py              check_forbid_string_booleans
-│   ├── turn_shape.py    PR D          check_no_orphan_placeholder
-│   ├── latency.py       PR D          check_ttft_p90_under_ms, check_total_duration_under_ms
-│   ├── resilience.py    PR D          check_tool_retry_count, check_fallback_handled_gracefully
-│   └── grounding.py     PR D          check_response_cites_sources, check_relevant_to_prior_context
+│   ├── turn_shape.py                  check_no_orphan_placeholder
+│   ├── latency.py                     check_ttft_p90_under_ms, check_total_duration_under_ms
+│   ├── resilience.py                  check_tool_retry_count, check_fallback_handled_gracefully
+│   └── grounding.py                   check_response_cites_sources, check_relevant_to_prior_context
 ├── isolation.py                       isolated_data_dir — tmp DATA_DIR + fresh DB_PATH bindings per fixture
-├── llm_step.py          PR D-part-2   LLMClient protocol + OpenAIClient (production) + LLMStepResponse / LLMToolCall
+├── llm_step.py                        LLMClient protocol + OpenAIClient (production) + LLMStepResponse / LLMToolCall
 ├── loader.py                          load_fixtures + fixture_ids + resolve_recorded_result contract
 ├── mock_tools.py                      MockToolDispatcher (subset match + nth ordinal + ambiguous hard-fail)
 └── runner.py                          run_fixture + collect_assertions (replay + llm mode dispatch)
@@ -115,7 +115,7 @@ is reserved for `post_session` checks only.
 
 ## YAML schema
 
-PR C schema (replay mode) is a superset of `llm_probe`. New keys are
+The agent_session YAML schema is a superset of `llm_probe`. New keys are
 opt-in:
 
 ```yaml
@@ -143,40 +143,36 @@ opt-in:
     fetch_subscription_item:
       forbid_string_booleans: [bypass_truncation]
 
-  # Session-level assertions
+  # Session-level assertions. ttft_p90_under_ms +
+  # total_duration_under_ms read from llm_events.ttft_ms + session
+  # started_at/ended_at delta; replay-mode fixtures noop-pass them
+  # since no llm_events fire — LLM-driven mode populates them.
   session_assert:
     ended_at_populated: true
-
-  # DB-write assertions (PR C wires topic_attrs_populated_for_content;
-  # PR D expands the set)
-  db_assert:
-    topic_attrs_populated_for_content: "kp_queue::abc123"
-
-  # PR D — turn-shape assertions (over assistant turn texts)
-  turn_shape:
-    no_orphan_placeholder: true
-
-  # PR D — latency assertions (over llm_events.ttft_ms + session
-  # started_at/ended_at delta; replay-mode fixtures noop-pass since
-  # no llm_events fire — LLM-driven mode will populate them)
-  session_assert:
     ttft_p90_under_ms: 8000
     total_duration_under_ms: 60000
 
-  # PR D — resilience assertions
+  # DB-write assertions
+  db_assert:
+    topic_attrs_populated_for_content: "kp_queue::abc123"
+
+  # Turn-shape assertions (over assistant turn texts)
+  turn_shape:
+    no_orphan_placeholder: true
+
+  # Resilience assertions
   resilience:
     tool_retry_count:
       fetch_subscription_item: {min: 0, max: 1}
     fallback_handled_gracefully: true
 
-  # PR D-3 — top-level toggle. When true, the runner skips
+  # Top-level crash toggle. When true, the runner skips
   # session_store.end_session(), leaving sessions.ended_at NULL — used
   # by inverse fixtures that exercise failure mode #3 (crash). Default
   # false.
   simulate_crash: true
 
-  # PR D — grounding assertions (substring-based; the topic_attrs lookup
-  # variant lands in PR E)
+  # Grounding assertions (substring-based)
   grounding:
     response_cites_sources:
       expected_phrases: ["LSH attention", "block-wise hashing"]
@@ -200,11 +196,11 @@ opt-in:
    assertion will catch the regression deterministically.
 
 JSONPath / callable matchers are deferred until subset matching hits a
-real wall in PR D / E fixtures.
+real wall in practice.
 
 ## `from_session:` recorded results
 
-Wired in PR E. The dispatcher reads `core_llm_calls.output` from the
+The dispatcher reads `core_llm_calls.output` from the
 production `sessions.db` and returns it as the canned mock result —
 free fidelity, zero invention.
 

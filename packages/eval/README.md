@@ -10,7 +10,7 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 | `eval.benchmark`    | Offline, on demand | A/B prompt comparisons with LLM-as-judge for prompt iteration | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
 | `eval.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/llm_probe/README.md`](src/eval/llm_probe/README.md) |
 | `eval.replay`       | On demand, forensic | Re-run recorded production sessions through prompt / policy / intent / tool-binding variants | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
-| `eval.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. PR C ships replay mode (1 fixture + 1 inverse); PR D adds LLM-driven mode + the founding corpus | [`src/eval/agent_session/README.md`](src/eval/agent_session/README.md) |
+| `eval.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports replay mode (fully offline) and LLM-driven mode (`mode: llm`; needs `.env.eval`) | [`src/eval/agent_session/README.md`](src/eval/agent_session/README.md) |
 
 ## Consistency contract — one rule per axis
 
@@ -21,7 +21,7 @@ Every category follows the same shape so the next person finding the right surfa
 | **Fixtures** | If a category has YAML fixtures, they live in `src/eval/<category>/fixtures/`. One fixture home per category — no `tests/eval/fixtures/`, no top-level `scenarios/`. |
 | **Docs** | Every load-bearing category has `src/eval/<category>/README.md`. This top-level README is the index — link out, don't duplicate. |
 | **Tests** | Harness-shim entry points live in `tests/agent/` (per-category one shim, e.g. `test_llm_probes.py`). Module unit tests live in `tests/eval/`. |
-| **Mock boundary** (agent_session) | At the fetcher (`core.fetcher.fetch_and_cache`), never at the `@function_tool` decorator — otherwise sub-agent extraction inside tool bodies can't fire. PR C runs in replay mode (YAML authors assistant `tool_calls`); PR D's LLM-driven mode enforces the same boundary. |
+| **Mock boundary** (agent_session) | At the fetcher (`core.fetcher.fetch_and_cache`), never at the `@function_tool` decorator — otherwise sub-agent extraction inside tool bodies can't fire. Both replay mode (YAML authors assistant `tool_calls`) and LLM-driven mode enforce the same boundary. |
 
 ## Quick start
 
@@ -30,7 +30,7 @@ Every category follows the same shape so the next person finding the right surfa
 uv run poe test-llm-probe                                                # all probes (requires .env.eval)
 uv run poe test-llm-probe-one stt                                        # filter by name
 
-# agent_session — pre-merge harness (replay mode in PR C; no API key needed)
+# agent_session — pre-merge harness (replay-mode fixtures need no API key)
 uv run poe test-agent-session                                            # all fixtures
 uv run poe test-agent-session-one healthy_kp_queue                       # filter by name
 
@@ -117,8 +117,8 @@ packages/eval/
 │   │   ├── helpers.py, loader.py, runner.py
 │   ├── agent_session/                  ← full-agent harness — see agent_session/README.md
 │   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML fixtures (PR C: 1 + 1 inverse; PR D adds 12)
-│   │   ├── assertions/                ← content / tool_arg_shape / db_writes (PR C)
+│   │   ├── fixtures/                  ← YAML fixtures (6 positive + 7 inverse)
+│   │   ├── assertions/                ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   └── isolation.py, loader.py, mock_tools.py, runner.py
 │   └── replay/                        ← session-replay substrate — see replay/README.md
 │       ├── README.md

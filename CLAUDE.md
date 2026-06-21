@@ -121,13 +121,13 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B, `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` ships PR C in replay mode (1 fixture + 1 inverse, no API key); PR D will layer an LLM-driven mode + a 12-fixture founding corpus on top of the same dispatcher / assertion engine.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B, `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
 uv run poe test-llm-probe                         # Run all llm_probe evals
 uv run poe test-llm-probe-one stt                 # Run by name (substring match)
-uv run poe test-agent-session                     # Run all agent_session fixtures (no API key for PR C)
+uv run poe test-agent-session                     # Run all agent_session fixtures (replay mode needs no API key)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
@@ -210,7 +210,7 @@ packages/
     post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
     benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
     llm_probe/            # LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
-    agent_session/        # Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (PR C: replay mode, no API key; PR D: LLM-driven mode + 12-fixture corpus)
+    agent_session/        # Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
     replay/               # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
   eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb` — see notebooks/README.md
     ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench

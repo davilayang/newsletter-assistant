@@ -1,6 +1,6 @@
 """Resilience assertions — covers failure mode #2 (LLM fallback chain).
 
-Two checks in PR D:
+Two checks:
 
 - `check_tool_retry_count` — per-tool occurrence count must fall inside
   the `{min, max}` envelope declared by the fixture. Catches both
@@ -10,9 +10,6 @@ Two checks in PR D:
   (`is_fallback=1`), the session must still produce at least one
   assistant turn after that fallback fires. Otherwise the fallback
   chain aborted before the user got a reply.
-
-`check_latency_spike_acknowledged` is deferred to PR E — needs the
-per-turn TTS-handle metadata that the replay runner doesn't capture.
 """
 
 from collections import Counter
