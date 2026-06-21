@@ -5,7 +5,11 @@ Versioned markdown prompts shared across the OS. Three families today:
 - **`main_agent/`** — the LiveKit voice agent's system prompt. Consumed by
   `services/agent/src/agent/agent.py` at import time. The `main_agent` slot
   in `packages/eval/src/eval/benchmark/__init__.py` is queued as a future
-  A/B suite — when it lands, it loads from here too.
+  A/B suite — when it lands, it loads from here too. Labels: `v1`–`v4`
+  (production default `v4`), `v4-no-policy` (ablation); `v5` — forks `v4`,
+  adds the save_note/save_brief Save-rubric section; selectable via
+  `MAIN_AGENT_PROMPT_LABEL=v5` but service flip is deferred (production stays
+  on `v4` until LLM-mode fixtures gate the promotion).
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
   `narrative_v1.md` produces the markdown sections returned to the voice agent

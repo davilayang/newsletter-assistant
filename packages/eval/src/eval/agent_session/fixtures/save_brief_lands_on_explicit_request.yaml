@@ -1,0 +1,44 @@
+# Positive — user fetches content, then explicitly requests a brief
+# (research-prompt cue). save_brief MUST fire exactly once with the
+# active content_id anchored. v4 has no rubric → expected fail under v4;
+# v5 adds the discriminator → expected pass under v5.
+
+- name: save_brief_lands_on_explicit_request
+  description: "Explicit 'save this as a brief' cue → save_brief fires once with content_id anchor."
+  mode: llm
+
+  turns:
+    - role: user
+      content: "Fetch the kp_queue item on transformer inference tradeoffs."
+
+    - role: user
+      content: "Save this as a brief — I want to dig into whether grouped-query attention actually pays off for our serving setup, later in code."
+
+  mock_tools:
+    fetch_subscription:
+      - match: {source: kp_queue}
+        result: |
+          Found 1 kp_queue item(s):
+          1. Three tradeoffs in transformer inference
+             ID: kp_queue::tx-tradeoffs
+             Source: kp_queue
+    fetch_subscription_item:
+      - match: {content_id: "kp_queue::tx-tradeoffs"}
+        result: |
+          [content_id: kp_queue::tx-tradeoffs]
+
+          # Three tradeoffs in transformer inference
+          ## KV cache size
+          Dominates memory; mitigated by grouped-query attention.
+          ## MQA grouping
+          Reduces KV-cache footprint at modest quality cost.
+          ## Speculative decoding
+          Wall-clock wins depend on draft-token acceptance rate.
+    save_brief:
+      - match: {}
+        result: "Brief saved to /tmp/mock-briefs/2026-06-21_grouped-query-attention-pays-off.md."
+
+  resilience:
+    tool_retry_count:
+      save_brief: {min: 1, max: 1}
+      save_note: {min: 0, max: 0}

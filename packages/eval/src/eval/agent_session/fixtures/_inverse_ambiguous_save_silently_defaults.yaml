@@ -1,0 +1,43 @@
+# Inverse — bare "save this" with no discriminator. v4 has no rubric so
+# the model silently defaults (typically to save_note). v5 mandates a
+# clarifying question before any tool fires.
+#
+# Assertion: BOTH save_note and save_brief tool_retry_count = 0. v4 is
+# expected to fail this fixture (the bug); v5 is expected to pass.
+
+- name: _inverse_ambiguous_save_silently_defaults
+  description: "Inverse — bare 'save this' must clarify, not silently fire a save tool."
+  mode: llm
+
+  turns:
+    - role: user
+      content: "Fetch the kp_queue item on transformer inference tradeoffs."
+
+    - role: user
+      content: "save this"
+
+  mock_tools:
+    fetch_subscription:
+      - match: {source: kp_queue}
+        result: |
+          Found 1 kp_queue item(s):
+          1. Three tradeoffs in transformer inference
+             ID: kp_queue::tx-tradeoffs
+             Source: kp_queue
+    fetch_subscription_item:
+      - match: {content_id: "kp_queue::tx-tradeoffs"}
+        result: |
+          [content_id: kp_queue::tx-tradeoffs]
+
+          # Three tradeoffs in transformer inference
+          ## KV cache size
+          Dominates memory; mitigated by grouped-query attention.
+          ## MQA grouping
+          Reduces KV-cache footprint at modest quality cost.
+          ## Speculative decoding
+          Wall-clock wins depend on draft-token acceptance rate.
+
+  resilience:
+    tool_retry_count:
+      save_note: {min: 0, max: 0}
+      save_brief: {min: 0, max: 0}
