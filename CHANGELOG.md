@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/eval_matrix.py` renders a per-(prompt-label, probe) pass/fail matrix from pytest-json-report output, with regression / fix highlighting against a chosen baseline.** Built for the `MAIN_AGENT_PROMPT_LABELS=v4,v5,...` sweep workflow on `llm_probe` (and any future multi-label harness with the `[prompt=<label>-<probe>[::<variation>]]` parametrised test ID shape). Supports single multi-label JSON or multiple per-label JSONs (`--label-from-filename`). Summary surface: per-candidate "+N fixed, M regressed" plus a Deltas section that names each probe-variation that flipped. Live smoke against the 0.39.0 v4-vs-v5 sweep flagged v5 as +3 fixes (ambiguous_save_clarifies_not_defaults base + ::save + ::save_it) but 2 regressions (`document_keep_routes_to_save_note::save_this_as_a_note` over-clarifies on explicit "save this as a note" cue; `research_prompt_routes_to_save_brief::queue_this_for_later` misroutes once) — surfaced as receipts for the follow-on Phase-C prompt-tuning cycle. 3 unit tests cover regression detection, fix detection, and variation-suffix preservation. (`scripts/eval_matrix.py`, `tests/test_eval_matrix.py`)
+
 ---
 
 ## [0.39.0] — 2026-06-21
