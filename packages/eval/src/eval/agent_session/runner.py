@@ -49,6 +49,7 @@ from eval.agent_session.assertions.tool_arg_shape import (
 from eval.agent_session.assertions.turn_shape import check_no_orphan_placeholder
 from eval.agent_session.isolation import IsolatedPaths, isolated_data_dir
 from eval.agent_session.llm_step import LLMClient, LLMStepResponse
+from eval.agent_session.loader import resolve_recorded_result
 from eval.agent_session.mock_tools import (
     MockToolDispatcher,
     NoMockMatch,
@@ -75,6 +76,7 @@ async def run_fixture(
     llm_client: LLMClient | None = None,
     max_tool_hops: int = 10,
     main_agent_prompt_label: str | None = None,
+    source_sessions_db: Path | None = None,
 ) -> RunResult:
     session_id = session_id or f"agent_session_{uuid.uuid4().hex[:8]}"
     captured: list[CapturedToolCall] = []
@@ -83,12 +85,30 @@ async def run_fixture(
         "agent_session_replay" if mode == "replay" else "agent_session_llm"
     )
 
+    if source_sessions_db is None:
+        # Capture the production sessions.db path BEFORE isolation_data_dir
+        # swaps DB_PATH onto the tmp DB. Recorded-result lookup reads from
+        # the production DB; the tmp DB is empty.
+        from knowledge._db import DB_PATH as _PRODUCTION_SESSIONS_DB
+
+        source_sessions_db = _PRODUCTION_SESSIONS_DB
+
+    def _resolver(*, tool_name: str, session_id: str, turn_ordinal: int) -> str:
+        return resolve_recorded_result(
+            tool_name=tool_name,
+            session_id=session_id,
+            turn_ordinal=turn_ordinal,
+            db_path=source_sessions_db,
+        )
+
     with isolated_data_dir(tmp_dir) as paths:
         session_store.create_session(
             session_id=session_id, main_agent_prompt_label=label
         )
 
-        dispatcher = MockToolDispatcher(rules_from_yaml(fixture))
+        dispatcher = MockToolDispatcher(
+            rules_from_yaml(fixture), recorded_result_resolver=_resolver
+        )
 
         if mode == "llm":
             if llm_client is None:

@@ -30,7 +30,7 @@ real wall in Phase 2/3.
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 
 class NoMockMatch(Exception):
@@ -58,6 +58,7 @@ def _is_subset(small: dict[str, Any], big: dict[str, Any]) -> bool:
 @dataclass
 class MockToolDispatcher:
     rules: list[MockRule]
+    recorded_result_resolver: Callable[..., str] | None = None
     _call_counts: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
     def dispatch(self, tool_name: str, arguments: dict[str, Any]) -> str:
@@ -84,7 +85,19 @@ class MockToolDispatcher:
                 f"no mock for {tool_name}({arguments!r}) at nth={current_nth}"
             )
 
-        return candidates[0].result
+        rule = candidates[0]
+        if rule.from_session:
+            if self.recorded_result_resolver is None:
+                raise RuntimeError(
+                    f"rule for {tool_name} declares from_session={rule.from_session!r} "
+                    "but dispatcher has no recorded_result_resolver wired"
+                )
+            return self.recorded_result_resolver(
+                tool_name=rule.tool_name,
+                session_id=rule.from_session,
+                turn_ordinal=rule.turn_ordinal or 1,
+            )
+        return rule.result
 
 
 def rules_from_yaml(fixture: dict[str, Any]) -> list[MockRule]:

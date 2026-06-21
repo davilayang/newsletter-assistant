@@ -204,25 +204,36 @@ real wall in PR D / E fixtures.
 
 ## `from_session:` recorded results
 
-The signature ships in PR C; the implementation lands in PR E.
+Wired in PR E. The dispatcher reads `core_llm_calls.output` from the
+production `sessions.db` and returns it as the canned mock result —
+free fidelity, zero invention.
 
 ```yaml
 mock_tools:
   ask_about_content:
-    from_session: newsletter-ca727293d60c   # Phase 3 — borrow real prod output
-    turn_ordinal: 3
+    - match: {content_id: kp_queue::abc}
+      from_session: newsletter-ca727293d60c   # local sessions.db
+      turn_ordinal: 3                          # 1-based N-th call to this caller
 ```
 
-`resolve_recorded_result(tool_name, session_id, turn_ordinal)` raises
-`NotImplementedError("from_session: lookup wired in PR E; use inline
-literal in mock_tools.<tool_name>.result for now")` until PR E flips it
-on. Fixture authors who write `from_session:` before PR E lands get a
-visible error rather than a silent empty result.
+Scope is **sub-agent calls only** — anything routed through
+`core.llm.invoke._emit_telemetry`'s chokepoint into `core_llm_calls`
+(`extract_content`, `ask_about_content`, `profile_processor`,
+`summarize`, MCP extraction-cache). Voice-loop tool result lookup from
+`tool_calls` is out of scope; use inline-literal `result:` for those.
 
-PR D scope clarification: `recorded_tool_result` covers sub-agent calls
-only (anything in `core_llm_calls` — `extract_content`,
-`ask_about_content`, `profile_processor`, `summarize`). Voice-loop tool
-result lookup from `tool_calls` is deferred to PR E if needed.
+The dispatcher takes a `recorded_result_resolver` callable at
+construction (`runner.run_fixture` wires the production
+`knowledge._db.DB_PATH` it captures *before* `isolated_data_dir` swaps
+to the tmp DB). Calling `dispatch()` on a rule with `from_session` set
+but no resolver wired raises `RuntimeError` — the seam is explicit, not
+silent.
+
+**Skip-when-missing.** The pytest shim skips fixtures whose
+`from_session: <id>` references a session not present in the local
+`sessions.db` (the shim catches `ValueError` from
+`resolve_recorded_result`). CI never breaks on a portable repo; local
+runs that have the recorded session get real fidelity.
 
 ## Adding a fixture
 

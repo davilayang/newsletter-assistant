@@ -6,17 +6,21 @@ fixture dicts. Schema is a superset of `llm_probe` (see
 `tool_argument_shape`, `db_assert`, `session_assert`, `turn_shape`,
 `resilience`).
 
-`resolve_recorded_result(...)` is the canned-result lookup contract — the
-*signature* ships in PR C so fixture authors writing `from_session: <id>`
-get a visible `NotImplementedError` rather than a silent empty result. The
-implementation lands in PR E (reads `sessions.db.core_llm_calls` from the
-referenced session).
+`resolve_recorded_result(...)` reads the N-th `core_llm_calls.output` row
+for the given `caller_name` from the supplied `sessions.db`. Scope is
+sub-agent calls only (`extract_content`, `ask_about_content`,
+`profile_processor`, `summarize`, MCP extraction-cache) — those persist
+through `core.llm.invoke._emit_telemetry`'s chokepoint into
+`core_llm_calls`. Voice-loop tool result lookup from `tool_calls` is not
+in scope.
 """
 
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from knowledge import session_store
 
 _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
@@ -34,10 +38,18 @@ def fixture_ids(fixtures: list[dict[str, Any]]) -> list[str]:
 
 
 def resolve_recorded_result(
-    *, tool_name: str, session_id: str, turn_ordinal: int
+    *,
+    tool_name: str,
+    session_id: str,
+    turn_ordinal: int,
+    db_path: Path | None = None,
 ) -> str:
-    raise NotImplementedError(
-        "from_session: lookup wired in PR E; use inline literal in "
-        "mock_tools.<tool_name>.result for now "
-        f"(requested {tool_name=} {session_id=} {turn_ordinal=})"
+    rows = session_store.get_core_llm_calls(
+        session_id, caller_name=tool_name, db_path=db_path
     )
+    if turn_ordinal < 1 or turn_ordinal > len(rows):
+        raise ValueError(
+            f"turn_ordinal {turn_ordinal} out of range; "
+            f"session {session_id!r} caller {tool_name!r} has {len(rows)} call(s)"
+        )
+    return rows[turn_ordinal - 1].output

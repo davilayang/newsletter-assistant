@@ -48,7 +48,15 @@ async def test_agent_session_fixture(fixture: dict, tmp_path: Path, request):
             llm_client=OpenAIClient(),
         )
 
-    result = await run_fixture(fixture, **kwargs)
+    try:
+        result = await run_fixture(fixture, **kwargs)
+    except ValueError as exc:
+        if "turn_ordinal" in str(exc) or "has 0 call(s)" in str(exc):
+            pytest.skip(
+                f"fixture {fixture['name']!r} references a recorded session "
+                f"missing from the local sessions.db: {exc}"
+            )
+        raise
     assertions = collect_assertions(fixture, result)
 
     if fixture["name"].startswith("_inverse_"):

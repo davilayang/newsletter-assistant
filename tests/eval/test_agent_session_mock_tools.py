@@ -121,3 +121,63 @@ def test_rules_from_yaml_parses_mock_tools_block():
 
 def test_rules_from_yaml_returns_empty_when_no_mock_tools():
     assert rules_from_yaml({}) == []
+
+
+def test_rules_from_yaml_picks_up_from_session_and_turn_ordinal():
+    fixture = {
+        "mock_tools": {
+            "ask_about_content": [
+                {
+                    "match": {"content_id": "x"},
+                    "from_session": "newsletter-abc",
+                    "turn_ordinal": 3,
+                }
+            ]
+        }
+    }
+    rules = rules_from_yaml(fixture)
+    assert rules[0].from_session == "newsletter-abc"
+    assert rules[0].turn_ordinal == 3
+
+
+def test_dispatcher_resolves_from_session_via_callback():
+    captured: dict = {}
+
+    def fake_resolver(*, tool_name, session_id, turn_ordinal):
+        captured["args"] = (tool_name, session_id, turn_ordinal)
+        return "canned from recorded session"
+
+    dispatcher = MockToolDispatcher(
+        rules=[
+            MockRule(
+                tool_name="ask_about_content",
+                match={"content_id": "x"},
+                nth=1,
+                result="",
+                from_session="newsletter-abc",
+                turn_ordinal=3,
+            )
+        ],
+        recorded_result_resolver=fake_resolver,
+    )
+    out = dispatcher.dispatch("ask_about_content", {"content_id": "x"})
+    assert out == "canned from recorded session"
+    assert captured["args"] == ("ask_about_content", "newsletter-abc", 3)
+
+
+def test_dispatcher_raises_when_from_session_present_but_no_resolver():
+    dispatcher = MockToolDispatcher(
+        rules=[
+            MockRule(
+                tool_name="ask_about_content",
+                match={"content_id": "x"},
+                nth=1,
+                result="",
+                from_session="newsletter-abc",
+                turn_ordinal=3,
+            )
+        ]
+    )
+    with pytest.raises(RuntimeError) as exc:
+        dispatcher.dispatch("ask_about_content", {"content_id": "x"})
+    assert "resolver" in str(exc.value).lower()
