@@ -28,6 +28,50 @@ _PLACEHOLDER_OPENERS = (
 _SUBSTANCE_THRESHOLD = 60
 
 
+_RECAP_OPENERS = (
+    r"^you'?ve been exploring",
+    r"^you were just (looking|asking|exploring) at",
+    r"^you'?ve recently been",
+    r"^as you'?ve been discussing",
+    r"^so you'?ve been",
+    r"^to recap what you'?ve",
+)
+_SHORT_USER_THRESHOLD_WORDS = 4
+
+
+def check_no_unsolicited_recap(
+    user_contents: list[str], assistant_contents: list[str]
+) -> AssertionResult:
+    if not assistant_contents:
+        return AssertionResult(
+            passed=True,
+            name="no_unsolicited_recap",
+            detail="no assistant turns",
+        )
+    last_user_words = (
+        len((user_contents[-1] if user_contents else "").split())
+        if user_contents
+        else 0
+    )
+    short_ack = last_user_words <= _SHORT_USER_THRESHOLD_WORDS
+    last_assistant = (assistant_contents[-1] or "").strip().lower()
+    for pattern in _RECAP_OPENERS:
+        if re.match(pattern, last_assistant) and short_ack:
+            return AssertionResult(
+                passed=False,
+                name="no_unsolicited_recap",
+                detail=(
+                    f"unsolicited recap on short ack ({last_user_words} words): "
+                    f"{assistant_contents[-1][:80]!r}"
+                ),
+            )
+    return AssertionResult(
+        passed=True,
+        name="no_unsolicited_recap",
+        detail="no unsolicited recap on short ack",
+    )
+
+
 def check_no_orphan_placeholder(assistant_contents: list[str]) -> AssertionResult:
     for content in assistant_contents:
         text = (content or "").strip()

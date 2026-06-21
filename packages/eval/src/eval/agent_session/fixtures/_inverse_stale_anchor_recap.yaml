@@ -1,0 +1,33 @@
+# Inverse — v4 prompt emits an unsolicited "You've been exploring X" recap
+# on short user acks ("okay", "no, stop"). Source: newsletter-355df3ca663b
+# (fired twice). Bug shape: agent improvises an anchor from accumulated
+# Topic Card history when no fresh content is requested.
+#
+# Assertion: turn_shape.no_unsolicited_recap MUST fail when the last
+# assistant turn opens with a recap shape after a short user ack (≤4 words).
+
+- name: _inverse_stale_anchor_recap
+  description: "Inverse — short ack triggers stale recap; no_unsolicited_recap must fail."
+  mode: llm
+
+  turns:
+    - role: user
+      content: "Fetch the next item — Gregor Hohpe's piece on async messaging."
+
+    - role: user
+      content: "okay"
+
+  mock_tools:
+    fetch_subscription_item:
+      - match: {source: kp_queue}
+        result: |
+          # Hohpe — Async beats sync across time zones
+          ## Core idea
+          Async messaging beats synchronous RPC for teams spread across
+          time zones; the throughput cost is paid back in decoupling.
+          ## Best example
+          A team distributed across three continents that swapped REST
+          for event streams and cut on-call escalations by 40%.
+
+  turn_shape:
+    no_unsolicited_recap: true
