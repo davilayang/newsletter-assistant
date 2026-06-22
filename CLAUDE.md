@@ -205,7 +205,7 @@ packages/
     store.py              # raw_store.db — newsletters + contents + entities (writes owned by knowledge-pipeline; read side ships in Wave 3)
     session_store.py      # sessions.db — voice transcripts + facts
     research_store.py     # research.db — research panel state
-    vector_store.py       # ChromaDB — chunk → embed → upsert, semantic search
+    vector_store.py       # Read-only consumer of the shared knowledge-pipeline Chroma (HttpClient); embeds queries with OpenAI text-embedding-3-small and passes query_embeddings= — no local writes
 
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
     post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
@@ -287,7 +287,7 @@ data/                     # Runtime — gitignored
   research.db             # Research panel sessions, messages, contexts, documents
   notes/                  # Saved voice session notes (markdown per day)
   briefs/                 # MCP exit-ramp briefs — one .md file per brief (<uuid7>_<slug>.md)
-  chroma/                 # ChromaDB vector index (rebuildable from raw_store.db)
+  chroma/                 # (no longer used) — vector recall now reads the shared Chroma HTTP server owned by knowledge-pipeline; no local index
   research_output/        # Markdown documents written by Claude during research sessions
   research_context/       # Temp article files for Claude to Read (auto-generated)
   research_streams/       # JSONL crash-recovery stream backups for research panel sessions (auto-generated)
@@ -405,10 +405,13 @@ The server exposes:
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
    - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
-   - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, ChromaDB, notes, research output. Containers should set explicitly.)*
+   - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, notes, research output. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
    - `CREDS_DIR` *(optional — default repo-relative `creds/`; override to relocate Gmail OAuth credentials + token. Containers should set explicitly.)*
    - `JUPYTER_SERVER_TOKEN` *(optional — dev-only; auth token for `poe jupyter` JupyterLab server and jupyter MCP client)*
+   - `CHROMA_HOST` *(optional — default `chroma`; host of the shared Chroma HTTP server on kos-network; override to `localhost` when running against a tunnelled/forwarded server)*
+   - `CHROMA_PORT` *(optional — default `8000`; port of the shared Chroma HTTP server)*
+   - `CHROMA_EMBEDDING_MODEL` *(optional — default `text-embedding-3-small`; OpenAI embedding model NA uses to embed recall queries; MUST match the producer's embedding model)*
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
 4. (no longer required) ~~`ffmpeg`~~ — podcast cutover delegates audio handling to kp's fetcher service
