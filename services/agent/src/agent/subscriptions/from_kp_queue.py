@@ -14,7 +14,7 @@ import httpx
 
 from core.config import settings
 from knowledge import store
-from knowledge.fetcher.kp_queue import lookup_extracted_titles
+from knowledge.fetcher.kp_queue import lookup_canonical_urls, lookup_extracted_titles
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
 
@@ -298,6 +298,14 @@ async def fetch_kp_queue_subscription(
     # Listing uses Notion `Name` (user-given) over kp's `extracted_title`
     # so the agent labels items by what the user typed in Notion.
 
+    # kp's canonical_url is the key the `kp_queue_cache` drilldown matches on.
+    # Store it (not the Notion display URL) so a youtu.be/?si= capture still
+    # hits the cache instead of re-fetching. NULL canonical → Notion URL.
+    canonical_urls = await loop.run_in_executor(
+        None,
+        lambda: lookup_canonical_urls([r["notion_page_id"] for r in page_rows]),
+    )
+
     # Stub per item — same shape as RSS/YouTube, no newsletter row.
     for row in page_rows:
         content_id = store.make_content_id(source_key, row["notion_page_id"])
@@ -310,7 +318,7 @@ async def fetch_kp_queue_subscription(
                 title=row["title"],
                 newsletter_id=None,
                 author=row["author"] or default_author,
-                url=row["url"],
+                url=canonical_urls.get(row["notion_page_id"]) or row["url"],
                 content_origin="kp_queue",
             ),
         )

@@ -262,6 +262,42 @@ def _validate_followups(output: str | None) -> Followups | None:
         return None
 
 
+def lookup_canonical_urls(notion_page_ids: list[str]) -> dict[str, str]:
+    """Return ``{notion_page_id: canonical_url}`` for the given page ids.
+
+    The kp_queue listing stores this as the content stub's URL so the later
+    drilldown's ``kp_queue_cache`` lookup matches ``queue_items.canonical_url``.
+    A ``youtu.be/<id>?si=...`` display URL fails that match — ``normalize_url``
+    strips the query off a ``youtu.be`` host, hitting neither the stored
+    ``url`` (keeps ``?si=``) nor ``canonical_url`` (www ``/watch?v=`` form).
+    Rows with a NULL ``canonical_url`` are omitted so the caller can fall
+    back to the Notion display URL.
+    """
+    if not notion_page_ids:
+        return {}
+    db_path = settings.kp_queue_db_path
+    if not db_path:
+        return {}
+    placeholders = ",".join("?" * len(notion_page_ids))
+    sql = f"""
+        SELECT notion_page_id, canonical_url
+          FROM queue_items
+         WHERE notion_page_id IN ({placeholders})
+           AND canonical_url IS NOT NULL
+    """
+    try:
+        with _connect_ro(db_path) as conn:
+            rows = conn.execute(sql, notion_page_ids).fetchall()
+    except sqlite3.OperationalError as exc:
+        logger.warning(
+            "kp_queue_cache.lookup_canonical_urls: queue.db unreachable at %s — %s",
+            db_path,
+            exc,
+        )
+        return {}
+    return {r["notion_page_id"]: r["canonical_url"] for r in rows if r["canonical_url"]}
+
+
 def lookup_extracted_titles(notion_page_ids: list[str]) -> dict[str, str]:
     """Return ``{notion_page_id: extracted_title}`` for the given page ids.
 

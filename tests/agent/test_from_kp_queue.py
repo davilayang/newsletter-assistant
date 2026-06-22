@@ -235,6 +235,118 @@ async def test_fetch_kp_queue_subscription_uses_native_status_filter(kp_env):
     assert status_clause["status"]["equals"] == "Ready"
 
 
+@pytest.mark.asyncio
+async def test_fetch_kp_queue_subscription_stubs_youtube_with_canonical_url(
+    kp_env, monkeypatch, tmp_path
+):
+    """YouTube queue rows: the persisted stub URL must be kp's
+    `canonical_url` (the www `/watch?v=` form), not the Notion display URL
+    (`youtu.be/<id>?si=...`). The `kp_queue_cache` lookup runs `normalize_url`,
+    which strips the query off a `youtu.be` host — the result matches neither
+    `queue_items.url` (keeps `?si=`) nor `canonical_url` (www form). Storing
+    the canonical URL is what makes the later drilldown a cache HIT instead
+    of a wasteful re-fetch + re-structure (~26s ollama per open in prod)."""
+    import sqlite3
+
+    from core.config import settings
+
+    page_id = "372d130d-6131-8062-8471-dcc491bb4ae3"
+    display_url = "https://youtu.be/vy7o1g2iHY8?si=KNw9IPu3Da2KDR_q"
+    canonical = "https://www.youtube.com/watch?v=vy7o1g2iHY8"
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE queue_items (notion_page_id TEXT PRIMARY KEY, "
+        "url TEXT NOT NULL, canonical_url TEXT, raw_content TEXT, extracted_at TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        (page_id, display_url, canonical, "body", "2026-06-01T00:00:00Z"),
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    pages = [
+        _make_notion_page(
+            page_id=page_id,
+            name="Some Talk",
+            url=display_url,
+            content_type="YouTube",
+        )
+    ]
+    fake_client = MagicMock()
+    fake_client.data_sources.query.return_value = {"results": pages}
+
+    with (
+        patch(
+            "agent.subscriptions.from_kp_queue.NotionClient",
+            return_value=fake_client,
+        ),
+        patch(
+            "agent.subscriptions.from_kp_queue.store.upsert_content_stub"
+        ) as mock_upsert,
+    ):
+        from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
+
+        await fetch_kp_queue_subscription("kp_queue", max_results=10)
+
+    assert mock_upsert.call_args.kwargs["url"] == canonical
+
+
+@pytest.mark.asyncio
+async def test_fetch_kp_queue_subscription_falls_back_to_display_url_when_no_canonical(
+    kp_env, monkeypatch, tmp_path
+):
+    """No queue.db canonical_url for the row (NULL, or queue.db absent) →
+    stub keeps the Notion display URL. Guards the common non-YouTube case
+    where url == canonical_url anyway: behaviour is unchanged."""
+    import sqlite3
+
+    from core.config import settings
+
+    page_id = "p-no-canonical"
+    display_url = "https://example.com/post"
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE queue_items (notion_page_id TEXT PRIMARY KEY, "
+        "url TEXT NOT NULL, canonical_url TEXT, raw_content TEXT, extracted_at TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        (page_id, display_url, None, "body", "2026-06-01T00:00:00Z"),
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    pages = [
+        _make_notion_page(
+            page_id=page_id, name="Post", url=display_url, content_type="Article"
+        )
+    ]
+    fake_client = MagicMock()
+    fake_client.data_sources.query.return_value = {"results": pages}
+
+    with (
+        patch(
+            "agent.subscriptions.from_kp_queue.NotionClient",
+            return_value=fake_client,
+        ),
+        patch(
+            "agent.subscriptions.from_kp_queue.store.upsert_content_stub"
+        ) as mock_upsert,
+    ):
+        from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
+
+        await fetch_kp_queue_subscription("kp_queue", max_results=10)
+
+    assert mock_upsert.call_args.kwargs["url"] == display_url
+
+
 # ---------------------------------------------------------------------------
 # mark_consumed
 # ---------------------------------------------------------------------------
