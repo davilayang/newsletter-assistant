@@ -15,7 +15,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
 | `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
 | `research_store.py` | Research panel sessions + documents | `data/research.db` |
-| `vector_store.py` | ChromaDB chunking + embedding + semantic search | `data/chroma/` |
+| `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); four collections: `contents`, `conversations`, `notes`, `research_documents`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from raw_store by `content_id` (producer omits them) | shared Chroma server (owned by knowledge-pipeline) |
 
 ## Folder layout
 
@@ -30,7 +30,7 @@ packages/knowledge/
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
 │   ├── research_store.py              ← research.db (research panel state)
-│   ├── vector_store.py                ← ChromaDB (chunked articles, conversations, notes)
+│   ├── vector_store.py                ← read-only ChromaDB HTTP consumer (contents / conversations / notes / research_documents; producer: knowledge-pipeline)
 │   ├── parsers/                       ← newsletter / feed parsers
 │   │   ├── data_models.py             ← SubscriptionItemRef
 │   │   ├── medium.py
@@ -92,7 +92,7 @@ State machine on each cached row:
 ## Notable quirks
 
 - **Deterministic content IDs** — `source_key::identity` format keeps re-fetches idempotent across runs.
-- **Vector chunking** — 800 tokens (~3200 chars) with 100-token overlap; embedding model `all-mpnet-base-v2` (768-dim).
+- **Vector store is read-only** — `vector_store.py` is a consumer: it connects via `chromadb.HttpClient` to the shared knowledge-pipeline Chroma server and never chunks, embeds, or writes locally. Queries embed with OpenAI `text-embedding-3-small` (1536-dim, matching the producer). Recall is eventually consistent with the producer's ingest schedule.
 
 ## How to extend
 
@@ -123,4 +123,4 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 - `data/raw_store.db` — newsletters + contents + entities (back up regularly)
 - `data/sessions.db` — voice transcripts + facts
 - `data/research.db` — research panel state
-- `data/chroma/` — ChromaDB vector indexes (rebuildable from `raw_store.db`)
+- shared Chroma server (knowledge-pipeline) — vector indexes for all four collections; not owned or written by this package

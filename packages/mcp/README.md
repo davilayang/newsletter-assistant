@@ -6,7 +6,7 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 
 | Surface | Item | What it returns |
 |---|---|---|
-| Resource | `corpus://stats`                          | Corpus-wide counts + last-updated timestamps; includes a `briefs` count |
+| Resource | `corpus://stats`                          | Corpus-wide counts + last-updated timestamps; `vector_index` includes `contents`, `conversations`, `notes`, and `research_documents` counts; includes a `briefs` count |
 | Resource | `article://{source}/{id}`                 | Article metadata + 2.5k summary; `?content=full` for up to 200k |
 | Resource | `vector://neighbors/{article_id}`         | Top-10 semantic neighbours + similarity scores |
 | Resource | `session://transcript/{session_id}`       | PII-scrubbed transcript + summary + redaction count |
@@ -49,7 +49,7 @@ packages/mcp/
 ## Cross-package dependencies
 
 - **`core.config`** — `settings` for default DB / Chroma paths
-- **`knowledge.store`** — `get_content_by_id`, `get_content_by_url`, `count_contents`
+- **`knowledge.store`** — `get_content_by_id`, `count_contents`
 - **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`
 - **`knowledge.session_store`** — `get_session`, `get_session_turns`, `get_recent_sessions`
 - **`eval.post_session.pii`** — regex constants for the redaction wrapper

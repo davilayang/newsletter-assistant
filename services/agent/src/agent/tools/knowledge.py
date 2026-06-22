@@ -141,7 +141,7 @@ async def recall(context: RunContext, query: str) -> str:
     loop = asyncio.get_running_loop()
     content_results = await loop.run_in_executor(
         None,
-        lambda: vector_store.search(query, n_results=5),
+        lambda: vector_store.enrich_articles(vector_store.search(query, n_results=5)),
     )
     conversation_results = await loop.run_in_executor(
         None,
@@ -151,9 +151,13 @@ async def recall(context: RunContext, query: str) -> str:
         None,
         lambda: vector_store.search_notes(query, n_results=3),
     )
+    research_results = await loop.run_in_executor(
+        None,
+        lambda: vector_store.search_research(query, n_results=3),
+    )
 
     all_results = sorted(
-        content_results + conversation_results + notes_results,
+        content_results + conversation_results + notes_results + research_results,
         key=lambda r: r.distance,
     )
 
@@ -168,11 +172,12 @@ async def recall(context: RunContext, query: str) -> str:
             lines.append(f"{i}. [Past conversation on {r.title}]")
         elif r.source == "note":
             lines.append(f"{i}. [Saved note from {r.title}]")
+        elif r.source == "research":
+            lines.append(f"{i}. [Research doc: {r.title or 'Untitled'}]")
         else:
-            lines.append(
-                f"{i}. [{r.title or 'Untitled'}]({r.url})"
-                + (f" — {r.author}" if r.author else "")
-            )
+            title = r.title or "Untitled"
+            head = f"[{title}]({r.url})" if r.url else title
+            lines.append(f"{i}. {head}" + (f" — {r.author}" if r.author else ""))
         lines.append(f"   {r.chunk[:300].strip()}…\n")
 
     return "\n".join(lines)

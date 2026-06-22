@@ -77,6 +77,32 @@ class Settings(BaseSettings):
         ),
     )
 
+    # Vector store — shared Chroma populated by knowledge-pipeline's
+    # populate_vector_store producer. NA is a read-only consumer: it embeds
+    # queries with chroma_embedding_model and reads the producer-written
+    # collections. The model string MUST match the producer's (vectors of a
+    # different model/dim make distance math garbage).
+    chroma_host: str = Field(
+        default="chroma",
+        description=(
+            "Host of the shared Chroma HTTP server. `chroma` resolves on the "
+            "kos-network Docker network in compose; `localhost` for a local "
+            "run against a tunnelled/forwarded server."
+        ),
+    )
+    chroma_port: int = Field(
+        default=8000,
+        description="Port of the shared Chroma HTTP server.",
+    )
+    chroma_embedding_model: str = Field(
+        default="text-embedding-3-small",
+        description=(
+            "OpenAI embedding model NA uses to embed recall queries. Must "
+            "match the producer's embedding model — the producer writes "
+            "pre-computed vectors and NA queries with query_embeddings=."
+        ),
+    )
+
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 

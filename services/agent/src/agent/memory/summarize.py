@@ -7,13 +7,10 @@ import asyncio
 import logging
 import sys
 
-from datetime import date
-
 from core import llm as core_llm
 from core.llm import call as llm_call
-from core.notes import NOTES_DIR
 from core.prompts import get_prompt
-from knowledge import session_store, vector_store
+from knowledge import session_store
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -62,22 +59,11 @@ async def summarize(session_id: str) -> None:
     )
     session_store.end_session(session_id, result.text or None)
 
-    vector_store.upsert_session(
-        session_id=session_id,
-        turns_text=transcript,
-        metadata={"started_at": turns[0].timestamp.isoformat()},
-    )
-
-    # Index today's notes file (if it exists) so notes become searchable via recall.
-    today_str = str(date.today())
-    notes_file = NOTES_DIR / f"{today_str}_notes.md"
-    if notes_file.exists():
-        notes_content = notes_file.read_text()
-        if notes_content.strip():
-            vector_store.upsert_notes(notes_date=today_str, notes_md=notes_content)
-            logger.info("Indexed notes for %s", today_str)
-
-    logger.info("Session %s summarized and indexed", session_id)
+    # Vector indexing of sessions + notes is owned by the knowledge-pipeline
+    # producer (it re-ingests from backup on its own schedule). NA is a
+    # read-only consumer of the shared store, so recall is eventually
+    # consistent — the just-ended session surfaces after the next producer tick.
+    logger.info("Session %s summarized", session_id)
 
 
 def main() -> None:

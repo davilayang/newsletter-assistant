@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.40.0] — 2026-06-22
+
+### Changed
+
+- **Recall now reads the shared knowledge-pipeline Chroma — NA is a read-only consumer.** Previously recall read a dead *local* `PersistentClient` store (`all-mpnet-base-v2`@768) with its own writers, while the producer wrote a *shared* `HttpClient` Chroma (pre-computed `text-embedding-3-small`@1536, 4 collections: `contents` / `conversations` / `notes` / `research_documents`); the two never connected, so nothing indexed was read. `vector_store.py` now swaps `HttpClient` (`CHROMA_HOST` / `CHROMA_PORT`, default `chroma:8000`) and embeds queries with OpenAI `CHROMA_EMBEDDING_MODEL` (must match the producer) via `query_embeddings=`. New `search_research()` in the agent `recall` fan-out. (`packages/knowledge/src/knowledge/vector_store.py`, `packages/core/src/core/config.py`, `.env.example`)
+- **Recall consumers adapt to the producer metadata contract.** `SearchResult` gains `content_id` + `source_ref`; `session_id` is derived from `source_ref` (`sessions:<uuid>`). MCP `search_knowledge` + `vector_neighbors` resolve articles by `content_id` not `url`; notes URIs use `content_date`. Voice recall + frontend search resolve `url`/`author` from raw_store via `vector_store.enrich_articles()` (the producer omits them — without it, links rendered as broken `[title]()`). (`packages/mcp/src/mcp_server/{tools,resources}.py`, `services/agent/src/agent/tools/knowledge.py`, `services/frontend/src/frontend/data.py`)
+
+### Removed
+
+- **All consumer-side vector writers** (`upsert_*`, `delete_*`, `rebuild_from_contents`, `scripts/reembed.py`). The producer owns writes, so recall is **eventually consistent** — a just-ended session/notes surface after the next producer re-ingest, and frontend delete no longer purges vectors (accepted read-only-consumer tradeoffs). (`services/agent/src/agent/memory/summarize.py`, `services/frontend/src/frontend/data.py`)
+
+---
+
 ## [0.39.5] — 2026-06-22
 
 ### Changed

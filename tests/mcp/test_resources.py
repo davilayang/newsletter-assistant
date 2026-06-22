@@ -3,6 +3,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import chromadb
 import pytest
 
 from mcp_server import resources
@@ -12,7 +13,7 @@ from mcp_server import resources
 
 def test_corpus_stats_basic_shape(
     raw_store_path: Path,
-    chroma_path: Path,
+    chroma: chromadb.ClientAPI,
     sessions_path: Path,
     tmp_path: Path,
 ):
@@ -22,7 +23,6 @@ def test_corpus_stats_basic_shape(
 
     out = resources.corpus_stats(
         raw_store_path=raw_store_path,
-        chroma_path=chroma_path,
         notes_dir=notes_dir,
         sessions_path=sessions_path,
     )
@@ -98,12 +98,11 @@ def test_article_resource_truncates_full_content_to_budget(
 
 
 def test_vector_neighbors_returns_uris_and_scores(
-    raw_store_path: Path, chroma_path: Path
+    raw_store_path: Path, chroma: chromadb.ClientAPI
 ):
     out = resources.vector_neighbors(
         article_id="medium::aaa",
         db_path=raw_store_path,
-        chroma_path=chroma_path,
     )
     assert out["article_id"] == "medium::aaa"
     assert isinstance(out["neighbors"], list)
@@ -116,13 +115,12 @@ def test_vector_neighbors_returns_uris_and_scores(
 
 
 def test_vector_neighbors_unknown_article_raises(
-    raw_store_path: Path, chroma_path: Path
+    raw_store_path: Path, chroma: chromadb.ClientAPI
 ):
     with pytest.raises(LookupError):
         resources.vector_neighbors(
             article_id="does-not-exist",
             db_path=raw_store_path,
-            chroma_path=chroma_path,
         )
 
 
@@ -244,7 +242,7 @@ def test_briefs_list_resource_status_filter(tmp_path: Path):
 
 def test_corpus_stats_counts_briefs(
     raw_store_path: Path,
-    chroma_path: Path,
+    chroma: chromadb.ClientAPI,
     sessions_path: Path,
     tmp_path: Path,
 ):
@@ -256,7 +254,6 @@ def test_corpus_stats_counts_briefs(
 
     out = resources.corpus_stats(
         raw_store_path=raw_store_path,
-        chroma_path=chroma_path,
         notes_dir=notes_dir,
         briefs_dir=briefs_dir,
         sessions_path=sessions_path,
@@ -266,7 +263,7 @@ def test_corpus_stats_counts_briefs(
 
 def test_corpus_stats_ignores_tempfiles_and_strays(
     raw_store_path: Path,
-    chroma_path: Path,
+    chroma: chromadb.ClientAPI,
     sessions_path: Path,
     tmp_path: Path,
 ):
@@ -289,7 +286,6 @@ def test_corpus_stats_ignores_tempfiles_and_strays(
 
     out = resources.corpus_stats(
         raw_store_path=raw_store_path,
-        chroma_path=chroma_path,
         notes_dir=notes_dir,
         briefs_dir=briefs_dir,
         sessions_path=sessions_path,

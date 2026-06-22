@@ -28,7 +28,6 @@ def search_knowledge(
     k: int = 10,
     since: str | None = None,
     db_path: Path = store.DB_PATH,
-    chroma_path: Path = vector_store.CHROMA_PATH,
 ) -> dict[str, Any]:
     """Tool: search_knowledge — fan-out semantic search across articles, notes, and sessions.
 
@@ -55,20 +54,19 @@ def search_knowledge(
 
     if "articles" in sources:
         # Vector search returns chunk-level hits; one article can surface
-        # multiple chunks with the same URL. Dedupe so each article appears
-        # at most once in the results.
-        seen_urls: set[str] = set()
-        for hit in vector_store.search(query, n_results=k_eff, chroma_path=chroma_path):
-            if hit.url in seen_urls:
+        # multiple chunks with the same content_id. Dedupe so each article
+        # appears at most once. The producer keys chunks by content_id (the
+        # raw_store id) and does not carry url/author, so resolve by id.
+        seen_ids: set[str] = set()
+        for hit in vector_store.search(query, n_results=k_eff):
+            if not hit.content_id or hit.content_id in seen_ids:
                 continue
-            row = (
-                store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
-            )
+            row = store.get_content_by_id(hit.content_id, db_path=db_path)
             if row is None:
                 continue
             if since_date and row.stored_at and row.stored_at.date() < since_date:
                 continue
-            seen_urls.add(hit.url)
+            seen_ids.add(hit.content_id)
             items.append(
                 {
                     "uri": build_article_uri(row.source_key, row.content_id),
@@ -85,9 +83,7 @@ def search_knowledge(
         # missing a session_id (defense-in-depth: older entries may not carry
         # the metadata the resource handler needs to resolve the URI).
         seen_session_ids: set[str] = set()
-        for hit in vector_store.search_conversations(
-            query, n_results=k_eff, chroma_path=chroma_path
-        ):
+        for hit in vector_store.search_conversations(query, n_results=k_eff):
             if hit.session_id is None:
                 continue
             if hit.session_id in seen_session_ids:
@@ -104,12 +100,14 @@ def search_knowledge(
             )
 
     if "notes" in sources:
-        for hit in vector_store.search_notes(
-            query, n_results=k_eff, chroma_path=chroma_path
-        ):
+        # `note://daily/<date>` needs the ISO date — the producer carries it in
+        # content_date (the title is a human label like "2026 03 10 notes").
+        for hit in vector_store.search_notes(query, n_results=k_eff):
+            if not hit.content_date:
+                continue
             items.append(
                 {
-                    "uri": f"note://daily/{hit.title}",
+                    "uri": f"note://daily/{hit.content_date}",
                     "score": 1.0 - hit.distance,
                     "title": hit.title,
                     "snippet": (hit.chunk or "")[:200],
