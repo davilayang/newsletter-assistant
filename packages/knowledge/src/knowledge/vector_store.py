@@ -14,12 +14,15 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import chromadb
 
 from core.config import settings
 from openai import OpenAI
+
+from knowledge import store
 
 COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
@@ -106,6 +109,26 @@ def search(query: str, n_results: int = 5) -> list[SearchResult]:
         _result(doc, meta, dist, source="content")
         for doc, meta, dist in zip(docs, metas, dists, strict=True)
     ]
+
+
+def enrich_articles(
+    results: list[SearchResult], *, db_path: Path | None = None
+) -> list[SearchResult]:
+    """Fill `url` / `author` on article hits from raw_store by content_id.
+
+    The producer indexes content_id + title but not url/author, so display
+    consumers (voice recall, frontend search) resolve them here. Mutates and
+    returns the list. Hits without a raw_store row are left as-is.
+    """
+    for r in results:
+        if r.url or not r.content_id:
+            continue
+        row = store.get_content_by_id(r.content_id, db_path=db_path)
+        if row is not None:
+            r.url = row.url or ""
+            if not r.author:
+                r.author = row.author or ""
+    return results
 
 
 def search_conversations(query: str, n_results: int = 5) -> list[SearchResult]:

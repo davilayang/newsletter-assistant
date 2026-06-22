@@ -54,6 +54,33 @@ def _seed(
     )
 
 
+# ── article enrichment (producer omits url/author) ────────────────────────────
+
+
+def test_enrich_articles_fills_url_author_from_raw_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    row = SimpleNamespace(url="https://medium.com/x", author="Jane Doe")
+    monkeypatch.setattr(
+        vector_store.store,
+        "get_content_by_id",
+        lambda cid, db_path=None: row if cid == "c1" else None,
+    )
+    results = [
+        vector_store.SearchResult(chunk="body", distance=0.1, content_id="c1"),
+        vector_store.SearchResult(chunk="body", distance=0.2, content_id="missing"),
+    ]
+
+    vector_store.enrich_articles(results)
+
+    assert results[0].url == "https://medium.com/x"
+    assert results[0].author == "Jane Doe"
+    # No raw_store row -> left untouched (empty), never errors.
+    assert results[1].url == ""
+
+
 # ── contents ────────────────────────────────────────────────────────────────
 
 

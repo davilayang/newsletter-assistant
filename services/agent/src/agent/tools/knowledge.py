@@ -141,7 +141,7 @@ async def recall(context: RunContext, query: str) -> str:
     loop = asyncio.get_running_loop()
     content_results = await loop.run_in_executor(
         None,
-        lambda: vector_store.search(query, n_results=5),
+        lambda: vector_store.enrich_articles(vector_store.search(query, n_results=5)),
     )
     conversation_results = await loop.run_in_executor(
         None,
@@ -175,10 +175,9 @@ async def recall(context: RunContext, query: str) -> str:
         elif r.source == "research":
             lines.append(f"{i}. [Research doc: {r.title or 'Untitled'}]")
         else:
-            lines.append(
-                f"{i}. [{r.title or 'Untitled'}]({r.url})"
-                + (f" — {r.author}" if r.author else "")
-            )
+            title = r.title or "Untitled"
+            head = f"[{title}]({r.url})" if r.url else title
+            lines.append(f"{i}. {head}" + (f" — {r.author}" if r.author else ""))
         lines.append(f"   {r.chunk[:300].strip()}…\n")
 
     return "\n".join(lines)

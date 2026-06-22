@@ -74,8 +74,13 @@ async def delete_content(content_id: str) -> None:
 
 
 async def search_knowledge(query: str, *, n_results: int = 5) -> list:
-    """Semantic search across articles."""
-    return await run.io_bound(vector_store.search, query, n_results=n_results)
+    """Semantic search across articles.
+
+    Producer vectors omit url/author — resolve them from raw_store so the
+    drawer can render clickable links.
+    """
+    results = await run.io_bound(vector_store.search, query, n_results=n_results)
+    return await run.io_bound(vector_store.enrich_articles, results)
 
 
 # ── Voice sessions (sessions.db) ────────────────────────────────────────────
