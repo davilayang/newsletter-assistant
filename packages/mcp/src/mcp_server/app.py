@@ -172,6 +172,42 @@ def update_brief_status(
     return _tools.update_brief_status(brief_id=brief_id, status=status)
 
 
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=False,
+        idempotentHint=False,
+        openWorldHint=False,
+    ),
+)
+def update_note_content(note_date: str, old_str: str, new_str: str) -> dict[str, Any]:
+    """Surgically replace a span inside a daily voice note (Edit-tool semantics).
+
+    Use this when the voice-captured note for a given date has a garbled or
+    weak phrasing you want to fix in a stronger session. Read the note first
+    via ``note://daily/{date}`` to identify the exact span to patch.
+
+    ``old_str`` MUST match exactly once in the file — include enough
+    surrounding context to disambiguate.
+
+    Args:
+        note_date: ISO date (YYYY-MM-DD) identifying the daily note file.
+        old_str: exact substring currently in the note.
+        new_str: replacement substring.
+
+    Returns ``{"note_date": ..., "path": ...}`` on success. Errors surface
+    as ``isError: true`` tool results with text ``"no note for date: <date>"``
+    for an unknown date, or ``"no match for old_str in <file>"`` /
+    ``"ambiguous: old_str matches N times in <file>"`` when the span isn't
+    unique (widen the span and retry).
+    """
+    return _tools.update_note_content(
+        note_date=note_date,
+        old_str=old_str,
+        new_str=new_str,
+    )
+
+
 # ── Prompts ─────────────────────────────────────────────────────────────────
 
 

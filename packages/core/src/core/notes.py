@@ -66,3 +66,43 @@ def save_note(
         raise
 
     return filepath
+
+
+def update_note_content(
+    *,
+    note_date: str,
+    old_str: str,
+    new_str: str,
+    notes_dir: Path | None = None,
+) -> Path | None:
+    """Surgical replace inside a daily note (Edit-tool semantics).
+
+    Returns the path written, or None when no note exists for ``note_date``.
+    Raises ValueError when ``old_str`` is empty, missing from the file, or
+    matches more than once.
+
+    Intended for post-hoc cleanup of voice-captured notes from a more
+    powerful agentic-CLI session (Reception-with-screen): the stronger LLM
+    reads ``note://daily/<date>``, identifies a garbled span, and patches it
+    surgically without rewriting the whole day.
+    """
+    if not old_str:
+        raise ValueError("old_str must be non-empty")
+
+    target_dir = notes_dir if notes_dir is not None else NOTES_DIR
+    filepath = target_dir / f"{note_date}_notes.md"
+    if not filepath.exists():
+        return None
+
+    text = filepath.read_text(encoding="utf-8")
+    count = text.count(old_str)
+    if count == 0:
+        raise ValueError(f"no match for old_str in {filepath.name}")
+    if count > 1:
+        raise ValueError(
+            f"ambiguous: old_str matches {count} times in {filepath.name}; "
+            "include more surrounding context to make it unique"
+        )
+
+    filepath.write_text(text.replace(old_str, new_str, 1), encoding="utf-8")
+    return filepath

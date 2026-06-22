@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
-from core.notes import save_note
+import pytest
+
+from core.notes import save_note, update_note_content
 
 
 def test_save_note_creates_file(tmp_path, monkeypatch):
@@ -43,3 +45,61 @@ def test_save_note_preserves_existing_content(tmp_path, monkeypatch):
     assert "Content A" in text
     assert "Content B" in text
     assert "Content C" in text
+
+
+# ── update_note_content ──────────────────────────────────────────────────────
+
+
+def _write_note(tmp_path: Path, date_str: str, body: str) -> Path:
+    p = tmp_path / f"{date_str}_notes.md"
+    p.write_text(body, encoding="utf-8")
+    return p
+
+
+def test_update_note_content_replaces_matching_span(tmp_path):
+    body = "## Title\n\nFoo bar baz.\n\n---\n"
+    _write_note(tmp_path, "2026-06-22", body)
+
+    out = update_note_content(
+        note_date="2026-06-22",
+        old_str="Foo bar baz.",
+        new_str="Foo BAR baz.",
+        notes_dir=tmp_path,
+    )
+
+    assert out is not None
+    text = (tmp_path / "2026-06-22_notes.md").read_text(encoding="utf-8")
+    assert "Foo BAR baz." in text
+    assert "Foo bar baz." not in text
+
+
+def test_update_note_content_returns_none_when_no_note_for_date(tmp_path):
+    out = update_note_content(
+        note_date="2026-06-22",
+        old_str="anything",
+        new_str="other",
+        notes_dir=tmp_path,
+    )
+    assert out is None
+
+
+def test_update_note_content_raises_on_no_match(tmp_path):
+    _write_note(tmp_path, "2026-06-22", "Hello world\n")
+    with pytest.raises(ValueError, match="no match"):
+        update_note_content(
+            note_date="2026-06-22",
+            old_str="absent",
+            new_str="x",
+            notes_dir=tmp_path,
+        )
+
+
+def test_update_note_content_raises_on_ambiguous_match(tmp_path):
+    _write_note(tmp_path, "2026-06-22", "foo\nfoo\n")
+    with pytest.raises(ValueError, match="ambiguous"):
+        update_note_content(
+            note_date="2026-06-22",
+            old_str="foo",
+            new_str="bar",
+            notes_dir=tmp_path,
+        )
