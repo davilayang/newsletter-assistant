@@ -120,9 +120,7 @@ def list_messages(
     Gmail's `users().messages().list` returns dicts whose values aren't all
     guaranteed to be strings, so the return is `dict[str, Any]`.
     """
-    # Non-interactive: callers run headless (voice agent). A dead token raises
-    # GmailAuthRevoked instead of blocking on a browser login that can't happen.
-    # First-time / re-auth goes through `python -m core.gmail.client` directly.
+    # Headless: dead token raises GmailAuthRevoked, never opens a browser.
     service = get_gmail_service(interactive=False)
     result = (
         service.users()
@@ -136,9 +134,7 @@ def list_messages(
 
 def _fetch_raw(message_id: str) -> tuple[dict[str, Any], EmailMessage]:
     """Shared helper: fetch raw email and return (api_content, parsed_message)."""
-    # Non-interactive: callers run headless (voice agent). A dead token raises
-    # GmailAuthRevoked instead of blocking on a browser login that can't happen.
-    # First-time / re-auth goes through `python -m core.gmail.client` directly.
+    # Headless: dead token raises GmailAuthRevoked, never opens a browser.
     service = get_gmail_service(interactive=False)
     content = (
         service.users()

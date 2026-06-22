@@ -341,10 +341,8 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
 # get_job_context().inference_executor (turn_detector/base.py:211), which only
 # resolves inside an entrypoint. The Dockerfile pre-downloads the HF files so
 # inline construction in session() is cheap.
-# Gmail auth is NOT validated here: the exposed surface spans non-Gmail sources
-# (RSS, YouTube, kp_queue), so a dead Gmail token must not kill the worker. It
-# fails loudly at call time instead — Gmail-backed subscription fetches catch
-# GmailAuthRevoked and return a fail-soft re-auth hint (from_email.py).
+# Gmail auth is NOT validated here — a dead token must not kill the worker for
+# non-Gmail sources. It fails soft at call time instead (from_email.py).
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
     proc.userdata["vad"] = silero.VAD.load()

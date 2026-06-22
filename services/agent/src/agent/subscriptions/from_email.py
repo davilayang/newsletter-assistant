@@ -29,8 +29,7 @@ from agent.subscriptions.registry import SUBSCRIPTIONS
 logger = logging.getLogger(__name__)
 
 
-# User-facing reason for a dead/expired Gmail OAuth token. Actionable: names
-# the recovery command so the agent can speak it.
+# Dead/expired token — actionable reason the agent speaks to the user.
 _AUTH_REVOKED_REASON = "Gmail needs re-authentication (run `uv run poe refresh-token`)"
 
 
