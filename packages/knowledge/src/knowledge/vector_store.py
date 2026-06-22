@@ -1,332 +1,148 @@
 # src/knowledge/vector_store.py
-# ChromaDB vector store — chunk, embed, and search content.
+# Read-only consumer of the shared knowledge-pipeline Chroma.
+#
+# The producer (knowledge-pipeline `populate_vector_store`) owns all writes:
+# it embeds with OpenAI `text-embedding-3-small`@1536 and upserts pre-computed
+# vectors into four collections via an HTTP Chroma server. NA only reads. To
+# query a collection whose `embedding_function=None`, NA must embed the query
+# itself with the SAME model and pass `query_embeddings=`.
+#
+# Recall is eventually consistent: the shared store refreshes on the producer's
+# schedule (re-ingest from backup), not on NA's session/notes writes. NA no
+# longer writes or deletes vectors.
 
-from collections.abc import Iterable
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
+from typing import Any
 
 import chromadb
 
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 from core.config import settings
+from openai import OpenAI
 
-CHROMA_PATH: Path = settings.paths.chroma
 COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
 NOTES_COLLECTION = "notes"
-EMBEDDING_MODEL = "all-mpnet-base-v2"
-
-# Chunking parameters (rough token estimate: 1 token ≈ 4 chars)
-CHUNK_SIZE = 800  # target tokens per chunk
-CHUNK_OVERLAP = 100  # overlap tokens between consecutive chunks
-_CHARS_PER_TOKEN = 4
+RESEARCH_COLLECTION = "research_documents"
 
 
 @dataclass
 class SearchResult:
-    url: str
-    title: str
-    author: str
     chunk: str
     distance: float
+    content_id: str = ""
+    title: str = ""
+    author: str = ""
+    url: str = ""
+    content_date: str = ""
+    source_ref: str = ""
     source: str = "content"
     session_id: str | None = None
 
 
 @lru_cache(maxsize=1)
-def _get_ef() -> SentenceTransformerEmbeddingFunction:
-    return SentenceTransformerEmbeddingFunction(
-        model_name=EMBEDDING_MODEL, device="cpu"
+def _openai() -> OpenAI:
+    return OpenAI(api_key=settings.openai_api_key)
+
+
+def _embed_query(text: str) -> list[float]:
+    """Embed a recall query with the producer's embedding model."""
+    resp = _openai().embeddings.create(
+        model=settings.chroma_embedding_model, input=[text]
+    )
+    return resp.data[0].embedding
+
+
+@lru_cache(maxsize=1)
+def _get_client() -> chromadb.ClientAPI:
+    return chromadb.HttpClient(host=settings.chroma_host, port=settings.chroma_port)
+
+
+def _get_collection(collection_name: str = COLLECTION_NAME) -> chromadb.Collection:
+    # Producer writes pre-computed vectors; the consumer never lets Chroma embed.
+    return _get_client().get_or_create_collection(
+        name=collection_name, embedding_function=None
     )
 
 
-@lru_cache(maxsize=4)
-def _get_client(chroma_path: str) -> chromadb.ClientAPI:
-    Path(chroma_path).mkdir(parents=True, exist_ok=True)
-    return chromadb.PersistentClient(path=chroma_path)
-
-
-def _get_collection(
-    collection_name: str = COLLECTION_NAME,
-    chroma_path: Path = CHROMA_PATH,
-) -> chromadb.Collection:
-    client = _get_client(str(chroma_path))
-    return client.get_or_create_collection(
-        name=collection_name,
-        embedding_function=_get_ef(),  # type: ignore[arg-type]  # all-mpnet-base-v2 (768-dim, runs locally on CPU)
-        metadata={"hnsw:space": "cosine"},
-    )
-
-
-def _chunk_text(
-    text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP
-) -> list[str]:
-    """Split `text` into overlapping chunks (measured in approximate tokens)."""
-    chunk_chars = chunk_size * _CHARS_PER_TOKEN
-    overlap_chars = overlap * _CHARS_PER_TOKEN
-
-    if len(text) <= chunk_chars:
-        return [text]
-
-    chunks: list[str] = []
-    start = 0
-    while start < len(text):
-        end = start + chunk_chars
-        chunks.append(text[start:end])
-        if end >= len(text):
-            break
-        start = end - overlap_chars
-
-    return chunks
-
-
-def upsert_content(
-    content_id: str,
-    content_md: str,
-    metadata: dict,
-    chroma_path: Path = CHROMA_PATH,
-) -> None:
-    """Chunk `content_md`, embed each chunk, and upsert into ChromaDB.
-
-    Existing chunks for `content_id` are deleted before upserting so reruns stay
-    idempotent. `metadata` should contain at minimum {title, author, content_date}.
-    """
-    collection = _get_collection(COLLECTION_NAME, chroma_path)
-
-    # Delete any pre-existing chunks for this content_id
-    existing = collection.get(where={"content_id": content_id})
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
-
-    chunks = _chunk_text(content_md)
-    if not chunks:
-        return
-
-    ids = [f"{content_id}::chunk{i}" for i in range(len(chunks))]
-    chunk_metadata = [
-        {**metadata, "content_id": content_id, "chunk_index": i}
-        for i in range(len(chunks))
-    ]
-
-    collection.upsert(ids=ids, documents=chunks, metadatas=chunk_metadata)  # type: ignore[arg-type]
-
-
-def search(
-    query: str,
-    n_results: int = 5,
-    chroma_path: Path = CHROMA_PATH,
-) -> list[SearchResult]:
-    """Semantic search over all stored content chunks."""
-    collection = _get_collection(COLLECTION_NAME, chroma_path)
+def _query(
+    collection_name: str, query: str, n_results: int
+) -> tuple[list[str], list[Mapping[str, Any]], list[float]]:
+    collection = _get_collection(collection_name)
     if collection.count() == 0:
-        return []
-
+        return [], [], []
     results = collection.query(
-        query_texts=[query],
+        query_embeddings=[_embed_query(query)],  # type: ignore[arg-type]
         n_results=min(n_results, collection.count()),
         include=["documents", "metadatas", "distances"],
     )
-
-    output: list[SearchResult] = []
     docs = results["documents"][0] if results["documents"] else []
     metas = results["metadatas"][0] if results["metadatas"] else []
     dists = results["distances"][0] if results["distances"] else []
-
-    for doc, meta, dist in zip(docs, metas, dists, strict=True):
-        output.append(
-            SearchResult(
-                url=str(meta.get("url", "")),
-                title=str(meta.get("title", "")),
-                author=str(meta.get("author", "")),
-                chunk=doc,
-                distance=float(dist),
-            )
-        )
-
-    return output
+    return docs, metas, dists
 
 
-def upsert_session(
-    session_id: str,
-    turns_text: str,
-    metadata: dict,
-    chroma_path: Path = CHROMA_PATH,
-) -> None:
-    """Chunk and embed a session transcript into the conversations collection.
-
-    Existing chunks for `session_id` are deleted before upserting.
-    `metadata` should contain at minimum {session_id, started_at}.
-    """
-    collection = _get_collection(CONVERSATIONS_COLLECTION, chroma_path)
-
-    existing = collection.get(where={"session_id": session_id})
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
-
-    chunks = _chunk_text(turns_text)
-    if not chunks:
-        return
-
-    ids = [f"{session_id}::chunk{i}" for i in range(len(chunks))]
-    chunk_metadata = [
-        {**metadata, "session_id": session_id, "chunk_index": i}
-        for i in range(len(chunks))
-    ]
-
-    collection.upsert(ids=ids, documents=chunks, metadatas=chunk_metadata)  # type: ignore[arg-type]
-
-
-def search_conversations(
-    query: str,
-    n_results: int = 5,
-    chroma_path: Path = CHROMA_PATH,
-) -> list[SearchResult]:
-    """Semantic search over stored conversation transcripts."""
-    collection = _get_collection(CONVERSATIONS_COLLECTION, chroma_path)
-    if collection.count() == 0:
-        return []
-
-    results = collection.query(
-        query_texts=[query],
-        n_results=min(n_results, collection.count()),
-        include=["documents", "metadatas", "distances"],
+def _result(
+    doc: str, meta: Mapping[str, Any], dist: float, *, source: str
+) -> SearchResult:
+    return SearchResult(
+        chunk=doc,
+        distance=float(dist),
+        content_id=str(meta.get("content_id", "")),
+        title=str(meta.get("title", "")),
+        author=str(meta.get("author", "")),
+        url=str(meta.get("url", "")),
+        content_date=str(meta.get("content_date", "")),
+        source_ref=str(meta.get("source_ref", "")),
+        source=source,
     )
 
-    output: list[SearchResult] = []
-    docs = results["documents"][0] if results["documents"] else []
-    metas = results["metadatas"][0] if results["metadatas"] else []
-    dists = results["distances"][0] if results["distances"] else []
 
-    for doc, meta, dist in zip(docs, metas, dists, strict=True):
-        sid = meta.get("session_id")
-        output.append(
-            SearchResult(
-                url="",
-                title=str(meta.get("started_at", "")),
-                author="",
-                chunk=doc,
-                distance=float(dist),
-                source="conversation",
-                session_id=str(sid) if sid is not None else None,
-            )
-        )
-
-    return output
-
-
-def delete_session(session_id: str, chroma_path: Path = CHROMA_PATH) -> None:
-    """Delete all chunks for a session from the conversations collection."""
-    collection = _get_collection(CONVERSATIONS_COLLECTION, chroma_path)
-    existing = collection.get(where={"session_id": session_id})
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
-
-
-def delete_content(content_id: str, chroma_path: Path = CHROMA_PATH) -> None:
-    """Delete all chunks for a content item from the contents collection."""
-    collection = _get_collection(COLLECTION_NAME, chroma_path)
-    existing = collection.get(where={"content_id": content_id})
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
-
-
-def upsert_notes(
-    notes_date: str,
-    notes_md: str,
-    chroma_path: Path = CHROMA_PATH,
-) -> None:
-    """Chunk and embed a daily notes file into the notes collection.
-
-    Existing chunks for `notes_date` are deleted before upserting so
-    re-indexing the same day replaces previous embeddings.
-    `notes_date` should be an ISO date string like "2026-04-08".
-    """
-    collection = _get_collection(NOTES_COLLECTION, chroma_path)
-
-    existing = collection.get(where={"notes_date": notes_date})
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
-
-    chunks = _chunk_text(notes_md)
-    if not chunks:
-        return
-
-    ids = [f"notes::{notes_date}::chunk{i}" for i in range(len(chunks))]
-    chunk_metadata = [
-        {"notes_date": notes_date, "chunk_index": i} for i in range(len(chunks))
+def search(query: str, n_results: int = 5) -> list[SearchResult]:
+    """Semantic search over the shared `contents` collection."""
+    docs, metas, dists = _query(COLLECTION_NAME, query, n_results)
+    return [
+        _result(doc, meta, dist, source="content")
+        for doc, meta, dist in zip(docs, metas, dists, strict=True)
     ]
 
-    collection.upsert(ids=ids, documents=chunks, metadatas=chunk_metadata)  # type: ignore[arg-type]
 
+def search_conversations(query: str, n_results: int = 5) -> list[SearchResult]:
+    """Semantic search over session transcripts.
 
-def search_notes(
-    query: str,
-    n_results: int = 5,
-    chroma_path: Path = CHROMA_PATH,
-) -> list[SearchResult]:
-    """Semantic search over stored notes."""
-    collection = _get_collection(NOTES_COLLECTION, chroma_path)
-    if collection.count() == 0:
-        return []
-
-    results = collection.query(
-        query_texts=[query],
-        n_results=min(n_results, collection.count()),
-        include=["documents", "metadatas", "distances"],
-    )
-
-    output: list[SearchResult] = []
-    docs = results["documents"][0] if results["documents"] else []
-    metas = results["metadatas"][0] if results["metadatas"] else []
-    dists = results["distances"][0] if results["distances"] else []
-
-    for doc, meta, dist in zip(docs, metas, dists, strict=True):
-        output.append(
-            SearchResult(
-                url="",
-                title=str(meta.get("notes_date", "")),
-                author="",
-                chunk=doc,
-                distance=float(dist),
-                source="note",
-            )
-        )
-
-    return output
-
-
-def delete_notes(notes_date: str, chroma_path: Path = CHROMA_PATH) -> None:
-    """Delete all chunks for a date from the notes collection."""
-    collection = _get_collection(NOTES_COLLECTION, chroma_path)
-    existing = collection.get(where={"notes_date": notes_date})
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
-
-
-def rebuild_from_contents(
-    contents: Iterable,
-    chroma_path: Path = CHROMA_PATH,
-) -> int:
-    """Re-embed provided content items into ChromaDB. Returns count processed.
-
-    Accepts any iterable of objects with content_id, content_md, title, author,
-    url, and content_date attributes (e.g. store.ContentRow).
+    The producer stores the session id inside `source_ref` (`sessions:<uuid>`),
+    not a standalone metadata key — derive it here so consumers don't re-parse.
     """
-    count = 0
-    for item in contents:
-        meta: dict = {
-            "title": item.title,
-            "author": item.author,
-            "content_date": item.content_date.isoformat() if item.content_date else "",
-        }
-        if item.url:
-            meta["url"] = item.url
-        upsert_content(
-            content_id=item.content_id,
-            content_md=item.content_md,
-            metadata=meta,
-            chroma_path=chroma_path,
-        )
-        count += 1
-    return count
+    docs, metas, dists = _query(CONVERSATIONS_COLLECTION, query, n_results)
+    out: list[SearchResult] = []
+    for doc, meta, dist in zip(docs, metas, dists, strict=True):
+        r = _result(doc, meta, dist, source="conversation")
+        r.session_id = _session_id_from_source_ref(r.source_ref)
+        out.append(r)
+    return out
+
+
+def _session_id_from_source_ref(source_ref: str) -> str | None:
+    prefix = "sessions:"
+    if source_ref.startswith(prefix):
+        return source_ref[len(prefix) :] or None
+    return None
+
+
+def search_notes(query: str, n_results: int = 5) -> list[SearchResult]:
+    """Semantic search over daily notes. The clean ISO date is `content_date`."""
+    docs, metas, dists = _query(NOTES_COLLECTION, query, n_results)
+    return [
+        _result(doc, meta, dist, source="note")
+        for doc, meta, dist in zip(docs, metas, dists, strict=True)
+    ]
+
+
+def search_research(query: str, n_results: int = 5) -> list[SearchResult]:
+    """Semantic search over research-panel documents."""
+    docs, metas, dists = _query(RESEARCH_COLLECTION, query, n_results)
+    return [
+        _result(doc, meta, dist, source="research")
+        for doc, meta, dist in zip(docs, metas, dists, strict=True)
+    ]

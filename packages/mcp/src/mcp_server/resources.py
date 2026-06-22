@@ -25,7 +25,6 @@ _FULL_CONTENT_BUDGET = 200_000
 def corpus_stats(
     *,
     raw_store_path: Path = store.DB_PATH,
-    chroma_path: Path = vector_store.CHROMA_PATH,
     notes_dir: Path = settings.paths.notes_dir,
     briefs_dir: Path = settings.paths.briefs_dir,
     sessions_path: Path = session_store.DB_PATH,
@@ -36,13 +35,16 @@ def corpus_stats(
         articles[src] = store.count_contents(source_key=src, db_path=raw_store_path)
 
     contents_count = vector_store._get_collection(  # noqa: SLF001
-        vector_store.COLLECTION_NAME, chroma_path
+        vector_store.COLLECTION_NAME
     ).count()
     conv_count = vector_store._get_collection(  # noqa: SLF001
-        vector_store.CONVERSATIONS_COLLECTION, chroma_path
+        vector_store.CONVERSATIONS_COLLECTION
     ).count()
     notes_count = vector_store._get_collection(  # noqa: SLF001
-        vector_store.NOTES_COLLECTION, chroma_path
+        vector_store.NOTES_COLLECTION
+    ).count()
+    research_count = vector_store._get_collection(  # noqa: SLF001
+        vector_store.RESEARCH_COLLECTION
     ).count()
 
     notes_files = 0
@@ -62,6 +64,7 @@ def corpus_stats(
             "contents": contents_count,
             "conversations": conv_count,
             "notes": notes_count,
+            "research_documents": research_count,
         },
         "as_of": datetime.now(timezone.utc).isoformat(),
     }
@@ -115,7 +118,6 @@ def vector_neighbors(
     article_id: str,
     k: int = 10,
     db_path: Path = store.DB_PATH,
-    chroma_path: Path = vector_store.CHROMA_PATH,
 ) -> dict[str, Any]:
     """Top-k semantic neighbors for an article, returned as ``article://`` URIs with similarity scores."""
     row = store.get_content_by_id(article_id, db_path=db_path)
@@ -126,21 +128,17 @@ def vector_neighbors(
     if not query_text:
         return {"article_id": article_id, "neighbors": []}
 
-    raw = vector_store.search(
-        query=query_text, n_results=k + 1, chroma_path=chroma_path
-    )
+    raw = vector_store.search(query=query_text, n_results=k + 1)
 
     neighbors: list[dict[str, Any]] = []
-    seen_urls: set[str] = set()
+    seen_ids: set[str] = set()
     for hit in raw:
-        if hit.url == row.url:
+        if not hit.content_id or hit.content_id == row.content_id:
             continue
-        if hit.url in seen_urls:
+        if hit.content_id in seen_ids:
             continue
-        seen_urls.add(hit.url)
-        sibling = (
-            store.get_content_by_url(hit.url, db_path=db_path) if hit.url else None
-        )
+        seen_ids.add(hit.content_id)
+        sibling = store.get_content_by_id(hit.content_id, db_path=db_path)
         if sibling is None:
             continue
         neighbors.append(

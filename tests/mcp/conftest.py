@@ -1,13 +1,52 @@
-"""Shared fixtures for MCP tests — seed temp SQLite + ChromaDB."""
+"""Shared fixtures for MCP tests — seed temp SQLite + an in-memory Chroma.
+
+NA reads a shared producer Chroma (HttpClient, embedding_function=None, vectors
+pre-computed with OpenAI). Tests stub the two seams — the client (-> in-memory
+EphemeralClient) and the query embedder (-> deterministic token-hash) — and seed
+each collection with pre-computed embeddings, exactly as the producer writes.
+"""
+
+import hashlib
 
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+import chromadb
 import pytest
 
+from chromadb.config import Settings
 from core import briefs as _briefs
 from knowledge import session_store, store, vector_store
+
+_EMBED_DIM = 64
+
+
+def fake_embed(text: str) -> list[float]:
+    """Deterministic bag-of-words-by-token-hash. Shared words -> near vectors."""
+    v = [0.0] * _EMBED_DIM
+    for word in text.lower().split():
+        h = int(hashlib.md5(word.encode()).hexdigest(), 16) % _EMBED_DIM
+        v[h] += 1.0
+    return v if any(v) else [1.0] + [0.0] * (_EMBED_DIM - 1)
+
+
+def seed_chunk(
+    client: chromadb.ClientAPI,
+    collection: str,
+    *,
+    doc_id: str,
+    text: str,
+    metadata: dict[str, Any],
+) -> None:
+    """Mimic a producer write: pre-computed embedding, embedding_function=None."""
+    col = client.get_or_create_collection(collection, embedding_function=None)
+    col.upsert(
+        ids=[f"{doc_id}::chunk0"],
+        embeddings=[fake_embed(text)],
+        documents=[text],
+        metadatas=[{**metadata, "content_id": doc_id, "chunk_index": 0}],
+    )
 
 
 def seed_brief(briefs_dir: Path, **overrides: Any) -> _briefs.BriefRow:
@@ -105,22 +144,32 @@ def sessions_path(tmp_path: Path, session_id_seeded: str) -> Path:
 
 
 @pytest.fixture
-def chroma_path(tmp_path: Path, raw_store_path: Path) -> Path:
-    """ChromaDB seeded with the two articles' chunks."""
-    cpath = tmp_path / "chroma"
-    cpath.mkdir()
+def chroma(monkeypatch: pytest.MonkeyPatch, raw_store_path: Path) -> chromadb.ClientAPI:
+    """In-memory Chroma seeded with the two articles, producer-shape.
+
+    Monkeypatches the vector_store seams so all reads hit this client. Producer
+    metadata carries content_id + source_ref (no url/author). Returns the client
+    so tests can seed extra collections (conversations/notes/research).
+    """
+    client = chromadb.EphemeralClient(settings=Settings(allow_reset=True))
+    client.reset()
+    monkeypatch.setattr(vector_store, "_get_client", lambda: client)
+    monkeypatch.setattr(vector_store, "_embed_query", fake_embed)
+
     for content_id in ("medium::aaa", "the_batch::bbb"):
         row = store.get_content_by_id(content_id, db_path=raw_store_path)
         assert row is not None
-        vector_store.upsert_content(
-            content_id=content_id,
-            content_md=row.content_md,
+        seed_chunk(
+            client,
+            "contents",
+            doc_id=content_id,
+            text=row.content_md,
             metadata={
-                "url": row.url or "",
                 "title": row.title,
-                "author": row.author,
-                "source_key": row.source_key,
+                "source_ref": f"raw_store:{content_id}",
+                "content_date": row.content_date.isoformat()
+                if row.content_date
+                else "",
             },
-            chroma_path=cpath,
         )
-    return cpath
+    return client

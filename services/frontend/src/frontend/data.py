@@ -61,16 +61,13 @@ async def update_content_metadata(
 
 
 async def delete_content(content_id: str) -> None:
-    """Delete content from both raw store and vector store.
+    """Delete content from the raw store (source of truth).
 
-    Deletes source-of-truth (raw store) first — a missing vector entry
-    is rebuildable, but an orphaned raw record is not.
+    The vector index is producer-owned (knowledge-pipeline); NA can't purge
+    it. A stale vector hit may linger until the producer re-ingests from
+    backup — accepted as part of the read-only-consumer tradeoff.
     """
     await run.io_bound(store.delete_content, content_id)
-    try:
-        await run.io_bound(vector_store.delete_content, content_id)
-    except Exception:
-        log.warning("Failed to delete vector entry for content %s", content_id)
 
 
 # ── Knowledge search (ChromaDB) ─────────────────────────────────────────────
@@ -95,15 +92,12 @@ async def get_session_turns(session_id: str) -> list[session_store.TurnRow]:
 
 
 async def delete_session(session_id: str) -> None:
-    """Delete session from both session store and vector store.
+    """Delete session from the session store (source of truth).
 
-    Deletes source-of-truth (session store) first.
+    The conversation vector index is producer-owned; NA can't purge it (see
+    delete_content). A stale hit may linger until the next producer re-ingest.
     """
     await run.io_bound(session_store.delete_session, session_id)
-    try:
-        await run.io_bound(vector_store.delete_session, session_id)
-    except Exception:
-        log.warning("Failed to delete vector entry for session %s", session_id)
 
 
 # ── Facts / Profile (sessions.db) ───────────────────────────────────────────
