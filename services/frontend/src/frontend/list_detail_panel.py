@@ -35,6 +35,14 @@ class ListDetailConfig(Generic[Summary, Detail]):
     render_row: Callable[[Summary], None]
     render_detail: Callable[[Detail], None]
     filters: list[FilterChip] = field(default_factory=list)
+    # When set, a caption divider is emitted whenever the group key changes as
+    # the (already-ordered) list is walked — e.g. date headers for notes.
+    group_by: Callable[[Summary], str] | None = None
+    # When set, only the first `page_size` filtered rows render; a "Load more"
+    # button reveals the next `load_more_step` (defaults to `page_size`). None
+    # renders the whole list.
+    page_size: int | None = None
+    load_more_step: int | None = None
     empty_state_text: str = "Nothing yet."
     empty_state_icon: str = "inbox"
 
@@ -73,6 +81,7 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
         "selected_id": None,
         "detail": None,
         "filter_idx": 0,
+        "shown": config.page_size,  # None = render all
     }
 
     def _filtered_items() -> list[Summary]:
@@ -94,7 +103,18 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
                     "text-caption text-grey text-center"
                 )
             return
-        for item in items:
+        shown = state["shown"]
+        visible = items[:shown] if shown is not None else items
+        current_group: str | None = None
+        for item in visible:
+            if config.group_by is not None:
+                group = config.group_by(item)
+                if group != current_group:
+                    current_group = group
+                    # Divider, not a row — sits outside the clickable card.
+                    ui.label(group).classes(
+                        "text-caption text-grey q-mt-sm q-mb-xs list-group-label"
+                    )
             item_id = config.summary_key(item)
             row = (
                 ui.card()
@@ -104,6 +124,20 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
             with row:
                 config.render_row(item)
             row.on("click", lambda _e, _id=item_id: asyncio.create_task(_select(_id)))
+
+        remaining = len(items) - len(visible)
+        if remaining > 0:
+            ui.button(
+                f"Load more ({remaining})",
+                icon="expand_more",
+                on_click=_load_more,
+            ).props("flat dense no-caps color=accent").classes("w-full q-mt-sm")
+
+    def _load_more() -> None:
+        step = config.load_more_step or config.page_size
+        if state["shown"] is not None and step:
+            state["shown"] += step
+        list_view.refresh()
 
     @ui.refreshable
     def detail_view() -> None:
@@ -142,6 +176,7 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
 
     def _set_filter(idx: int) -> None:
         state["filter_idx"] = idx
+        state["shown"] = config.page_size  # collapse back to first page
         filters_view.refresh()
         list_view.refresh()
 

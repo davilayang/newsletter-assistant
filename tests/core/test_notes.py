@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from core.notes import save_note, update_note_content
+from core.notes import NoteRow, list_notes, read_note, save_note, update_note_content
 
 
 def test_save_note_creates_file(tmp_path, monkeypatch):
@@ -45,6 +45,120 @@ def test_save_note_preserves_existing_content(tmp_path, monkeypatch):
     assert "Content A" in text
     assert "Content B" in text
     assert "Content C" in text
+
+
+# ── list_notes / read_note (per-note parser) ─────────────────────────────────
+
+
+def test_list_notes_parses_two_entries(tmp_path):
+    body = (
+        "## Second Title\n"
+        "> **Source:** The Batch | https://example.com/2\n\n"
+        "Body two.\n"
+        "\n---\n\n"
+        "## First Title\n"
+        "> **Source:** Medium | https://example.com/1\n\n"
+        "Body one.\n"
+        "\n---\n\n"
+    )
+    (tmp_path / "2026-06-22_notes.md").write_text(body, encoding="utf-8")
+
+    notes = list_notes(notes_dir=tmp_path)
+
+    assert [n.title for n in notes] == ["Second Title", "First Title"]
+    assert notes[0].source == "The Batch"
+    assert notes[0].url == "https://example.com/2"
+    assert notes[1].source == "Medium"
+
+
+def test_list_notes_keeps_body_with_embedded_separator_as_one_entry(tmp_path):
+    """Real notes embed their own `---` rules + a trailing `Source:` line in the
+    body (LLM-written markdown). Naive split-on-`---` would shred this into
+    phantom entries; the start-signature parser must keep it as one note."""
+    body = (
+        "## Headroom Pipeline\n"
+        "> **Source:** Knowledge Queue | https://kq.example/x\n\n"
+        "Stage one does a thing.\n\n"
+        "---\n\n"
+        "Source: Knowledge Queue, Headroom article (kp_queue::abc)\n"
+        "\n---\n\n"
+        "## Next Note\n"
+        "> **Source:** Medium | https://m.example/y\n\n"
+        "Other body.\n"
+        "\n---\n\n"
+    )
+    (tmp_path / "2026-06-18_notes.md").write_text(body, encoding="utf-8")
+
+    notes = list_notes(notes_dir=tmp_path)
+
+    assert len(notes) == 2
+    assert notes[0].title == "Headroom Pipeline"
+    assert "Stage one does a thing." in notes[0].body
+    assert "Source: Knowledge Queue, Headroom article" in notes[0].body
+    assert "## Next Note" not in notes[0].body
+
+
+def test_list_notes_treats_empty_url_source_line_as_boundary(tmp_path):
+    """User-generated notes carry a Source line with an empty URL after the
+    pipe (`> **Source:** user note | `). That's still an entry boundary — a
+    URL-required parser silently merges it into the previous note's body."""
+    body = (
+        "## Article Note\n"
+        "> **Source:** Medium | https://m.example/a\n\n"
+        "Article body.\n"
+        "\n---\n\n"
+        "## My Own Thought\n"
+        "> **Source:** user note | \n\n"
+        "A personal reflection.\n"
+        "\n---\n\n"
+    )
+    (tmp_path / "2026-06-12_notes.md").write_text(body, encoding="utf-8")
+
+    notes = list_notes(notes_dir=tmp_path)
+
+    assert len(notes) == 2
+    assert notes[1].title == "My Own Thought"
+    assert notes[1].source == "user note"
+    assert notes[1].url == ""
+    assert "A personal reflection." in notes[1].body
+    assert "## My Own Thought" not in notes[0].body
+
+
+def test_read_note_round_trips_an_id_from_list(tmp_path):
+    body = (
+        "## My Note Title\n"
+        "> **Source:** Medium | https://m.example/z\n\n"
+        "The body.\n"
+        "\n---\n\n"
+    )
+    (tmp_path / "2026-06-15_notes.md").write_text(body, encoding="utf-8")
+
+    listed = list_notes(notes_dir=tmp_path)
+    fetched = read_note(listed[0].note_id, notes_dir=tmp_path)
+
+    assert isinstance(fetched, NoteRow)
+    assert fetched.note_id == listed[0].note_id
+    assert fetched.title == "My Note Title"
+
+
+def test_list_notes_disambiguates_same_day_title_collision(tmp_path):
+    body = (
+        "## Same Title\n"
+        "> **Source:** Medium | https://m.example/a\n\n"
+        "Newer.\n"
+        "\n---\n\n"
+        "## Same Title\n"
+        "> **Source:** Medium | https://m.example/b\n\n"
+        "Older.\n"
+        "\n---\n\n"
+    )
+    (tmp_path / "2026-06-10_notes.md").write_text(body, encoding="utf-8")
+
+    notes = list_notes(notes_dir=tmp_path)
+
+    ids = [n.note_id for n in notes]
+    assert len(set(ids)) == 2, "colliding titles must get distinct ids"
+    assert read_note(ids[1], notes_dir=tmp_path).body == "Older."
 
 
 # ── update_note_content ──────────────────────────────────────────────────────

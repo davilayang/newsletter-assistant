@@ -13,16 +13,14 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from core.config_loaders import load_quick_replies, load_subscriptions
-from core.notes import NOTES_DIR
 from core.relations import load_relations
-from nicegui import app, events, run, ui
+from nicegui import app, events, ui
 
 from . import data
 from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 from .theme import theme
 from .ui_helpers import (
     ENTER_TO_SEND_JS,
-    MARKDOWN_EXTRAS,
     add_chat_message,
     confirm_delete_dialog,
     drawer_section,
@@ -259,14 +257,11 @@ def _build_main_content() -> (
         ui.button,
         ui.row,
         ui.row,
-        ui.expansion,
-        ui.select,
-        ui.markdown,
         list[ui.button],
         ui.dropdown_button,
     ]
 ):
-    """Build main content area: voice session, transcript, chat input, notes."""
+    """Build main content area: voice session, transcript, chat input."""
     with ui.column().classes("w-full q-px-md q-pb-md q-pt-sm gap-4"):
         # Voice session card — title and status are inside the HTML widget
         with ui.card().classes("w-full content-card"):
@@ -363,21 +358,6 @@ def _build_main_content() -> (
             )
             followup_row.set_visibility(False)
 
-        # Today's notes — collapsed by default
-        with ui.expansion("Notes", icon="notes").classes(
-            "w-full notes-expansion"
-        ) as notes_exp:
-            notes_select = (
-                ui.select(options={}, value=None)
-                .props("outlined dense")
-                .classes("w-full q-mb-sm")
-            )
-            notes_md = (
-                ui.markdown("", extras=MARKDOWN_EXTRAS)
-                .classes("w-full")
-                .style("overflow-wrap:break-word; word-break:break-word; min-width:0")
-            )
-
     return (
         transcript_container,
         chat_input,
@@ -385,9 +365,6 @@ def _build_main_content() -> (
         mic_btn,
         quick_reply_row,
         followup_row,
-        notes_exp,
-        notes_select,
-        notes_md,
         newsletter_chip_btns,
         newsletter_dropdown,
     )
@@ -444,6 +421,7 @@ async def main_page() -> None:
     ) as tabs:
         voice_tab = ui.tab("Voice", icon="mic")
         research_tab = ui.tab("Research", icon="science")
+        notes_tab = ui.tab("Notes", icon="notes")
         briefs_tab = ui.tab("Briefs", icon="psychology")
 
     with ui.tab_panels(tabs, value=voice_tab).classes("w-full flex-grow").props(
@@ -457,9 +435,6 @@ async def main_page() -> None:
                 mic_btn,
                 quick_reply_row,
                 followup_row,
-                notes_exp,
-                notes_select,
-                notes_md,
                 newsletter_chip_btns,
                 newsletter_dropdown,
             ) = _build_main_content()
@@ -469,15 +444,22 @@ async def main_page() -> None:
 
             research_panel = build_research_panel()
 
+        with ui.tab_panel(notes_tab).style("padding: 0"):
+            from .notes_panel import build_notes_panel
+
+            notes_panel = build_notes_panel()
+
         with ui.tab_panel(briefs_tab).style("padding: 0"):
             from .briefs_panel import build_briefs_panel
 
             briefs_panel = build_briefs_panel()
 
-    # Reload briefs list when tab activates (filesystem may have new briefs
-    # written by the voice agent since last visit; no live event bus).
+    # Reload list when a file-backed tab activates (the voice agent may have
+    # written new notes/briefs since last visit; no live event bus).
     def _on_tab_change(e) -> None:  # noqa: ANN001
-        if e.value == "Briefs":
+        if e.value == "Notes":
+            asyncio.create_task(notes_panel.reload())
+        elif e.value == "Briefs":
             asyncio.create_task(briefs_panel.reload())
 
     tabs.on_value_change(_on_tab_change)
@@ -736,40 +718,6 @@ async def main_page() -> None:
                                 ui.menu_item("Delete", on_click=_open_delete).props(
                                     "dense"
                                 ).classes("text-negative")
-
-    async def load_notes(date_str: str | None) -> None:
-        """Load notes for a specific date."""
-        if not date_str:
-            return
-        p = NOTES_DIR / f"{date_str}_notes.md"
-        try:
-            content = await run.io_bound(p.read_text)
-        except FileNotFoundError:
-            content = "*No notes for this date.*"
-        notes_md.set_content(content)
-
-    @_ui_safe
-    async def refresh_notes() -> None:
-        today_str = str(date.today())
-        if not NOTES_DIR.exists():
-            files = []
-        else:
-            files = sorted(NOTES_DIR.glob("*_notes.md"), reverse=True)
-        log.debug("Refreshed notes: %d found", len(files))
-        # Always include today in the dropdown
-        options: dict[str, str] = {today_str: "Today"}
-        for f in files:
-            d = f.stem.removesuffix("_notes")
-            if d != today_str:
-                options[d] = d
-        notes_exp.set_text(f"Notes ({len(files)} total)")
-        notes_select.set_options(options)
-        current = notes_select.value
-        if current not in options:
-            notes_select.set_value(today_str)
-        await load_notes(notes_select.value)
-
-    notes_select.on_value_change(lambda e: load_notes(e.value))
 
     @_ui_safe
     async def refresh_sessions(*, page: int = 1) -> None:
@@ -1315,7 +1263,6 @@ async def main_page() -> None:
 
     # Initial load
     await refresh_contents()
-    await refresh_notes()
     await refresh_sessions()
     await refresh_research_sessions()
     await refresh_profile()
@@ -1324,7 +1271,6 @@ async def main_page() -> None:
     # NiceGUI checks the parent container before firing callbacks (issue #1500),
     # so timers auto-stop when elements are deleted on disconnect. The @_ui_safe
     # decorator is defense-in-depth for edge cases during the reconnect window.
-    ui.timer(10.0, refresh_notes)
     ui.timer(30.0, refresh_sessions)
     ui.timer(60.0, refresh_research_sessions)
     ui.timer(30.0, refresh_profile)

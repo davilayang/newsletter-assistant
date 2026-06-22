@@ -293,6 +293,22 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Note titles are full article headlines — wrap to two lines before
+   clamping, rather than the single-line ellipsis briefs use for short titles. */
+.brief-row .note-row-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-width: 100%;
+  overflow: hidden;
+}
+/* List section dividers (date headers) — subordinate to the row title so they
+   read as group breaks, not peers. Colour comes from .text-grey. */
+.list-group-label {
+  font-size: 0.7rem !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 
 /* Briefs full-body expansion — accent icon, mirrors .research-doc-expansion */
 .brief-body-expansion .q-expansion-item .q-item__section--avatar .q-icon {
@@ -415,8 +431,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 /* Research context card — accent left border marks active context */
 .research-context-card { border-left: 3px solid var(--clr-accent) !important; }
 
-/* Expansion panel icons — destructive orange for notes, accent for research docs */
-.notes-expansion .q-expansion-item .q-item__section--avatar .q-icon { color: var(--clr-destructive) !important; opacity: 0.85; }
+/* Expansion panel icons — accent for research docs */
 .research-doc-expansion .q-expansion-item .q-item__section--avatar .q-icon { color: var(--clr-accent) !important; opacity: 0.85; }
 
 /* ── Transcript card ──────────────────────────────────────────────────── */
