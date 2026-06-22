@@ -187,8 +187,8 @@ packages/
     claude_cli.py         # Claude Code CLI helpers: run_claude(), run_claude_streaming(), sanitise_input()
     gemini_cli.py         # Gemini CLI helpers: run_gemini(), run_gemini_streaming()
     gmail/
-      client.py           # OAuth 2.0 auth flow + Gmail service client
-      ops.py              # list_messages, get_message_content, get_message_html_body, create_draft, send_draft
+      client.py           # OAuth 2.0 auth flow + Gmail service client; non-interactive auth raises GmailAuthRevoked instead of opening a browser
+      ops.py              # list_messages, get_message_content, get_message_html_body (headless: interactive=False, dead token raises GmailAuthRevoked)
     notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
     briefs.py             # File-based brief store — save_brief, read_brief, list_briefs, count_briefs; BriefRow; writes to data/briefs/<uuid7>_<slug>.md
     extraction/           # Pydantic schemas for the three-call extraction payload — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)

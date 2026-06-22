@@ -200,6 +200,59 @@ async def test_email_content_parse_failure_returns_user_message() -> None:
 
 
 @pytest.mark.asyncio
+async def test_gmail_auth_revoked_returns_user_message() -> None:
+    """Dead/expired OAuth token (GmailAuthRevoked) is transient-from-the-user's-
+    view: fail-soft with a re-auth hint instead of crashing the session."""
+    from core.gmail.client import GmailAuthRevoked
+
+    with (
+        patch(
+            "agent.subscriptions.from_email.gmail_ops.list_messages",
+            side_effect=GmailAuthRevoked("token dead"),
+        ),
+    ):
+        from agent.subscriptions import fetch_email_subscription
+
+        content, content_id = await fetch_email_subscription(
+            "medium",
+            {"type": "email_listing", "type_attrs": {"query": "from:medium"}},
+            when="latest",
+        )
+
+    assert isinstance(content, str)
+    assert content_id is None
+    assert "couldn't" in content.lower() or "could not" in content.lower()
+    assert "re-auth" in content.lower()
+
+
+@pytest.mark.asyncio
+async def test_gmail_auth_revoked_on_get_returns_user_message() -> None:
+    """Token can die between list and get — the get-stage catch also fail-softs."""
+    from core.gmail.client import GmailAuthRevoked
+
+    with (
+        patch(
+            "agent.subscriptions.from_email.gmail_ops.list_messages",
+            return_value=[{"id": "msg1"}],
+        ),
+        patch(
+            "agent.subscriptions.from_email.gmail_ops.get_message_html_body",
+            side_effect=GmailAuthRevoked("token dead mid-flight"),
+        ),
+    ):
+        from agent.subscriptions import fetch_email_subscription
+
+        content, content_id = await fetch_email_subscription(
+            "medium",
+            {"type": "email_listing", "type_attrs": {"query": "from:medium"}},
+        )
+
+    assert content_id is None
+    assert "couldn't" in content.lower() or "could not" in content.lower()
+    assert "re-auth" in content.lower()
+
+
+@pytest.mark.asyncio
 async def test_unknown_source_still_raises() -> None:
     """Programmer error (unknown source key in SUBSCRIPTIONS) is not transient —
     it still surfaces as a ToolError so the bug is loud."""

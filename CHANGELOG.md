@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.39.5] — 2026-06-22
+
+### Changed
+
+- **Gmail OAuth is no longer verified at agent startup — a dead/expired token now fails loudly at the Gmail-backed subscription call instead of killing the worker.** The exposed surface spans non-Gmail sources (RSS, YouTube, kp_queue); the old `prewarm()` gate (`get_gmail_service(interactive=False)`) crashed the whole worker before any session could start, even for sessions that never touch Gmail. Now: `prewarm()` skips the check; the agent's Gmail path runs non-interactive (`core/gmail/ops.py` `list_messages`/`_fetch_raw` pass `interactive=False`, so a dead token raises `GmailAuthRevoked` instead of blocking on a headless browser login); and `from_email.py:fetch_email_subscription` catches `GmailAuthRevoked` at both the list and get stages, returning a fail-soft re-auth hint ("Gmail needs re-authentication — run `uv run poe refresh-token`") that the agent speaks to the user. Non-Gmail sources and the local re-auth flow (`python -m core.gmail.client`) are unaffected. (`services/agent/src/agent/agent.py`, `packages/core/src/core/gmail/ops.py`, `services/agent/src/agent/subscriptions/from_email.py`, `tests/agent/test_email_fail_soft.py`)
+
+---
+
 ## [0.39.4] — 2026-06-22
 
 ### Added
