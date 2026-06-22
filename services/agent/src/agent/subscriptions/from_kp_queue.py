@@ -54,9 +54,12 @@ def _row_from_notion(page: dict[str, Any]) -> dict[str, Any] | None:
     name = _notion_text(props.get("Name", {})) or "(untitled)"
     author = _notion_text(props.get("Author", {}))
     content_type = (props.get("Content Type", {}).get("select") or {}).get("name") or ""
+    # kp's canonical URL — the key the kp_queue_cache drilldown matches on.
+    canonical_url = _notion_text(props.get("Canonical URL", {}))
     return {
         "notion_page_id": page["id"],
         "url": url,
+        "canonical_url": canonical_url,
         "title": name,
         "author": author,
         "content_type": content_type,
@@ -299,6 +302,7 @@ async def fetch_kp_queue_subscription(
     # so the agent labels items by what the user typed in Notion.
 
     # Stub per item — same shape as RSS/YouTube, no newsletter row.
+    # Store canonical_url so the drilldown hits the cache; empty → display URL.
     for row in page_rows:
         content_id = store.make_content_id(source_key, row["notion_page_id"])
         await loop.run_in_executor(
@@ -310,7 +314,7 @@ async def fetch_kp_queue_subscription(
                 title=row["title"],
                 newsletter_id=None,
                 author=row["author"] or default_author,
-                url=row["url"],
+                url=row["canonical_url"] or row["url"],
                 content_origin="kp_queue",
             ),
         )

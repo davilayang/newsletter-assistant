@@ -47,12 +47,16 @@ def _make_notion_page(
     url: str,
     author: str = "",
     content_type: str = "Article",
+    canonical_url: str = "",
 ) -> dict:
     return {
         "id": page_id,
         "properties": {
             "Name": {"title": [{"plain_text": name}]},
             "URL": {"url": url},
+            "Canonical URL": {
+                "rich_text": [{"plain_text": canonical_url}] if canonical_url else []
+            },
             "Author": {"rich_text": [{"plain_text": author}] if author else []},
             "Content Type": {"select": {"name": content_type}},
         },
@@ -233,6 +237,82 @@ async def test_fetch_kp_queue_subscription_uses_native_status_filter(kp_env):
     assert "status" in status_clause
     assert "select" not in status_clause
     assert status_clause["status"]["equals"] == "Ready"
+
+
+@pytest.mark.asyncio
+async def test_fetch_kp_queue_subscription_stubs_youtube_with_canonical_url(kp_env):
+    """YouTube queue rows: the persisted stub URL must be kp's Notion
+    `Canonical URL` (the www `/watch?v=` form), not the display `URL`
+    (`youtu.be/<id>?si=...`). The `kp_queue_cache` lookup runs `normalize_url`,
+    which strips the query off a `youtu.be` host — the result matches neither
+    `queue_items.url` (keeps `?si=`) nor `canonical_url` (www form). Storing
+    the canonical URL is what makes the later drilldown a cache HIT instead
+    of a wasteful re-fetch + re-structure (~26s ollama per open in prod)."""
+    canonical = "https://www.youtube.com/watch?v=vy7o1g2iHY8"
+
+    pages = [
+        _make_notion_page(
+            page_id="372d130d-6131-8062-8471-dcc491bb4ae3",
+            name="Some Talk",
+            url="https://youtu.be/vy7o1g2iHY8?si=KNw9IPu3Da2KDR_q",
+            content_type="YouTube",
+            canonical_url=canonical,
+        )
+    ]
+    fake_client = MagicMock()
+    fake_client.data_sources.query.return_value = {"results": pages}
+
+    with (
+        patch(
+            "agent.subscriptions.from_kp_queue.NotionClient",
+            return_value=fake_client,
+        ),
+        patch(
+            "agent.subscriptions.from_kp_queue.store.upsert_content_stub"
+        ) as mock_upsert,
+    ):
+        from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
+
+        await fetch_kp_queue_subscription("kp_queue", max_results=10)
+
+    assert mock_upsert.call_args.kwargs["url"] == canonical
+
+
+@pytest.mark.asyncio
+async def test_fetch_kp_queue_subscription_falls_back_to_display_url_when_no_canonical(
+    kp_env,
+):
+    """No `Canonical URL` on the Notion row (kp hasn't triaged it yet) → stub
+    keeps the display URL. Guards the common case where the two are equal
+    anyway: behaviour is unchanged."""
+    display_url = "https://example.com/post"
+
+    pages = [
+        _make_notion_page(
+            page_id="p-no-canonical",
+            name="Post",
+            url=display_url,
+            content_type="Article",
+            canonical_url="",
+        )
+    ]
+    fake_client = MagicMock()
+    fake_client.data_sources.query.return_value = {"results": pages}
+
+    with (
+        patch(
+            "agent.subscriptions.from_kp_queue.NotionClient",
+            return_value=fake_client,
+        ),
+        patch(
+            "agent.subscriptions.from_kp_queue.store.upsert_content_stub"
+        ) as mock_upsert,
+    ):
+        from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
+
+        await fetch_kp_queue_subscription("kp_queue", max_results=10)
+
+    assert mock_upsert.call_args.kwargs["url"] == display_url
 
 
 # ---------------------------------------------------------------------------
