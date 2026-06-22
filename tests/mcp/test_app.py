@@ -39,3 +39,21 @@ def test_update_brief_status_input_schema_enumerates_status_values():
     schema = tool.parameters
     status_prop = schema["properties"]["status"]
     assert status_prop.get("enum") == ["drafted", "done", "dropped"]
+
+
+def test_update_note_content_registered_with_write_annotations():
+    tool = _tool("update_note_content")
+    ann = tool.annotations
+    assert ann is not None
+    assert ann.readOnlyHint is False
+    assert ann.destructiveHint is False
+    assert ann.idempotentHint is False
+    assert ann.openWorldHint is False
+
+
+def test_write_tools_share_annotations_object():
+    """All write tools should pick up the shared _WRITE_TOOL_DEFAULTS so a
+    drift between them can't happen silently."""
+    brief_ann = _tool("update_brief_status").annotations
+    note_ann = _tool("update_note_content").annotations
+    assert brief_ann is note_ann is app._WRITE_TOOL_DEFAULTS  # noqa: SLF001

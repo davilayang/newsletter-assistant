@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from core import briefs as _briefs
+from core import notes as _notes
 from knowledge import store, vector_store
 
 from ._internal.uri import build_article_uri
@@ -155,4 +156,34 @@ def update_brief_status(
         "status": row.status,
         "drafted_at": row.drafted_at.isoformat(),
         "path": str(row.path),
+    }
+
+
+def update_note_content(
+    *,
+    note_date: str,
+    old_str: str,
+    new_str: str,
+    notes_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Pure handler — see ``app.update_note_content`` for the public contract.
+
+    Forwards ``match_count=1`` + ``bytes_delta`` alongside the path so the
+    LLM can confirm the patch landed without a follow-up ``note://`` fetch.
+    Translates the "no note for this date" sentinel (None from core) into a
+    ``LookupError`` so the LLM gets a clear self-correctable signal.
+    """
+    path = _notes.update_note_content(
+        note_date=note_date,
+        old_str=old_str,
+        new_str=new_str,
+        notes_dir=notes_dir,
+    )
+    if path is None:
+        raise LookupError(f"no note for date: {note_date}")
+    return {
+        "note_date": note_date,
+        "path": str(path),
+        "match_count": 1,
+        "bytes_delta": len(new_str) - len(old_str),
     }

@@ -15,7 +15,8 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 | Resource | `briefs://list`                           | Metadata-only listing of all briefs, newest first (no body) |
 | Resource | `brief://{brief_id}`                      | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md` |
 | Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles + notes + sessions |
-| Tool     | `update_brief_status(brief_id, status)`   | Write-back loop for the Apply ramp — flip a brief to `done`/`dropped`/`drafted` |
+| Tool     | `update_brief_status(brief_id, status)`   | Apply-ramp write-back — flip a brief to `done`/`dropped`/`drafted` |
+| Tool     | `update_note_content(note_date, old_str, new_str)` | Edit-tool-style surgical replace inside a daily voice note (cleanup from a stronger agentic session) |
 | Prompt   | `/deep-dive {article_id}`                 | System+user messages for structured analysis |
 | Prompt   | `/extract-session-todos [{session_id}]`   | Action-item extraction from a session transcript |
 
@@ -27,7 +28,7 @@ packages/mcp/
 ├── src/mcp_server/
 │   ├── app.py                         ← FastMCP entry — `python -m mcp_server.app`
 │   ├── resources.py                   ← pure handler functions for the 8 resource URIs
-│   ├── tools.py                       ← search_knowledge + update_brief_status handlers
+│   ├── tools.py                       ← search_knowledge + update_brief_status + update_note_content handlers
 │   ├── prompts.py                     ← /deep-dive, /extract-session-todos handlers
 │   ├── prompt_templates/              ← LLM-facing prompts (8 .txt files)
 │   │   ├── deep_dive_system.txt
