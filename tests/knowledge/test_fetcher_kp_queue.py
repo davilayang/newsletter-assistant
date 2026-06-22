@@ -243,51 +243,6 @@ def test_lookup_extracted_titles_reads_latest_topic_card(monkeypatch, tmp_path: 
     }
 
 
-def test_lookup_canonical_urls_returns_canonical_and_omits_nulls(kp_settings):
-    """Fixture queue.db: page-A has canonical_url == url; rows with a NULL
-    canonical_url are omitted so the listing falls back to the display URL."""
-    from knowledge.fetcher.kp_queue import lookup_canonical_urls
-
-    # page-A's canonical equals its url in the fixture; page-B too. A missing
-    # page id is simply absent from the result.
-    result = lookup_canonical_urls(["page-A", "page-B", "p-missing"])
-    assert result["page-A"] == "https://arxiv.org/abs/2605.00001"
-    assert "p-missing" not in result
-
-
-def test_lookup_canonical_urls_omits_rows_with_null_canonical(monkeypatch, tmp_path):
-    from core.config import settings
-    from knowledge.fetcher.kp_queue import lookup_canonical_urls
-
-    db_path = tmp_path / "queue.db"
-    conn = sqlite3.connect(db_path)
-    conn.execute(
-        "CREATE TABLE queue_items (notion_page_id TEXT PRIMARY KEY, "
-        "url TEXT NOT NULL, canonical_url TEXT, raw_content TEXT, extracted_at TEXT)"
-    )
-    conn.execute(
-        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
-        (
-            "yt",
-            "https://youtu.be/abc?si=x",
-            "https://www.youtube.com/watch?v=abc",
-            "",
-            "",
-        ),
-    )
-    conn.execute(
-        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
-        ("noc", "https://example.com/x", None, "", ""),
-    )
-    conn.commit()
-    conn.close()
-    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
-
-    assert lookup_canonical_urls(["yt", "noc"]) == {
-        "yt": "https://www.youtube.com/watch?v=abc"
-    }
-
-
 # ---------------------------------------------------------------------------
 # load_kp_extraction_artifacts_by_page_id — wires kp's 3-call outputs into NA
 # ---------------------------------------------------------------------------

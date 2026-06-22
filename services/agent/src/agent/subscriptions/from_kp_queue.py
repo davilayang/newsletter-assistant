@@ -14,7 +14,7 @@ import httpx
 
 from core.config import settings
 from knowledge import store
-from knowledge.fetcher.kp_queue import lookup_canonical_urls, lookup_extracted_titles
+from knowledge.fetcher.kp_queue import lookup_extracted_titles
 from notion_client import APIResponseError
 from notion_client import Client as NotionClient
 
@@ -54,9 +54,13 @@ def _row_from_notion(page: dict[str, Any]) -> dict[str, Any] | None:
     name = _notion_text(props.get("Name", {})) or "(untitled)"
     author = _notion_text(props.get("Author", {}))
     content_type = (props.get("Content Type", {}).get("select") or {}).get("name") or ""
+    # kp's canonicalised URL (text prop) — the key the `kp_queue_cache`
+    # drilldown matches on. Empty for rows kp hasn't triaged yet.
+    canonical_url = _notion_text(props.get("Canonical URL", {}))
     return {
         "notion_page_id": page["id"],
         "url": url,
+        "canonical_url": canonical_url,
         "title": name,
         "author": author,
         "content_type": content_type,
@@ -298,15 +302,10 @@ async def fetch_kp_queue_subscription(
     # Listing uses Notion `Name` (user-given) over kp's `extracted_title`
     # so the agent labels items by what the user typed in Notion.
 
-    # kp's canonical_url is the key the `kp_queue_cache` drilldown matches on.
-    # Store it (not the Notion display URL) so a youtu.be/?si= capture still
-    # hits the cache instead of re-fetching. NULL canonical → Notion URL.
-    canonical_urls = await loop.run_in_executor(
-        None,
-        lambda: lookup_canonical_urls([r["notion_page_id"] for r in page_rows]),
-    )
-
     # Stub per item — same shape as RSS/YouTube, no newsletter row.
+    # Store kp's canonical_url (not the Notion display URL) so a
+    # youtu.be/?si= capture still hits the `kp_queue_cache` on drilldown
+    # instead of re-fetching. Empty canonical → fall back to display URL.
     for row in page_rows:
         content_id = store.make_content_id(source_key, row["notion_page_id"])
         await loop.run_in_executor(
@@ -318,7 +317,7 @@ async def fetch_kp_queue_subscription(
                 title=row["title"],
                 newsletter_id=None,
                 author=row["author"] or default_author,
-                url=canonical_urls.get(row["notion_page_id"]) or row["url"],
+                url=row["canonical_url"] or row["url"],
                 content_origin="kp_queue",
             ),
         )

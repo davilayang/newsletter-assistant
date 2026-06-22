@@ -47,12 +47,16 @@ def _make_notion_page(
     url: str,
     author: str = "",
     content_type: str = "Article",
+    canonical_url: str = "",
 ) -> dict:
     return {
         "id": page_id,
         "properties": {
             "Name": {"title": [{"plain_text": name}]},
             "URL": {"url": url},
+            "Canonical URL": {
+                "rich_text": [{"plain_text": canonical_url}] if canonical_url else []
+            },
             "Author": {"rich_text": [{"plain_text": author}] if author else []},
             "Content Type": {"select": {"name": content_type}},
         },
@@ -236,44 +240,23 @@ async def test_fetch_kp_queue_subscription_uses_native_status_filter(kp_env):
 
 
 @pytest.mark.asyncio
-async def test_fetch_kp_queue_subscription_stubs_youtube_with_canonical_url(
-    kp_env, monkeypatch, tmp_path
-):
-    """YouTube queue rows: the persisted stub URL must be kp's
-    `canonical_url` (the www `/watch?v=` form), not the Notion display URL
+async def test_fetch_kp_queue_subscription_stubs_youtube_with_canonical_url(kp_env):
+    """YouTube queue rows: the persisted stub URL must be kp's Notion
+    `Canonical URL` (the www `/watch?v=` form), not the display `URL`
     (`youtu.be/<id>?si=...`). The `kp_queue_cache` lookup runs `normalize_url`,
     which strips the query off a `youtu.be` host — the result matches neither
     `queue_items.url` (keeps `?si=`) nor `canonical_url` (www form). Storing
     the canonical URL is what makes the later drilldown a cache HIT instead
     of a wasteful re-fetch + re-structure (~26s ollama per open in prod)."""
-    import sqlite3
-
-    from core.config import settings
-
-    page_id = "372d130d-6131-8062-8471-dcc491bb4ae3"
-    display_url = "https://youtu.be/vy7o1g2iHY8?si=KNw9IPu3Da2KDR_q"
     canonical = "https://www.youtube.com/watch?v=vy7o1g2iHY8"
-
-    db_path = tmp_path / "queue.db"
-    conn = sqlite3.connect(db_path)
-    conn.execute(
-        "CREATE TABLE queue_items (notion_page_id TEXT PRIMARY KEY, "
-        "url TEXT NOT NULL, canonical_url TEXT, raw_content TEXT, extracted_at TEXT)"
-    )
-    conn.execute(
-        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
-        (page_id, display_url, canonical, "body", "2026-06-01T00:00:00Z"),
-    )
-    conn.commit()
-    conn.close()
-    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
 
     pages = [
         _make_notion_page(
-            page_id=page_id,
+            page_id="372d130d-6131-8062-8471-dcc491bb4ae3",
             name="Some Talk",
-            url=display_url,
+            url="https://youtu.be/vy7o1g2iHY8?si=KNw9IPu3Da2KDR_q",
             content_type="YouTube",
+            canonical_url=canonical,
         )
     ]
     fake_client = MagicMock()
@@ -297,35 +280,20 @@ async def test_fetch_kp_queue_subscription_stubs_youtube_with_canonical_url(
 
 @pytest.mark.asyncio
 async def test_fetch_kp_queue_subscription_falls_back_to_display_url_when_no_canonical(
-    kp_env, monkeypatch, tmp_path
+    kp_env,
 ):
-    """No queue.db canonical_url for the row (NULL, or queue.db absent) →
-    stub keeps the Notion display URL. Guards the common non-YouTube case
-    where url == canonical_url anyway: behaviour is unchanged."""
-    import sqlite3
-
-    from core.config import settings
-
-    page_id = "p-no-canonical"
+    """No `Canonical URL` on the Notion row (kp hasn't triaged it yet) → stub
+    keeps the display URL. Guards the common case where the two are equal
+    anyway: behaviour is unchanged."""
     display_url = "https://example.com/post"
-
-    db_path = tmp_path / "queue.db"
-    conn = sqlite3.connect(db_path)
-    conn.execute(
-        "CREATE TABLE queue_items (notion_page_id TEXT PRIMARY KEY, "
-        "url TEXT NOT NULL, canonical_url TEXT, raw_content TEXT, extracted_at TEXT)"
-    )
-    conn.execute(
-        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
-        (page_id, display_url, None, "body", "2026-06-01T00:00:00Z"),
-    )
-    conn.commit()
-    conn.close()
-    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
 
     pages = [
         _make_notion_page(
-            page_id=page_id, name="Post", url=display_url, content_type="Article"
+            page_id="p-no-canonical",
+            name="Post",
+            url=display_url,
+            content_type="Article",
+            canonical_url="",
         )
     ]
     fake_client = MagicMock()
