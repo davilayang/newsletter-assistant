@@ -36,6 +36,9 @@ services:
       - ./creds/gemini:/home/appuser/.gemini
       - ./config:/app/config
       - model-cache:/root/.cache
+    networks:
+      default: {}
+      kos-network: {}  # reach kp's shared chroma (chroma:8000) for drawer search
     logging:
       driver: json-file
       options:
@@ -96,6 +99,9 @@ services:
       - ./data:/app/data
       - ./config:/app/config
       - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
+    networks:
+      default: {}
+      kos-network: {}  # reach kp's shared chroma (chroma:8000) for search_knowledge
     logging:
       driver: json-file
       options:

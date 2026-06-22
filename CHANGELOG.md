@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Two quick-reply chips below the chat input: "Save as brief" and "Next item".** "Save as brief" sends "Save that as a brief." → fires the `save_brief` exit-ramp tool (Apply ramp), mirroring the existing "Save Note" chip. "Next item" sends "Show me the next item in the knowledge queue." → routes to the `kp_queue` source (the "knowledge queue" speech alias). Config-only — the chip render + click-binding loop already iterates `quick_replies.yaml`. (`config/quick_replies.yaml`)
+
 ### Fixed
 
 - **kp_queue YouTube items now hit the `kp_queue_cache` instead of re-fetching every open.** The kp_queue listing persisted the Notion display URL (the `URL` property) as the content stub's URL. For YouTube that's the `youtu.be/<id>?si=...` short form; `normalize_url` strips the query off a `youtu.be` host, so the drilldown lookup key matched neither `queue_items.url` (keeps `?si=`) nor `queue_items.canonical_url` (www `/watch?v=` form) — a guaranteed cache MISS that re-fetched + re-structured already-cached content (~26s ollama spend per open). The listing now reads kp's `Canonical URL` Notion property (already fetched alongside the row — no extra I/O) and stores it as the stub URL (empty canonical → falls back to the display URL), so the key matches `queue_items.canonical_url` exactly. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
@@ -19,6 +23,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **Recall now reads the shared knowledge-pipeline Chroma — NA is a read-only consumer.** Previously recall read a dead *local* `PersistentClient` store (`all-mpnet-base-v2`@768) with its own writers, while the producer wrote a *shared* `HttpClient` Chroma (pre-computed `text-embedding-3-small`@1536, 4 collections: `contents` / `conversations` / `notes` / `research_documents`); the two never connected, so nothing indexed was read. `vector_store.py` now swaps `HttpClient` (`CHROMA_HOST` / `CHROMA_PORT`, default `chroma:8000`) and embeds queries with OpenAI `CHROMA_EMBEDDING_MODEL` (must match the producer) via `query_embeddings=`. New `search_research()` in the agent `recall` fan-out. (`packages/knowledge/src/knowledge/vector_store.py`, `packages/core/src/core/config.py`, `.env.example`)
 - **Recall consumers adapt to the producer metadata contract.** `SearchResult` gains `content_id` + `source_ref`; `session_id` is derived from `source_ref` (`sessions:<uuid>`). MCP `search_knowledge` + `vector_neighbors` resolve articles by `content_id` not `url`; notes URIs use `content_date`. Voice recall + frontend search resolve `url`/`author` from raw_store via `vector_store.enrich_articles()` (the producer omits them — without it, links rendered as broken `[title]()`). (`packages/mcp/src/mcp_server/{tools,resources}.py`, `services/agent/src/agent/tools/knowledge.py`, `services/frontend/src/frontend/data.py`)
+- **`frontend` + `mcp_server` join `kos-network` so recall can reach the shared chroma in prod.** All three recall consumers (agent already had it) now resolve `chroma:8000` cross-project the way they reach `kp-fetcher`. Requires the sibling change in knowledge-pipeline — attaching the `chroma` service to `kos-network` (it ships on `dagster_network` only); without both, `chroma` fails name resolution. (`docker-compose.yml`)
 
 ### Removed
 
