@@ -1,8 +1,7 @@
 # src/frontend/notes_panel.py
-# Notes tab — per-note browse of the daily voice-captured notes. Read-only
-# (capture happens via the voice agent's save_note; garble cleanup via the
-# update_note_content MCP tool). Reuses the generic ListDetailPanel; rows are
-# grouped under date headers (Today / Yesterday / "17 Jun") for scanability.
+# Notes tab — read-only per-note browse of the daily voice notes, grouped under
+# date headers. Reuses ListDetailPanel; writes stay on save_note / the
+# update_note_content MCP tool.
 
 import logging
 
@@ -40,8 +39,7 @@ def _render_note_row(note: NoteRow) -> None:
     """Two-line list row: title + source badge (date comes from the group header)."""
     ui.label(note.title).classes("note-row-title text-weight-medium")
     with ui.row().classes("items-center gap-2 q-mt-xs"):
-        # Quiet metadata badge — same border-only treatment as brief ref chips,
-        # backed by --clr-muted-foreground (no hardcoded color).
+        # Quiet metadata badge — reuses the brief ref-chip token treatment.
         ui.chip(note.source, color=None).classes(
             "brief-status-chip brief-ref-chip"
         ).props("dense outline")

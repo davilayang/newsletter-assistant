@@ -7,13 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.40.2] — 2026-06-22
+
 ### Added
 
-- **Notes are now their own tab (per-note browse), replacing the collapsed expansion inside the Voice tab.** Each daily `data/notes/<date>_notes.md` file is parsed into individual note entries (title · source badge · body) shown as scannable rows under date group headers ("Today" / "Yesterday" / "17 Jun"), reusing the generic `ListDetailPanel` that the Briefs tab is built on. Read-only — capture stays on the voice agent's `save_note`; garble cleanup stays on the `update_note_content` MCP tool. The list shows the latest 15 with a "Load more" button (+10 each click) so the history doesn't render in one pass. Parser note: entries are split on the `## <title>` + `> **Source:** …` start-signature, not on `---`, because note bodies contain their own `---` rules and `###`+ headers; the Source URL is optional (user-generated notes write an empty URL), which a URL-required split would silently merge into the previous note. (`packages/core/src/core/notes.py`, `services/frontend/src/frontend/notes_panel.py`, `services/frontend/src/frontend/page.py`, `services/frontend/src/frontend/data.py`)
+- **Notes now have their own tab — per-note browse, replacing the collapsed expansion in the Voice tab.** Each daily `data/notes/<date>_notes.md` is parsed into individual entries shown as scannable rows under date headers, with a read-only markdown detail pane, reusing the generic `ListDetailPanel` the Briefs tab is built on. Read-only — capture stays on the voice agent's `save_note`, cleanup on the `update_note_content` MCP tool. (`packages/core/src/core/notes.py`, `services/frontend/src/frontend/notes_panel.py`, `services/frontend/src/frontend/page.py`, `services/frontend/src/frontend/data.py`)
 
 ### Changed
 
-- **`ListDetailPanel` gained optional `group_by` (date/section headers) and `page_size` + `load_more_step` (initial cap + "Load more" increment).** Both the Notes and Briefs tabs now show the latest 15 with +10-per-click "Load more". (`services/frontend/src/frontend/list_detail_panel.py`, `services/frontend/src/frontend/briefs_panel.py`)
+- **`ListDetailPanel` gained `group_by` (section dividers) and `page_size`/`load_more_step` (initial cap + increment).** Both the Notes and Briefs tabs now show the latest 15 with a +10-per-click "Load more". (`services/frontend/src/frontend/list_detail_panel.py`, `services/frontend/src/frontend/briefs_panel.py`)
 
 ---
 

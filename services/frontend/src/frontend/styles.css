@@ -293,8 +293,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Note titles are full article headlines — wrap to two lines before
-   clamping, rather than the single-line ellipsis briefs use for short titles. */
+/* Note titles are full headlines — wrap to two lines, then clamp. */
 .brief-row .note-row-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -302,8 +301,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   max-width: 100%;
   overflow: hidden;
 }
-/* List section dividers (date headers) — subordinate to the row title so they
-   read as group breaks, not peers. Colour comes from .text-grey. */
+/* List section dividers (date headers) — subordinate to the row title. */
 .list-group-label {
   font-size: 0.7rem !important;
   letter-spacing: 0.06em;

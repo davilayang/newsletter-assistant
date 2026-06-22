@@ -16,12 +16,9 @@ log = logging.getLogger(__name__)
 
 NOTES_DIR: Path = settings.paths.notes_dir
 
-# Entry start signature: a `## <title>` line immediately followed by the
-# `> **Source:** <source> | <url>` line that `save_note` writes. Bodies contain
-# their own `---` rules and `###`+ headers, so the separator and lone `##` are
-# unreliable boundaries — this two-line signature is the robust one. The URL is
-# optional: user-generated notes write an empty URL after the pipe, and a
-# URL-required pattern would silently merge them into the previous note's body.
+# Entry boundary = `## <title>` + `> **Source:** …` two-line signature. Not the
+# `---` separator: bodies carry their own `---` rules and `###`+ headers. URL is
+# optional (user notes write an empty one) — requiring it would merge entries.
 _ENTRY_RE = re.compile(
     r"^## (?P<title>.+)\n> \*\*Source:\*\* (?P<meta>.+)$",
     re.MULTILINE,
