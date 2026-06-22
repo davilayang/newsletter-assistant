@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Two quick-reply chips below the chat input: "Save as brief" and "Next item".** "Save as brief" sends "Save that as a brief." → fires the `save_brief` exit-ramp tool (Apply ramp), mirroring the existing "Save Note" chip. "Next item" sends "Show me the next item in the knowledge queue." → routes to the `kp_queue` source (the "knowledge queue" speech alias). Config-only — the chip render + click-binding loop already iterates `quick_replies.yaml`. (`config/quick_replies.yaml`)
+
 ---
 
 ## [0.40.0] — 2026-06-22

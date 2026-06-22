@@ -13,5 +13,11 @@
 - label: Save Note
   message: Save that as a note.
 
+- label: Save as brief
+  message: Save that as a brief.
+
+- label: Next item
+  message: Show me the next item in the knowledge queue.
+
 - label: Enough
   message: Stop and wait for further instructions, reply 'understood' to confirm.
