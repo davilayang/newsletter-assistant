@@ -103,3 +103,50 @@ def test_update_note_content_raises_on_ambiguous_match(tmp_path):
             new_str="bar",
             notes_dir=tmp_path,
         )
+
+
+def test_update_note_content_rejects_non_iso_date(tmp_path):
+    """note_date is concatenated into the filepath — validate ISO YYYY-MM-DD
+    to block path traversal via LLM-supplied values like '../briefs/x'."""
+    with pytest.raises(ValueError, match="ISO YYYY-MM-DD"):
+        update_note_content(
+            note_date="../briefs/2026-06-22",
+            old_str="x",
+            new_str="y",
+            notes_dir=tmp_path,
+        )
+
+
+def test_update_note_content_write_is_atomic_under_simulated_failure(
+    tmp_path, monkeypatch
+):
+    """If os.replace fails mid-write, the original file must remain intact —
+    no truncated/half-written notes file."""
+    _write_note(tmp_path, "2026-06-22", "original body\n")
+    original = (tmp_path / "2026-06-22_notes.md").read_text(encoding="utf-8")
+
+    import os
+
+    real_replace = os.replace
+
+    def boom(src, dst):
+        # Simulate failure between tempfile write and rename.
+        raise OSError("disk full")
+
+    monkeypatch.setattr("core.notes.os.replace", boom)
+
+    with pytest.raises(OSError, match="disk full"):
+        update_note_content(
+            note_date="2026-06-22",
+            old_str="original body",
+            new_str="patched body",
+            notes_dir=tmp_path,
+        )
+
+    # File on disk is still the original — atomicity preserved.
+    assert (tmp_path / "2026-06-22_notes.md").read_text(encoding="utf-8") == original
+    # Tempfile cleaned up.
+    leftover = list(tmp_path.glob(".2026-06-22_notes.md.*.tmp"))
+    assert leftover == []
+    # Restore so other tests aren't affected.
+    monkeypatch.setattr("core.notes.os.replace", real_replace)

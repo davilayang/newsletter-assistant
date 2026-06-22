@@ -31,6 +31,16 @@ from . import resources as _resources
 from . import tools as _tools
 from ._internal.uri import qualifier_to_source_key
 
+# Shared annotation shape for the write-back tools (brief status, note
+# content patches, future siblings) — all non-idempotent rewrites of a
+# closed-world resource we own. Extracted once 3 tools needed it.
+_WRITE_TOOL_DEFAULTS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=False,
+)
+
 
 def _build_transport_security() -> TransportSecuritySettings | None:
     """Read ``MCP_ALLOWED_HOSTS`` (comma-separated) and build settings.
@@ -137,14 +147,7 @@ def search_knowledge(
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)
 
 
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False,
-        destructiveHint=False,
-        idempotentHint=False,
-        openWorldHint=False,
-    ),
-)
+@mcp.tool(annotations=_WRITE_TOOL_DEFAULTS)
 def update_brief_status(
     brief_id: str,
     status: Literal["drafted", "done", "dropped"],
@@ -172,14 +175,7 @@ def update_brief_status(
     return _tools.update_brief_status(brief_id=brief_id, status=status)
 
 
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False,
-        destructiveHint=False,
-        idempotentHint=False,
-        openWorldHint=False,
-    ),
-)
+@mcp.tool(annotations=_WRITE_TOOL_DEFAULTS)
 def update_note_content(note_date: str, old_str: str, new_str: str) -> dict[str, Any]:
     """Surgically replace a span inside a daily voice note (Edit-tool semantics).
 
@@ -188,16 +184,19 @@ def update_note_content(note_date: str, old_str: str, new_str: str) -> dict[str,
     via ``note://daily/{date}`` to identify the exact span to patch.
 
     ``old_str`` MUST match exactly once in the file — include enough
-    surrounding context to disambiguate.
+    surrounding context to disambiguate. Pass ``new_str=""`` to delete the
+    matched span outright.
 
     Args:
         note_date: ISO date (YYYY-MM-DD) identifying the daily note file.
         old_str: exact substring currently in the note.
-        new_str: replacement substring.
+        new_str: replacement substring (empty deletes the span).
 
-    Returns ``{"note_date": ..., "path": ...}`` on success. Errors surface
-    as ``isError: true`` tool results with text ``"no note for date: <date>"``
-    for an unknown date, or ``"no match for old_str in <file>"`` /
+    Returns ``{"note_date", "path", "match_count": 1, "bytes_delta"}`` on
+    success. Errors surface as ``isError: true`` tool results with text
+    ``"no note for date: <date>"`` for an unknown date,
+    ``"note_date must be ISO YYYY-MM-DD, got '<value>'"`` for malformed date,
+    or ``"no match for old_str in <file>"`` /
     ``"ambiguous: old_str matches N times in <file>"`` when the span isn't
     unique (widen the span and retry).
     """

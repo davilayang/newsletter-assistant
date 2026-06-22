@@ -2,6 +2,8 @@
 # Local markdown note storage — newest notes at top
 
 import logging
+import os
+import tempfile
 
 from datetime import date
 from pathlib import Path
@@ -11,6 +13,26 @@ from core.config import settings
 log = logging.getLogger(__name__)
 
 NOTES_DIR: Path = settings.paths.notes_dir
+
+
+def _atomic_write_text(filepath: Path, text: str) -> None:
+    """Write text atomically — tempfile in same dir + os.replace.
+
+    Power loss / SIGKILL mid-write leaves either the old file or the new file
+    intact, never a truncated mix. Matches the pattern in
+    ``core.briefs._atomic_write_text``.
+    """
+    filepath.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(
+        dir=filepath.parent, prefix=f".{filepath.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp_path, filepath)
+    except Exception:
+        Path(tmp_path).unlink(missing_ok=True)
+        raise
 
 
 def save_note(
@@ -78,8 +100,10 @@ def update_note_content(
     """Surgical replace inside a daily note (Edit-tool semantics).
 
     Returns the path written, or None when no note exists for ``note_date``.
-    Raises ValueError when ``old_str`` is empty, missing from the file, or
-    matches more than once.
+    Raises ValueError when ``note_date`` isn't ISO YYYY-MM-DD, when ``old_str``
+    is empty or missing, or when ``old_str`` matches more than once.
+
+    Pass ``new_str=""`` to delete the matched span outright.
 
     Intended for post-hoc cleanup of voice-captured notes from a more
     powerful agentic-CLI session (Reception-with-screen): the stronger LLM
@@ -88,6 +112,12 @@ def update_note_content(
     """
     if not old_str:
         raise ValueError("old_str must be non-empty")
+    try:
+        date.fromisoformat(note_date)
+    except ValueError as exc:
+        raise ValueError(
+            f"note_date must be ISO YYYY-MM-DD, got {note_date!r}"
+        ) from exc
 
     target_dir = notes_dir if notes_dir is not None else NOTES_DIR
     filepath = target_dir / f"{note_date}_notes.md"
@@ -104,5 +134,5 @@ def update_note_content(
             "include more surrounding context to make it unique"
         )
 
-    filepath.write_text(text.replace(old_str, new_str, 1), encoding="utf-8")
+    _atomic_write_text(filepath, text.replace(old_str, new_str, 1))
     return filepath

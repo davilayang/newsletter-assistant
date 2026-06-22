@@ -168,10 +168,10 @@ def update_note_content(
 ) -> dict[str, Any]:
     """Pure handler — see ``app.update_note_content`` for the public contract.
 
-    Wraps ``core.notes.update_note_content`` with Edit-tool semantics: the
-    ``old_str`` must match exactly once. Translates the "no note for this
-    date" sentinel (None from core) into a ``LookupError`` so the LLM gets
-    a clear self-correctable signal.
+    Forwards ``match_count=1`` + ``bytes_delta`` alongside the path so the
+    LLM can confirm the patch landed without a follow-up ``note://`` fetch.
+    Translates the "no note for this date" sentinel (None from core) into a
+    ``LookupError`` so the LLM gets a clear self-correctable signal.
     """
     path = _notes.update_note_content(
         note_date=note_date,
@@ -181,4 +181,9 @@ def update_note_content(
     )
     if path is None:
         raise LookupError(f"no note for date: {note_date}")
-    return {"note_date": note_date, "path": str(path)}
+    return {
+        "note_date": note_date,
+        "path": str(path),
+        "match_count": 1,
+        "bytes_delta": len(new_str) - len(old_str),
+    }
