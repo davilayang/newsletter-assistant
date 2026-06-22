@@ -142,6 +142,7 @@ uv run poe frontend            # Run NiceGUI UI at http://127.0.0.1:8080 (loads 
 uv run poe jupyter             # Launch JupyterLab on port 8888 (notebooks extra; auth via JUPYTER_SERVER_TOKEN)
 uv run poe nb-sync <file.py>   # Sync an edited .py paired script back to its .ipynb (jupytext --sync)
 uv run poe nb-run <in.ipynb> <out.ipynb> [papermill args]  # Parameterised notebook run (papermill, newsletter-eval kernel)
+uv run poe mcp-inspector       # Launch MCP Inspector (browser UI) to probe local/Tailnet MCP servers — requires Node (npx)
 ```
 
 ## Datasette (DB Browser + JSON API)

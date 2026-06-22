@@ -10,6 +10,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Added
 
 - **`update_brief_status` MCP tool — write-back loop for the Apply ramp.** Agentic-CLI sessions (Claude Code on Tailnet) can now flip a brief's status (`drafted` / `done` / `dropped`) after acting on it; previously the brief surface was read-only via `brief://{brief_id}`. Annotated `readOnlyHint=false, destructiveHint=false, idempotentHint=true` per the 2025-11-25 MCP tools spec. Wraps `core.briefs.update_brief` so atomic-rewrite + path-stability guarantees are preserved. Surfaces a clean MCP error (`LookupError` for unknown id, `ValueError` for invalid status) for self-correction. (`packages/mcp/src/mcp_server/tools.py`, `packages/mcp/src/mcp_server/app.py`)
+- **`poe mcp-inspector` task launches the MCP Inspector browser UI for probing local + Tailnet MCP servers.** Wraps `npx -y @modelcontextprotocol/inspector` so the inspector spec from https://modelcontextprotocol.io/docs/tools/inspector becomes a one-command developer entry point. Useful for verifying `tools/list`, `resources/templates/list`, and `tools/call` round-trips against either a local stdio MCP (`uv run python -m mcp_server.app`) or the deployed server at `https://<vm-tailnet-host>/mcp`. Requires Node (npx); no Python deps added. (`pyproject.toml`, `CLAUDE.md`)
 
 ---
 
