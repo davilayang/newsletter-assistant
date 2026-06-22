@@ -13,6 +13,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.39.4] — 2026-06-22
+
+### Added
+
+- **`update_brief_status` MCP tool — agentic-CLI sessions can now flip a brief's status (`drafted` / `done` / `dropped`), closing the Apply-ramp write-back loop that was previously read-only.** Returns full updated metadata so callers don't need a follow-up resource fetch. `status` typed as `Literal[...]` (JSON inputSchema emits an enum); annotated `destructiveHint=false, idempotentHint=false` per MCP tools spec. `search_knowledge` also annotated `readOnlyHint=true` in the same pass, closing the read/write hint asymmetry. (`packages/mcp/src/mcp_server/{tools,app}.py`)
+
+- **`update_note_content` MCP tool — surgical replace inside a daily voice note without rewriting the day.** Wraps new `core.notes.update_note_content(note_date, old_str, new_str)`: `old_str` must match exactly once (empty / missing / ambiguous raises `ValueError` shaped for LLM self-correction); writes atomically via temp file + rename; path-traversal validated. Annotated `readOnlyHint=false, destructiveHint=false, idempotentHint=false, openWorldHint=false`. (`packages/core/src/core/notes.py`, `packages/mcp/src/mcp_server/{tools,app}.py`)
+
+- **`poe mcp-inspector` task — launches MCP Inspector UI for local + Tailnet MCP servers.** Pinned to `@modelcontextprotocol/inspector@0.22.0` to avoid auto-pulling from an unpinned `latest` tag. (`pyproject.toml`, `CLAUDE.md`)
+
+---
+
 ## [0.39.3] — 2026-06-21
 
 ### Changed

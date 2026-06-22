@@ -189,18 +189,7 @@ def test_note_resource_unknown_date_raises(tmp_path: Path):
 # ── brief_resource / briefs_list_resource ────────────────────────────────
 
 
-def _seed_brief(briefs_dir: Path, **overrides):
-    from core import briefs
-
-    payload = dict(
-        title="Test brief",
-        question="How does X work?",
-        body="# Test\nBody.",
-        content_ids=["c1"],
-        briefs_dir=briefs_dir,
-    )
-    payload.update(overrides)
-    return briefs.save_brief(**payload)
+from tests.mcp.conftest import seed_brief as _seed_brief
 
 
 def test_brief_resource_returns_full_brief(tmp_path: Path):

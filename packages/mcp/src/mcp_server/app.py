@@ -17,18 +17,29 @@ Run with::
 
 import os
 
-from typing import Any
+from typing import Any, Literal
 
 # Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
 # This works because we renamed our local package to `mcp_server`, so it no
 # longer shadows `mcp` on sys.path.
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 
 from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
 from ._internal.uri import qualifier_to_source_key
+
+# Shared annotation shape for the write-back tools (brief status, note
+# content patches, future siblings) — all non-idempotent rewrites of a
+# closed-world resource we own. Extracted once 3 tools needed it.
+_WRITE_TOOL_DEFAULTS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=False,
+)
 
 
 def _build_transport_security() -> TransportSecuritySettings | None:
@@ -109,7 +120,12 @@ async def extract(schema: str, article_id: str) -> dict[str, Any]:
 # ── Tools ───────────────────────────────────────────────────────────────────
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        openWorldHint=False,
+    ),
+)
 def search_knowledge(
     query: str,
     sources: list[str] | None = None,
@@ -129,6 +145,66 @@ def search_knowledge(
             currently filtered (Phase 2).
     """
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)
+
+
+@mcp.tool(annotations=_WRITE_TOOL_DEFAULTS)
+def update_brief_status(
+    brief_id: str,
+    status: Literal["drafted", "done", "dropped"],
+) -> dict[str, Any]:
+    """Flip a brief's status — write-back loop for the Apply ramp.
+
+    Call this when the user has acted on a brief (shipped code, dropped the
+    thread, etc.) and wants its state updated. Read the brief first via
+    ``brief://{brief_id}`` if you need context.
+
+    Args:
+        brief_id: UUIDv7 of the brief (from ``brief://`` URI or
+            ``briefs://list``).
+        status: target state — ``"drafted"``, ``"done"``, or ``"dropped"``.
+
+    Returns the updated brief's metadata: ``{brief_id, slug, title, status,
+    drafted_at, path}``. Errors surface as ``isError: true`` tool results
+    with text ``"brief not found: <id>"`` for an unknown id (last-writer-
+    wins on concurrent calls; no locking).
+
+    Note: ``idempotentHint=False`` — every call rewrites the brief file
+    (mtime + I/O side effects) even when the requested status equals the
+    current status.
+    """
+    return _tools.update_brief_status(brief_id=brief_id, status=status)
+
+
+@mcp.tool(annotations=_WRITE_TOOL_DEFAULTS)
+def update_note_content(note_date: str, old_str: str, new_str: str) -> dict[str, Any]:
+    """Surgically replace a span inside a daily voice note (Edit-tool semantics).
+
+    Use this when the voice-captured note for a given date has a garbled or
+    weak phrasing you want to fix in a stronger session. Read the note first
+    via ``note://daily/{date}`` to identify the exact span to patch.
+
+    ``old_str`` MUST match exactly once in the file — include enough
+    surrounding context to disambiguate. Pass ``new_str=""`` to delete the
+    matched span outright.
+
+    Args:
+        note_date: ISO date (YYYY-MM-DD) identifying the daily note file.
+        old_str: exact substring currently in the note.
+        new_str: replacement substring (empty deletes the span).
+
+    Returns ``{"note_date", "path", "match_count": 1, "bytes_delta"}`` on
+    success. Errors surface as ``isError: true`` tool results with text
+    ``"no note for date: <date>"`` for an unknown date,
+    ``"note_date must be ISO YYYY-MM-DD, got '<value>'"`` for malformed date,
+    or ``"no match for old_str in <file>"`` /
+    ``"ambiguous: old_str matches N times in <file>"`` when the span isn't
+    unique (widen the span and retry).
+    """
+    return _tools.update_note_content(
+        note_date=note_date,
+        old_str=old_str,
+        new_str=new_str,
+    )
 
 
 # ── Prompts ─────────────────────────────────────────────────────────────────
