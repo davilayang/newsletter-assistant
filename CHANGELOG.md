@@ -7,14 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.39.4] — 2026-06-22
+
 ### Added
 
-- **`update_brief_status` MCP tool — agentic-CLI sessions can now flip a brief's status (`drafted` / `done` / `dropped`), closing the Apply-ramp write-back loop previously read-only via `brief://{brief_id}`.** Returns the full updated metadata (`brief_id`, `slug`, `title`, `status`, `drafted_at`, `path`) so callers don't need a follow-up resource fetch. `status` arg typed as `Literal[...]` so the JSON inputSchema emits an enum the model honours at generation time. Annotated `destructiveHint=false, idempotentHint=false` per the 2025-11-25 MCP tools spec — every call rewrites the brief file (mtime + I/O), so hosts should not dedupe retries. Last-writer-wins on concurrent calls; no locking. (`packages/mcp/src/mcp_server/{tools,app}.py`)
-- **`update_note_content` MCP tool — surgical Edit-tool-style replace inside a daily voice note.** Lets a stronger agentic-CLI session (Reception-with-screen) fix garbled or weak spans in voice-captured notes without rewriting the day. Wraps new `core.notes.update_note_content(note_date, old_str, new_str)` primitive — `old_str` must match exactly once; empty / missing / ambiguous matches raise `ValueError` with messages shaped for LLM self-correction. Annotated `readOnlyHint=false, destructiveHint=false, idempotentHint=false, openWorldHint=false`. (`packages/core/src/core/notes.py`, `packages/mcp/src/mcp_server/{tools,app}.py`)
-- **`search_knowledge` annotated `readOnlyHint=true`.** MCP hosts can now skip user-confirmation prompts on the read-only search tool. Closes the asymmetry that landed alongside `update_brief_status`. (`packages/mcp/src/mcp_server/app.py`)
-- **`poe mcp-inspector` task — launches MCP Inspector UI for probing local + Tailnet MCP servers.** Pinned to `@modelcontextprotocol/inspector@0.22.0` so a scope compromise of the unpinned `latest` tag doesn't auto-pull. (`pyproject.toml`, `CLAUDE.md`)
-- **`tests/mcp/test_app.py` covers the FastMCP wrapper layer.** Asserts both tools register and the `ToolAnnotations` field names survive — pydantic's silent-extras default would otherwise drop a typo'd hint. (`tests/mcp/test_app.py`)
-- **Shared `seed_brief` test helper lifted to `tests/mcp/conftest.py`.** Removes duplication between `test_resources.py` and `test_update_brief_status.py`. (`tests/mcp/conftest.py`)
+- **`update_brief_status` MCP tool — agentic-CLI sessions can now flip a brief's status (`drafted` / `done` / `dropped`), closing the Apply-ramp write-back loop that was previously read-only.** Returns full updated metadata so callers don't need a follow-up resource fetch. `status` typed as `Literal[...]` (JSON inputSchema emits an enum); annotated `destructiveHint=false, idempotentHint=false` per MCP tools spec. `search_knowledge` also annotated `readOnlyHint=true` in the same pass, closing the read/write hint asymmetry. (`packages/mcp/src/mcp_server/{tools,app}.py`)
+
+- **`update_note_content` MCP tool — surgical replace inside a daily voice note without rewriting the day.** Wraps new `core.notes.update_note_content(note_date, old_str, new_str)`: `old_str` must match exactly once (empty / missing / ambiguous raises `ValueError` shaped for LLM self-correction); writes atomically via temp file + rename; path-traversal validated. Annotated `readOnlyHint=false, destructiveHint=false, idempotentHint=false, openWorldHint=false`. (`packages/core/src/core/notes.py`, `packages/mcp/src/mcp_server/{tools,app}.py`)
+
+- **`poe mcp-inspector` task — launches MCP Inspector UI for local + Tailnet MCP servers.** Pinned to `@modelcontextprotocol/inspector@0.22.0` to avoid auto-pulling from an unpinned `latest` tag. (`pyproject.toml`, `CLAUDE.md`)
 
 ---
 
