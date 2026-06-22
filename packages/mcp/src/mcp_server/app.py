@@ -17,7 +17,7 @@ Run with::
 
 import os
 
-from typing import Any
+from typing import Any, Literal
 
 # Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
 # This works because we renamed our local package to `mcp_server`, so it no
@@ -110,7 +110,12 @@ async def extract(schema: str, article_id: str) -> dict[str, Any]:
 # ── Tools ───────────────────────────────────────────────────────────────────
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        openWorldHint=False,
+    ),
+)
 def search_knowledge(
     query: str,
     sources: list[str] | None = None,
@@ -136,11 +141,14 @@ def search_knowledge(
     annotations=ToolAnnotations(
         readOnlyHint=False,
         destructiveHint=False,
-        idempotentHint=True,
+        idempotentHint=False,
         openWorldHint=False,
     ),
 )
-def update_brief_status(brief_id: str, status: str) -> dict[str, Any]:
+def update_brief_status(
+    brief_id: str,
+    status: Literal["drafted", "done", "dropped"],
+) -> dict[str, Any]:
     """Flip a brief's status — write-back loop for the Apply ramp.
 
     Call this when the user has acted on a brief (shipped code, dropped the
@@ -150,11 +158,16 @@ def update_brief_status(brief_id: str, status: str) -> dict[str, Any]:
     Args:
         brief_id: UUIDv7 of the brief (from ``brief://`` URI or
             ``briefs://list``).
-        status: one of "drafted", "done", "dropped".
+        status: target state — ``"drafted"``, ``"done"``, or ``"dropped"``.
 
-    Returns ``{"brief_id": ..., "status": ...}`` reflecting the new state.
-    Raises LookupError for unknown ``brief_id``, ValueError for invalid
-    ``status``.
+    Returns the updated brief's metadata: ``{brief_id, slug, title, status,
+    drafted_at, path}``. Errors surface as ``isError: true`` tool results
+    with text ``"brief not found: <id>"`` for an unknown id (last-writer-
+    wins on concurrent calls; no locking).
+
+    Note: ``idempotentHint=False`` — every call rewrites the brief file
+    (mtime + I/O side effects) even when the requested status equals the
+    current status.
     """
     return _tools.update_brief_status(brief_id=brief_id, status=status)
 

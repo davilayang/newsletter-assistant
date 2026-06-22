@@ -108,15 +108,12 @@ help = "Run Datasette locally on port 8081 with the same metadata as Docker. Ove
   default = "8081"
 
 [tool.poe.tasks.mcp-inspector]
-cmd = "npx -y @modelcontextprotocol/inspector"
+cmd = "npx -y @modelcontextprotocol/inspector@0.22.0"
 help = """
-  Launch the MCP Inspector (browser UI) for probing MCP servers — see
-  https://modelcontextprotocol.io/docs/tools/inspector. Auto-opens a
-  localhost UI; pick the transport and URL there:
-    - stdio (local dev):  command = `uv run python -m mcp_server.app`
-    - http (local):       url = http://127.0.0.1:8082/mcp
-    - http (Tailnet):     url = https://<vm-tailnet-host>/mcp
-  Requires Node (npx). No Python deps installed for this task.
+  Launch MCP Inspector UI (browser) to probe local or Tailnet MCP servers.
+  In the UI pick transport + URL — local http: http://127.0.0.1:8082/mcp,
+  Tailnet http: https://<vm-tailnet-host>/mcp. (No stdio entry — this
+  server is streamable-HTTP only.) Requires Node (npx).
 """
 
 ## Notebooks ##

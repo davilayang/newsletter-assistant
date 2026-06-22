@@ -2,10 +2,29 @@
 
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from core import briefs as _briefs
 from knowledge import session_store, store, vector_store
+
+
+def seed_brief(briefs_dir: Path, **overrides: Any) -> _briefs.BriefRow:
+    """Shared brief-seeding helper for MCP tests.
+
+    ``overrides`` patch any of save_brief's kwargs. Defaults keep tests
+    terse — only the fields under test need to be passed explicitly.
+    """
+    payload: dict[str, Any] = dict(
+        title="Test brief",
+        question="How does X work?",
+        body="# Test\nBody.",
+        content_ids=["c1"],
+        briefs_dir=briefs_dir,
+    )
+    payload.update(overrides)
+    return _briefs.save_brief(**payload)
 
 
 @pytest.fixture

@@ -138,14 +138,21 @@ def update_brief_status(
     status: str,
     briefs_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Tool: update_brief_status — flip a brief's status field (drafted/done/dropped).
+    """Pure handler — see ``app.update_brief_status`` for the public contract.
 
-    Closes the Apply-ramp write-back loop so an agentic-CLI session can
-    mark briefs done/dropped after acting on them. Reads through
-    ``core.briefs.update_brief`` so the atomic-rewrite + path-stability
-    guarantees are preserved.
+    Forwards the post-write ``BriefRow`` metadata so callers don't need a
+    follow-up ``brief://`` resource fetch to recover the title / slug / path.
+    Body is omitted to keep the response light; refetch via the resource if
+    needed.
     """
     row = _briefs.update_brief(brief_id, status=status, briefs_dir=briefs_dir)
     if row is None:
         raise LookupError(f"brief not found: {brief_id}")
-    return {"brief_id": row.brief_id, "status": row.status}
+    return {
+        "brief_id": row.brief_id,
+        "slug": row.slug,
+        "title": row.title,
+        "status": row.status,
+        "drafted_at": row.drafted_at.isoformat(),
+        "path": str(row.path),
+    }
