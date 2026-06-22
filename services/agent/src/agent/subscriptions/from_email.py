@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from core.gmail import ops as gmail_ops
+from core.gmail.client import GmailAuthRevoked
 from googleapiclient.errors import HttpError
 from knowledge import store
 from knowledge.fetcher.service_client import (
@@ -26,6 +27,11 @@ from agent.subscriptions._identity import make_subscription_content_id
 from agent.subscriptions.registry import SUBSCRIPTIONS
 
 logger = logging.getLogger(__name__)
+
+
+# User-facing reason for a dead/expired Gmail OAuth token. Actionable: names
+# the recovery command so the agent can speak it.
+_AUTH_REVOKED_REASON = "Gmail needs re-authentication (run `uv run poe refresh-token`)"
 
 
 def _fail_soft(label: str, reason: str) -> str:
@@ -164,6 +170,13 @@ async def fetch_email_subscription(
             exc,
         )
         return _fail_soft(label, "Gmail is unreachable"), None
+    except GmailAuthRevoked as exc:
+        logger.warning(
+            "fetch_email_subscription: Gmail auth revoked for %s: %s",
+            source_key,
+            exc,
+        )
+        return _fail_soft(label, _AUTH_REVOKED_REASON), None
     if not emails:
         return f"No {label} email found for that query.", None
 
@@ -178,6 +191,14 @@ async def fetch_email_subscription(
             exc,
         )
         return _fail_soft(label, "Gmail is unreachable"), None
+    except GmailAuthRevoked as exc:
+        logger.warning(
+            "fetch_email_subscription: Gmail auth revoked for %s/%s: %s",
+            source_key,
+            message_id,
+            exc,
+        )
+        return _fail_soft(label, _AUTH_REVOKED_REASON), None
     except _EmailParseFailure as exc:
         logger.warning(
             "fetch_email_subscription: parse failed for %s/%s: %s",
