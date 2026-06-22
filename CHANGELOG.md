@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`update_brief_status` MCP tool — write-back loop for the Apply ramp.** Agentic-CLI sessions (Claude Code on Tailnet) can now flip a brief's status (`drafted` / `done` / `dropped`) after acting on it; previously the brief surface was read-only via `brief://{brief_id}`. Annotated `readOnlyHint=false, destructiveHint=false, idempotentHint=true` per the 2025-11-25 MCP tools spec. Wraps `core.briefs.update_brief` so atomic-rewrite + path-stability guarantees are preserved. Surfaces a clean MCP error (`LookupError` for unknown id, `ValueError` for invalid status) for self-correction. (`packages/mcp/src/mcp_server/tools.py`, `packages/mcp/src/mcp_server/app.py`)
+
 ---
 
 ## [0.39.3] — 2026-06-21

@@ -24,6 +24,7 @@ from typing import Any
 # longer shadows `mcp` on sys.path.
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 
 from . import prompts as _prompts
 from . import resources as _resources
@@ -129,6 +130,33 @@ def search_knowledge(
             currently filtered (Phase 2).
     """
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+def update_brief_status(brief_id: str, status: str) -> dict[str, Any]:
+    """Flip a brief's status — write-back loop for the Apply ramp.
+
+    Call this when the user has acted on a brief (shipped code, dropped the
+    thread, etc.) and wants its state updated. Read the brief first via
+    ``brief://{brief_id}`` if you need context.
+
+    Args:
+        brief_id: UUIDv7 of the brief (from ``brief://`` URI or
+            ``briefs://list``).
+        status: one of "drafted", "done", "dropped".
+
+    Returns ``{"brief_id": ..., "status": ...}`` reflecting the new state.
+    Raises LookupError for unknown ``brief_id``, ValueError for invalid
+    ``status``.
+    """
+    return _tools.update_brief_status(brief_id=brief_id, status=status)
 
 
 # ── Prompts ─────────────────────────────────────────────────────────────────

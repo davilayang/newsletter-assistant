@@ -1,10 +1,11 @@
-"""Pure handler for the `search_knowledge` tool. FastMCP wrapper lives in app.py."""
+"""Pure handlers for MCP tools. FastMCP wrappers live in app.py."""
 
 from datetime import date as date_t
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from core import briefs as _briefs
 from knowledge import store, vector_store
 
 from ._internal.uri import build_article_uri
@@ -129,3 +130,22 @@ def _parse_since(since: str | None) -> date_t | None:
     if since is None:
         return None
     return datetime.fromisoformat(since).date()
+
+
+def update_brief_status(
+    *,
+    brief_id: str,
+    status: str,
+    briefs_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Tool: update_brief_status — flip a brief's status field (drafted/done/dropped).
+
+    Closes the Apply-ramp write-back loop so an agentic-CLI session can
+    mark briefs done/dropped after acting on them. Reads through
+    ``core.briefs.update_brief`` so the atomic-rewrite + path-stability
+    guarantees are preserved.
+    """
+    row = _briefs.update_brief(brief_id, status=status, briefs_dir=briefs_dir)
+    if row is None:
+        raise LookupError(f"brief not found: {brief_id}")
+    return {"brief_id": row.brief_id, "status": row.status}

@@ -221,7 +221,7 @@ packages/
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`
     resources.py          # 8 resource URI schemes (corpus, article, vector, session, note, extract, brief, briefs-list)
-    tools.py              # `search_knowledge` tool
+    tools.py              # `search_knowledge`, `update_brief_status` tools
     prompts.py            # /deep-dive, /extract-session-todos prompt handlers
     prompt_templates/     # Text templates for MCP prompts (deep_dive, extract_session_todos, extract_*)
     _internal/            # extraction_cache, redaction, uri — private to this package
@@ -382,7 +382,7 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 
 The server exposes:
 - **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`, `brief://{brief_id}`, `briefs://list`
-- **Tools:** `search_knowledge` (articles + sessions + notes)
+- **Tools:** `search_knowledge` (articles + sessions + notes), `update_brief_status` (flip brief status for the Apply-ramp write-back loop)
 - **Prompts:** `/deep-dive`, `/extract-session-todos`
 
 ## Setup Prerequisites
