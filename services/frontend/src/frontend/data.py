@@ -13,6 +13,7 @@ import logging
 from datetime import date
 
 from core import briefs as _briefs
+from core import notes as _notes
 from knowledge import research_store, session_store, store, user_store, vector_store
 from nicegui import run
 
@@ -289,3 +290,16 @@ async def update_brief(brief_id: str, **patches) -> _briefs.BriefRow | None:
     never reach the user otherwise.
     """
     return await run.io_bound(_briefs.update_brief, brief_id, **patches)
+
+
+# ── Notes (data/notes/*.md) ──────────────────────────────────────────────────
+
+
+async def list_notes() -> list[_notes.NoteRow]:
+    """List notes newest-first; thin facade over `core.notes.list_notes`."""
+    return await run.io_bound(_notes.list_notes)
+
+
+async def read_note(note_id: str) -> _notes.NoteRow | None:
+    """Fetch a single note by id; thin facade over `core.notes.read_note`."""
+    return await run.io_bound(_notes.read_note, note_id)

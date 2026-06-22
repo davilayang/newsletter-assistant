@@ -374,6 +374,8 @@ def build_briefs_panel() -> ListDetailPanel:
                 FilterChip("Drafted", lambda b: b.status == "drafted"),
                 FilterChip("Done", lambda b: b.status == "done"),
             ],
+            page_size=15,
+            load_more_step=10,
             empty_state_text=(
                 "No briefs yet — they appear here after a voice reception session."
             ),
