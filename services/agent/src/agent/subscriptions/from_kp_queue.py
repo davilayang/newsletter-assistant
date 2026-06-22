@@ -54,8 +54,7 @@ def _row_from_notion(page: dict[str, Any]) -> dict[str, Any] | None:
     name = _notion_text(props.get("Name", {})) or "(untitled)"
     author = _notion_text(props.get("Author", {}))
     content_type = (props.get("Content Type", {}).get("select") or {}).get("name") or ""
-    # kp's canonicalised URL (text prop) — the key the `kp_queue_cache`
-    # drilldown matches on. Empty for rows kp hasn't triaged yet.
+    # kp's canonical URL — the key the kp_queue_cache drilldown matches on.
     canonical_url = _notion_text(props.get("Canonical URL", {}))
     return {
         "notion_page_id": page["id"],
@@ -303,9 +302,7 @@ async def fetch_kp_queue_subscription(
     # so the agent labels items by what the user typed in Notion.
 
     # Stub per item — same shape as RSS/YouTube, no newsletter row.
-    # Store kp's canonical_url (not the Notion display URL) so a
-    # youtu.be/?si= capture still hits the `kp_queue_cache` on drilldown
-    # instead of re-fetching. Empty canonical → fall back to display URL.
+    # Store canonical_url so the drilldown hits the cache; empty → display URL.
     for row in page_rows:
         content_id = store.make_content_id(source_key, row["notion_page_id"])
         await loop.run_in_executor(
