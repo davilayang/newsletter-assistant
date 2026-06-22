@@ -17,13 +17,14 @@ Run with::
 
 import os
 
-from typing import Any
+from typing import Any, Literal
 
 # Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
 # This works because we renamed our local package to `mcp_server`, so it no
 # longer shadows `mcp` on sys.path.
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 
 from . import prompts as _prompts
 from . import resources as _resources
@@ -109,7 +110,12 @@ async def extract(schema: str, article_id: str) -> dict[str, Any]:
 # ── Tools ───────────────────────────────────────────────────────────────────
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        openWorldHint=False,
+    ),
+)
 def search_knowledge(
     query: str,
     sources: list[str] | None = None,
@@ -129,6 +135,41 @@ def search_knowledge(
             currently filtered (Phase 2).
     """
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=False,
+        idempotentHint=False,
+        openWorldHint=False,
+    ),
+)
+def update_brief_status(
+    brief_id: str,
+    status: Literal["drafted", "done", "dropped"],
+) -> dict[str, Any]:
+    """Flip a brief's status — write-back loop for the Apply ramp.
+
+    Call this when the user has acted on a brief (shipped code, dropped the
+    thread, etc.) and wants its state updated. Read the brief first via
+    ``brief://{brief_id}`` if you need context.
+
+    Args:
+        brief_id: UUIDv7 of the brief (from ``brief://`` URI or
+            ``briefs://list``).
+        status: target state — ``"drafted"``, ``"done"``, or ``"dropped"``.
+
+    Returns the updated brief's metadata: ``{brief_id, slug, title, status,
+    drafted_at, path}``. Errors surface as ``isError: true`` tool results
+    with text ``"brief not found: <id>"`` for an unknown id (last-writer-
+    wins on concurrent calls; no locking).
+
+    Note: ``idempotentHint=False`` — every call rewrites the brief file
+    (mtime + I/O side effects) even when the requested status equals the
+    current status.
+    """
+    return _tools.update_brief_status(brief_id=brief_id, status=status)
 
 
 # ── Prompts ─────────────────────────────────────────────────────────────────

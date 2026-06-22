@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`update_brief_status` MCP tool — agentic-CLI sessions can now flip a brief's status (`drafted` / `done` / `dropped`), closing the Apply-ramp write-back loop previously read-only via `brief://{brief_id}`.** Returns the full updated metadata (`brief_id`, `slug`, `title`, `status`, `drafted_at`, `path`) so callers don't need a follow-up resource fetch. `status` arg typed as `Literal[...]` so the JSON inputSchema emits an enum the model honours at generation time. Annotated `destructiveHint=false, idempotentHint=false` per the 2025-11-25 MCP tools spec — every call rewrites the brief file (mtime + I/O), so hosts should not dedupe retries. Last-writer-wins on concurrent calls; no locking. (`packages/mcp/src/mcp_server/{tools,app}.py`)
+- **`search_knowledge` annotated `readOnlyHint=true`.** MCP hosts can now skip user-confirmation prompts on the read-only search tool. Closes the asymmetry that landed alongside `update_brief_status`. (`packages/mcp/src/mcp_server/app.py`)
+- **`poe mcp-inspector` task — launches MCP Inspector UI for probing local + Tailnet MCP servers.** Pinned to `@modelcontextprotocol/inspector@0.22.0` so a scope compromise of the unpinned `latest` tag doesn't auto-pull. (`pyproject.toml`, `CLAUDE.md`)
+- **`tests/mcp/test_app.py` covers the FastMCP wrapper layer.** Asserts both tools register and the `ToolAnnotations` field names survive — pydantic's silent-extras default would otherwise drop a typo'd hint. (`tests/mcp/test_app.py`)
+- **Shared `seed_brief` test helper lifted to `tests/mcp/conftest.py`.** Removes duplication between `test_resources.py` and `test_update_brief_status.py`. (`tests/mcp/conftest.py`)
+
 ---
 
 ## [0.39.3] — 2026-06-21
