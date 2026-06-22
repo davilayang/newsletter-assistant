@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Config groundwork for the shared-Chroma recall cutover — `CHROMA_HOST` / `CHROMA_PORT` / `CHROMA_EMBEDDING_MODEL` settings.** NA's recall currently reads a *local* `PersistentClient` store embedded with `all-mpnet-base-v2`@768 and keeps its own consumer-side writers; the knowledge-pipeline producer writes a *shared* `HttpClient` Chroma with pre-computed `text-embedding-3-small`@1536 vectors across 4 collections (`contents` / `conversations` / `notes` / `research_documents`). The two stores never connected, so nothing the producer indexes is read. These settings are step 1 of cutting NA over to read the shared store (default `chroma:8000` resolves on `kos-network`; override to `localhost` for a tunnelled server). Connectivity + embedding-match + sane-neighbour smoke-test passed against live producer data (191 contents / 820 conversations / 598 notes / 82 research). Client swap, OpenAI query-embedding path, writer removal, and research fan-out follow. (`packages/core/src/core/config.py`, `.env.example`)
+
 ---
 
 ## [0.39.5] — 2026-06-22
