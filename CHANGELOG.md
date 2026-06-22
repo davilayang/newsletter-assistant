@@ -7,11 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.40.1] — 2026-06-22
+
 ### Added
 
 - **Two quick-reply chips below the chat input: "Save as brief" and "Next item".** "Save as brief" sends "Save that as a brief." → fires the `save_brief` exit-ramp tool (Apply ramp), mirroring the existing "Save Note" chip. "Next item" sends "Show me the next item in the knowledge queue." → routes to the `kp_queue` source (the "knowledge queue" speech alias). Config-only — the chip render + click-binding loop already iterates `quick_replies.yaml`. (`config/quick_replies.yaml`)
 
-### Fixed
+### Changed
 
 - **kp_queue YouTube items now hit the `kp_queue_cache` instead of re-fetching every open.** The kp_queue listing persisted the Notion display URL (the `URL` property) as the content stub's URL. For YouTube that's the `youtu.be/<id>?si=...` short form; `normalize_url` strips the query off a `youtu.be` host, so the drilldown lookup key matched neither `queue_items.url` (keeps `?si=`) nor `queue_items.canonical_url` (www `/watch?v=` form) — a guaranteed cache MISS that re-fetched + re-structured already-cached content (~26s ollama spend per open). The listing now reads kp's `Canonical URL` Notion property (already fetched alongside the row — no extra I/O) and stores it as the stub URL (empty canonical → falls back to the display URL), so the key matches `queue_items.canonical_url` exactly. (`services/agent/src/agent/subscriptions/from_kp_queue.py`)
 
