@@ -152,6 +152,7 @@ services:
       # file — kp writes commit there first and only checkpoint into
       # the main DB periodically.
       - /kp-data/queue.db
+      - /kp-data/wiki.db
       - "--host"
       - "0.0.0.0"
       - "--port"

@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Datasette now exposes kp's `wiki.db` alongside `queue.db`.** Added `/kp-data/wiki.db` to the datasette `serve` command — it rides the existing `SIBLING_DATA_DIR` dir bind-mount (`/kp-data`), so no new volume is needed. Lets the knowledge-pipeline entity-wiki DB be browsed in the DB UI / JSON API. (`docker-compose.yml`)
+
+### Fixed
+
+- **Datasette deeper clicks no longer 404.** Caddy routed datasette with `handle` (path `/databases/*`), forwarding the full prefixed path; datasette 0.65.2 with `base_url=/databases/` then re-prepended the prefix to every link it builds from `request.path` (facet / sort / `.json` / `.csv`), producing doubled `/databases/databases/...` URLs that 404. The direct-navigated table page rendered fine, masking it. Switched to `handle_path /databases/*` so Caddy strips the `/databases` prefix before forwarding, leaving datasette the bare logical path and exactly one base_url prefix. (`config/Caddyfile`)
+
 ---
 
 ## [0.40.2] — 2026-06-22
