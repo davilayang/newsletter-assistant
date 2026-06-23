@@ -141,16 +141,14 @@ services:
       - /data/raw_store.db
       - /data/sessions.db
       - /data/research.db
-      # kp's extraction queue mounted via SIBLING_DATA_DIR (defaults
-      # to the sibling knowledge-pipeline checkout). datasette tolerates
-      # a missing file at startup only if we list it absent — so the
-      # mount must exist. When kp isn't checked out locally, override
-      # SIBLING_DATA_DIR to a dir holding a placeholder queue.db, or
-      # comment this line out.
-      # Opened normally (not `-i`/immutable) so reads go through the
-      # live WAL sidecars rather than a frozen snapshot of the main
-      # file — kp writes commit there first and only checkpoint into
-      # the main DB periodically.
+      # kp's DBs (queue.db + wiki.db) mounted via SIBLING_DATA_DIR
+      # (defaults to the sibling knowledge-pipeline checkout). Each file
+      # must exist at startup — datasette won't start on a missing mount.
+      # When kp isn't checked out locally, override SIBLING_DATA_DIR to a
+      # dir holding placeholders, or comment these lines out.
+      # Opened normally (not `-i`/immutable) so reads go through the live
+      # WAL sidecars, not a frozen snapshot — kp commits there first and
+      # only checkpoints into the main DB periodically.
       - /kp-data/queue.db
       - /kp-data/wiki.db
       - "--host"
@@ -179,7 +177,7 @@ services:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
       # RW bind-mount of knowledge-pipeline's data dir so datasette can
-      # browse `queue.db` alongside NA's own DBs. Dir-mount (not file-mount)
+      # browse kp's `queue.db` + `wiki.db` alongside NA's own DBs. Dir-mount (not file-mount)
       # so SQLite WAL sidecars are visible. RW (not :ro) because SQLite
       # in WAL mode needs to create/update `.shm` and `.wal` sidecar
       # files even on a read-only logical query — a :ro mount makes

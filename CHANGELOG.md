@@ -7,14 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.40.3] — 2026-06-23
+
 ### Added
 
-- **Datasette now exposes kp's `wiki.db` alongside `queue.db`.** Added `/kp-data/wiki.db` to the datasette `serve` command — it rides the existing `SIBLING_DATA_DIR` dir bind-mount (`/kp-data`), so no new volume is needed. Lets the knowledge-pipeline entity-wiki DB be browsed in the DB UI / JSON API. (`docker-compose.yml`)
+- **Datasette now also serves kp's `wiki.db`** alongside `queue.db`, riding the existing `/kp-data` bind-mount. (`docker-compose.yml`)
 
-### Fixed
+### Changed
 
-- **Datasette deeper clicks no longer 404.** Caddy routed datasette with `handle` (path `/databases/*`), forwarding the full prefixed path; datasette 0.65.2 with `base_url=/databases/` then re-prepended the prefix to every link it builds from `request.path` (facet / sort / `.json` / `.csv`), producing doubled `/databases/databases/...` URLs that 404. The direct-navigated table page rendered fine, masking it. Switched to `handle_path /databases/*` so Caddy strips the `/databases` prefix before forwarding, leaving datasette the bare logical path and exactly one base_url prefix. (`config/Caddyfile`)
-- **Datasette dashboards with a default filter no longer 404.** Side-effect of the prefix-strip above: datasette-dashboards builds its default-filter redirect (e.g. `?date_range=-30 days`) from the now-bare `request.path`, emitting `Location: /-/dashboards/<slug>?…` with no base_url. Added a `header_down Location "^/-/" "/databases/-/"` rewrite on the datasette route to re-add the prefix; datasette's own correct redirects already start with `/databases/-/`, so the rewrite only touches the broken ones. (`config/Caddyfile`)
+- **Datasette deep links and filtered dashboards now resolve correctly under the `/databases/` proxy prefix.** Caddy strips the prefix before forwarding (`handle_path`) so datasette stops doubling it (`/databases/databases/…` → 404), plus a `Location` rewrite re-adds the prefix to datasette-dashboards' default-filter redirects. (`config/Caddyfile`)
 
 ---
 
