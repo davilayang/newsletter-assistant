@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.40.3] — 2026-06-23
+
+### Added
+
+- **Datasette now also serves kp's `wiki.db`** alongside `queue.db`, riding the existing `/kp-data` bind-mount. (`docker-compose.yml`)
+
+### Changed
+
+- **Datasette deep links and filtered dashboards now resolve correctly under the `/databases/` proxy prefix.** Caddy strips the prefix before forwarding (`handle_path`) so datasette stops doubling it (`/databases/databases/…` → 404), plus a `Location` rewrite re-adds the prefix to datasette-dashboards' default-filter redirects. (`config/Caddyfile`)
+
+---
+
 ## [0.40.2] — 2026-06-22
 
 ### Added

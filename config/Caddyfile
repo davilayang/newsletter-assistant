@@ -55,11 +55,25 @@
 	# /databases/ before Datasette renders.
 	redir /databases /databases/ 301
 
-	@databases path /databases/*
-	handle @databases {
+	# handle_path (not handle) — STRIP the /databases prefix before forwarding.
+	# Datasette 0.65.x with base_url=/databases/ re-prepends base_url to URLs it
+	# builds from request.path (facet / sort / .json / .csv links). If Caddy
+	# forwards the prefix too, request.path already carries /databases/ and
+	# Datasette doubles it → /databases/databases/... so every deeper click 404s.
+	# Stripping leaves Datasette the bare logical path (/raw_store/contents);
+	# base_url then yields exactly one prefix. Verified: full-path pass doubles,
+	# stripped pass is clean.
+	handle_path /databases/* {
 		reverse_proxy datasette:8081 {
 			import stream_proxy
 			header_up Host {host}
+			# Re-add the stripped /databases prefix to upstream redirect
+			# Locations. datasette-dashboards builds its default-filter
+			# redirect (e.g. ?date_range=-30 days) from the bare request.path
+			# we hand it, emitting Location: /-/dashboards/<slug>?... with no
+			# base_url — which 404s. Datasette's own correct redirects already
+			# start with /databases/-/, so ^/-/ only matches the broken ones.
+			header_down Location "^/-/" "/databases/-/"
 		}
 	}
 
