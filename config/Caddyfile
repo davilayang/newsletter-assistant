@@ -67,6 +67,13 @@
 		reverse_proxy datasette:8081 {
 			import stream_proxy
 			header_up Host {host}
+			# Re-add the stripped /databases prefix to upstream redirect
+			# Locations. datasette-dashboards builds its default-filter
+			# redirect (e.g. ?date_range=-30 days) from the bare request.path
+			# we hand it, emitting Location: /-/dashboards/<slug>?... with no
+			# base_url — which 404s. Datasette's own correct redirects already
+			# start with /databases/-/, so ^/-/ only matches the broken ones.
+			header_down Location "^/-/" "/databases/-/"
 		}
 	}
 

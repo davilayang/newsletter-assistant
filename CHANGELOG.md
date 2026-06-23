@@ -14,6 +14,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Fixed
 
 - **Datasette deeper clicks no longer 404.** Caddy routed datasette with `handle` (path `/databases/*`), forwarding the full prefixed path; datasette 0.65.2 with `base_url=/databases/` then re-prepended the prefix to every link it builds from `request.path` (facet / sort / `.json` / `.csv`), producing doubled `/databases/databases/...` URLs that 404. The direct-navigated table page rendered fine, masking it. Switched to `handle_path /databases/*` so Caddy strips the `/databases` prefix before forwarding, leaving datasette the bare logical path and exactly one base_url prefix. (`config/Caddyfile`)
+- **Datasette dashboards with a default filter no longer 404.** Side-effect of the prefix-strip above: datasette-dashboards builds its default-filter redirect (e.g. `?date_range=-30 days`) from the now-bare `request.path`, emitting `Location: /-/dashboards/<slug>?…` with no base_url. Added a `header_down Location "^/-/" "/databases/-/"` rewrite on the datasette route to re-add the prefix; datasette's own correct redirects already start with `/databases/-/`, so the rewrite only touches the broken ones. (`config/Caddyfile`)
 
 ---
 
