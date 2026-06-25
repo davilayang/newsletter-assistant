@@ -35,7 +35,6 @@ services:
       - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
       - ./creds/gemini:/home/appuser/.gemini
       - ./config:/app/config
-      - model-cache:/root/.cache
     networks:
       default: {}
       kos-network: {}  # reach kp's shared chroma (chroma:8000) for drawer search
@@ -66,7 +65,7 @@ services:
       - ./data:/app/data
       - ./creds:/app/creds
       - ./config:/app/config
-      - model-cache:/root/.cache
+      - model-cache:/home/appuser/.cache  # agent runs as appuser (HOME=/home/appuser); HF reads cache here
       - ${SIBLING_DATA_DIR:-../knowledge-pipeline/data}:/kp-data:ro  # kp queue.db for kp_queue_cache tier
     networks:
       # NA's default network for intra-stack DNS.

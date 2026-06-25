@@ -29,10 +29,21 @@ COPY config/ ./config/
 # Install workspace packages (editable) after source is copied
 RUN uv sync --frozen --no-dev --package newsletter-agent
 
+# Run as non-root (uid 1000 matches frontend's appuser + the host deploy user),
+# so files written to the shared ./data volume aren't root-owned. The `-m` gives
+# HOME=/home/appuser; the model-cache volume mounts at /home/appuser/.cache, so
+# HF resolves the turn-detector cache from $HOME with no HF_HOME needed. mkdir +
+# chown seeds ownership so a fresh named volume is appuser-writable (mirrors
+# frontend's /app/.nicegui pattern).
+RUN useradd -r -u 1000 -m appuser \
+ && mkdir -p /home/appuser/.cache \
+ && chown -R appuser /home/appuser/.cache
+USER appuser
+
 # NOTE: The LiveKit turn-detector model (~400MB) is downloaded at DEPLOY time,
 # not here, because docker-compose mounts a named `model-cache` volume at
-# /root/.cache which shadows any HF-cache content baked into the image. The
-# deploy script runs `docker compose run --rm --no-deps agent agent.agent
+# /home/appuser/.cache which shadows any HF-cache content baked into the image.
+# The deploy script runs `docker compose run --rm --no-deps agent agent.agent
 # download-files` after `build`, which populates the volume idempotently.
 
 ENTRYPOINT [".venv/bin/python", "-m"]
