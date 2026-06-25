@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`save_brief` now validates its content anchors against the store and records source provenance, without ever blocking the save.** Previously the LLM-supplied `content_ids` were stored verbatim, so a model that truncated a UUID anchored the brief to a non-existent item. Anchors are now resolved with mutually-exclusive precedence — validated LLM ids lead (a validated id is the user's named item), the session's active content id is the fallback when the LLM supplied nothing valid, and raw ids are kept best-effort when nothing validates (the brief is always written — a malformed id never hid a brief, which keys on `brief_id`). Each validated anchor records `{content_id, title, url, source}` in the existing `related_artifacts` frontmatter, and the `brief://` MCP resource synthesises a `**Source:**` line from it at read time (not stored in the body, so it can't drift from `update_brief`/human edits) — giving the downstream research agent readable provenance to recover the real content even if the id is wrong. (`services/agent/src/agent/tools/knowledge.py`, `packages/mcp/src/mcp_server/resources.py`)
+
 ---
 
 ## [0.40.4] — 2026-06-25

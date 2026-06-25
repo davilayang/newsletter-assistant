@@ -204,6 +204,35 @@ def test_brief_resource_returns_full_brief(tmp_path: Path):
     assert "drafted_at" in out
 
 
+def test_brief_resource_renders_source_prose_from_related_artifacts(tmp_path: Path):
+    """The brief:// handler synthesises a **Source:** line from related_artifacts
+    at read time, so the downstream agent grounds on prose, not a brittle id."""
+    briefs_dir = tmp_path / "briefs"
+    row = _seed_brief(
+        briefs_dir,
+        related_artifacts=[
+            {
+                "content_id": "kp_queue::abc",
+                "title": "Maranasati talk",
+                "url": "https://notion.so/p",
+                "source": "Knowledge Queue",
+            }
+        ],
+    )
+    out = resources.brief_resource(brief_id=row.brief_id, briefs_dir=briefs_dir)
+    assert "**Source:**" in out["content"]
+    assert "Maranasati talk" in out["content"]
+    assert "https://notion.so/p" in out["content"]
+
+
+def test_brief_resource_no_source_block_without_artifacts(tmp_path: Path):
+    """No related_artifacts → no Source block (no noise)."""
+    briefs_dir = tmp_path / "briefs"
+    row = _seed_brief(briefs_dir)  # defaults: no related_artifacts
+    out = resources.brief_resource(brief_id=row.brief_id, briefs_dir=briefs_dir)
+    assert "**Source:**" not in out["content"]
+
+
 def test_brief_resource_unknown_id_raises(tmp_path: Path):
     briefs_dir = tmp_path / "briefs"
     briefs_dir.mkdir()

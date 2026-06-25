@@ -8,9 +8,60 @@ import logging
 from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
 from knowledge import vector_store
+from knowledge.store import get_content_by_id
 from livekit.agents import RunContext, ToolError, function_tool
 
+from agent.subscriptions.registry import SUBSCRIPTIONS
+
 logger = logging.getLogger(__name__)
+
+
+def _source_label_for(source_key: str) -> str:
+    cfg = SUBSCRIPTIONS.get(source_key)
+    if cfg and cfg.get("label"):
+        return str(cfg["label"])
+    return source_key
+
+
+def _resolve_anchors(
+    active_id: str | None, llm_ids: list[str] | None
+) -> tuple[list[str], list[dict] | None]:
+    """Resolve a brief's content anchors against the store.
+
+    Mutually-exclusive precedence — validation proves a content id *exists*,
+    not that it's *semantically* what the user meant, so a stale-but-valid
+    active id must never sit alongside a validated LLM id:
+        validated LLM ids   if any LLM id validates
+        else [validated active] if the active id validates
+        else raw LLM ids    (best-effort — NEVER block the save)
+
+    Returns (content_ids, related_artifacts). related_artifacts carries
+    {content_id, title, url, source} provenance per validated anchor so a
+    later session can recover the source even if the id is wrong; it is None
+    on the raw-fallback path (nothing validated, nothing to describe).
+    """
+    validated_llm = [c for c in (llm_ids or []) if get_content_by_id(c) is not None]
+    if validated_llm:
+        chosen = list(dict.fromkeys(validated_llm))
+    elif active_id and get_content_by_id(active_id) is not None:
+        chosen = [active_id]
+    else:
+        return list(llm_ids or []), None
+
+    artifacts: list[dict] = []
+    for cid in chosen:
+        row = get_content_by_id(cid)
+        if row is None:
+            continue
+        artifacts.append(
+            {
+                "content_id": cid,
+                "title": row.title,
+                "url": row.url,
+                "source": _source_label_for(row.source_key),
+            }
+        )
+    return chosen, (artifacts or None)
 
 
 @function_tool()
@@ -100,14 +151,21 @@ async def save_brief(
             unresolved, what's already known, what success would look like.
             At least 80 words.
         content_ids: Stable IDs for the source content this brief anchors
-            against. Use the `[content_id: ...]` value printed in the
-            fetch-tool header block. NEVER pass an empty list — a brief
-            without a content anchor is a note.
+            against — the `[content_id: ...]` value printed in the fetch-tool
+            header block. Pass your best guess; ids are validated against the
+            store and the session's active content, so a slightly-off id is
+            corrected or dropped rather than blocking the save.
         opening_moves: Optional 1-3 short imperative moves the researcher
             can take to start ("Read X paper", "Grep for Y in repo Z").
             Omit if the question itself is the only starting point.
     """
-    logger.info("save_brief: title=%r content_ids=%s", title, content_ids)
+    from agent import tracing
+    from agent.tools._common import get_active_content_id
+
+    resolved_ids, artifacts = _resolve_anchors(
+        get_active_content_id(tracing._session_id), content_ids
+    )
+    logger.info("save_brief: title=%r content_ids=%s", title, resolved_ids)
     try:
         loop = asyncio.get_running_loop()
         row = await loop.run_in_executor(
@@ -116,8 +174,9 @@ async def save_brief(
                 title=title,
                 question=question,
                 body=body,
-                content_ids=content_ids,
+                content_ids=resolved_ids,
                 opening_moves=opening_moves,
+                related_artifacts=artifacts,
             ),
         )
     except OSError as exc:
