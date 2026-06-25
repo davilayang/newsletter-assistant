@@ -35,5 +35,11 @@ ENV MCP_HOST=0.0.0.0
 ENV MCP_PORT=8082
 EXPOSE 8082
 
+# Run as non-root (uid 1000 matches frontend's appuser + the host deploy user),
+# so brief/note writes (update_brief_status, update_note_content) to the shared
+# ./data volume aren't root-owned.
+RUN useradd -r -u 1000 -m appuser
+USER appuser
+
 ENTRYPOINT [".venv/bin/python", "-m"]
 CMD ["mcp_server.app"]

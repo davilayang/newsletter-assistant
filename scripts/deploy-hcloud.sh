@@ -233,6 +233,14 @@ do_deploy() {
         info "Skipping image build (--no-build)"
     fi
 
+    # agent + mcp run as appuser (uid 1000). Align the shared data dir and the
+    # model-cache volume to uid 1000 BEFORE download-files (which now runs as
+    # appuser) and before the containers start — otherwise writes to root-owned
+    # paths fail. Idempotent; DEPLOY_USER ('deploy') is uid 1000.
+    info "Aligning data + model-cache ownership to uid 1000..."
+    run_deploy "sudo chown -R ${DEPLOY_USER}:${DEPLOY_USER} ~/${REMOTE_DIR}/data 2>/dev/null" || true
+    run_deploy "docker run --rm -v ${REMOTE_DIR}_model-cache:/v alpine chown -R 1000:1000 /v" || true
+
     # Populate the model-cache volume with HF models the agent needs at startup
     # (LiveKit turn-detector languages.json/ONNX/tokenizer). Idempotent — HF
     # download_from_hub no-ops when already cached. Required because the named
