@@ -143,6 +143,13 @@ def _build_fm(
     }
 
 
+def _shared_file_mode() -> int:
+    """Mode a normal write_text would yield: 0o666 masked by the process umask."""
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
 def _atomic_write_text(final_path: Path, text: str) -> None:
     """Write `text` to `final_path` atomically via tempfile + os.replace.
 
@@ -155,6 +162,10 @@ def _atomic_write_text(final_path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+        # mkstemp hardcodes 0600; briefs live on a shared Docker volume read by
+        # the frontend container under a different uid. Apply the umask-respecting
+        # default a plain write_text would have produced (~0644).
+        os.chmod(tmp_name, _shared_file_mode())
         os.replace(tmp_name, final_path)
     except Exception:
         try:
@@ -343,7 +354,10 @@ def _iter_briefs(briefs_dir: Path) -> list[BriefRow]:
             fm, body = _parse(text)
             out.append(_row_from(fm, body, path))
         except (OSError, ValueError, KeyError) as exc:
-            log.warning("skipping malformed brief %s: %s", path, exc)
+            # error, not warning: an unreadable/malformed brief is a silent
+            # data-loss path (a 0600 root-owned file read as another uid hid
+            # briefs from the UI entirely until caught here).
+            log.error("skipping unreadable/malformed brief %s: %s", path, exc)
     return out
 
 

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Saved briefs were written and then invisible in the Briefs UI.** The atomic writer used `tempfile.mkstemp`, which hardcodes mode `0600`; `os.replace` preserved it. Briefs (always) and note *edits* landed as `-rw------- root:root` on the shared Docker volume, so the non-root frontend container (uid 1000) hit `PermissionError` reading them — and `_iter_briefs` swallowed it, dropping the brief from the list with only a `warning`. Both `_atomic_write_text` writers now `chmod` to the umask-respecting default (~`0644`) before the rename, and the `_iter_briefs` swallow logs at `error` so the next such silent-drop is visible. (`packages/core/src/core/briefs.py`, `packages/core/src/core/notes.py`)
+
 ---
 
 ## [0.40.3] — 2026-06-23

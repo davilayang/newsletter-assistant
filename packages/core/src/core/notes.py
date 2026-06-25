@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from core.briefs import _shared_file_mode
 from core.config import settings
 
 log = logging.getLogger(__name__)
@@ -129,6 +130,9 @@ def _atomic_write_text(filepath: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+        # mkstemp hardcodes 0600; notes live on a shared Docker volume read by
+        # the frontend container under a different uid. Restore the umask default.
+        os.chmod(tmp_path, _shared_file_mode())
         os.replace(tmp_path, filepath)
     except Exception:
         Path(tmp_path).unlink(missing_ok=True)
