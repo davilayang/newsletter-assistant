@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 
 from eval.agent_session.isolation import isolated_data_dir
-from knowledge import _db, research_store, session_store, store
+from knowledge import _db, session_store, store
 from knowledge.session_store import create_session
 
 
@@ -31,7 +31,6 @@ def test_isolated_data_dir_redirects_session_store_writes(tmp_path: Path):
 def test_isolated_data_dir_restores_paths_on_exception(tmp_path: Path):
     original_session_db = _db.DB_PATH
     original_raw_db = store.DB_PATH
-    original_research_db = research_store.DB_PATH
 
     try:
         with isolated_data_dir(tmp_path):
@@ -41,7 +40,6 @@ def test_isolated_data_dir_restores_paths_on_exception(tmp_path: Path):
 
     assert _db.DB_PATH == original_session_db
     assert store.DB_PATH == original_raw_db
-    assert research_store.DB_PATH == original_research_db
 
 
 def test_isolated_data_dir_creates_subdirectories(tmp_path: Path):

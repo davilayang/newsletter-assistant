@@ -14,8 +14,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `_db.py` | `make_lazy_connect` factory (lazy DDL init + migrations, one lock per store) + `_connect` context manager (WAL + FK pragmas, per-call connection) + four shared helpers (`now_iso`, `parse_iso`, `json_encode_optional`, `json_decode_optional`). Used by all five stores. | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
 | `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
-| `research_store.py` | Research panel sessions + documents | `data/research.db` |
-| `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); four collections: `contents`, `conversations`, `notes`, `research_documents`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from raw_store by `content_id` (producer omits them) | shared Chroma server (owned by knowledge-pipeline) |
+| `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); three collections: `contents`, `conversations`, `notes`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from raw_store by `content_id` (producer omits them) | shared Chroma server (owned by knowledge-pipeline) |
 
 ## Folder layout
 
@@ -29,8 +28,7 @@ packages/knowledge/
 │   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
-│   ├── research_store.py              ← research.db (research panel state)
-│   ├── vector_store.py                ← read-only ChromaDB HTTP consumer (contents / conversations / notes / research_documents; producer: knowledge-pipeline)
+│   ├── vector_store.py                ← read-only ChromaDB HTTP consumer (contents / conversations / notes; producer: knowledge-pipeline)
 │   ├── parsers/                       ← newsletter / feed parsers
 │   │   ├── data_models.py             ← SubscriptionItemRef
 │   │   ├── medium.py
@@ -55,7 +53,7 @@ Top-level entry points consumers should use:
 
 ```python
 # Stores
-from knowledge import store, session_store, user_store, research_store, vector_store
+from knowledge import store, session_store, user_store, vector_store
 
 # Profile Card (canonical per-user memory, derived from facts)
 from knowledge.user_store import get_profile_card, apply_profile_diff
@@ -122,5 +120,4 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 
 - `data/raw_store.db` — newsletters + contents + entities (back up regularly)
 - `data/sessions.db` — voice transcripts + facts
-- `data/research.db` — research panel state
-- shared Chroma server (knowledge-pipeline) — vector indexes for all four collections; not owned or written by this package
+- shared Chroma server (knowledge-pipeline) — vector indexes for all three collections; not owned or written by this package

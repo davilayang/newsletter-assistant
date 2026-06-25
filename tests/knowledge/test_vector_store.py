@@ -168,27 +168,3 @@ def test_search_notes_carries_content_date(store: chromadb.ClientAPI) -> None:
     assert results
     assert results[0].source == "note"
     assert results[0].content_date == "2026-03-10"
-
-
-# ── research ──────────────────────────────────────────────────────────────────
-
-
-def test_search_research_returns_research_hits(store: chromadb.ClientAPI) -> None:
-    _seed(
-        store,
-        "research_documents",
-        doc_id="3",
-        text="A research review of the agent and its retrieval stack.",
-        metadata={
-            "title": "Maturity Review",
-            "source_ref": "research:3:data/research_output/review.md",
-            "content_date": "2026-04-14",
-        },
-    )
-
-    results = vector_store.search_research("research retrieval", n_results=1)
-
-    assert results
-    assert results[0].source == "research"
-    assert results[0].content_id == "3"
-    assert results[0].title == "Maturity Review"

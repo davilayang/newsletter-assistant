@@ -2,7 +2,7 @@
 # Async data layer — thin facade over store modules.
 #
 # All database I/O goes through this module so that frontend code
-# (page.py, research.py) never imports store modules directly.
+# (page.py) never imports store modules directly.
 # Benefits: cascading deletes in one place, single import point,
 # and a future hook for caching or batching.
 
@@ -14,7 +14,7 @@ from datetime import date
 
 from core import briefs as _briefs
 from core import notes as _notes
-from knowledge import research_store, session_store, store, user_store, vector_store
+from knowledge import session_store, store, user_store, vector_store
 from nicegui import run
 
 log = logging.getLogger(__name__)
@@ -131,137 +131,6 @@ async def update_fact(fact_id: int, *, text: str) -> None:
 async def remove_fact(fact_id: int) -> None:
     """Hard-delete a fact."""
     await run.io_bound(user_store.remove_fact, fact_id)
-
-
-# ── Research sessions (research.db) ─────────────────────────────────────────
-
-
-async def get_research_previews(
-    limit: int,
-) -> list[research_store.SessionPreview]:
-    """Fetch recent research sessions with first-question previews."""
-    return await run.io_bound(research_store.get_recent_sessions_with_preview, limit)
-
-
-async def get_research_session(
-    session_id: str,
-) -> research_store.SessionRow | None:
-    """Fetch a single research session."""
-    return await run.io_bound(research_store.get_session, session_id)
-
-
-async def create_research_session(provider: str = "gemini") -> str:
-    """Create a new research session, return its ID."""
-    return await run.io_bound(research_store.create_session, provider)
-
-
-async def update_research_session(
-    session_id: str,
-    *,
-    claude_session: str | None = None,
-) -> None:
-    """Update research session fields."""
-    await run.io_bound(
-        research_store.update_session, session_id, claude_session=claude_session
-    )
-
-
-async def delete_research_session(session_id: str) -> None:
-    """Delete a research session."""
-    await run.io_bound(research_store.delete_session, session_id)
-
-
-# ── Research contexts ────────────────────────────────────────────────────────
-
-
-async def get_research_contexts(
-    session_id: str,
-) -> list[research_store.ContextRow]:
-    """Fetch contexts for a research session."""
-    return await run.io_bound(research_store.get_contexts, session_id)
-
-
-async def add_research_context(
-    session_id: str,
-    *,
-    context_type: str,
-    title: str,
-    source_id: str | None = None,
-    url: str | None = None,
-    content_preview: str | None = None,
-) -> int:
-    """Add a context to a research session."""
-    return await run.io_bound(
-        research_store.add_context,
-        session_id,
-        context_type=context_type,
-        title=title,
-        source_id=source_id,
-        url=url,
-        content_preview=content_preview,
-    )
-
-
-async def remove_research_context(context_id: int) -> None:
-    """Remove a context from a research session."""
-    await run.io_bound(research_store.remove_context, context_id)
-
-
-# ── Research messages ────────────────────────────────────────────────────────
-
-
-async def get_research_messages(
-    session_id: str,
-) -> list[research_store.MessageRow]:
-    """Fetch chat messages for a research session."""
-    return await run.io_bound(research_store.get_messages, session_id)
-
-
-async def add_research_message(
-    session_id: str,
-    role: str,
-    content: str,
-    *,
-    document_id: int | None = None,
-) -> int:
-    """Persist a chat message to a research session. Returns the message ID."""
-    return await run.io_bound(
-        research_store.add_message,
-        session_id,
-        role,
-        content,
-        document_id=document_id,
-    )
-
-
-# ── Research documents ───────────────────────────────────────────────────────
-
-
-async def get_research_documents(
-    session_id: str,
-) -> list[research_store.DocumentRow]:
-    """Fetch output documents for a research session."""
-    return await run.io_bound(research_store.get_documents, session_id)
-
-
-async def get_latest_research_document(
-    session_id: str,
-) -> research_store.DocumentRow | None:
-    """Fetch the most recent document for a research session."""
-    return await run.io_bound(research_store.get_latest_document, session_id)
-
-
-async def add_research_document(
-    session_id: str,
-    file_path: str,
-    content: str,
-    *,
-    title: str | None = None,
-) -> int:
-    """Save a new research output document. Returns the document ID."""
-    return await run.io_bound(
-        research_store.add_document, session_id, file_path, content, title=title
-    )
 
 
 # ── Briefs (data/briefs/*.md) ────────────────────────────────────────────────

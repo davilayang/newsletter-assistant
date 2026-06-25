@@ -3,7 +3,8 @@
 #
 # The producer (knowledge-pipeline `populate_vector_store`) owns all writes:
 # it embeds with OpenAI `text-embedding-3-small`@1536 and upserts pre-computed
-# vectors into four collections via an HTTP Chroma server. NA only reads. To
+# vectors into the three collections NA reads (contents, conversations, notes)
+# via an HTTP Chroma server. NA only reads. To
 # query a collection whose `embedding_function=None`, NA must embed the query
 # itself with the SAME model and pass `query_embeddings=`.
 #
@@ -27,7 +28,6 @@ from knowledge import store
 COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
 NOTES_COLLECTION = "notes"
-RESEARCH_COLLECTION = "research_documents"
 
 
 @dataclass
@@ -158,14 +158,5 @@ def search_notes(query: str, n_results: int = 5) -> list[SearchResult]:
     docs, metas, dists = _query(NOTES_COLLECTION, query, n_results)
     return [
         _result(doc, meta, dist, source="note")
-        for doc, meta, dist in zip(docs, metas, dists, strict=True)
-    ]
-
-
-def search_research(query: str, n_results: int = 5) -> list[SearchResult]:
-    """Semantic search over research-panel documents."""
-    docs, metas, dists = _query(RESEARCH_COLLECTION, query, n_results)
-    return [
-        _result(doc, meta, dist, source="research")
         for doc, meta, dist in zip(docs, metas, dists, strict=True)
     ]

@@ -29,7 +29,6 @@ Run each once on an existing DB; all are idempotent.
 | `migrate_content_origin.py` | Backfill `content_origin` column in `raw_store.db` |
 | `migrate_entities_schema.py` | Add entities table + `contents.entity_status` column |
 | `migrate_last_accessed_at.py` | Add/backfill required `contents.last_accessed_at` column |
-| `migrate_research_db.py` | Schema updates to `research.db` |
 
 ## Data utilities
 

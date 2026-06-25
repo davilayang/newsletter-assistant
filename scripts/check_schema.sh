@@ -13,9 +13,8 @@
 # Scope: table-level only. Column-level drift is out of scope for v1.
 #
 # Layout: one DBML file per DB under docs/schema/. The DB ↔ DBML pairing is
-# explicit in PAIRS below — same-named tables across DBs don't collide
-# (e.g. sessions.db.sessions and research.db.sessions both render fine in
-# their own files).
+# explicit in PAIRS below — same-named tables across DBs render fine in
+# their own files.
 
 set -euo pipefail
 
@@ -26,7 +25,6 @@ DATA_DIR="${DATA_DIR:-data}"
 PAIRS=(
   "sessions:sessions.dbml"
   "raw_store:raw_store.dbml"
-  "research:research.dbml"
 )
 
 extract_dbml_tables() {

@@ -95,7 +95,6 @@ cmd = """
   uvx --with datasette-dashboards datasette serve
     data/raw_store.db
     data/sessions.db
-    data/research.db
     --metadata config/datasette-metadata.yaml
     --host 127.0.0.1
     --port ${port}

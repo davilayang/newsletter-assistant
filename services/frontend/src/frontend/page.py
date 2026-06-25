@@ -115,8 +115,6 @@ _CSS = _CSS_PATH.read_text()
 
 _SESSIONS_PER_PAGE = 5
 _SESSIONS_MAX = 25
-_RESEARCH_PER_PAGE = 5
-_RESEARCH_MAX = 20
 
 # Profile section — relation display order and labels.
 # Single source of truth: config/relations.yaml (loaded via core.relations).
@@ -194,17 +192,8 @@ def _build_header() -> ui.left_drawer:
 
 def _build_drawer_contents(
     drawer: ui.left_drawer,
-) -> tuple[
-    ui.label,
-    ui.column,
-    ui.input,
-    ui.button,
-    ui.column,
-    ui.column,
-    ui.row,
-    ui.column,
-]:
-    """Build the drawer contents: article list, search, sessions, researches, and profile. Returns refs."""
+) -> tuple[ui.label, ui.column, ui.input, ui.button, ui.column, ui.row, ui.column,]:
+    """Build the drawer contents: article list, search, sessions, and profile. Returns refs."""
     with drawer:
         content_header = ui.label("0 today · 0 total").classes(
             "text-subtitle1 text-weight-bold q-mb-sm"
@@ -227,9 +216,6 @@ def _build_drawer_contents(
         drawer_section("Past Sessions")
         sessions_container = ui.column().classes("w-full gap-1")
 
-        drawer_section("Research History")
-        research_sessions_container = ui.column().classes("w-full gap-1")
-
         drawer_section("Profile")
         # Action row for the Add button — populated once after dialogs are built
         # in main_page(). Lives outside profile_container so it survives refresh
@@ -243,7 +229,6 @@ def _build_drawer_contents(
         search_input,
         search_btn,
         sessions_container,
-        research_sessions_container,
         profile_actions,
         profile_container,
     )
@@ -410,7 +395,6 @@ async def main_page() -> None:
         search_input,
         search_btn,
         sessions_container,
-        research_sessions_container,
         profile_actions,
         profile_container,
     ) = _build_drawer_contents(drawer)
@@ -420,7 +404,6 @@ async def main_page() -> None:
         "dense no-caps align=center inline-label"
     ) as tabs:
         voice_tab = ui.tab("Voice", icon="mic")
-        research_tab = ui.tab("Research", icon="science")
         notes_tab = ui.tab("Notes", icon="notes")
         briefs_tab = ui.tab("Briefs", icon="psychology")
 
@@ -438,11 +421,6 @@ async def main_page() -> None:
                 newsletter_chip_btns,
                 newsletter_dropdown,
             ) = _build_main_content()
-
-        with ui.tab_panel(research_tab).style("padding: 0"):
-            from .research import build_research_panel
-
-            research_panel = build_research_panel()
 
         with ui.tab_panel(notes_tab).style("padding: 0"):
             from .notes_panel import build_notes_panel
@@ -838,106 +816,6 @@ async def main_page() -> None:
                         "text-caption text-grey text-center q-mt-xs"
                     )
 
-    @_ui_safe
-    async def refresh_research_sessions(*, page: int = 1) -> None:
-        try:
-            previews = await data.get_research_previews(_RESEARCH_MAX)
-        except Exception:
-            log.debug("research sidebar: failed to load sessions", exc_info=True)
-            previews = []
-
-        if previews:
-            max_page = math.ceil(len(previews) / _RESEARCH_PER_PAGE)
-            page = min(page, max_page)
-        research_sessions_container.clear()
-        with research_sessions_container:
-            if not previews:
-                with ui.column().classes("w-full items-center q-py-md gap-2"):
-                    ui.icon("science", size="2rem").classes("text-grey")
-                    ui.label("No research history").classes(
-                        "text-caption text-grey text-center"
-                    )
-            else:
-                cards: list[ui.card] = []
-                for i, p in enumerate(previews):
-                    sid = p.research_session_id
-                    # Title: first user question
-                    fq = p.first_question
-                    title = (
-                        fq[:50] + "…" if fq and len(fq) > 50 else fq or "Empty session"
-                    )
-                    # Subtitle: date + article title
-                    subtitle = _format_ts(
-                        p.updated_at, "%b %d %H:%M", _get_browser_tz()
-                    )
-                    if p.article_title:
-                        subtitle += f" — {p.article_title[:30]}"
-
-                    async def on_click(
-                        _sid: str = sid,
-                    ) -> None:
-                        await research_panel.load_session(_sid)
-                        tabs.set_value(research_tab)
-
-                    async def delete_research(
-                        _sid: str = sid,
-                        _page: int = page,
-                    ) -> None:
-                        async def do_delete() -> None:
-                            await data.delete_research_session(_sid)
-                            await refresh_research_sessions(page=_page)
-
-                        dlg, _, _ = confirm_delete_dialog(
-                            do_delete, title="Delete this research session?"
-                        )
-                        dlg.open()
-
-                    card = (
-                        ui.card()
-                        .classes("w-full q-pa-sm cursor-pointer")
-                        .props("flat bordered")
-                        .on("click", on_click)
-                    )
-                    start = (page - 1) * _RESEARCH_PER_PAGE
-                    end = start + _RESEARCH_PER_PAGE
-                    card.set_visibility(start <= i < end)
-                    with card:
-                        with ui.row().classes("w-full items-center no-wrap").style(
-                            "overflow: hidden"
-                        ):
-                            with ui.column().classes("flex-1 gap-0").style(
-                                "min-width: 0; overflow: hidden"
-                            ):
-                                ui.label(title).classes(
-                                    "text-body2 text-weight-medium text-ellipsis"
-                                )
-                                ui.label(subtitle).classes(
-                                    "text-caption text-grey gt-xs text-ellipsis"
-                                )
-                            ui.button(icon="delete", on_click=delete_research).props(
-                                'flat round dense size=sm aria-label="Delete session"'
-                            ).classes("pref-delete-btn").on("click.stop", lambda: None)
-                    cards.append(card)
-
-                if len(previews) > _RESEARCH_PER_PAGE:
-                    total_pages = math.ceil(len(previews) / _RESEARCH_PER_PAGE)
-
-                    def on_page_change(e: events.ValueChangeEventArguments) -> None:
-                        pg = e.value
-                        s = (pg - 1) * _RESEARCH_PER_PAGE
-                        e2 = s + _RESEARCH_PER_PAGE
-                        for idx, c in enumerate(cards):
-                            c.set_visibility(s <= idx < e2)
-
-                    ui.pagination(
-                        1, total_pages, value=page, on_change=on_page_change
-                    ).props("dense size=sm").classes("q-mt-sm justify-center")
-
-                n = len(previews)
-                ui.label(f"{n} session{'s' if n != 1 else ''}").classes(
-                    "text-caption text-grey text-center q-mt-xs"
-                )
-
     # ── Profile (facts) section ──────────────────────────────────────────────
     # Relation order and labels are module-level: see _PROFILE_RELATIONS / _RELATION_OPTIONS.
     # Row layout + action menu mirrors the articles list pattern (above):
@@ -1246,7 +1124,6 @@ async def main_page() -> None:
             return
         app.storage.tab["tz"] = tz
         await refresh_sessions()
-        await refresh_research_sessions()
         await refresh_profile()
 
     ui.on("transcript", on_transcript)
@@ -1264,7 +1141,6 @@ async def main_page() -> None:
     # Initial load
     await refresh_contents()
     await refresh_sessions()
-    await refresh_research_sessions()
     await refresh_profile()
 
     # Timers — scoped to this client connection by NiceGUI.
@@ -1272,6 +1148,5 @@ async def main_page() -> None:
     # so timers auto-stop when elements are deleted on disconnect. The @_ui_safe
     # decorator is defense-in-depth for edge cases during the reconnect window.
     ui.timer(30.0, refresh_sessions)
-    ui.timer(60.0, refresh_research_sessions)
     ui.timer(30.0, refresh_profile)
     ui.timer(60.0, refresh_contents)

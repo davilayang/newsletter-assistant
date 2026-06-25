@@ -208,20 +208,6 @@ do_deploy() {
     # Sync config/ only (tracked in git but may have local overrides)
     rsync -azv -e "ssh $(ssh_opts)" config/ "${target}:~/${REMOTE_DIR}/config/"
 
-    # Populate data/codebases/ for the research panel context picker
-    info "Populating codebases..."
-    run_deploy "mkdir -p ~/${REMOTE_DIR}/data/codebases"
-    local cb="~/${REMOTE_DIR}/data/codebases"
-    for repo in \
-        git@github.com:davilayang/newsletter-assistant.git  \
-        https://github.com/davilayang/knowledge-pipeline.git \
-    ; do
-        local name
-        name="$(basename "$repo" .git)"
-        run_deploy "[ -d ${cb}/${name}/.git ] && git -C ${cb}/${name} fetch origin && git -C ${cb}/${name} reset --hard origin/main || git clone --depth 1 -b main ${repo} ${cb}/${name}"
-        info "  ${name} ✓"
-    done
-
     local compose
     compose="$(compose_cmd)"
 
@@ -401,7 +387,7 @@ do_pull_data() {
     )
     info "Snapshotting prod SQLite DBs → ${remote_snap_dir}"
     run_deploy "mkdir -p ${remote_snap_dir}"
-    for db in raw_store.db sessions.db research.db; do
+    for db in raw_store.db sessions.db; do
         run_deploy "python3 -c '${backup_py}' ~/${REMOTE_DIR}/data/${db} ${remote_snap_dir}/${db}"
         info "  ${db} ✓"
     done
