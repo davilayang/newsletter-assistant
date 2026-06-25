@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **A saved note's "source" chip is now a constrained selection instead of free text.** `save_note`'s `source` was a free-text LLM argument, so the model invented labels (e.g. "Personal Knowledge OS" where it should have been "Knowledge Queue"). It is now a `Literal` over the subscription display labels from `config/subscriptions.yaml` plus an `"Other"` escape hatch — the same `get_args()` → JSON-schema-enum mechanism `fetch_subscription` already uses — so the agent picks a known label and can no longer invent one. Defaults to `"Other"` rather than the misleading `"medium"`. (`services/agent/src/agent/tools/_common.py`, `services/agent/src/agent/tools/knowledge.py`)
+
 ---
 
 ## [0.40.3] — 2026-06-23

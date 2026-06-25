@@ -1,6 +1,46 @@
 """Tests for save_note personal_connection extension (Task 11)."""
 
+import asyncio
+
 from pathlib import Path
+
+
+def test_note_source_enum_offers_subscription_labels_and_other() -> None:
+    """The note `source` is a constrained selection over the subscription
+    display labels plus an 'Other' escape hatch — not free text the model
+    can invent."""
+    from typing import get_args
+
+    from agent.tools._common import NoteSource
+    from core.config_loaders import load_subscriptions
+
+    options = set(get_args(NoteSource))
+    labels = {cfg["label"] for cfg in load_subscriptions().values()}
+    assert labels <= options, f"missing labels: {labels - options}"
+    assert "Other" in options
+
+
+def test_save_note_tool_defaults_source_to_other(tmp_path: Path, monkeypatch) -> None:
+    """When the agent omits `source`, the chip is the neutral 'Other', not a
+    misleading default like 'medium'."""
+    import core.notes as notes_module
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+
+    from agent.tools import save_note
+
+    asyncio.run(
+        save_note(
+            None,
+            note_text="A note where the agent did not specify a source.",
+            article_title="Untagged",
+            article_url="https://example.com/untagged",
+        )
+    )
+
+    from core.notes import list_notes
+
+    assert list_notes(notes_dir=tmp_path)[0].source == "Other"
 
 
 def test_save_note_with_personal_connection(tmp_path: Path, monkeypatch) -> None:

@@ -10,6 +10,8 @@ from core.notes import save_note as _save_note
 from knowledge import vector_store
 from livekit.agents import RunContext, ToolError, function_tool
 
+from agent.tools._common import NoteSource
+
 logger = logging.getLogger(__name__)
 
 
@@ -19,7 +21,7 @@ async def save_note(
     note_text: str,
     article_title: str,
     article_url: str,
-    source: str = "medium",
+    source: NoteSource = "Other",
     personal_connection: str = "",
 ) -> str:
     """Save a note about an article to today's markdown notes file.
@@ -42,7 +44,9 @@ async def save_note(
             line — copy it verbatim. For multi-article notes, use the most
             recently fetched URL here and embed the others in note_text.
             NEVER pass an empty string.
-        source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
+        source: Where the content came from — pick the matching subscription
+            label from the allowed values, or "Other" for user-pasted content
+            or anything without a subscription. Defaults to "Other".
         personal_connection: One-sentence connection to the user's active
             project, written ONLY when a concrete project fact from session
             context was used to frame the article. Empty string otherwise.

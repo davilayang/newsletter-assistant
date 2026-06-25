@@ -74,6 +74,15 @@ _ALLOWED_SCHEMES = {"http", "https"}
 _SUBSCRIPTION_KEYS = tuple(load_subscriptions().keys())
 SubscriptionSource = Literal[*_SUBSCRIPTION_KEYS]  # type: ignore[valid-type]
 
+# Constrained-decoding hint for save_note's `source` chip — the subscription
+# display labels plus an "Other" escape hatch for user-pasted / non-subscription
+# content. Same get_args() → JSON-schema enum mechanism as SubscriptionSource;
+# the LLM picks a known label instead of inventing one.
+_SUBSCRIPTION_LABELS = tuple(
+    cfg["label"] for cfg in load_subscriptions().values() if cfg.get("label")
+)
+NoteSource = Literal[*_SUBSCRIPTION_LABELS, "Other"]  # type: ignore[valid-type]
+
 
 def wrap_untrusted(content: str) -> str:
     """Wrap fetched content in XML tags for spotlighting.
