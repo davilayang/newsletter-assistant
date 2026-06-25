@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.40.5"
+version = "0.41.0"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -95,7 +95,6 @@ cmd = """
   uvx --with datasette-dashboards datasette serve
     data/raw_store.db
     data/sessions.db
-    data/research.db
     --metadata config/datasette-metadata.yaml
     --host 127.0.0.1
     --port ${port}

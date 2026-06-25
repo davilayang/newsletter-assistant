@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.41.0] — 2026-06-25
+
+### Removed
+
+- **The in-app Research panel (frontend "Research" tab — a Claude/Gemini CLI chat with an articles + codebases context picker) is removed.** The Apply exit ramp is now an external agentic-CLI session (Claude Code / Gemini CLI / Codex) the user opens on their laptop, reading NA + kp data through the MCP server and primed by a `save_brief` brief — so the in-app panel (kept until now as a fallback) is retired. Deleted the panel UI, prompt templates, `research.db` store, its schema doc + migration script, and the `claude_cli` / `gemini_cli` core helpers (the panel was their sole caller). Also dropped the `search_research()` vector consumer (agent `recall` no longer searches the `research_documents` Chroma collection; `corpus://stats` no longer reports it) and the `CODEBASES_DIR` / `CLAUDE_CODE_OAUTH_TOKEN` env vars. Already-produced `data/research_output/*.md` documents are kept on disk as legacy artifacts; only the code is gone. (`services/frontend/src/frontend/{research,prompt}.py`, `packages/knowledge/src/knowledge/research_store.py`, `packages/core/src/core/{claude_cli,gemini_cli}.py`, `services/agent/src/agent/tools/knowledge.py`, `packages/knowledge/src/knowledge/vector_store.py`, `scripts/deploy-hcloud.sh`)
+
+---
+
 ## [0.40.5] — 2026-06-25
 
 ### Changed

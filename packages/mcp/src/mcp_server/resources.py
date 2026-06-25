@@ -43,9 +43,6 @@ def corpus_stats(
     notes_count = vector_store._get_collection(  # noqa: SLF001
         vector_store.NOTES_COLLECTION
     ).count()
-    research_count = vector_store._get_collection(  # noqa: SLF001
-        vector_store.RESEARCH_COLLECTION
-    ).count()
 
     notes_files = 0
     if notes_dir.exists():
@@ -64,7 +61,6 @@ def corpus_stats(
             "contents": contents_count,
             "conversations": conv_count,
             "notes": notes_count,
-            "research_documents": research_count,
         },
         "as_of": datetime.now(timezone.utc).isoformat(),
     }

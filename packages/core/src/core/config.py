@@ -219,7 +219,7 @@ class Settings(BaseSettings):
     data_dir: Path = Field(
         default_factory=lambda: _detect_project_root() / "data",
         description=(
-            "Root of all SQLite DBs / ChromaDB / notes / research output. "
+            "Root of all SQLite DBs / ChromaDB / notes. "
             "Defaults to <repo-root>/data via cwd-walk; CONTAINERS MUST set "
             "explicitly (e.g. DATA_DIR=/app/data) — the cwd-walk fallback "
             "may be wrong."
@@ -237,16 +237,6 @@ class Settings(BaseSettings):
         description=(
             "Root of Gmail OAuth secrets + token cache. Defaults to "
             "<repo-root>/creds; containers MUST set explicitly."
-        ),
-    )
-
-    codebases_dir_override: Path | None = Field(
-        default=None,
-        alias="CODEBASES_DIR",
-        description=(
-            "Directory of git repos the research panel surfaces as Claude "
-            "Code context. Defaults to data/codebases. Aliased to "
-            "CODEBASES_DIR for backwards-compat with existing setups."
         ),
     )
 
@@ -280,10 +270,6 @@ class Settings(BaseSettings):
         self.data_dir = self.data_dir.expanduser().resolve()
         self.config_dir = self.config_dir.expanduser().resolve()
         self.creds_dir = self.creds_dir.expanduser().resolve()
-        if self.codebases_dir_override is not None:
-            self.codebases_dir_override = (
-                self.codebases_dir_override.expanduser().resolve()
-            )
         return self
 
     @cached_property
@@ -292,7 +278,6 @@ class Settings(BaseSettings):
             data=self.data_dir,
             config=self.config_dir,
             creds=self.creds_dir,
-            codebases_override=self.codebases_dir_override,
         )
 
 
@@ -307,7 +292,6 @@ class Paths:
     data: Path
     config: Path
     creds: Path
-    codebases_override: Path | None = None
 
     # ── data/ ─────────────────────────────────────────────────────────────
     @property
@@ -317,10 +301,6 @@ class Paths:
     @property
     def sessions_db(self) -> Path:
         return self.data / "sessions.db"
-
-    @property
-    def research_db(self) -> Path:
-        return self.data / "research.db"
 
     @property
     def chroma(self) -> Path:
@@ -333,23 +313,6 @@ class Paths:
     @property
     def briefs_dir(self) -> Path:
         return self.data / "briefs"
-
-    @property
-    def research_output(self) -> Path:
-        return self.data / "research_output"
-
-    @property
-    def research_context(self) -> Path:
-        return self.data / "research_context"
-
-    @property
-    def research_streams(self) -> Path:
-        return self.data / "research_streams"
-
-    @property
-    def codebases(self) -> Path:
-        # Honour legacy CODEBASES_DIR env if set; otherwise default under data/.
-        return self.codebases_override or (self.data / "codebases")
 
     # ── config/ ───────────────────────────────────────────────────────────
     @property

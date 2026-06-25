@@ -8,7 +8,6 @@ Canonical schema documentation for the three SQLite databases used by
 |---|---|---|---|---|
 | `sessions.db` | [`sessions.dbml`](sessions.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301) | `packages/knowledge/src/knowledge/session_store.py` | `data/sessions.db` |
 | `raw_store.db` | [`raw_store.dbml`](raw_store.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/raw_store.db` |
-| `research.db` | [`research.dbml`](research.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282) | `packages/knowledge/src/knowledge/research_store.py` | `data/research.db` |
 
 ## Rendering
 
@@ -41,7 +40,6 @@ files below must update the corresponding DBML **in the same PR**:
 | `packages/knowledge/src/knowledge/session_store.py` | `sessions.dbml` |
 | `packages/knowledge/src/knowledge/store.py` | `raw_store.dbml` |
 | `packages/mcp/src/mcp_server/_internal/extraction_cache.py` | `raw_store.dbml` |
-| `packages/knowledge/src/knowledge/research_store.py` | `research.dbml` |
 
 For columns added via `ALTER TABLE`, update the column list in the
 relevant `Table` block.
@@ -71,17 +69,10 @@ SQLite doesn't enforce cross-database foreign keys, so the following are
 application-level joins only (documented in DBML column notes):
 
 - `sessions.db.policy_log.topic_content_id` → `raw_store.db.contents.content_id`
-- `research.db.contexts.source_id` (when `context_type='article'`) → `raw_store.db.contents.content_id`
 
 `sessions.db.facts.subject = 'user'` and `sessions.db.profile_attrs.user_subject = 'user'`
 are the user-level identity slots (currently single-user; the schema
 allows multi-user).
-
-## Name collision
-
-`sessions.db.sessions` and `research.db.sessions` are different tables
-that share a name. Per-DB DBML files keep them unambiguous — each
-renders in its own diagram with no rename needed.
 
 ## Historical: orphan-table drop (2026-05-20)
 

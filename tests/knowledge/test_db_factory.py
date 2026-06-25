@@ -6,7 +6,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from knowledge import research_store, store
+from knowledge import store
 
 
 def test_make_lazy_connect_late_binding_db_path_monkeypatch(tmp_path: Path) -> None:
@@ -55,18 +55,3 @@ def test_make_lazy_connect_concurrent_first_call_is_lock_guarded(
     for t in threads:
         t.join()
     assert errors == []
-
-
-def test_make_lazy_connect_research_store_late_binding(tmp_path: Path) -> None:
-    """Same late-binding contract for research_store."""
-    db = tmp_path / "research_late_bind.db"
-    original = research_store.DB_PATH
-    research_store.DB_PATH = db
-    try:
-        rsid = research_store.create_session("gemini")
-        research_store.add_message(rsid, "user", "hi")
-    finally:
-        research_store.DB_PATH = original
-    assert db.exists()
-    msgs = research_store.get_messages(rsid, db_path=db)
-    assert len(msgs) == 1

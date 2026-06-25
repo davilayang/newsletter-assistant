@@ -39,8 +39,8 @@ When evaluating a PR, feature, prompt change, or architectural decision, ask:
 
 1. **Does it move us toward thinking-partner depth?** (vs. polishing the
    already-working summary/Q&A layer — bias toward closing the gap)
-2. **Does it serve at least one exit ramp?** (Application via research panel
-   OR retention via wiki/notes/vector)
+2. **Does it serve at least one exit ramp?** (Application via the external
+   agentic-CLI hand-off OR retention via wiki/notes/vector)
 3. **Does it strengthen the second brain over time?** (Entity wikis, vector
    store quality, structured notes, cross-content links)
 4. **Is it voice-shaped where it should be?** (Don't add screen-only features
@@ -147,7 +147,7 @@ uv run poe mcp-inspector       # Launch MCP Inspector (browser UI) to probe loca
 
 ## Datasette (DB Browser + JSON API)
 
-Datasette serves `raw_store.db`, `sessions.db`, `research.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
+Datasette serves `raw_store.db`, `sessions.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
 
 ```bash
 # Local: start via Docker
@@ -184,8 +184,6 @@ Append `.json` to any page URL or add `?_format=json` for JSON output.
 packages/
   core/src/core/          # Shared primitives — imported by all other packages
     config.py             # pydantic-settings (Settings), loads .env
-    claude_cli.py         # Claude Code CLI helpers: run_claude(), run_claude_streaming(), sanitise_input()
-    gemini_cli.py         # Gemini CLI helpers: run_gemini(), run_gemini_streaming()
     gmail/
       client.py           # OAuth 2.0 auth flow + Gmail service client; non-interactive auth raises GmailAuthRevoked instead of opening a browser
       ops.py              # list_messages, get_message_content, get_message_html_body (headless: interactive=False, dead token raises GmailAuthRevoked)
@@ -204,7 +202,6 @@ packages/
     fetcher/              # fetch_and_cache() — tiered article + podcast + YouTube fetch
     store.py              # raw_store.db — newsletters + contents + entities (writes owned by knowledge-pipeline; read side ships in Wave 3)
     session_store.py      # sessions.db — voice transcripts + facts
-    research_store.py     # research.db — research panel state
     vector_store.py       # Read-only consumer of the shared knowledge-pipeline Chroma (HttpClient); embeds queries with OpenAI text-embedding-3-small and passes query_embeddings= — no local writes
 
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
@@ -243,10 +240,8 @@ services/
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
     app.py                # Entrypoint — ui.run()
     page.py               # Single-page layout: header, drawer (articles + search), voice session, transcript, notes
-    research.py           # Research tab — Claude/Gemini CLI chat with multi-context picker (articles + codebases)
     data.py               # Async data layer — facade over store modules (all DB I/O goes through here)
     ui_helpers.py          # Shared UI primitives: delete dialogs, chat messages, scroll, constants
-    prompt.py             # Prompt templates for Claude CLI: system prompt + user prompt builder
     routes.py             # FastAPI GET /token — issues LiveKit JWT and dispatches agent to room
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)
     theme.py              # Doom-64 theme: oklch colors, CSS variables, Quasar color mapping
@@ -284,14 +279,10 @@ data/                     # Runtime — gitignored
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
   sessions.db             # Voice session transcripts + user preferences
-  research.db             # Research panel sessions, messages, contexts, documents
   notes/                  # Saved voice session notes (markdown per day)
   briefs/                 # MCP exit-ramp briefs — one .md file per brief (<uuid7>_<slug>.md)
   chroma/                 # (no longer used) — vector recall now reads the shared Chroma HTTP server owned by knowledge-pipeline; no local index
-  research_output/        # Markdown documents written by Claude during research sessions
-  research_context/       # Temp article files for Claude to Read (auto-generated)
-  research_streams/       # JSONL crash-recovery stream backups for research panel sessions (auto-generated)
-  codebases/              # Git repos for research panel context picker (symlinks locally, cloned on deploy)
+  research_output/        # Legacy artifacts from the retired research panel — retained on disk, no longer written
 
 creds/                    # GCP OAuth credentials — gitignored
   gmail/
@@ -342,15 +333,7 @@ TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallb
 
 **Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) run a three-call extraction pipeline. Call 1 (sequential): narrative — produces multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections), ~2-3K chars, returned to the main agent's ChatContext as the tool result; primes the prefix cache. Calls 2 + 3 (parallel, either may fail gracefully): topic_card — structured output against `TopicCard` pydantic schema, persisted to `raw_store.topic_attrs`; followups — structured output against `Followups` pydantic schema (4–6 questions), published to the frontend as chip suggestions. All three prompts are versioned and selectable via `EXTRACTION_NARRATIVE_PROMPT_LABEL`, `EXTRACTION_TOPIC_CARD_PROMPT_LABEL`, `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`. Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups. Schemas live in `core.extraction.schemas` — cross-repo contract mirrored in knowledge-pipeline.
 
-**Research panel** (frontend Research tab):
-```
-Claude CLI:  claude -p --output-format stream-json --verbose
-Auth:        CLAUDE_CODE_OAUTH_TOKEN (1-year token via `claude setup-token`)
-Tools:       Read, Glob, Grep, Write (Bash and Edit denied)
-Context:     Articles (written to data/research_context/ files) + Codebases (--add-dir)
-Storage:     data/research.db (sessions, messages, contexts, documents)
-Output:      data/research_output/*.md (analysis documents Claude writes)
-```
+**Apply ramp** (consumption → code): retired the in-app research panel in favour of an **external agentic-CLI session** (Claude Code / Gemini CLI / Codex). The voice agent stages the hand-off via `save_brief`; the user opens their own CLI on their laptop, reads NA + kp data through the MCP server, and does the deeper desk work there. NA no longer hosts a CLI chat in-process.
 
 **Data:** Back up all `data/*.db` files. The ingestion pipeline lives in a separate repo (`knowledge-pipeline`).
 
@@ -403,9 +386,7 @@ The server exposes:
    - `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` *(optional — default `topic_card_v1`; Topic Card call, structured output persisted to `topic_attrs`)*
    - `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` *(optional — default `followups_v1`; Follow-up questions call, 4–6 chips published to the frontend)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
-   - `CLAUDE_CODE_OAUTH_TOKEN` *(research panel — long-lived token from `claude setup-token`)*
-   - `CODEBASES_DIR` *(optional — default `data/codebases`, directory containing repos for research context)*
-   - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs, notes, research output. Containers should set explicitly.)*
+   - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs and notes. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
    - `CREDS_DIR` *(optional — default repo-relative `creds/`; override to relocate Gmail OAuth credentials + token. Containers should set explicitly.)*
    - `JUPYTER_SERVER_TOKEN` *(optional — dev-only; auth token for `poe jupyter` JupyterLab server and jupyter MCP client)*
