@@ -11,8 +11,8 @@
 # This module preserves the auto-cache by following two rules:
 #
 #   1. `build_chat_context` is called ONCE per session (in agent.py session
-#      handler), NOT per-turn. The summaries + timestamp it inserts are set
-#      once and never mutate for the rest of the session.
+#      handler), NOT per-turn. The timestamp it inserts is set once and never
+#      mutates for the rest of the session.
 #
 #   2. `inject_per_turn` only APPENDS messages to ChatContext — it never
 #      modifies existing messages. Each turn's prefix is a strict superset
@@ -21,16 +21,15 @@
 #
 # Within a session, the LLM's prefix grows monotonically:
 #   [system prompt]   ← static, caches across all sessions in window
-#   [summaries]       ← session-static, caches across all turns in this session
 #   [timestamp]       ← session-static, caches across all turns
 #   [turn pairs ...]  ← appended only, caches incrementally as session grows
 #   [topic card]      ← per-turn, varies but never mutates after append
 #   [profile card]    ← per-turn, varies but never mutates after append
 #   [user message]    ← new content for this turn
 #
-# Across sessions: summaries + timestamp differ, so cross-session cache hits
-# are limited to the static system prompt + tool definitions (which is still
-# the largest single block — ~500–800 tokens).
+# Across sessions: the timestamp differs, so cross-session cache hits are
+# limited to the static system prompt + tool definitions (which is still the
+# largest single block — ~500–800 tokens).
 #
 # The sub-agent surface (`core.llm.call` / `call_structured`) follows the
 # same auto-cache discipline via a separate three-message shape: a stable
@@ -46,7 +45,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from core.prompts.assembly import (
-    PriorSummary,
     build_session_prefix,
     compose_per_turn_messages,
 )
@@ -86,12 +84,9 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
     """Build a pre-populated ChatContext with memory from prior sessions.
 
     Called ONCE at session start (see `agent.py` session handler), not per
-    turn. Adds two messages: recent session summaries followed by the
-    current timestamp. Both are fixed for the rest of the session.
-
-    Order matters for prompt caching — see the module-level cache contract.
-    Summaries first (longer, more cache-relevant if reused across model
-    cache windows); timestamp last (smaller, varies between sessions).
+    turn. Adds one message: the current timestamp, fixed for the rest of the
+    session. (Prior-session summaries are no longer injected — see the
+    Phase 0 note in the body.)
 
     Args:
         system_as_user: If True, inject system-role messages as "user" instead.
@@ -99,13 +94,13 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
             drops mid-conversation system messages.
     """
     chat_ctx = ChatContext()
-    recent = session_store.get_recent_sessions(limit=3)
-    summaries = [
-        PriorSummary(started_at=s.started_at, summary=s.summary)
-        for s in recent
-        if s.summary
-    ]
-    messages = build_session_prefix(summaries, datetime.now(tz=timezone.utc))
+    # Phase 0 of the session-memory redesign: prior-session summaries are no
+    # longer injected. Evidence (replay reference-rate audit + non-inferior
+    # A/B) showed the recap prime added little next-session signal. Summary
+    # generation/storage stay intact (frontend, MCP, replay still read them);
+    # only this injection is removed. Pass an empty list so the prefix
+    # degrades to timestamp-only.
+    messages = build_session_prefix([], datetime.now(tz=timezone.utc))
 
     for m in messages:
         if m["role"] == "assistant" and system_as_user:
@@ -115,10 +110,6 @@ def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
         else:
             chat_ctx.add_message(role="system", content=m["content"])
 
-    if summaries:
-        logger.info("Injected %d recent session summary(ies)", len(summaries))
-    else:
-        logger.info("No memory context found (first session)")
     return chat_ctx
 
 

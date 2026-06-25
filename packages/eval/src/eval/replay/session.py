@@ -34,13 +34,16 @@ class SessionMetadata:
 
 @dataclass(frozen=True)
 class SessionContext:
-    """Pre-turn context production injects ONCE at session start.
+    """Pre-turn context pinned ONCE at session start.
 
-    Matches services/agent/src/agent/memory/context.py:build_chat_context
-    semantics: up to 3 recent prior-session summaries plus a timestamp
-    pinned at session start. Both messages emitted with role="assistant"
-    per production's cache-contract choice. The timestamp uses this
-    session's recorded `started_at` (not `datetime.now`) so replays
+    Replay deliberately retains the up-to-3 prior-session-summaries +
+    timestamp shape so it can A/B summaries-on vs -off against historic
+    sessions. Production's build_chat_context now injects timestamp-only
+    (the summary injection was removed in the session-memory redesign
+    Phase 0) — so an on-summaries replay reconstructs the *former*
+    production prefix, not today's. Both messages emit with
+    role="assistant" per the cache-contract choice; the timestamp uses
+    this session's recorded `started_at` (not `datetime.now`) so replays
     of historic sessions stay faithful.
     """
 

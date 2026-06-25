@@ -255,6 +255,37 @@ def test_build_chat_context_system_as_user_flips_assistant_to_user(
     assert roles == ["user"]
 
 
+def test_build_chat_context_no_longer_injects_prior_summaries(
+    tmp_path, monkeypatch
+) -> None:
+    """Phase 0 of the session-memory redesign: prior-session summaries are no
+    longer injected at session start (the recap prime was near-useless as a
+    next-session signal). Generation/storage stay intact — only the injection
+    is removed — so the prefix degrades to timestamp-only even when prior
+    sessions carry summaries."""
+    import knowledge.session_store as sstore
+
+    from agent.memory.context import build_chat_context
+
+    sdb = tmp_path / "sessions.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+
+    sstore.create_session("prior", db_path=sdb)
+    sstore.end_session(
+        "prior",
+        summary="User compared dbt incremental models to snapshot strategies.",
+        db_path=sdb,
+    )
+
+    chat_ctx = build_chat_context()
+
+    full = _ctx_text(chat_ctx)
+    assert "Previous conversation session summaries" not in full
+    assert "dbt incremental models" not in full
+    roles = [getattr(m, "role", None) for m in chat_ctx.items]
+    assert roles == ["assistant"]  # timestamp-only
+
+
 def _ctx_text(chat_ctx) -> str:
     def _to_text(c) -> str:
         if isinstance(c, str):

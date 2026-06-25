@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.41.1] — 2026-06-25
+
+### Changed
+
+- **Prior-session summaries are no longer injected at session start** (Phase 0 of the session-memory redesign). `build_chat_context` previously prepended up to 3 recent session summaries before the timestamp as a next-session "recap prime"; the prefix now degrades to timestamp-only. Summary *generation and storage* are untouched — the frontend recap, MCP `session://transcript`, the `session_summary_compliance` scorer, and the replay A/B substrate all still read `sessions.summary` — so removal is reversible and the on-vs-off A/B that justifies it stays runnable. This is the evidence-first removal step before building the replacement (structured capture of user-produced cognition). (`services/agent/src/agent/memory/context.py`)
+
+---
+
 ## [0.41.0] — 2026-06-25
 
 ### Removed
