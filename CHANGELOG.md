@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.40.4] — 2026-06-25
+
 ### Changed
 
 - **The `agent` and `mcp_server` containers now run as non-root (uid 1000 `appuser`), matching `frontend` and the host `deploy` user.** They previously ran as root, so files they wrote to the shared `./data` volume (briefs, notes, sessions) landed `root:root` — unreadable by the non-root frontend and a recurring source of "saved but invisible" briefs. With every data-touching container on uid 1000, files are owned consistently and readable across services without per-file mode tweaks. The agent's HuggingFace turn-detector cache moves with `$HOME` — the `model-cache` volume now mounts at `/home/appuser/.cache` (no `HF_HOME` needed); `frontend`'s dead `model-cache:/root/.cache` mount was removed. The deploy script chowns `data/` and the `model-cache` volume to uid 1000 before `download-files`. Existing root-owned files on a running host need a one-off `chown -R 1000:1000 data` + a volume chown (in the deploy script). (`docker/agent/Dockerfile`, `docker/mcp/Dockerfile`, `docker-compose.yml`, `scripts/deploy-hcloud.sh`)
