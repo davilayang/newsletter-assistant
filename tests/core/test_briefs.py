@@ -28,6 +28,14 @@ def _save(briefs_dir: Path, **overrides) -> BriefRow:
 # ── save_brief ───────────────────────────────────────────────────────────────
 
 
+def test_save_brief_file_is_group_and_other_readable(tmp_path: Path) -> None:
+    # Briefs live on a shared Docker volume; the frontend container reads them
+    # as a different uid. mkstemp's 0600 default makes them unreadable there.
+    row = _save(tmp_path)
+    mode = row.path.stat().st_mode & 0o777
+    assert mode & 0o044 == 0o044, f"expected group+other read, got {oct(mode)}"
+
+
 def test_save_brief_writes_file(tmp_path: Path) -> None:
     row = _save(tmp_path)
     assert row.path.exists()

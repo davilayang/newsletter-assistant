@@ -8,9 +8,41 @@ import logging
 from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
 from knowledge import vector_store
+from knowledge.store import get_content_by_id
 from livekit.agents import RunContext, ToolError, function_tool
 
+from agent.subscriptions.registry import SUBSCRIPTIONS
+
 logger = logging.getLogger(__name__)
+
+
+def _resolve_source_label(active_id: str | None) -> str | None:
+    """Map the active content's source_key to its subscription display label.
+    Returns None when there is no active content or no matching contents row —
+    callers fall back to the LLM-supplied source for user-pasted content."""
+    if not active_id:
+        return None
+    row = get_content_by_id(active_id)
+    if row is None:
+        return None
+    cfg = SUBSCRIPTIONS.get(row.source_key)
+    if cfg and cfg.get("label"):
+        return str(cfg["label"])
+    return row.source_key
+
+
+def _resolve_content_ids(active_id: str | None, llm_ids: list[str] | None) -> list[str]:
+    """Validate content anchors against the store. The active (system-known)
+    id leads; LLM-supplied ids are kept only when a contents row exists for
+    them — dropping the truncated/fabricated ids the model sometimes hands in.
+    """
+    resolved: list[str] = []
+    if active_id and get_content_by_id(active_id) is not None:
+        resolved.append(active_id)
+    for cid in llm_ids or []:
+        if cid not in resolved and get_content_by_id(cid) is not None:
+            resolved.append(cid)
+    return resolved
 
 
 @function_tool()
@@ -49,7 +81,12 @@ async def save_note(
             Do not invent — only populate from grounded context.
     """
     # TODO: possible to save more tokens in docstring by simplifying the inputs
-    logger.info("save_note: title=%r source=%s", article_title, source)
+    from agent import tracing
+    from agent.tools._common import get_active_content_id
+
+    derived = _resolve_source_label(get_active_content_id(tracing._session_id))
+    final_source = derived or source
+    logger.info("save_note: title=%r source=%s", article_title, final_source)
     try:
         loop = asyncio.get_running_loop()
         path = await loop.run_in_executor(
@@ -58,7 +95,7 @@ async def save_note(
                 note_text,
                 article_title,
                 article_url,
-                source,
+                final_source,
                 personal_connection=personal_connection or None,
             ),
         )
@@ -108,6 +145,17 @@ async def save_brief(
             Omit if the question itself is the only starting point.
     """
     logger.info("save_brief: title=%r content_ids=%s", title, content_ids)
+    from agent import tracing
+    from agent.tools._common import get_active_content_id
+
+    resolved_ids = _resolve_content_ids(
+        get_active_content_id(tracing._session_id), content_ids
+    )
+    if not resolved_ids:
+        raise ToolError(
+            "No valid content anchor for this brief — fetch the source content "
+            "first so the brief can anchor against a known content id."
+        )
     try:
         loop = asyncio.get_running_loop()
         row = await loop.run_in_executor(
@@ -116,7 +164,7 @@ async def save_brief(
                 title=title,
                 question=question,
                 body=body,
-                content_ids=content_ids,
+                content_ids=resolved_ids,
                 opening_moves=opening_moves,
             ),
         )

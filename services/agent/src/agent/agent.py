@@ -721,7 +721,10 @@ async def session(ctx: JobContext):
     # Fallback: if shutdown happens without idle timeout (e.g. room close),
     # still end the session and spawn summary generation.
     async def on_shutdown() -> None:
+        from .tools._common import clear_active_content_id
+
         tracing.flush_pending()
+        clear_active_content_id(session_id)
         end_session_and_summarize(session_id)
 
     ctx.add_shutdown_callback(on_shutdown)

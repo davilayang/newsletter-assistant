@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **A note's "source" chip showed whatever label the model invented** (e.g. "Personal Knowledge OS" instead of "Knowledge Queue") because `source` was a free-text LLM tool argument derived from nothing. `save_note` now derives the source from the session's active content id — looking up its `source_key` in the store and mapping to the subscription's display label (`config/subscriptions.yaml`) — and only falls back to the LLM-supplied `source` for user-pasted content with no active item. (`services/agent/src/agent/tools/knowledge.py`)
+- **`save_brief` stored hand-copied content ids verbatim**, so a model that truncated a UUID anchored the brief to a non-existent item. Content anchors are now validated against the store (`get_content_by_id`): the session's active (system-known) content id leads, LLM-supplied ids are kept only when a `contents` row exists for them, and a brief with no valid anchor fails loudly instead of being written anchorless. The per-session active content id is also now cleared on session shutdown (it was set but never cleared). (`services/agent/src/agent/tools/knowledge.py`, `services/agent/src/agent/agent.py`)
+- **Saved briefs were written and then invisible in the Briefs UI.** The atomic writer used `tempfile.mkstemp`, which hardcodes mode `0600`; `os.replace` preserved it. Briefs (always) and note *edits* landed as `-rw------- root:root` on the shared Docker volume, so the non-root frontend container (uid 1000) hit `PermissionError` reading them — and `_iter_briefs` swallowed it, dropping the brief from the list with only a `warning`. Both `_atomic_write_text` writers now `chmod` to the umask-respecting default (~`0644`) before the rename, and the `_iter_briefs` swallow logs at `error` so the next such silent-drop is visible. (`packages/core/src/core/briefs.py`, `packages/core/src/core/notes.py`)
+
 ---
 
 ## [0.40.3] — 2026-06-23

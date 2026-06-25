@@ -187,6 +187,21 @@ def test_update_note_content_replaces_matching_span(tmp_path):
     assert "Foo bar baz." not in text
 
 
+def test_update_note_content_keeps_file_group_and_other_readable(tmp_path):
+    # Note edits go through the atomic mkstemp path (0600); the file lives on a
+    # shared Docker volume read by the frontend container under a different uid.
+    body = "## Title\n\nFoo bar baz.\n\n---\n"
+    _write_note(tmp_path, "2026-06-22", body)
+    update_note_content(
+        note_date="2026-06-22",
+        old_str="Foo bar baz.",
+        new_str="Foo BAR baz.",
+        notes_dir=tmp_path,
+    )
+    mode = (tmp_path / "2026-06-22_notes.md").stat().st_mode & 0o777
+    assert mode & 0o044 == 0o044, f"expected group+other read, got {oct(mode)}"
+
+
 def test_update_note_content_returns_none_when_no_note_for_date(tmp_path):
     out = update_note_content(
         note_date="2026-06-22",
