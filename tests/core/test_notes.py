@@ -264,3 +264,75 @@ def test_update_note_content_write_is_atomic_under_simulated_failure(
     assert leftover == []
     # Restore so other tests aren't affected.
     monkeypatch.setattr("core.notes.os.replace", real_replace)
+
+
+# ── session_id provenance (Source-line segment) ──────────────────────────────
+
+
+def test_save_note_carries_session_id(tmp_path, monkeypatch):
+    """save_note(session_id=...) round-trips through the parser."""
+    import core.notes as notes_module
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+    notes_module.save_note(
+        content="Body.",
+        article_title="With Session",
+        article_url="https://x.example/a",
+        source="Medium",
+        session_id="s1",
+    )
+
+    notes = list_notes(notes_dir=tmp_path)
+    assert notes[0].session_id == "s1"
+    assert notes[0].url == "https://x.example/a"
+
+
+def test_old_two_field_source_line_still_parses(tmp_path):
+    """Pre-existing 2-field Source line (no session segment) parses unchanged."""
+    body = (
+        "## Legacy Note\n"
+        "> **Source:** Medium | https://x.example/z\n\n"
+        "Body.\n"
+        "\n---\n\n"
+    )
+    (tmp_path / "2026-06-20_notes.md").write_text(body, encoding="utf-8")
+
+    notes = list_notes(notes_dir=tmp_path)
+    assert notes[0].source == "Medium"
+    assert notes[0].url == "https://x.example/z"
+    assert notes[0].session_id is None
+
+
+def test_unverified_source_line_round_trips_empty_url(tmp_path, monkeypatch):
+    """Unverified save: empty url + session segment survive the bare-pipe split."""
+    import core.notes as notes_module
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+    notes_module.save_note(
+        content="Body.",
+        article_title="Unverified Note",
+        article_url="",
+        source="user note (unverified)",
+        session_id="s1",
+    )
+
+    notes = list_notes(notes_dir=tmp_path)
+    assert notes[0].url == ""
+    assert notes[0].session_id == "s1"
+    assert "(unverified)" in notes[0].source
+
+
+def test_url_containing_literal_pipe_survives_parse(tmp_path):
+    """A URL with a bare `|` (no surrounding spaces) must not be truncated —
+    the spaced ` | ` delimiter split preserves it."""
+    body = (
+        "## Piped URL\n"
+        "> **Source:** Medium | https://x.example/a?w=1|h=2\n\n"
+        "Body.\n"
+        "\n---\n\n"
+    )
+    (tmp_path / "2026-06-21_notes.md").write_text(body, encoding="utf-8")
+
+    notes = list_notes(notes_dir=tmp_path)
+    assert notes[0].url == "https://x.example/a?w=1|h=2"
+    assert notes[0].source == "Medium"

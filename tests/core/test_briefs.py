@@ -278,3 +278,31 @@ def test_list_briefs_survives_tz_naive_drafted_at(tmp_path: Path) -> None:
     assert len(rows) == 2
     rows_with_since = list_briefs(since="2026-06-18", briefs_dir=tmp_path)
     assert len(rows_with_since) == 2
+
+
+# ── session_id provenance ────────────────────────────────────────────────────
+
+
+def test_save_brief_carries_session_id(tmp_path: Path) -> None:
+    """save_brief(session_id=...) round-trips through read_brief."""
+    saved = _save(tmp_path, session_id="s1")
+    read = read_brief(saved.brief_id, briefs_dir=tmp_path)
+    assert read is not None
+    assert read.session_id == "s1"
+
+
+def test_update_brief_preserves_session_id(tmp_path: Path) -> None:
+    """A status patch leaves the original session_id intact."""
+    saved = _save(tmp_path, session_id="s1")
+    update_brief(saved.brief_id, status="done", briefs_dir=tmp_path)
+    fresh = read_brief(saved.brief_id, briefs_dir=tmp_path)
+    assert fresh is not None
+    assert fresh.session_id == "s1"
+
+
+def test_read_brief_missing_session_id_is_none(tmp_path: Path) -> None:
+    """Back-compat: a brief written without session_id reads back None."""
+    saved = _save(tmp_path)
+    read = read_brief(saved.brief_id, briefs_dir=tmp_path)
+    assert read is not None
+    assert read.session_id is None

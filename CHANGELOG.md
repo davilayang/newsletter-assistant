@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.40.5] — 2026-06-25
+
+### Changed
+
+- **Note and brief saves now resolve their source from the store instead of trusting an LLM-supplied URL, and both record the originating `session_id`.** The voice model was observed fabricating source URLs in `save_note` (embedding an internal `content_id` into fake links like `https://www.youtube.com/watch?v=kp_queue::389d…`). Both tools route `content_ids` through a shared `_resolve_anchors` precedence (validated LLM id → validated active id → raw best-effort); the resolved store URL + source label replace whatever the LLM passed, and the save is never blocked. When nothing resolves, the note saves with an empty URL + `(unverified)` label (never the fabricated string) and the brief keeps raw ids with `related_artifacts=None`. `session_id` persists on both — brief frontmatter; note Source-line `session:<id>` segment, parsed via an all-delimiter `" | "` split that leaves legacy 2-field lines and pipe-containing URLs intact. (`services/agent/src/agent/tools/knowledge.py`, `packages/core/src/core/{notes,briefs}.py`, `packages/mcp/src/mcp_server/resources.py`)
+- **The `tool_argument_validity` eval no longer requires `save_note` to supply an `article_url`** — requiring it pressured the model to fabricate one to score clean. A resolved-anchor save (`content_ids` present, empty `article_url`) scores clean; a non-empty `article_url` is still URL-checked. (`packages/eval/src/eval/post_session/tool_argument_validity.py`)
+
+---
+
 ## [0.40.4] — 2026-06-25
 
 ### Changed

@@ -45,6 +45,7 @@ class BriefRow:
     drafted_at: datetime
     body: str
     path: Path
+    session_id: str | None = None
 
 
 # ── Slug generation ──────────────────────────────────────────────────────────
@@ -122,6 +123,7 @@ def _build_fm(
     opening_moves: list[str] | None,
     related_artifacts: list[dict] | None,
     drafted_at: datetime,
+    session_id: str | None,
 ) -> dict:
     """Single source of truth for the brief frontmatter shape.
 
@@ -140,6 +142,7 @@ def _build_fm(
         "opening_moves": opening_moves,
         "related_artifacts": related_artifacts,
         "drafted_at": drafted_at.isoformat(),
+        "session_id": session_id,
     }
 
 
@@ -184,6 +187,7 @@ def _row_from(fm: dict, body: str, path: Path) -> BriefRow:
         drafted_at=drafted,
         body=body,
         path=path,
+        session_id=fm.get("session_id"),
     )
 
 
@@ -198,6 +202,7 @@ def save_brief(
     content_ids: list[str],
     opening_moves: list[str] | None = None,
     related_artifacts: list[dict] | None = None,
+    session_id: str | None = None,
     briefs_dir: Path | None = None,
 ) -> BriefRow:
     """Write a new brief under <briefs_dir>/<date>_<slug>.md (atomic).
@@ -225,6 +230,7 @@ def save_brief(
         opening_moves=opening_moves,
         related_artifacts=related_artifacts,
         drafted_at=drafted_at,
+        session_id=session_id,
     )
     text = _serialise(fm, body)
     _atomic_write_text(final_path, text)
@@ -241,6 +247,7 @@ def save_brief(
         drafted_at=drafted_at,
         body=body,
         path=final_path,
+        session_id=session_id,
     )
 
 
@@ -311,6 +318,7 @@ def update_brief(
         opening_moves=new_opening_moves,
         related_artifacts=new_related_artifacts,
         drafted_at=existing.drafted_at,
+        session_id=existing.session_id,
     )
     text = _serialise(fm, new_body)
     _atomic_write_text(existing.path, text)
@@ -327,6 +335,7 @@ def update_brief(
         drafted_at=existing.drafted_at,
         body=new_body,
         path=existing.path,
+        session_id=existing.session_id,
     )
 
 

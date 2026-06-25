@@ -217,6 +217,7 @@ def brief_resource(
     row = _briefs.read_brief(brief_id, briefs_dir=briefs_dir)
     if row is None:
         raise LookupError(f"brief not found: {brief_id}")
+    content = row.body + _source_prose(row.related_artifacts)
     return {
         "brief_id": row.brief_id,
         "slug": row.slug,
@@ -228,9 +229,32 @@ def brief_resource(
         "related_artifacts": row.related_artifacts,
         "drafted_at": row.drafted_at.isoformat(),
         "path": str(row.path),
-        "char_count": len(row.body),
-        "content": row.body,
+        "char_count": len(content),
+        "content": content,
     }
+
+
+def _source_prose(artifacts: list[dict] | None) -> str:
+    """Read-time provenance block for a brief, built from related_artifacts.
+
+    Synthesised when serving the brief (not stored in the body) so it can't
+    drift from related_artifacts via update_brief or human edits. Gives the
+    downstream agentic-CLI consumer readable prose to ground / search on when
+    the structured content_id is stale or mangled.
+    """
+    if not artifacts:
+        return ""
+
+    def _line(a: dict) -> str:
+        title = a.get("title") or a.get("content_id", "")
+        url, source = a.get("url"), a.get("source")
+        head = f"[{title}]({url})" if url else title
+        return f"{head} — {source}" if source else head
+
+    if len(artifacts) == 1:
+        return f"\n\n**Source:** {_line(artifacts[0])}"
+    bullets = "\n".join(f"- {_line(a)}" for a in artifacts)
+    return f"\n\n**Sources:**\n{bullets}"
 
 
 def briefs_list_resource(

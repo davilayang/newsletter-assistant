@@ -284,6 +284,28 @@ class TestToolArgumentValidity:
         assert score == 0.0
         assert any("malformed" in v for v in violations)
 
+    def test_save_note_resolved_anchor_empty_url_scores_clean(self):
+        """save_note with content_ids + empty article_url is valid — the
+        anchor is the real provenance, no URL fabrication required."""
+        args = json.dumps(
+            {"note_text": "body", "content_ids": ["kp_queue::1"], "article_url": ""}
+        )
+        score, violations = check_tool_argument_validity(
+            [_tc("save_note", 0, args=args)]
+        )
+        assert score == 1.0
+        assert violations == []
+
+    def test_save_note_nonempty_malformed_url_still_flagged(self):
+        """A non-empty article_url is still URL-checked, even though it's no
+        longer required — keeps the eval blind-spot closed."""
+        args = json.dumps({"note_text": "body", "article_url": "kp_queue::garbage"})
+        score, violations = check_tool_argument_validity(
+            [_tc("save_note", 0, args=args)]
+        )
+        assert score == 0.0
+        assert any("malformed" in v for v in violations)
+
 
 # --- truncation ---
 

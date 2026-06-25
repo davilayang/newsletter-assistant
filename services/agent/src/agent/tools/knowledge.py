@@ -8,9 +8,61 @@ import logging
 from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
 from knowledge import vector_store
+from knowledge.store import get_content_by_id
 from livekit.agents import RunContext, ToolError, function_tool
 
+from agent.subscriptions.registry import SUBSCRIPTIONS
+
 logger = logging.getLogger(__name__)
+
+
+def _source_label_for(source_key: str) -> str:
+    cfg = SUBSCRIPTIONS.get(source_key)
+    if cfg and cfg.get("label"):
+        return str(cfg["label"])
+    return source_key
+
+
+def _resolve_anchors(
+    active_id: str | None, llm_ids: list[str] | None
+) -> tuple[list[str], list[dict] | None]:
+    """Resolve a brief's content anchors against the store.
+
+    Mutually-exclusive precedence — validation proves a content id *exists*,
+    not that it's *semantically* what the user meant, so a stale-but-valid
+    active id must never sit alongside a validated LLM id:
+        validated LLM ids   if any LLM id validates
+        else [validated active] if the active id validates
+        else raw LLM ids    (best-effort — NEVER block the save)
+
+    Returns (content_ids, related_artifacts). related_artifacts carries
+    {content_id, title, url, source} provenance per validated anchor so a
+    later session can recover the source even if the id is wrong; it is None
+    on the raw-fallback path (nothing validated, nothing to describe).
+    """
+
+    def _artifact(cid: str) -> dict | None:
+        row = get_content_by_id(cid)
+        if row is None:
+            return None
+        return {
+            "content_id": cid,
+            "title": row.title,
+            "url": row.url,
+            "source": _source_label_for(row.source_key),
+        }
+
+    validated_llm = [
+        a for cid in dict.fromkeys(llm_ids or []) if (a := _artifact(cid)) is not None
+    ]
+    if validated_llm:
+        chosen = validated_llm
+    elif active_id and (a := _artifact(active_id)) is not None:
+        chosen = [a]
+    else:
+        return list(llm_ids or []), None
+
+    return [a["content_id"] for a in chosen], chosen
 
 
 @function_tool()
@@ -18,7 +70,8 @@ async def save_note(
     context: RunContext,
     note_text: str,
     article_title: str,
-    article_url: str,
+    content_ids: list[str] | None = None,
+    article_url: str = "",
     source: str = "medium",
     personal_connection: str = "",
 ) -> str:
@@ -37,19 +90,37 @@ async def save_note(
             `[Article Title](https://...)`, so all sources are captured.
         article_title: Title of the article. For multi-article notes use a
             short descriptive label, e.g. "RAG and retrieval roundup".
-        article_url: Full URL of the primary article. The fetch tools print
-            it in the header block directly below the `[content_id: ...]`
-            line — copy it verbatim. For multi-article notes, use the most
-            recently fetched URL here and embed the others in note_text.
-            NEVER pass an empty string.
-        source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
+        content_ids: Stable IDs for the source content — the `[content_id: ...]`
+            value printed in the fetch-tool header block. This is the REAL
+            anchor: ids are validated against the store and the note's source
+            URL is taken from there, so a slightly-off id is corrected rather
+            than trusted blindly. Pass your best guess.
+        article_url: Fallback-only. Used only when no content_id resolves. The
+            fetch tools print the real URL in the header block — but prefer
+            content_ids; never invent a URL to fill this.
+        source: Newsletter name (e.g. "Medium", "The Batch"). Fallback-only,
+            same as article_url — the resolved source label wins when an
+            anchor validates.
         personal_connection: One-sentence connection to the user's active
             project, written ONLY when a concrete project fact from session
             context was used to frame the article. Empty string otherwise.
             Do not invent — only populate from grounded context.
     """
-    # TODO: possible to save more tokens in docstring by simplifying the inputs
-    logger.info("save_note: title=%r source=%s", article_title, source)
+    from agent import tracing
+    from agent.tools._common import get_active_content_id
+
+    _, artifacts = _resolve_anchors(
+        get_active_content_id(tracing._session_id), content_ids
+    )
+    if artifacts:
+        primary = artifacts[0]
+        resolved_source = primary["source"]
+        resolved_url = primary["url"] or ""
+    else:
+        resolved_source = f"{source} (unverified)"
+        resolved_url = ""
+
+    logger.info("save_note: title=%r source=%s", article_title, resolved_source)
     try:
         loop = asyncio.get_running_loop()
         path = await loop.run_in_executor(
@@ -57,9 +128,10 @@ async def save_note(
             lambda: _save_note(
                 note_text,
                 article_title,
-                article_url,
-                source,
+                resolved_url,
+                resolved_source,
                 personal_connection=personal_connection or None,
+                session_id=tracing._session_id,
             ),
         )
     except OSError as exc:
@@ -100,14 +172,21 @@ async def save_brief(
             unresolved, what's already known, what success would look like.
             At least 80 words.
         content_ids: Stable IDs for the source content this brief anchors
-            against. Use the `[content_id: ...]` value printed in the
-            fetch-tool header block. NEVER pass an empty list — a brief
-            without a content anchor is a note.
+            against — the `[content_id: ...]` value printed in the fetch-tool
+            header block. Pass your best guess; ids are validated against the
+            store and the session's active content, so a slightly-off id is
+            corrected or dropped rather than blocking the save.
         opening_moves: Optional 1-3 short imperative moves the researcher
             can take to start ("Read X paper", "Grep for Y in repo Z").
             Omit if the question itself is the only starting point.
     """
-    logger.info("save_brief: title=%r content_ids=%s", title, content_ids)
+    from agent import tracing
+    from agent.tools._common import get_active_content_id
+
+    resolved_ids, artifacts = _resolve_anchors(
+        get_active_content_id(tracing._session_id), content_ids
+    )
+    logger.info("save_brief: title=%r content_ids=%s", title, resolved_ids)
     try:
         loop = asyncio.get_running_loop()
         row = await loop.run_in_executor(
@@ -116,8 +195,10 @@ async def save_brief(
                 title=title,
                 question=question,
                 body=body,
-                content_ids=content_ids,
+                content_ids=resolved_ids,
                 opening_moves=opening_moves,
+                related_artifacts=artifacts,
+                session_id=tracing._session_id,
             ),
         )
     except OSError as exc:

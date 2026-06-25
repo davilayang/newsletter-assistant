@@ -13,7 +13,7 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 | Resource | `note://daily/{date}`                     | Daily markdown notes (YYYY-MM-DD) |
 | Resource | `extract://{schema}/{article_id}`         | Cached sub-agent extractions (`claims`, `quotes`, `data`, `conclusions`) |
 | Resource | `briefs://list`                           | Metadata-only listing of all briefs, newest first (no body) |
-| Resource | `brief://{brief_id}`                      | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md` |
+| Resource | `brief://{brief_id}`                      | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md`; a read-time source-provenance block is appended to `content` when the brief has `related_artifacts` |
 | Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles + notes + sessions |
 | Tool     | `update_brief_status(brief_id, status)`   | Apply-ramp write-back — flip a brief to `done`/`dropped`/`drafted` |
 | Tool     | `update_note_content(note_date, old_str, new_str)` | Edit-tool-style surgical replace inside a daily voice note (cleanup from a stronger agentic session) |
