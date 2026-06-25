@@ -225,6 +225,26 @@ def test_brief_resource_renders_source_prose_from_related_artifacts(tmp_path: Pa
     assert "https://notion.so/p" in out["content"]
 
 
+def test_brief_resource_char_count_matches_served_content(tmp_path: Path):
+    """char_count must describe the served `content` (body + Source prose), not
+    just the stored body — else it undercounts when provenance is rendered."""
+    briefs_dir = tmp_path / "briefs"
+    row = _seed_brief(
+        briefs_dir,
+        related_artifacts=[
+            {
+                "content_id": "c::1",
+                "title": "T",
+                "url": "https://x",
+                "source": "Knowledge Queue",
+            }
+        ],
+    )
+    out = resources.brief_resource(brief_id=row.brief_id, briefs_dir=briefs_dir)
+    assert out["char_count"] == len(out["content"])
+    assert out["char_count"] > len(row.body)
+
+
 def test_brief_resource_no_source_block_without_artifacts(tmp_path: Path):
     """No related_artifacts → no Source block (no noise)."""
     briefs_dir = tmp_path / "briefs"

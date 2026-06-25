@@ -229,7 +229,7 @@ def brief_resource(
         "related_artifacts": row.related_artifacts,
         "drafted_at": row.drafted_at.isoformat(),
         "path": str(row.path),
-        "char_count": len(row.body),
+        "char_count": len(content),
         "content": content,
     }
 

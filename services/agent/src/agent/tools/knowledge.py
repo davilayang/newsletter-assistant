@@ -40,28 +40,29 @@ def _resolve_anchors(
     later session can recover the source even if the id is wrong; it is None
     on the raw-fallback path (nothing validated, nothing to describe).
     """
-    validated_llm = [c for c in (llm_ids or []) if get_content_by_id(c) is not None]
+
+    def _artifact(cid: str) -> dict | None:
+        row = get_content_by_id(cid)
+        if row is None:
+            return None
+        return {
+            "content_id": cid,
+            "title": row.title,
+            "url": row.url,
+            "source": _source_label_for(row.source_key),
+        }
+
+    validated_llm = [
+        a for cid in dict.fromkeys(llm_ids or []) if (a := _artifact(cid)) is not None
+    ]
     if validated_llm:
-        chosen = list(dict.fromkeys(validated_llm))
-    elif active_id and get_content_by_id(active_id) is not None:
-        chosen = [active_id]
+        chosen = validated_llm
+    elif active_id and (a := _artifact(active_id)) is not None:
+        chosen = [a]
     else:
         return list(llm_ids or []), None
 
-    artifacts: list[dict] = []
-    for cid in chosen:
-        row = get_content_by_id(cid)
-        if row is None:
-            continue
-        artifacts.append(
-            {
-                "content_id": cid,
-                "title": row.title,
-                "url": row.url,
-                "source": _source_label_for(row.source_key),
-            }
-        )
-    return chosen, (artifacts or None)
+    return [a["content_id"] for a in chosen], chosen
 
 
 @function_tool()
