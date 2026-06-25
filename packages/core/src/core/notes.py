@@ -35,6 +35,7 @@ class NoteRow:
     source: str
     url: str
     body: str  # markdown, trailing entry separator stripped
+    session_id: str | None = None
 
 
 def _slugify(title: str) -> str:
@@ -57,7 +58,17 @@ def _parse_day(filepath: Path, day: date) -> list[NoteRow]:
         # Strip the trailing entry separator save_note appends ("\n---\n\n").
         body = re.sub(r"\n*-{3,}\s*$", "", body).strip()
 
-        source, _, url = m.group("meta").partition(" | ")
+        # Split on the spaced ` | ` delimiter the writer emits: [0]=source,
+        # [1]=url, then optional trailing segments like `session:<id>`. Spaced
+        # (not bare `|`) so a literal `|` inside a URL is preserved; recovers
+        # an empty middle url (`source |  | session:x` → ['source','','session:x']).
+        parts = [p.strip() for p in m.group("meta").split(" | ")]
+        source = parts[0] if parts else ""
+        url = parts[1] if len(parts) > 1 else ""
+        session_id = next(
+            (p[len("session:") :] for p in parts[2:] if p.startswith("session:")),
+            None,
+        )
 
         slug = _slugify(m.group("title"))
         seen[slug] = seen.get(slug, 0) + 1
@@ -69,9 +80,10 @@ def _parse_day(filepath: Path, day: date) -> list[NoteRow]:
                 note_id=f"{day.isoformat()}#{slug}",
                 date=day,
                 title=m.group("title"),
-                source=source.strip(),
-                url=url.strip(),
+                source=source,
+                url=url,
                 body=body,
+                session_id=session_id,
             )
         )
     return rows
@@ -141,6 +153,7 @@ def save_note(
     article_url: str,
     source: str = "Medium",
     personal_connection: str | None = None,
+    session_id: str | None = None,
 ) -> Path:
     """Prepend a note to today's markdown file under data/notes/.
 
@@ -155,6 +168,8 @@ def save_note(
         personal_connection: Optional one-sentence connection to the user's
             active project. When non-empty, written as a bolded line between
             the note body and the entry separator.
+        session_id: Optional originating session id, appended to the Source
+            line as a `session:<id>` segment for provenance.
     """
     try:
         NOTES_DIR.mkdir(parents=True, exist_ok=True)
@@ -169,9 +184,10 @@ def save_note(
         if personal_connection
         else ""
     )
+    session_seg = f" | session:{session_id}" if session_id else ""
     new_entry = (
         f"## {article_title}\n"
-        f"> **Source:** {source} | {article_url}\n\n"
+        f"> **Source:** {source} | {article_url}{session_seg}\n\n"
         f"{content}\n"
         f"{connection_line}"
         f"\n---\n\n"

@@ -55,3 +55,93 @@ def test_save_note_with_empty_personal_connection(tmp_path: Path, monkeypatch) -
 
     content = Path(path).read_text()
     assert "**Personal connection:**" not in content
+
+
+# ── tool-level anchor resolution (provenance) ────────────────────────────────
+
+
+def _seed_content(store, db_path, monkeypatch, cid, *, title, url, source_key):
+    monkeypatch.setattr(store, "DB_PATH", db_path)
+    store.upsert_content_stub(cid, source_key, title, url=url, db_path=db_path)
+
+
+def test_save_note_tool_resolves_anchor_real_url_replaces_fabricated(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A valid content_id makes the tool write the store's url, not the
+    fabricated article_url the LLM handed over."""
+    import core.notes as notes_module
+    import knowledge.store as store
+
+    from agent import tracing
+    from agent.tools import save_note
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+    monkeypatch.setattr(tracing, "_session_id", "s1", raising=False)
+    db = tmp_path / "raw.db"
+    cid = "kp_queue::389d"
+    _seed_content(
+        store,
+        db,
+        monkeypatch,
+        cid,
+        title="Real Title",
+        url="https://real.example/article",
+        source_key="kp_queue",
+    )
+
+    import asyncio
+
+    result = asyncio.run(
+        save_note(
+            None,
+            note_text="A long enough note body about the article.",
+            article_title="Note",
+            article_url="https://www.youtube.com/watch?v=kp_queue::389d",
+            source="YouTube",
+            content_ids=[cid],
+        )
+    )
+
+    assert "saved" in result.lower()
+    notes = notes_module.list_notes(notes_dir=tmp_path)
+    assert notes[0].url == "https://real.example/article"
+    assert "youtube.com/watch?v=kp_queue" not in notes[0].url
+    assert notes[0].session_id == "s1"
+
+
+def test_save_note_tool_unverified_keeps_save_drops_fabricated_url(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """No id resolves → note still saved, url empty + source flagged
+    (unverified), never the fabricated string."""
+    import asyncio
+
+    import core.notes as notes_module
+    import knowledge.store as store
+
+    from agent import tracing
+    from agent.tools import save_note
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+    monkeypatch.setattr(tracing, "_session_id", "s1", raising=False)
+    # Empty db → nothing resolves.
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "empty.db")
+
+    result = asyncio.run(
+        save_note(
+            None,
+            note_text="A note about something never fetched in-session.",
+            article_title="Orphan Note",
+            article_url="https://knowledge-queue.example/fake",
+            source="YouTube",
+            content_ids=["does-not-exist"],
+        )
+    )
+
+    assert "saved" in result.lower()
+    notes = notes_module.list_notes(notes_dir=tmp_path)
+    assert notes[0].url == ""
+    assert "knowledge-queue.example" not in notes[0].url
+    assert "(unverified)" in notes[0].source
+    assert notes[0].session_id == "s1"

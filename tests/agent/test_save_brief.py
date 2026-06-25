@@ -157,3 +157,38 @@ def test_save_brief_tool_persists_brief_and_returns_confirmation(
     assert "saved" in result.lower()
     files = list(tmp_path.glob("*.md"))
     assert len(files) == 1, f"expected one brief file, got {files}"
+
+
+def test_save_brief_tool_unverified_keeps_save_no_body_mutation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """No content_id resolves → brief saved with raw ids, related_artifacts
+    None, session_id written, body byte-identical to what the LLM passed."""
+    import core.briefs as briefs_module
+    import knowledge.store as store
+
+    from agent import tracing
+    from agent.tools import save_brief
+
+    monkeypatch.setattr(briefs_module, "BRIEFS_DIR", tmp_path)
+    monkeypatch.setattr(tracing, "_session_id", "s1", raising=False)
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "empty.db")
+
+    body = "Investigate whether wiki retrieval beats chunk vectors. Start here."
+    asyncio.run(
+        save_brief(
+            None,
+            title="Wiki vs chunk retrieval",
+            question="Does wiki-level retrieval beat chunk vectors?",
+            body=body,
+            content_ids=["does-not-exist"],
+        )
+    )
+
+    rows = briefs_module.list_briefs(briefs_dir=tmp_path)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.related_artifacts is None
+    assert row.content_ids == ["does-not-exist"]
+    assert row.session_id == "s1"
+    assert row.body == body

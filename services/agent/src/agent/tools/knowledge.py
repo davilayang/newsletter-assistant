@@ -70,7 +70,8 @@ async def save_note(
     context: RunContext,
     note_text: str,
     article_title: str,
-    article_url: str,
+    content_ids: list[str] | None = None,
+    article_url: str = "",
     source: str = "medium",
     personal_connection: str = "",
 ) -> str:
@@ -89,19 +90,37 @@ async def save_note(
             `[Article Title](https://...)`, so all sources are captured.
         article_title: Title of the article. For multi-article notes use a
             short descriptive label, e.g. "RAG and retrieval roundup".
-        article_url: Full URL of the primary article. The fetch tools print
-            it in the header block directly below the `[content_id: ...]`
-            line — copy it verbatim. For multi-article notes, use the most
-            recently fetched URL here and embed the others in note_text.
-            NEVER pass an empty string.
-        source: Newsletter name (e.g. "Medium", "The Batch"). Default "Medium".
+        content_ids: Stable IDs for the source content — the `[content_id: ...]`
+            value printed in the fetch-tool header block. This is the REAL
+            anchor: ids are validated against the store and the note's source
+            URL is taken from there, so a slightly-off id is corrected rather
+            than trusted blindly. Pass your best guess.
+        article_url: Fallback-only. Used only when no content_id resolves. The
+            fetch tools print the real URL in the header block — but prefer
+            content_ids; never invent a URL to fill this.
+        source: Newsletter name (e.g. "Medium", "The Batch"). Fallback-only,
+            same as article_url — the resolved source label wins when an
+            anchor validates.
         personal_connection: One-sentence connection to the user's active
             project, written ONLY when a concrete project fact from session
             context was used to frame the article. Empty string otherwise.
             Do not invent — only populate from grounded context.
     """
-    # TODO: possible to save more tokens in docstring by simplifying the inputs
-    logger.info("save_note: title=%r source=%s", article_title, source)
+    from agent import tracing
+    from agent.tools._common import get_active_content_id
+
+    _, artifacts = _resolve_anchors(
+        get_active_content_id(tracing._session_id), content_ids
+    )
+    if artifacts:
+        primary = artifacts[0]
+        resolved_source = primary["source"]
+        resolved_url = primary["url"] or ""
+    else:
+        resolved_source = f"{source} (unverified)"
+        resolved_url = ""
+
+    logger.info("save_note: title=%r source=%s", article_title, resolved_source)
     try:
         loop = asyncio.get_running_loop()
         path = await loop.run_in_executor(
@@ -109,9 +128,10 @@ async def save_note(
             lambda: _save_note(
                 note_text,
                 article_title,
-                article_url,
-                source,
+                resolved_url,
+                resolved_source,
                 personal_connection=personal_connection or None,
+                session_id=tracing._session_id,
             ),
         )
     except OSError as exc:
@@ -178,6 +198,7 @@ async def save_brief(
                 content_ids=resolved_ids,
                 opening_moves=opening_moves,
                 related_artifacts=artifacts,
+                session_id=tracing._session_id,
             ),
         )
     except OSError as exc:
