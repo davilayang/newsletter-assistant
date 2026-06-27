@@ -37,6 +37,12 @@ def test_extract_content_id_from_content_ids_list() -> None:
     assert extract_content_id(args, None) == "web::https://a.com/x"
 
 
+def test_extract_content_id_from_singular_content_id() -> None:
+    # ask_about_content takes `content_id: str` (not a list, no url/source_key)
+    args = '{"content_id":"web::https://a.com/x","question":"why?"}'
+    assert extract_content_id(args, None) == "web::https://a.com/x"
+
+
 def test_extract_content_id_from_result_marker_fallback() -> None:
     result = "[content_id: tldr_data::https://hamel.dev/blog]\nPublished..."
     assert extract_content_id(None, result) == "tldr_data::https://hamel.dev/blog"

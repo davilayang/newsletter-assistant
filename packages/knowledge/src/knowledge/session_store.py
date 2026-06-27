@@ -568,6 +568,9 @@ def extract_content_id(arguments: str | None, result: str | None) -> str | None:
             ids = data.get("content_ids")
             if isinstance(ids, list) and ids and isinstance(ids[0], str):
                 return ids[0]
+            cid = data.get("content_id")  # ask_about_content takes a singular id
+            if isinstance(cid, str) and cid:
+                return cid
     if result:
         m = _CONTENT_ID_MARKER.search(result)
         if m:

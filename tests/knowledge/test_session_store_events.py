@@ -13,6 +13,7 @@ from knowledge.session_store import (
     _session_tables_initialised,
     append_event,
     create_session,
+    record_tool_call,
 )
 
 
@@ -279,3 +280,11 @@ def test_delete_session_clears_events(db: Path) -> None:
     assert len(_events(db, "s1")) == 1
     delete_session("s1", db_path=db)
     assert _events(db, "s1") == []
+
+
+def test_record_tool_call_raises_when_session_missing(db: Path) -> None:
+    # Contract the agent's on_tools_executed guard depends on: a late tool
+    # exec after the session row is deleted raises (FK), not silently writes.
+    _session_tables_initialised.discard(db)
+    with pytest.raises(sqlite3.IntegrityError):
+        record_tool_call("ghost", tool_name="fetch", db_path=db)

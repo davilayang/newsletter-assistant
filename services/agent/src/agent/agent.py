@@ -535,14 +535,26 @@ async def session(ctx: JobContext):
             # One atomic write: enriched tool_calls row + ordered tool_call/
             # tool_result events + legacy turns (dual-write window). Replaces
             # the old split write across tool_calls + two append_turn calls.
-            session_store.record_tool_call(
-                session_id,
-                tool_name=call.name,
-                arguments=call.arguments,
-                result=result_text,
-                is_error=is_error,
-                provider_call_id=call_id,
-            )
+            try:
+                session_store.record_tool_call(
+                    session_id,
+                    tool_name=call.name,
+                    arguments=call.arguments,
+                    result=result_text,
+                    is_error=is_error,
+                    provider_call_id=call_id,
+                )
+            except sqlite3.IntegrityError:
+                # Same late-delete race the transcript path guards: the
+                # frontend can delete the session before LiveKit drains a
+                # trailing function_tools_executed. The sessions row is gone
+                # on purpose — log and drop this call.
+                logger.warning(
+                    "record_tool_call: dropping late tool exec for session %s "
+                    "(sessions row gone — frontend likely deleted it)",
+                    session_id,
+                )
+                continue
             tracing.emit_turn_trace(
                 role="tool_call",
                 content="",

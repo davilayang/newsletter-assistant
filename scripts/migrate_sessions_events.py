@@ -57,10 +57,20 @@ def _apply_ddl(conn: sqlite3.Connection) -> None:
             pass  # column/index already exists
 
 
-def _backfill_session(conn: sqlite3.Connection, session_id: str) -> None:
+def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    return any(
+        r["name"] == column
+        for r in conn.execute(f"PRAGMA table_info({table})").fetchall()
+    )
+
+
+def _backfill_session(
+    conn: sqlite3.Connection, session_id: str, *, has_tool_call_id: bool
+) -> None:
     """Backfill `events` + enrich `tool_calls` for one session, in turn-id order."""
+    tcid_col = "tool_call_id" if has_tool_call_id else "NULL AS tool_call_id"
     turns = conn.execute(
-        "SELECT id, role, content, timestamp, tool_call_id FROM turns "
+        f"SELECT id, role, content, timestamp, {tcid_col} FROM turns "
         "WHERE session_id = ? ORDER BY id",
         (session_id,),
     ).fetchall()
@@ -72,6 +82,9 @@ def _backfill_session(conn: sqlite3.Connection, session_id: str) -> None:
 
     tc_idx = 0
     last_tc_id: int | None = None
+    # provider call id → tool_calls.id, so a tool_result links to its own call
+    # even when results arrive out of order (not just the last-seen call).
+    by_provider: dict[str, int] = {}
     for seq, turn in enumerate(turns, start=1):
         ev_type = _ROLE_TO_TYPE.get(turn["role"], turn["role"])
         content: str | None = None
@@ -83,8 +96,10 @@ def _backfill_session(conn: sqlite3.Connection, session_id: str) -> None:
             if tc is not None:
                 tool_call_ref = tc["id"]
                 last_tc_id = tc["id"]
+                if turn["tool_call_id"]:
+                    by_provider[turn["tool_call_id"]] = tc["id"]
         elif turn["role"] == "tool":
-            tool_call_ref = last_tc_id
+            tool_call_ref = by_provider.get(turn["tool_call_id"], last_tc_id)
         else:
             content = turn["content"]
 
@@ -125,6 +140,10 @@ def migrate(db_path: Path = DB_PATH) -> None:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
+    # Read column presence BEFORE _apply_ddl could touch turns. A truly
+    # pre-_MIGRATE_TURNS_V2 db has no turns.tool_call_id — backfill must
+    # leave provider_call_id NULL there, not abort.
+    has_tool_call_id = _has_column(conn, "turns", "tool_call_id")
     _apply_ddl(conn)
 
     sessions = [
@@ -133,13 +152,16 @@ def migrate(db_path: Path = DB_PATH) -> None:
     ]
     migrated = skipped = 0
     for session_id in sessions:
+        # Coarse but safe: the whole backfill commits once at the end, so a
+        # session either has all its events or none — a crashed prior run
+        # rolls back and re-runs clean. Any existing event => already done.
         already = conn.execute(
             "SELECT 1 FROM events WHERE session_id = ? LIMIT 1", (session_id,)
         ).fetchone()
         if already:
             skipped += 1
             continue
-        _backfill_session(conn, session_id)
+        _backfill_session(conn, session_id, has_tool_call_id=has_tool_call_id)
         migrated += 1
 
     conn.commit()
