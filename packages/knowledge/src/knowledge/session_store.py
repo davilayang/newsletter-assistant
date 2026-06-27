@@ -1,3 +1,5 @@
+import json
+import re
 import sqlite3
 import threading
 
@@ -42,6 +44,20 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     timestamp     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tool_calls_session ON tool_calls(session_id);
+"""
+
+_CREATE_EVENTS = """
+CREATE TABLE IF NOT EXISTS events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    seq           INTEGER NOT NULL,
+    timestamp     TEXT NOT NULL,
+    type          TEXT NOT NULL,
+    content       TEXT,
+    tool_call_ref INTEGER REFERENCES tool_calls(id),
+    UNIQUE(session_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id);
 """
 
 _CREATE_LLM_EVENTS = """
@@ -147,6 +163,23 @@ _MIGRATE_TURNS_V2 = [
     "ALTER TABLE turns ADD COLUMN tool_call_id TEXT",
     "CREATE INDEX IF NOT EXISTS idx_turns_tool_call_id "
     "ON turns(tool_call_id) WHERE tool_call_id IS NOT NULL",
+]
+
+# Enriches tool_calls so consumers stop parsing result-text blobs:
+#   provider_call_id   — the OpenAI/provider call id (the old turns.tool_call_id),
+#                        pairs an assistant tool-call with its tool-result. A DB
+#                        identity distinct from events.tool_call_ref (the FK).
+#   content_id         — the canonical {source_key}::{identity}, promoted out of
+#                        the [content_id: …] result marker into a column.
+#   quality_flag       — full | truncated | partial | error | unknown.
+#   triggering_event_id — events(id) of the tool_call event that issued this call.
+_MIGRATE_TOOL_CALLS_V2 = [
+    "ALTER TABLE tool_calls ADD COLUMN provider_call_id TEXT",
+    "ALTER TABLE tool_calls ADD COLUMN content_id TEXT",
+    "ALTER TABLE tool_calls ADD COLUMN quality_flag TEXT",
+    "ALTER TABLE tool_calls ADD COLUMN triggering_event_id INTEGER",
+    "CREATE INDEX IF NOT EXISTS idx_tool_calls_content_id "
+    "ON tool_calls(content_id) WHERE content_id IS NOT NULL",
 ]
 
 
@@ -490,6 +523,58 @@ class CoreLLMCallRow:
     )
 
 
+_CONTENT_ID_MARKER = re.compile(r"\[content_id:\s*([^\]]+)\]")
+
+
+def classify_quality(result: str | None, *, is_error: bool) -> str:
+    """Map a tool result to a `quality_flag` (full|truncated|partial|error|unknown).
+
+    A raising tool wins as `error`; a missing result is `unknown`; the
+    fetcher's "Partial Article Only" sentinel means a length-capped fetch
+    (`truncated`); anything else that returned text is `full`.
+    """
+    if is_error:
+        return "error"
+    if result is None:
+        return "unknown"
+    if "Partial Article Only" in result:
+        return "truncated"
+    return "full"
+
+
+def extract_content_id(arguments: str | None, result: str | None) -> str | None:
+    """Resolve the canonical `{source_key}::{identity}` for a tool call.
+
+    Prefers the structured `arguments` JSON (a fetch tool's `source_key` + `url`
+    assemble to the same string the agent stamps as the content_id, or an
+    explicit `content_ids` list), falling back to the `[content_id: …]` marker
+    the fetcher writes into the result. Returns None for tools with no content.
+    """
+    if arguments:
+        try:
+            data = json.loads(arguments)
+        except (ValueError, TypeError):
+            data = None
+        if isinstance(data, dict):
+            source_key = data.get("source_key")
+            url = data.get("url")
+            if (
+                isinstance(source_key, str)
+                and isinstance(url, str)
+                and source_key
+                and url
+            ):
+                return f"{source_key}::{url}"
+            ids = data.get("content_ids")
+            if isinstance(ids, list) and ids and isinstance(ids[0], str):
+                return ids[0]
+    if result:
+        m = _CONTENT_ID_MARKER.search(result)
+        if m:
+            return m.group(1).strip()
+    return None
+
+
 _session_tables_initialised: set[Path] = set()
 _session_init_lock = threading.Lock()
 
@@ -515,6 +600,7 @@ def _connect(
                     _CREATE_SESSIONS
                     + _CREATE_TURNS
                     + _CREATE_TOOL_CALLS
+                    + _CREATE_EVENTS
                     + _CREATE_LLM_EVENTS
                     + _CREATE_LENS_LOG
                     + _CREATE_POLICY_LOG
@@ -524,6 +610,7 @@ def _connect(
                     *_MIGRATE_SESSIONS_V2,
                     *_MIGRATE_PROMPT_LABEL_V3,
                     *_MIGRATE_TURNS_V2,
+                    *_MIGRATE_TOOL_CALLS_V2,
                 ):
                     try:
                         conn.execute(stmt)
@@ -595,6 +682,70 @@ def append_turn(
             "INSERT INTO turns (session_id, role, content, timestamp, tool_call_id) "
             "VALUES (?, ?, ?, ?, ?)",
             (session_id, role, content, now, tool_call_id),
+        )
+        return int(cur.lastrowid or 0)
+
+
+def _next_seq(conn: sqlite3.Connection, session_id: str) -> int:
+    """Next per-session monotonic event seq. Caller holds the write txn so the
+    read-then-insert is atomic; `UNIQUE(session_id, seq)` is the backstop."""
+    row = conn.execute(
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE session_id = ?",
+        (session_id,),
+    ).fetchone()
+    return int(row[0])
+
+
+def append_event(
+    session_id: str,
+    *,
+    type: str,
+    content: str | None = None,
+    tool_call_ref: int | None = None,
+    db_path: Path | None = None,
+) -> int:
+    """Append one ordered event to a session; return the inserted event id.
+
+    `type` ∈ {user_msg, assistant_msg, tool_call, tool_result}. `content` holds
+    text for the *_msg types (None for tool_* types); `tool_call_ref` FKs into
+    `tool_calls(id)` for tool_* types. `seq` is allocated monotonically here.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        seq = _next_seq(conn, session_id)
+        cur = conn.execute(
+            "INSERT INTO events (session_id, seq, timestamp, type, content, tool_call_ref) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (session_id, seq, now, type, content, tool_call_ref),
+        )
+        return int(cur.lastrowid or 0)
+
+
+def record_message(
+    session_id: str,
+    role: str,
+    content: str,
+    db_path: Path | None = None,
+) -> int:
+    """Atomically record a user/assistant message as a legacy `turns` row + an
+    ordered `events` row; return the event id.
+
+    The live message path during the migration window — dual-writes `turns`
+    (legacy readers) and `events` (`user_msg`/`assistant_msg`) in one
+    transaction. Raises `sqlite3.IntegrityError` when the session row is gone
+    (the agent's late-turn race guard depends on this, same as `append_turn`).
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO turns (session_id, role, content, timestamp) "
+            "VALUES (?, ?, ?, ?)",
+            (session_id, role, content, now),
+        )
+        cur = conn.execute(
+            "INSERT INTO events (session_id, seq, timestamp, type, content) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (session_id, _next_seq(conn, session_id), now, f"{role}_msg", content),
         )
         return int(cur.lastrowid or 0)
 
@@ -692,12 +843,15 @@ def get_last_session_summary(db_path: Path | None = None) -> str | None:
 
 
 def delete_session(session_id: str, db_path: Path | None = None) -> None:
-    """Delete a session and all related data (turns, tool_calls, llm_events).
+    """Delete a session and all related data (turns, events, tool_calls, llm_events).
 
-    The turns table predates ON DELETE CASCADE, so we delete explicitly.
-    tool_calls and llm_events cascade automatically.
+    The turns table predates ON DELETE CASCADE, so we delete it explicitly.
+    `events` does cascade, but is deleted explicitly too so the row is gone
+    even if a connection ever runs with `foreign_keys=OFF`. tool_calls and
+    llm_events cascade automatically.
     """
     with _connect(db_path) as conn:
+        conn.execute("DELETE FROM events WHERE session_id = ?", (session_id,))
         conn.execute("DELETE FROM turns WHERE session_id = ?", (session_id,))
         conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
 
@@ -722,6 +876,89 @@ def append_tool_call(
             "VALUES (?, ?, ?, ?, ?, ?)",
             (session_id, tool_name, arguments, result, int(is_error), now),
         )
+
+
+def record_tool_call(
+    session_id: str,
+    *,
+    tool_name: str,
+    arguments: str | None = None,
+    result: str | None = None,
+    is_error: bool = False,
+    provider_call_id: str | None = None,
+    db_path: Path | None = None,
+) -> int:
+    """Atomically record one tool execution as a `tool_calls` row + its events.
+
+    Single transaction (fixes the old split write across two LiveKit events):
+    inserts the enriched `tool_calls` row, the `tool_call` event (+ a
+    `tool_result` event when `result` is not None), back-links
+    `tool_calls.triggering_event_id`, and dual-writes the legacy `turns` rows so
+    `turns` readers stay green through the migration window. Returns the
+    `tool_calls` id. `content_id`/`quality_flag` are derived from the payload.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    content_id = extract_content_id(arguments, result)
+    quality_flag = classify_quality(result, is_error=is_error)
+    with _connect(db_path) as conn:
+        tc_id = int(
+            conn.execute(
+                "INSERT INTO tool_calls "
+                "(session_id, tool_name, arguments, result, is_error, timestamp, "
+                "provider_call_id, content_id, quality_flag) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                (
+                    session_id,
+                    tool_name,
+                    arguments,
+                    result,
+                    int(is_error),
+                    now,
+                    provider_call_id,
+                    content_id,
+                    quality_flag,
+                ),
+            ).fetchone()[0]
+        )
+
+        call_event_id = int(
+            conn.execute(
+                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref) "
+                "VALUES (?, ?, ?, 'tool_call', ?)",
+                (session_id, _next_seq(conn, session_id), now, tc_id),
+            ).lastrowid
+            or 0
+        )
+        conn.execute(
+            "UPDATE tool_calls SET triggering_event_id = ? WHERE id = ?",
+            (call_event_id, tc_id),
+        )
+
+        # Legacy dual-write: tool_call turn always, tool turn only when a
+        # result came back (mirrors the agent's pre-refactor write path).
+        conn.execute(
+            "INSERT INTO turns (session_id, role, content, timestamp, tool_call_id) "
+            "VALUES (?, 'tool_call', ?, ?, ?)",
+            (
+                session_id,
+                f"{tool_name}({arguments[:200] if arguments else ''})",
+                now,
+                provider_call_id,
+            ),
+        )
+        if result is not None:
+            conn.execute(
+                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref) "
+                "VALUES (?, ?, ?, 'tool_result', ?)",
+                (session_id, _next_seq(conn, session_id), now, tc_id),
+            )
+            tool_turn_content = f"[TOOL ERROR]\n{result}" if is_error else result
+            conn.execute(
+                "INSERT INTO turns (session_id, role, content, timestamp, tool_call_id) "
+                "VALUES (?, 'tool', ?, ?, ?)",
+                (session_id, tool_turn_content, now, provider_call_id),
+            )
+        return tc_id
 
 
 def get_tool_calls(session_id: str, db_path: Path | None = None) -> list[ToolCallRow]:

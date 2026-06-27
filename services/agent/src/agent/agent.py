@@ -501,7 +501,7 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             try:
-                session_store.append_turn(session_id, role, text)
+                session_store.record_message(session_id, role, text)
             except sqlite3.IntegrityError:
                 # Frontend can delete a session via the UI trash button after
                 # the user disconnects but before LiveKit drains its event
@@ -532,29 +532,17 @@ async def session(ctx: JobContext):
             result_text = output.output if output else None
             is_error = output.is_error if output else False
             call_id = getattr(call, "call_id", None)
-            session_store.append_tool_call(
-                session_id=session_id,
+            # One atomic write: enriched tool_calls row + ordered tool_call/
+            # tool_result events + legacy turns (dual-write window). Replaces
+            # the old split write across tool_calls + two append_turn calls.
+            session_store.record_tool_call(
+                session_id,
                 tool_name=call.name,
                 arguments=call.arguments,
                 result=result_text,
                 is_error=is_error,
+                provider_call_id=call_id,
             )
-            session_store.append_turn(
-                session_id,
-                "tool_call",
-                f"{call.name}({call.arguments[:200] if call.arguments else ''})",
-                tool_call_id=call_id,
-            )
-            if result_text is not None:
-                tool_row_content = (
-                    f"[TOOL ERROR]\n{result_text}" if is_error else result_text
-                )
-                session_store.append_turn(
-                    session_id,
-                    "tool",
-                    tool_row_content,
-                    tool_call_id=call_id,
-                )
             tracing.emit_turn_trace(
                 role="tool_call",
                 content="",
