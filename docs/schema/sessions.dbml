@@ -55,6 +55,44 @@ Table turns {
     `FunctionCall.call_id`) linking role='tool_call' and role='tool' rows
     written by `agent.py` `on_tools_executed`. NULL on user/assistant rows
     and on every tool roundtrip persisted before the migration ran.
+
+    SUPERSEDED by `events` (Phase-0 of the events-log refactor): `turns`
+    overloaded conversation with tool machinery and duplicated `tool_calls`.
+    It is still DUAL-WRITTEN by `session_store.record_message` /
+    `record_tool_call` so existing readers (replay, MCP, frontend) stay
+    green during the migration window. Reader cutover to `events` and the
+    eventual drop of the `tool`/`tool_call` rows + this table are a later
+    phase.
+  '''
+}
+
+Table events {
+  id INTEGER [pk, increment]
+  session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
+  seq INTEGER [not null, note: 'explicit per-session monotonic order key; timestamp is metadata only']
+  timestamp TEXT [not null]
+  type TEXT [not null, note: 'user_msg | assistant_msg | tool_call | tool_result']
+  content TEXT [note: 'message text for *_msg types; NULL for tool_* types (detail lives in tool_calls)']
+  tool_call_ref INTEGER [ref: > tool_calls.id, note: 'FK to tool_calls(id) for tool_* events; NULL for messages. Distinct from tool_calls.provider_call_id.']
+
+  Indexes {
+    session_id [name: 'idx_events_session']
+    (session_id, seq) [unique]
+  }
+
+  Note: '''
+    session_store._CREATE_EVENTS — the single ordered conversation/tool
+    timeline that replaces the overloaded `turns` table (Phase-0 of the
+    events-log refactor). Replay reconstructs the exact LLM-visible
+    sequence from this log. Written by `session_store.append_event` (one
+    event) and the atomic writers `record_message` / `record_tool_call`
+    (which allocate `seq` and back-link `tool_calls`); historical sessions
+    backfilled by `scripts/migrate_sessions_events.py`, where `seq` derives
+    from `turns.id ASC` (the order every reader already used — NOT
+    timestamp, which has same-second ties in live data). `tool_call` and
+    `tool_result` events both reference their `tool_calls` row via
+    `tool_call_ref`; the issuing call is also reachable from
+    `tool_calls.triggering_event_id`.
   '''
 }
 
@@ -66,12 +104,26 @@ Table tool_calls {
   result TEXT
   is_error INTEGER [not null, default: 0]
   timestamp TEXT [not null]
+  provider_call_id TEXT [note: 'OpenAI/provider call id (LiveKit FunctionCall.call_id) — the old turns.tool_call_id value, pairs tool-call↔tool-result. A DB identity distinct from events.tool_call_ref. NULL on legacy rows that never had one.']
+  content_id TEXT [note: 'CROSS-DB → raw_store.contents.content_id (no FK). Canonical {source_key}::{identity}, promoted out of the [content_id: …] result marker. NULL for tools with no content.']
+  quality_flag TEXT [note: 'full | truncated | error | unknown — derived from is_error + the "Partial Article Only" sentinel (which maps to truncated).']
+  triggering_event_id INTEGER [note: 'events.id of the tool_call event that issued this call (back-link; no declared FK).']
 
   Indexes {
     session_id [name: 'idx_tool_calls_session']
+    content_id [name: 'idx_tool_calls_content_id', note: 'Partial: WHERE content_id IS NOT NULL']
   }
 
-  Note: 'session_store._CREATE_TOOL_CALLS — tool-invocation audit.'
+  Note: '''
+    session_store._CREATE_TOOL_CALLS — tool-invocation audit. The heavy
+    tool-execution detail (args/result), referenced once from the events
+    log rather than copied.
+    `provider_call_id`, `content_id`, `quality_flag`, `triggering_event_id`
+    added via `session_store._MIGRATE_TOOL_CALLS_V2` (Phase-0 of the
+    events-log refactor). Written atomically with the paired
+    tool_call/tool_result events by `session_store.record_tool_call`;
+    backfilled onto historical rows by `scripts/migrate_sessions_events.py`.
+  '''
 }
 
 Table llm_events {
@@ -281,6 +333,7 @@ Table core_llm_calls {
 TableGroup audit [color: #888] {
   sessions
   turns
+  events
   tool_calls
   llm_events
   lens_log

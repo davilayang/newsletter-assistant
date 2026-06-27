@@ -527,7 +527,7 @@ _CONTENT_ID_MARKER = re.compile(r"\[content_id:\s*([^\]]+)\]")
 
 
 def classify_quality(result: str | None, *, is_error: bool) -> str:
-    """Map a tool result to a `quality_flag` (full|truncated|partial|error|unknown).
+    """Map a tool result to a `quality_flag` (full|truncated|error|unknown).
 
     A raising tool wins as `error`; a missing result is `unknown`; the
     fetcher's "Partial Article Only" sentinel means a length-capped fetch
