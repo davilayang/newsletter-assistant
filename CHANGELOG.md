@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Removed
+
+- **OpenWolf context-management integration.** Purged the abandoned OpenWolf tooling: the `@.wolf/OPENWOLF.md` import and its every-session directives from `CLAUDE.md`, the `.wolf` entry from `.gitignore`, plus the local-only `.wolf/` directory (hooks + memory/buglog/cerebrum/anatomy state) and its six wired hooks in `.claude/settings.json` (`.wolf/` and `.claude/` are gitignored, so those parts are local cleanup only). The `## [0.6.9]` entry that introduced it is left as historical record.
+
 ---
 
 ## [0.41.1] — 2026-06-25
