@@ -501,7 +501,7 @@ async def session(ctx: JobContext):
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
             try:
-                session_store.append_turn(session_id, role, text)
+                session_store.record_message(session_id, role, text)
             except sqlite3.IntegrityError:
                 # Frontend can delete a session via the UI trash button after
                 # the user disconnects but before LiveKit drains its event
@@ -528,33 +528,41 @@ async def session(ctx: JobContext):
     # --- Capture tool calls ---
     @agent_session.on("function_tools_executed")
     def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
-        for call, output in event.zipped():
+        calls = list(event.zipped())
+        # A function_tools_executed event carrying >1 call IS one parallel-tool
+        # batch (the LLM saw them as a single assistant message). Tag its events
+        # with a shared group_id so replay can collapse them back; a lone call
+        # needs no grouping. Prefer the provider's own group_id when present.
+        batch_id = uuid.uuid4().hex if len(calls) > 1 else None
+        for call, output in calls:
             result_text = output.output if output else None
             is_error = output.is_error if output else False
             call_id = getattr(call, "call_id", None)
-            session_store.append_tool_call(
-                session_id=session_id,
-                tool_name=call.name,
-                arguments=call.arguments,
-                result=result_text,
-                is_error=is_error,
-            )
-            session_store.append_turn(
-                session_id,
-                "tool_call",
-                f"{call.name}({call.arguments[:200] if call.arguments else ''})",
-                tool_call_id=call_id,
-            )
-            if result_text is not None:
-                tool_row_content = (
-                    f"[TOOL ERROR]\n{result_text}" if is_error else result_text
-                )
-                session_store.append_turn(
+            group_id = getattr(call, "group_id", None) or batch_id
+            # One atomic write: enriched tool_calls row + ordered tool_call/
+            # tool_result events + legacy turns (dual-write window). Replaces
+            # the old split write across tool_calls + two append_turn calls.
+            try:
+                session_store.record_tool_call(
                     session_id,
-                    "tool",
-                    tool_row_content,
-                    tool_call_id=call_id,
+                    tool_name=call.name,
+                    arguments=call.arguments,
+                    result=result_text,
+                    is_error=is_error,
+                    provider_call_id=call_id,
+                    group_id=group_id,
                 )
+            except sqlite3.IntegrityError:
+                # Same late-delete race the transcript path guards: the
+                # frontend can delete the session before LiveKit drains a
+                # trailing function_tools_executed. The sessions row is gone
+                # on purpose — log and drop this call.
+                logger.warning(
+                    "record_tool_call: dropping late tool exec for session %s "
+                    "(sessions row gone — frontend likely deleted it)",
+                    session_id,
+                )
+                continue
             tracing.emit_turn_trace(
                 role="tool_call",
                 content="",
