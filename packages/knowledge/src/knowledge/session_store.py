@@ -1173,6 +1173,50 @@ def append_core_llm_call(
         )
 
 
+def get_prior_discussion(
+    content_id: str,
+    exclude_session_id: str | None,
+    *,
+    max_turns: int = 6,
+    db_path: Path | None = None,
+) -> list[tuple[str, str]]:
+    """Tail of the last PRIOR session's conversation about `content_id`.
+
+    Returns up to `max_turns` (role, text) conversation turns that came after
+    `content_id` was fetched in the most-recent session other than
+    `exclude_session_id`. Empty when no prior session discussed it, or when
+    that session had no post-fetch conversation."""
+    with _connect(db_path) as conn:
+        srow = conn.execute(
+            "SELECT session_id FROM tool_calls "
+            "WHERE content_id = ? AND session_id != ? "
+            "ORDER BY id DESC LIMIT 1",
+            (content_id, exclude_session_id or ""),
+        ).fetchone()
+        if srow is None:
+            return []
+        sid = srow["session_id"]
+        frow = conn.execute(
+            "SELECT MIN(e.seq) AS seq FROM events e "
+            "JOIN tool_calls tc ON e.tool_call_ref = tc.id "
+            "WHERE e.session_id = ? AND tc.content_id = ?",
+            (sid, content_id),
+        ).fetchone()
+        if frow is None or frow["seq"] is None:
+            return []
+        rows = conn.execute(
+            "SELECT type, content FROM events "
+            "WHERE session_id = ? AND seq > ? "
+            "AND type IN ('user_msg', 'assistant_msg') "
+            "ORDER BY seq",
+            (sid, frow["seq"]),
+        ).fetchall()
+    turns = [
+        ("user" if r["type"] == "user_msg" else "assistant", r["content"]) for r in rows
+    ]
+    return turns[-max_turns:]
+
+
 def get_core_llm_calls(
     session_id: str,
     *,
