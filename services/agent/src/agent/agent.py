@@ -528,10 +528,17 @@ async def session(ctx: JobContext):
     # --- Capture tool calls ---
     @agent_session.on("function_tools_executed")
     def on_tools_executed(event) -> None:  # type: ignore[no-untyped-def]
-        for call, output in event.zipped():
+        calls = list(event.zipped())
+        # A function_tools_executed event carrying >1 call IS one parallel-tool
+        # batch (the LLM saw them as a single assistant message). Tag its events
+        # with a shared group_id so replay can collapse them back; a lone call
+        # needs no grouping. Prefer the provider's own group_id when present.
+        batch_id = uuid.uuid4().hex if len(calls) > 1 else None
+        for call, output in calls:
             result_text = output.output if output else None
             is_error = output.is_error if output else False
             call_id = getattr(call, "call_id", None)
+            group_id = getattr(call, "group_id", None) or batch_id
             # One atomic write: enriched tool_calls row + ordered tool_call/
             # tool_result events + legacy turns (dual-write window). Replaces
             # the old split write across tool_calls + two append_turn calls.
@@ -543,6 +550,7 @@ async def session(ctx: JobContext):
                     result=result_text,
                     is_error=is_error,
                     provider_call_id=call_id,
+                    group_id=group_id,
                 )
             except sqlite3.IntegrityError:
                 # Same late-delete race the transcript path guards: the

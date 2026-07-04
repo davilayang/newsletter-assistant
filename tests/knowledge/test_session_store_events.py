@@ -288,3 +288,52 @@ def test_record_tool_call_raises_when_session_missing(db: Path) -> None:
     _session_tables_initialised.discard(db)
     with pytest.raises(sqlite3.IntegrityError):
         record_tool_call("ghost", tool_name="fetch", db_path=db)
+
+
+def test_events_has_group_id_column(db: Path) -> None:
+    create_session("s1", db_path=db)
+    assert "group_id" in _table_columns(db, "events")
+
+
+def test_record_tool_call_stamps_group_id_on_both_events(db: Path) -> None:
+    # A parallel batch: two calls sharing one group_id collapse to one
+    # assistant message at replay time.
+    create_session("s1", db_path=db)
+    record_tool_call(
+        "s1",
+        tool_name="a",
+        arguments="{}",
+        result="ra",
+        provider_call_id="c1",
+        group_id="batch1",
+        db_path=db,
+    )
+    record_tool_call(
+        "s1",
+        tool_name="b",
+        arguments="{}",
+        result="rb",
+        provider_call_id="c2",
+        group_id="batch1",
+        db_path=db,
+    )
+    with sqlite3.connect(db) as con:
+        con.row_factory = sqlite3.Row
+        gids = [
+            r["group_id"]
+            for r in con.execute(
+                "SELECT group_id FROM events WHERE session_id='s1' ORDER BY seq"
+            )
+        ]
+    # 4 events (call,result,call,result) all in the same batch
+    assert gids == ["batch1", "batch1", "batch1", "batch1"]
+
+
+def test_record_tool_call_group_id_defaults_null(db: Path) -> None:
+    create_session("s1", db_path=db)
+    record_tool_call("s1", tool_name="a", arguments="{}", result="ra", db_path=db)
+    with sqlite3.connect(db) as con:
+        gid = con.execute(
+            "SELECT group_id FROM events WHERE type='tool_call'"
+        ).fetchone()[0]
+    assert gid is None

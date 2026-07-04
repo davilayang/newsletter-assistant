@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS events (
     type          TEXT NOT NULL,
     content       TEXT,
     tool_call_ref INTEGER REFERENCES tool_calls(id),
+    group_id      TEXT,
     UNIQUE(session_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id);
@@ -889,6 +890,7 @@ def record_tool_call(
     result: str | None = None,
     is_error: bool = False,
     provider_call_id: str | None = None,
+    group_id: str | None = None,
     db_path: Path | None = None,
 ) -> int:
     """Atomically record one tool execution as a `tool_calls` row + its events.
@@ -899,6 +901,8 @@ def record_tool_call(
     `tool_calls.triggering_event_id`, and dual-writes the legacy `turns` rows so
     `turns` readers stay green through the migration window. Returns the
     `tool_calls` id. `content_id`/`quality_flag` are derived from the payload.
+    `group_id` ties the events of one parallel-tool batch together so replay
+    can collapse them into a single assistant message; NULL for a lone call.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     content_id = extract_content_id(arguments, result)
@@ -926,9 +930,9 @@ def record_tool_call(
 
         call_event_id = int(
             conn.execute(
-                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref) "
-                "VALUES (?, ?, ?, 'tool_call', ?)",
-                (session_id, _next_seq(conn, session_id), now, tc_id),
+                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref, group_id) "
+                "VALUES (?, ?, ?, 'tool_call', ?, ?)",
+                (session_id, _next_seq(conn, session_id), now, tc_id, group_id),
             ).lastrowid
             or 0
         )
@@ -951,9 +955,9 @@ def record_tool_call(
         )
         if result is not None:
             conn.execute(
-                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref) "
-                "VALUES (?, ?, ?, 'tool_result', ?)",
-                (session_id, _next_seq(conn, session_id), now, tc_id),
+                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref, group_id) "
+                "VALUES (?, ?, ?, 'tool_result', ?, ?)",
+                (session_id, _next_seq(conn, session_id), now, tc_id, group_id),
             )
             tool_turn_content = f"[TOOL ERROR]\n{result}" if is_error else result
             conn.execute(

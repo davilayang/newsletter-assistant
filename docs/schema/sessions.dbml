@@ -74,6 +74,7 @@ Table events {
   type TEXT [not null, note: 'user_msg | assistant_msg | tool_call | tool_result']
   content TEXT [note: 'message text for *_msg types; NULL for tool_* types (detail lives in tool_calls)']
   tool_call_ref INTEGER [ref: > tool_calls.id, note: 'FK to tool_calls(id) for tool_* events; NULL for messages. Distinct from tool_calls.provider_call_id.']
+  group_id TEXT [note: 'shared across the tool_call/tool_result events of one parallel-tool batch (>1 call in a single LLM turn) so replay collapses them into one assistant message; NULL for a lone call. Forward-only — historical backfill leaves it NULL (legacy turns never captured batch grouping).']
 
   Indexes {
     session_id [name: 'idx_events_session']
