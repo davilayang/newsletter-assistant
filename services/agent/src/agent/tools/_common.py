@@ -13,6 +13,7 @@ from core.config_loaders import load_subscriptions
 from core.extraction.schemas import Followups, TopicCard
 from core.llm import LLMCallResult
 from core.prompts import get_prompt
+from knowledge import session_store
 from livekit.agents import RunContext, ToolError
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,20 @@ _ALLOWED_SCHEMES = {"http", "https"}
 # constrained-decoding benefit is the runtime payload, not the static check.
 _SUBSCRIPTION_KEYS = tuple(load_subscriptions().keys())
 SubscriptionSource = Literal[*_SUBSCRIPTION_KEYS]  # type: ignore[valid-type]
+
+
+def _prior_discussion_offer(content_id: str, session_id: str | None) -> str:
+    """Resume block from the tail of a prior session's talk about this content."""
+    turns = session_store.get_prior_discussion(content_id, session_id)
+    if not turns:
+        return ""
+    tail = "\n".join(f"{role}: {text}" for role, text in turns)
+    return (
+        "[resume] You discussed this in an earlier session that ended "
+        "mid-conversation. The tail of it:\n"
+        f"{tail}\n"
+        "Offer to pick up where it left off — don't force it.\n\n"
+    )
 
 
 def wrap_untrusted(content: str) -> str:
@@ -146,12 +161,13 @@ async def extract_content(
     from agent import tracing
 
     set_active_content_id(tracing._session_id, content_id)
+    offer = _prior_discussion_offer(content_id, tracing._session_id)
 
     if len(content) < MIN_EXTRACTION_CHARS:
         logger.info(
             "%s: short content (%d chars), skipping extraction", caller, len(content)
         )
-        return f"{prefix}\n\n{wrap_untrusted(content)}"
+        return offer + f"{prefix}\n\n{wrap_untrusted(content)}"
 
     # Call 1 (sequential): narrative. Primes the prefix cache for calls 2+3.
     try:
@@ -166,7 +182,7 @@ async def extract_content(
             caller,
             exc_info=True,
         )
-        return f"{prefix}\n\n{wrap_untrusted(content)}"
+        return offer + f"{prefix}\n\n{wrap_untrusted(content)}"
 
     # Calls 2 + 3 (parallel): topic_card + followups. Either may fail
     # without aborting the other — they sink to independent stores.
@@ -223,7 +239,7 @@ async def extract_content(
         len(narrative_result.text),
         len(content),
     )
-    return f"{prefix}\n\n<extraction>\n{narrative_result.text}\n</extraction>"
+    return offer + f"{prefix}\n\n<extraction>\n{narrative_result.text}\n</extraction>"
 
 
 def persist_topic_card(content_id: str, card: TopicCard) -> None:

@@ -9,6 +9,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.41.3] — 2026-07-04
+
+### Added
+- **Content-scoped discussion resume (raw MVP).** Re-fetching a piece of content the user discussed in an earlier session that ended mid-conversation now prepends the tail of that prior discussion to the fetch result, so the agent can offer to pick it up instead of starting cold. Zero-LLM and stateless: it reads the most recent prior session's post-fetch turns from the `events` timeline, tail-capped — no synthesis, no new tables. Turns are selected by the fetch boundary (turns after that content was opened), not per-turn content attribution — so if the prior session opened this content early then moved on, the tail may be dominated by later-content turns; bounded by the cap and framed to the user as a skippable offer.
+
+---
+
 ## [0.41.2] — 2026-07-04
 
 ### Added
