@@ -1185,7 +1185,13 @@ def get_prior_discussion(
     Returns up to `max_turns` (role, text) conversation turns that came after
     `content_id` was fetched in the most-recent session other than
     `exclude_session_id`. Empty when no prior session discussed it, or when
-    that session had no post-fetch conversation."""
+    that session had no post-fetch conversation.
+
+    Selection is by fetch boundary, not per-turn content attribution: it takes
+    turns after `content_id` was opened. If that prior session fetched this
+    content early then moved on to other content, the tail can be dominated by
+    — or entirely about — the later content. Bounded by the cap; acceptable for
+    the raw MVP (the caller frames the resume as a skippable offer)."""
     with _connect(db_path) as conn:
         srow = conn.execute(
             "SELECT session_id FROM tool_calls "
