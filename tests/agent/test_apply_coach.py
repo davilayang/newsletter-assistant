@@ -188,3 +188,41 @@ async def test_try_apply_coach_bypass_skips_normal_turn():
 
     assert fired is False
     sess.say.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_card_loading_failure_falls_back(monkeypatch):
+    """Card load/serialization raising must not dead-air the bypass."""
+    import agent.apply_coach as ac
+
+    monkeypatch.setattr(ac, "get_active_content_id", lambda session_id: "c1")
+
+    def boom():
+        raise KeyError("partially-populated card")
+
+    monkeypatch.setattr(ac, "load_profile_card", boom)
+
+    result = await ac.elicit_grounding_question("help me apply this", session_id="s1")
+
+    assert result == ac.FALLBACK_QUESTION
+
+
+@pytest.mark.asyncio
+async def test_blank_subagent_output_falls_back(monkeypatch):
+    """Blank/whitespace subagent output must never reach session.say('')."""
+    from types import SimpleNamespace
+
+    import agent.apply_coach as ac
+
+    monkeypatch.setattr(ac, "get_active_content_id", lambda session_id: "c1")
+    monkeypatch.setattr(ac, "load_profile_card", lambda: {})
+    monkeypatch.setattr(ac, "load_topic_card", lambda content_id: {})
+
+    async def fake_call(*a, **kw):
+        return SimpleNamespace(text="   \n")
+
+    monkeypatch.setattr(ac, "llm_call", fake_call)
+
+    result = await ac.elicit_grounding_question("help me apply this", session_id="s1")
+
+    assert result == ac.FALLBACK_QUESTION

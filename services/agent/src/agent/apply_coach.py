@@ -51,15 +51,15 @@ async def elicit_grounding_question(user_text: str, session_id: str) -> str:
     content_id = get_active_content_id(session_id)
     if content_id is None:
         return NO_CONTENT_MESSAGE
-    profile = load_profile_card()
-    topic = load_topic_card(content_id)
-    content = (
-        f"User request: {user_text}\n\n"
-        f"User profile:\n{json.dumps(profile, indent=1)}\n\n"
-        f"Topic card for the content they just consumed:\n"
-        f"{json.dumps(topic, indent=1)}"
-    )
     try:
+        profile = load_profile_card()
+        topic = load_topic_card(content_id)
+        content = (
+            f"User request: {user_text}\n\n"
+            f"User profile:\n{json.dumps(profile, indent=1)}\n\n"
+            f"Topic card for the content they just consumed:\n"
+            f"{json.dumps(topic, indent=1)}"
+        )
         result = await llm_call(
             content,
             get_prompt("elicitation", "v1"),
@@ -67,7 +67,9 @@ async def elicit_grounding_question(user_text: str, session_id: str) -> str:
             session_id=session_id,
             max_completion_tokens=100,
         )
-        return result.text.strip()
+        # Blank output (rate-limit truncation, empty finish) must never
+        # reach session.say("") — that would drop the turn silently.
+        return result.text.strip() or FALLBACK_QUESTION
     except Exception:
         logger.warning("apply_coach subagent failed, using fallback", exc_info=True)
         return FALLBACK_QUESTION
