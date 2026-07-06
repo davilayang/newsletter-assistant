@@ -156,6 +156,39 @@ async def _try_stop_bypass(session: AgentSession, text: str, *, source: str) -> 
     return True
 
 
+async def _try_apply_coach_bypass(
+    session: AgentSession, text: str, *, source: str, session_id: str | None
+) -> bool:
+    """Speak one project-grounded elicitation question if `text` is an
+    explicit apply-coaching invocation ("help me apply this/it...").
+
+    Returns True if the bypass fired (caller must skip the normal LLM path:
+    `raise StopResponse()` from on_user_turn_completed, or early `return`
+    before generate_reply for text input). Returns False otherwise.
+
+    The question is produced by the elicitation subagent, which loads the
+    Profile + Topic cards itself — bypasses run BEFORE per-turn card
+    injection, so nothing is injected yet on this turn. `session.say`
+    appends the question to the chat history, which is all turn 2 needs:
+    the main agent then answers the user's grounding reply as a normal
+    turn (no state carried).
+    """
+    from . import apply_coach
+
+    if not apply_coach.is_apply_coaching_request(text):
+        return False
+    logger.info("apply-coach bypass fired (%s): text=%r", source, text)
+    try:
+        question = await apply_coach.elicit_grounding_question(
+            text, session_id=session_id or ""
+        )
+        logger.info("apply-coach question (%s): %r", source, question)
+        await session.say(question)
+    except Exception:
+        logger.warning("apply-coach bypass say() failed (%s)", source, exc_info=True)
+    return True
+
+
 class NewsletterAssistant(Agent):
     """The voice agent's per-session subclass of livekit.agents.Agent.
 
@@ -303,6 +336,15 @@ class NewsletterAssistant(Agent):
         # Stop bypass — control event halted deterministically before the LLM.
         # Same StopResponse pattern as /help.
         if await _try_stop_bypass(self.session, user_text, source="voice"):
+            self._turn_index += 1
+            raise StopResponse()
+
+        # Apply-coaching bypass — explicit "help me apply this/it" turns the
+        # question back to the user before any essay. Same StopResponse
+        # pattern as /help.
+        if await _try_apply_coach_bypass(
+            self.session, user_text, source="voice", session_id=self._session_id
+        ):
             self._turn_index += 1
             raise StopResponse()
 
@@ -660,6 +702,11 @@ async def session(ctx: JobContext):
             return
 
         if await _try_stop_bypass(sess, text, source="text"):
+            return
+
+        _agent = sess.current_agent
+        _sid = _agent._session_id if isinstance(_agent, NewsletterAssistant) else None
+        if await _try_apply_coach_bypass(sess, text, source="text", session_id=_sid):
             return
 
         # Pre-allocate trace_id BEFORE sub-agent calls fire (same reason

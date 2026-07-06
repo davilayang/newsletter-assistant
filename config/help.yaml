@@ -28,6 +28,11 @@ help_message: |
   connections, or "explain like a beginner" for a simpler take. By default
   I tie content to your role and projects.
 
+  To work out how content applies to your own projects: say "help me apply
+  this" after fetching something. I will ask which part of your work to
+  target before answering, so the application lands on the piece that
+  actually matters to you.
+
   To take notes: "save a note about this" writes today's notes file. "Save
   this for later recall" indexes the article in the knowledge base.
 
