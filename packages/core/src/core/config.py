@@ -215,6 +215,17 @@ class Settings(BaseSettings):
             return ""
         return str(self.sibling_data_dir / "queue.db")
 
+    @property
+    def wiki_dir(self) -> Path | None:
+        """Derived: ``<sibling_data_dir>/wiki`` when set, else None. kp's
+        synthesized entity-wiki dir (rendered pages + ``_index/resolve.json``)
+        that recall reads. Unlike queue.db this is NOT boot-validated — the wiki
+        is optional (absent before kp's first sweep); the recall adapter
+        degrades to no wiki hits when it's missing."""
+        if self.sibling_data_dir is None:
+            return None
+        return self.sibling_data_dir / "wiki"
+
     # ── Filesystem roots ──────────────────────────────────────────────────
     data_dir: Path = Field(
         default_factory=lambda: _detect_project_root() / "data",

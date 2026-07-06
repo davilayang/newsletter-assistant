@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Wiki recall — the `recall` voice tool now reads your entity knowledge base.** Recall gained a fourth lane over kp's synthesized entity wiki, alongside the existing articles / past-conversations / notes lanes. It vector-searches the wiki **summary** (the one-line resurfacing unit kp embeds into a `wiki` Chroma collection), then fetches the matched page off the RO `/kp-data` mount for the specifics — reading `_index/resolve.json` (entity_id→file map, `schema_version` 1) + the rendered `.md` only, never `wiki.db`. The wiki block is rendered in its own labelled "From your knowledge base:" section (NOT distance-merged with the episodic lanes): the source-count-hedged summary ("from one source you read" / "across N sources you've read" — a single source is never stated as settled fact), up to two body highlights (the `- ` bullet lines where numbers/benchmarks live), related-entity tie-backs (entity_ids resolved to titles via resolve.json), and a "want to go deeper?" invite. Fetched claim text renders as inert quoted/bulleted data under the header, never as a fresh instruction line. Degrades safely: a pruned/removed page, a re-rendered page (stale page_hash), a missing/old-format/unsupported-schema resolve.json, or an absent wiki (before kp's first sweep) all fall back to the episodic lanes with no error — `search_wiki` uses `get_collection` (not `get_or_create`) so it never side-effect-creates an empty `wiki` collection before kp's producer populates it. New `settings.wiki_dir` (`<SIBLING_DATA_DIR>/wiki`, NOT boot-validated — the wiki is optional). (`packages/knowledge/src/knowledge/vector_store.py` `search_wiki`+`WikiHit`, new `packages/knowledge/src/knowledge/wiki_pages.py`, `services/agent/src/agent/tools/knowledge.py`)
+
+### Removed
+
+- **Orphaned `research_documents` Chroma collection (ops-only).** The retired research panel left an 82-doc `research_documents` collection in the shared Chroma; NA never queried it (no code reference). Deletion is a one-time prod Chroma op, not a code change.
+
 ---
 
 ## [0.41.3] — 2026-07-04

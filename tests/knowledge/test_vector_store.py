@@ -168,3 +168,45 @@ def test_search_notes_carries_content_date(store: chromadb.ClientAPI) -> None:
     assert results
     assert results[0].source == "note"
     assert results[0].content_date == "2026-03-10"
+
+
+# ── wiki ──────────────────────────────────────────────────────────────────────
+
+
+def test_search_wiki_carries_entity_id_and_page_hash(
+    store: chromadb.ClientAPI,
+) -> None:
+    _seed(
+        store,
+        "wiki",
+        doc_id="e_abc",
+        text="Retrieval augmented generation grounds LLM answers in sources.",
+        metadata={
+            "title": "Retrieval Augmented Generation",
+            "num_sources": 2,
+            "page_hash": "h1",
+            "snapshot_id": "s1",
+        },
+    )
+
+    hits = vector_store.search_wiki("retrieval augmented generation", n_results=1)
+
+    assert hits
+    top = hits[0]
+    assert top.entity_id == "e_abc"
+    assert top.num_sources == 2
+    assert top.page_hash == "h1"
+    assert top.snapshot_id == "s1"
+    assert top.title == "Retrieval Augmented Generation"
+    assert isinstance(top.distance, float)
+
+
+def test_search_wiki_missing_collection_returns_empty(
+    store: chromadb.ClientAPI,
+) -> None:
+    # Pre-W4: no `wiki` collection exists. search_wiki must return [] AND must
+    # NOT create the collection as a side-effect (get_collection, not
+    # get_or_create).
+    assert vector_store.search_wiki("anything") == []
+    existing = {c.name for c in store.list_collections()}
+    assert "wiki" not in existing
