@@ -115,6 +115,61 @@ def test_load_briefs_maps_hits_to_briefrow_by_filename(monkeypatch) -> None:
     assert [b.brief_id for b in out] == ["1", "2"]  # deduped, vector order
 
 
+def test_load_briefs_recovers_brief_beyond_default_list_limit(monkeypatch) -> None:
+    # A vector hit for an older brief (past list_briefs' default limit=50) must
+    # still join to its BriefRow — else it silently vanishes from recall.
+    briefs = [_brief(brief_id=str(i), path=Path(f"/d/b{i}.md")) for i in range(60)]
+
+    def fake_list(*, limit=50, **kw):
+        return briefs[:limit]
+
+    monkeypatch.setattr(knowledge, "list_briefs", fake_list)
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_briefings",
+        lambda *a, **k: [
+            SearchResult(
+                chunk="c", distance=0.1, source="brief", source_ref="local:b55.md"
+            )
+        ],
+    )
+
+    out = knowledge._load_briefs("x")
+
+    assert [b.brief_id for b in out] == ["55"]
+
+
+def test_load_briefs_not_starved_by_one_verbose_briefs_chunks(monkeypatch) -> None:
+    # A brief chunked into many pieces must not fill the whole hit window and
+    # hide other briefs — _load_briefs fetches more chunks than the display cap.
+    a = _brief(brief_id="A", path=Path("/d/a.md"))
+    b = _brief(brief_id="B", path=Path("/d/b.md"))
+    monkeypatch.setattr(knowledge, "list_briefs", lambda **kw: [a, b])
+
+    def fake_search(q, n_results=5):
+        hits = [
+            SearchResult(
+                chunk=f"a{i}",
+                distance=0.1 + i * 0.01,
+                source="brief",
+                source_ref="local:a.md",
+            )
+            for i in range(6)
+        ]
+        hits.append(
+            SearchResult(
+                chunk="b0", distance=0.9, source="brief", source_ref="local:b.md"
+            )
+        )
+        return hits[:n_results]
+
+    monkeypatch.setattr(knowledge.vector_store, "search_briefings", fake_search)
+
+    out = knowledge._load_briefs("x")
+
+    assert {bb.brief_id for bb in out} == {"A", "B"}  # B survives A's 6 chunks
+
+
 async def test_recall_surfaces_matching_brief(monkeypatch) -> None:
     for name in ("search", "search_conversations", "search_notes", "search_wiki"):
         monkeypatch.setattr(knowledge.vector_store, name, lambda *a, **k: [])

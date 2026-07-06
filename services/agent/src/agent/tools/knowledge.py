@@ -312,18 +312,30 @@ def _load_briefs(query: str) -> list[BriefRow]:
     carry `source_ref` (`local:<file>`) but not status or brief_id. Dedups
     multiple chunks of one brief and keeps vector rank order. In-process
     `list_briefs()` scan is cheap (single-user, few files)."""
-    hits = vector_store.search_briefings(query, n_results=5)
+    # Fetch well past the display cap: one verbose brief chunks into many hits,
+    # so a small window would surface a single brief and starve the rest. Dedup
+    # to distinct briefs below; _format_briefs_section caps the spoken list.
+    hits = vector_store.search_briefings(query, n_results=20)
     if not hits:
         return []
-    by_name = {r.path.name: r for r in list_briefs()}
+    # Whole-corpus scan (not list_briefs' default limit=50) so an older brief's
+    # vector hit still joins. ponytail: fine at single-user scale; add a
+    # filename index if the briefs dir ever grows past a few thousand.
+    by_name = {r.path.name: r for r in list_briefs(limit=1_000_000)}
     out: list[BriefRow] = []
     seen: set[str] = set()
     for h in hits:
         name = h.source_ref.removeprefix("local:")
-        if name in seen or name not in by_name:
+        if name in seen:
             continue
         seen.add(name)
-        out.append(by_name[name])
+        row = by_name.get(name)
+        if row is None:
+            # Vector hit for a brief NA can't see on disk (deleted, renamed, or
+            # a source_ref contract drift) — drop it, but surface the miss.
+            logger.info("recall: unresolved brief source_ref %r", h.source_ref)
+            continue
+        out.append(row)
     return out
 
 
