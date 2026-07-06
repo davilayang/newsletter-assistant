@@ -14,7 +14,8 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `_db.py` | `make_lazy_connect` factory (lazy DDL init + migrations, one lock per store) + `_connect` context manager (WAL + FK pragmas, per-call connection) + four shared helpers (`now_iso`, `parse_iso`, `json_encode_optional`, `json_decode_optional`). Used by all five stores. | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
 | `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
-| `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); three collections: `contents`, `conversations`, `notes`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from raw_store by `content_id` (producer omits them) | shared Chroma server (owned by knowledge-pipeline) |
+| `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); four collections: `contents`, `conversations`, `notes`, `wiki`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from raw_store by `content_id` (producer omits them); `search_wiki()` returns `WikiHit` objects over kp's entity-summary collection — uses `get_collection` (not `get_or_create`) so a missing collection degrades to no hits rather than silently creating an empty one | shared Chroma server (owned by knowledge-pipeline) |
+| `wiki_pages.py` | Read-only adapter over kp's synthesized entity wiki on the RO `/kp-data` bind mount; `fetch_entity(entity_id, expected_page_hash)` resolves an entity via `_index/resolve.json`, reads the rendered `.md` frontmatter into a `WikiPage` (summary + related-title tie-backs); returns `None` on any missing/malformed/pruned input; never reads `wiki.db` | (returned as Python objects) |
 
 ## Folder layout
 
@@ -28,7 +29,8 @@ packages/knowledge/
 │   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
-│   ├── vector_store.py                ← read-only ChromaDB HTTP consumer (contents / conversations / notes; producer: knowledge-pipeline)
+│   ├── vector_store.py                ← read-only ChromaDB HTTP consumer (contents / conversations / notes / wiki; producer: knowledge-pipeline); WikiHit dataclass + search_wiki()
+│   ├── wiki_pages.py                  ← read-only adapter over kp's entity-wiki pages on /kp-data mount; fetch_entity() → WikiPage (summary + related titles); degrades to None on missing/malformed/pruned input
 │   ├── parsers/                       ← newsletter / feed parsers
 │   │   ├── data_models.py             ← SubscriptionItemRef
 │   │   ├── medium.py
@@ -53,7 +55,7 @@ Top-level entry points consumers should use:
 
 ```python
 # Stores
-from knowledge import store, session_store, user_store, vector_store
+from knowledge import store, session_store, user_store, vector_store, wiki_pages
 
 # Profile Card (canonical per-user memory, derived from facts)
 from knowledge.user_store import get_profile_card, apply_profile_diff
@@ -90,7 +92,8 @@ State machine on each cached row:
 ## Notable quirks
 
 - **Deterministic content IDs** — `source_key::identity` format keeps re-fetches idempotent across runs.
-- **Vector store is read-only** — `vector_store.py` is a consumer: it connects via `chromadb.HttpClient` to the shared knowledge-pipeline Chroma server and never chunks, embeds, or writes locally. Queries embed with OpenAI `text-embedding-3-small` (1536-dim, matching the producer). Recall is eventually consistent with the producer's ingest schedule.
+- **Vector store is read-only** — `vector_store.py` is a consumer: it connects via `chromadb.HttpClient` to the shared knowledge-pipeline Chroma server and never chunks, embeds, or writes locally. Queries embed with OpenAI `text-embedding-3-small` (1536-dim, matching the producer). The `wiki` collection is fetched with `get_collection` (not `get_or_create`) — before kp's wiki-ingest populates it, the missing collection degrades to an empty hit list. Recall is eventually consistent with the producer's ingest schedule.
+- **Wiki pages are read-only filesystem reads** — `wiki_pages.py` reads kp's rendered `.md` files and `_index/resolve.json` on the RO `/kp-data` bind mount. It never connects to `wiki.db`. Any missing, malformed, or pruned page degrades to `None`; the episodic recall lanes answer regardless.
 
 ## How to extend
 
@@ -106,6 +109,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 **Query content:**
 - By URL/ID: `store.get_content_by_id()` / `store.get_content_by_url()`
 - By semantic similarity: `vector_store.search_content()`
+- By entity wiki: `vector_store.search_wiki()` → `list[WikiHit]` (summary-only hits); then `wiki_pages.fetch_entity(entity_id, expected_page_hash)` → `WikiPage` for the full page (related titles, sources, stale flag)
 - Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row.
 
 **Track sessions (audit):**
