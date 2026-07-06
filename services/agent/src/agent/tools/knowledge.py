@@ -269,19 +269,20 @@ def _format_wiki_section(pages: list[WikiPage]) -> list[str]:
 
 
 def _format_briefs_section(briefs: list[BriefRow]) -> list[str]:
-    """Render open, queued briefs as the apply-ramp nudge inside recall — the
-    open questions the user saved to pick up in a separate research session.
+    """Render queued briefs as the apply-ramp nudge inside recall — questions
+    the user saved to pick up in a separate research session. Each line carries
+    the brief's status so the agent can tell open from already-handled.
 
     Pure function, testable without async/mocks. Titles are passed through
     `_inert` (briefs can embed fetched content) and capped for voice."""
     if not briefs:
         return []
-    lines = ["You've queued these open questions to dig into later:", ""]
+    lines = ["You've queued these questions to dig into later:", ""]
     for b in briefs[:3]:
         title = _inert(b.title) or "Untitled question"
-        lines.append(f"- {title}")
+        lines.append(f"- {title} [{_inert(b.status)}]")
     lines.append("")
-    lines.append("Want to pick one up in a research session?")
+    lines.append("Want to pick an open one up in a research session?")
     return lines
 
 
@@ -317,14 +318,15 @@ def _brief_tokens(text: str) -> set[str]:
 
 
 def _load_briefs(query: str) -> list[BriefRow]:
-    """Return open briefs whose title/question shares a topic word with the
-    query — the apply-ramp 'did I queue anything about X?' lane. In-process
-    scan (briefs are few, single-user); no Chroma, no kp."""
+    """Return briefs (any status) whose title/question shares a topic word with
+    the query — the apply-ramp 'did I queue anything about X?' lane. Status is
+    kept and shown so the agent knows open vs already-handled. In-process scan
+    (briefs are few, single-user); no Chroma, no kp."""
     q = _brief_tokens(query) - _BRIEF_STOPWORDS
     if not q:
         return []
     hits = []
-    for b in list_briefs(status="open"):
+    for b in list_briefs():
         if q & (_brief_tokens(b.title) | _brief_tokens(b.question)):
             hits.append(b)
     return hits
