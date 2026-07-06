@@ -39,6 +39,7 @@ def no_episodic(monkeypatch: pytest.MonkeyPatch) -> None:
         knowledge.vector_store, "search_conversations", lambda *a, **k: []
     )
     monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
+    monkeypatch.setattr(knowledge.vector_store, "search_briefings", lambda *a, **k: [])
 
 
 async def test_recall_includes_wiki_section(
@@ -80,6 +81,7 @@ async def test_recall_skips_pruned_wiki_hit(monkeypatch: pytest.MonkeyPatch) -> 
         knowledge.vector_store, "search_conversations", lambda *a, **k: []
     )
     monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
+    monkeypatch.setattr(knowledge.vector_store, "search_briefings", lambda *a, **k: [])
 
     out = await _recall(_ctx(), "kimi")
 
@@ -105,6 +107,7 @@ async def test_recall_wiki_unavailable_returns_episodic_only(
         knowledge.vector_store, "search_conversations", lambda *a, **k: []
     )
     monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
+    monkeypatch.setattr(knowledge.vector_store, "search_briefings", lambda *a, **k: [])
 
     out = await _recall(_ctx(), "anything")
 

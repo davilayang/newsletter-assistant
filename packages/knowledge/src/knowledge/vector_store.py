@@ -29,6 +29,7 @@ COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
 NOTES_COLLECTION = "notes"
 WIKI_COLLECTION = "wiki"
+BRIEFINGS_COLLECTION = "briefings"
 
 
 @dataclass
@@ -214,5 +215,20 @@ def search_notes(query: str, n_results: int = 5) -> list[SearchResult]:
     docs, metas, dists = _query(NOTES_COLLECTION, query, n_results)
     return [
         _result(doc, meta, dist, source="note")
+        for doc, meta, dist in zip(docs, metas, dists, strict=True)
+    ]
+
+
+def search_briefings(query: str, n_results: int = 5) -> list[SearchResult]:
+    """Semantic search over kp's `briefings` collection (chunked brief markdown,
+    a mirror of the notes lane).
+
+    The producer carries the brief's filename in `source_ref` (`local:<file>`)
+    but not the brief's status or id — so the recall consumer maps `source_ref`
+    back to the on-disk BriefRow to recover title + status.
+    """
+    docs, metas, dists = _query(BRIEFINGS_COLLECTION, query, n_results)
+    return [
+        _result(doc, meta, dist, source="brief")
         for doc, meta, dist in zip(docs, metas, dists, strict=True)
     ]

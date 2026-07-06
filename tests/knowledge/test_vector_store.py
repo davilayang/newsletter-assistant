@@ -210,3 +210,24 @@ def test_search_wiki_missing_collection_returns_empty(
     assert vector_store.search_wiki("anything") == []
     existing = {c.name for c in store.list_collections()}
     assert "wiki" not in existing
+
+
+def test_search_briefings_carries_source_ref(store: chromadb.ClientAPI) -> None:
+    # kp's briefings collection carries the brief's filename in source_ref
+    # (`local:<file>`); NA maps that back to the BriefRow for title + status.
+    _seed(
+        store,
+        "briefings",
+        doc_id="hash16",
+        text="retrieval vector database session research generation",
+        metadata={
+            "title": "Profile card growth",
+            "source_ref": "local:2026-06-20_profile-card-019ee659.md",
+        },
+    )
+
+    hits = vector_store.search_briefings("retrieval vector research", n_results=1)
+
+    assert hits
+    assert hits[0].source == "brief"
+    assert hits[0].source_ref == "local:2026-06-20_profile-card-019ee659.md"
