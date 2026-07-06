@@ -4,7 +4,9 @@
 
 import asyncio
 import logging
+import re
 
+from core.briefs import BriefRow, list_briefs
 from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
 from knowledge import vector_store, wiki_pages
@@ -266,6 +268,23 @@ def _format_wiki_section(pages: list[WikiPage]) -> list[str]:
     return lines
 
 
+def _format_briefs_section(briefs: list[BriefRow]) -> list[str]:
+    """Render open, queued briefs as the apply-ramp nudge inside recall — the
+    open questions the user saved to pick up in a separate research session.
+
+    Pure function, testable without async/mocks. Titles are passed through
+    `_inert` (briefs can embed fetched content) and capped for voice."""
+    if not briefs:
+        return []
+    lines = ["You've queued these open questions to dig into later:", ""]
+    for b in briefs[:3]:
+        title = _inert(b.title) or "Untitled question"
+        lines.append(f"- {title}")
+    lines.append("")
+    lines.append("Want to pick one up in a research session?")
+    return lines
+
+
 def _format_episodic_section(results: list[vector_store.SearchResult]) -> list[str]:
     """Render the episodic lanes (articles / past conversations / notes) — the
     existing recall passage list, kept in its own labelled block rather than
@@ -284,6 +303,31 @@ def _format_episodic_section(results: list[vector_store.SearchResult]) -> list[s
             lines.append(f"{i}. {head}" + (f" — {r.author}" if r.author else ""))
         lines.append(f"   {r.chunk[:300].strip()}…\n")
     return lines
+
+
+# Query filler that would spuriously match a brief's topic words. Kept tiny —
+# briefs are topic-noun labels, so filtering the obvious question words is enough.
+_BRIEF_STOPWORDS = frozenset(
+    {"what", "want", "look", "about", "this", "that", "have", "when", "know", "did"}
+)
+
+
+def _brief_tokens(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 4}
+
+
+def _load_briefs(query: str) -> list[BriefRow]:
+    """Return open briefs whose title/question shares a topic word with the
+    query — the apply-ramp 'did I queue anything about X?' lane. In-process
+    scan (briefs are few, single-user); no Chroma, no kp."""
+    q = _brief_tokens(query) - _BRIEF_STOPWORDS
+    if not q:
+        return []
+    hits = []
+    for b in list_briefs(status="open"):
+        if q & (_brief_tokens(b.title) | _brief_tokens(b.question)):
+            hits.append(b)
+    return hits
 
 
 def _load_wiki(query: str) -> list[WikiPage]:
@@ -312,6 +356,7 @@ async def recall(context: RunContext, query: str) -> str:
     context.session.say("Let me check what you've read on this.")
     loop = asyncio.get_running_loop()
     pages = await loop.run_in_executor(None, lambda: _load_wiki(query))
+    briefs = await loop.run_in_executor(None, lambda: _load_briefs(query))
     content_results = await loop.run_in_executor(
         None,
         lambda: vector_store.enrich_articles(vector_store.search(query, n_results=5)),
@@ -332,16 +377,22 @@ async def recall(context: RunContext, query: str) -> str:
 
     wiki_lines = _format_wiki_section(pages)
     episodic_lines = _format_episodic_section(episodic)
+    briefs_lines = _format_briefs_section(briefs)
 
-    if not wiki_lines and not episodic_lines:
+    if not wiki_lines and not episodic_lines and not briefs_lines:
         logger.info("recall: no results for %r", query)
         return "No relevant content or past conversations found."
     logger.info(
-        "recall: %d wiki page(s) + %d passage(s) for %r",
+        "recall: %d wiki page(s) + %d passage(s) + %d brief(s) for %r",
         len(pages),
         len(episodic),
+        len(briefs),
         query,
     )
 
-    sections = ["\n".join(block) for block in (wiki_lines, episodic_lines) if block]
+    sections = [
+        "\n".join(block)
+        for block in (wiki_lines, episodic_lines, briefs_lines)
+        if block
+    ]
     return "\n\n".join(sections)

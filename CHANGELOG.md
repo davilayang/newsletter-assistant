@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Recall now surfaces open briefs — the apply-ramp "did I queue anything about X?" lane.** When you ask `recall` about a topic, it now also checks your saved briefs (the open questions staged via `save_brief` for a separate research/CLI session) and lists any whose title/question shares a topic word with the query, under a "you've queued these open questions to dig into later" block with a "pick one up in a research session?" nudge. In-process topic-word match over `list_briefs(status="open")` — briefs are file-based and single-user, so no Chroma/kp involvement; only **open** briefs surface, titles are flattened inert (a brief can embed fetched content), and the list is capped at 3 for voice. Reinforces the apply-ramp hand-off habit without changing recall's other lanes. (`services/agent/src/agent/tools/knowledge.py` `_load_briefs`+`_format_briefs_section`)
+
 ---
 
 ## [0.42.0] — 2026-07-06
