@@ -359,7 +359,10 @@ async def recall(context: RunContext, query: str) -> str:
 
     if not wiki_lines and not episodic_lines:
         logger.info("recall: no results for %r", query)
-        return "No relevant content or past conversations found."
+        return (
+            "Nothing found for that across your saved articles, notes, past "
+            "conversations, or entity knowledge base."
+        )
     logger.info(
         "recall: %d wiki page(s) + %d passage(s) for %r",
         len(pages),
