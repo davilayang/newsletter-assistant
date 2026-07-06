@@ -321,7 +321,12 @@ def _load_briefs(query: str) -> list[BriefRow]:
     """Return briefs (any status) whose title/question shares a topic word with
     the query — the apply-ramp 'did I queue anything about X?' lane. Status is
     kept and shown so the agent knows open vs already-handled. In-process scan
-    (briefs are few, single-user); no Chroma, no kp."""
+    (briefs are few, single-user); no Chroma, no kp.
+
+    ponytail: interim keyword match. Once briefs are indexed into the shared
+    Chroma (kp WIP), this whole retrieval half collapses into a
+    `vector_store.search_briefs(query)` vector lane like `_load_wiki`, and the
+    tokenizer + stopword list above get deleted. The formatter stays as-is."""
     q = _brief_tokens(query) - _BRIEF_STOPWORDS
     if not q:
         return []
