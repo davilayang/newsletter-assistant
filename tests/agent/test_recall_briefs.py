@@ -1,15 +1,23 @@
 # tests/agent/test_recall_briefs.py
 #
-# Pure-function tests for the recall briefs-section formatter — no async, no
-# mocks. This is the output shape for the apply-ramp briefs lane; retrieval is
-# wired in later once briefs are indexed into Chroma (kp WIP), so only the
-# formatter is exercised here.
+# Tests for the apply-ramp briefs lane in recall: the pure-function formatter,
+# the vector-hit -> BriefRow filename join in _load_briefs, and the async wiring
+# through the recall tool.
 
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
+from agent.tools import knowledge
 from agent.tools.knowledge import _format_briefs_section
 from core.briefs import BriefRow
+from knowledge.vector_store import SearchResult
+
+_recall = knowledge.recall._func
+
+
+def _ctx() -> SimpleNamespace:
+    return SimpleNamespace(session=SimpleNamespace(say=lambda *a, **k: None))
 
 
 def _brief(**kw) -> BriefRow:
@@ -58,3 +66,75 @@ def test_briefs_capped_for_voice() -> None:
     many = [_brief(brief_id=str(i), title=f"Question {i}") for i in range(10)]
     listed = [ln for ln in _format_briefs_section(many) if ln.startswith("- ")]
     assert len(listed) == 3
+
+
+def test_load_briefs_maps_hits_to_briefrow_by_filename(monkeypatch) -> None:
+    # Brief chunks carry source_ref (`local:<file>`) but not status/brief_id;
+    # _load_briefs recovers the full BriefRow by matching the filename, dedups
+    # multiple chunks of one brief, and keeps vector rank order.
+    b1 = _brief(
+        brief_id="1",
+        title="Profile card growth",
+        status="open",
+        path=Path("/d/2026-06-20_profile-019ee659.md"),
+    )
+    b2 = _brief(
+        brief_id="2",
+        title="Prefix cache cost",
+        status="done",
+        path=Path("/d/2026-06-20_prefix-019ee5f4.md"),
+    )
+    monkeypatch.setattr(knowledge, "list_briefs", lambda **kw: [b1, b2])
+
+    def fake_search(q, n_results=5):
+        return [
+            SearchResult(
+                chunk="c1",
+                distance=0.1,
+                source="brief",
+                source_ref="local:2026-06-20_profile-019ee659.md",
+            ),
+            SearchResult(
+                chunk="c2",
+                distance=0.2,
+                source="brief",
+                source_ref="local:2026-06-20_profile-019ee659.md",
+            ),
+            SearchResult(
+                chunk="c3",
+                distance=0.3,
+                source="brief",
+                source_ref="local:2026-06-20_prefix-019ee5f4.md",
+            ),
+        ]
+
+    monkeypatch.setattr(knowledge.vector_store, "search_briefings", fake_search)
+
+    out = knowledge._load_briefs("anything")
+
+    assert [b.brief_id for b in out] == ["1", "2"]  # deduped, vector order
+
+
+async def test_recall_surfaces_matching_brief(monkeypatch) -> None:
+    for name in ("search", "search_conversations", "search_notes", "search_wiki"):
+        monkeypatch.setattr(knowledge.vector_store, name, lambda *a, **k: [])
+    monkeypatch.setattr(knowledge.vector_store, "enrich_articles", lambda r, **k: r)
+    b = _brief(path=Path("/d/2026-07-01_kimi-0191abc.md"))
+    monkeypatch.setattr(knowledge, "list_briefs", lambda **kw: [b])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_briefings",
+        lambda *a, **k: [
+            SearchResult(
+                chunk="c",
+                distance=0.1,
+                source="brief",
+                source_ref="local:2026-07-01_kimi-0191abc.md",
+            )
+        ],
+    )
+
+    out = await _recall(_ctx(), "kimi routing")
+
+    assert "Compare Kimi K2 routing to Mixtral" in out
+    assert "research session" in out
