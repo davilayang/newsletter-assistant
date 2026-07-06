@@ -30,9 +30,8 @@ class WikiPage:
     entity_id: str
     title: str
     entity_type: str
-    summary: str
+    summary: str  # the vetted one-line distillation — the recall hook
     num_sources: int
-    highlights: list[str] = field(default_factory=list)  # body "- " bullet lines
     related: list[str] = field(default_factory=list)  # resolved related titles
     sources: list[str] = field(default_factory=list)  # source-refs
     stale: bool = False  # page_hash mismatch vs the search hit (FM2)
@@ -69,70 +68,70 @@ def fetch_entity(
 ) -> WikiPage | None:
     """Load one wiki page by entity_id, or None if it can't be resolved.
 
-    Returns None (never raises) when: resolve.json is unavailable (FM3), the
-    entity_id isn't in resolve — pruned below the page-worthiness floor (FM1),
-    or the rendered file is missing on disk (FM1 re-slug/prune). If
-    `expected_page_hash` (the hash the vector was indexed at) differs from the
-    resolve page_hash (the page was re-rendered since indexing), the page is
-    still returned with `stale=True` (FM2)."""
+    Returns None (never raises — the whole parse path is guarded) when:
+    resolve.json is unavailable (FM3); the entity_id isn't in resolve, pruned
+    below the page-worthiness floor (FM1); the resolve entry is malformed; the
+    rendered file is missing (FM1 re-slug/prune); the page's frontmatter is
+    empty/unparseable; or the page's frontmatter entity_id contradicts the
+    requested id (corruption). If `expected_page_hash` (the hash the vector was
+    indexed at) differs from the resolve page_hash (the page was re-rendered
+    since indexing), the page is still returned with `stale=True` (FM2)."""
     resolve = _load_resolve()
     if resolve is None:
         return None
     entities = resolve.get("entities", {})
     ent = entities.get(entity_id)
-    if ent is None:
-        return None  # FM1: pruned / unknown id
+    if not isinstance(ent, dict) or not ent.get("file"):
+        return None  # FM1: pruned / unknown id, or malformed resolve entry
     wiki = _wiki_dir()
     assert wiki is not None  # resolve loaded => wiki dir exists
-    path = wiki / ent["file"]
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return None  # FM1: resolve points at a file no longer on disk
-    meta, body = _split_frontmatter(text)
-
-    related_titles = [
-        entities[rid]["name"] for rid in meta.get("related", []) if rid in entities
-    ]
-    stale = expected_page_hash is not None and expected_page_hash != ent.get(
-        "page_hash"
-    )
-    return WikiPage(
-        entity_id=str(meta.get("entity_id", entity_id)),
-        title=str(meta.get("title", ent.get("name", ""))),
-        entity_type=str(meta.get("entity_type", ent.get("type", ""))),
-        summary=str(meta.get("summary", "")),
-        num_sources=int(ent.get("num_sources", meta.get("num_sources", 0))),
-        highlights=_body_bullets(body),
-        related=related_titles,
-        sources=list(meta.get("sources", [])),
-        stale=stale,
-    )
-
-
-def _body_bullets(body: str) -> list[str]:
-    """The `- ` bullet lines from the prose body — where specifics (numbers,
-    benchmarks) live. Bold `**Label:**` markers are stripped so the line reads
-    aloud cleanly."""
-    out: list[str] = []
-    for line in body.splitlines():
-        s = line.strip()
-        if s.startswith("- "):
-            out.append(s[2:].replace("**", "").strip())
-    return out
+        text = (wiki / ent["file"]).read_text(encoding="utf-8")
+        meta = _read_frontmatter(text)
+        if not meta:
+            return None  # empty / missing / unparseable frontmatter
+        # Identity is frontmatter-authoritative (kp domains/wiki/io.py); a page
+        # whose own id contradicts the resolve pointer is corruption — drop it
+        # rather than attribute the wrong entity's claims.
+        if str(meta.get("entity_id", entity_id)) != entity_id:
+            return None
+        related_titles = [
+            entities[rid]["name"]
+            for rid in meta.get("related", [])
+            if isinstance(entities.get(rid), dict) and entities[rid].get("name")
+        ]
+        return WikiPage(
+            entity_id=entity_id,
+            title=str(meta.get("title", ent.get("name", ""))),
+            entity_type=str(meta.get("entity_type", ent.get("type", ""))),
+            summary=str(meta.get("summary", "")),
+            num_sources=int(ent.get("num_sources", meta.get("num_sources", 0)) or 0),
+            related=related_titles,
+            sources=[str(s) for s in _as_list(meta.get("sources"))],
+            stale=expected_page_hash is not None
+            and expected_page_hash != ent.get("page_hash"),
+        )
+    except Exception:  # noqa: BLE001 — any parse failure degrades to no wiki hit
+        return None
 
 
-def _split_frontmatter(text: str) -> tuple[dict, str]:
-    """Split `---`-delimited YAML frontmatter from the markdown body. Mirrors
-    kp domains/wiki/io.py so NA parses pages the same way the producer writes
-    them."""
+def _as_list(value: object) -> list:
+    """A list as-is, else []. Guards against a malformed non-list frontmatter
+    field (e.g. `sources:` written as a scalar)."""
+    return value if isinstance(value, list) else []
+
+
+def _read_frontmatter(text: str) -> dict:
+    """Parse the `---`-delimited YAML frontmatter mapping (body is unused — the
+    summary is the recall unit). Mirrors kp domains/wiki/io.py's split. Returns
+    {} when the delimiters are missing or the block isn't a YAML mapping; may
+    raise yaml.YAMLError on malformed YAML (caller guards)."""
     text = text.strip()
     if not text.startswith(_FRONTMATTER_DELIMITER):
-        return {}, text
+        return {}
     rest = text[len(_FRONTMATTER_DELIMITER) :]
     end = rest.find(f"\n{_FRONTMATTER_DELIMITER}")
     if end == -1:
-        return {}, text
+        return {}
     meta = yaml.safe_load(rest[:end])
-    body = rest[end + len(f"\n{_FRONTMATTER_DELIMITER}") :].lstrip("\n")
-    return (meta if isinstance(meta, dict) else {}), body
+    return meta if isinstance(meta, dict) else {}

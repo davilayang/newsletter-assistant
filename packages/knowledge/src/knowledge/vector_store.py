@@ -190,6 +190,11 @@ def search_wiki(query: str, n_results: int = 3) -> list[WikiHit]:
     docs = res["documents"][0] if res["documents"] else []
     metas = res["metadatas"][0] if res["metadatas"] else []
     dists = res["distances"][0] if res["distances"] else []
+    # Join-key contract: the wiki producer (kp populate_vector_store, W4) writes
+    # the entity_id into the generic `content_id` metadata key every collection
+    # uses — so NA reads entity_id from `content_id`. If that contract ever
+    # changes, this line and wiki_pages.fetch_entity's resolve lookup must move
+    # in lockstep.
     return [
         WikiHit(
             entity_id=str(meta.get("content_id", "")),

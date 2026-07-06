@@ -83,9 +83,6 @@ def test_fetch_entity_returns_structured_page(wiki_dir: Path) -> None:
     assert page.entity_type == "concept"
     assert page.num_sources == 5
     assert "256K" in page.summary
-    # Highlights are the body "- " bullet lines (the specifics).
-    assert any("256K tokens" in h for h in page.highlights)
-    assert any("SWE-bench" in h for h in page.highlights)
     # `related` entity_ids resolved to titles via resolve.json.
     assert page.related == ["MiniMax M2.5"]
     assert page.sources == [
@@ -163,3 +160,51 @@ def test_load_resolve_unsupported_schema_returns_none(
     wiki = _build_wiki(tmp_path, resolve=resolve)
     monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
     assert wiki_pages._load_resolve() is None
+
+
+# ── malformed-input guards (never raise, always degrade to None) ──────────────
+
+
+def test_fetch_entity_invalid_yaml_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A page whose frontmatter is not valid YAML must degrade, not raise.
+    bad = "---\nentity_id: e_abc\ntitle: [unclosed\n---\n\nbody\n"
+    wiki = _build_wiki(tmp_path, page=bad)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_abc") is None
+
+
+def test_fetch_entity_missing_frontmatter_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A page with no frontmatter delimiter is unusable -> None.
+    wiki = _build_wiki(tmp_path, page="just a body, no frontmatter\n")
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_abc") is None
+
+
+def test_fetch_entity_id_mismatch_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The page's own frontmatter id contradicts the resolve pointer (corruption)
+    # -> drop rather than attribute the wrong entity's claims.
+    page = _PAGE.replace("entity_id: e_abc", "entity_id: e_someone_else")
+    wiki = _build_wiki(tmp_path, page=page)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_abc") is None
+
+
+def test_fetch_entity_malformed_resolve_entry_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A resolve entry missing its `file` key -> None, no KeyError.
+    resolve = {
+        "schema_version": 1,
+        "aliases": {"broken": "e_broken"},
+        "entities": {"e_broken": {"name": "Broken", "type": "concept"}},
+        "snapshot_id": "snapX",
+    }
+    wiki = _build_wiki(tmp_path, resolve=resolve)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_broken") is None

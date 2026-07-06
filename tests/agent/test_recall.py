@@ -26,7 +26,6 @@ def _wiki_page() -> WikiPage:
         entity_type="concept",
         summary="Kimi K2.5 is an open-source LLM with a 256K token context window.",
         num_sources=5,
-        highlights=["Context Window: 256K tokens"],
         related=[],
         sources=["medium::https://example.com/a"],
     )
@@ -56,7 +55,7 @@ async def test_recall_includes_wiki_section(
 
     out = await _recall(_ctx(), "kimi")
 
-    assert "From your knowledge base:" in out
+    assert "From your knowledge base" in out
     assert "Kimi K2.5" in out
 
 
@@ -84,7 +83,7 @@ async def test_recall_skips_pruned_wiki_hit(monkeypatch: pytest.MonkeyPatch) -> 
 
     out = await _recall(_ctx(), "kimi")
 
-    assert "From your knowledge base:" not in out
+    assert "From your knowledge base" not in out
     assert "Kimi post" in out
 
 
@@ -109,5 +108,5 @@ async def test_recall_wiki_unavailable_returns_episodic_only(
 
     out = await _recall(_ctx(), "anything")
 
-    assert "From your knowledge base:" not in out
+    assert "From your knowledge base" not in out
     assert "Some post" in out
