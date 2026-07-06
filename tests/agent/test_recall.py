@@ -1,0 +1,112 @@
+# tests/agent/test_recall.py
+#
+# Async wiring tests for the recall tool — mock the search seams + fetch + the
+# session.say sink, assert the lanes flow through and degrade correctly. The
+# tool is a livekit FunctionTool; `_func` is the underlying coroutine.
+
+from types import SimpleNamespace
+
+import pytest
+
+from agent.tools import knowledge
+from knowledge.vector_store import SearchResult, WikiHit
+from knowledge.wiki_pages import WikiPage
+
+_recall = knowledge.recall._func
+
+
+def _ctx() -> SimpleNamespace:
+    return SimpleNamespace(session=SimpleNamespace(say=lambda *a, **k: None))
+
+
+def _wiki_page() -> WikiPage:
+    return WikiPage(
+        entity_id="e_abc",
+        title="Kimi K2.5",
+        entity_type="concept",
+        summary="Kimi K2.5 is an open-source LLM with a 256K token context window.",
+        num_sources=5,
+        related=[],
+        sources=["medium::https://example.com/a"],
+    )
+
+
+@pytest.fixture()
+def no_episodic(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search", lambda *a, **k: [])
+    monkeypatch.setattr(knowledge.vector_store, "enrich_articles", lambda r, **k: r)
+    monkeypatch.setattr(
+        knowledge.vector_store, "search_conversations", lambda *a, **k: []
+    )
+    monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
+
+
+async def test_recall_includes_wiki_section(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_wiki",
+        lambda *a, **k: [WikiHit(entity_id="e_abc", summary="s", distance=0.1)],
+    )
+    monkeypatch.setattr(
+        knowledge.wiki_pages, "fetch_entity", lambda eid, ph=None: _wiki_page()
+    )
+
+    out = await _recall(_ctx(), "kimi")
+
+    assert "From your knowledge base" in out
+    assert "Kimi K2.5" in out
+
+
+async def test_recall_skips_pruned_wiki_hit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # FM1: search returns a hit but its page was pruned/removed since indexing
+    # (fetch_entity -> None). Must not crash; episodic hits still surface.
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_wiki",
+        lambda *a, **k: [WikiHit(entity_id="e_gone", summary="s", distance=0.1)],
+    )
+    monkeypatch.setattr(knowledge.wiki_pages, "fetch_entity", lambda eid, ph=None: None)
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search",
+        lambda *a, **k: [
+            SearchResult(chunk="a passage about kimi", distance=0.2, title="Kimi post")
+        ],
+    )
+    monkeypatch.setattr(knowledge.vector_store, "enrich_articles", lambda r, **k: r)
+    monkeypatch.setattr(
+        knowledge.vector_store, "search_conversations", lambda *a, **k: []
+    )
+    monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
+
+    out = await _recall(_ctx(), "kimi")
+
+    assert "From your knowledge base" not in out
+    assert "Kimi post" in out
+
+
+async def test_recall_wiki_unavailable_returns_episodic_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # FM3: no wiki collection / adapter degraded -> search_wiki []. Output is
+    # episodic-only, no error.
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search",
+        lambda *a, **k: [
+            SearchResult(chunk="a passage", distance=0.2, title="Some post")
+        ],
+    )
+    monkeypatch.setattr(knowledge.vector_store, "enrich_articles", lambda r, **k: r)
+    monkeypatch.setattr(
+        knowledge.vector_store, "search_conversations", lambda *a, **k: []
+    )
+    monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
+
+    out = await _recall(_ctx(), "anything")
+
+    assert "From your knowledge base" not in out
+    assert "Some post" in out

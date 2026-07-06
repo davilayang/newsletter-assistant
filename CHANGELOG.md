@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.42.0] — 2026-07-06
+
+### Added
+
+- **Wiki recall — the `recall` voice tool now reads your entity knowledge base.** Recall gained a fourth lane over kp's synthesized entity wiki, alongside the existing articles / past-conversations / notes lanes. It vector-searches the wiki **summary** (the one-line resurfacing unit kp embeds into a `wiki` Chroma collection — join key: the producer writes the entity_id into the generic `content_id` metadata key), then fetches the matched page off the RO `/kp-data` mount — reading `_index/resolve.json` (entity_id→file map, `schema_version` 1) + the rendered `.md` frontmatter only, never `wiki.db`. The wiki block is rendered in its own labelled section (NOT distance-merged with the episodic lanes): the vetted one-line summary, source-count-hedged ("from one source you read" / "across N sources you've read" — a single source is never stated as settled fact), plus related-entity tie-backs (≤4, entity_ids resolved to titles via resolve.json — the clean cross-content signal; raw body bullets were dropped after an N=165-page field test showed they surface context-orphaned prose / markdown links / imperative advice) and a "want to go deeper?" invite. Every wiki-derived field is flattened to a single inert line and the whole block is bracketed as untrusted retrieved data, so a poisoned source can't plant an instruction the agent would follow. A page re-rendered since indexing is labelled `(may be outdated)`. Degrades safely — never raises: a pruned/removed page, a malformed resolve entry, empty/invalid frontmatter, an entity_id that contradicts the resolve pointer, a missing/old-format/unsupported-schema resolve.json, or an absent wiki (before kp's first sweep) all fall back to the episodic lanes; `search_wiki` uses `get_collection` (not `get_or_create`) so it never side-effect-creates an empty `wiki` collection before kp's producer populates it. New `settings.wiki_dir` (`<SIBLING_DATA_DIR>/wiki`, NOT boot-validated — the wiki is optional). (`packages/knowledge/src/knowledge/vector_store.py` `search_wiki`+`WikiHit`, new `packages/knowledge/src/knowledge/wiki_pages.py`, `services/agent/src/agent/tools/knowledge.py`)
+
+### Removed
+
+- **Orphaned `research_documents` Chroma collection (ops-only).** The retired research panel left an 82-doc `research_documents` collection in the shared Chroma; NA never queried it (no code reference). Deletion is a one-time prod Chroma op, not a code change.
+
+---
+
 ## [0.41.3] — 2026-07-04
 
 ### Added

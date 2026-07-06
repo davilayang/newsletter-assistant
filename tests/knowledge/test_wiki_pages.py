@@ -1,0 +1,210 @@
+# tests/knowledge/test_wiki_pages.py
+#
+# NA reads kp's synthesized wiki (rendered .md pages + _index/resolve.json) off
+# the RO /kp-data bind mount. These tests build a tmp wiki dir mirroring the
+# real prod shape (frontmatter contract from kp domains/wiki/io.py) and point
+# the adapter's `_wiki_dir` seam at it — no network, no kp import.
+
+import json
+
+from pathlib import Path
+
+import pytest
+
+from knowledge import wiki_pages
+
+_PAGE = """\
+---
+entity_id: e_abc
+title: Kimi K2.5
+entity_type: concept
+summary: Kimi K2.5 is an open-source LLM with a 256K token context window.
+aliases: [Kimi K2.5]
+related: [e_rel]
+sources: ['medium::https://example.com/a', 'medium::https://example.com/b']
+num_sources: 5
+updated_at: 2026-06-22
+---
+
+## Overview
+
+Kimi K2.5 is a community-favourite open-source model.
+
+## Technical Highlights
+
+- Context Window: 256K tokens
+- Coding: 76.8% on SWE-bench Verified
+"""
+
+
+def _build_wiki(tmp: Path, *, page: str = _PAGE, resolve: dict | None = None) -> Path:
+    """Write a wiki dir with one page + _index/resolve.json; return the dir."""
+    wiki = tmp / "wiki"
+    (wiki / "_index").mkdir(parents=True)
+    (wiki / "kimi_k2_5-abc.md").write_text(page, encoding="utf-8")
+    if resolve is None:
+        resolve = {
+            "schema_version": 1,
+            "aliases": {"kimi k2.5": "e_abc", "kimi": "e_abc"},
+            "entities": {
+                "e_abc": {
+                    "name": "Kimi K2.5",
+                    "type": "concept",
+                    "file": "kimi_k2_5-abc.md",
+                    "num_sources": 5,
+                    "page_hash": "H1",
+                },
+                "e_rel": {
+                    "name": "MiniMax M2.5",
+                    "type": "concept",
+                    "file": "minimax-rel.md",
+                    "num_sources": 2,
+                    "page_hash": "H2",
+                },
+            },
+            "snapshot_id": "snap1",
+        }
+    (wiki / "_index" / "resolve.json").write_text(json.dumps(resolve), encoding="utf-8")
+    return wiki
+
+
+@pytest.fixture()
+def wiki_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    wiki = _build_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    return wiki
+
+
+def test_fetch_entity_returns_structured_page(wiki_dir: Path) -> None:
+    page = wiki_pages.fetch_entity("e_abc")
+
+    assert page is not None
+    assert page.title == "Kimi K2.5"
+    assert page.entity_type == "concept"
+    assert page.num_sources == 5
+    assert "256K" in page.summary
+    # `related` entity_ids resolved to titles via resolve.json.
+    assert page.related == ["MiniMax M2.5"]
+    assert page.sources == [
+        "medium::https://example.com/a",
+        "medium::https://example.com/b",
+    ]
+    assert page.stale is False
+
+
+# ── failure modes (FM1 pruned, FM2 stale hash, FM3 no resolve) ────────────────
+
+
+def test_fetch_entity_unknown_id_returns_none(wiki_dir: Path) -> None:
+    # FM1: id pruned below the page-worthiness floor / never existed.
+    assert wiki_pages.fetch_entity("e_nope") is None
+
+
+def test_fetch_entity_missing_file_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # FM1: resolve points at a rendered file that isn't on disk (re-slug/prune
+    # mid-sweep). Build a resolve whose file doesn't exist.
+    resolve = {
+        "schema_version": 1,
+        "aliases": {"ghost": "e_ghost"},
+        "entities": {
+            "e_ghost": {
+                "name": "Ghost",
+                "type": "concept",
+                "file": "does-not-exist.md",
+                "num_sources": 3,
+                "page_hash": "H9",
+            }
+        },
+        "snapshot_id": "snap9",
+    }
+    wiki = _build_wiki(tmp_path, resolve=resolve)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    assert wiki_pages.fetch_entity("e_ghost") is None
+
+
+def test_fetch_entity_hash_mismatch_marks_stale(wiki_dir: Path) -> None:
+    # FM2: the page was re-rendered since the vector was indexed. Still return
+    # it (degrade, don't drop) but flag stale.
+    page = wiki_pages.fetch_entity("e_abc", expected_page_hash="OLD_HASH")
+    assert page is not None
+    assert page.stale is True
+
+
+def test_load_resolve_missing_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # FM3: no resolve.json (pre-bridge kp checkout, or before first sweep).
+    bare = tmp_path / "wiki"
+    bare.mkdir()
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: bare)
+    assert wiki_pages._load_resolve() is None
+    assert wiki_pages.fetch_entity("e_abc") is None
+
+
+def test_load_resolve_unset_dir_returns_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # FM3: SIBLING_DATA_DIR unset -> wiki dir None.
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: None)
+    assert wiki_pages._load_resolve() is None
+
+
+def test_load_resolve_unsupported_schema_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # FM3: kp bumped resolve.json schema; refuse to guess the new shape.
+    resolve = {"schema_version": 2, "aliases": {}, "entities": {}}
+    wiki = _build_wiki(tmp_path, resolve=resolve)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages._load_resolve() is None
+
+
+# ── malformed-input guards (never raise, always degrade to None) ──────────────
+
+
+def test_fetch_entity_invalid_yaml_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A page whose frontmatter is not valid YAML must degrade, not raise.
+    bad = "---\nentity_id: e_abc\ntitle: [unclosed\n---\n\nbody\n"
+    wiki = _build_wiki(tmp_path, page=bad)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_abc") is None
+
+
+def test_fetch_entity_missing_frontmatter_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A page with no frontmatter delimiter is unusable -> None.
+    wiki = _build_wiki(tmp_path, page="just a body, no frontmatter\n")
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_abc") is None
+
+
+def test_fetch_entity_id_mismatch_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The page's own frontmatter id contradicts the resolve pointer (corruption)
+    # -> drop rather than attribute the wrong entity's claims.
+    page = _PAGE.replace("entity_id: e_abc", "entity_id: e_someone_else")
+    wiki = _build_wiki(tmp_path, page=page)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_abc") is None
+
+
+def test_fetch_entity_malformed_resolve_entry_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A resolve entry missing its `file` key -> None, no KeyError.
+    resolve = {
+        "schema_version": 1,
+        "aliases": {"broken": "e_broken"},
+        "entities": {"e_broken": {"name": "Broken", "type": "concept"}},
+        "snapshot_id": "snapX",
+    }
+    wiki = _build_wiki(tmp_path, resolve=resolve)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages.fetch_entity("e_broken") is None

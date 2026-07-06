@@ -28,6 +28,7 @@ from knowledge import store
 COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
 NOTES_COLLECTION = "notes"
+WIKI_COLLECTION = "wiki"
 
 
 @dataclass
@@ -42,6 +43,21 @@ class SearchResult:
     source_ref: str = ""
     source: str = "content"
     session_id: str | None = None
+
+
+@dataclass
+class WikiHit:
+    """A wiki-summary search hit. Kept separate from SearchResult because wiki
+    hits and passage hits are different shapes — the summary is only for search,
+    claims come from fetching the rendered page by entity_id."""
+
+    entity_id: str
+    summary: str
+    distance: float
+    page_hash: str = ""
+    snapshot_id: str = ""
+    num_sources: int = 0
+    title: str = ""
 
 
 @lru_cache(maxsize=1)
@@ -151,6 +167,46 @@ def _session_id_from_source_ref(source_ref: str) -> str | None:
     if source_ref.startswith(prefix):
         return source_ref[len(prefix) :] or None
     return None
+
+
+def search_wiki(query: str, n_results: int = 3) -> list[WikiHit]:
+    """Semantic search over kp's entity-wiki summaries.
+
+    Uses get_collection (not get_or_create) so that before kp's W4 wiki-ingest
+    lands there is no silent side-effect creation of an empty `wiki` collection;
+    a missing collection just degrades to no wiki hits.
+    """
+    try:
+        col = _get_client().get_collection(WIKI_COLLECTION)
+    except Exception:  # InvalidCollectionException before W4 populates it
+        return []
+    if col.count() == 0:
+        return []
+    res = col.query(
+        query_embeddings=[_embed_query(query)],  # type: ignore[arg-type]
+        n_results=min(n_results, col.count()),
+        include=["documents", "metadatas", "distances"],
+    )
+    docs = res["documents"][0] if res["documents"] else []
+    metas = res["metadatas"][0] if res["metadatas"] else []
+    dists = res["distances"][0] if res["distances"] else []
+    # Join-key contract: the wiki producer (kp populate_vector_store, W4) writes
+    # the entity_id into the generic `content_id` metadata key every collection
+    # uses — so NA reads entity_id from `content_id`. If that contract ever
+    # changes, this line and wiki_pages.fetch_entity's resolve lookup must move
+    # in lockstep.
+    return [
+        WikiHit(
+            entity_id=str(meta.get("content_id", "")),
+            summary=doc,
+            distance=float(dist),
+            page_hash=str(meta.get("page_hash", "")),
+            snapshot_id=str(meta.get("snapshot_id", "")),
+            num_sources=int(meta.get("num_sources", 0) or 0),  # type: ignore[arg-type]
+            title=str(meta.get("title", "")),
+        )
+        for doc, meta, dist in zip(docs, metas, dists, strict=True)
+    ]
 
 
 def search_notes(query: str, n_results: int = 5) -> list[SearchResult]:
