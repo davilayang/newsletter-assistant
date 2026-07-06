@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.43.0] — 2026-07-06
+
 ### Added
 
-- **Recall now surfaces your saved briefs — the apply-ramp "did I queue anything about X?" lane.** `recall` gained a fifth lane over kp's `briefings` Chroma collection (chunked brief markdown, shipped by knowledge-pipeline 0.32.0). It vector-searches the briefs, then recovers each hit's full brief by matching the filename kp stamps into `source_ref` (`local:<file>`) back to the on-disk `BriefRow` — because the vector metadata carries neither the brief's status nor its id. Renders in its own labelled block: each queued question with its status (`[open]`/`[done]`/…) so the agent can tell outstanding from handled, titles flattened inert (a brief can embed fetched content), capped at 3 for voice, with a "pick an open one up in a research session?" nudge. Chunks of the same brief are de-duplicated and vector rank is preserved. (`packages/knowledge/src/knowledge/vector_store.py` `search_briefings`, `services/agent/src/agent/tools/knowledge.py` `_load_briefs`+`_format_briefs_section`)
+- **Recall now surfaces your saved briefs — the apply-ramp "did I queue anything about X?" lane.** `recall` gained a fifth lane over kp's `briefings` Chroma collection (chunked brief markdown, shipped by knowledge-pipeline 0.32.0). It vector-searches the briefs, then recovers each hit's full brief by matching the filename kp stamps into `source_ref` (`local:<file>`) back to the on-disk `BriefRow` — because the vector metadata carries neither the brief's status nor its id. Renders in its own labelled block: each queued question with its status (`[open]`/`[done]`/…) so the agent can tell outstanding from handled, titles flattened inert (a brief can embed fetched content), capped at 3 for voice, with a "pick an open one up in a research session?" nudge. Chunks of the same brief are de-duplicated, vector rank is preserved, and the whole briefs corpus is scanned so an older brief's hit still resolves. (`packages/knowledge/src/knowledge/vector_store.py` `search_briefings`, `services/agent/src/agent/tools/knowledge.py` `_load_briefs`+`_format_briefs_section`)
 
 ### Changed
 
