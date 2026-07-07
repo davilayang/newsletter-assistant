@@ -1,6 +1,6 @@
 # Prompt families
 
-Versioned markdown prompts shared across the OS. Three families today:
+Versioned markdown prompts shared across the OS. Four families today:
 
 - **`main_agent/`** — the LiveKit voice agent's system prompt. Consumed by
   `services/agent/src/agent/agent.py` at import time. The `main_agent` slot
@@ -31,6 +31,13 @@ Versioned markdown prompts shared across the OS. Three families today:
   by `packages/eval/src/eval/post_session/session_summary_compliance.py`.
   The `session_summary` slot in `packages/eval/src/eval/benchmark/__init__.py`
   is queued as a future A/B suite.
+- **`coaching/`** — subagents that generate questions the agent asks the
+  USER (ask-don't-tell flows), following the `extraction/` pattern of
+  purpose-prefixed label sets inside one family. `apply_v1.md` produces the
+  single grounding question spoken by the "help me apply this" bypass
+  (consumed by `services/agent/src/agent/apply_coach.py`; label selected by
+  `Settings.coaching_apply_prompt_label`, default `apply_v1`).
+  Future label sets: Reach-mode recall probes, paraphrase checks.
 
 ## File convention
 

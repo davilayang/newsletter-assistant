@@ -381,6 +381,7 @@ The server exposes:
    - `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` *(optional — default `topic_card_v1`; Topic Card call, structured output persisted to `topic_attrs`)*
    - `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` *(optional — default `followups_v1`; Follow-up questions call, 4–6 chips published to the frontend)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
+   - `COACHING_APPLY_PROMPT_LABEL` *(optional — default `apply_v1`; selects which versioned prompt under `packages/core/src/core/prompts/coaching/` the apply-coaching bypass subagent loads)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs and notes. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
    - `CREDS_DIR` *(optional — default repo-relative `creds/`; override to relocate Gmail OAuth credentials + token. Containers should set explicitly.)*

@@ -226,3 +226,29 @@ async def test_blank_subagent_output_falls_back(monkeypatch):
     result = await ac.elicit_grounding_question("help me apply this", session_id="s1")
 
     assert result == ac.FALLBACK_QUESTION
+
+
+@pytest.mark.asyncio
+async def test_prompt_label_read_from_settings(monkeypatch):
+    """Label comes from Settings.coaching_apply_prompt_label (family
+    convention: every family label is env-selectable). A bogus label makes
+    get_prompt raise, which the fallback path absorbs."""
+    import agent.apply_coach as ac
+
+    from core.config import settings
+
+    monkeypatch.setattr(ac, "get_active_content_id", lambda session_id: "c1")
+    monkeypatch.setattr(ac, "load_profile_card", lambda: {})
+    monkeypatch.setattr(ac, "load_topic_card", lambda content_id: {})
+
+    async def fake_call(*a, **kw):
+        raise AssertionError("llm_call must not be reached with a bogus label")
+
+    monkeypatch.setattr(ac, "llm_call", fake_call)
+    monkeypatch.setattr(
+        settings, "coaching_apply_prompt_label", "does_not_exist", raising=False
+    )
+
+    result = await ac.elicit_grounding_question("help me apply this", session_id="s1")
+
+    assert result == ac.FALLBACK_QUESTION

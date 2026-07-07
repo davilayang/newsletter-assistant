@@ -142,6 +142,14 @@ class Settings(BaseSettings):
             "requires process restart."
         ),
     )
+    coaching_apply_prompt_label: str = Field(
+        default="apply_v1",
+        description=(
+            "Picks which file in `packages/core/src/core/prompts/coaching/` "
+            "the apply-coaching bypass subagent loads "
+            "(`services/agent/src/agent/apply_coach.py`)."
+        ),
+    )
     session_summary_prompt_label: str = Field(
         default="v1",
         description=(
