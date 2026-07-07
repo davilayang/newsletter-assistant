@@ -62,7 +62,7 @@ async def elicit_grounding_question(user_text: str, session_id: str) -> str:
         )
         result = await llm_call(
             content,
-            get_prompt("elicitation", "v1"),
+            get_prompt("coaching", "apply_v1"),
             caller_name="apply_coach",
             session_id=session_id,
             max_completion_tokens=100,

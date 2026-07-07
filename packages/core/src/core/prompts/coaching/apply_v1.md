@@ -1,4 +1,9 @@
-# elicitation v1 — apply-coaching grounding question
+# coaching apply_v1 — apply-coaching grounding question
+
+The `coaching` family holds subagents that generate questions the agent asks
+the USER (ask-don't-tell flows). This label covers the apply-coaching
+grounding question; future labels may cover Reach-mode recall probes or
+paraphrase checks.
 
 Single-purpose subagent prompt for the "help me apply this" bypass. The
 main agent cannot reliably turn an apply-ask back to the user because the
