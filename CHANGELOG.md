@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Voice-loop fallback LLM swapped `qwen3.5:cloud` → `gemma4:31b`.** The qwen fallback had been silently dead: every call returned 403 "this model requires a subscription" (observed live 2026-07-08), leaving the effective chain primary-only. `gemma4:31b` verified against Ollama Cloud's OpenAI-compat endpoint: plain completion, tool-calling, and the toolless `parallel_tool_calls` edge all pass. (`config/models.yaml`)
+
 ### Changed
 
 - **livekit-agents 1.4.3 → 1.6.4** (with plugins groq/openai/cartesia/silero/turn-detector all moving to 1.6.4). Groundwork for the multi-turn apply-coaching subagent: 1.6.x fixes the `AgentTask` close-during-await deadlock the coach's tool-body handoff relies on. Behavioural defaults that changed upstream in 1.5.0 and are accepted as-is: preemptive generation ON (LLM/TTS inference starts before end-of-turn is detected) and adaptive interruption handling ON (ML model filters backchannels/coughs from true interruptions, resumes playback after false ones). Known deprecations left in place, all removed only in livekit v2.0: `max_endpointing_delay` (→ `TurnHandlingOptions`), `livekit-plugins-silero` (→ bundled VAD), `livekit.plugins.turn_detector` (→ `livekit.agents.inference.TurnDetector`).
