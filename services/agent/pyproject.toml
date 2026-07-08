@@ -6,7 +6,7 @@ dependencies = [
     "newsletter-core",
     "newsletter-knowledge",
     "newsletter-eval",
-    "livekit-agents[silero,turn-detector]~=1.3",
+    "livekit-agents[silero,turn-detector]~=1.6",
     "livekit-plugins-groq~=1.0",
     "livekit-plugins-openai~=1.0",
     "livekit-plugins-cartesia~=1.0",
