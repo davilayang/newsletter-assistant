@@ -66,5 +66,5 @@ tts_fallback:
 # fallback shape stay identical to tts/tts_fallback above. Omit a key (or
 # the whole block) to fall back to the main voices.
 coach_voice:
-  kokoro: am_michael
+  kokoro: bf_emma
   openai: onyx
