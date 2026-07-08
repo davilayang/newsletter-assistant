@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS events (
     content       TEXT,
     tool_call_ref INTEGER REFERENCES tool_calls(id),
     group_id      TEXT,
+    agent         TEXT,
     UNIQUE(session_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id);
@@ -181,6 +182,13 @@ _MIGRATE_TOOL_CALLS_V2 = [
     "ALTER TABLE tool_calls ADD COLUMN triggering_event_id INTEGER",
     "CREATE INDEX IF NOT EXISTS idx_tool_calls_content_id "
     "ON tool_calls(content_id) WHERE content_id IS NOT NULL",
+]
+
+# Attributes an events row to the subagent that produced it (e.g. 'coach'
+# for the apply-coaching AgentTask); NULL = the main agent. Coach turns are
+# otherwise indistinguishable from main-agent turns in replay/forensics.
+_MIGRATE_EVENTS_V2 = [
+    "ALTER TABLE events ADD COLUMN agent TEXT",
 ]
 
 
@@ -615,6 +623,7 @@ def _connect(
                     *_MIGRATE_PROMPT_LABEL_V3,
                     *_MIGRATE_TURNS_V2,
                     *_MIGRATE_TOOL_CALLS_V2,
+                    *_MIGRATE_EVENTS_V2,
                 ):
                     try:
                         conn.execute(stmt)
@@ -706,21 +715,25 @@ def append_event(
     type: str,
     content: str | None = None,
     tool_call_ref: int | None = None,
+    agent: str | None = None,
     db_path: Path | None = None,
 ) -> int:
     """Append one ordered event to a session; return the inserted event id.
 
-    `type` ∈ {user_msg, assistant_msg, tool_call, tool_result}. `content` holds
-    text for the *_msg types (None for tool_* types); `tool_call_ref` FKs into
-    `tool_calls(id)` for tool_* types. `seq` is allocated monotonically here.
+    `type` ∈ {user_msg, assistant_msg, tool_call, tool_result, coach_handback}.
+    `content` holds text for the *_msg types (None for tool_* types);
+    `tool_call_ref` FKs into `tool_calls(id)` for tool_* types. `agent`
+    attributes the row to a subagent (e.g. "coach"); None = main agent.
+    `seq` is allocated monotonically here.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         seq = _next_seq(conn, session_id)
         cur = conn.execute(
-            "INSERT INTO events (session_id, seq, timestamp, type, content, tool_call_ref) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (session_id, seq, now, type, content, tool_call_ref),
+            "INSERT INTO events "
+            "(session_id, seq, timestamp, type, content, tool_call_ref, agent) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (session_id, seq, now, type, content, tool_call_ref, agent),
         )
         return int(cur.lastrowid or 0)
 
@@ -729,6 +742,7 @@ def record_message(
     session_id: str,
     role: str,
     content: str,
+    agent: str | None = None,
     db_path: Path | None = None,
 ) -> int:
     """Atomically record a user/assistant message as a legacy `turns` row + an
@@ -736,7 +750,9 @@ def record_message(
 
     The live message path during the migration window — dual-writes `turns`
     (legacy readers) and `events` (`user_msg`/`assistant_msg`) in one
-    transaction. Raises `sqlite3.IntegrityError` when the session row is gone
+    transaction. `agent` attributes the events row to a subagent (e.g.
+    "coach"); None = main agent (the `turns` row carries no attribution).
+    Raises `sqlite3.IntegrityError` when the session row is gone
     (the agent's late-turn race guard depends on this, same as `append_turn`).
     """
     now = datetime.now(tz=timezone.utc).isoformat()
@@ -747,9 +763,16 @@ def record_message(
             (session_id, role, content, now),
         )
         cur = conn.execute(
-            "INSERT INTO events (session_id, seq, timestamp, type, content) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (session_id, _next_seq(conn, session_id), now, f"{role}_msg", content),
+            "INSERT INTO events (session_id, seq, timestamp, type, content, agent) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                _next_seq(conn, session_id),
+                now,
+                f"{role}_msg",
+                content,
+                agent,
+            ),
         )
         return int(cur.lastrowid or 0)
 
@@ -891,6 +914,7 @@ def record_tool_call(
     is_error: bool = False,
     provider_call_id: str | None = None,
     group_id: str | None = None,
+    agent: str | None = None,
     db_path: Path | None = None,
 ) -> int:
     """Atomically record one tool execution as a `tool_calls` row + its events.
@@ -903,6 +927,8 @@ def record_tool_call(
     `tool_calls` id. `content_id`/`quality_flag` are derived from the payload.
     `group_id` ties the events of one parallel-tool batch together so replay
     can collapse them into a single assistant message; NULL for a lone call.
+    `agent` attributes the events rows to a subagent (e.g. "coach" for tools
+    the coaching AgentTask executes); None = main agent.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     content_id = extract_content_id(arguments, result)
@@ -930,9 +956,10 @@ def record_tool_call(
 
         call_event_id = int(
             conn.execute(
-                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref, group_id) "
-                "VALUES (?, ?, ?, 'tool_call', ?, ?)",
-                (session_id, _next_seq(conn, session_id), now, tc_id, group_id),
+                "INSERT INTO events "
+                "(session_id, seq, timestamp, type, tool_call_ref, group_id, agent) "
+                "VALUES (?, ?, ?, 'tool_call', ?, ?, ?)",
+                (session_id, _next_seq(conn, session_id), now, tc_id, group_id, agent),
             ).lastrowid
             or 0
         )
@@ -955,9 +982,10 @@ def record_tool_call(
         )
         if result is not None:
             conn.execute(
-                "INSERT INTO events (session_id, seq, timestamp, type, tool_call_ref, group_id) "
-                "VALUES (?, ?, ?, 'tool_result', ?, ?)",
-                (session_id, _next_seq(conn, session_id), now, tc_id, group_id),
+                "INSERT INTO events "
+                "(session_id, seq, timestamp, type, tool_call_ref, group_id, agent) "
+                "VALUES (?, ?, ?, 'tool_result', ?, ?, ?)",
+                (session_id, _next_seq(conn, session_id), now, tc_id, group_id, agent),
             )
             tool_turn_content = f"[TOOL ERROR]\n{result}" if is_error else result
             conn.execute(

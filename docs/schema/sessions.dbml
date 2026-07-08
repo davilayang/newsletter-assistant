@@ -71,10 +71,11 @@ Table events {
   session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
   seq INTEGER [not null, note: 'explicit per-session monotonic order key; timestamp is metadata only']
   timestamp TEXT [not null]
-  type TEXT [not null, note: 'user_msg | assistant_msg | tool_call | tool_result']
+  type TEXT [not null, note: 'user_msg | assistant_msg | tool_call | tool_result | coach_handback (carries the apply-coach outcome JSON in content)']
   content TEXT [note: 'message text for *_msg types; NULL for tool_* types (detail lives in tool_calls)']
   tool_call_ref INTEGER [ref: > tool_calls.id, note: 'FK to tool_calls(id) for tool_* events; NULL for messages. Distinct from tool_calls.provider_call_id.']
   group_id TEXT [note: 'shared across the tool_call/tool_result events of one parallel-tool batch (>1 call in a single LLM turn) so replay collapses them into one assistant message; NULL for a lone call. Forward-only — historical backfill leaves it NULL (legacy turns never captured batch grouping).']
+  agent TEXT [note: 'which agent produced this row: NULL = main agent, "coach" = the apply-coaching AgentTask (session_store._MIGRATE_EVENTS_V2). Coach turns are otherwise indistinguishable from main-agent turns — this is the replay/forensics filter key.']
 
   Indexes {
     session_id [name: 'idx_events_session']

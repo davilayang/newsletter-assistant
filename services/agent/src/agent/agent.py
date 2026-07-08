@@ -40,6 +40,7 @@ from .speech import buffered_normalize_stream
 logger = logging.getLogger(__name__)
 
 
+from .articulation import COACH_AGENT_NAME, is_coach_active
 from .tools import (
     ask_about_content,
     fetch_subscription,
@@ -49,6 +50,7 @@ from .tools import (
     recall,
     save_brief,
     save_note,
+    start_apply_coaching,
     update_profile,
 )
 
@@ -66,6 +68,7 @@ _ALL_TOOLS = [
     save_brief,
     recall,
     update_profile,
+    start_apply_coaching,
 ]
 
 
@@ -500,8 +503,9 @@ async def session(ctx: JobContext):
         text = item.text_content
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
+            turn_agent = COACH_AGENT_NAME if is_coach_active(session_id) else None
             try:
-                session_store.record_message(session_id, role, text)
+                session_store.record_message(session_id, role, text, agent=turn_agent)
             except sqlite3.IntegrityError:
                 # Frontend can delete a session via the UI trash button after
                 # the user disconnects but before LiveKit drains its event
@@ -523,6 +527,7 @@ async def session(ctx: JobContext):
                 metrics=turn_metrics,
                 interrupted=getattr(item, "interrupted", False),
                 transcript_confidence=getattr(item, "transcript_confidence", None),
+                agent=turn_agent,
             )
 
     # --- Capture tool calls ---
@@ -534,6 +539,10 @@ async def session(ctx: JobContext):
         # with a shared group_id so replay can collapse them back; a lone call
         # needs no grouping. Prefer the provider's own group_id when present.
         batch_id = uuid.uuid4().hex if len(calls) > 1 else None
+        # Tools the coach executes mid-dialogue (finish_coaching) fire while
+        # the coach flag is set; start_apply_coaching's own record fires
+        # AFTER its body returns (flag already cleared) → main-agent row.
+        call_agent = COACH_AGENT_NAME if is_coach_active(session_id) else None
         for call, output in calls:
             result_text = output.output if output else None
             is_error = output.is_error if output else False
@@ -551,6 +560,7 @@ async def session(ctx: JobContext):
                     is_error=is_error,
                     provider_call_id=call_id,
                     group_id=group_id,
+                    agent=call_agent,
                 )
             except sqlite3.IntegrityError:
                 # Same late-delete race the transcript path guards: the
