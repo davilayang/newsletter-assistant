@@ -194,3 +194,34 @@ def test_start_apply_coaching_abnormal_end_returns_interrupted(monkeypatch) -> N
     finally:
         clear_active_content_id(sid)
         coaching._LAST_HANDBACK_AT.pop(sid, None)
+
+
+def test_resolve_event_agent_immune_to_flag_clear_timing() -> None:
+    """Attribution must not depend on when the coach-active flag clears
+    (codex review: complete() can resolve before LiveKit drains the final
+    tool's callbacks). finish_coaching rows are coach-owned by name; message
+    rows are coach-owned while the session's current agent is not the main
+    agent — both independent of the flag."""
+    from agent.articulation import resolve_event_agent
+
+    # flag already cleared, but the row is the coach's own finish tool
+    assert resolve_event_agent("s-race", tool_name="finish_coaching") == "coach"
+    # flag already cleared, but the coach task is still the current agent
+    assert resolve_event_agent("s-race", current_agent_is_main=False) == "coach"
+    # main agent, no flag, no coach markers
+    assert resolve_event_agent("s-race", current_agent_is_main=True) is None
+    assert resolve_event_agent("s-race") is None
+
+
+def test_resolve_event_agent_flag_still_counts() -> None:
+    from agent.articulation import (
+        clear_coach_active,
+        mark_coach_active,
+        resolve_event_agent,
+    )
+
+    mark_coach_active("s-race-2")
+    try:
+        assert resolve_event_agent("s-race-2", current_agent_is_main=True) == "coach"
+    finally:
+        clear_coach_active("s-race-2")

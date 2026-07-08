@@ -66,6 +66,9 @@ async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
     """
     from .. import tracing
 
+    # ponytail: process-global session id (same pattern as every other tool);
+    # cooldown map + handback append resolve against the wrong session if one
+    # worker process ever hosts two concurrent jobs. Single-user today.
     session_id = tracing._session_id
     if is_coach_active(session_id):
         return (

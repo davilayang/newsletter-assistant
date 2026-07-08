@@ -49,6 +49,29 @@ def clear_coach_active(session_id: str | None) -> None:
         _COACH_ACTIVE_SESSIONS.discard(session_id)
 
 
+def resolve_event_agent(
+    session_id: str | None,
+    *,
+    current_agent_is_main: bool | None = None,
+    tool_name: str | None = None,
+) -> str | None:
+    """Attribute a session event to the coach or the main agent (None).
+
+    Deliberately NOT flag-only: `complete()` can resolve (and the tool body
+    clear the flag) before LiveKit drains the final tool's
+    function_tools_executed / conversation_item_added callbacks, so a
+    flag-at-fire-time check mis-tags the coach's closing rows. The coach's
+    own finish tool is coach-owned by name, and message rows are
+    coach-owned while the session's current agent is still the task —
+    both independent of flag-clear timing.
+    """
+    if tool_name == "finish_coaching":
+        return COACH_AGENT_NAME
+    if current_agent_is_main is False:
+        return COACH_AGENT_NAME
+    return COACH_AGENT_NAME if is_coach_active(session_id) else None
+
+
 def load_profile_card() -> dict:
     from knowledge import user_store
 

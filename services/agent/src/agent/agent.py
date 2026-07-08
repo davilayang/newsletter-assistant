@@ -40,7 +40,7 @@ from .speech import buffered_normalize_stream
 logger = logging.getLogger(__name__)
 
 
-from .articulation import COACH_AGENT_NAME, is_coach_active
+from .articulation import resolve_event_agent
 from .tools import (
     ask_about_content,
     fetch_subscription,
@@ -503,7 +503,12 @@ async def session(ctx: JobContext):
         text = item.text_content
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
-            turn_agent = COACH_AGENT_NAME if is_coach_active(session_id) else None
+            turn_agent = resolve_event_agent(
+                session_id,
+                current_agent_is_main=isinstance(
+                    agent_session.current_agent, NewsletterAssistant
+                ),
+            )
             try:
                 session_store.record_message(session_id, role, text, agent=turn_agent)
             except sqlite3.IntegrityError:
@@ -539,15 +544,18 @@ async def session(ctx: JobContext):
         # with a shared group_id so replay can collapse them back; a lone call
         # needs no grouping. Prefer the provider's own group_id when present.
         batch_id = uuid.uuid4().hex if len(calls) > 1 else None
-        # Tools the coach executes mid-dialogue (finish_coaching) fire while
-        # the coach flag is set; start_apply_coaching's own record fires
-        # AFTER its body returns (flag already cleared) → main-agent row.
-        call_agent = COACH_AGENT_NAME if is_coach_active(session_id) else None
         for call, output in calls:
             result_text = output.output if output else None
             is_error = output.is_error if output else False
             call_id = getattr(call, "call_id", None)
             group_id = getattr(call, "group_id", None) or batch_id
+            call_agent = resolve_event_agent(
+                session_id,
+                current_agent_is_main=isinstance(
+                    agent_session.current_agent, NewsletterAssistant
+                ),
+                tool_name=call.name,
+            )
             # One atomic write: enriched tool_calls row + ordered tool_call/
             # tool_result events + legacy turns (dual-write window). Replaces
             # the old split write across tool_calls + two append_turn calls.
