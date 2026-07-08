@@ -13,6 +13,7 @@ from agent.tools import (
     recall,
     save_brief,
     save_note,
+    start_apply_coaching,
 )
 from core.config import settings as _settings
 from core.prompts import get_prompt
@@ -68,6 +69,7 @@ def all_tools() -> list:
         save_note,
         save_brief,
         recall,
+        start_apply_coaching,
     ]
 
 
