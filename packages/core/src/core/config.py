@@ -151,6 +151,13 @@ class Settings(BaseSettings):
             "(`services/agent/src/agent/memory/summarize.py`)."
         ),
     )
+    articulation_coach_prompt_label: str = Field(
+        default="coach_v1",
+        description=(
+            "Picks which file in `packages/core/src/core/prompts/articulation/` "
+            "the apply-coaching AgentTask loads as its instructions."
+        ),
+    )
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""

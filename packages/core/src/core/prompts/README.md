@@ -31,6 +31,15 @@ Versioned markdown prompts shared across the OS. Three families today:
   by `packages/eval/src/eval/post_session/session_summary_compliance.py`.
   The `session_summary` slot in `packages/eval/src/eval/benchmark/__init__.py`
   is queued as a future A/B suite.
+- **`articulation/`** — subagent prompts for the articulation ladder
+  (user-produced paraphrase → transfer), where the USER articulates and the
+  agent probes/confirms/corrects, never authoring the synthesis for them.
+  `coach_v1.md` is the multi-turn apply-coaching instructions loaded by the
+  `AgentTask` the main agent hands the live session to via
+  `start_apply_coaching`; the coach receives Profile card + Topic card +
+  thread tail but never the full content, and returns a structured outcome
+  through its `finish_coaching` tool. Settings field:
+  `articulation_coach_prompt_label` (default `coach_v1`).
 
 ## File convention
 

@@ -106,3 +106,32 @@ def test_prompt_labels_includes_current_meta_label() -> None:
     assert "current" in PROMPT_LABELS["main_agent"]
     assert "current" in PROMPT_LABELS["extraction"]
     assert "current" in PROMPT_LABELS["session_summary"]
+
+
+def test_articulation_coach_v1_loads_with_design_notes_stripped() -> None:
+    """articulation/coach_v1.md is the multi-turn apply-coach prompt; loader strips the notes header."""
+    body = get_prompt("articulation", "coach_v1")
+    assert body.startswith("You are an application coach")
+    assert "design notes" not in body.lower()
+
+
+def test_articulation_current_resolves_via_settings(monkeypatch) -> None:
+    """`label='current'` for articulation reads settings.articulation_coach_prompt_label."""
+    from core import config as core_config
+
+    monkeypatch.setattr(
+        core_config.settings,
+        "articulation_coach_prompt_label",
+        "coach_v1",
+        raising=False,
+    )
+    assert get_prompt("articulation", "current") == get_prompt(
+        "articulation", "coach_v1"
+    )
+
+
+def test_prompt_labels_includes_articulation_family() -> None:
+    """PROMPT_LABELS discovery picks up the articulation family and its labels."""
+    assert "articulation" in PROMPT_LABELS
+    assert "coach_v1" in PROMPT_LABELS["articulation"]
+    assert "current" in PROMPT_LABELS["articulation"]

@@ -1,13 +1,14 @@
 """Loader for the versioned prompt families that ship inside this package.
 
 Each subdirectory under `core/prompts/` is a prompt *family* (`main_agent`,
-`extraction`, `session_summary`). Files inside a family are labelled
-markdown — `v1.md`, `v2.md`, etc. The active label per family is selected
-via Settings:
+`extraction`, `session_summary`, `articulation`). Files inside a family are
+labelled markdown — `v1.md`, `v2.md`, etc. The active label per family is
+selected via Settings:
 
     - main_agent:       Settings.main_agent_prompt_label                (env MAIN_AGENT_PROMPT_LABEL)
     - extraction:       Settings.extraction_narrative_prompt_label      (env EXTRACTION_NARRATIVE_PROMPT_LABEL)
     - session_summary:  Settings.session_summary_prompt_label           (env SESSION_SUMMARY_PROMPT_LABEL)
+    - articulation:     Settings.articulation_coach_prompt_label        (env ARTICULATION_COACH_PROMPT_LABEL)
 
 The "extraction" family contains three labelled prompt sets (narrative,
 topic_card, followups — see `prompts/extraction/`). The "current" meta-label
@@ -38,6 +39,7 @@ _SETTINGS_FIELD_FOR_FAMILY: Final[Mapping[str, str]] = MappingProxyType(
         "main_agent": "main_agent_prompt_label",
         "extraction": "extraction_narrative_prompt_label",
         "session_summary": "session_summary_prompt_label",
+        "articulation": "articulation_coach_prompt_label",
     }
 )
 
