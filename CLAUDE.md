@@ -254,7 +254,7 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
       AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
 
 config/                   # Runtime config files (not gitignored)
-  models.yaml             # LLM primary/fallback chain + TTS voice config
+  models.yaml             # LLM primary/fallback chain + TTS voice config; coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted
   subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist, kp_queue}
                           #   youtube_playlist: preferred over rss_podcast when the show has a YouTube channel (captions are cheaper than Whisper)
                           #   kp_queue: knowledge-pipeline Notion Queue DB as a subscription (Status=Ready listing); drilldown reuses kp's local queue.db extraction via the `kp_queue_cache` fetcher tier

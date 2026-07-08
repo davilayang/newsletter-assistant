@@ -8,6 +8,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 |---|---|
 | `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn context injection, STT→LLM→TTS pipeline |
 | `model_factory.py` | Builds LLM/TTS fallback chains from `config/models.yaml` |
+| `articulation.py` | `ArticulationCoachTask` — multi-turn apply-coaching `AgentTask`; coach turn attribution (`resolve_event_agent`) |
 | `memory/` | Session context, post-session summary generation; card composers live in `core.prompts.composers` |
 | `subscriptions/` | Per-source-type fetchers (email, RSS, YouTube) |
 | `tools/` | LLM-callable `@function_tool` declarations |
@@ -35,7 +36,8 @@ services/agent/
 ├── README.md                          ← this file
 ├── src/agent/
 │   ├── agent.py                       ← NewsletterAssistant + AgentServer
-│   ├── model_factory.py               ← build_agent_llm, build_agent_tts (LiveKit-shaped chains; sub-agent/classifier chains moved to core.llm)
+│   ├── model_factory.py               ← build_agent_llm, build_agent_tts, build_coach_tts (LiveKit-shaped chains; sub-agent/classifier chains moved to core.llm)
+│   ├── articulation.py                ← ArticulationCoachTask (apply-coaching AgentTask) + coach turn-attribution helpers
 │   ├── speech.py                      ← TTS text normaliser
 │   ├── tracing.py                     ← Langfuse OTel (module-level session state)
 │   ├── help.py                        ← /help LLM bypass
@@ -58,17 +60,19 @@ services/agent/
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
 │   │   ├── knowledge.py               ← save_note, save_brief, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
+│   │   ├── coaching.py                ← start_apply_coaching (single door into ArticulationCoachTask)
 │   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted)
 │   └── evaluators/
 │       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
 │       (all versioned prompt families — `main_agent`, `extraction`,
-│        `session_summary` — live in `packages/core/src/core/prompts/` and are
-│        loaded via `core.prompts.get_prompt(family, label)`. Active labels:
-│        `MAIN_AGENT_PROMPT_LABEL` (default `v4`),
+│        `session_summary`, `articulation` — live in `packages/core/src/core/prompts/`
+│        and are loaded via `core.prompts.get_prompt(family, label)`. Active labels:
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v6`),
 │        `EXTRACTION_NARRATIVE_PROMPT_LABEL` (default `narrative_v1`),
 │        `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` (default `topic_card_v1`),
 │        `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` (default `followups_v1`),
-│        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`).)
+│        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`),
+│        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`).)
 └── pyproject.toml
 ```
 
@@ -76,7 +80,7 @@ services/agent/
 
 | File | Knob |
 |---|---|
-| `config/models.yaml`            | LLM + TTS chains (primary, fallback, sub_agent) |
+| `config/models.yaml`            | LLM + TTS chains (primary, fallback, sub_agent); `coach_voice` overrides the apply-coaching TTS voice only |
 | `config/speech_replacements.yaml` | TTS regex rules (markdown stripping, acronyms, currency) |
 | `config/relations.yaml`         | Profile-fact taxonomy (valid keys for `update_profile`) |
 | `config/help.yaml`              | `/help` text + trigger phrases |

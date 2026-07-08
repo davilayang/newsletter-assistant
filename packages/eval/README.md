@@ -192,7 +192,7 @@ packages/eval/
 │   │       ├── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
 │   ├── llm_probe/                     ← LLM-direct probes — see llm_probe/README.md
 │   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML probes (11 files)
+│   │   ├── fixtures/                  ← YAML probes (13 files)
 │   │   ├── helpers.py, loader.py, runner.py
 │   ├── agent_session/                  ← full-agent harness — see agent_session/README.md
 │   │   ├── README.md
