@@ -20,7 +20,8 @@ from core.prompts.composers import (
     compose_profile_card_message,
     compose_topic_card_message,
 )
-from livekit.agents import AgentTask, RunContext, function_tool
+from livekit.agents import NOT_GIVEN, AgentTask, NotGivenOr, RunContext, function_tool
+from livekit.agents import tts as lk_tts
 
 logger = logging.getLogger(__name__)
 
@@ -128,8 +129,12 @@ class ArticulationCoachTask(AgentTask[dict]):
     which OpenAI rejects) — both measured in the 2026-07-08 contract spike.
     """
 
-    def __init__(self, instructions: str) -> None:
-        super().__init__(instructions=instructions)
+    def __init__(
+        self,
+        instructions: str,
+        tts: NotGivenOr[lk_tts.TTS | None] = NOT_GIVEN,
+    ) -> None:
+        super().__init__(instructions=instructions, tts=tts)
 
     async def on_enter(self) -> None:
         self.session.generate_reply(

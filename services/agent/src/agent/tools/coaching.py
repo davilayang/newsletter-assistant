@@ -107,10 +107,25 @@ async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
         thread_tail=_thread_tail(context),
     )
 
+    from livekit.agents import NOT_GIVEN, NotGivenOr
+    from livekit.agents import tts as lk_tts
+
+    from ..model_factory import build_coach_tts
+
+    # Coach voice is cosmetic — never let it block coaching. Fall back to
+    # inheriting the session TTS on any build failure.
+    coach_tts: NotGivenOr[lk_tts.TTS | None] = NOT_GIVEN
+    try:
+        coach_tts = build_coach_tts()
+    except Exception:
+        logger.warning(
+            "coach TTS build failed — inheriting session voice", exc_info=True
+        )
+
     logger.info("start_apply_coaching: handing off (content_id=%s)", content_id)
     mark_coach_active(session_id)
     try:
-        raw = await ArticulationCoachTask(instructions)
+        raw = await ArticulationCoachTask(instructions, tts=coach_tts)
         outcome = normalize_outcome(raw, fallback_status="done")
     except Exception as exc:
         # Session close / interruption cancels the task (spike: ToolError

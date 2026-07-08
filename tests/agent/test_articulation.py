@@ -118,7 +118,7 @@ def test_start_apply_coaching_handback_writes_event_and_cooldown(
     monkeypatch.setattr(coaching, "load_topic_card", lambda _cid: {"title": "T"})
 
     class _StubTask:
-        def __init__(self, instructions: str) -> None:
+        def __init__(self, instructions: str, **kwargs) -> None:
             assert "KOS" in instructions
 
         def __await__(self):
@@ -175,7 +175,7 @@ def test_start_apply_coaching_abnormal_end_returns_interrupted(monkeypatch) -> N
     monkeypatch.setattr(coaching, "load_topic_card", lambda _cid: {})
 
     class _CancelledTask:
-        def __init__(self, instructions: str) -> None:
+        def __init__(self, instructions: str, **kwargs) -> None:
             ...
 
         def __await__(self):
@@ -225,3 +225,42 @@ def test_resolve_event_agent_flag_still_counts() -> None:
         assert resolve_event_agent("s-race-2", current_agent_is_main=True) == "coach"
     finally:
         clear_coach_active("s-race-2")
+
+
+def test_build_coach_tts_uses_coach_voices(monkeypatch) -> None:
+    """Coach speaks with its own voice — audible mode-shift marker. Voice-only
+    override; engines and fallback shape identical to the main TTS chain."""
+    from agent import model_factory
+
+    monkeypatch.setitem(
+        model_factory.model_config,
+        "coach_voice",
+        {"kokoro": "am_michael", "openai": "onyx"},
+    )
+    monkeypatch.setattr(model_factory, "_local_tts_alive", lambda _url: True)
+    monkeypatch.setenv("TTS_BASE_URL", "http://localhost:3000/v1")
+    adapter = model_factory.build_coach_tts()
+    voices = [t._opts.voice for t in adapter._tts_instances]
+    assert voices == ["am_michael", "onyx"]
+
+
+def test_build_coach_tts_defaults_to_main_voices_when_unconfigured(monkeypatch) -> None:
+    from agent import model_factory
+
+    monkeypatch.delitem(model_factory.model_config, "coach_voice", raising=False)
+    monkeypatch.setattr(model_factory, "_local_tts_alive", lambda _url: True)
+    monkeypatch.setenv("TTS_BASE_URL", "http://localhost:3000/v1")
+    adapter = model_factory.build_coach_tts()
+    voices = [t._opts.voice for t in adapter._tts_instances]
+    assert voices == [
+        model_factory.model_config["tts"]["voice"],
+        model_factory.model_config["tts_fallback"]["voice"],
+    ]
+
+
+def test_coach_task_forwards_tts_override() -> None:
+    from agent.articulation import ArticulationCoachTask
+
+    sentinel = object()
+    task = ArticulationCoachTask("You are an application coach. test", tts=sentinel)
+    assert task.tts is sentinel

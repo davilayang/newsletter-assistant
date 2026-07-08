@@ -132,12 +132,30 @@ def build_agent_tts() -> TTSFallbackAdapter:
     """
     tts_cfg = model_config["tts"]
     tts_fb = model_config["tts_fallback"]
+    return _build_tts_chain(tts_cfg["voice"], tts_fb["voice"])
+
+
+def build_coach_tts() -> TTSFallbackAdapter:
+    """TTS chain for the apply-coaching AgentTask — its own voice as an
+    audible mode-shift marker. Voice-only override via the `coach_voice`
+    block in models.yaml; engines and fallback shape stay identical to the
+    main chain. Unconfigured keys fall back to the main voices."""
+    coach = model_config.get("coach_voice") or {}
+    return _build_tts_chain(
+        coach.get("kokoro") or model_config["tts"]["voice"],
+        coach.get("openai") or model_config["tts_fallback"]["voice"],
+    )
+
+
+def _build_tts_chain(primary_voice: str, fallback_voice: str) -> TTSFallbackAdapter:
+    tts_cfg = model_config["tts"]
+    tts_fb = model_config["tts_fallback"]
     tts_url: str = os.environ.get("TTS_BASE_URL") or tts_cfg.get("base_url", "")
     # TODO: env var "TTS_BASE_URL" is deprecated, should check and then clean up
 
     fallback = openai.TTS(
         model=tts_fb["model"],
-        voice=tts_fb["voice"],
+        voice=fallback_voice,
     )
 
     if tts_url and not _local_tts_alive(tts_url):
@@ -151,7 +169,7 @@ def build_agent_tts() -> TTSFallbackAdapter:
 
     primary = openai.TTS(
         model=tts_cfg["model"],
-        voice=tts_cfg["voice"],
+        voice=primary_voice,
         base_url=tts_url or None,  # type: ignore[arg-type]
     )
     return TTSFallbackAdapter([primary, fallback])
