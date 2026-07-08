@@ -196,7 +196,8 @@ packages/
     fetcher/              # fetch_and_cache() — tiered article + podcast + YouTube fetch
     store.py              # raw_store.db — newsletters + contents + entities (writes owned by knowledge-pipeline; read side ships in Wave 3)
     session_store.py      # sessions.db — voice transcripts + facts
-    vector_store.py       # Read-only consumer of the shared knowledge-pipeline Chroma (HttpClient); embeds queries with OpenAI text-embedding-3-small and passes query_embeddings= — no local writes
+    vector_store.py       # Read-only consumer of the shared knowledge-pipeline Chroma (HttpClient); embeds queries with OpenAI text-embedding-3-small and passes query_embeddings= — no local writes. search()/search_conversations()/search_notes()/search_briefings() (SearchResult; search_briefings searches kp's `briefings` collection of chunked brief markdown — source_ref carries the `local:<file>` name the recall consumer maps back to a BriefRow for title+status) + search_wiki() (WikiHit — searches kp's `wiki` collection of entity summaries; get_collection, no side-effect create)
+    wiki_pages.py         # Read-only adapter over kp's synthesized entity wiki on the RO /kp-data mount — fetch_entity(entity_id) reads _index/resolve.json (entity_id→file, schema_version) + rendered .md frontmatter → WikiPage (vetted summary + related-title tie-backs; raw prose body deliberately unused). Never touches wiki.db; degrades to None (never raises) on missing/old-format/pruned/malformed input. Recall's wiki lane: search_wiki (vector) → fetch_entity (file)
 
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
     post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …

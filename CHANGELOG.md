@@ -13,6 +13,30 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.43.0] — 2026-07-06
+
+### Added
+
+- **Recall now surfaces your saved briefs — the apply-ramp "did I queue anything about X?" lane.** `recall` gained a fifth lane over kp's `briefings` Chroma collection (chunked brief markdown, shipped by knowledge-pipeline 0.32.0). It vector-searches the briefs, then recovers each hit's full brief by matching the filename kp stamps into `source_ref` (`local:<file>`) back to the on-disk `BriefRow` — because the vector metadata carries neither the brief's status nor its id. Renders in its own labelled block: each queued question with its status (`[open]`/`[done]`/…) so the agent can tell outstanding from handled, titles flattened inert (a brief can embed fetched content), capped at 3 for voice, with a "pick an open one up in a research session?" nudge. Chunks of the same brief are de-duplicated, vector rank is preserved, and the whole briefs corpus is scanned so an older brief's hit still resolves. (`packages/knowledge/src/knowledge/vector_store.py` `search_briefings`, `services/agent/src/agent/tools/knowledge.py` `_load_briefs`+`_format_briefs_section`)
+
+### Changed
+
+- **Recall's "nothing found" reply now names every lane it searched.** The empty-result message listed only "content or past conversations", but `recall` spans saved articles, notes, past conversations, the entity knowledge-base wiki, and queued briefs — it now names all of them so the agent reports the true scope checked. (`services/agent/src/agent/tools/knowledge.py`)
+
+---
+
+## [0.42.0] — 2026-07-06
+
+### Added
+
+- **Wiki recall — the `recall` voice tool now reads your entity knowledge base.** Recall gained a fourth lane over kp's synthesized entity wiki, alongside the existing articles / past-conversations / notes lanes. It vector-searches the wiki **summary** (the one-line resurfacing unit kp embeds into a `wiki` Chroma collection — join key: the producer writes the entity_id into the generic `content_id` metadata key), then fetches the matched page off the RO `/kp-data` mount — reading `_index/resolve.json` (entity_id→file map, `schema_version` 1) + the rendered `.md` frontmatter only, never `wiki.db`. The wiki block is rendered in its own labelled section (NOT distance-merged with the episodic lanes): the vetted one-line summary, source-count-hedged ("from one source you read" / "across N sources you've read" — a single source is never stated as settled fact), plus related-entity tie-backs (≤4, entity_ids resolved to titles via resolve.json — the clean cross-content signal; raw body bullets were dropped after an N=165-page field test showed they surface context-orphaned prose / markdown links / imperative advice) and a "want to go deeper?" invite. Every wiki-derived field is flattened to a single inert line and the whole block is bracketed as untrusted retrieved data, so a poisoned source can't plant an instruction the agent would follow. A page re-rendered since indexing is labelled `(may be outdated)`. Degrades safely — never raises: a pruned/removed page, a malformed resolve entry, empty/invalid frontmatter, an entity_id that contradicts the resolve pointer, a missing/old-format/unsupported-schema resolve.json, or an absent wiki (before kp's first sweep) all fall back to the episodic lanes; `search_wiki` uses `get_collection` (not `get_or_create`) so it never side-effect-creates an empty `wiki` collection before kp's producer populates it. New `settings.wiki_dir` (`<SIBLING_DATA_DIR>/wiki`, NOT boot-validated — the wiki is optional). (`packages/knowledge/src/knowledge/vector_store.py` `search_wiki`+`WikiHit`, new `packages/knowledge/src/knowledge/wiki_pages.py`, `services/agent/src/agent/tools/knowledge.py`)
+
+### Removed
+
+- **Orphaned `research_documents` Chroma collection (ops-only).** The retired research panel left an 82-doc `research_documents` collection in the shared Chroma; NA never queried it (no code reference). Deletion is a one-time prod Chroma op, not a code change.
+
+---
+
 ## [0.41.3] — 2026-07-04
 
 ### Added
