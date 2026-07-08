@@ -137,9 +137,11 @@ def test_prompt_labels_includes_articulation_family() -> None:
     assert "current" in PROMPT_LABELS["articulation"]
 
 
-def test_main_agent_v5_routes_apply_asks_to_coaching_tool() -> None:
-    """v5 carries the one-line apply-ask routing pointer (P1c) — measured
+def test_main_agent_v6_routes_apply_asks_to_coaching_tool() -> None:
+    """v6 = v5 + the one-line apply-ask routing pointer (P1c) — measured
     load-bearing: docstring-only routing collapses (11/13 -> 2/13 on
-    explicit-verb asks in the 2026-07-08 fire-rate matrix)."""
-    body = get_prompt("main_agent", "v5")
+    explicit-verb asks in the 2026-07-08 fire-rate matrix). v5 stays
+    line-free as the A/B baseline."""
+    body = get_prompt("main_agent", "v6")
     assert "start_apply_coaching" in body
+    assert "start_apply_coaching" not in get_prompt("main_agent", "v5")
