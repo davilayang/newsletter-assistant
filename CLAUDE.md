@@ -320,7 +320,7 @@ tests/                    # Tests (stay at root)
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
 STT:  Groq Whisper (whisper-large-v3-turbo)
-LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama qwen3.5:cloud (fallback)
+LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama gemma4:31b (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
 
@@ -391,5 +391,5 @@ The server exposes:
    - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` *(Phase 2+)*
 3. `uv` installed
 4. (no longer required) ~~`ffmpeg`~~ — podcast cutover delegates audio handling to kp's fetcher service
-5. Ollama running with `qwen3.5:cloud` model pulled (fallback LLM)
+5. `OLLAMA_API_KEY` for Ollama Cloud with the `gemma4:31b` model accessible (fallback LLM)
 6. Kokoro TTS server running at `http://localhost:3000/v1` *(optional — falls back to OpenAI TTS)*
