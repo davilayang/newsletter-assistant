@@ -31,13 +31,18 @@ Versioned markdown prompts shared across the OS. Four families today:
   by `packages/eval/src/eval/post_session/session_summary_compliance.py`.
   The `session_summary` slot in `packages/eval/src/eval/benchmark/__init__.py`
   is queued as a future A/B suite.
-- **`coaching/`** — subagents that generate questions the agent asks the
-  USER (ask-don't-tell flows), following the `extraction/` pattern of
-  purpose-prefixed label sets inside one family. `apply_v1.md` produces the
-  single grounding question spoken by the "help me apply this" bypass
-  (consumed by `services/agent/src/agent/apply_coach.py`; label selected by
-  `Settings.coaching_apply_prompt_label`, default `apply_v1`).
-  Future label sets: Reach-mode recall probes, paraphrase checks.
+- **`articulation/`** — subagent prompts that invite or handle the user's
+  own production up the articulation ladder (paraphrase → example →
+  confusion naming → objection → transfer): the agent probes, confirms,
+  and corrects, never authoring the synthesis for the user. Follows the
+  `extraction/` pattern of purpose-prefixed label sets inside one family.
+  `transfer_v1.md` produces the single transfer question spoken by the
+  "help me apply this" bypass (consumed by
+  `services/agent/src/agent/articulation.py`; label selected by
+  `Settings.articulation_transfer_prompt_label`, default `transfer_v1`).
+  Future label sets map to other rungs (paraphrase confirm/correct,
+  objection probes). Reach-mode recall probes run on a different mechanism
+  (testing effect) and will get their own family.
 
 ## File convention
 

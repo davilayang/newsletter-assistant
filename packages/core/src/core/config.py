@@ -142,12 +142,12 @@ class Settings(BaseSettings):
             "requires process restart."
         ),
     )
-    coaching_apply_prompt_label: str = Field(
-        default="apply_v1",
+    articulation_transfer_prompt_label: str = Field(
+        default="transfer_v1",
         description=(
-            "Picks which file in `packages/core/src/core/prompts/coaching/` "
-            "the apply-coaching bypass subagent loads "
-            "(`services/agent/src/agent/apply_coach.py`)."
+            "Picks which file in `packages/core/src/core/prompts/articulation/` "
+            'the "help me apply this" bypass subagent loads '
+            "(`services/agent/src/agent/articulation.py`)."
         ),
     )
     session_summary_prompt_label: str = Field(

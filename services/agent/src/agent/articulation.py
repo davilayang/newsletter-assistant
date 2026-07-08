@@ -1,11 +1,14 @@
-# src/agent/apply_coach.py
-# Apply-coaching bypass — explicit "help me apply this/it" skips the main
-# LLM and speaks one project-grounded elicitation question instead.
-# Mirrors help.py / stop.py shape.
+# src/agent/articulation.py
+# Articulation bypass — explicit "help me apply this/it" skips the main
+# LLM and speaks one transfer question: a targeted articulation prompt at
+# the transfer rung of the articulation ladder (the user articulates where
+# the content applies to their own work, instead of receiving an essay).
+# "Apply" is the user-facing phrase; "transfer" is the same move in the OS
+# framing's ladder vocabulary. Mirrors help.py / stop.py shape.
 #
 # Trigger discipline: STRICT literal PREFIX whitelist after normalisation,
 # never a regex — a loose "apply + my project" pattern would re-trigger on
-# the user's grounding reply ("mostly the retrieval part of my project")
+# the user's target reply ("mostly the retrieval part of my project")
 # and loop. Loop safety rests entirely on matcher narrowness.
 
 import json
@@ -47,7 +50,7 @@ FALLBACK_QUESTION = (
 )
 
 
-async def elicit_grounding_question(user_text: str, session_id: str) -> str:
+async def transfer_question(user_text: str, session_id: str) -> str:
     """Return the one sentence the bypass should speak for this invocation."""
     content_id = get_active_content_id(session_id)
     if content_id is None:
@@ -63,8 +66,8 @@ async def elicit_grounding_question(user_text: str, session_id: str) -> str:
         )
         result = await llm_call(
             content,
-            get_prompt("coaching", settings.coaching_apply_prompt_label),
-            caller_name="apply_coach",
+            get_prompt("articulation", settings.articulation_transfer_prompt_label),
+            caller_name="articulation_transfer",
             session_id=session_id,
             max_completion_tokens=100,
         )
@@ -72,12 +75,12 @@ async def elicit_grounding_question(user_text: str, session_id: str) -> str:
         # reach session.say("") — that would drop the turn silently.
         return result.text.strip() or FALLBACK_QUESTION
     except Exception:
-        logger.warning("apply_coach subagent failed, using fallback", exc_info=True)
+        logger.warning("articulation subagent failed, using fallback", exc_info=True)
         return FALLBACK_QUESTION
 
 
-def is_apply_coaching_request(user_text: str) -> bool:
-    """True iff `user_text` starts with an apply-coaching trigger phrase.
+def is_apply_request(user_text: str) -> bool:
+    """True iff `user_text` starts with an explicit apply trigger phrase.
 
     Normalisation: lowercase, strip whitespace. Prefix match so natural
     continuations ("help me apply this to my knowledge os") still fire.

@@ -1,9 +1,15 @@
-# coaching apply_v1 — apply-coaching grounding question
+# articulation transfer_v1 — transfer question for the "help me apply this" bypass
 
-The `coaching` family holds subagents that generate questions the agent asks
-the USER (ask-don't-tell flows). This label covers the apply-coaching
-grounding question; future labels may cover Reach-mode recall probes or
-paraphrase checks.
+The `articulation` family holds subagent prompts that invite or handle the
+user's own production up the articulation ladder (paraphrase → example /
+analogy → confusion naming → objection → transfer) — the generation-effect
+loop where the USER articulates and the agent probes, confirms, and
+corrects, never authoring the synthesis for them. This label covers the
+transfer rung: asking which part of the user's own work the content
+applies to ("apply" is the user-facing phrase for that rung). Future
+labels map to other rungs (paraphrase confirm/correct, objection probes,
+the multi-turn loop). Reach-mode recall probes do NOT belong here — they
+run on the testing effect, a different mechanism, and get their own family.
 
 Single-purpose subagent prompt for the "help me apply this" bypass. The
 main agent cannot reliably turn an apply-ask back to the user because the
@@ -17,7 +23,7 @@ BOTH cards, 0/29 with profile only. Both cards are load-bearing.
 
 The subagent output is spoken verbatim via the bypass (`session.say` +
 `StopResponse`), so it must be exactly one voice-shaped question and
-nothing else. The user's grounding reply is then handled as a normal turn —
+nothing else. The user's target reply is then handled as a normal turn —
 with the spoken question in chat history, the main agent tied its answer to
 the user's named target in 29/29 replay cases with no extra state.
 
