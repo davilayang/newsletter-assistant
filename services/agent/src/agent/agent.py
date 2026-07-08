@@ -160,7 +160,7 @@ async def _try_articulation_bypass(
     session: AgentSession, text: str, *, source: str, session_id: str | None
 ) -> bool:
     """Speak one project-grounded transfer question if `text` is an
-    explicit apply invocation ("help me apply this/it...").
+    explicit apply invocation ("help me apply ...").
 
     Returns True if the bypass fired (caller must skip the normal LLM path:
     `raise StopResponse()` from on_user_turn_completed, or early `return`
@@ -339,7 +339,7 @@ class NewsletterAssistant(Agent):
             self._turn_index += 1
             raise StopResponse()
 
-        # Articulation bypass — explicit "help me apply this/it" turns the
+        # Articulation bypass — explicit "help me apply ..." turns the
         # question back to the user before any essay (transfer rung of the
         # articulation ladder). Same StopResponse pattern as /help.
         if await _try_articulation_bypass(

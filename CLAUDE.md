@@ -224,7 +224,7 @@ services/
     agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, per-turn Topic/Profile injection)
     model_factory.py      # Voice-loop LLM/TTS FallbackAdapter chains from config/models.yaml (single-turn chains moved to core.llm)
     help.py               # /help response loader (reads config/help.yaml)
-    articulation.py       # "help me apply this/it" bypass — strict prefix matcher + transfer-question subagent (Profile+Topic grounded, spoken via say + StopResponse); turn 2 is a normal turn
+    articulation.py       # "help me apply ..." bypass — strict prefix matcher + transfer-question subagent (Profile+Topic grounded, spoken via say + StopResponse); turn 2 is a normal turn
     input.py              # Post-STT input rewrite (voice path only) — fixes Whisper garbles before /help, /stop, and LLM see them; reads config/stt_rewrites.yaml
     speech.py             # TTS speech pipeline helpers
     tracing.py            # Langfuse / OpenTelemetry tracing setup

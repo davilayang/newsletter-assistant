@@ -1,5 +1,5 @@
 # src/agent/articulation.py
-# Articulation bypass — explicit "help me apply this/it" skips the main
+# Articulation bypass — explicit "help me apply ..." skips the main
 # LLM and speaks one transfer question: a targeted articulation prompt at
 # the transfer rung of the articulation ladder (the user articulates where
 # the content applies to their own work, instead of receiving an essay).
@@ -35,10 +35,7 @@ def load_topic_card(content_id: str) -> dict:
     return raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
 
 
-_TRIGGER_PREFIXES: tuple[str, ...] = (
-    "help me apply this",
-    "help me apply it",
-)
+_TRIGGER_PREFIXES: tuple[str, ...] = ("help me apply",)
 
 NO_CONTENT_MESSAGE = (
     "Happy to help you apply something — fetch an article or episode first, "

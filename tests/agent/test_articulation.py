@@ -1,4 +1,4 @@
-"""Tests for the articulation bypass (explicit "help me apply this/it").
+"""Tests for the articulation bypass (explicit "help me apply ...").
 
 Design provenance (evals on 13 real prod sessions, 2026-07-06):
 - Implicit tool routing on natural apply-asks is dead: 2-7% fire-rate,
@@ -252,3 +252,20 @@ async def test_prompt_label_read_from_settings(monkeypatch):
     result = await ac.transfer_question("help me apply this", session_id="s1")
 
     assert result == ac.FALLBACK_QUESTION
+
+
+def test_matches_bare_prefix_with_named_concept_and_target():
+    """Enriched invocations name the concept + target directly ("help me
+    apply the four-layer veto idea to my response policy") — the bare
+    "help me apply" prefix must fire so the subagent sees the enrichment."""
+    from agent.articulation import is_apply_request
+
+    assert is_apply_request("help me apply the career wiki idea") is True
+    assert (
+        is_apply_request("help me apply the four-layer veto idea to my response policy")
+        is True
+    )
+    assert (
+        is_apply_request("help me apply Meta's eval framework to the knowledge os")
+        is True
+    )
