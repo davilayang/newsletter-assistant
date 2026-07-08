@@ -40,6 +40,7 @@ from .speech import buffered_normalize_stream
 logger = logging.getLogger(__name__)
 
 
+from .articulation import resolve_event_agent
 from .tools import (
     ask_about_content,
     fetch_subscription,
@@ -49,6 +50,7 @@ from .tools import (
     recall,
     save_brief,
     save_note,
+    start_apply_coaching,
     update_profile,
 )
 
@@ -66,6 +68,7 @@ _ALL_TOOLS = [
     save_brief,
     recall,
     update_profile,
+    start_apply_coaching,
 ]
 
 
@@ -500,8 +503,14 @@ async def session(ctx: JobContext):
         text = item.text_content
         if role in ("assistant", "user") and text:
             logger.debug("Captured turn: %s: %s", role, text[:80])
+            turn_agent = resolve_event_agent(
+                session_id,
+                current_agent_is_main=isinstance(
+                    agent_session.current_agent, NewsletterAssistant
+                ),
+            )
             try:
-                session_store.record_message(session_id, role, text)
+                session_store.record_message(session_id, role, text, agent=turn_agent)
             except sqlite3.IntegrityError:
                 # Frontend can delete a session via the UI trash button after
                 # the user disconnects but before LiveKit drains its event
@@ -523,6 +532,7 @@ async def session(ctx: JobContext):
                 metrics=turn_metrics,
                 interrupted=getattr(item, "interrupted", False),
                 transcript_confidence=getattr(item, "transcript_confidence", None),
+                agent=turn_agent,
             )
 
     # --- Capture tool calls ---
@@ -539,6 +549,13 @@ async def session(ctx: JobContext):
             is_error = output.is_error if output else False
             call_id = getattr(call, "call_id", None)
             group_id = getattr(call, "group_id", None) or batch_id
+            call_agent = resolve_event_agent(
+                session_id,
+                current_agent_is_main=isinstance(
+                    agent_session.current_agent, NewsletterAssistant
+                ),
+                tool_name=call.name,
+            )
             # One atomic write: enriched tool_calls row + ordered tool_call/
             # tool_result events + legacy turns (dual-write window). Replaces
             # the old split write across tool_calls + two append_turn calls.
@@ -551,6 +568,7 @@ async def session(ctx: JobContext):
                     is_error=is_error,
                     provider_call_id=call_id,
                     group_id=group_id,
+                    agent=call_agent,
                 )
             except sqlite3.IntegrityError:
                 # Same late-delete race the transcript path guards: the

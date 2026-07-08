@@ -14,6 +14,7 @@ Available Tools:
   - update_profile            — add/update/remove user profile facts
 """
 
+from .coaching import start_apply_coaching
 from .content import ask_about_content, fetch_user_content
 from .knowledge import recall, save_brief, save_note
 from .profile import update_profile
@@ -33,4 +34,5 @@ __all__ = [
     "save_brief",
     "recall",
     "update_profile",
+    "start_apply_coaching",
 ]

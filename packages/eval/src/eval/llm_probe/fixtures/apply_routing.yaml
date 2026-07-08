@@ -1,0 +1,123 @@
+# Apply-ask routing — start_apply_coaching fire / no-fire
+#
+# Pins the measured routing contract for the apply-coaching door (D1c tool
+# docstring + the v6 `**Apply-asks:**` prompt line). Fire-rate matrix
+# (2026-07-08, 13 prod-session replay contexts, gpt-4.1-mini temp 0):
+# explicit apply-verb sentences 12–13/13 with the prompt line, false
+# positives 0/40 including "apply" in unrelated senses. Vague apply-intent
+# without the verb ("how do we build this?") measured 0/57 across ALL
+# conditions — deliberately NOT probed as a fire case; that lossy zone is
+# documented, not gated.
+#
+# Context shape matters: with only a 2-line synthetic summary in history
+# the model clarifies instead of firing (also observed live on a
+# fetch-failed session) — so fire probes carry a realistic fetch
+# tool-roundtrip + multi-section extraction, mirroring stt_robustness.yaml.
+
+- name: guided_apply_ask_fires_coaching
+  dimension: tool_selection
+  description: "Explicit apply-verb + guide-me ask hands off to start_apply_coaching (S2 shape, 13/13 measured)"
+  turns:
+    - role: user
+      content: "fetch this article: https://medium.com/p/slowfast"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://medium.com/p/slowfast"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      content: |
+        [content_id: medium::slowfast]
+
+        Thinking Fast and Slow for Personalized Notifications
+
+        Core idea: a hierarchical Slow-Fast policy separates long-term pacing
+        from real-time message selection so each can be optimised and A/B
+        tested independently. The Slow Policy plans per-user message budgets
+        over a week (balancing engagement, fatigue risk, and message cost)
+        and writes the pacing plan to a low-latency feature store; the Fast
+        Policy reads it at send time to pick the best message within budget.
+
+        What's new: decoupling strategy from tactics produced one of the
+        largest production metric wins the team has shipped, concentrated
+        among casual users.
+
+        Named concepts: Slow-Fast policy hierarchy, utility function over
+        engagement/fatigue/cost, low-latency feature store as the interface
+        between the two policies.
+
+        Main tension: richer slow-side profiling improves pacing but raises
+        the cost and staleness risk of the plans the fast side consumes.
+    - role: assistant
+      content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store, so each optimises independently. Their biggest win came from casual users."
+    - role: user
+      content: "I would like to apply this concept to my project, can you guide me through it?"
+  expected_tools: ["start_apply_coaching"]
+  exact_match: true
+  skip_argument_check: true
+  # Measured 12-13/13, not 13/13 — single-shot strict would flake on the
+  # residual nondeterminism. 2-of-3 matches the measured rate.
+  samples: 3
+  pass_threshold: 2
+  variations:
+    - "help me apply the concept in my knowledge OS project"
+    - "I want to apply this idea to my own work, guide me through it"
+
+- name: apply_patch_sense_does_not_fire_coaching
+  dimension: tool_selection
+  description: "'apply' in the software-patch sense must not start coaching (FP class, 0/40 measured)"
+  turns:
+    - role: user
+      content: "fetch this article: https://medium.com/p/slowfast"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://medium.com/p/slowfast"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      content: |
+        [content_id: medium::slowfast]
+
+        Thinking Fast and Slow for Personalized Notifications
+
+        Core idea: a hierarchical Slow-Fast policy separates long-term pacing
+        from real-time message selection so each can be optimised and A/B
+        tested independently, connected through a low-latency feature store.
+    - role: assistant
+      content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store."
+    - role: user
+      content: "did the article say anything about how they apply the config patch to the feature store?"
+  expected_tools: ["ask_about_content"]
+  exact_match: true
+  skip_argument_check: true
+
+- name: plain_followup_does_not_fire_coaching
+  dimension: tool_selection
+  description: "Ordinary comprehension follow-up stays with ask_about_content / no coaching"
+  turns:
+    - role: user
+      content: "fetch this article: https://medium.com/p/slowfast"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://medium.com/p/slowfast"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      content: |
+        [content_id: medium::slowfast]
+
+        Thinking Fast and Slow for Personalized Notifications
+
+        Core idea: a hierarchical Slow-Fast policy separates long-term pacing
+        from real-time message selection so each can be optimised and A/B
+        tested independently, connected through a low-latency feature store.
+    - role: assistant
+      content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store."
+    - role: user
+      content: "what was the main tension they ran into?"
+  expected_tools: ["ask_about_content"]
+  exact_match: true
+  skip_argument_check: true

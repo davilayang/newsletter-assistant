@@ -28,20 +28,6 @@ from openai import AsyncOpenAI
 
 from eval.llm_probe.helpers import ToolCall, extract_tool_schemas, run_llm_probe
 
-# Tool names — passed to ToolCorrectnessMetric so it can
-# assess selection optimality across the full tool set.
-# Descriptions are populated lazily via _build_tool_descriptions().
-_TOOL_NAMES = [
-    "fetch_subscription",
-    "fetch_subscription",
-    "fetch_subscription_item",
-    "fetch_user_content",
-    "ask_about_content",
-    "save_note",
-    "recall",
-]
-
-
 # --- DeepEval bridging helpers ---
 
 
@@ -289,7 +275,7 @@ async def _run_llm_probe_single(
             description=tool_descriptions.get(name, ""),
             input_parameters={},
         )
-        for name in _TOOL_NAMES
+        for name in tool_descriptions
     ]
 
     metrics: list = [

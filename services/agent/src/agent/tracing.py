@@ -288,6 +288,7 @@ def emit_turn_trace(
     tool_name: str | None = None,
     tool_args: str | None = None,
     tool_result: str | None = None,
+    agent: str | None = None,
 ) -> None:
     """Emit or update Langfuse traces for conversational turns.
 
@@ -303,6 +304,8 @@ def emit_turn_trace(
         interrupted: Whether the assistant was interrupted mid-speech
         transcript_confidence: STT confidence score (0-1) for user messages
         tool_name/tool_args/tool_result: For tool_call role only
+        agent: subagent that produced the turn ("coach"); None = main agent.
+            Lands as trace metadata so apply threads are filterable.
     """
     global _turn_counter, _pending_user_message, _pending_llm_metrics
     global _pending_transcript_confidence
@@ -356,6 +359,8 @@ def emit_turn_trace(
         global _pending_topic_card_message, _pending_profile_card_message
         _turn_counter += 1
         seed = _format_metrics(metrics) if metrics else None
+        if agent:
+            seed = {**(seed or {}), "agent": agent}
         input_val, metadata = _build_turn_payload(
             extra_metadata=seed, interrupted=interrupted
         )

@@ -186,7 +186,7 @@ packages/
     extraction/           # Pydantic schemas for the three-call extraction payload — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)
       schemas.py
     extraction_followups.py  # Legacy markdown parser for the `Likely follow-up questions` section from v3 text-based extraction; superseded by structured-output Followups schema — kept for backward compat, has TODO to remove
-    prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
+    prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/, articulation/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
@@ -229,7 +229,8 @@ services/
     tracing.py            # Langfuse / OpenTelemetry tracing setup
     memory/               # context, summarize
     subscriptions/        # from_email, from_rss, from_youtube, registry — per-source fetchers
-    tools/                # @function_tool registrations (content, subscriptions, knowledge, profile, _common)
+    articulation.py       # Apply-coaching AgentTask — multi-turn articulation loop; coach gets cards + thread tail, never raw content; hands back {user_articulation, target, status}
+    tools/                # @function_tool registrations (content, subscriptions, knowledge, profile, coaching, _common)
     evaluators/run.py     # Post-session evaluator orchestrator + Langfuse posting
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)
@@ -253,7 +254,7 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
       AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
 
 config/                   # Runtime config files (not gitignored)
-  models.yaml             # LLM primary/fallback chain + TTS voice config
+  models.yaml             # LLM primary/fallback chain + TTS voice config; coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted
   subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist, kp_queue}
                           #   youtube_playlist: preferred over rss_podcast when the show has a YouTube channel (captions are cheaper than Whisper)
                           #   kp_queue: knowledge-pipeline Notion Queue DB as a subscription (Status=Ready listing); drilldown reuses kp's local queue.db extraction via the `kp_queue_cache` fetcher tier
@@ -376,11 +377,12 @@ The server exposes:
    - `FETCHER_URL` *(optional — default `http://kp-fetcher:8000`; kp fetcher service base URL. Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's `.env`, not NA's.)*
    - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
    - `SIBLING_DATA_DIR` *(optional — host path to a sibling repo's `data/` directory, currently kp's; when set, registers the `kp_queue_cache` fetcher tier (reads `<SIBLING_DATA_DIR>/queue.db`) AND is RO-mounted into NA's datasette under the `tools` compose profile. `queue.db` must exist inside it.)*
-   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v4`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
+   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v6`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
    - `EXTRACTION_NARRATIVE_PROMPT_LABEL` *(optional — default `narrative_v1`; narrative call of the three-call extraction shape, produces the markdown tool result)*
    - `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` *(optional — default `topic_card_v1`; Topic Card call, structured output persisted to `topic_attrs`)*
    - `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` *(optional — default `followups_v1`; Follow-up questions call, 4–6 chips published to the frontend)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
+   - `ARTICULATION_COACH_PROMPT_LABEL` *(optional — default `coach_v1`; selects which versioned prompt under `packages/core/src/core/prompts/articulation/` the apply-coaching AgentTask loads)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs and notes. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
    - `CREDS_DIR` *(optional — default repo-relative `creds/`; override to relocate Gmail OAuth credentials + token. Containers should set explicitly.)*

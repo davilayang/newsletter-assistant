@@ -32,6 +32,7 @@ shape, session lifecycle. Those need the real agent to boot — see
 llm_probe/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
+│   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
 │   ├── drill_down.yaml
 │   ├── error_recovery.yaml
 │   ├── extraction_usage.yaml

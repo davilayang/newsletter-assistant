@@ -337,3 +337,48 @@ def test_record_tool_call_group_id_defaults_null(db: Path) -> None:
             "SELECT group_id FROM events WHERE type='tool_call'"
         ).fetchone()[0]
     assert gid is None
+
+
+def test_events_agent_column_written_and_null_by_default(db: Path) -> None:
+    """`events.agent` attributes rows to a subagent (e.g. 'coach'); NULL = main agent."""
+    create_session("s1", db_path=db)
+    append_event(
+        "s1", type="assistant_msg", content="coach q1", agent="coach", db_path=db
+    )
+    append_event("s1", type="assistant_msg", content="main reply", db_path=db)
+    with sqlite3.connect(db) as con:
+        rows = con.execute(
+            "SELECT content, agent FROM events WHERE session_id='s1' ORDER BY seq"
+        ).fetchall()
+    assert rows == [("coach q1", "coach"), ("main reply", None)]
+
+
+def test_record_message_carries_agent_to_events(db: Path) -> None:
+    """record_message(agent='coach') attributes the events row; turns row unaffected."""
+    from knowledge.session_store import record_message
+
+    create_session("s1", db_path=db)
+    record_message("s1", "assistant", "coach question", agent="coach", db_path=db)
+    with sqlite3.connect(db) as con:
+        agent = con.execute(
+            "SELECT agent FROM events WHERE session_id='s1' AND type='assistant_msg'"
+        ).fetchone()[0]
+    assert agent == "coach"
+
+
+def test_record_tool_call_carries_agent_to_events(db: Path) -> None:
+    """record_tool_call(agent='coach') attributes both tool_call and tool_result events."""
+    create_session("s1", db_path=db)
+    record_tool_call(
+        "s1",
+        tool_name="finish_coaching",
+        arguments="{}",
+        result="done",
+        agent="coach",
+        db_path=db,
+    )
+    with sqlite3.connect(db) as con:
+        rows = con.execute(
+            "SELECT type, agent FROM events WHERE session_id='s1' ORDER BY seq"
+        ).fetchall()
+    assert rows == [("tool_call", "coach"), ("tool_result", "coach")]
