@@ -70,6 +70,10 @@ async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
     # cooldown map + handback append resolve against the wrong session if one
     # worker process ever hosts two concurrent jobs. Single-user today.
     session_id = tracing._session_id
+    # ponytail: near-unreachable while parallel_tool_calls=False on the
+    # primary LLM; kept because a double-await wedges the session (SDK TODO:
+    # "add a global lock for inline tasks") and the fallback LLM's respect
+    # for the param is unverified. Delete when upstream lands that lock.
     if is_coach_active(session_id):
         return (
             "Apply coaching is already in progress — continue the current "
