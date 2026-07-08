@@ -64,9 +64,15 @@ def test_coach_task_constructs_with_finish_tool() -> None:
 
 class _FakeCtx:
     class session:  # noqa: N801 — shape stub
+        said: list = []
+
         class current_agent:  # noqa: N801
             class chat_ctx:  # noqa: N801
                 items: list = []
+
+        @classmethod
+        async def say(cls, text: str) -> None:
+            cls.said.append(text)
 
 
 def test_start_apply_coaching_without_content_returns_guidance(monkeypatch) -> None:
@@ -264,3 +270,41 @@ def test_coach_task_forwards_tts_override() -> None:
     sentinel = object()
     task = ArticulationCoachTask("You are an application coach. test", tts=sentinel)
     assert task.tts is sentinel
+
+
+def test_start_apply_coaching_announces_handoff(monkeypatch) -> None:
+    """Deterministic spoken marker in the MAIN voice before the coach takes
+    over (pairs with the coach-voice switch)."""
+    import agent.tools.coaching as coaching
+
+    from agent import tracing
+    from agent.tools._common import clear_active_content_id, set_active_content_id
+    from knowledge import session_store
+
+    sid = "s-tool-5"
+    monkeypatch.setattr(tracing, "_session_id", sid)
+    set_active_content_id(sid, "src::c1")
+    monkeypatch.setattr(coaching, "load_profile_card", lambda: {})
+    monkeypatch.setattr(coaching, "load_topic_card", lambda _cid: {})
+
+    class _StubTask:
+        def __init__(self, instructions: str, **kwargs) -> None:
+            ...
+
+        def __await__(self):
+            async def _done():
+                return {"user_articulation": "x", "target": "t", "status": "done"}
+
+            return _done().__await__()
+
+    monkeypatch.setattr(coaching, "ArticulationCoachTask", _StubTask)
+    monkeypatch.setattr(session_store, "append_event", lambda s, **kw: 1)
+    coaching._LAST_HANDBACK_AT.pop(sid, None)
+    _FakeCtx.session.said.clear()
+    try:
+        _run(coaching.start_apply_coaching(_FakeCtx(), "apply this"))
+        assert _FakeCtx.session.said, "no handoff announcement spoken"
+        assert "coach" in _FakeCtx.session.said[0].lower()
+    finally:
+        clear_active_content_id(sid)
+        coaching._LAST_HANDBACK_AT.pop(sid, None)

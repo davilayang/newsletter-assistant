@@ -34,6 +34,8 @@ _REFIRE_COOLDOWN_S = 10.0
 
 _THREAD_TAIL_ITEMS = 4
 
+_HANDOFF_ACK = "Okay — handing you to the coach."
+
 
 def _thread_tail(context: RunContext) -> list[str]:
     try:
@@ -127,6 +129,12 @@ async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
         )
 
     logger.info("start_apply_coaching: handing off (content_id=%s)", content_id)
+    # Deterministic spoken marker in the MAIN voice before the coach's voice
+    # takes over — the LLM can't be trusted to announce the handoff itself.
+    try:
+        await context.session.say(_HANDOFF_ACK)
+    except Exception:
+        logger.warning("handoff announcement failed", exc_info=True)
     mark_coach_active(session_id)
     try:
         raw = await ArticulationCoachTask(instructions, tts=coach_tts)
