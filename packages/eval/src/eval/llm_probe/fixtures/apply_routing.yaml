@@ -56,6 +56,10 @@
   expected_tools: ["start_apply_coaching"]
   exact_match: true
   skip_argument_check: true
+  # Measured 12-13/13, not 13/13 — single-shot strict would flake on the
+  # residual nondeterminism. 2-of-3 matches the measured rate.
+  samples: 3
+  pass_threshold: 2
   variations:
     - "help me apply the concept in my knowledge OS project"
     - "I want to apply this idea to my own work, guide me through it"

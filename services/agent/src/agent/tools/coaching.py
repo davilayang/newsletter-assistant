@@ -129,14 +129,17 @@ async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
         )
 
     logger.info("start_apply_coaching: handing off (content_id=%s)", content_id)
-    # Deterministic spoken marker in the MAIN voice before the coach's voice
-    # takes over — the LLM can't be trusted to announce the handoff itself.
-    try:
-        await context.session.say(_HANDOFF_ACK)
-    except Exception:
-        logger.warning("handoff announcement failed", exc_info=True)
+    # Flag BEFORE the spoken marker (codex re-review): the say() is
+    # interruptible and the activity swap only happens at the task await —
+    # a barge-in during the ack must already attribute to the coach.
     mark_coach_active(session_id)
     try:
+        # Deterministic spoken marker in the MAIN voice before the coach's
+        # voice takes over — the LLM can't be trusted to announce it.
+        try:
+            await context.session.say(_HANDOFF_ACK)
+        except Exception:
+            logger.warning("handoff announcement failed", exc_info=True)
         raw = await ArticulationCoachTask(instructions, tts=coach_tts)
         outcome = normalize_outcome(raw, fallback_status="done")
     except Exception as exc:

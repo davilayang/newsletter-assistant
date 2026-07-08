@@ -72,7 +72,12 @@ class _FakeCtx:
 
         @classmethod
         async def say(cls, text: str) -> None:
-            cls.said.append(text)
+            from agent import tracing
+            from agent.articulation import is_coach_active
+
+            # codex re-review: user barge-in DURING the spoken handoff ack
+            # must already attribute to the coach — flag set before say().
+            cls.said.append((text, is_coach_active(tracing._session_id)))
 
 
 def test_start_apply_coaching_without_content_returns_guidance(monkeypatch) -> None:
@@ -304,7 +309,9 @@ def test_start_apply_coaching_announces_handoff(monkeypatch) -> None:
     try:
         _run(coaching.start_apply_coaching(_FakeCtx(), "apply this"))
         assert _FakeCtx.session.said, "no handoff announcement spoken"
-        assert "coach" in _FakeCtx.session.said[0].lower()
+        text, flag_during_say = _FakeCtx.session.said[0]
+        assert "coach" in text.lower()
+        assert flag_during_say, "coach flag must be active during the handoff ack"
     finally:
         clear_active_content_id(sid)
         coaching._LAST_HANDBACK_AT.pop(sid, None)
