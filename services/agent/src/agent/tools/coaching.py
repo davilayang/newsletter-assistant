@@ -34,7 +34,7 @@ _REFIRE_COOLDOWN_S = 10.0
 
 _THREAD_TAIL_ITEMS = 4
 
-_HANDOFF_ACK = "Okay — handing you to the coach."
+_HANDOFF_ACK = "Okay — let's get the coach to help you develop this."
 
 
 def _thread_tail(context: RunContext) -> list[str]:
