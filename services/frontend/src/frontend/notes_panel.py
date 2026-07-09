@@ -191,7 +191,10 @@ def build_notes_panel() -> ListDetailPanel:
         panel = panel_holder["panel"]
         _render_note_detail(
             note,
-            refresh_detail=panel.refresh_detail,
+            # refetch_detail re-reads from disk before re-rendering; a plain
+            # refresh_detail would repaint the same cached NoteRow, so the
+            # promote-button label/state would never actually flip.
+            refresh_detail=panel.refetch_detail,
             reload_list=panel.reload,
         )
 
