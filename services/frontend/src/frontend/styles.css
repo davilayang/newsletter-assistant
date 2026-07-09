@@ -275,6 +275,17 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   border: 1px solid var(--clr-secondary) !important;
 }
 
+/* Promoted-row left-border marker. The `:has()` selector picks up any
+   `.brief-row` list card that contains the `.note-row-promoted-icon`
+   (rendered only when `note.promote is True`). Chrome ≥105 supports
+   `:has()`; the Capacitor Android wrapper uses a modern system webview.
+   Padding-left compensates for the 2px border so content stays aligned
+   with unpromoted rows (base row uses q-pa-sm = 8px). */
+.brief-row:has(.note-row-promoted-icon) {
+  border-left: 2px solid var(--clr-secondary) !important;
+  padding-left: calc(8px - 2px) !important;
+}
+
 /* Status quick-action menu items in read-mode — colour the foreground so the
    3 options read at-a-glance even though the menu background stays neutral.
    `done` uses --clr-foreground for legibility on light-mode (--clr-muted-

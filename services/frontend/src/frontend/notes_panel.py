@@ -41,16 +41,25 @@ def _date_group_label(d: date) -> str:
 
 def _render_note_row(note: NoteRow) -> None:
     """Two-line list row: title (with a small auto_awesome prefix when the
-    note is promoted) + source badge. Date comes from the group header."""
+    note is promoted) + source badge + entity count. Date comes from the
+    group header. The `.note-row-promoted-icon` class is a CSS `:has()`
+    hook — the wrapping `.brief-row` gains a green left-border when this
+    icon is present, so promoted state is scannable at a glance."""
     with ui.row().classes("items-center gap-1 no-wrap"):
         if note.promote:
-            ui.icon("auto_awesome", size="0.9rem").classes("text-secondary")
+            ui.icon("auto_awesome", size="0.9rem").classes(
+                "text-secondary note-row-promoted-icon"
+            )
         ui.label(note.title).classes("note-row-title text-weight-medium")
     with ui.row().classes("items-center gap-2 q-mt-xs"):
-        # Quiet metadata badge — reuses the brief ref-chip token treatment.
         ui.chip(note.source, color=None).classes(
             "brief-status-chip brief-ref-chip"
         ).props("dense outline")
+        if note.entities:
+            n = len(note.entities)
+            ui.label(f"· {n} entit{'y' if n == 1 else 'ies'}").classes(
+                "text-caption text-grey"
+            )
 
 
 async def _toggle_promote(
@@ -101,30 +110,45 @@ async def _toggle_promote(
         )
 
 
+_ENTITY_CHIP_CAP = 5
+
+
 def _render_note_detail(
     note: NoteRow,
     *,
     refresh_detail: Callable[[], Awaitable[None]],
     reload_list: Callable[[], Awaitable[None]],
 ) -> None:
-    """Right pane: title, source + date caption, promote toggle button,
-    optional entities-hint row, optional source link, body."""
+    """Right pane, header order (density tuned per ui-designer):
+    title → right-aligned promote action row → source + date metadata →
+    optional entities-hint row → optional source link → body.
+
+    Splitting the promote button out of the metadata row makes it read
+    as "the thing to do here" and keeps the metadata row single-purpose.
+    Entity chips are capped at `_ENTITY_CHIP_CAP` with a `+N` overflow
+    label so long entity lists don't wrap into a third visual row.
+    """
     ui.label(note.title).classes("text-h5 q-mb-xs")
+    with ui.row().classes("justify-end q-mb-sm w-full"):
+        _render_promote_button(
+            note, refresh_detail=refresh_detail, reload_list=reload_list
+        )
     with ui.row().classes("items-center gap-2 q-mb-md"):
         ui.chip(note.source, color=None).classes(
             "brief-status-chip brief-ref-chip"
         ).props("dense outline")
         ui.label(note.date.strftime("%d %b %Y")).classes("text-caption text-grey")
-        _render_promote_button(
-            note, refresh_detail=refresh_detail, reload_list=reload_list
-        )
     if note.entities:
-        with ui.row().classes("items-center gap-1 q-mb-sm no-wrap flex-wrap"):
+        with ui.row().classes("items-center gap-1 q-mb-sm flex-wrap"):
             ui.label("About:").classes("text-caption text-grey")
-            for e in note.entities:
+            visible = note.entities[:_ENTITY_CHIP_CAP]
+            overflow = len(note.entities) - len(visible)
+            for e in visible:
                 ui.chip(e, color=None).classes(
                     "brief-status-chip brief-ref-chip"
                 ).props("dense outline")
+            if overflow > 0:
+                ui.label(f"+{overflow}").classes("text-caption text-grey")
     if note.url:
         ui.link("Open source", note.url, new_tab=True).classes("q-mb-sm")
     ui.markdown(note.body, extras=MARKDOWN_EXTRAS).classes("w-full").style(
