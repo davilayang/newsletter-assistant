@@ -361,7 +361,7 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 - `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline runs as a separate compose project; webserver is exposed on the host at 127.0.0.1:3030 and Caddy reaches it via `host.docker.internal:3030`. Dagster must be started with `--path-prefix=/dags`)
 
 The server exposes:
-- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}`, `brief://{brief_id}`, `briefs://list`
+- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}` (day aggregate), `notes://list` (metadata newest-first), `brief://{brief_id}`, `briefs://list`
 - **Tools:** `search_knowledge` (read-only semantic search), `update_brief_status` (Apply-ramp write-back — flip brief status), `update_note_content` (Edit-tool surgical replace in a daily voice note from a stronger agentic-CLI session)
 - **Prompts:** `/deep-dive`, `/extract-session-todos`
 
