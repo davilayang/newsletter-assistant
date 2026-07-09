@@ -85,9 +85,10 @@ async def _toggle_promote(
         notify("Note not found — try reloading", type="negative")
         return
 
-    await refresh_detail()
-    await reload_list()
-
+    # Notify BEFORE refresh_detail / reload_list — those tear down the
+    # current slot tree (the button that was clicked), so a `ui.notify`
+    # call after them can't find its parent element and raises
+    # "The parent element this slot belongs to has been deleted."
     if new_val:
         notify("Promoted to wiki", type="positive")
     else:
@@ -108,6 +109,9 @@ async def _toggle_promote(
             timeout=6000,
             actions=[{"label": "Undo", "handler": _undo}],
         )
+
+    await refresh_detail()
+    await reload_list()
 
 
 _ENTITY_CHIP_CAP = 5
