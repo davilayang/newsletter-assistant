@@ -10,6 +10,7 @@ from core.notes import (
     list_notes,
     read_note,
     save_note,
+    set_note_promote,
     update_note_content,
 )
 
@@ -463,3 +464,80 @@ def test_update_note_content_atomic_under_simulated_failure(tmp_path, monkeypatc
     assert path.read_text(encoding="utf-8") == original
     leftover = list(tmp_path.glob(f".{path.name}.*.tmp"))
     assert leftover == []
+
+
+# ── set_note_promote ─────────────────────────────────────────────────────────
+
+
+def test_set_note_promote_flips_flag_preserves_body_and_other_fm(tmp_path):
+    """Round-trip promote false → true → false, verify body + other frontmatter
+    survives untouched. RED-1 slice of NA-2."""
+    path = save_note(
+        "Body about wiki promotion.",
+        "Wiki Promotion",
+        "https://example.com/x",
+        "Medium",
+        session_id="s1",
+        entities=["wiki", "promotion"],
+        notes_dir=tmp_path,
+    )
+    note_id = path.stem
+
+    row = set_note_promote(note_id, True, notes_dir=tmp_path)
+    assert row is not None
+    assert row.promote is True
+    assert row.title == "Wiki Promotion"
+    assert row.entities == ("wiki", "promotion")
+    assert "Body about wiki promotion." in row.body
+
+    row2 = set_note_promote(note_id, False, notes_dir=tmp_path)
+    assert row2 is not None
+    assert row2.promote is False
+
+
+def test_set_note_promote_missing_note_returns_none(tmp_path):
+    result = set_note_promote("2026-01-01_nonexistent-abcdef", True, notes_dir=tmp_path)
+    assert result is None
+
+
+def test_set_note_promote_rejects_bad_note_id(tmp_path):
+    with pytest.raises(ValueError, match="note_id must match"):
+        set_note_promote("../../../etc/passwd", True, notes_dir=tmp_path)
+
+
+def test_set_note_promote_yaml_round_trip_preserves_all_fields(tmp_path):
+    """set_note_promote is the FIRST write path to round-trip through
+    yaml.safe_load/safe_dump — verify every non-target field survives."""
+    path = save_note(
+        "Body about wiki.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        entities=["alpha", "beta", "gamma"],
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc),
+    )
+    before = read_note(path.stem, notes_dir=tmp_path)
+    assert before is not None
+
+    set_note_promote(
+        path.stem,
+        True,
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 9, 11, 0, tzinfo=timezone.utc),
+    )
+    after = read_note(path.stem, notes_dir=tmp_path)
+    assert after is not None
+
+    assert after.title == before.title
+    assert after.date == before.date
+    assert after.source == before.source
+    assert after.url == before.url
+    assert after.session_id == before.session_id
+    assert after.entities == before.entities
+    assert after.entities == ("alpha", "beta", "gamma")
+    assert after.body == before.body
+    assert after.promote is True
+    assert after.updated_at is not None and before.updated_at is not None
+    assert after.updated_at > before.updated_at

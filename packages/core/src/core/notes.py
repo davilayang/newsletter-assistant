@@ -290,3 +290,33 @@ def update_note_content(
 
     _atomic_write_text(filepath, head + body.replace(old_str, new_str, 1))
     return filepath
+
+
+def set_note_promote(
+    note_id: str,
+    promote: bool,
+    *,
+    notes_dir: Path | None = None,
+    now: datetime | None = None,
+) -> NoteRow | None:
+    """Flip a note's `promote` frontmatter flag.
+
+    Returns the updated NoteRow, or None if `note_id` doesn't resolve.
+    Preserves body and all other frontmatter fields (title, date, source,
+    url, session_id, entities). Bumps `updated_at` to `now` (default:
+    `datetime.now(tz=timezone.utc)`); `updated_at` is a freshness signal
+    only — downstream change-detection uses content-hash / mtime.
+    """
+    if _FILENAME_RE.match(note_id) is None:
+        raise ValueError(f"note_id must match <date>_<slug>-<shortid>, got {note_id!r}")
+
+    target_dir = notes_dir if notes_dir is not None else NOTES_DIR
+    filepath = target_dir / f"{note_id}.md"
+    if not filepath.exists():
+        return None
+
+    fm, body = _parse(filepath.read_text(encoding="utf-8"))
+    fm["promote"] = bool(promote)
+    fm["updated_at"] = (now or datetime.now(tz=timezone.utc)).isoformat()
+    _atomic_write_text(filepath, _serialise(fm, body))
+    return _row_from(fm, body, filepath)

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Notes-tab manual promote toggle.** Detail-pane button flips a note's `promote` frontmatter flag between `false` (outline green "Promote to wiki") and `true` (filled green "Promoted"). List rows gain a small `auto_awesome` icon prefix when promoted; a new `FilterChip("Promoted")` on the notes-tab filter row scopes the list to the promotion backlog. Promote fires a positive toast; un-promote fires a warning toast with a 6-second `Undo` action (the button label/color transition communicates *state*, not *reversibility*, so the toast carries the reversal handle). Human-only signal — no agent, no auto-classifier, no batch — matching the plan's "promotion is human judgment" invariant. Downstream: knowledge-pipeline's forthcoming `promote_notes` asset picks up `promote: true` notes and embeds them as `derived` claims on the canonical wiki entity; until that lands, promoted notes sit inert in frontmatter with no downstream effect. New public API: `core.notes.set_note_promote(note_id, promote: bool)` — atomic write, preserves body + every other frontmatter field, bumps `updated_at` (freshness signal only, not change-detection). (`packages/core/src/core/notes.py`, `services/frontend/src/frontend/{notes_panel,data,styles}.py|.css`)
+
 ### Changed
 
 - **Voice-agent `save_note` tool now accepts an `entities` hint.** The LLM can name what the note is genuinely *about* at capture time (0-5 items, specific over generic — "progressive disclosure", not "AI"); the tool caps at 5 to foreclose over-tag pollution and forwards the list into the note's frontmatter `entities:` field. Hint-only: the pipeline will resolve aliases against the canonical wiki later. Backward-compatible — omitting the arg is fine, and existing notes still carry an empty `entities: []`. (`services/agent/src/agent/tools/knowledge.py`)
