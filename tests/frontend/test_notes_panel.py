@@ -133,25 +133,3 @@ async def test_toggle_promote_missing_note_notifies_negative_and_skips_refresh(
     (msg,), kwargs = notify.call_args
     assert "not found" in msg.lower()
     assert kwargs.get("type") == "negative"
-
-
-import pytest
-
-
-@pytest.mark.parametrize(
-    "url,expected",
-    [
-        ("", False),
-        ("https://knowledge-queue.example/kp_queue::abc", False),
-        ("https://foo.test/x", False),
-        ("http://something.invalid", False),
-        ("http://localhost.localhost/", False),
-        ("https://medium.com/p/123", True),
-        ("https://real.example.com/foo", True),
-        ("https://www.example.com", True),
-    ],
-)
-def test_is_real_url(url, expected):
-    from frontend.notes_panel import _is_real_url
-
-    assert _is_real_url(url) is expected

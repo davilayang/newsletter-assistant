@@ -113,21 +113,6 @@ async def _toggle_promote(
 _ENTITY_CHIP_CAP = 5
 
 
-def _is_real_url(url: str) -> bool:
-    """False for empty urls and RFC 2606 reserved TLDs (`.example`,
-    `.test`, `.invalid`, `.localhost`) — these never resolve. kp_queue-
-    sourced notes historically carry `https://knowledge-queue.example/…`
-    placeholder urls that would render a broken "Open source" link.
-    """
-    if not url:
-        return False
-    lowered = url.lower()
-    for tld in (".example", ".test", ".invalid", ".localhost"):
-        if f"{tld}/" in lowered or lowered.endswith(tld):
-            return False
-    return True
-
-
 def _render_note_detail(
     note: NoteRow,
     *,
@@ -165,7 +150,7 @@ def _render_note_detail(
                 ).props("dense outline")
             if overflow > 0:
                 ui.label(f"+{overflow}").classes("text-caption text-grey")
-    if _is_real_url(note.url):
+    if note.url:
         ui.link("Open source", note.url, new_tab=True).classes("q-mb-sm")
     ui.markdown(note.body, extras=MARKDOWN_EXTRAS).classes("w-full").style(
         "overflow-wrap:break-word; word-break:break-word; min-width:0"
