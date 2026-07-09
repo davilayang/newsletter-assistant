@@ -113,31 +113,47 @@ async def _toggle_promote(
 _ENTITY_CHIP_CAP = 5
 
 
+def _is_real_url(url: str) -> bool:
+    """False for empty urls and RFC 2606 reserved TLDs (`.example`,
+    `.test`, `.invalid`, `.localhost`) — these never resolve. kp_queue-
+    sourced notes historically carry `https://knowledge-queue.example/…`
+    placeholder urls that would render a broken "Open source" link.
+    """
+    if not url:
+        return False
+    lowered = url.lower()
+    for tld in (".example", ".test", ".invalid", ".localhost"):
+        if f"{tld}/" in lowered or lowered.endswith(tld):
+            return False
+    return True
+
+
 def _render_note_detail(
     note: NoteRow,
     *,
     refresh_detail: Callable[[], Awaitable[None]],
     reload_list: Callable[[], Awaitable[None]],
 ) -> None:
-    """Right pane, header order (density tuned per ui-designer):
-    title → right-aligned promote action row → source + date metadata →
-    optional entities-hint row → optional source link → body.
+    """Right pane, header order: title → single metadata row (source chip
+    + date on the left, promote button on the right) → optional
+    entities-hint row → optional source link → body.
 
-    Splitting the promote button out of the metadata row makes it read
-    as "the thing to do here" and keeps the metadata row single-purpose.
-    Entity chips are capped at `_ENTITY_CHIP_CAP` with a `+N` overflow
-    label so long entity lists don't wrap into a third visual row.
+    Single justify-between header row keeps the metadata + primary action
+    on one horizontal band; a separate action row leaves an awkward
+    vertical strip on the left of the promote button. Entity chips are
+    capped at `_ENTITY_CHIP_CAP` with a `+N` overflow label so long
+    entity lists don't wrap into a third visual row.
     """
     ui.label(note.title).classes("text-h5 q-mb-xs")
-    with ui.row().classes("justify-end q-mb-sm w-full"):
+    with ui.row().classes("items-center justify-between q-mb-md w-full no-wrap"):
+        with ui.row().classes("items-center gap-2"):
+            ui.chip(note.source, color=None).classes(
+                "brief-status-chip brief-ref-chip"
+            ).props("dense outline")
+            ui.label(note.date.strftime("%d %b %Y")).classes("text-caption text-grey")
         _render_promote_button(
             note, refresh_detail=refresh_detail, reload_list=reload_list
         )
-    with ui.row().classes("items-center gap-2 q-mb-md"):
-        ui.chip(note.source, color=None).classes(
-            "brief-status-chip brief-ref-chip"
-        ).props("dense outline")
-        ui.label(note.date.strftime("%d %b %Y")).classes("text-caption text-grey")
     if note.entities:
         with ui.row().classes("items-center gap-1 q-mb-sm flex-wrap"):
             ui.label("About:").classes("text-caption text-grey")
@@ -149,7 +165,7 @@ def _render_note_detail(
                 ).props("dense outline")
             if overflow > 0:
                 ui.label(f"+{overflow}").classes("text-caption text-grey")
-    if note.url:
+    if _is_real_url(note.url):
         ui.link("Open source", note.url, new_tab=True).classes("q-mb-sm")
     ui.markdown(note.body, extras=MARKDOWN_EXTRAS).classes("w-full").style(
         "overflow-wrap:break-word; word-break:break-word; min-width:0"
