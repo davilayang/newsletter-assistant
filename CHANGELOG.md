@@ -7,6 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Voice notes now save one file per note under `data/notes/` (was: one shared `<date>_notes.md` day-file per day).** Each note is written to `<date>_<slug>-<shortid>.md` with a YAML frontmatter block (`title`, `date`, `source`, `url`, `session_id`, `entities`, `promote`, `updated_at`) plus the markdown body. `<shortid>` is `sha256(f"{title}|{session_id or date}")[:6]` — deterministic in the (title, session_id, date) triple, so repeated saves of the same content overwrite one file (idempotent) while distinct sessions or titles get distinct files even on same-day repeats. Prod live-corpus check confirms the 24-bit hash space is safe against birthday collisions at observed daily volumes (max 24 notes/day → collision probability ≈ 1.7e-5). Independent win: each note becomes its own vector-embedding target once kp re-indexes, replacing the current whole-day chunk. The new `entities: []` + `promote: false` fields are placeholders for later slices (agent-authored hints; UI-driven manual promote to the wiki). (`packages/core/src/core/notes.py`)
+- **MCP `note://daily/{date}` reshaped from single-file read to per-day aggregate.** The handler now walks `list_notes()`, keeps rows whose `date` matches, and concatenates them into one markdown blob (each entry prefixed with its `## <title>` + `> **Source:**` header, separator between). Returns `{date, note_count, note_ids[], char_count, content}`. Zero-tool client-side grep over a whole day's notes stays a single fetch. (`packages/mcp/src/mcp_server/resources.py`)
+- **MCP `update_note_content` tool now keys by `note_id` instead of `note_date`.** The old day-file model let one date resolve to many notes; the new per-file model needs an id. `note_id` is the filename stem (surfaced by the new `notes://list` resource). Rejects malformed ids (`<date>_<slug>-<shortid>` shape) at the boundary — same path-traversal guard the ISO-date validator provided. **Breaking:** any pre-existing caller passing `note_date=` needs to switch to `note_id=`. (`packages/mcp/src/mcp_server/{tools,app}.py`, `packages/core/src/core/notes.py`)
+
+### Added
+
+- **New MCP resource `notes://list`.** Mirrors the existing `briefs://list` shape — metadata-only listing of all notes, newest-first, with `{note_id, date, title, source, url, session_id, entities, promote, updated_at}` per row. Fetch bodies via `note://daily/<date>` or patch by `note_id` via `update_note_content`. (`packages/mcp/src/mcp_server/{resources,app}.py`)
+- **Migration script `scripts/migrate_notes_per_file.py`** (throwaway). Walks every `data/notes/<date>_notes.md`, parses the `## <title>` + `> **Source:**` entry signature, and rewrites each as its own per-note file with frontmatter. Idempotent (same input → same filenames) and dry-run by default; `--apply` writes and deletes source day-files unless `--keep-day-files` is set. Dry-run against prod: 69 day-files → 264 notes.
+
 ---
 
 ## [0.44.0] — 2026-07-08

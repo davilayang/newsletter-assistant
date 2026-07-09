@@ -181,7 +181,7 @@ packages/
     gmail/
       client.py           # OAuth 2.0 auth flow + Gmail service client; non-interactive auth raises GmailAuthRevoked instead of opening a browser
       ops.py              # list_messages, get_message_content, get_message_html_body (headless: interactive=False, dead token raises GmailAuthRevoked)
-    notes.py              # Append-only markdown notes writer → data/notes/<date>_notes.md
+    notes.py              # Per-note markdown writer → data/notes/<date>_<slug>-<shortid>.md (YAML frontmatter + body); one file per note, deterministic shortid (sha256(title|session_id|date)[:6])
     briefs.py             # File-based brief store — save_brief, read_brief, list_briefs, count_briefs; BriefRow; writes to data/briefs/<uuid7>_<slug>.md
     extraction/           # Pydantic schemas for the three-call extraction payload — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)
       schemas.py
@@ -275,7 +275,7 @@ data/                     # Runtime — gitignored
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
   sessions.db             # Voice session transcripts + user preferences
-  notes/                  # Saved voice session notes (markdown per day)
+  notes/                  # Saved voice session notes — one markdown file per note (`<date>_<slug>-<shortid>.md`) with YAML frontmatter
   briefs/                 # MCP exit-ramp briefs — one .md file per brief (<uuid7>_<slug>.md)
   chroma/                 # (no longer used) — vector recall now reads the shared Chroma HTTP server owned by knowledge-pipeline; no local index
   research_output/        # Legacy artifacts from the retired research panel — retained on disk, no longer written

@@ -95,8 +95,14 @@ def session_transcript(session_id: str) -> dict[str, Any]:
 
 @mcp.resource("note://daily/{date}")
 def note(date: str) -> dict[str, Any]:
-    """Daily voice-session notes file (markdown)."""
+    """Day aggregate of per-note files for the given date."""
     return _resources.note_resource(date=date)
+
+
+@mcp.resource("notes://list")
+def notes_list() -> dict[str, Any]:
+    """Note metadata listing, newest first; fetch bodies via note://daily/<date>."""
+    return _resources.notes_list_resource()
 
 
 @mcp.resource("brief://{brief_id}")
@@ -176,32 +182,34 @@ def update_brief_status(
 
 
 @mcp.tool(annotations=_WRITE_TOOL_DEFAULTS)
-def update_note_content(note_date: str, old_str: str, new_str: str) -> dict[str, Any]:
-    """Surgically replace a span inside a daily voice note (Edit-tool semantics).
+def update_note_content(note_id: str, old_str: str, new_str: str) -> dict[str, Any]:
+    """Surgically replace a span inside one voice note (Edit-tool semantics).
 
-    Use this when the voice-captured note for a given date has a garbled or
-    weak phrasing you want to fix in a stronger session. Read the note first
-    via ``note://daily/{date}`` to identify the exact span to patch.
+    Use this when a voice-captured note has a garbled or weak phrasing you
+    want to fix in a stronger session. Read the note first — either the day
+    aggregate via ``note://daily/{date}`` or the metadata via
+    ``notes://list`` — to find the ``note_id`` and identify the exact span.
 
     ``old_str`` MUST match exactly once in the file — include enough
     surrounding context to disambiguate. Pass ``new_str=""`` to delete the
     matched span outright.
 
     Args:
-        note_date: ISO date (YYYY-MM-DD) identifying the daily note file.
+        note_id: filename stem of the note (``<date>_<slug>-<shortid>``),
+            e.g. from ``notes://list``.
         old_str: exact substring currently in the note.
         new_str: replacement substring (empty deletes the span).
 
-    Returns ``{"note_date", "path", "match_count": 1, "bytes_delta"}`` on
+    Returns ``{"note_id", "path", "match_count": 1, "bytes_delta"}`` on
     success. Errors surface as ``isError: true`` tool results with text
-    ``"no note for date: <date>"`` for an unknown date,
-    ``"note_date must be ISO YYYY-MM-DD, got '<value>'"`` for malformed date,
-    or ``"no match for old_str in <file>"`` /
+    ``"no note for id: <id>"`` for an unknown id,
+    ``"note_id must match <date>_<slug>-<shortid>, got '<value>'"`` for a
+    malformed id, or ``"no match for old_str in <file>"`` /
     ``"ambiguous: old_str matches N times in <file>"`` when the span isn't
     unique (widen the span and retry).
     """
     return _tools.update_note_content(
-        note_date=note_date,
+        note_id=note_id,
         old_str=old_str,
         new_str=new_str,
     )
