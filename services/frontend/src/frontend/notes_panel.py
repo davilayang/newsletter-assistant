@@ -108,7 +108,7 @@ def _render_note_detail(
     reload_list: Callable[[], Awaitable[None]],
 ) -> None:
     """Right pane: title, source + date caption, promote toggle button,
-    optional source link, body."""
+    optional entities-hint row, optional source link, body."""
     ui.label(note.title).classes("text-h5 q-mb-xs")
     with ui.row().classes("items-center gap-2 q-mb-md"):
         ui.chip(note.source, color=None).classes(
@@ -118,6 +118,13 @@ def _render_note_detail(
         _render_promote_button(
             note, refresh_detail=refresh_detail, reload_list=reload_list
         )
+    if note.entities:
+        with ui.row().classes("items-center gap-1 q-mb-sm no-wrap flex-wrap"):
+            ui.label("About:").classes("text-caption text-grey")
+            for e in note.entities:
+                ui.chip(e, color=None).classes(
+                    "brief-status-chip brief-ref-chip"
+                ).props("dense outline")
     if note.url:
         ui.link("Open source", note.url, new_tab=True).classes("q-mb-sm")
     ui.markdown(note.body, extras=MARKDOWN_EXTRAS).classes("w-full").style(

@@ -320,3 +320,33 @@ def set_note_promote(
     fm["updated_at"] = (now or datetime.now(tz=timezone.utc)).isoformat()
     _atomic_write_text(filepath, _serialise(fm, body))
     return _row_from(fm, body, filepath)
+
+
+def set_note_entities(
+    note_id: str,
+    entities: list[str],
+    *,
+    notes_dir: Path | None = None,
+    now: datetime | None = None,
+) -> NoteRow | None:
+    """Set a note's `entities` frontmatter list (hard-capped at 5, order
+    preserved). Symmetric to `set_note_promote`: preserves body + every
+    other frontmatter field, bumps `updated_at`.
+
+    Returns the updated NoteRow, or None if `note_id` doesn't resolve.
+    Used by the backfill lane (subagent-driven entity extraction over
+    older notes) and any future "correct entities" surface.
+    """
+    if _FILENAME_RE.match(note_id) is None:
+        raise ValueError(f"note_id must match <date>_<slug>-<shortid>, got {note_id!r}")
+
+    target_dir = notes_dir if notes_dir is not None else NOTES_DIR
+    filepath = target_dir / f"{note_id}.md"
+    if not filepath.exists():
+        return None
+
+    fm, body = _parse(filepath.read_text(encoding="utf-8"))
+    fm["entities"] = list(entities)[:5]
+    fm["updated_at"] = (now or datetime.now(tz=timezone.utc)).isoformat()
+    _atomic_write_text(filepath, _serialise(fm, body))
+    return _row_from(fm, body, filepath)

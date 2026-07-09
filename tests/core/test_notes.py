@@ -10,6 +10,7 @@ from core.notes import (
     list_notes,
     read_note,
     save_note,
+    set_note_entities,
     set_note_promote,
     update_note_content,
 )
@@ -541,3 +542,61 @@ def test_set_note_promote_yaml_round_trip_preserves_all_fields(tmp_path):
     assert after.promote is True
     assert after.updated_at is not None and before.updated_at is not None
     assert after.updated_at > before.updated_at
+
+
+# ── set_note_entities ────────────────────────────────────────────────────────
+
+
+def test_set_note_entities_writes_list_preserves_body_and_other_fm(tmp_path):
+    """Backfill lane: set entities on an existing note; body + other frontmatter
+    untouched; updated_at bumped."""
+    path = save_note(
+        "Body about wiki promotion.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc),
+    )
+    row = set_note_entities(
+        path.stem,
+        ["wiki", "promotion", "derived claims"],
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 9, 11, 0, tzinfo=timezone.utc),
+    )
+    assert row is not None
+    assert row.entities == ("wiki", "promotion", "derived claims")
+    assert row.title == "T"
+    assert "Body about wiki promotion." in row.body
+    assert row.updated_at is not None
+    assert row.updated_at.isoformat() == "2026-07-09T11:00:00+00:00"
+
+
+def test_set_note_entities_caps_at_five(tmp_path):
+    path = save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    row = set_note_entities(
+        path.stem,
+        ["a", "b", "c", "d", "e", "f", "g"],
+        notes_dir=tmp_path,
+    )
+    assert row is not None
+    assert row.entities == ("a", "b", "c", "d", "e")
+
+
+def test_set_note_entities_missing_note_returns_none(tmp_path):
+    assert (
+        set_note_entities("2026-01-01_nope-abcdef", ["x"], notes_dir=tmp_path) is None
+    )
+
+
+def test_set_note_entities_rejects_bad_note_id(tmp_path):
+    with pytest.raises(ValueError, match="note_id must match"):
+        set_note_entities("../etc/passwd", ["x"], notes_dir=tmp_path)
