@@ -172,3 +172,8 @@ async def list_notes() -> list[_notes.NoteRow]:
 async def read_note(note_id: str) -> _notes.NoteRow | None:
     """Fetch a single note by id; thin facade over `core.notes.read_note`."""
     return await run.io_bound(_notes.read_note, note_id)
+
+
+async def set_note_promote(note_id: str, promote: bool) -> _notes.NoteRow | None:
+    """Flip a note's promote flag; thin facade over `core.notes.set_note_promote`."""
+    return await run.io_bound(_notes.set_note_promote, note_id, promote)

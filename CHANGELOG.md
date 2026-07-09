@@ -7,9 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.45.1] — 2026-07-09
+
+### Added
+
+- **Notes-tab promote-to-wiki toggle + entities display.** Detail pane grows a promote button (outline green ↔ filled green), an "About:" chip row rendering `entities` (cap 5, `+N` overflow), and a `FilterChip("Promoted")`. List rows carry a `auto_awesome` prefix + green `:has()` left-border when promoted, plus a `· N entities` suffix. Promote fires a positive toast; un-promote a warning toast with restore-instruction text (no interactive Undo — a Python callable can't cross NiceGUI's websocket JSON bridge). Human-only signal; downstream kp `promote_notes` picks up `promote: true` and embeds as `derived` claims, inert until it lands. New public APIs: `core.notes.set_note_promote` + `set_note_entities` — atomic, body + other-frontmatter preserved, bumps `updated_at`. (`packages/core/src/core/notes.py`, `services/frontend/src/frontend/{notes_panel,data,styles}.py|.css`)
+
 ### Changed
 
-- **Voice-agent `save_note` tool now accepts an `entities` hint.** The LLM can name what the note is genuinely *about* at capture time (0-5 items, specific over generic — "progressive disclosure", not "AI"); the tool caps at 5 to foreclose over-tag pollution and forwards the list into the note's frontmatter `entities:` field. Hint-only: the pipeline will resolve aliases against the canonical wiki later. Backward-compatible — omitting the arg is fine, and existing notes still carry an empty `entities: []`. (`services/agent/src/agent/tools/knowledge.py`)
+- **Voice-agent `save_note` gains an `entities` arg.** LLM tags what a note is *about* — most-relevant first, cap 5 (order carries salience; tail-drop matches intent). Hint-only; kp resolves aliases later. Backward-compatible: omitting the arg leaves `entities: []`. (`services/agent/src/agent/tools/knowledge.py`)
 
 ---
 

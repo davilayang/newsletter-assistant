@@ -290,3 +290,52 @@ def update_note_content(
 
     _atomic_write_text(filepath, head + body.replace(old_str, new_str, 1))
     return filepath
+
+
+def set_note_promote(
+    note_id: str,
+    promote: bool,
+    *,
+    notes_dir: Path | None = None,
+    now: datetime | None = None,
+) -> NoteRow | None:
+    """Flip `promote` in frontmatter; preserves body + all other fields;
+    bumps `updated_at`. Returns updated NoteRow, or None if not found."""
+    if _FILENAME_RE.match(note_id) is None:
+        raise ValueError(f"note_id must match <date>_<slug>-<shortid>, got {note_id!r}")
+
+    target_dir = notes_dir if notes_dir is not None else NOTES_DIR
+    filepath = target_dir / f"{note_id}.md"
+    if not filepath.exists():
+        return None
+
+    fm, body = _parse(filepath.read_text(encoding="utf-8"))
+    fm["promote"] = bool(promote)
+    fm["updated_at"] = (now or datetime.now(tz=timezone.utc)).isoformat()
+    _atomic_write_text(filepath, _serialise(fm, body))
+    return _row_from(fm, body, filepath)
+
+
+def set_note_entities(
+    note_id: str,
+    entities: list[str],
+    *,
+    notes_dir: Path | None = None,
+    now: datetime | None = None,
+) -> NoteRow | None:
+    """Set `entities` in frontmatter (cap 5, order preserved); preserves
+    body + all other fields; bumps `updated_at`. Backfill lane for older
+    notes. Returns updated NoteRow, or None if not found."""
+    if _FILENAME_RE.match(note_id) is None:
+        raise ValueError(f"note_id must match <date>_<slug>-<shortid>, got {note_id!r}")
+
+    target_dir = notes_dir if notes_dir is not None else NOTES_DIR
+    filepath = target_dir / f"{note_id}.md"
+    if not filepath.exists():
+        return None
+
+    fm, body = _parse(filepath.read_text(encoding="utf-8"))
+    fm["entities"] = list(entities)[:5]
+    fm["updated_at"] = (now or datetime.now(tz=timezone.utc)).isoformat()
+    _atomic_write_text(filepath, _serialise(fm, body))
+    return _row_from(fm, body, filepath)

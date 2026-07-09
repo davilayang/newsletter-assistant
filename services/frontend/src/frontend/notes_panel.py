@@ -1,10 +1,6 @@
-# src/frontend/notes_panel.py
-# Notes tab — read-only per-note browse of the daily voice notes, grouped under
-# date headers. Reuses ListDetailPanel; writes stay on save_note / the
-# update_note_content MCP tool.
-
 import logging
 
+from collections.abc import Awaitable, Callable
 from datetime import date
 
 from core.notes import NoteRow
@@ -12,6 +8,7 @@ from nicegui import ui
 
 from frontend import data
 from frontend.list_detail_panel import (
+    FilterChip,
     ListDetailConfig,
     ListDetailPanel,
     build_list_detail_panel,
@@ -36,23 +33,87 @@ def _date_group_label(d: date) -> str:
 
 
 def _render_note_row(note: NoteRow) -> None:
-    """Two-line list row: title + source badge (date comes from the group header)."""
-    ui.label(note.title).classes("note-row-title text-weight-medium")
+    """List row: title (+ auto_awesome prefix when promoted) / source + entity
+    count. `.note-row-promoted-icon` is a `:has()` hook — parent card gains a
+    green left-border when the icon is present."""
+    with ui.row().classes("items-center gap-1 no-wrap"):
+        if note.promote:
+            ui.icon("auto_awesome", size="0.9rem").classes(
+                "text-secondary note-row-promoted-icon"
+            )
+        ui.label(note.title).classes("note-row-title text-weight-medium")
     with ui.row().classes("items-center gap-2 q-mt-xs"):
-        # Quiet metadata badge — reuses the brief ref-chip token treatment.
         ui.chip(note.source, color=None).classes(
             "brief-status-chip brief-ref-chip"
         ).props("dense outline")
+        if note.entities:
+            n = len(note.entities)
+            ui.label(f"· {n} entit{'y' if n == 1 else 'ies'}").classes(
+                "text-caption text-grey"
+            )
 
 
-def _render_note_detail(note: NoteRow) -> None:
-    """Right pane: title, source + date caption, optional source link, body."""
+async def _toggle_promote(
+    row: NoteRow,
+    *,
+    refresh_detail: Callable[[], Awaitable[None]],
+    reload_list: Callable[[], Awaitable[None]],
+    notify: Callable[..., object],
+) -> None:
+    """Flip promote flag; on file-missing, negative toast + no refresh."""
+    new_val = not row.promote
+    updated = await data.set_note_promote(row.note_id, new_val)
+    if updated is None:
+        notify("Note not found — try reloading", type="negative")
+        return
+
+    # Notify BEFORE refresh — refresh tears down the click's slot; ui.notify
+    # then can't resolve its parent.
+    if new_val:
+        notify("Promoted to wiki", type="positive")
+    else:
+        notify(
+            "Un-promoted — click 'Promote to wiki' to restore",
+            type="warning",
+            timeout=6000,
+        )
+
+    await refresh_detail()
+    await reload_list()
+
+
+_ENTITY_CHIP_CAP = 5
+
+
+def _render_note_detail(
+    note: NoteRow,
+    *,
+    refresh_detail: Callable[[], Awaitable[None]],
+    reload_list: Callable[[], Awaitable[None]],
+) -> None:
+    """Detail pane: title / metadata + promote button (justify-between) /
+    entities / source link / body."""
     ui.label(note.title).classes("text-h5 q-mb-xs")
-    with ui.row().classes("items-center gap-2 q-mb-md"):
-        ui.chip(note.source, color=None).classes(
-            "brief-status-chip brief-ref-chip"
-        ).props("dense outline")
-        ui.label(note.date.strftime("%d %b %Y")).classes("text-caption text-grey")
+    with ui.row().classes("items-center justify-between q-mb-md w-full no-wrap"):
+        with ui.row().classes("items-center gap-2"):
+            ui.chip(note.source, color=None).classes(
+                "brief-status-chip brief-ref-chip"
+            ).props("dense outline")
+            ui.label(note.date.strftime("%d %b %Y")).classes("text-caption text-grey")
+        _render_promote_button(
+            note, refresh_detail=refresh_detail, reload_list=reload_list
+        )
+    if note.entities:
+        with ui.row().classes("items-center gap-1 q-mb-sm flex-wrap"):
+            ui.label("About:").classes("text-caption text-grey")
+            visible = note.entities[:_ENTITY_CHIP_CAP]
+            overflow = len(note.entities) - len(visible)
+            for e in visible:
+                ui.chip(e, color=None).classes(
+                    "brief-status-chip brief-ref-chip"
+                ).props("dense outline")
+            if overflow > 0:
+                ui.label(f"+{overflow}").classes("text-caption text-grey")
     if note.url:
         ui.link("Open source", note.url, new_tab=True).classes("q-mb-sm")
     ui.markdown(note.body, extras=MARKDOWN_EXTRAS).classes("w-full").style(
@@ -60,17 +121,59 @@ def _render_note_detail(note: NoteRow) -> None:
     )
 
 
+def _render_promote_button(
+    note: NoteRow,
+    *,
+    refresh_detail: Callable[[], Awaitable[None]],
+    reload_list: Callable[[], Awaitable[None]],
+) -> None:
+    label = "Promoted" if note.promote else "Promote to wiki"
+    state_class = "note-promoted" if note.promote else "note-not-promoted"
+
+    async def _click() -> None:
+        await _toggle_promote(
+            note,
+            refresh_detail=refresh_detail,
+            reload_list=reload_list,
+            notify=ui.notify,
+        )
+
+    btn = ui.button(label, icon="auto_awesome", on_click=_click).classes(
+        f"brief-status-chip {state_class}"
+    )
+    if note.promote:
+        btn.props("unelevated dense")
+    else:
+        btn.props("outline dense")
+
+
 def build_notes_panel() -> ListDetailPanel:
     """Notes tab panel — generic ListDetailPanel + note-specific renderers."""
-    return build_list_detail_panel(
+    panel_holder: dict = {}
+
+    def _render(note: NoteRow) -> None:
+        panel = panel_holder["panel"]
+        # refetch_detail re-reads from disk; plain refresh_detail would
+        # repaint the cached NoteRow so the promote button never flips.
+        _render_note_detail(
+            note,
+            refresh_detail=panel.refetch_detail,
+            reload_list=panel.reload,
+        )
+
+    panel = build_list_detail_panel(
         ListDetailConfig(
             title="Notes",
             fetch_list=data.list_notes,
             fetch_detail=data.read_note,
             summary_key=lambda n: n.note_id,
             render_row=_render_note_row,
-            render_detail=_render_note_detail,
+            render_detail=_render,
             group_by=lambda n: _date_group_label(n.date),
+            filters=[
+                FilterChip("All", lambda _n: True),
+                FilterChip("Promoted", lambda n: n.promote),
+            ],
             page_size=15,
             load_more_step=10,
             empty_state_text=(
@@ -79,3 +182,5 @@ def build_notes_panel() -> ListDetailPanel:
             empty_state_icon="notes",
         )
     )
+    panel_holder["panel"] = panel
+    return panel
