@@ -208,3 +208,91 @@ def test_fetch_entity_malformed_resolve_entry_returns_none(
     wiki = _build_wiki(tmp_path, resolve=resolve)
     monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
     assert wiki_pages.fetch_entity("e_broken") is None
+
+
+# ── NA-3: derived-bearing pages (mock KP-3 output) ────────────────────────────
+#
+# KP-3 (`knowledge-pipeline/ai-plannings/2026-07-08_note-entity-promote-to-wiki.md`)
+# will emit `has_derived: true` + a "## From my notes" body section on entities
+# carrying promoted-note derived claims. NA reads them so recall + MCP surface
+# the user's own synthesis, typed-separate from Reported/Opinion (framing §7).
+# Fixture is hand-crafted to match the target shape; real KP output not yet live.
+
+_DERIVED_PAGE = """\
+---
+entity_id: e_ah
+title: Agent Harness
+entity_type: concept
+summary: Runtime scaffolding around an agent's core loop.
+aliases: [agent harness]
+related: []
+sources: ['medium::https://example.com/harness']
+num_sources: 2
+has_derived: true
+updated_at: 2026-07-08
+---
+
+## Reported
+
+- Harnesses coordinate tool binding, memory, and turn shape.
+
+## Opinion
+
+- The prompt is the harness's shortest-lived surface.
+
+## From my notes
+
+- <2026-07-05 note> — the framework distils across HARNESS.md +
+  progressive disclosure; the harness is what survives when the model swaps.
+"""
+
+
+def _build_derived_wiki(tmp: Path) -> Path:
+    resolve = {
+        "schema_version": 1,
+        "aliases": {"agent harness": "e_ah"},
+        "entities": {
+            "e_ah": {
+                "name": "Agent Harness",
+                "type": "concept",
+                "file": "agent-harness-ah.md",
+                "num_sources": 2,
+                "page_hash": "H_AH",
+            }
+        },
+        "snapshot_id": "snap_ah",
+    }
+    wiki = tmp / "wiki"
+    (wiki / "_index").mkdir(parents=True)
+    (wiki / "agent-harness-ah.md").write_text(_DERIVED_PAGE, encoding="utf-8")
+    (wiki / "_index" / "resolve.json").write_text(json.dumps(resolve), encoding="utf-8")
+    return wiki
+
+
+def test_fetch_entity_surfaces_has_derived_true(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A page carrying `has_derived: true` in frontmatter surfaces the flag so
+    # recall can present the "From my notes" section as user synthesis.
+    wiki = _build_derived_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    page = wiki_pages.fetch_entity("e_ah")
+    assert page is not None
+    assert page.has_derived is True
+
+
+def test_fetch_entity_splits_body_into_sections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Body split by `## <Section>` headers into a normalised dict so recall +
+    # MCP can present the "From my notes" text as the user's own synthesis,
+    # typed-separate from Reported/Opinion (framing §7).
+    wiki = _build_derived_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    page = wiki_pages.fetch_entity("e_ah")
+    assert page is not None
+    assert "framework distils across HARNESS.md" in page.sections["from_my_notes"]
+    assert "Harnesses coordinate tool binding" in page.sections["reported"]
+    assert "prompt is the harness's shortest-lived surface" in page.sections["opinion"]
