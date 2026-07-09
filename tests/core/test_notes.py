@@ -1,195 +1,365 @@
-"""Tests for core.notes — save_note prepends newest notes at top."""
+"""Tests for core.notes — per-note file storage under data/notes/."""
 
-from pathlib import Path
+from datetime import datetime, timezone
 
 import pytest
+import yaml
 
-from core.notes import NoteRow, list_notes, read_note, save_note, update_note_content
+from core.notes import (
+    NoteRow,
+    list_notes,
+    read_note,
+    save_note,
+    update_note_content,
+)
 
-
-def test_save_note_creates_file(tmp_path, monkeypatch):
-    monkeypatch.setattr("core.notes.NOTES_DIR", tmp_path)
-
-    path = save_note("My note", "Title A", "https://example.com/a")
-
-    assert path.exists()
-    text = path.read_text()
-    assert "## Title A" in text
-    assert "https://example.com/a" in text
-    assert "My note" in text
+# ── save_note ────────────────────────────────────────────────────────────────
 
 
-def test_save_note_prepends_newest_first(tmp_path, monkeypatch):
-    monkeypatch.setattr("core.notes.NOTES_DIR", tmp_path)
-
-    save_note("First note", "Article 1", "https://example.com/1")
-    save_note("Second note", "Article 2", "https://example.com/2")
-
-    files = list(tmp_path.glob("*_notes.md"))
-    assert len(files) == 1
-
-    text = files[0].read_text()
-    pos_second = text.index("Article 2")
-    pos_first = text.index("Article 1")
-    assert pos_second < pos_first, "Newest note should appear before older note"
-
-
-def test_save_note_preserves_existing_content(tmp_path, monkeypatch):
-    monkeypatch.setattr("core.notes.NOTES_DIR", tmp_path)
-
-    save_note("Content A", "Title A", "https://a.com")
-    save_note("Content B", "Title B", "https://b.com")
-    save_note("Content C", "Title C", "https://c.com")
-
-    text = Path(list(tmp_path.glob("*_notes.md"))[0]).read_text()
-    assert "Content A" in text
-    assert "Content B" in text
-    assert "Content C" in text
-
-
-# ── list_notes / read_note (per-note parser) ─────────────────────────────────
-
-
-def test_list_notes_parses_two_entries(tmp_path):
-    body = (
-        "## Second Title\n"
-        "> **Source:** The Batch | https://example.com/2\n\n"
-        "Body two.\n"
-        "\n---\n\n"
-        "## First Title\n"
-        "> **Source:** Medium | https://example.com/1\n\n"
-        "Body one.\n"
-        "\n---\n\n"
+def test_save_note_writes_one_file_per_note(tmp_path):
+    save_note(
+        "First body.",
+        "Title A",
+        "https://example.com/a",
+        session_id="s1",
+        notes_dir=tmp_path,
     )
-    (tmp_path / "2026-06-22_notes.md").write_text(body, encoding="utf-8")
+    save_note(
+        "Second body.",
+        "Title B",
+        "https://example.com/b",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
 
+    files = sorted(tmp_path.glob("*.md"))
+    assert len(files) == 2, "each save_note should produce its own file"
+
+
+def test_save_note_filename_stable_across_repeated_saves(tmp_path):
+    """Same (title, session_id, date, body) → same filename (idempotent overwrite)."""
+    now = datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc)
+    p1 = save_note(
+        "Same body.",
+        "My Title",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=now,
+    )
+    p2 = save_note(
+        "Same body.",
+        "My Title",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=now,
+    )
+    assert p1 == p2
+    assert len(list(tmp_path.glob("*.md"))) == 1
+
+
+def test_save_note_same_title_and_session_different_bodies_get_distinct_files(tmp_path):
+    """Older notes have session_id=None; body-in-shortid prevents collapsing
+    multiple sub-notes saved under the same article title."""
+    now = datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc)
+    p1 = save_note(
+        "First sub-note body.",
+        "Top 20 AI Projects",
+        "https://x/a",
+        session_id=None,
+        notes_dir=tmp_path,
+        now=now,
+    )
+    p2 = save_note(
+        "Second sub-note body.",
+        "Top 20 AI Projects",
+        "https://x/a",
+        session_id=None,
+        notes_dir=tmp_path,
+        now=now,
+    )
+    assert p1 != p2
+    assert len(list(tmp_path.glob("*.md"))) == 2
+
+
+def test_save_note_same_title_different_session_gets_distinct_files(tmp_path):
+    now = datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc)
+    p1 = save_note(
+        "b.",
+        "Same Title",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=now,
+    )
+    p2 = save_note(
+        "b.",
+        "Same Title",
+        "https://x/a",
+        session_id="s2",
+        notes_dir=tmp_path,
+        now=now,
+    )
+    assert p1 != p2
+    assert len(list(tmp_path.glob("*.md"))) == 2
+
+
+def test_save_note_writes_yaml_frontmatter(tmp_path):
+    now = datetime(2026, 7, 9, 14, 23, tzinfo=timezone.utc)
+    path = save_note(
+        "Body prose.",
+        "My Note",
+        "https://example.com/x",
+        source="The Batch",
+        session_id="sess-1",
+        notes_dir=tmp_path,
+        now=now,
+    )
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    head, _, _ = text[4:].partition("\n---\n")
+    fm = yaml.safe_load(head)
+    assert fm["title"] == "My Note"
+    assert fm["date"] == "2026-07-09"
+    assert fm["source"] == "The Batch"
+    assert fm["url"] == "https://example.com/x"
+    assert fm["session_id"] == "sess-1"
+    assert fm["entities"] == []
+    assert fm["promote"] is False
+    assert fm["updated_at"] == "2026-07-09T14:23:00+00:00"
+
+
+def test_save_note_folds_personal_connection_into_body(tmp_path):
+    path = save_note(
+        "Article summary.",
+        "T",
+        "https://x/a",
+        personal_connection="Ties to my prompt-eval work.",
+        notes_dir=tmp_path,
+    )
+    body = path.read_text(encoding="utf-8").split("\n---\n\n", 1)[1]
+    assert "Article summary." in body
+    assert "**Personal connection:** Ties to my prompt-eval work." in body
+
+
+def test_save_note_filename_matches_expected_shape(tmp_path):
+    now = datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc)
+    path = save_note(
+        "b.",
+        "Agent Harness",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=now,
+    )
+    assert path.name.startswith("2026-07-09_agent-harness-")
+    assert path.name.endswith(".md")
+    # shortid is exactly 6 hex chars between the slug and .md
+    stem = path.stem
+    tail = stem.rsplit("-", 1)[1]
+    assert len(tail) == 6
+    assert all(c in "0123456789abcdef" for c in tail)
+
+
+# ── list_notes / read_note ──────────────────────────────────────────────────
+
+
+def test_list_notes_returns_newest_first_across_files(tmp_path):
+    save_note(
+        "old",
+        "Old",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 6, 1, 10, 0, tzinfo=timezone.utc),
+    )
+    save_note(
+        "mid",
+        "Mid",
+        "https://x/b",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 6, 15, 10, 0, tzinfo=timezone.utc),
+    )
+    save_note(
+        "new",
+        "New",
+        "https://x/c",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc),
+    )
     notes = list_notes(notes_dir=tmp_path)
-
-    assert [n.title for n in notes] == ["Second Title", "First Title"]
-    assert notes[0].source == "The Batch"
-    assert notes[0].url == "https://example.com/2"
-    assert notes[1].source == "Medium"
+    assert [n.title for n in notes] == ["New", "Mid", "Old"]
 
 
-def test_list_notes_keeps_body_with_embedded_separator_as_one_entry(tmp_path):
-    """Real notes embed their own `---` rules + a trailing `Source:` line in the
-    body (LLM-written markdown). Naive split-on-`---` would shred this into
-    phantom entries; the start-signature parser must keep it as one note."""
-    body = (
-        "## Headroom Pipeline\n"
-        "> **Source:** Knowledge Queue | https://kq.example/x\n\n"
-        "Stage one does a thing.\n\n"
-        "---\n\n"
-        "Source: Knowledge Queue, Headroom article (kp_queue::abc)\n"
-        "\n---\n\n"
-        "## Next Note\n"
-        "> **Source:** Medium | https://m.example/y\n\n"
-        "Other body.\n"
-        "\n---\n\n"
+def test_list_notes_returns_empty_when_dir_missing(tmp_path):
+    missing = tmp_path / "does-not-exist"
+    assert list_notes(notes_dir=missing) == []
+
+
+def test_list_notes_skips_non_matching_filenames(tmp_path):
+    """Stray files (README.md, legacy day-file, tempfiles) must be ignored."""
+    (tmp_path / "README.md").write_text("not a note\n")
+    (tmp_path / "2026-06-22_notes.md").write_text("legacy day-file\n")
+    save_note(
+        "b.",
+        "Real Note",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
     )
-    (tmp_path / "2026-06-18_notes.md").write_text(body, encoding="utf-8")
-
     notes = list_notes(notes_dir=tmp_path)
-
-    assert len(notes) == 2
-    assert notes[0].title == "Headroom Pipeline"
-    assert "Stage one does a thing." in notes[0].body
-    assert "Source: Knowledge Queue, Headroom article" in notes[0].body
-    assert "## Next Note" not in notes[0].body
+    assert len(notes) == 1
+    assert notes[0].title == "Real Note"
 
 
-def test_list_notes_treats_empty_url_source_line_as_boundary(tmp_path):
-    """User-generated notes carry a Source line with an empty URL after the
-    pipe (`> **Source:** user note | `). That's still an entry boundary — a
-    URL-required parser silently merges it into the previous note's body."""
-    body = (
-        "## Article Note\n"
-        "> **Source:** Medium | https://m.example/a\n\n"
-        "Article body.\n"
-        "\n---\n\n"
-        "## My Own Thought\n"
-        "> **Source:** user note | \n\n"
-        "A personal reflection.\n"
-        "\n---\n\n"
+def test_read_note_round_trips(tmp_path):
+    path = save_note(
+        "The body.",
+        "My Note Title",
+        "https://m.example/z",
+        session_id="s1",
+        notes_dir=tmp_path,
     )
-    (tmp_path / "2026-06-12_notes.md").write_text(body, encoding="utf-8")
-
-    notes = list_notes(notes_dir=tmp_path)
-
-    assert len(notes) == 2
-    assert notes[1].title == "My Own Thought"
-    assert notes[1].source == "user note"
-    assert notes[1].url == ""
-    assert "A personal reflection." in notes[1].body
-    assert "## My Own Thought" not in notes[0].body
-
-
-def test_read_note_round_trips_an_id_from_list(tmp_path):
-    body = (
-        "## My Note Title\n"
-        "> **Source:** Medium | https://m.example/z\n\n"
-        "The body.\n"
-        "\n---\n\n"
-    )
-    (tmp_path / "2026-06-15_notes.md").write_text(body, encoding="utf-8")
-
-    listed = list_notes(notes_dir=tmp_path)
-    fetched = read_note(listed[0].note_id, notes_dir=tmp_path)
-
+    fetched = read_note(path.stem, notes_dir=tmp_path)
     assert isinstance(fetched, NoteRow)
-    assert fetched.note_id == listed[0].note_id
     assert fetched.title == "My Note Title"
+    assert fetched.url == "https://m.example/z"
+    assert fetched.session_id == "s1"
+    assert "The body." in fetched.body
 
 
-def test_list_notes_disambiguates_same_day_title_collision(tmp_path):
-    body = (
-        "## Same Title\n"
-        "> **Source:** Medium | https://m.example/a\n\n"
-        "Newer.\n"
-        "\n---\n\n"
-        "## Same Title\n"
-        "> **Source:** Medium | https://m.example/b\n\n"
-        "Older.\n"
-        "\n---\n\n"
+def test_read_note_returns_none_for_unknown_id(tmp_path):
+    assert read_note("2026-07-09_nope-abcdef", notes_dir=tmp_path) is None
+
+
+def test_read_note_rejects_invalid_id_shape(tmp_path):
+    assert read_note("not-a-valid-id", notes_dir=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "malicious_id",
+    [
+        "2026-07-09_../../../etc/passwd-abcdef",
+        "2026-07-09_..-abcdef",
+        "2026-07-09_foo/bar-abcdef",
+        "2026-07-09_foo\\bar-abcdef",
+        "2026-07-09_foo.bar-abcdef",
+    ],
+)
+def test_read_note_rejects_path_traversal_ids(tmp_path, malicious_id):
+    """`note_id` from an MCP caller must not smuggle `..` or path separators
+    through the regex into filesystem I/O outside notes_dir."""
+    assert read_note(malicious_id, notes_dir=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "malicious_id",
+    [
+        "2026-07-09_../../../etc/passwd-abcdef",
+        "2026-07-09_foo/bar-abcdef",
+        "2026-07-09_foo.bar-abcdef",
+    ],
+)
+def test_update_note_content_rejects_path_traversal_ids(tmp_path, malicious_id):
+    with pytest.raises(ValueError, match="note_id must match"):
+        update_note_content(
+            note_id=malicious_id,
+            old_str="x",
+            new_str="y",
+            notes_dir=tmp_path,
+        )
+
+
+def test_list_notes_carries_frontmatter_fields(tmp_path):
+    save_note(
+        "b.",
+        "Titled",
+        "https://x/a",
+        source="Medium",
+        session_id="s1",
+        notes_dir=tmp_path,
     )
-    (tmp_path / "2026-06-10_notes.md").write_text(body, encoding="utf-8")
-
-    notes = list_notes(notes_dir=tmp_path)
-
-    ids = [n.note_id for n in notes]
-    assert len(set(ids)) == 2, "colliding titles must get distinct ids"
-    assert read_note(ids[1], notes_dir=tmp_path).body == "Older."
-
-
-# ── update_note_content ──────────────────────────────────────────────────────
+    note = list_notes(notes_dir=tmp_path)[0]
+    assert note.source == "Medium"
+    assert note.session_id == "s1"
+    assert note.entities == ()
+    assert note.promote is False
+    assert note.updated_at is not None
 
 
-def _write_note(tmp_path: Path, date_str: str, body: str) -> Path:
-    p = tmp_path / f"{date_str}_notes.md"
-    p.write_text(body, encoding="utf-8")
-    return p
+def test_list_notes_reads_entities_and_promote_from_frontmatter(tmp_path):
+    save_note(
+        "b.",
+        "Tagged",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        entities=["agent harness", "HARNESS.md"],
+        promote=True,
+    )
+    note = list_notes(notes_dir=tmp_path)[0]
+    assert note.entities == ("agent harness", "HARNESS.md")
+    assert note.promote is True
+
+
+def test_list_notes_tolerates_url_with_literal_pipe(tmp_path):
+    """YAML frontmatter carries the URL verbatim — a `|` in it isn't a
+    delimiter to strip."""
+    save_note(
+        "b.",
+        "Piped",
+        "https://x.example/a?w=1|h=2",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    note = list_notes(notes_dir=tmp_path)[0]
+    assert note.url == "https://x.example/a?w=1|h=2"
+
+
+def test_list_notes_preserves_empty_url(tmp_path):
+    """Unverified saves (empty url) round-trip an empty string, not None."""
+    save_note(
+        "b.",
+        "Unverified",
+        "",
+        source="user note (unverified)",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    note = list_notes(notes_dir=tmp_path)[0]
+    assert note.url == ""
+    assert "(unverified)" in note.source
+
+
+# ── update_note_content ─────────────────────────────────────────────────────
 
 
 def test_update_note_content_replaces_matching_span(tmp_path):
-    body = "## Title\n\nFoo bar baz.\n\n---\n"
-    _write_note(tmp_path, "2026-06-22", body)
-
+    path = save_note(
+        "Foo bar baz.",
+        "T",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
     out = update_note_content(
-        note_date="2026-06-22",
+        note_id=path.stem,
         old_str="Foo bar baz.",
         new_str="Foo BAR baz.",
         notes_dir=tmp_path,
     )
-
     assert out is not None
-    text = (tmp_path / "2026-06-22_notes.md").read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
     assert "Foo BAR baz." in text
     assert "Foo bar baz." not in text
 
 
-def test_update_note_content_returns_none_when_no_note_for_date(tmp_path):
+def test_update_note_content_returns_none_when_note_absent(tmp_path):
     out = update_note_content(
-        note_date="2026-06-22",
+        note_id="2026-07-09_missing-abcdef",
         old_str="anything",
         new_str="other",
         notes_dir=tmp_path,
@@ -198,10 +368,16 @@ def test_update_note_content_returns_none_when_no_note_for_date(tmp_path):
 
 
 def test_update_note_content_raises_on_no_match(tmp_path):
-    _write_note(tmp_path, "2026-06-22", "Hello world\n")
+    path = save_note(
+        "hello",
+        "T",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
     with pytest.raises(ValueError, match="no match"):
         update_note_content(
-            note_date="2026-06-22",
+            note_id=path.stem,
             old_str="absent",
             new_str="x",
             notes_dir=tmp_path,
@@ -209,130 +385,81 @@ def test_update_note_content_raises_on_no_match(tmp_path):
 
 
 def test_update_note_content_raises_on_ambiguous_match(tmp_path):
-    _write_note(tmp_path, "2026-06-22", "foo\nfoo\n")
+    path = save_note(
+        "foo\nfoo\n",
+        "T",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
     with pytest.raises(ValueError, match="ambiguous"):
         update_note_content(
-            note_date="2026-06-22",
+            note_id=path.stem,
             old_str="foo",
             new_str="bar",
             notes_dir=tmp_path,
         )
 
 
-def test_update_note_content_rejects_non_iso_date(tmp_path):
-    """note_date is concatenated into the filepath — validate ISO YYYY-MM-DD
-    to block path traversal via LLM-supplied values like '../briefs/x'."""
-    with pytest.raises(ValueError, match="ISO YYYY-MM-DD"):
+def test_update_note_content_rejects_bad_id_shape(tmp_path):
+    """note_id is concatenated into the filepath — reject anything that
+    isn't the per-note filename stem to block path traversal."""
+    with pytest.raises(ValueError, match="note_id must match"):
         update_note_content(
-            note_date="../briefs/2026-06-22",
+            note_id="../briefs/some-brief",
             old_str="x",
             new_str="y",
             notes_dir=tmp_path,
         )
 
 
-def test_update_note_content_write_is_atomic_under_simulated_failure(
-    tmp_path, monkeypatch
-):
-    """If os.replace fails mid-write, the original file must remain intact —
-    no truncated/half-written notes file."""
-    _write_note(tmp_path, "2026-06-22", "original body\n")
-    original = (tmp_path / "2026-06-22_notes.md").read_text(encoding="utf-8")
+def test_update_note_content_cannot_touch_frontmatter(tmp_path):
+    """Edit-tool semantics apply to the body only — a caller matching a YAML
+    frontmatter key (`title:`) with a unique substring must NOT be able to
+    rewrite the structured metadata."""
+    path = save_note(
+        "safe body text.",
+        "Original Title",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    with pytest.raises(ValueError, match="no match"):
+        update_note_content(
+            note_id=path.stem,
+            old_str="title: Original Title",
+            new_str="title: Hijacked",
+            notes_dir=tmp_path,
+        )
+    # Reload the note — title survived intact.
+    from core.notes import read_note as _read
 
-    import os
+    assert _read(path.stem, notes_dir=tmp_path).title == "Original Title"
 
-    real_replace = os.replace
+
+def test_update_note_content_atomic_under_simulated_failure(tmp_path, monkeypatch):
+    path = save_note(
+        "original body",
+        "T",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    original = path.read_text(encoding="utf-8")
 
     def boom(src, dst):
-        # Simulate failure between tempfile write and rename.
         raise OSError("disk full")
 
     monkeypatch.setattr("core.notes.os.replace", boom)
 
     with pytest.raises(OSError, match="disk full"):
         update_note_content(
-            note_date="2026-06-22",
+            note_id=path.stem,
             old_str="original body",
             new_str="patched body",
             notes_dir=tmp_path,
         )
 
-    # File on disk is still the original — atomicity preserved.
-    assert (tmp_path / "2026-06-22_notes.md").read_text(encoding="utf-8") == original
-    # Tempfile cleaned up.
-    leftover = list(tmp_path.glob(".2026-06-22_notes.md.*.tmp"))
+    assert path.read_text(encoding="utf-8") == original
+    leftover = list(tmp_path.glob(f".{path.name}.*.tmp"))
     assert leftover == []
-    # Restore so other tests aren't affected.
-    monkeypatch.setattr("core.notes.os.replace", real_replace)
-
-
-# ── session_id provenance (Source-line segment) ──────────────────────────────
-
-
-def test_save_note_carries_session_id(tmp_path, monkeypatch):
-    """save_note(session_id=...) round-trips through the parser."""
-    import core.notes as notes_module
-
-    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
-    notes_module.save_note(
-        content="Body.",
-        article_title="With Session",
-        article_url="https://x.example/a",
-        source="Medium",
-        session_id="s1",
-    )
-
-    notes = list_notes(notes_dir=tmp_path)
-    assert notes[0].session_id == "s1"
-    assert notes[0].url == "https://x.example/a"
-
-
-def test_old_two_field_source_line_still_parses(tmp_path):
-    """Pre-existing 2-field Source line (no session segment) parses unchanged."""
-    body = (
-        "## Legacy Note\n"
-        "> **Source:** Medium | https://x.example/z\n\n"
-        "Body.\n"
-        "\n---\n\n"
-    )
-    (tmp_path / "2026-06-20_notes.md").write_text(body, encoding="utf-8")
-
-    notes = list_notes(notes_dir=tmp_path)
-    assert notes[0].source == "Medium"
-    assert notes[0].url == "https://x.example/z"
-    assert notes[0].session_id is None
-
-
-def test_unverified_source_line_round_trips_empty_url(tmp_path, monkeypatch):
-    """Unverified save: empty url + session segment survive the bare-pipe split."""
-    import core.notes as notes_module
-
-    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
-    notes_module.save_note(
-        content="Body.",
-        article_title="Unverified Note",
-        article_url="",
-        source="user note (unverified)",
-        session_id="s1",
-    )
-
-    notes = list_notes(notes_dir=tmp_path)
-    assert notes[0].url == ""
-    assert notes[0].session_id == "s1"
-    assert "(unverified)" in notes[0].source
-
-
-def test_url_containing_literal_pipe_survives_parse(tmp_path):
-    """A URL with a bare `|` (no surrounding spaces) must not be truncated —
-    the spaced ` | ` delimiter split preserves it."""
-    body = (
-        "## Piped URL\n"
-        "> **Source:** Medium | https://x.example/a?w=1|h=2\n\n"
-        "Body.\n"
-        "\n---\n\n"
-    )
-    (tmp_path / "2026-06-21_notes.md").write_text(body, encoding="utf-8")
-
-    notes = list_notes(notes_dir=tmp_path)
-    assert notes[0].url == "https://x.example/a?w=1|h=2"
-    assert notes[0].source == "Medium"

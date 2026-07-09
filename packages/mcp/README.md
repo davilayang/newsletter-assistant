@@ -10,13 +10,14 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 | Resource | `article://{source}/{id}`                 | Article metadata + 2.5k summary; `?content=full` for up to 200k |
 | Resource | `vector://neighbors/{article_id}`         | Top-10 semantic neighbours + similarity scores |
 | Resource | `session://transcript/{session_id}`       | PII-scrubbed transcript + summary + redaction count |
-| Resource | `note://daily/{date}`                     | Daily markdown notes (YYYY-MM-DD) |
+| Resource | `note://daily/{date}`                     | Day aggregate of every per-note file dated `date` (concat of `## <title>` + `> **Source:**` + body blocks); returns `{date, note_count, note_ids[], char_count, content}` |
+| Resource | `notes://list`                            | Metadata-only listing of all notes, newest first (no body) — `{note_id, date, title, source, url, session_id, entities, promote, updated_at}` per row |
 | Resource | `extract://{schema}/{article_id}`         | Cached sub-agent extractions (`claims`, `quotes`, `data`, `conclusions`) |
 | Resource | `briefs://list`                           | Metadata-only listing of all briefs, newest first (no body) |
 | Resource | `brief://{brief_id}`                      | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md`; a read-time source-provenance block is appended to `content` when the brief has `related_artifacts` |
 | Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles + notes + sessions |
 | Tool     | `update_brief_status(brief_id, status)`   | Apply-ramp write-back — flip a brief to `done`/`dropped`/`drafted` |
-| Tool     | `update_note_content(note_date, old_str, new_str)` | Edit-tool-style surgical replace inside a daily voice note (cleanup from a stronger agentic session) |
+| Tool     | `update_note_content(note_id, old_str, new_str)` | Edit-tool-style surgical replace inside one voice note's body (frontmatter is off-limits); `note_id` = filename stem of a `data/notes/<date>_<slug>-<shortid>.md` file, surfaced by `notes://list` |
 | Prompt   | `/deep-dive {article_id}`                 | System+user messages for structured analysis |
 | Prompt   | `/extract-session-todos [{session_id}]`   | Action-item extraction from a session transcript |
 
@@ -27,7 +28,7 @@ packages/mcp/
 ├── README.md                          ← this file
 ├── src/mcp_server/
 │   ├── app.py                         ← FastMCP entry — `python -m mcp_server.app`
-│   ├── resources.py                   ← pure handler functions for the 8 resource URIs
+│   ├── resources.py                   ← pure handler functions for the 9 resource URIs
 │   ├── tools.py                       ← search_knowledge + update_brief_status + update_note_content handlers
 │   ├── prompts.py                     ← /deep-dive, /extract-session-todos handlers
 │   ├── prompt_templates/              ← LLM-facing prompts (8 .txt files)

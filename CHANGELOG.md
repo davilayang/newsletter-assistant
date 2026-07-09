@@ -9,6 +9,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.45.0] — 2026-07-09
+
+### Added
+
+- **New MCP resource `notes://list`.** Mirrors the existing `briefs://list` shape — metadata-only listing of all notes, newest-first, with `{note_id, date, title, source, url, session_id, entities, promote, updated_at}` per row. Fetch a note's body via `note://daily/<date>` or patch it by `note_id` via `update_note_content`. (`packages/mcp/src/mcp_server/{resources,app}.py`)
+- **Migration script `scripts/migrate_notes_per_file.py`** (throwaway). Walks every `data/notes/<date>_notes.md` day-file, parses the `## <title>` + `> **Source:**` entry signature, and rewrites each entry as its own per-note file with frontmatter. Idempotent (same input → same filenames) and dry-run by default; `--apply` writes the per-note files but retains source day-files unless `--delete-day-files` is also passed — a parser skip on a malformed entry has no reliable signal, so deletion needs an explicit second flag. Verified against the local corpus: 69 day-files → 264 per-note files, 0 collisions.
+
+### Changed
+
+- **Voice notes now save one file per note under `data/notes/`, instead of appending sections to a shared `<date>_notes.md` day-file.** Each note writes to `<date>_<slug>-<shortid>.md` with a YAML frontmatter block (`title`, `date`, `source`, `url`, `session_id`, `entities`, `promote`, `updated_at`) plus the markdown body. The `<shortid>` is `sha256(f"{title}|{session_id or date}|{body}")[:6]` — hashing the body in is load-bearing, not cosmetic: a title/session_id/date-only hash silently collapsed 13 same-title collision groups across the local 264-note corpus, including 5 distinct sub-notes (AutoGPT / Gemini CLI / n8n / Dify / LangChain) all saved under one "Top 20 AI Projects on GitHub to Watch in 2026" heading on 2026-04-10 — re-hashing with the body included re-migrated the same corpus to 264 files with zero collisions. Repeated saves of identical content still overwrite the same file (idempotent); distinct bodies never collide even when title, session_id, and date all match. The new `entities: []` and `promote: false` fields are placeholders for later slices (agent-authored hints; UI-driven manual promote to the wiki). (`packages/core/src/core/notes.py`)
+- **Closed a path-traversal opening and a frontmatter-hijack opening in the note-editing surface.** The per-note filename regex now restricts the slug segment to `[a-z0-9-]+` (matching what the writer's slugify already emits), so a `note_id` like `2026-07-09_../../../etc/passwd-abcdef` passed into `read_note` or `update_note_content` can no longer escape `notes_dir`. Separately, `update_note_content`'s search-and-replace is now scoped to the body region only — previously it matched across the whole serialised file, so a caller could pass `old_str="title: Original Title"` and rewrite structured YAML metadata through what's meant to be a body-only surgical edit. (`packages/core/src/core/notes.py`)
+- **MCP `note://daily/{date}` reshaped from single-file read to per-day aggregate.** The handler now walks `list_notes()`, keeps rows whose `date` matches, and concatenates them into one markdown blob (each entry prefixed with its `## <title>` + `> **Source:**` header, separator between). Returns `{date, note_count, note_ids[], char_count, content}` — a client can still grep a whole day's notes in one fetch. (`packages/mcp/src/mcp_server/resources.py`)
+- **MCP `update_note_content` tool now keys by `note_id` instead of `note_date`.** The old day-file model let one date resolve to many notes; the new per-file model needs an id — `note_id` is the filename stem, surfaced by the new `notes://list` resource. **Breaking:** any existing caller passing `note_date=` must switch to `note_id=`. (`packages/mcp/src/mcp_server/{tools,app}.py`, `packages/core/src/core/notes.py`)
+
+---
+
 ## [0.44.0] — 2026-07-08
 
 ### Added

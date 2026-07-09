@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from core import briefs as _briefs
+from core import notes as _notes
 from core.config import settings
 from knowledge import session_store, store, vector_store
 
@@ -44,9 +45,7 @@ def corpus_stats(
         vector_store.NOTES_COLLECTION
     ).count()
 
-    notes_files = 0
-    if notes_dir.exists():
-        notes_files = len(list(notes_dir.glob("*_notes.md")))
+    notes_files = len(_notes.list_notes(notes_dir=notes_dir))
 
     briefs_count = (
         _briefs.count_briefs(briefs_dir=briefs_dir) if briefs_dir.exists() else 0
@@ -287,16 +286,59 @@ def note_resource(
     date: str,
     notes_dir: Path = settings.paths.notes_dir,
 ) -> dict[str, Any]:
-    """Daily voice-session notes file (markdown) — resolves a ``note://daily/{date}`` URI."""
-    path = notes_dir / f"{date}_notes.md"
-    if not path.exists():
+    """Day aggregate of per-note files — resolves ``note://daily/{date}``.
+
+    Concatenates every note whose ``date`` matches (newest within-day first),
+    each entry prefixed by ``## <title>`` and a ``> **Source:**`` line. Lets
+    an agentic-CLI caller grep a whole day's notes without walking
+    ``notes://list`` first.
+    """
+    day_notes = [
+        n for n in _notes.list_notes(notes_dir=notes_dir) if n.date.isoformat() == date
+    ]
+    if not day_notes:
         raise LookupError(f"note not found: {date}")
-    body = path.read_text()
+    blocks: list[str] = []
+    for n in day_notes:
+        src = f"{n.source} | {n.url}" if n.url else n.source
+        blocks.append(f"## {n.title}\n> **Source:** {src}\n\n{n.body}".rstrip() + "\n")
+    content = "\n---\n\n".join(blocks)
     return {
         "date": date,
-        "path": str(path),
-        "char_count": len(body),
-        "content": body,
+        "note_count": len(day_notes),
+        "note_ids": [n.note_id for n in day_notes],
+        "char_count": len(content),
+        "content": content,
+    }
+
+
+def notes_list_resource(
+    *,
+    notes_dir: Path = settings.paths.notes_dir,
+) -> dict[str, Any]:
+    """Note metadata listing — resolves ``notes://list``.
+
+    Returns metadata only (no body) so the caller can pick which to fetch
+    via ``note://daily/{date}`` (day aggregate) or patch by ``note_id`` via
+    the ``update_note_content`` tool.
+    """
+    rows = _notes.list_notes(notes_dir=notes_dir)
+    return {
+        "count": len(rows),
+        "notes": [
+            {
+                "note_id": r.note_id,
+                "date": r.date.isoformat(),
+                "title": r.title,
+                "source": r.source,
+                "url": r.url,
+                "session_id": r.session_id,
+                "entities": list(r.entities),
+                "promote": r.promote,
+                "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            }
+            for r in rows
+        ],
     }
 
 

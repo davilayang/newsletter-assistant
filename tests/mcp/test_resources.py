@@ -17,9 +17,16 @@ def test_corpus_stats_basic_shape(
     sessions_path: Path,
     tmp_path: Path,
 ):
+    from core.notes import save_note
+
     notes_dir = tmp_path / "notes"
-    notes_dir.mkdir()
-    (notes_dir / "2026-04-29_notes.md").write_text("# notes")
+    save_note(
+        "body.",
+        "Some Note",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=notes_dir,
+    )
 
     out = resources.corpus_stats(
         raw_store_path=raw_store_path,
@@ -163,18 +170,39 @@ def test_session_transcript_truncates_long_turns(
 # ── extract_resource ──────────────────────────────────────────────────────
 
 
-# ── note_resource ─────────────────────────────────────────────────────────
+# ── note_resource / notes_list_resource ──────────────────────────────────
 
 
-def test_note_resource_returns_content(tmp_path: Path):
+def _seed_note(notes_dir: Path, title: str, day_iso: str, session_id: str = "s1"):
+    from datetime import datetime, timezone
+
+    from core.notes import save_note
+
+    return save_note(
+        f"{title} body.",
+        title,
+        f"https://example.com/{title.lower().replace(' ', '-')}",
+        session_id=session_id,
+        notes_dir=notes_dir,
+        now=datetime.fromisoformat(f"{day_iso}T10:00:00+00:00").astimezone(
+            timezone.utc
+        ),
+    )
+
+
+def test_note_resource_aggregates_day(tmp_path: Path):
     notes_dir = tmp_path / "notes"
-    notes_dir.mkdir()
-    (notes_dir / "2026-04-29_notes.md").write_text("# notes\n- did stuff\n")
+    _seed_note(notes_dir, "Alpha", "2026-04-29")
+    _seed_note(notes_dir, "Beta", "2026-04-29")
+    _seed_note(notes_dir, "Gamma", "2026-04-30")
 
     out = resources.note_resource(date="2026-04-29", notes_dir=notes_dir)
     assert out["date"] == "2026-04-29"
-    assert out["content"].startswith("# notes")
-    assert out["char_count"] == len("# notes\n- did stuff\n")
+    assert out["note_count"] == 2
+    assert len(out["note_ids"]) == 2
+    assert "## Alpha" in out["content"]
+    assert "## Beta" in out["content"]
+    assert "## Gamma" not in out["content"]
 
 
 def test_note_resource_unknown_date_raises(tmp_path: Path):
@@ -182,6 +210,28 @@ def test_note_resource_unknown_date_raises(tmp_path: Path):
     notes_dir.mkdir()
     with pytest.raises(LookupError):
         resources.note_resource(date="1999-01-01", notes_dir=notes_dir)
+
+
+def test_notes_list_resource_returns_metadata_newest_first(tmp_path: Path):
+    notes_dir = tmp_path / "notes"
+    _seed_note(notes_dir, "Old", "2026-04-01")
+    _seed_note(notes_dir, "New", "2026-05-01")
+
+    out = resources.notes_list_resource(notes_dir=notes_dir)
+    assert out["count"] == 2
+    assert [n["title"] for n in out["notes"]] == ["New", "Old"]
+    first = out["notes"][0]
+    assert set(first) >= {
+        "note_id",
+        "date",
+        "title",
+        "source",
+        "url",
+        "session_id",
+        "entities",
+        "promote",
+        "updated_at",
+    }
 
 
 # ── brief_resource / briefs_list_resource ────────────────────────────────

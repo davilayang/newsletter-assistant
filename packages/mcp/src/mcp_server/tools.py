@@ -159,7 +159,7 @@ def update_brief_status(
 
 def update_note_content(
     *,
-    note_date: str,
+    note_id: str,
     old_str: str,
     new_str: str,
     notes_dir: Path | None = None,
@@ -167,20 +167,20 @@ def update_note_content(
     """Pure handler — see ``app.update_note_content`` for the public contract.
 
     Forwards ``match_count=1`` + ``bytes_delta`` alongside the path so the
-    LLM can confirm the patch landed without a follow-up ``note://`` fetch.
-    Translates the "no note for this date" sentinel (None from core) into a
+    LLM can confirm the patch landed without a follow-up fetch. Translates
+    the "no note for this id" sentinel (None from core) into a
     ``LookupError`` so the LLM gets a clear self-correctable signal.
     """
     path = _notes.update_note_content(
-        note_date=note_date,
+        note_id=note_id,
         old_str=old_str,
         new_str=new_str,
         notes_dir=notes_dir,
     )
     if path is None:
-        raise LookupError(f"no note for date: {note_date}")
+        raise LookupError(f"no note for id: {note_id}")
     return {
-        "note_date": note_date,
+        "note_id": note_id,
         "path": str(path),
         "match_count": 1,
         "bytes_delta": len(new_str) - len(old_str),
