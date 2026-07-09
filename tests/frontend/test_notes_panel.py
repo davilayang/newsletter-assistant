@@ -88,13 +88,11 @@ async def test_toggle_promote_unpromote_fires_warning_with_undo_action(
     refresh_detail.assert_awaited_once()
     reload_list.assert_awaited_once()
     (msg,), kwargs = notify.call_args
-    assert msg == "Un-promoted"
+    assert "un-promoted" in msg.lower()
+    assert "restore" in msg.lower()
     assert kwargs.get("type") == "warning"
     assert kwargs.get("timeout") == 6000
-    actions = kwargs.get("actions")
-    assert isinstance(actions, list) and len(actions) == 1
-    assert actions[0]["label"] == "Undo"
-    assert callable(actions[0]["handler"])
+    assert "actions" not in kwargs
 
 
 @pytest.mark.asyncio

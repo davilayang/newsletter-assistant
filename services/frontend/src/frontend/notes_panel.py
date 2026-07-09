@@ -4,7 +4,6 @@
 # whose click drives a data-facade write + panel refresh; the flip is
 # consumed downstream by knowledge-pipeline's promote_notes asset.
 
-import asyncio
 import logging
 
 from collections.abc import Awaitable, Callable
@@ -92,22 +91,14 @@ async def _toggle_promote(
     if new_val:
         notify("Promoted to wiki", type="positive")
     else:
-
-        def _undo() -> None:
-            asyncio.create_task(
-                _toggle_promote(
-                    updated,
-                    refresh_detail=refresh_detail,
-                    reload_list=reload_list,
-                    notify=notify,
-                )
-            )
-
+        # Warning color + explicit restore-instruction text does the
+        # reversibility-teaching work. An interactive `actions=[...]`
+        # button would require a JSON-serializable handler; NiceGUI
+        # can't send a Python callable across the websocket bridge.
         notify(
-            "Un-promoted",
+            "Un-promoted — click 'Promote to wiki' to restore",
             type="warning",
             timeout=6000,
-            actions=[{"label": "Undo", "handler": _undo}],
         )
 
     await refresh_detail()
