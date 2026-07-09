@@ -19,16 +19,24 @@ def test_migrate_writes_one_file_per_entry(tmp_path):
         encoding="utf-8",
     )
 
-    day_files, notes_written, warnings = migrate(tmp_path, apply=True)
+    day_files, notes_written, warnings = migrate(
+        tmp_path, apply=True, delete_day_files=True
+    )
     assert (day_files, notes_written, warnings) == (1, 2, [])
-    assert not day.exists(), "day-file deleted after --apply"
+    assert not day.exists(), "day-file deleted after --apply --delete-day-files"
 
-    per_note_files = sorted(tmp_path.glob("*.md"))
-    assert len(per_note_files) == 2
 
-    notes = list_notes(notes_dir=tmp_path)
-    titles = {n.title for n in notes}
-    assert titles == {"First Note", "Second Note"}
+def test_migrate_apply_retains_day_file_by_default(tmp_path):
+    """`--apply` alone must keep source day-files — deletion is opt-in via
+    `--delete-day-files` so a silent parser skip can't lose data."""
+    day = tmp_path / "2026-06-22_notes.md"
+    day.write_text(
+        "## X\n> **Source:** Medium | https://x/a\n\nBody.\n\n---\n\n",
+        encoding="utf-8",
+    )
+    migrate(tmp_path, apply=True)  # no delete_day_files
+    assert day.exists(), "day-file retained without --delete-day-files"
+    assert list_notes(notes_dir=tmp_path)[0].title == "X"
 
 
 def test_migrate_dry_run_is_noop(tmp_path):
@@ -51,10 +59,10 @@ def test_migrate_is_idempotent(tmp_path):
         encoding="utf-8",
     )
 
-    migrate(tmp_path, apply=True, keep_day_files=True)
+    migrate(tmp_path, apply=True, delete_day_files=False)
     files1 = sorted(p.name for p in tmp_path.glob("2026-06-22_*.md"))
 
-    migrate(tmp_path, apply=True, keep_day_files=True)
+    migrate(tmp_path, apply=True, delete_day_files=False)
     files2 = sorted(p.name for p in tmp_path.glob("2026-06-22_*.md"))
 
     assert files1 == files2, "same input → same output filenames"

@@ -1,15 +1,16 @@
 """Throwaway migration: `data/notes/<date>_notes.md` day-files → per-note files.
 
-Idempotent — filename shortid is content-hashed in (title, session_id, date),
+Idempotent — filename shortid is content-hashed in (title, session_id, date, body),
 so re-running against the same day-file produces the same output filenames.
 
 Usage:
-    uv run python scripts/migrate_notes_per_file.py           # dry run
-    uv run python scripts/migrate_notes_per_file.py --apply   # write + delete day-files
-    uv run python scripts/migrate_notes_per_file.py --apply --keep-day-files
+    uv run python scripts/migrate_notes_per_file.py                       # dry run
+    uv run python scripts/migrate_notes_per_file.py --apply               # write per-note files (day-files RETAINED)
+    uv run python scripts/migrate_notes_per_file.py --apply --delete-day-files  # write + delete day-files
 
-Delete cutover happens only with --apply (default keeps the source day-file so
-the migration can be re-verified before commit).
+Default `--apply` retains source day-files. Verify the per-note files first,
+then explicitly opt-in to deletion — silent parser skips can lose entries the
+regex doesn't recognize, so the source stays until you say otherwise.
 """
 
 import argparse
@@ -66,7 +67,7 @@ def migrate(
     notes_dir: Path,
     *,
     apply: bool = False,
-    keep_day_files: bool = False,
+    delete_day_files: bool = False,
 ) -> tuple[int, int, list[str]]:
     """Migrate every day-file under notes_dir. Returns (day_files, notes_written, warnings)."""
     day_files = sorted(p for p in notes_dir.glob("*.md") if _DAY_FILE_RE.match(p.name))
@@ -87,16 +88,19 @@ def migrate(
         # ascending timestamps within the day. Each per-note file's
         # updated_at is stamped from that ordering so list_notes ordering
         # matches what the day-file already showed.
-        n = len(entries)
+        entries_written = 0
+        entries_skipped = 0
         for idx, entry in enumerate(reversed(entries)):
+            if not entry["title"].strip():
+                warnings.append(
+                    f"{day_file.name}: entry #{idx} has empty title — skipping"
+                )
+                entries_skipped += 1
+                continue
+
             fake_now = datetime(
                 day.year, day.month, day.day, 0, 0, idx, tzinfo=timezone.utc
             )
-            if not entry["title"].strip():
-                warnings.append(f"{day_file.name}: entry #{idx} has empty title — skipping")
-                continue
-            _ = n  # (kept for clarity; per-note filename doesn't need the count)
-
             if apply:
                 save_note(
                     entry["body"],
@@ -107,10 +111,21 @@ def migrate(
                     notes_dir=notes_dir,
                     now=fake_now,
                 )
-            notes_written += 1
+            entries_written += 1
 
-        if apply and not keep_day_files:
+        notes_written += entries_written
+
+        # Delete source day-file only when the caller explicitly opts in AND
+        # every parsed entry landed as a per-note file. Malformed entries the
+        # regex silently drops don't hit `entries_skipped` — an extra guard
+        # against silent loss is that day-files stay by default; the user
+        # verifies + rms them themselves once the per-note files look right.
+        if apply and delete_day_files and entries_skipped == 0:
             day_file.unlink()
+        elif apply and entries_skipped > 0:
+            warnings.append(
+                f"{day_file.name}: {entries_skipped} entries skipped — day-file retained"
+            )
 
     return len(day_files), notes_written, warnings
 
@@ -123,11 +138,14 @@ def main(argv: list[str] | None = None) -> int:
         default=settings.paths.notes_dir,
         help="Notes directory (default: settings.paths.notes_dir)",
     )
-    parser.add_argument("--apply", action="store_true", help="Actually write files (default: dry-run)")
     parser.add_argument(
-        "--keep-day-files",
+        "--apply", action="store_true", help="Actually write files (default: dry-run)"
+    )
+    parser.add_argument(
+        "--delete-day-files",
         action="store_true",
-        help="With --apply, retain source day-files instead of deleting.",
+        help="With --apply, delete source day-files after successful write "
+        "(default: retain, verify manually, then rm).",
     )
     args = parser.parse_args(argv)
 
@@ -136,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     day_files, notes_written, warnings = migrate(
-        args.notes_dir, apply=args.apply, keep_day_files=args.keep_day_files
+        args.notes_dir, apply=args.apply, delete_day_files=args.delete_day_files
     )
     mode = "APPLY" if args.apply else "DRY-RUN"
     print(f"[{mode}] day-files: {day_files}, notes: {notes_written}")

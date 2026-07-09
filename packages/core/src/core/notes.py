@@ -27,7 +27,12 @@ NOTES_DIR: Path = settings.paths.notes_dir
 
 _FM_DELIM = "---\n"
 _SHORTID_RE = re.compile(r"[a-f0-9]{6}$")
-_FILENAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(.+)-([a-f0-9]{6})$")
+# Slug charset restricted to what _slugify emits — [a-z0-9-]+ — so an
+# untrusted `note_id` (from an MCP caller) cannot smuggle path separators
+# or `..` through `read_note` / `update_note_content` into filesystem I/O.
+_FILENAME_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})_([a-z0-9]+(?:-[a-z0-9]+)*)-([a-f0-9]{6})$"
+)
 
 
 @dataclass(frozen=True)
@@ -260,7 +265,21 @@ def update_note_content(
         return None
 
     text = filepath.read_text(encoding="utf-8")
-    count = text.count(old_str)
+
+    # Restrict search + replace to the body so `update_note_content`'s
+    # Edit-tool semantics can't accidentally rewrite YAML frontmatter
+    # fields (e.g. a caller passing `title: foo` as old_str would corrupt
+    # the structured metadata). The body starts after the second `---\n`
+    # delimiter — see `_parse` for the same split.
+    if not text.startswith(_FM_DELIM):
+        raise ValueError(f"missing YAML frontmatter delimiter in {filepath.name}")
+    body_start = text.find(f"\n{_FM_DELIM}", len(_FM_DELIM))
+    if body_start == -1:
+        raise ValueError(f"unterminated YAML frontmatter in {filepath.name}")
+    head = text[: body_start + 1 + len(_FM_DELIM)]
+    body = text[body_start + 1 + len(_FM_DELIM) :]
+
+    count = body.count(old_str)
     if count == 0:
         raise ValueError(f"no match for old_str in {filepath.name}")
     if count > 1:
@@ -269,5 +288,5 @@ def update_note_content(
             "include more surrounding context to make it unique"
         )
 
-    _atomic_write_text(filepath, text.replace(old_str, new_str, 1))
+    _atomic_write_text(filepath, head + body.replace(old_str, new_str, 1))
     return filepath

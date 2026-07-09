@@ -239,6 +239,40 @@ def test_read_note_rejects_invalid_id_shape(tmp_path):
     assert read_note("not-a-valid-id", notes_dir=tmp_path) is None
 
 
+@pytest.mark.parametrize(
+    "malicious_id",
+    [
+        "2026-07-09_../../../etc/passwd-abcdef",
+        "2026-07-09_..-abcdef",
+        "2026-07-09_foo/bar-abcdef",
+        "2026-07-09_foo\\bar-abcdef",
+        "2026-07-09_foo.bar-abcdef",
+    ],
+)
+def test_read_note_rejects_path_traversal_ids(tmp_path, malicious_id):
+    """`note_id` from an MCP caller must not smuggle `..` or path separators
+    through the regex into filesystem I/O outside notes_dir."""
+    assert read_note(malicious_id, notes_dir=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "malicious_id",
+    [
+        "2026-07-09_../../../etc/passwd-abcdef",
+        "2026-07-09_foo/bar-abcdef",
+        "2026-07-09_foo.bar-abcdef",
+    ],
+)
+def test_update_note_content_rejects_path_traversal_ids(tmp_path, malicious_id):
+    with pytest.raises(ValueError, match="note_id must match"):
+        update_note_content(
+            note_id=malicious_id,
+            old_str="x",
+            new_str="y",
+            notes_dir=tmp_path,
+        )
+
+
 def test_list_notes_carries_frontmatter_fields(tmp_path):
     save_note(
         "b.",
@@ -377,6 +411,30 @@ def test_update_note_content_rejects_bad_id_shape(tmp_path):
             new_str="y",
             notes_dir=tmp_path,
         )
+
+
+def test_update_note_content_cannot_touch_frontmatter(tmp_path):
+    """Edit-tool semantics apply to the body only — a caller matching a YAML
+    frontmatter key (`title:`) with a unique substring must NOT be able to
+    rewrite the structured metadata."""
+    path = save_note(
+        "safe body text.",
+        "Original Title",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    with pytest.raises(ValueError, match="no match"):
+        update_note_content(
+            note_id=path.stem,
+            old_str="title: Original Title",
+            new_str="title: Hijacked",
+            notes_dir=tmp_path,
+        )
+    # Reload the note — title survived intact.
+    from core.notes import read_note as _read
+
+    assert _read(path.stem, notes_dir=tmp_path).title == "Original Title"
 
 
 def test_update_note_content_atomic_under_simulated_failure(tmp_path, monkeypatch):
