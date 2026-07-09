@@ -299,14 +299,8 @@ def set_note_promote(
     notes_dir: Path | None = None,
     now: datetime | None = None,
 ) -> NoteRow | None:
-    """Flip a note's `promote` frontmatter flag.
-
-    Returns the updated NoteRow, or None if `note_id` doesn't resolve.
-    Preserves body and all other frontmatter fields (title, date, source,
-    url, session_id, entities). Bumps `updated_at` to `now` (default:
-    `datetime.now(tz=timezone.utc)`); `updated_at` is a freshness signal
-    only — downstream change-detection uses content-hash / mtime.
-    """
+    """Flip `promote` in frontmatter; preserves body + all other fields;
+    bumps `updated_at`. Returns updated NoteRow, or None if not found."""
     if _FILENAME_RE.match(note_id) is None:
         raise ValueError(f"note_id must match <date>_<slug>-<shortid>, got {note_id!r}")
 
@@ -329,14 +323,9 @@ def set_note_entities(
     notes_dir: Path | None = None,
     now: datetime | None = None,
 ) -> NoteRow | None:
-    """Set a note's `entities` frontmatter list (hard-capped at 5, order
-    preserved). Symmetric to `set_note_promote`: preserves body + every
-    other frontmatter field, bumps `updated_at`.
-
-    Returns the updated NoteRow, or None if `note_id` doesn't resolve.
-    Used by the backfill lane (subagent-driven entity extraction over
-    older notes) and any future "correct entities" surface.
-    """
+    """Set `entities` in frontmatter (cap 5, order preserved); preserves
+    body + all other fields; bumps `updated_at`. Backfill lane for older
+    notes. Returns updated NoteRow, or None if not found."""
     if _FILENAME_RE.match(note_id) is None:
         raise ValueError(f"note_id must match <date>_<slug>-<shortid>, got {note_id!r}")
 

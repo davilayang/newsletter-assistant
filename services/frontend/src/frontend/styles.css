@@ -262,9 +262,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   border: 1px solid var(--clr-chart-5) !important;
 }
 
-/* Note promote toggle — reuses the --clr-secondary green token family
-   (same green as brief-chip-drafted, both meaning "user-committed,
-   active"). Aliased for readability in notes_panel.py. */
+/* Note promote toggle — reuses --clr-secondary (same green as
+   brief-chip-drafted; both mean "user-committed, active"). */
 .brief-status-chip.note-promoted {
   background: var(--clr-secondary) !important;
   color: var(--clr-secondary-foreground) !important;
@@ -275,12 +274,8 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   border: 1px solid var(--clr-secondary) !important;
 }
 
-/* Promoted-row left-border marker. The `:has()` selector picks up any
-   `.brief-row` list card that contains the `.note-row-promoted-icon`
-   (rendered only when `note.promote is True`). Chrome ≥105 supports
-   `:has()`; the Capacitor Android wrapper uses a modern system webview.
-   Padding-left compensates for the 2px border so content stays aligned
-   with unpromoted rows (base row uses q-pa-sm = 8px). */
+/* Promoted-row left-border via `:has()` (Chrome ≥105; Capacitor OK).
+   Padding-left compensates for the 2px border (base is q-pa-sm = 8px). */
 .brief-row:has(.note-row-promoted-icon) {
   border-left: 2px solid var(--clr-secondary) !important;
   padding-left: calc(8px - 2px) !important;

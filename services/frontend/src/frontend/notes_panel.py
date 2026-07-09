@@ -1,9 +1,3 @@
-# src/frontend/notes_panel.py
-# Notes tab — per-note browse of the voice notes, grouped under date
-# headers. Detail pane carries a promote-to-wiki toggle button (NA-2)
-# whose click drives a data-facade write + panel refresh; the flip is
-# consumed downstream by knowledge-pipeline's promote_notes asset.
-
 import logging
 
 from collections.abc import Awaitable, Callable
@@ -39,11 +33,9 @@ def _date_group_label(d: date) -> str:
 
 
 def _render_note_row(note: NoteRow) -> None:
-    """Two-line list row: title (with a small auto_awesome prefix when the
-    note is promoted) + source badge + entity count. Date comes from the
-    group header. The `.note-row-promoted-icon` class is a CSS `:has()`
-    hook — the wrapping `.brief-row` gains a green left-border when this
-    icon is present, so promoted state is scannable at a glance."""
+    """List row: title (+ auto_awesome prefix when promoted) / source + entity
+    count. `.note-row-promoted-icon` is a `:has()` hook — parent card gains a
+    green left-border when the icon is present."""
     with ui.row().classes("items-center gap-1 no-wrap"):
         if note.promote:
             ui.icon("auto_awesome", size="0.9rem").classes(
@@ -68,33 +60,18 @@ async def _toggle_promote(
     reload_list: Callable[[], Awaitable[None]],
     notify: Callable[..., object],
 ) -> None:
-    """Flip a note's promote flag from the notes-tab detail pane.
-
-    On success: writes the new bool via the data facade, refreshes the
-    detail pane, reloads the list (so the `Promoted` FilterChip
-    re-evaluates), and fires a toast. Un-promote's toast carries a 6s
-    Undo action; promote's toast is bare-positive.
-
-    On file-missing (rare — the note vanished between render and click):
-    negative toast, no refresh, no crash.
-    """
+    """Flip promote flag; on file-missing, negative toast + no refresh."""
     new_val = not row.promote
     updated = await data.set_note_promote(row.note_id, new_val)
     if updated is None:
         notify("Note not found — try reloading", type="negative")
         return
 
-    # Notify BEFORE refresh_detail / reload_list — those tear down the
-    # current slot tree (the button that was clicked), so a `ui.notify`
-    # call after them can't find its parent element and raises
-    # "The parent element this slot belongs to has been deleted."
+    # Notify BEFORE refresh — refresh tears down the click's slot; ui.notify
+    # then can't resolve its parent.
     if new_val:
         notify("Promoted to wiki", type="positive")
     else:
-        # Warning color + explicit restore-instruction text does the
-        # reversibility-teaching work. An interactive `actions=[...]`
-        # button would require a JSON-serializable handler; NiceGUI
-        # can't send a Python callable across the websocket bridge.
         notify(
             "Un-promoted — click 'Promote to wiki' to restore",
             type="warning",
@@ -114,16 +91,8 @@ def _render_note_detail(
     refresh_detail: Callable[[], Awaitable[None]],
     reload_list: Callable[[], Awaitable[None]],
 ) -> None:
-    """Right pane, header order: title → single metadata row (source chip
-    + date on the left, promote button on the right) → optional
-    entities-hint row → optional source link → body.
-
-    Single justify-between header row keeps the metadata + primary action
-    on one horizontal band; a separate action row leaves an awkward
-    vertical strip on the left of the promote button. Entity chips are
-    capped at `_ENTITY_CHIP_CAP` with a `+N` overflow label so long
-    entity lists don't wrap into a third visual row.
-    """
+    """Detail pane: title / metadata + promote button (justify-between) /
+    entities / source link / body."""
     ui.label(note.title).classes("text-h5 q-mb-xs")
     with ui.row().classes("items-center justify-between q-mb-md w-full no-wrap"):
         with ui.row().classes("items-center gap-2"):
@@ -184,11 +153,10 @@ def build_notes_panel() -> ListDetailPanel:
 
     def _render(note: NoteRow) -> None:
         panel = panel_holder["panel"]
+        # refetch_detail re-reads from disk; plain refresh_detail would
+        # repaint the cached NoteRow so the promote button never flips.
         _render_note_detail(
             note,
-            # refetch_detail re-reads from disk before re-rendering; a plain
-            # refresh_detail would repaint the same cached NoteRow, so the
-            # promote-button label/state would never actually flip.
             refresh_detail=panel.refetch_detail,
             reload_list=panel.reload,
         )
