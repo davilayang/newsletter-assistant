@@ -76,6 +76,7 @@ async def save_note(
     article_url: str = "",
     source: str = "medium",
     personal_connection: str = "",
+    entities: list[str] | None = None,
 ) -> str:
     """Save a note about an article to today's markdown notes file.
     ONLY call when the user explicitly asks to save a note. NEVER call
@@ -107,6 +108,13 @@ async def save_note(
             project, written ONLY when a concrete project fact from session
             context was used to frame the article. Empty string otherwise.
             Do not invent — only populate from grounded context.
+        entities: Best-effort list of names/concepts this note is genuinely
+            about (not everything mentioned) — the entity/topic frame the
+            user was working in. Hint only. List **most-relevant first**;
+            extras beyond the first few are dropped. Prefer specific over
+            generic ("progressive disclosure", not "AI"). Empty list is
+            fine when the note is a personal reflection with no external
+            entity anchor.
     """
     from agent import tracing
     from agent.tools._common import get_active_content_id
@@ -122,6 +130,10 @@ async def save_note(
         resolved_source = f"{source} (unverified)"
         resolved_url = ""
 
+    # ponytail: LLM-side aboutness is a hint, hard-cap forecloses over-tag
+    # pollution — drop when KP-2's alias-aware resolver proves enough.
+    capped_entities = list(entities)[:5] if entities else None
+
     logger.info("save_note: title=%r source=%s", article_title, resolved_source)
     try:
         loop = asyncio.get_running_loop()
@@ -134,6 +146,7 @@ async def save_note(
                 resolved_source,
                 personal_connection=personal_connection or None,
                 session_id=tracing._session_id,
+                entities=capped_entities,
             ),
         )
     except OSError as exc:
