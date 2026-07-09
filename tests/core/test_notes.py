@@ -37,10 +37,10 @@ def test_save_note_writes_one_file_per_note(tmp_path):
 
 
 def test_save_note_filename_stable_across_repeated_saves(tmp_path):
-    """Same (title, session_id, date) → same filename (idempotent overwrite)."""
+    """Same (title, session_id, date, body) → same filename (idempotent overwrite)."""
     now = datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc)
     p1 = save_note(
-        "First.",
+        "Same body.",
         "My Title",
         "https://x/a",
         session_id="s1",
@@ -48,7 +48,7 @@ def test_save_note_filename_stable_across_repeated_saves(tmp_path):
         now=now,
     )
     p2 = save_note(
-        "Second.",
+        "Same body.",
         "My Title",
         "https://x/a",
         session_id="s1",
@@ -57,7 +57,30 @@ def test_save_note_filename_stable_across_repeated_saves(tmp_path):
     )
     assert p1 == p2
     assert len(list(tmp_path.glob("*.md"))) == 1
-    assert p2.read_text(encoding="utf-8").endswith("Second.\n")
+
+
+def test_save_note_same_title_and_session_different_bodies_get_distinct_files(tmp_path):
+    """Older notes have session_id=None; body-in-shortid prevents collapsing
+    multiple sub-notes saved under the same article title."""
+    now = datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc)
+    p1 = save_note(
+        "First sub-note body.",
+        "Top 20 AI Projects",
+        "https://x/a",
+        session_id=None,
+        notes_dir=tmp_path,
+        now=now,
+    )
+    p2 = save_note(
+        "Second sub-note body.",
+        "Top 20 AI Projects",
+        "https://x/a",
+        session_id=None,
+        notes_dir=tmp_path,
+        now=now,
+    )
+    assert p1 != p2
+    assert len(list(tmp_path.glob("*.md"))) == 2
 
 
 def test_save_note_same_title_different_session_gets_distinct_files(tmp_path):

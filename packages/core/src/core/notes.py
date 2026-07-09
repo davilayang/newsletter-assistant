@@ -54,13 +54,24 @@ def _slugify(title: str) -> str:
     return slug or "note"
 
 
-def _shortid(title: str, session_id: str | None, day: date) -> str:
-    key = f"{title}|{session_id or day.isoformat()}"
+def _shortid(title: str, session_id: str | None, day: date, body: str) -> str:
+    """Content-hashed shortid.
+
+    Includes `body` so two notes with the same (title, session_id, date) but
+    different content never collide — a real risk when a session has no
+    session_id (older data) and the user saves multiple sub-notes under the
+    same article title. Filename stays fixed after save: subsequent
+    ``update_note_content`` edits do NOT re-mint the shortid (the shortid is
+    only computed inside ``save_note``).
+    """
+    key = f"{title}|{session_id or day.isoformat()}|{body}"
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:6]
 
 
-def _build_note_id(day: date, title: str, session_id: str | None) -> str:
-    return f"{day.isoformat()}_{_slugify(title)}-{_shortid(title, session_id, day)}"
+def _build_note_id(day: date, title: str, session_id: str | None, body: str) -> str:
+    return (
+        f"{day.isoformat()}_{_slugify(title)}-{_shortid(title, session_id, day, body)}"
+    )
 
 
 def _serialise(fm: dict, body: str) -> str:
@@ -201,13 +212,14 @@ def save_note(
 
     ts = now or datetime.now(tz=timezone.utc)
     day = ts.date()
-    note_id = _build_note_id(day, article_title, session_id)
-    final_path = target_dir / f"{note_id}.md"
 
     body_parts = [content.rstrip()]
     if personal_connection:
         body_parts.append(f"\n**Personal connection:** {personal_connection}")
     body = "\n".join(body_parts) + "\n"
+
+    note_id = _build_note_id(day, article_title, session_id, body)
+    final_path = target_dir / f"{note_id}.md"
 
     fm = {
         "title": article_title,
