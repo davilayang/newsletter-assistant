@@ -109,12 +109,12 @@ async def save_note(
             context was used to frame the article. Empty string otherwise.
             Do not invent — only populate from grounded context.
         entities: Best-effort list of names/concepts this note is genuinely
-            about — the entity/topic frame the user was working in when they
-            saved. Hint only; the pipeline resolves aliases later. Tag only
-            what the note is *about* (not everything mentioned): 0-5 items,
-            specific over generic ("progressive disclosure", not "AI").
-            Empty list is fine when the note is a personal reflection with
-            no external entity anchor.
+            about (not everything mentioned) — the entity/topic frame the
+            user was working in. Hint only. List **most-relevant first**;
+            extras beyond the first few are dropped. Prefer specific over
+            generic ("progressive disclosure", not "AI"). Empty list is
+            fine when the note is a personal reflection with no external
+            entity anchor.
     """
     from agent import tracing
     from agent.tools._common import get_active_content_id
