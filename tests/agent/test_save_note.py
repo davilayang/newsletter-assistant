@@ -145,3 +145,63 @@ def test_save_note_tool_unverified_keeps_save_drops_fabricated_url(
     assert "knowledge-queue.example" not in notes[0].url
     assert "(unverified)" in notes[0].source
     assert notes[0].session_id == "s1"
+
+
+def test_save_note_tool_forwards_entities_to_frontmatter(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Agent tool passes `entities` through to core → frontmatter."""
+    import asyncio
+
+    import core.notes as notes_module
+
+    from agent import tracing
+    from agent.tools import save_note
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+    monkeypatch.setattr(tracing, "_session_id", "s1", raising=False)
+
+    result = asyncio.run(
+        save_note(
+            None,
+            note_text="Body about progressive disclosure in agent harnesses." * 5,
+            article_title="Agent Harness Framework",
+            entities=["agent harness", "progressive disclosure"],
+        )
+    )
+    assert "saved" in result.lower()
+
+    (path,) = tmp_path.glob("*.md")
+    text = path.read_text(encoding="utf-8")
+    assert "entities:" in text
+    assert "- agent harness" in text
+    assert "- progressive disclosure" in text
+
+
+def test_save_note_tool_caps_entities_at_five(tmp_path: Path, monkeypatch) -> None:
+    """Over-tag protection: tool passthrough hard-caps at 5 items."""
+    import asyncio
+
+    import core.notes as notes_module
+
+    from agent import tracing
+    from agent.tools import save_note
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+    monkeypatch.setattr(tracing, "_session_id", "s1", raising=False)
+
+    asyncio.run(
+        save_note(
+            None,
+            note_text="Body." * 20,
+            article_title="Over-tagged",
+            entities=["a", "b", "c", "d", "e", "f", "g"],
+        )
+    )
+
+    (path,) = tmp_path.glob("*.md")
+    text = path.read_text(encoding="utf-8")
+    assert "- a" in text
+    assert "- e" in text
+    assert "- f" not in text
+    assert "- g" not in text

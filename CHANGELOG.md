@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Voice-agent `save_note` tool now accepts an `entities` hint.** The LLM can name what the note is genuinely *about* at capture time (0-5 items, specific over generic — "progressive disclosure", not "AI"); the tool caps at 5 to foreclose over-tag pollution and forwards the list into the note's frontmatter `entities:` field. Hint-only: the pipeline will resolve aliases against the canonical wiki later. Backward-compatible — omitting the arg is fine, and existing notes still carry an empty `entities: []`. (`services/agent/src/agent/tools/knowledge.py`)
+
 ---
 
 ## [0.45.0] — 2026-07-09
