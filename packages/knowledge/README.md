@@ -114,7 +114,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 - Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row.
 
 **Track sessions (audit):**
-- `session_store.create_session()` + `append_turn()` / `append_tool_call()` / `append_llm_event()` / `append_policy_log()`
+- `session_store.create_session()` + `record_message()` / `record_tool_call()` / `append_llm_event()` / `append_policy_log()`
 
 **User memory (facts + canonical profile):**
 - `user_store.add_fact()` / `update_fact()` / `remove_fact()` — automatically fire `schedule_regeneration()` so the canonical Profile Card stays in sync
