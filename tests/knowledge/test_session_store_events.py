@@ -199,29 +199,6 @@ def test_record_tool_call_no_result_emits_only_call_event(db: Path) -> None:
     assert [e["type"] for e in evs] == ["tool_call"]
 
 
-def test_record_tool_call_dual_writes_legacy_turns(db: Path) -> None:
-    from knowledge.session_store import record_tool_call
-
-    create_session("s1", db_path=db)
-    record_tool_call(
-        "s1",
-        tool_name="fetch_user_content",
-        arguments=_FETCH_ARGS,
-        result=_FETCH_RESULT,
-        provider_call_id="call_abc",
-        db_path=db,
-    )
-    with sqlite3.connect(db) as con:
-        con.row_factory = sqlite3.Row
-        turns = con.execute(
-            "SELECT role, content, tool_call_id FROM turns WHERE session_id='s1' ORDER BY id"
-        ).fetchall()
-    assert [t["role"] for t in turns] == ["tool_call", "tool"]
-    assert turns[0]["content"].startswith("fetch_user_content(")
-    assert turns[1]["content"] == _FETCH_RESULT
-    assert all(t["tool_call_id"] == "call_abc" for t in turns)
-
-
 def test_record_tool_call_error_flags_and_prefixes(db: Path) -> None:
     from knowledge.session_store import record_tool_call
 
@@ -239,26 +216,16 @@ def test_record_tool_call_error_flags_and_prefixes(db: Path) -> None:
         qf = con.execute(
             "SELECT quality_flag FROM tool_calls WHERE id=?", (tc_id,)
         ).fetchone()[0]
-        tool_turn = con.execute(
-            "SELECT content FROM turns WHERE session_id='s1' AND role='tool'"
-        ).fetchone()[0]
     assert qf == "error"
-    assert tool_turn == "[TOOL ERROR]\nboom"
 
 
-def test_record_message_writes_turn_and_event(db: Path) -> None:
+def test_record_message_writes_event(db: Path) -> None:
     from knowledge.session_store import record_message
 
     create_session("s1", db_path=db)
     record_message("s1", "user", "what's new?", db_path=db)
     record_message("s1", "assistant", "here you go", db_path=db)
-    with sqlite3.connect(db) as con:
-        con.row_factory = sqlite3.Row
-        turns = con.execute(
-            "SELECT role, content FROM turns WHERE session_id='s1' ORDER BY id"
-        ).fetchall()
     evs = _events(db, "s1")
-    assert [t["role"] for t in turns] == ["user", "assistant"]
     assert [e["type"] for e in evs] == ["user_msg", "assistant_msg"]
     assert [e["content"] for e in evs] == ["what's new?", "here you go"]
     assert [e["seq"] for e in evs] == [1, 2]

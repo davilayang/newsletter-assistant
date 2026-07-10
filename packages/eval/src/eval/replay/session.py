@@ -18,6 +18,7 @@ from pathlib import Path
 
 from core.prompts.assembly import PriorSummary, build_session_prefix
 from core.prompts.composers import ResponsePolicy
+from knowledge import session_store
 from knowledge.session_store import get_recent_sessions
 from knowledge.store import get_topic_card
 
@@ -379,21 +380,29 @@ class SessionReplay:
         )
 
     def turns_with_tool_results(self) -> list[dict]:
-        """Walk `sessions.db.turns` row-by-row, surfacing `tool_call_id`.
+        """Walk the session's legacy-shaped turn rows, surfacing `tool_call_id`.
 
-        For post-_MIGRATE_TURNS_V2 sessions, role='tool_call' and role='tool'
+        Reconstructed from `events` + `tool_calls` via
+        `session_store.get_session_turns` (the `turns` table is gone —
+        pre-cutover sessions are backfilled into `events` by
+        scripts/migrate_sessions_events.py). role='tool_call' and role='tool'
         rows share a `tool_call_id`; the caller pairs them by id without
-        cross-table joins. Legacy rows return `tool_call_id = None` and the
-        caller falls back to the original `corpus` reconstruction.
+        cross-table joins. Rows whose original call never persisted a
+        provider id return `tool_call_id = None` and the caller falls back
+        to the original `corpus` reconstruction.
         """
-        with sqlite3.connect(self.sessions_db_path) as con:
-            con.row_factory = sqlite3.Row
-            rows = con.execute(
-                "SELECT id, role, content, timestamp, tool_call_id "
-                "FROM turns WHERE session_id = ? ORDER BY id ASC",
-                (self.session_id,),
-            ).fetchall()
-        return [dict(r) for r in rows]
+        return [
+            {
+                "id": t.id,
+                "role": t.role,
+                "content": t.content,
+                "timestamp": t.timestamp.isoformat(),
+                "tool_call_id": t.tool_call_id,
+            }
+            for t in session_store.get_session_turns(
+                self.session_id, db_path=self.sessions_db_path
+            )
+        ]
 
     def turns(self, *, limit: int | None = None) -> list[ReplayTurn]:
         """Load every user turn with its full per-turn context.
@@ -414,14 +423,15 @@ class SessionReplay:
         meta = self.metadata()
         profile_card = self.profile_card_at(meta.started_at)
 
+        all_turns = [
+            {"id": t.id, "role": t.role, "content": t.content}
+            for t in session_store.get_session_turns(
+                self.session_id, db_path=self.sessions_db_path
+            )
+            if t.content is not None
+        ]
         with sqlite3.connect(self.sessions_db_path) as con:
             con.row_factory = sqlite3.Row
-            all_turns = con.execute(
-                "SELECT id, role, content FROM turns "
-                "WHERE session_id = ? AND content IS NOT NULL "
-                "ORDER BY id ASC",
-                (self.session_id,),
-            ).fetchall()
             policy_rows = con.execute(
                 "SELECT turn_index, intent, opening_angle, hook_anchor, "
                 "       next_move_type, topic_content_id, topic_prompt_label "
@@ -505,7 +515,7 @@ _CONTENT_ID_ARG_RE = _re.compile(r'"content_id"\s*:\s*"([^"]+)"')
 
 
 def _derive_active_content_id(
-    all_turns: list[sqlite3.Row],
+    all_turns: list[dict],
     user_ti: int,
 ) -> str | None:
     """Scan backward from the user turn at `user_ti` for the most recent
@@ -542,7 +552,7 @@ def _derive_active_content_id(
 
 
 def _join_assistant_responses(
-    all_turns: list[sqlite3.Row],
+    all_turns: list[dict],
     user_ti: int,
     user_indices: list[int],
     ord_i: int,

@@ -25,7 +25,7 @@ packages/knowledge/
 ├── src/knowledge/
 │   ├── store.py                       ← corpus.db (newsletters + contents + entities)
 │   ├── _db.py                         ← make_lazy_connect factory + _connect primitive + shared helpers (now_iso / parse_iso / json_encode_optional / json_decode_optional); used by all five stores
-│   ├── session_store.py               ← sessions.db audit side (sessions, turns, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0)
+│   ├── session_store.py               ← sessions.db audit side (sessions, events, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0; legacy turns cut over to events — readers get the old shape via get_session_turns)
 │   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
@@ -114,7 +114,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 - Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row.
 
 **Track sessions (audit):**
-- `session_store.create_session()` + `append_turn()` / `append_tool_call()` / `append_llm_event()` / `append_policy_log()`
+- `session_store.create_session()` + `record_message()` / `record_tool_call()` / `append_llm_event()` / `append_policy_log()`
 
 **User memory (facts + canonical profile):**
 - `user_store.add_fact()` / `update_fact()` / `remove_fact()` — automatically fire `schedule_regeneration()` so the canonical Profile Card stays in sync

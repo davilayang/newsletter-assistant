@@ -27,8 +27,12 @@ Run each once on an existing DB; all are idempotent.
 | Script | Purpose |
 |---|---|
 | `migrate_content_origin.py` | Backfill `content_origin` column in `corpus.db` |
+| `migrate_drop_turns.py` | Phase 3 turns→events cutover: backfill `events` (via `migrate_sessions_events.py`), rename `turns` → `turns_dormant`, stamp `user_version = 3` on `sessions.db`. Drop `turns_dormant` manually after soak. |
 | `migrate_entities_schema.py` | Add entities table + `contents.entity_status` column |
 | `migrate_last_accessed_at.py` | Add/backfill required `contents.last_accessed_at` column |
+| `migrate_notes_per_file.py` | Split legacy per-day note markdown into one file per note |
+| `migrate_sessions_events.py` | Backfill the ordered `events` log + enriched `tool_calls` columns from legacy `turns` rows (additive; sessions with existing events are skipped) |
+| `migrate_user_model.py` | Phase 2 move of `facts` / `facts_history` / `profile_attrs` out of `sessions.db` into `user_model.db` (checksum-verified copy; sources renamed `*_dormant`) |
 
 ## Data utilities
 

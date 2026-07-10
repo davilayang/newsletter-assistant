@@ -166,7 +166,7 @@ async def _replay_turns(
 
         if role == "user":
             await asyncio.to_thread(
-                session_store.append_turn,
+                session_store.record_message,
                 session_id=session_id,
                 role="user",
                 content=turn["content"],
@@ -208,7 +208,7 @@ async def _replay_turns(
             content = turn.get("content")
             if content:
                 await asyncio.to_thread(
-                    session_store.append_turn,
+                    session_store.record_message,
                     session_id=session_id,
                     role="assistant",
                     content=content,
@@ -243,7 +243,7 @@ async def _llm_turns(
         user_text = turn["content"]
         messages.append({"role": "user", "content": user_text})
         await asyncio.to_thread(
-            session_store.append_turn,
+            session_store.record_message,
             session_id=session_id,
             role="user",
             content=user_text,
@@ -315,7 +315,7 @@ async def _llm_turns(
             text = response.text or ""
             messages.append({"role": "assistant", "content": text})
             await asyncio.to_thread(
-                session_store.append_turn,
+                session_store.record_message,
                 session_id=session_id,
                 role="assistant",
                 content=text,
@@ -445,8 +445,8 @@ def collect_assertions(
 def _load_assistant_contents(sessions_db: Path, session_id: str) -> list[str]:
     with sqlite3.connect(sessions_db) as conn:
         rows = conn.execute(
-            "SELECT content FROM turns WHERE session_id = ? AND role = 'assistant' "
-            "ORDER BY id",
+            "SELECT content FROM events WHERE session_id = ? "
+            "AND type = 'assistant_msg' ORDER BY seq",
             (session_id,),
         ).fetchall()
     return [r[0] for r in rows if r[0]]
@@ -455,8 +455,8 @@ def _load_assistant_contents(sessions_db: Path, session_id: str) -> list[str]:
 def _load_user_contents(sessions_db: Path, session_id: str) -> list[str]:
     with sqlite3.connect(sessions_db) as conn:
         rows = conn.execute(
-            "SELECT content FROM turns WHERE session_id = ? AND role = 'user' "
-            "ORDER BY id",
+            "SELECT content FROM events WHERE session_id = ? "
+            "AND type = 'user_msg' ORDER BY seq",
             (session_id,),
         ).fetchall()
     return [r[0] for r in rows if r[0]]

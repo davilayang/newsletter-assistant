@@ -122,12 +122,37 @@ def test_turns_survives_missing_policy_log(tmp_path: Path) -> None:
             ("user", "how about vitamin?"),
             ("assistant", "The content doesn't mention vitamins."),
         ]
+        last_tc_id = None
         for i, (role, content) in enumerate(plan):
-            con.execute(
-                "INSERT INTO turns (session_id, role, content, timestamp) "
-                "VALUES (?, ?, ?, ?)",
-                (session_id, role, content, (ts + timedelta(seconds=i)).isoformat()),
-            )
+            stamp = (ts + timedelta(seconds=i)).isoformat()
+            if role == "tool_call":
+                name, args = content.split("(", 1)
+                last_tc_id = con.execute(
+                    "INSERT INTO tool_calls (session_id, tool_name, arguments, "
+                    "result, timestamp) VALUES (?, ?, ?, NULL, ?) RETURNING id",
+                    (session_id, name, args.rstrip(")"), stamp),
+                ).fetchone()[0]
+                con.execute(
+                    "INSERT INTO events (session_id, seq, timestamp, type, "
+                    "tool_call_ref) VALUES (?, ?, ?, 'tool_call', ?)",
+                    (session_id, i + 1, stamp, last_tc_id),
+                )
+            elif role == "tool":
+                con.execute(
+                    "UPDATE tool_calls SET result = ? WHERE id = ?",
+                    (content, last_tc_id),
+                )
+                con.execute(
+                    "INSERT INTO events (session_id, seq, timestamp, type, "
+                    "tool_call_ref) VALUES (?, ?, ?, 'tool_result', ?)",
+                    (session_id, i + 1, stamp, last_tc_id),
+                )
+            else:
+                con.execute(
+                    "INSERT INTO events (session_id, seq, timestamp, type, content) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (session_id, i + 1, stamp, f"{role}_msg", content),
+                )
         # No policy_log rows — production stopped writing them on 0.31.0.
 
     with sqlite3.connect(rdb) as con:

@@ -1,8 +1,10 @@
--- data/sessions.db — episodic session audit (sessions, turns, events,
--- tool_calls, llm_events, lens_log, policy_log, core_llm_calls).
+-- data/sessions.db — episodic session audit (sessions, events, tool_calls,
+-- llm_events, lens_log, policy_log, core_llm_calls).
 -- Applied idempotently (CREATE IF NOT EXISTS) by knowledge.session_store on
 -- first connect per DB file. ALTER-chain migrations stay in session_store.py.
 -- Keep docs/schema/sessions.dbml in sync (verified by `poe schema-check`).
+-- Legacy `turns` was cut over to `events` (Phase 3); existing DBs keep a
+-- `turns_dormant` rollback copy via scripts/migrate_drop_turns.py until soak.
 
 CREATE TABLE IF NOT EXISTS sessions (
     session_id    TEXT PRIMARY KEY,
@@ -10,16 +12,6 @@ CREATE TABLE IF NOT EXISTS sessions (
     ended_at      TIMESTAMP,
     summary       TEXT
 );
-
-CREATE TABLE IF NOT EXISTS turns (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id    TEXT NOT NULL REFERENCES sessions(session_id),
-    role          TEXT NOT NULL,
-    content       TEXT NOT NULL,
-    timestamp     TIMESTAMP NOT NULL,
-    tool_call_id  TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id);
 
 CREATE TABLE IF NOT EXISTS tool_calls (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,

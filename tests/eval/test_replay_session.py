@@ -16,12 +16,30 @@ CREATE TABLE sessions (
     summary                 TEXT,
     main_agent_prompt_label TEXT
 );
-CREATE TABLE turns (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id  TEXT NOT NULL,
-    role        TEXT NOT NULL,
-    content     TEXT NOT NULL,
-    timestamp   TIMESTAMP NOT NULL
+CREATE TABLE events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL,
+    seq           INTEGER NOT NULL,
+    timestamp     TEXT NOT NULL,
+    type          TEXT NOT NULL,
+    content       TEXT,
+    tool_call_ref INTEGER,
+    group_id      TEXT,
+    agent         TEXT,
+    UNIQUE(session_id, seq)
+);
+CREATE TABLE tool_calls (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id          TEXT NOT NULL,
+    tool_name           TEXT NOT NULL,
+    arguments           TEXT,
+    result              TEXT,
+    is_error            INTEGER NOT NULL DEFAULT 0,
+    timestamp           TEXT NOT NULL,
+    provider_call_id    TEXT,
+    content_id          TEXT,
+    quality_flag        TEXT,
+    triggering_event_id INTEGER
 );
 CREATE TABLE policy_log (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -91,9 +109,15 @@ def _seed(tmp_path: Path) -> tuple[Path, Path]:
         ]
         for i, (role, content) in enumerate(plan):
             con.execute(
-                "INSERT INTO turns (session_id, role, content, timestamp) "
-                "VALUES (?, ?, ?, ?)",
-                (SESSION_ID, role, content, (ts + timedelta(seconds=i)).isoformat()),
+                "INSERT INTO events (session_id, seq, timestamp, type, content) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    SESSION_ID,
+                    i + 1,
+                    (ts + timedelta(seconds=i)).isoformat(),
+                    f"{role}_msg",
+                    content,
+                ),
             )
 
         # policy_log — one row per user turn. Ordinal 0 + 2 have a topic_content_id.

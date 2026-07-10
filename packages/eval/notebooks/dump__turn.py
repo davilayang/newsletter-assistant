@@ -224,6 +224,7 @@ def _render_messages(msgs):
 
 display(HTML(_render_messages(messages)))
 
+
 # %% [markdown]
 # ## Skipped per substrate contract — context not sent to candidate
 #
@@ -241,22 +242,18 @@ display(HTML(_render_messages(messages)))
 # This block exists to make the gap visible. The candidate's input remains
 # exactly what the cell above shows.
 
+
 # %%
-import sqlite3
-
-
 def _fetch_skipped_rows(session_id: str, db_path: str) -> list[dict]:
-    """Pull every tool_call / tool row in this session, ordered by sessions.db row id."""
-    with sqlite3.connect(db_path) as con:
-        con.row_factory = sqlite3.Row
-        rows = con.execute(
-            "SELECT id, role, content FROM turns "
-            "WHERE session_id = ? AND role IN ('tool_call', 'tool') "
-            "ORDER BY id ASC",
-            (session_id,),
-        ).fetchall()
+    """Pull every tool_call / tool row in this session, in events order."""
+    from pathlib import Path
+
+    from knowledge.session_store import get_session_turns
+
     return [
-        {"id": r["id"], "role": r["role"], "content": r["content"] or ""} for r in rows
+        {"id": t.id, "role": t.role, "content": t.content or ""}
+        for t in get_session_turns(session_id, db_path=Path(db_path))
+        if t.role in ("tool_call", "tool")
     ]
 
 

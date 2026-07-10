@@ -228,7 +228,7 @@ for tr in result.turns:
 #     con.row_factory = sqlite3.Row
 #     for r in con.execute('''
 #         SELECT s.session_id, s.started_at, s.main_agent_prompt_label AS p, s.summary,
-#                (SELECT COUNT(*) FROM turns t WHERE t.session_id = s.session_id AND t.role = 'user') AS user_turns
+#                (SELECT COUNT(*) FROM events e WHERE e.session_id = s.session_id AND e.type = 'user_msg') AS user_turns
 #         FROM sessions s
 #         ORDER BY started_at DESC LIMIT 15
 #     '''):

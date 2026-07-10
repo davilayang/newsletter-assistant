@@ -125,13 +125,13 @@ def sessions_path(tmp_path: Path, session_id_seeded: str) -> Path:
         model_config_hash="hash",
         db_path=db_path,
     )
-    session_store.append_turn(
+    session_store.record_message(
         session_id_seeded,
         "user",
         "Email me at jane@acme.org.",
         db_path=db_path,
     )
-    session_store.append_turn(
+    session_store.record_message(
         session_id_seeded,
         "assistant",
         "Sure — I'll send to jane@acme.org shortly.",

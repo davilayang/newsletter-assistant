@@ -35,36 +35,11 @@ Table sessions {
   '''
 }
 
-Table turns {
-  id INTEGER [pk, increment]
-  session_id TEXT [not null, ref: > sessions.session_id]
-  role TEXT [not null]
-  content TEXT [not null]
-  timestamp TIMESTAMP [not null]
-  tool_call_id TEXT
-
-  Indexes {
-    session_id [name: 'idx_turns_session']
-    tool_call_id [name: 'idx_turns_tool_call_id', note: 'Partial: WHERE tool_call_id IS NOT NULL']
-  }
-
-  Note: '''
-    knowledge/schema/sessions.sql (turns) — per-turn transcript rows.
-    `role` ∈ {user, assistant, tool_call, tool}. `tool_call_id` added via
-    `session_store._MIGRATE_TURNS_V2` — OpenAI-emitted call id (LiveKit
-    `FunctionCall.call_id`) linking role='tool_call' and role='tool' rows
-    written by `agent.py` `on_tools_executed`. NULL on user/assistant rows
-    and on every tool roundtrip persisted before the migration ran.
-
-    SUPERSEDED by `events` (Phase-0 of the events-log refactor): `turns`
-    overloaded conversation with tool machinery and duplicated `tool_calls`.
-    It is still DUAL-WRITTEN by `session_store.record_message` /
-    `record_tool_call` so existing readers (replay, MCP, frontend) stay
-    green during the migration window. Reader cutover to `events` and the
-    eventual drop of the `tool`/`tool_call` rows + this table are a later
-    phase.
-  '''
-}
+// Legacy `turns` was cut over to `events` (Phase 3): readers reconstruct the
+// legacy turn shape via `session_store.get_session_turns` (events ⋈
+// tool_calls), writers stopped dual-writing, fresh DBs never create it.
+// Migrated files keep a `turns_dormant` rollback copy
+// (scripts/migrate_drop_turns.py) until it's manually dropped after soak.
 
 Table events {
   id INTEGER [pk, increment]
@@ -249,7 +224,7 @@ Table core_llm_calls {
     chokepoint in core.llm.invoke._emit_telemetry, wired by tracing.init()
     through core.llm.register_core_llm_call_sink(session_store.append_core_llm_call).
     Replay reads this table directly instead of regex-stripping the
-    <extraction>…</extraction> wrapper from turns.role='tool' rows or
+    <extraction>…</extraction> wrapper from legacy tool-result rows or
     joining corpus.contents by content_id, and gains access to
     profile_processor inputs that are otherwise discarded after the call.
     Forward-only — historical sessions before this table existed remain
@@ -261,7 +236,6 @@ Table core_llm_calls {
 
 TableGroup audit [color: #888] {
   sessions
-  turns
   events
   tool_calls
   llm_events
