@@ -23,7 +23,7 @@ from pathlib import Path
 
 from core.config import settings
 
-DB_PATH: Path = settings.paths.raw_store_db
+DB_PATH: Path = settings.paths.corpus_db
 
 _QUERY = """
 SELECT c.content_id, c.title AS old_title, t.value AS new_title

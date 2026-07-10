@@ -1,4 +1,4 @@
-"""DB-write assertions over the tmp `sessions.db` + `raw_store.db`.
+"""DB-write assertions over the tmp `sessions.db` + `corpus.db`.
 
 Two checks:
 

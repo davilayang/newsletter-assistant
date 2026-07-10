@@ -137,7 +137,7 @@ services:
       dockerfile: docker/datasette/Dockerfile
     command:
       - serve
-      - /data/raw_store.db
+      - /data/corpus.db
       - /data/sessions.db
       # kp's DBs (queue.db + wiki.db) mounted via SIBLING_DATA_DIR
       # (defaults to the sibling knowledge-pipeline checkout). Each file

@@ -69,7 +69,7 @@ EXPLORE_PHRASES = (
 MAX_CONSECUTIVE: int = 2
 
 SESSIONS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/sessions.db"
-RAW_STORE_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/raw_store.db"
+CORPUS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/corpus.db"
 
 # %% tags=["imports"]
 # Imports + workspace path setup.
@@ -101,7 +101,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 assert Path(SESSIONS_DB).exists(), f"sessions.db not found at {SESSIONS_DB}"
-assert Path(RAW_STORE_DB).exists(), f"raw_store.db not found at {RAW_STORE_DB}"
+assert Path(CORPUS_DB).exists(), f"corpus.db not found at {CORPUS_DB}"
 assert os.environ.get("OPENAI_API_KEY"), "OPENAI_API_KEY not set"
 
 # %% tags=["load"]
@@ -109,7 +109,7 @@ assert os.environ.get("OPENAI_API_KEY"), "OPENAI_API_KEY not set"
 replay = SessionReplay(
     SESSION_ID,
     sessions_db_path=Path(SESSIONS_DB),
-    raw_store_db_path=Path(RAW_STORE_DB),
+    corpus_db_path=Path(CORPUS_DB),
 )
 meta = replay.metadata()
 prompt_body = get_prompt("main_agent", PROMPT_LABEL)

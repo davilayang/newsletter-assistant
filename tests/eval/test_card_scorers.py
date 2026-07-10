@@ -24,7 +24,7 @@ from knowledge.topic_vocab import TopicCard
 
 # ────────────────────────────────────────────────────────────────────────────
 # Fixtures — the three real cards from session newsletter-94b0b07bf9ec
-# (extracted from /tmp/replay_bug*/raw_store.db on 2026-05-28)
+# (extracted from /tmp/replay_bug*/corpus.db on 2026-05-28)
 # ────────────────────────────────────────────────────────────────────────────
 
 V4_PROD = TopicCard(

@@ -28,7 +28,7 @@ from pathlib import Path
 
 from core.config import settings
 
-RAW_STORE: Path = settings.paths.raw_store_db
+CORPUS: Path = settings.paths.corpus_db
 
 
 def _kp_queue_db_path() -> Path | None:
@@ -45,8 +45,8 @@ def _lookup_page_id(kp_conn: sqlite3.Connection, url: str) -> str | None:
 
 
 def migrate(apply: bool = False) -> int:
-    if not RAW_STORE.exists():
-        print(f"raw_store.db not found at {RAW_STORE}")
+    if not CORPUS.exists():
+        print(f"corpus.db not found at {CORPUS}")
         return 1
     kp_path = _kp_queue_db_path()
     if kp_path is None or not kp_path.exists():
@@ -57,13 +57,13 @@ def migrate(apply: bool = False) -> int:
         return 1
 
     if apply:
-        backup = RAW_STORE.with_suffix(
+        backup = CORPUS.with_suffix(
             f".db.bak-{datetime.now(tz=timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
         )
-        shutil.copy2(RAW_STORE, backup)
+        shutil.copy2(CORPUS, backup)
         print(f"Backup: {backup}")
 
-    conn = sqlite3.connect(RAW_STORE)
+    conn = sqlite3.connect(CORPUS)
     conn.row_factory = sqlite3.Row
     kp_conn = sqlite3.connect(f"file:{kp_path}?mode=ro&immutable=1", uri=True)
     kp_conn.row_factory = sqlite3.Row

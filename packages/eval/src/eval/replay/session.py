@@ -1,6 +1,6 @@
 # eval/replay/session.py
 # Faithful loader for a recorded voice-agent session. Joins
-# sessions.db (turns + policy_log + profile_attrs) with raw_store.db
+# sessions.db (turns + policy_log + profile_attrs) with corpus.db
 # (topic_attrs via get_topic_card) and reconstructs the per-turn
 # context the agent saw — point-in-time Profile Card, current Topic
 # Card for the active content, ResponsePolicy rebuilt from policy_log.
@@ -56,7 +56,7 @@ class PreflightContentStatus:
     """One content_id's freshness check."""
 
     content_id: str
-    topic_card_rows: int  # rows in raw_store.topic_attrs (valid_to IS NULL)
+    topic_card_rows: int  # rows in corpus.topic_attrs (valid_to IS NULL)
     latest_generated_at: str | None
     ok: bool  # populated and not deprecated
 
@@ -80,7 +80,7 @@ class PreflightReport:
 
     session_id: str
     sessions_started_at: str
-    raw_store_latest: str | None
+    corpus_latest: str | None
     content_statuses: tuple[PreflightContentStatus, ...]
 
     @property
@@ -97,25 +97,25 @@ class PreflightReport:
 
     @property
     def stale_vs_session(self) -> bool:
-        """True when raw_store's freshest row predates the session start.
+        """True when corpus's freshest row predates the session start.
 
         Useful proxy for "this dump was taken before the session's
         topic_card was written". Not authoritative — a session can fire
         before its topic_card lands (extraction is async). But a `True`
         here is a strong signal the dump is old.
         """
-        if not self.raw_store_latest:
+        if not self.corpus_latest:
             return True
-        return self.raw_store_latest < self.sessions_started_at
+        return self.corpus_latest < self.sessions_started_at
 
     def print_summary(self) -> None:
         """Human-readable summary — call from notebook cells."""
         print(f"PreflightReport — session {self.session_id}")
         print(f"  session started:      {self.sessions_started_at}")
-        print(f"  raw_store latest:     {self.raw_store_latest or '(empty)'}")
+        print(f"  corpus latest:     {self.corpus_latest or '(empty)'}")
         if self.stale_vs_session:
             print(
-                "  ⚠️  raw_store appears STALE vs session "
+                "  ⚠️  corpus appears STALE vs session "
                 "(dump may predate Topic Card writes)"
             )
         print(f"  content statuses ({len(self.content_statuses)}):")
@@ -135,15 +135,15 @@ class PreflightReport:
         msg = (
             f"PreflightFailure: {len(broken)} content_id(s) have empty "
             f"Topic Card in {len(self.content_statuses)} required. "
-            "This usually means the raw_store DB is stale or the sub-agent "
+            "This usually means the corpus DB is stale or the sub-agent "
             "extraction hasn't run for these content_ids yet. Refresh the "
             "DB from prod (datasette or tailnet) or pick a different session. "
             "Empty: " + ", ".join(s.content_id for s in broken)
         )
         if self.stale_vs_session:
             msg += (
-                f"\n\nFreshness check: raw_store latest "
-                f"({self.raw_store_latest}) predates session start "
+                f"\n\nFreshness check: corpus latest "
+                f"({self.corpus_latest}) predates session start "
                 f"({self.sessions_started_at}) — strongly suggests stale dump."
             )
         raise PreflightFailure(msg)
@@ -189,12 +189,12 @@ class SessionReplay:
         session_id: str,
         *,
         sessions_db_path: Path,
-        raw_store_db_path: Path,
+        corpus_db_path: Path,
         user_subject: str = "user",
     ) -> None:
         self.session_id = session_id
         self.sessions_db_path = Path(sessions_db_path)
-        self.raw_store_db_path = Path(raw_store_db_path)
+        self.corpus_db_path = Path(corpus_db_path)
         self.user_subject = user_subject
 
     def effective_prompt_label(self) -> str:
@@ -308,8 +308,8 @@ class SessionReplay:
         Walks the user turns (clipped to `render_window` if given as
         `(from_ordinal, to_ordinal)`, otherwise the whole session up to
         `limit`) and for each unique `topic_content_id`, checks that
-        `raw_store.topic_attrs` has at least one active row (`valid_to IS
-        NULL`). Also reports `raw_store`'s freshest `generated_at` so
+        `corpus.topic_attrs` has at least one active row (`valid_to IS
+        NULL`). Also reports `corpus`'s freshest `generated_at` so
         callers can spot stale prod-dump conditions.
 
         Use BEFORE running A/B variants — it's the cheapest catch for
@@ -328,7 +328,7 @@ class SessionReplay:
                 seen[cid] = None
         content_ids = list(seen.keys())
 
-        with sqlite3.connect(self.raw_store_db_path) as con:
+        with sqlite3.connect(self.corpus_db_path) as con:
             con.row_factory = sqlite3.Row
             raw_latest_row = con.execute(
                 "SELECT MAX(generated_at) AS m FROM topic_attrs"
@@ -356,7 +356,7 @@ class SessionReplay:
         return PreflightReport(
             session_id=self.session_id,
             sessions_started_at=meta.started_at,
-            raw_store_latest=raw_latest,
+            corpus_latest=raw_latest,
             content_statuses=tuple(statuses),
         )
 
@@ -366,7 +366,7 @@ class SessionReplay:
         For post-_MIGRATE_TURNS_V2 sessions, role='tool_call' and role='tool'
         rows share a `tool_call_id`; the caller pairs them by id without
         cross-table joins. Legacy rows return `tool_call_id = None` and the
-        caller falls back to the original `raw_store` reconstruction.
+        caller falls back to the original `corpus` reconstruction.
         """
         with sqlite3.connect(self.sessions_db_path) as con:
             con.row_factory = sqlite3.Row
@@ -388,7 +388,7 @@ class SessionReplay:
         preceding `fetch_subscription_item` / `fetch_user_content` tool
         call (mirrors production's `set_active_content_id` write path).
 
-        The Topic Card is freshly fetched per turn from raw_store.db so
+        The Topic Card is freshly fetched per turn from corpus.db so
         replays always see the card as it stands today (acceptable in
         practice — Topic Cards rarely move, and historic-card replay
         would need its own snapshot machinery).
@@ -453,7 +453,7 @@ class SessionReplay:
                 intent = None
 
             topic_card: dict[str, str | list[str]] = (
-                get_topic_card(topic_content_id, db_path=self.raw_store_db_path)
+                get_topic_card(topic_content_id, db_path=self.corpus_db_path)
                 if topic_content_id
                 else {}
             )

@@ -1,4 +1,4 @@
-# tests/knowledge/test_raw_store.py
+# tests/knowledge/test_corpus.py
 # Tests for the unified store — content functions.
 
 from datetime import date, datetime, timezone

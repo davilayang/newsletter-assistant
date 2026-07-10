@@ -27,7 +27,7 @@ def replay(tmp_path: Path):
     from eval.replay import SessionReplay
 
     sdb, rdb = _seed(tmp_path)
-    return SessionReplay(SESSION_ID, sessions_db_path=sdb, raw_store_db_path=rdb)
+    return SessionReplay(SESSION_ID, sessions_db_path=sdb, corpus_db_path=rdb)
 
 
 @pytest.mark.asyncio

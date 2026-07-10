@@ -3,7 +3,7 @@
 # Pins SessionReplay.turns_with_tool_results() against both
 # post-_MIGRATE_TURNS_V2 sessions (tool_call + tool rows with shared
 # tool_call_id) and legacy sessions (only tool_call rows; tool_call_id
-# stays NULL so the consumer can fall back to raw_store reconstruction).
+# stays NULL so the consumer can fall back to corpus reconstruction).
 
 import sqlite3
 
@@ -22,15 +22,15 @@ from knowledge.session_store import (
 @pytest.fixture()
 def replay_dbs(tmp_path: Path) -> tuple[Path, Path]:
     sessions_db = tmp_path / "sessions.db"
-    raw_store_db = tmp_path / "raw_store.db"
+    corpus_db = tmp_path / "corpus.db"
     _session_tables_initialised.discard(sessions_db)
-    return sessions_db, raw_store_db
+    return sessions_db, corpus_db
 
 
 def test_turns_with_tool_results_pairs_by_tool_call_id(
     replay_dbs: tuple[Path, Path],
 ) -> None:
-    sessions_db, raw_store_db = replay_dbs
+    sessions_db, corpus_db = replay_dbs
     create_session("s1", db_path=sessions_db)
     append_turn("s1", "user", "fetch the medium article", db_path=sessions_db)
     append_turn(
@@ -52,7 +52,7 @@ def test_turns_with_tool_results_pairs_by_tool_call_id(
     rows = SessionReplay(
         "s1",
         sessions_db_path=sessions_db,
-        raw_store_db_path=raw_store_db,
+        corpus_db_path=corpus_db,
     ).turns_with_tool_results()
 
     assert [r["role"] for r in rows] == ["user", "tool_call", "tool", "assistant"]
@@ -108,7 +108,7 @@ def test_turns_with_tool_results_legacy_session_keeps_tool_call_id_null(
     rows = SessionReplay(
         "legacy",
         sessions_db_path=sessions_db,
-        raw_store_db_path=tmp_path / "raw_store.db",
+        corpus_db_path=tmp_path / "corpus.db",
     ).turns_with_tool_results()
 
     assert len(rows) == 1

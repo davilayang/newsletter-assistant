@@ -50,7 +50,7 @@
 # - Model snapshot: ✗ — model may have moved since session recorded.
 # - `temperature` stochasticity: ✗ — default to `0.0` here for max lexical match.
 # - Tool calls: ✗ — `role='tool_call'` rows skipped at replay; substrate tests prose only.
-# - Topic Card snapshot drift: rare; loaded fresh from `raw_store.db`.
+# - Topic Card snapshot drift: rare; loaded fresh from `corpus.db`.
 # - Session-rejoin context: **✓ NOW INCLUDED** — see `SessionReplay.session_context()`.
 #
 # Even at `temp=0` expect ~stylistic but not lexically identical output
@@ -67,7 +67,7 @@ TEMPERATURE: float = 0.0
 MAX_TOKENS: int = 1024
 
 SESSIONS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/sessions.db"
-RAW_STORE_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/raw_store.db"
+CORPUS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/corpus.db"
 
 # %% tags=["imports"]
 # Imports + workspace path setup.
@@ -99,7 +99,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 assert Path(SESSIONS_DB).exists(), f"sessions.db not found at {SESSIONS_DB}"
-assert Path(RAW_STORE_DB).exists(), f"raw_store.db not found at {RAW_STORE_DB}"
+assert Path(CORPUS_DB).exists(), f"corpus.db not found at {CORPUS_DB}"
 assert os.environ.get(
     "OPENAI_API_KEY"
 ), "OPENAI_API_KEY not set — `uv run poe jupyter` loads .env"
@@ -109,7 +109,7 @@ assert os.environ.get(
 replay = SessionReplay(
     SESSION_ID,
     sessions_db_path=Path(SESSIONS_DB),
-    raw_store_db_path=Path(RAW_STORE_DB),
+    corpus_db_path=Path(CORPUS_DB),
 )
 meta = replay.metadata()
 prompt_label = meta.main_agent_prompt_label or "v2"

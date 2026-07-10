@@ -1,5 +1,5 @@
 # src/knowledge/store.py
-# Unified SQLite store for all newsletter content — data/raw_store.db.
+# Unified SQLite store for all newsletter content — data/corpus.db.
 #
 # Tables:
 #   newsletters           — One row per newsletter email (all sources)
@@ -16,13 +16,13 @@ from core.config import settings
 
 from knowledge._db import load_schema, make_lazy_connect
 
-DB_PATH: Path = settings.paths.raw_store_db
+DB_PATH: Path = settings.paths.corpus_db
 
 # ── DDL ───────────────────────────────────────────────────────────────────────
 
 # TODO: rename `newsletters` table → `subscriptions` (and `newsletter_id`/
 # `newsletter_date` columns) as a separate cleanup PR. Requires a SQL migration.
-_DDL = load_schema("raw_store")
+_DDL = load_schema("corpus")
 
 
 # ── Dataclasses ───────────────────────────────────────────────────────────────

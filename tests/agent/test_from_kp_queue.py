@@ -538,7 +538,7 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
     # extract_override returned kp's artifacts → sub-agent extract skipped.
     mock_llm.assert_not_called()
     assert result == kp_topic_card
-    # TopicCard mirrored into NA's raw_store and chips published — same
+    # TopicCard mirrored into NA's corpus and chips published — same
     # downstream wiring as the sub-agent extraction path.
     mock_persist.assert_called_once()
     persisted_args = mock_persist.call_args.args

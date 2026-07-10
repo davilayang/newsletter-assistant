@@ -7,14 +7,14 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | Subsystem | What it does | Outputs to |
 |---|---|---|
 | `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings; also exposes `fetch_feed()` for the RSS-XML HTTP wrapper | (returned as Python objects) |
-| `fetcher/`  | URL classification + dispatch to kp's standalone fetcher service over the shared `kos-network` (plus one local tier, `kp_queue_cache`) | `data/raw_store.db` (auto-cached) |
-| `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/raw_store.db` |
+| `fetcher/`  | URL classification + dispatch to kp's standalone fetcher service over the shared `kos-network` (plus one local tier, `kp_queue_cache`) | `data/corpus.db` (auto-cached) |
+| `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/corpus.db` |
 | `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, policy log, core.llm call payloads (input + output); `lens_log` table is frozen as of v0.31.0 (no new rows written) | `data/sessions.db` |
 | `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
 | `_db.py` | `make_lazy_connect` factory (lazy DDL init + migrations, one lock per store) + `_connect` context manager (WAL + FK pragmas, per-call connection) + four shared helpers (`now_iso`, `parse_iso`, `json_encode_optional`, `json_decode_optional`). Used by all five stores. | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
 | `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
-| `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); five collections: `contents`, `conversations`, `notes`, `wiki`, `briefings`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from raw_store by `content_id` (producer omits them); `search_wiki()` returns `WikiHit` objects over kp's entity-summary collection — uses `get_collection` (not `get_or_create`) so a missing collection degrades to no hits rather than silently creating an empty one; `search_briefings()` returns `SearchResult` objects from kp's `briefings` collection (chunked brief markdown); the producer stamps the brief filename into `source_ref` as `local:<file>` — the recall consumer maps this back to a `BriefRow` to recover title + status | shared Chroma server (owned by knowledge-pipeline) |
+| `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); five collections: `contents`, `conversations`, `notes`, `wiki`, `briefings`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from corpus by `content_id` (producer omits them); `search_wiki()` returns `WikiHit` objects over kp's entity-summary collection — uses `get_collection` (not `get_or_create`) so a missing collection degrades to no hits rather than silently creating an empty one; `search_briefings()` returns `SearchResult` objects from kp's `briefings` collection (chunked brief markdown); the producer stamps the brief filename into `source_ref` as `local:<file>` — the recall consumer maps this back to a `BriefRow` to recover title + status | shared Chroma server (owned by knowledge-pipeline) |
 | `wiki_pages.py` | Read-only adapter over kp's synthesized entity wiki on the RO `/kp-data` bind mount; `fetch_entity(entity_id, expected_page_hash)` resolves an entity via `_index/resolve.json`, reads the rendered `.md` frontmatter into a `WikiPage` (summary + related-title tie-backs); returns `None` on any missing/malformed/pruned input; never reads `wiki.db` | (returned as Python objects) |
 
 ## Folder layout
@@ -23,7 +23,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 packages/knowledge/
 ├── README.md                          ← this file
 ├── src/knowledge/
-│   ├── store.py                       ← raw_store.db (newsletters + contents + entities)
+│   ├── store.py                       ← corpus.db (newsletters + contents + entities)
 │   ├── _db.py                         ← make_lazy_connect factory + _connect primitive + shared helpers (now_iso / parse_iso / json_encode_optional / json_decode_optional); used by all five stores
 │   ├── session_store.py               ← sessions.db audit side (sessions, turns, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0)
 │   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
@@ -62,7 +62,7 @@ from knowledge.user_store import get_profile_card, apply_profile_diff
 from knowledge.profile_processor import regenerate_profile_card, schedule_regeneration, register_trace_id_provider
 from knowledge.profile_vocab import PROFILE_ATTRIBUTES
 
-# Fetch (single entry point, source-aware tier routing, auto-caches to raw_store)
+# Fetch (single entry point, source-aware tier routing, auto-caches to corpus)
 from knowledge.fetcher import fetch_and_cache, is_arxiv_url, is_medium_url, source_key_for_url, tiers_for_url
 from knowledge.fetcher.orchestrator import normalize_url
 
@@ -123,6 +123,6 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 
 ## Data files managed
 
-- `data/raw_store.db` — newsletters + contents + entities (back up regularly)
+- `data/corpus.db` — newsletters + contents + entities (back up regularly)
 - `data/sessions.db` — voice transcripts + facts
 - shared Chroma server (knowledge-pipeline) — vector indexes for all five collections (`contents`, `conversations`, `notes`, `wiki`, `briefings`); not owned or written by this package

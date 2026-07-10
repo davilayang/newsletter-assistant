@@ -26,7 +26,7 @@ class SourceHandler(Protocol):
 
     ``extract_override`` returns precomputed extraction artifacts when the
     source already has them (kp_queue surfaces kp's three-call outputs);
-    the tool layer persists the TopicCard to `raw_store.topic_attrs` and
+    the tool layer persists the TopicCard to `corpus.topic_attrs` and
     publishes the Followups questions as frontend chips before returning
     the markdown to the agent — same downstream wiring as the sub-agent
     extraction path. Returning None means "no precomputed extraction;

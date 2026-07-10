@@ -49,7 +49,7 @@ CREATE TABLE profile_attrs (
 );
 """
 
-_CREATE_RAW_STORE_DB = """
+_CREATE_CORPUS_DB = """
 CREATE TABLE topic_attrs (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     content_id        TEXT NOT NULL,
@@ -70,7 +70,7 @@ AFTER = "2026-06-01T00:00:00+00:00"
 
 def _seed(tmp_path: Path) -> tuple[Path, Path]:
     sdb = tmp_path / "sessions.db"
-    rdb = tmp_path / "raw_store.db"
+    rdb = tmp_path / "corpus.db"
     with sqlite3.connect(sdb) as con:
         con.executescript(_CREATE_SESSIONS_DB)
         con.execute(
@@ -127,7 +127,7 @@ def _seed(tmp_path: Path) -> tuple[Path, Path]:
             )
 
     with sqlite3.connect(rdb) as con:
-        con.executescript(_CREATE_RAW_STORE_DB)
+        con.executescript(_CREATE_CORPUS_DB)
         topic_rows = [
             ("medium:abc", "title", "Article X"),
             ("medium:abc", "core_mechanism", "the X mechanism"),
@@ -148,14 +148,14 @@ def replay(tmp_path: Path):
     from eval.replay import SessionReplay
 
     sdb, rdb = _seed(tmp_path)
-    return SessionReplay(SESSION_ID, sessions_db_path=sdb, raw_store_db_path=rdb)
+    return SessionReplay(SESSION_ID, sessions_db_path=sdb, corpus_db_path=rdb)
 
 
 def test_metadata_missing_session_raises(tmp_path: Path) -> None:
     from eval.replay import SessionReplay
 
     sdb, rdb = _seed(tmp_path)
-    r = SessionReplay("does-not-exist", sessions_db_path=sdb, raw_store_db_path=rdb)
+    r = SessionReplay("does-not-exist", sessions_db_path=sdb, corpus_db_path=rdb)
     with pytest.raises(LookupError, match="does-not-exist"):
         r.metadata()
 
@@ -224,7 +224,7 @@ def test_effective_prompt_label_defaults_to_v1_with_warning_when_null(
     from eval.replay import SessionReplay
 
     sdb = tmp_path / "sessions.db"
-    rdb = tmp_path / "raw_store.db"
+    rdb = tmp_path / "corpus.db"
     with sqlite3.connect(sdb) as con:
         con.executescript(_CREATE_SESSIONS_DB)
         con.execute(
@@ -233,10 +233,10 @@ def test_effective_prompt_label_defaults_to_v1_with_warning_when_null(
             ("unlabeled-session", STARTED, "pre-#311 session"),
         )
     with sqlite3.connect(rdb) as con:
-        con.executescript(_CREATE_RAW_STORE_DB)
+        con.executescript(_CREATE_CORPUS_DB)
 
     replay = SessionReplay(
-        "unlabeled-session", sessions_db_path=sdb, raw_store_db_path=rdb
+        "unlabeled-session", sessions_db_path=sdb, corpus_db_path=rdb
     )
 
     with caplog.at_level(logging.WARNING, logger="eval.replay.session"):

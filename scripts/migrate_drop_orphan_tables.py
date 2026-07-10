@@ -9,10 +9,10 @@ Idempotent — uses ``DROP TABLE IF EXISTS`` so re-running is a no-op.
 Drops:
 
 - ``sessions.db.preferences``       — legacy from a removed preferences feature.
-- ``raw_store.db.pipeline_runs``    — stale artefact from the ingestion code
+- ``corpus.db.pipeline_runs``    — stale artefact from the ingestion code
                                        that moved to the ``knowledge-pipeline``
                                        repo.
-- ``raw_store.db.processing_log``   — same origin as ``pipeline_runs``.
+- ``corpus.db.processing_log``   — same origin as ``pipeline_runs``.
 
 All three had 0 rows at the time of writing and no ``CREATE TABLE`` statement
 anywhere in ``packages/`` or ``services/``. Verified safe to drop.
@@ -33,8 +33,8 @@ from core.config import settings
 
 ORPHANS = [
     (settings.paths.sessions_db, "preferences"),
-    (settings.paths.raw_store_db, "pipeline_runs"),
-    (settings.paths.raw_store_db, "processing_log"),
+    (settings.paths.corpus_db, "pipeline_runs"),
+    (settings.paths.corpus_db, "processing_log"),
 ]
 
 

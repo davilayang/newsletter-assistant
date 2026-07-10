@@ -16,7 +16,7 @@ from pathlib import Path
 
 from core.config import settings
 
-DB_PATH: Path = settings.paths.raw_store_db
+DB_PATH: Path = settings.paths.corpus_db
 
 
 def migrate(db_path: Path = DB_PATH) -> None:

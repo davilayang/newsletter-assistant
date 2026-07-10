@@ -43,14 +43,14 @@ def test_assemble_full_context_byte_equal_expected(
 ) -> None:
     fixture_dir = FIXTURES_ROOT / scenario
     sessions_db = tmp_path / "sessions.db"
-    raw_store_db = tmp_path / "raw_store.db"
+    corpus_db = tmp_path / "corpus.db"
 
-    materialise_fixture(fixture_dir, sessions_db, raw_store_db)
+    materialise_fixture(fixture_dir, sessions_db, corpus_db)
 
     replay = SessionReplay(
         SCENARIO_TO_SESSION_ID[scenario],
         sessions_db_path=sessions_db,
-        raw_store_db_path=raw_store_db,
+        corpus_db_path=corpus_db,
     )
     session_ctx = replay.session_context()
     target_idx = int((fixture_dir / "target_turn_index.txt").read_text().strip())
@@ -86,13 +86,13 @@ def test_session_replay_walks_materialised_db() -> None:
     fixture_dir = FIXTURES_ROOT / "happy_path"
     with tempfile.TemporaryDirectory() as tmp:
         sessions_db = Path(tmp) / "sessions.db"
-        raw_store_db = Path(tmp) / "raw_store.db"
-        materialise_fixture(fixture_dir, sessions_db, raw_store_db)
+        corpus_db = Path(tmp) / "corpus.db"
+        materialise_fixture(fixture_dir, sessions_db, corpus_db)
 
         replay = SessionReplay(
             "fixture-happy-path",
             sessions_db_path=sessions_db,
-            raw_store_db_path=raw_store_db,
+            corpus_db_path=corpus_db,
         )
         meta = replay.metadata()
         assert meta.session_id == "fixture-happy-path"

@@ -19,7 +19,7 @@ from nicegui import run
 
 log = logging.getLogger(__name__)
 
-# ── Content (raw_store.db) ───────────────────────────────────────────────────
+# ── Content (corpus.db) ───────────────────────────────────────────────────
 
 
 async def get_contents(
@@ -77,7 +77,7 @@ async def delete_content(content_id: str) -> None:
 async def search_knowledge(query: str, *, n_results: int = 5) -> list:
     """Semantic search across articles.
 
-    Producer vectors omit url/author — resolve them from raw_store so the
+    Producer vectors omit url/author — resolve them from corpus so the
     drawer can render clickable links.
     """
     results = await run.io_bound(vector_store.search, query, n_results=n_results)

@@ -2,7 +2,7 @@
 
 YAML-driven fixtures that drive the agent through a fixed sequence of
 turns, dispatch tool calls through a mock-tool dispatcher at the
-fetcher boundary, write to a tmp `sessions.db` / `raw_store.db`, and
+fetcher boundary, write to a tmp `sessions.db` / `corpus.db`, and
 assert on DB rows + tool argument shape + tool result content.
 
 What it tests: **DB writes + tool arg shape + turn shape + session

@@ -141,7 +141,7 @@ uv run poe mcp-inspector       # Launch MCP Inspector (browser UI) to probe loca
 
 ## Datasette (DB Browser + JSON API)
 
-Datasette serves `raw_store.db`, `sessions.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
+Datasette serves `corpus.db`, `sessions.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
 
 ```bash
 # Local: start via Docker
@@ -158,7 +158,7 @@ uv run poe tunnel datasette
 
 Dashboards (defined in `config/datasette-metadata.yaml`; paths shown with the `/databases/` Caddy-mount prefix that docker-compose sets via `--setting base_url /databases/`):
 - **`/databases/-/dashboards/product-review`** — weekly executive summary (used / useful / healthy / maintained). Date-range + source filters.
-- **`/databases/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (raw_store only).
+- **`/databases/-/dashboards/content-health`** — ingestion silent-rot detector: per-source freshness, retry, and failure signals (corpus only).
 - **`/databases/-/dashboards/content-engagement`** — did-I-actually-read-what-I-fetched view: ask / save / recall volumes plus content × usage juxtaposition.
 - **`/databases/-/dashboards/frontdoor-health`** — substrate-health monitor for Topic Card + Response Policy; mirrors `uv run poe check-frontdoor-health`.
 
@@ -194,7 +194,7 @@ packages/
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
     parsers/              # Newsletter / feed / playlist parsers (medium, tldr, the_batch, boring_cashcow, rss_feed, youtube_playlist)
     fetcher/              # fetch_and_cache() — tiered article + podcast + YouTube fetch
-    store.py              # raw_store.db — newsletters + contents + entities (writes owned by knowledge-pipeline; read side ships in Wave 3)
+    store.py              # corpus.db — newsletters + contents + entities (writes owned by knowledge-pipeline; read side ships in Wave 3)
     session_store.py      # sessions.db — voice transcripts + facts
     vector_store.py       # Read-only consumer of the shared knowledge-pipeline Chroma (HttpClient); embeds queries with OpenAI text-embedding-3-small and passes query_embeddings= — no local writes. search()/search_conversations()/search_notes()/search_briefings() (SearchResult; search_briefings searches kp's `briefings` collection of chunked brief markdown — source_ref carries the `local:<file>` name the recall consumer maps back to a BriefRow for title+status) + search_wiki() (WikiHit — searches kp's `wiki` collection of entity summaries; get_collection, no side-effect create)
     wiki_pages.py         # Read-only adapter over kp's synthesized entity wiki on the RO /kp-data mount — fetch_entity(entity_id) reads _index/resolve.json (entity_id→file, schema_version) + rendered .md frontmatter → WikiPage (vetted summary + related-title tie-backs; raw prose body deliberately unused). Never touches wiki.db; degrades to None (never raises) on missing/old-format/pruned/malformed input. Recall's wiki lane: search_wiki (vector) → fetch_entity (file)
@@ -209,7 +209,7 @@ packages/
     ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
     ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)
     dump__turn.ipynb             # Single-turn ground-truth prompt dump + faithfulness/cache check
-    dump_exact__turn.ipynb       # Exact-replay single-turn dump — walks `sessions.db.turns` row-by-row; tool returns read straight from `role='tool'` rows for post-`_MIGRATE_TURNS_V2` sessions (legacy sessions fall back to `raw_store.db` reconstruction)
+    dump_exact__turn.ipynb       # Exact-replay single-turn dump — walks `sessions.db.turns` row-by-row; tool returns read straight from `role='tool'` rows for post-`_MIGRATE_TURNS_V2` sessions (legacy sessions fall back to `corpus.db` reconstruction)
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`
@@ -271,7 +271,7 @@ config/                   # Runtime config files (not gitignored)
   Caddyfile                 # Caddy path router: / → frontend, /mcp → MCP, /db → datasette, /logs → dozzle, /dags → dagster (host)
 
 data/                     # Runtime — gitignored
-  raw_store.db            # Medium articles SQLite store (back this up)
+  corpus.db            # Medium articles SQLite store (back this up)
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
   sessions.db             # Voice session transcripts + user preferences
@@ -316,7 +316,7 @@ tests/                    # Tests (stay at root)
 # see packages/eval/src/eval/llm_probe/ + packages/eval/src/eval/agent_session/.
 ```
 
-**Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (raw_store, vector_store) for the UI sidebar.
+**Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (corpus, vector_store) for the UI sidebar.
 
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
@@ -325,9 +325,9 @@ LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama gemma4:31b (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
 
-**Content fetcher** (`knowledge/fetcher/orchestrator.py`): Every URL kind (article/web, arxiv, youtube, medium, pdf, facebook, podcast) dispatches to kp's standalone fetcher service via `POST {FETCHER_URL}/v1/fetch` over the shared `kos-network` Docker network. NA only owns the URL classification (`url_kinds.py`), the dispatcher (`orchestrator.py`), and one local tier — `kp_queue_cache` — which reads kp's `queue.db` directly via the `SIBLING_DATA_DIR` bind mount for the cross-repo Notion-queue subscription. Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's env, not NA's. `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `raw_store` automatically.
+**Content fetcher** (`knowledge/fetcher/orchestrator.py`): Every URL kind (article/web, arxiv, youtube, medium, pdf, facebook, podcast) dispatches to kp's standalone fetcher service via `POST {FETCHER_URL}/v1/fetch` over the shared `kos-network` Docker network. NA only owns the URL classification (`url_kinds.py`), the dispatcher (`orchestrator.py`), and one local tier — `kp_queue_cache` — which reads kp's `queue.db` directly via the `SIBLING_DATA_DIR` bind mount for the cross-repo Notion-queue subscription. Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's env, not NA's. `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `corpus` automatically.
 
-**Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) run a three-call extraction pipeline. Call 1 (sequential): narrative — produces multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections), ~2-3K chars, returned to the main agent's ChatContext as the tool result; primes the prefix cache. Calls 2 + 3 (parallel, either may fail gracefully): topic_card — structured output against `TopicCard` pydantic schema, persisted to `raw_store.topic_attrs`; followups — structured output against `Followups` pydantic schema (4–6 questions), published to the frontend as chip suggestions. All three prompts are versioned and selectable via `EXTRACTION_NARRATIVE_PROMPT_LABEL`, `EXTRACTION_TOPIC_CARD_PROMPT_LABEL`, `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`. Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups. Schemas live in `core.extraction.schemas` — cross-repo contract mirrored in knowledge-pipeline.
+**Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) run a three-call extraction pipeline. Call 1 (sequential): narrative — produces multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections), ~2-3K chars, returned to the main agent's ChatContext as the tool result; primes the prefix cache. Calls 2 + 3 (parallel, either may fail gracefully): topic_card — structured output against `TopicCard` pydantic schema, persisted to `corpus.topic_attrs`; followups — structured output against `Followups` pydantic schema (4–6 questions), published to the frontend as chip suggestions. All three prompts are versioned and selectable via `EXTRACTION_NARRATIVE_PROMPT_LABEL`, `EXTRACTION_TOPIC_CARD_PROMPT_LABEL`, `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`. Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups. Schemas live in `core.extraction.schemas` — cross-repo contract mirrored in knowledge-pipeline.
 
 **Apply ramp** (consumption → code): retired the in-app research panel in favour of an **external agentic-CLI session** (Claude Code / Gemini CLI / Codex). The voice agent stages the hand-off via `save_brief`; the user opens their own CLI on their laptop, reads NA + kp data through the MCP server, and does the deeper desk work there. NA no longer hosts a CLI chat in-process.
 

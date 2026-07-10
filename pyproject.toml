@@ -93,7 +93,7 @@ help = "Run the NiceGUI frontend UI (loads .env). Override port: uv run poe fron
 [tool.poe.tasks.datasette]
 cmd = """
   uvx --with datasette-dashboards datasette serve
-    data/raw_store.db
+    data/corpus.db
     data/sessions.db
     --metadata config/datasette-metadata.yaml
     --host 127.0.0.1

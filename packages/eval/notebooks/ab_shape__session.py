@@ -66,7 +66,7 @@ JUDGE_TEMPERATURE: float = 0.1
 SYNTHESIS_INTENTS = {"connection", "comparison", "critique"}
 
 SESSIONS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/sessions.db"
-RAW_STORE_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/raw_store.db"
+CORPUS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/corpus.db"
 
 
 # %%
@@ -108,7 +108,7 @@ assert os.environ.get("OPENAI_API_KEY"), "OPENAI_API_KEY not set"
 replay = SessionReplay(
     SESSION_ID,
     sessions_db_path=Path(SESSIONS_DB),
-    raw_store_db_path=Path(RAW_STORE_DB),
+    corpus_db_path=Path(CORPUS_DB),
 )
 meta = replay.metadata()
 prompt_body = get_prompt("main_agent", PROMPT_LABEL)

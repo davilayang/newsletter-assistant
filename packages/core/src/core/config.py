@@ -122,7 +122,7 @@ class Settings(BaseSettings):
             "the Topic Card call of the three-call extraction loads. The "
             "Topic Card call produces a `TopicCard` pydantic instance via "
             "structured output (`core.llm.call_structured`); persisted to "
-            "`raw_store.topic_attrs`."
+            "`corpus.topic_attrs`."
         ),
     )
     extraction_followups_prompt_label: str = Field(
@@ -313,8 +313,8 @@ class Paths:
 
     # ── data/ ─────────────────────────────────────────────────────────────
     @property
-    def raw_store_db(self) -> Path:
-        return self.data / "raw_store.db"
+    def corpus_db(self) -> Path:
+        return self.data / "corpus.db"
 
     @property
     def sessions_db(self) -> Path:

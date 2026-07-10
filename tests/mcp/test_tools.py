@@ -12,9 +12,9 @@ from .conftest import seed_chunk
 
 
 def test_search_knowledge_returns_articles(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
-    out = tools.search_knowledge(query="agent evaluation", db_path=raw_store_path)
+    out = tools.search_knowledge(query="agent evaluation", db_path=corpus_path)
     assert "items" in out
     assert "cursor" in out
     assert isinstance(out["items"], list)
@@ -26,33 +26,31 @@ def test_search_knowledge_returns_articles(
 
 
 def test_search_knowledge_filters_sources(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     out = tools.search_knowledge(
         query="agent evaluation",
         sources=["articles"],
-        db_path=raw_store_path,
+        db_path=corpus_path,
     )
     for item in out["items"]:
         assert item["kind"] == "article"
 
 
-def test_search_knowledge_k_caps_at_50(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
-):
-    out = tools.search_knowledge(query="x", k=999, db_path=raw_store_path)
+def test_search_knowledge_k_caps_at_50(corpus_path: Path, chroma: chromadb.ClientAPI):
+    out = tools.search_knowledge(query="x", k=999, db_path=corpus_path)
     assert len(out["items"]) <= 50
 
 
 def test_search_knowledge_invalid_source_raises(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     with pytest.raises(ValueError):
-        tools.search_knowledge(query="x", sources=["bogus"], db_path=raw_store_path)
+        tools.search_knowledge(query="x", sources=["bogus"], db_path=corpus_path)
 
 
 def test_search_knowledge_dedupes_articles_by_content_id(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     """Vector search returns chunk-level hits; the same article content_id must
     not appear twice in the results."""
@@ -79,7 +77,7 @@ def test_search_knowledge_dedupes_articles_by_content_id(
         out = tools.search_knowledge(
             query="agent evaluation",
             sources=["articles"],
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
 
     uris = [item["uri"] for item in out["items"]]
@@ -89,7 +87,7 @@ def test_search_knowledge_dedupes_articles_by_content_id(
 
 
 def test_search_knowledge_sessions_round_trip(
-    raw_store_path: Path,
+    corpus_path: Path,
     chroma: chromadb.ClientAPI,
     sessions_path: Path,
     session_id_seeded: str,
@@ -118,7 +116,7 @@ def test_search_knowledge_sessions_round_trip(
     out = tools.search_knowledge(
         query="email jane acme",
         sources=["sessions"],
-        db_path=raw_store_path,
+        db_path=corpus_path,
     )
 
     session_hits = [item for item in out["items"] if item["kind"] == "session"]
@@ -137,7 +135,7 @@ def test_search_knowledge_sessions_round_trip(
 
 
 def test_search_knowledge_sessions_drops_missing_session_id(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     """Hits whose ``source_ref`` yields no ``session_id`` must be dropped so
     callers never see a dead ``session://transcript/`` URI."""
@@ -163,7 +161,7 @@ def test_search_knowledge_sessions_drops_missing_session_id(
         out = tools.search_knowledge(
             query="anything",
             sources=["sessions"],
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
 
     uris = [item["uri"] for item in out["items"]]

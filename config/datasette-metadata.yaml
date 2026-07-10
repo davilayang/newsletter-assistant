@@ -26,7 +26,7 @@ plugins:
         source:
           name: Newsletter source
           type: select
-          db: raw_store
+          db: corpus
           query: SELECT DISTINCT source_key AS value, source_key AS label FROM contents ORDER BY source_key
       layout:
         # A. Headline KPIs
@@ -57,7 +57,7 @@ plugins:
 
         articles-full:
           title: Articles fully fetched
-          db: raw_store
+          db: corpus
           query: >
             SELECT COUNT(*) AS n FROM contents
             WHERE scrape_status = 'full'
@@ -163,7 +163,7 @@ plugins:
 
         content-trend:
           title: Articles fully fetched per day
-          db: raw_store
+          db: corpus
           query: >
             SELECT date(stored_at) AS day, COUNT(*) AS count
             FROM contents
@@ -215,7 +215,7 @@ plugins:
         # ── C. Content pipeline ──────────────────────────────────────────
         fetch-funnel:
           title: Fetch tier × scrape status
-          db: raw_store
+          db: corpus
           query: >
             SELECT
               COALESCE(fetch_tier, 'unknown') AS tier,
@@ -237,7 +237,7 @@ plugins:
 
         articles-by-source-pr:
           title: Articles by source
-          db: raw_store
+          db: corpus
           query: >
             SELECT source_key AS source, COUNT(*) AS count
             FROM contents
@@ -255,7 +255,7 @@ plugins:
 
         scrape-status-pr:
           title: Scrape status
-          db: raw_store
+          db: corpus
           query: >
             SELECT scrape_status AS status, COUNT(*) AS count
             FROM contents
@@ -318,7 +318,7 @@ plugins:
         source:
           name: Newsletter source
           type: select
-          db: raw_store
+          db: corpus
           query: SELECT DISTINCT source_key AS value, source_key AS label FROM contents ORDER BY source_key
       layout:
         - [ch-active-sources, ch-oldest-gap,    ch-pending-count]
@@ -328,7 +328,7 @@ plugins:
       charts:
         ch-active-sources:
           title: Active sources
-          db: raw_store
+          db: corpus
           query: >
             SELECT COUNT(DISTINCT source_key) AS n
             FROM contents
@@ -341,7 +341,7 @@ plugins:
 
         ch-oldest-gap:
           title: Longest gap since last 'full'
-          db: raw_store
+          db: corpus
           query: >
             SELECT CAST(MAX(days_since) AS INTEGER) AS days FROM (
               SELECT source_key,
@@ -357,7 +357,7 @@ plugins:
 
         ch-pending-count:
           title: Pending fetches
-          db: raw_store
+          db: corpus
           query: >
             SELECT COUNT(*) AS n
             FROM contents
@@ -371,7 +371,7 @@ plugins:
 
         ch-source-health:
           title: Source freshness (sorted oldest-first)
-          db: raw_store
+          db: corpus
           query: >
             SELECT
               source_key AS source,
@@ -389,7 +389,7 @@ plugins:
 
         ch-cadence:
           title: Newsletters / week / source (last 12 weeks)
-          db: raw_store
+          db: corpus
           query: >
             SELECT strftime('%Y-W%W', newsletter_date) AS week,
                    source_key AS source,
@@ -410,7 +410,7 @@ plugins:
 
         ch-failure-matrix:
           title: Source × scrape status
-          db: raw_store
+          db: corpus
           query: >
             SELECT source_key AS source,
                    scrape_status AS status,
@@ -430,7 +430,7 @@ plugins:
 
         ch-retry-distribution:
           title: Retries on non-full fetches
-          db: raw_store
+          db: corpus
           query: >
             SELECT fetch_attempts AS attempts, COUNT(*) AS count
             FROM contents
@@ -448,7 +448,7 @@ plugins:
 
         ch-daily-ingest:
           title: Full fetches per day per source
-          db: raw_store
+          db: corpus
           query: >
             SELECT date(stored_at) AS day,
                    source_key AS source,
@@ -546,7 +546,7 @@ plugins:
 
         ce-recent-fetches:
           title: Recent full fetches (cross-reference)
-          db: raw_store
+          db: corpus
           query: >
             SELECT content_id, title, source_key AS source, date(stored_at) AS stored
             FROM contents
@@ -604,7 +604,7 @@ plugins:
 
         topic-coverage-pct:
           title: Topic Card coverage (7d, in-era) — % of last-7d-accessed contents stored within 90d that have an active topic_attrs row; breach < 75% (catches extraction-pipeline regressions)
-          db: raw_store
+          db: corpus
           query: >
             SELECT CASE WHEN COUNT(*) = 0 THEN 100
                    ELSE ROUND(100.0 * SUM(CASE WHEN EXISTS (
@@ -623,7 +623,7 @@ plugins:
 
         topic-coverage-by-source:
           title: Topic coverage by source — the coverage KPI above, broken down per source; tells you which fetcher to fix when the KPI breaches
-          db: raw_store
+          db: corpus
           query: >
             SELECT
               c.source_key AS source,
@@ -647,7 +647,7 @@ plugins:
 
         topic-card-empty-pct:
           title: Topic Card empty-value share — % of active topic_attrs rows with TRIM(value) shorter than 10 chars; breach > 5% (catches "" / "N/A" / whitespace injection that the coverage tile counts as covered)
-          db: raw_store
+          db: corpus
           query: >
             SELECT CASE WHEN COUNT(*) = 0 THEN 0
                    ELSE ROUND(100.0 * SUM(CASE WHEN LENGTH(TRIM(value)) < 10 THEN 1 ELSE 0 END) / COUNT(*), 1)
@@ -688,12 +688,12 @@ databases:
            target="_blank" rel="noopener">view diagram ↗</a>
         (source: <code>docs/schema/sessions.dbml</code>)
       </p>
-  raw_store:
+  corpus:
     description_html: |
       <p>📄 Schema:
-        <a href="https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96"
+        <a href="https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96"
            target="_blank" rel="noopener">view diagram ↗</a>
-        (source: <code>docs/schema/raw_store.dbml</code>)
+        (source: <code>docs/schema/corpus.dbml</code>)
       </p>
   research:
     description_html: |

@@ -79,7 +79,7 @@ async def test_fetch_user_content_cache_hit_touches_cached_row() -> None:
 
 @pytest.mark.asyncio
 async def test_fetch_user_content_reroutes_subscription_url_through_handler() -> None:
-    """When the user pastes a URL that's already in raw_store under a
+    """When the user pastes a URL that's already in corpus under a
     subscription source (eg kp_queue stub), fetch_user_content should
     prepend that source's tier chain (eg kp_queue_cache) and run its
     extract_override — NOT take the generic-URL path."""

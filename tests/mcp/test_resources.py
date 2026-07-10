@@ -12,7 +12,7 @@ from mcp_server import resources
 
 
 def test_corpus_stats_basic_shape(
-    raw_store_path: Path,
+    corpus_path: Path,
     chroma: chromadb.ClientAPI,
     sessions_path: Path,
     tmp_path: Path,
@@ -29,7 +29,7 @@ def test_corpus_stats_basic_shape(
     )
 
     out = resources.corpus_stats(
-        raw_store_path=raw_store_path,
+        corpus_path=corpus_path,
         notes_dir=notes_dir,
         sessions_path=sessions_path,
     )
@@ -50,12 +50,12 @@ def test_corpus_stats_basic_shape(
 # ── article_resource ──────────────────────────────────────────────────────
 
 
-def test_article_resource_returns_summary_by_default(raw_store_path: Path):
+def test_article_resource_returns_summary_by_default(corpus_path: Path):
     out = resources.article_resource(
         source_key="medium",
         content_id="medium::aaa",
         content="summary",
-        db_path=raw_store_path,
+        db_path=corpus_path,
     )
     assert out["id"] == "medium::aaa"
     assert out["source"] == "medium"
@@ -66,36 +66,36 @@ def test_article_resource_returns_summary_by_default(raw_store_path: Path):
     assert "content" not in out
 
 
-def test_article_resource_full_includes_content(raw_store_path: Path):
+def test_article_resource_full_includes_content(corpus_path: Path):
     out = resources.article_resource(
         source_key="medium",
         content_id="medium::aaa",
         content="full",
-        db_path=raw_store_path,
+        db_path=corpus_path,
     )
     assert "content" in out
     assert len(out["content"]) > 0
 
 
-def test_article_resource_unknown_id_raises(raw_store_path: Path):
+def test_article_resource_unknown_id_raises(corpus_path: Path):
     with pytest.raises(LookupError):
         resources.article_resource(
             source_key="medium",
             content_id="does-not-exist",
             content="summary",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
 
 
 def test_article_resource_truncates_full_content_to_budget(
-    raw_store_path: Path, monkeypatch
+    corpus_path: Path, monkeypatch
 ):
     monkeypatch.setattr(resources, "_FULL_CONTENT_BUDGET", 100)
     out = resources.article_resource(
         source_key="medium",
         content_id="medium::aaa",
         content="full",
-        db_path=raw_store_path,
+        db_path=corpus_path,
     )
     assert len(out["content"]) <= 100
     assert out.get("truncated") is True
@@ -105,11 +105,11 @@ def test_article_resource_truncates_full_content_to_budget(
 
 
 def test_vector_neighbors_returns_uris_and_scores(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     out = resources.vector_neighbors(
         article_id="medium::aaa",
-        db_path=raw_store_path,
+        db_path=corpus_path,
     )
     assert out["article_id"] == "medium::aaa"
     assert isinstance(out["neighbors"], list)
@@ -122,12 +122,12 @@ def test_vector_neighbors_returns_uris_and_scores(
 
 
 def test_vector_neighbors_unknown_article_raises(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     with pytest.raises(LookupError):
         resources.vector_neighbors(
             article_id="does-not-exist",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
 
 
@@ -340,7 +340,7 @@ def test_briefs_list_resource_status_filter(tmp_path: Path):
 
 
 def test_corpus_stats_counts_briefs(
-    raw_store_path: Path,
+    corpus_path: Path,
     chroma: chromadb.ClientAPI,
     sessions_path: Path,
     tmp_path: Path,
@@ -352,7 +352,7 @@ def test_corpus_stats_counts_briefs(
     _seed_brief(briefs_dir, question="how B?")
 
     out = resources.corpus_stats(
-        raw_store_path=raw_store_path,
+        corpus_path=corpus_path,
         notes_dir=notes_dir,
         briefs_dir=briefs_dir,
         sessions_path=sessions_path,
@@ -361,7 +361,7 @@ def test_corpus_stats_counts_briefs(
 
 
 def test_corpus_stats_ignores_tempfiles_and_strays(
-    raw_store_path: Path,
+    corpus_path: Path,
     chroma: chromadb.ClientAPI,
     sessions_path: Path,
     tmp_path: Path,
@@ -384,7 +384,7 @@ def test_corpus_stats_ignores_tempfiles_and_strays(
     (briefs_dir / "PLAN.md").write_text("just a stray markdown file")
 
     out = resources.corpus_stats(
-        raw_store_path=raw_store_path,
+        corpus_path=corpus_path,
         notes_dir=notes_dir,
         briefs_dir=briefs_dir,
         sessions_path=sessions_path,
@@ -399,7 +399,7 @@ def test_corpus_stats_ignores_tempfiles_and_strays(
 
 
 @pytest.mark.asyncio
-async def test_extract_resource_returns_schema(raw_store_path: Path):
+async def test_extract_resource_returns_schema(corpus_path: Path):
     from unittest.mock import AsyncMock, patch
 
     fake_payload = {"items": [{"text": "claim 1", "confidence": 0.9}]}
@@ -416,7 +416,7 @@ async def test_extract_resource_returns_schema(raw_store_path: Path):
         out = await resources.extract_resource(
             schema="claims",
             article_id="medium::aaa",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
     assert out["article_id"] == "medium::aaa"
     assert out["schema"] == "claims"
@@ -424,10 +424,10 @@ async def test_extract_resource_returns_schema(raw_store_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_extract_resource_unknown_article_raises(raw_store_path: Path):
+async def test_extract_resource_unknown_article_raises(corpus_path: Path):
     with pytest.raises(LookupError):
         await resources.extract_resource(
             schema="claims",
             article_id="does-not-exist",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )

@@ -83,7 +83,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
     """When a content_id with a Topic Card is active, inject_per_turn
     inserts a 'Topic card:' block BEFORE the Profile Card block."""
     import knowledge.session_store as sstore
-    import knowledge.store as raw_store
+    import knowledge.store as corpus
     import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
@@ -93,7 +93,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
-    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+    monkeypatch.setattr(corpus, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor
@@ -106,7 +106,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
         generator_version="v1.0",
         db_path=sdb,
     )
-    raw_store.apply_topic_diff(
+    corpus.apply_topic_diff(
         "c1",
         {
             "title": "Article about X",
@@ -136,7 +136,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
 def test_inject_per_turn_omits_topic_card_when_absent(tmp_path, monkeypatch) -> None:
     """No content_id, or content_id with no rows → no Topic Card block."""
     import knowledge.session_store as sstore
-    import knowledge.store as raw_store
+    import knowledge.store as corpus
     import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
@@ -146,7 +146,7 @@ def test_inject_per_turn_omits_topic_card_when_absent(tmp_path, monkeypatch) -> 
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
-    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+    monkeypatch.setattr(corpus, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor
@@ -171,7 +171,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     """The InjectResult carries the counts the caller needs to mirror into
     Langfuse via buffer_topic_card / buffer_profile_card."""
     import knowledge.session_store as sstore
-    import knowledge.store as raw_store
+    import knowledge.store as corpus
     import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
@@ -181,7 +181,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     rdb = tmp_path / "raw.db"
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
-    monkeypatch.setattr(raw_store, "DB_PATH", rdb)
+    monkeypatch.setattr(corpus, "DB_PATH", rdb)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor
@@ -194,7 +194,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
         generator_version="v1.0",
         db_path=sdb,
     )
-    raw_store.apply_topic_diff(
+    corpus.apply_topic_diff(
         "c1",
         {
             "title": "T",

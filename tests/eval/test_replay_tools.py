@@ -22,7 +22,7 @@ def replay(tmp_path: Path):
     from eval.replay import SessionReplay
 
     sdb, rdb = _seed(tmp_path)
-    return SessionReplay(SESSION_ID, sessions_db_path=sdb, raw_store_db_path=rdb)
+    return SessionReplay(SESSION_ID, sessions_db_path=sdb, corpus_db_path=rdb)
 
 
 def _tool_calling_invoke(
@@ -92,10 +92,10 @@ def test_turns_survives_missing_policy_log(tmp_path: Path) -> None:
 
     from eval.replay import SessionReplay
 
-    from .test_replay_session import _CREATE_RAW_STORE_DB, _CREATE_SESSIONS_DB
+    from .test_replay_session import _CREATE_CORPUS_DB, _CREATE_SESSIONS_DB
 
     sdb = tmp_path / "sessions.db"
-    rdb = tmp_path / "raw_store.db"
+    rdb = tmp_path / "corpus.db"
     session_id = "post-0.31.0-no-policy-log"
     started = "2026-06-15T19:47:56+00:00"
 
@@ -131,7 +131,7 @@ def test_turns_survives_missing_policy_log(tmp_path: Path) -> None:
         # No policy_log rows — production stopped writing them on 0.31.0.
 
     with sqlite3.connect(rdb) as con:
-        con.executescript(_CREATE_RAW_STORE_DB)
+        con.executescript(_CREATE_CORPUS_DB)
         con.execute(
             "INSERT INTO topic_attrs (content_id, attribute, value, generated_at, "
             "generator_version, valid_from) VALUES (?, ?, ?, ?, ?, ?)",
@@ -145,7 +145,7 @@ def test_turns_survives_missing_policy_log(tmp_path: Path) -> None:
             ),
         )
 
-    replay = SessionReplay(session_id, sessions_db_path=sdb, raw_store_db_path=rdb)
+    replay = SessionReplay(session_id, sessions_db_path=sdb, corpus_db_path=rdb)
     turns = replay.turns()
 
     # Three user turns walked from `turns` table without any policy_log join.
@@ -193,7 +193,7 @@ def test_recorded_tool_result_returns_session_call_output(tmp_path: Path) -> Non
         db_path=sdb,
     )
 
-    replay = SessionReplay(SESSION_ID, sessions_db_path=sdb, raw_store_db_path=rdb)
+    replay = SessionReplay(SESSION_ID, sessions_db_path=sdb, corpus_db_path=rdb)
     out = recorded_tool_result(replay, "ask_about_content")
     assert out == "Yes, the source mentions vitamin D supplementation."
 
@@ -207,7 +207,7 @@ def test_recorded_tool_result_returns_empty_when_no_call(tmp_path: Path) -> None
 
     sdb, rdb = _seed(tmp_path)
     # No append_core_llm_call — no rows for this caller.
-    replay = SessionReplay(SESSION_ID, sessions_db_path=sdb, raw_store_db_path=rdb)
+    replay = SessionReplay(SESSION_ID, sessions_db_path=sdb, corpus_db_path=rdb)
     out = recorded_tool_result(replay, "ask_about_content")
     assert out == ""
 

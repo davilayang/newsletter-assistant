@@ -35,7 +35,7 @@ def test_make_lazy_connect_late_binding_db_path_monkeypatch(tmp_path: Path) -> N
     lambda's free variable resolves against the module attribute on each
     call.
     """
-    db = tmp_path / "raw_store_late_bind.db"
+    db = tmp_path / "corpus_late_bind.db"
     original = store.DB_PATH
     store.DB_PATH = db
     try:

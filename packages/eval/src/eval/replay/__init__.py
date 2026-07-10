@@ -1,6 +1,6 @@
 # eval/replay — session-replay substrate
 #
-# Loads a recorded voice-agent session (sessions.db + raw_store.db) into a
+# Loads a recorded voice-agent session (sessions.db + corpus.db) into a
 # faithful sequence of ReplayTurns whose Topic / Profile cards and Response
 # Policy match what the agent saw at session time. Notebooks consume the
 # library; production composers live in `core.prompts.composers` and are

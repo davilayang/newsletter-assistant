@@ -246,7 +246,7 @@ class NewsletterAssistant(Agent):
             )
             # Mirror Topic Card + Profile Card injection state. `inject_per_turn`
             # already loaded both cards; re-using its result avoids a second
-            # round-trip to raw_store / session_store. The composed messages
+            # round-trip to corpus / session_store. The composed messages
             # are passed through so the per-turn trace's `input` chat array
             # shows the literal text the LLM saw.
             tracing.buffer_topic_card(

@@ -107,7 +107,7 @@ Table tool_calls {
   is_error INTEGER [not null, default: 0]
   timestamp TEXT [not null]
   provider_call_id TEXT [note: 'OpenAI/provider call id (LiveKit FunctionCall.call_id) — the old turns.tool_call_id value, pairs tool-call↔tool-result. A DB identity distinct from events.tool_call_ref. NULL on legacy rows that never had one.']
-  content_id TEXT [note: 'CROSS-DB → raw_store.contents.content_id (no FK). Canonical {source_key}::{identity}, promoted out of the [content_id: …] result marker. NULL for tools with no content.']
+  content_id TEXT [note: 'CROSS-DB → corpus.contents.content_id (no FK). Canonical {source_key}::{identity}, promoted out of the [content_id: …] result marker. NULL for tools with no content.']
   quality_flag TEXT [note: 'full | truncated | error | unknown — derived from is_error + the "Partial Article Only" sentinel (which maps to truncated).']
   triggering_event_id INTEGER [note: 'events.id of the tool_call event that issued this call (back-link; no declared FK).']
 
@@ -258,7 +258,7 @@ Table policy_log {
   opening_angle TEXT [not null]
   hook_anchor TEXT
   next_move_type TEXT [not null]
-  topic_content_id TEXT [note: 'CROSS-DB → raw_store.contents.content_id (no FK)']
+  topic_content_id TEXT [note: 'CROSS-DB → corpus.contents.content_id (no FK)']
   profile_attr_count INTEGER [not null]
   topic_prompt_label TEXT [note: 'snapshot of the extraction prompt label (e.g. v4, v5) that produced the Topic Card injected this turn — captured at turn time so downstream analytics survive subsequent re-extractions; nullable']
   timestamp TEXT [not null]
@@ -284,7 +284,7 @@ Table policy_log {
     Topic Card (topic_content_id) and the Profile Card population
     (profile_attr_count). topic_prompt_label is a point-in-time snapshot of
     which extraction prompt produced the injected card, so JOINing to
-    raw_store.topic_attrs is not required for prompt-level downstream
+    corpus.topic_attrs is not required for prompt-level downstream
     analytics (and stays correct after re-extraction closes the historical
     topic_attrs row). Fresh DBs get topic_prompt_label via
     knowledge/schema/sessions.sql (policy_log); existing prod DBs need a manual one-off
@@ -298,7 +298,7 @@ Table core_llm_calls {
   session_id TEXT [not null, ref: > sessions.session_id, note: 'ON DELETE CASCADE']
   caller_name TEXT [not null, note: 'extract_content | ask_about_content | profile_processor | summarize']
   instruction TEXT [note: 'instruction string (trailing HumanMessage); NULL on backfilled rows (current-code falsification avoided)']
-  content TEXT [not null, note: 'content payload (leading HumanMessage); duplicates raw_store.contents.content_md for extract/ask callers but kept inline for single-table replay reads']
+  content TEXT [not null, note: 'content payload (leading HumanMessage); duplicates corpus.contents.content_md for extract/ask callers but kept inline for single-table replay reads']
   output TEXT [not null, note: 'LLMCallResult.text — raw textual response']
   schema_name TEXT [note: 'pydantic schema name for call_structured (e.g. ProfileCard); NULL for plain call()']
   prompt_label TEXT [note: 'active prompt-family label at call time (e.g. v4 for extraction); NULL until forwarded via extra_observation_metadata']
@@ -323,7 +323,7 @@ Table core_llm_calls {
     through core.llm.register_core_llm_call_sink(session_store.append_core_llm_call).
     Replay reads this table directly instead of regex-stripping the
     <extraction>…</extraction> wrapper from turns.role='tool' rows or
-    joining raw_store.contents by content_id, and gains access to
+    joining corpus.contents by content_id, and gains access to
     profile_processor inputs that are otherwise discarded after the call.
     Forward-only — historical sessions before this table existed remain
     unrecoverable; replay falls back to the previous reconstruction path

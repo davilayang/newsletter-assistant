@@ -1,7 +1,7 @@
--- data/raw_store.db — unified content cache (newsletters, contents, topic_attrs).
+-- data/corpus.db — unified content cache (newsletters, contents, topic_attrs).
 -- Applied idempotently (CREATE IF NOT EXISTS) by knowledge.store on first
 -- connect per DB file. ALTER-chain migrations stay in store.py.
--- Keep docs/schema/raw_store.dbml in sync (verified by `poe schema-check`).
+-- Keep docs/schema/corpus.dbml in sync (verified by `poe schema-check`).
 
 CREATE TABLE IF NOT EXISTS newsletters (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,

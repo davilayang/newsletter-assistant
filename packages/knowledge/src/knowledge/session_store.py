@@ -339,7 +339,7 @@ class CoreLLMCallRow:
             "description": (
                 "Content payload sent to the LLM. For extraction/ask "
                 "callers this is the article body — duplicates "
-                "`raw_store.contents.content_md` but persisting it here "
+                "`corpus.contents.content_md` but persisting it here "
                 "keeps replay reads single-table."
             )
         }
@@ -1026,7 +1026,7 @@ def append_core_llm_call(
     `CoreLLMCallSink`. Captures the input/output the existing
     `llm_events` row only summarises in token counts. Replay reads this
     directly — no wrapper-regex on `turns.role='tool'`, no cross-DB
-    join with `raw_store.contents`, no timestamp-order inference for
+    join with `corpus.contents`, no timestamp-order inference for
     `prompt_label`.
 
     `timestamp` defaults to `now` (live path). The backfill script passes
