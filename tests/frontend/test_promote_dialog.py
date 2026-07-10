@@ -43,7 +43,7 @@ async def test_no_edit_confirm_writes_hints_unchanged(tmp_path, monkeypatch):
     rows = promote_dialog.build_row_states(
         ["AI harness design", "MCP"], resolve_index={}
     )
-    chosen = promote_dialog.chosen_entities(rows, extras=[])
+    chosen = promote_dialog.chosen_entities(rows)
     assert chosen == ["AI harness design", "MCP"]
 
     entities_row, promote_row = await promote_dialog._finalise_promote(
@@ -67,7 +67,7 @@ async def test_swap_writes_canonical_then_flips_promote(tmp_path, monkeypatch):
 
     rows = promote_dialog.build_row_states(["AI harness design"], resolve_index={})
     promote_dialog.swap_to(rows[0], "Agent Harness", "e_ah")
-    chosen = promote_dialog.chosen_entities(rows, extras=[])
+    chosen = promote_dialog.chosen_entities(rows)
     assert chosen == ["Agent Harness"]
 
     await promote_dialog._finalise_promote(path.stem, chosen)
@@ -90,7 +90,7 @@ async def test_two_swaps_to_same_canonical_dedup_at_write(tmp_path, monkeypatch)
     )
     promote_dialog.swap_to(rows[0], "Agent Harness", "e_ah")
     promote_dialog.swap_to(rows[1], "Agent Harness", "e_ah")
-    chosen = promote_dialog.chosen_entities(rows, extras=[])
+    chosen = promote_dialog.chosen_entities(rows)
     assert chosen == ["Agent Harness", "Agent Harness"]  # not deduped yet
 
     await promote_dialog._finalise_promote(path.stem, chosen)
@@ -99,22 +99,67 @@ async def test_two_swaps_to_same_canonical_dedup_at_write(tmp_path, monkeypatch)
     assert disk.entities == ("Agent Harness",)  # core dedup collapses
 
 
-# ── Slice 11: free-text add persists after existing hints ────────────────────
+# ── Slice 11: free-text add appends a rendered row + persists on Promote ─────
 
 
 @pytest.mark.asyncio
-async def test_free_text_add_appended_after_hints(tmp_path, monkeypatch):
+async def test_free_text_add_appends_visible_row_and_persists(tmp_path, monkeypatch):
+    """User-added entries must be visible in the dialog (removable), not just
+    a hidden append at Promote-time. Modelled as an extra mint row so the
+    same ✕ / status render path applies."""
     monkeypatch.setattr(_notes, "NOTES_DIR", tmp_path)
     path = _save(tmp_path, ["MCP"])
 
     rows = promote_dialog.build_row_states(["MCP"], resolve_index={})
-    chosen = promote_dialog.chosen_entities(rows, extras=["New concept"])
+    promote_dialog.add_free_text_row(rows, "New concept")
+
+    # Rendered like every other row: user can see it and remove it.
+    assert len(rows) == 2
+    assert rows[1].hint == "New concept"
+    assert rows[1].canonical == "New concept"
+    assert rows[1].status == "mint"  # deliberate-mint, still a ⚠ visually
+    # Free-text rows must NOT hydrate — user typed it themselves; showing
+    # canonical swap chips underneath the user's own text is noise.
+    assert rows[1].suggestions_loaded is True
+
+    chosen = promote_dialog.chosen_entities(rows)
     assert chosen == ["MCP", "New concept"]
 
     await promote_dialog._finalise_promote(path.stem, chosen)
     disk = _notes.read_note(path.stem, notes_dir=tmp_path)
     assert disk is not None
     assert disk.entities == ("MCP", "New concept")
+
+
+def test_free_text_row_removable(tmp_path):
+    """A wrongly-added row must be removable via the same .removed flag."""
+    rows = promote_dialog.build_row_states(["MCP"], resolve_index={})
+    promote_dialog.add_free_text_row(rows, "Typo")
+    rows[1].removed = True
+    assert promote_dialog.chosen_entities(rows) == ["MCP"]
+
+
+@pytest.mark.asyncio
+async def test_hydrate_rows_skips_free_text(monkeypatch):
+    """hydrate_rows must NOT query the wiki collection for user-typed rows —
+    those are deliberate-mint by definition and already `suggestions_loaded`."""
+    from frontend import data as _data
+
+    calls: list[str] = []
+
+    async def _spy(hint: str, n: int = 3) -> list[tuple[str, str]]:
+        calls.append(hint)
+        return []
+
+    monkeypatch.setattr(_data, "wiki_suggestions_for_hint", _spy)
+
+    rows = promote_dialog.build_row_states(["MCP"], resolve_index={})
+    promote_dialog.add_free_text_row(rows, "User typed")
+
+    await promote_dialog.hydrate_rows(rows)
+
+    assert "MCP" in calls
+    assert "User typed" not in calls
 
 
 # ── Slice 12: per-row remove drops the entity from disk ──────────────────────
@@ -129,7 +174,7 @@ async def test_row_remove_drops_entity_from_disk(tmp_path, monkeypatch):
         ["AI harness design", "MCP"], resolve_index={}
     )
     rows[0].removed = True
-    chosen = promote_dialog.chosen_entities(rows, extras=[])
+    chosen = promote_dialog.chosen_entities(rows)
     assert chosen == ["MCP"]
 
     await promote_dialog._finalise_promote(path.stem, chosen)
@@ -176,7 +221,7 @@ async def test_full_degrade_writes_raw_hints(tmp_path, monkeypatch):
     assert all(not promote_dialog.should_show_chips(r) for r in rows)
 
     await promote_dialog._finalise_promote(
-        path.stem, promote_dialog.chosen_entities(rows, extras=[])
+        path.stem, promote_dialog.chosen_entities(rows)
     )
     disk = _notes.read_note(path.stem, notes_dir=tmp_path)
     assert disk is not None
@@ -219,7 +264,7 @@ async def test_inverse_conflict_normalize_match_auto_promotes(tmp_path, monkeypa
     assert promote_dialog.should_show_chips(rows[0]) is False
 
     await promote_dialog._finalise_promote(
-        path.stem, promote_dialog.chosen_entities(rows, extras=[])
+        path.stem, promote_dialog.chosen_entities(rows)
     )
     disk = _notes.read_note(path.stem, notes_dir=tmp_path)
     assert disk is not None
@@ -308,7 +353,7 @@ async def test_promote_during_hydration_uses_on_screen_state(tmp_path, monkeypat
     )
     assert all(r.status == "mint" and not r.suggestions_loaded for r in rows)
 
-    chosen = promote_dialog.chosen_entities(rows, extras=[])
+    chosen = promote_dialog.chosen_entities(rows)
     await promote_dialog._finalise_promote(path.stem, chosen)
     disk = _notes.read_note(path.stem, notes_dir=tmp_path)
     assert disk is not None

@@ -93,6 +93,23 @@ def swap_to(row: PromoteRowState, canonical: str, entity_id: str) -> None:
     row.status = "resolved"
 
 
+def add_free_text_row(rows: list[PromoteRowState], name: str) -> None:
+    """Append a user-typed entity as a rendered ⚠ (deliberate-mint) row.
+
+    Marked `suggestions_loaded=True` so `hydrate_rows` skips it — surfacing
+    swap-chips under text the user just typed is noise. Same ✕ / remove
+    path as hint rows so a wrongly-added entry is fixable.
+    """
+    rows.append(
+        PromoteRowState(
+            hint=name,
+            status="mint",
+            canonical=name,
+            suggestions_loaded=True,
+        )
+    )
+
+
 def apply_suggestions(row: PromoteRowState, hits: list[tuple[str, str]]) -> None:
     """Attach async-loaded suggestions to a ⚠ row.
 
@@ -114,15 +131,14 @@ def should_show_chips(row: PromoteRowState) -> bool:
     return row.status == "mint" and row.suggestions_loaded and bool(row.suggestions)
 
 
-def chosen_entities(rows: list[PromoteRowState], extras: list[str]) -> list[str]:
-    """Order-preserving list of hints (row.canonical) + user-added free-text.
+def chosen_entities(rows: list[PromoteRowState]) -> list[str]:
+    """Order-preserving list of every non-removed row's canonical name.
 
-    Dedup + 5-cap intentionally deferred to core.notes.set_note_entities —
-    both stripping here would divide truth. Removed rows drop out.
+    Free-text additions live in the same list (see `add_free_text_row`) so
+    ordering is stable and every entry gets the same render + remove path.
+    Dedup + 5-cap deferred to core.notes.set_note_entities (single home).
     """
-    out: list[str] = [r.canonical for r in rows if not r.removed]
-    out.extend(extras)
-    return out
+    return [r.canonical for r in rows if not r.removed]
 
 
 async def _finalise_promote(
@@ -163,7 +179,11 @@ async def hydrate_rows(
             refresh_hook()
 
     await asyncio.gather(
-        *(_one(row) for row in rows if row.status == "mint"),
+        *(
+            _one(row)
+            for row in rows
+            if row.status == "mint" and not row.suggestions_loaded
+        ),
         return_exceptions=True,
     )
 
@@ -183,7 +203,6 @@ async def open_promote_dialog(
     the click-path doesn't block on remote Chroma calls."""
     resolve_index = data.resolve_name_index()
     rows = build_row_states(list(note.entities), resolve_index)
-    extras: list[str] = []
     active = {"open": True}
     hydrate_task: dict[str, asyncio.Task | None] = {"t": None}
 
@@ -263,14 +282,15 @@ async def open_promote_dialog(
             v = (add_input.value or "").strip()
             if not v:
                 return
-            extras.append(v)
+            add_free_text_row(rows, v)
             add_input.set_value("")
+            _render_rows.refresh()
 
         ui.button("Add", on_click=_add_entity).props("flat dense")
 
         async def _confirm() -> None:
             dialog.close()
-            chosen = chosen_entities(rows, extras)
+            chosen = chosen_entities(rows)
             entities_row, promote_row = await _finalise_promote(note.note_id, chosen)
             if promote_row is None:
                 notify("Note not found — try reloading", type="negative")
