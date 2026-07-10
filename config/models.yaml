@@ -53,7 +53,7 @@ sub_agent_fallback:
 # Previously: https://github.com/remsky/Kokoro-FastAPI (PyTorch memory leak: hexgrad/kokoro#152)
 # ---------------------------------------------------------------------------
 tts:
-  model: kokoro                        # ignored by Kokoros server; kept for OpenAI API compat
+  model: tts-1                         # ignored by Kokoros server, but NOT by the client: livekit-plugins-openai >=1.6 requests SSE stream format for any model outside {tts-1, tts-1-hd}; Kokoros answers with plain MP3, the SSE parser finds no events, and zero audio frames reach the session. tts-1 keeps the raw-audio path.
   voice: af_heart
   base_url: http://localhost:3000/v1   # local dev; override with TTS_BASE_URL env var for Docker
 

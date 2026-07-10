@@ -18,6 +18,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.45.3] — 2026-07-10
+
+### Changed
+
+- **Voice sessions speak again — the livekit-agents 1.6.4 bump had silenced Kokoro TTS.** livekit-plugins-openai ≥1.6 requests SSE streaming for any model outside `{tts-1, tts-1-hd}`; Kokoros answers plain MP3, so zero audio frames reached the session. Renamed the Kokoro model `kokoro` → `tts-1` (Kokoros ignores the field) to restore the raw-audio path. The OpenAI fallback stays dead until the API key gains the Audio scope (`api.model.audio.request`) — dashboard ops action, not code. (`config/models.yaml`)
+
+---
+
 ## [0.45.2] — 2026-07-10
 
 ### Added
