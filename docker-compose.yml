@@ -139,6 +139,7 @@ services:
       - serve
       - /data/corpus.db
       - /data/sessions.db
+      - /data/user_model.db
       # kp's DBs (queue.db + wiki.db) mounted via SIBLING_DATA_DIR
       # (defaults to the sibling knowledge-pipeline checkout). Each file
       # must exist at startup — datasette won't start on a missing mount.

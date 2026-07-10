@@ -1,7 +1,6 @@
--- User-model tables (facts, facts_history, profile_attrs) — durable user
--- state, owned by knowledge.user_store. Currently created inside
--- data/sessions.db (same file as session_store's tables); planned to move
--- into their own data/user_model.db in a later migration phase.
+-- data/user_model.db — durable user model (facts, facts_history,
+-- profile_attrs), owned by knowledge.user_store. Never pruned. Existing rows
+-- were moved out of sessions.db by scripts/migrate_user_model.py (Phase 2).
 -- Applied idempotently (CREATE IF NOT EXISTS) on first connect per DB file.
 -- Keep docs/schema/sessions.dbml in sync (verified by `poe schema-check`).
 

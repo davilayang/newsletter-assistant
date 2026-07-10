@@ -321,6 +321,10 @@ class Paths:
         return self.data / "sessions.db"
 
     @property
+    def user_model_db(self) -> Path:
+        return self.data / "user_model.db"
+
+    @property
     def chroma(self) -> Path:
         return self.data / "chroma"
 

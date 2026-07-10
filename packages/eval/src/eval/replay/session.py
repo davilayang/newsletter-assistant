@@ -190,11 +190,19 @@ class SessionReplay:
         *,
         sessions_db_path: Path,
         corpus_db_path: Path,
+        user_model_db_path: Path | None = None,
         user_subject: str = "user",
     ) -> None:
         self.session_id = session_id
         self.sessions_db_path = Path(sessions_db_path)
         self.corpus_db_path = Path(corpus_db_path)
+        # Default: sibling user_model.db next to sessions.db (post-Phase-2
+        # layout); profile_card_at falls back to sessions.db when it's absent.
+        self.user_model_db_path = (
+            Path(user_model_db_path)
+            if user_model_db_path is not None
+            else self.sessions_db_path.parent / "user_model.db"
+        )
         self.user_subject = user_subject
 
     def effective_prompt_label(self) -> str:
@@ -285,8 +293,18 @@ class SessionReplay:
 
         Matches the SCD-2 semantics used in production: `valid_from <= when`
         and `valid_to IS NULL OR valid_to > when`.
+
+        Reads user_model.db when given (post-Phase-2 layout); falls back to
+        sessions.db for pre-migration snapshots that still carry the table.
         """
-        with sqlite3.connect(self.sessions_db_path) as con:
+        db = self.sessions_db_path
+        if self.user_model_db_path.exists():
+            db = self.user_model_db_path
+        # Provenance is implicit (sibling default) — name the resolved source so
+        # a replay against an archived sessions.db snapshot with a newer
+        # user_model.db sibling doesn't silently reconstruct the wrong card.
+        logger.info("profile_card_at: reading profile_attrs from %s", db)
+        with sqlite3.connect(db) as con:
             con.row_factory = sqlite3.Row
             rows = con.execute(
                 "SELECT attribute, value FROM profile_attrs "

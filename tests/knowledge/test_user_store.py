@@ -363,3 +363,13 @@ def test_user_store_module_import_smoke() -> None:
     assert hasattr(user_store, "add_fact")
     assert hasattr(user_store, "get_profile_card")
     assert hasattr(user_store, "FactRow")
+
+
+def test_user_store_owns_its_own_db_file():
+    """User-model tables live in data/user_model.db, not sessions.db (Phase 2 move)."""
+    from core.config import settings
+    from knowledge import session_store, user_store
+
+    assert user_store.DB_PATH == settings.paths.user_model_db
+    assert user_store.DB_PATH.name == "user_model.db"
+    assert user_store.DB_PATH != session_store.DB_PATH

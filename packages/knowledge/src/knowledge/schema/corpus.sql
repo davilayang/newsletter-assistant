@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS newsletters (
     newsletter_date  DATE,
     subject          TEXT NOT NULL DEFAULT '',
     content_md       TEXT NOT NULL DEFAULT '',
-    stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now')),
     UNIQUE(source_key, newsletter_date)
 );
 
@@ -32,11 +32,11 @@ CREATE TABLE IF NOT EXISTS contents (
     fetch_attempts   INTEGER NOT NULL DEFAULT 0,
     vector_status    TEXT NOT NULL DEFAULT 'pending',
     entity_status    TEXT NOT NULL DEFAULT 'pending',
-    last_accessed_at TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    last_accessed_at TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now')),
     -- Partial index on entity_status lives in scripts/migrate_entities_schema.py
     -- (would fail here on pre-migration DBs missing the column). Mirror that
     -- predicate (NOT IN ('indexed', 'skip')) if ever inlined.
-    stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    stored_at        TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_contents_newsletter_id
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS entities (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     name          TEXT NOT NULL,
     content_id    TEXT NOT NULL REFERENCES contents(content_id) ON DELETE CASCADE,
-    mentioned_at  TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    mentioned_at  TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now')),
     UNIQUE(name, content_id)
 );
 
