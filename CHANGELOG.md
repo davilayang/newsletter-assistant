@@ -19,6 +19,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **Note-frontmatter entities are now deduped + capped at the write boundary** for both create and mutate paths (`list(dict.fromkeys(entities))[:5]`), so an agent-hallucinated `["MCP","MCP","GPT-5"]` collapses to `["MCP","GPT-5"]` on disk and the dialog no longer renders duplicate rows. (`packages/core/src/core/notes.py`)
 - **`resolve_name_index` now prefers direct entity names over colliding legacy aliases** and guards against a malformed `resolve.json` (schema_version 1 with `entities` accidentally emitted as a list). Same file's `wiki_suggestions_for_hint` now `log.warning`s on any swallowed exception so a broken retrieval path (OpenAI auth failure, Chroma outage) surfaces in ops logs. (`services/frontend/src/frontend/data.py`)
+- **Notes list now sorts by creation date, not `updated_at`.** The sort key used to reshuffle any note whose `updated_at` bumped (via `set_note_promote` / `set_note_entities`) to the top, interleaving the date-group headers (`_date_group_label(note.date)`) with positions that no longer matched the visible date chip. Sort key is now `(date, note_id) DESC` so a promote flip keeps the note in its creation-date group — the "Promoted" filter chip is the freshness surface, not the sort. (`packages/core/src/core/notes.py`)
 
 ---
 

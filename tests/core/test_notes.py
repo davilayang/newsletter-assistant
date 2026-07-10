@@ -196,6 +196,43 @@ def test_list_notes_returns_newest_first_across_files(tmp_path):
     assert [n.title for n in notes] == ["New", "Mid", "Old"]
 
 
+def test_list_notes_sorted_by_created_date_not_updated_at(tmp_path):
+    """List order tracks creation date (frontmatter `date`), not mutation
+    freshness. A promote flip on an older note must NOT reshuffle it to the
+    top — otherwise the group-by-created-date headers get interleaved and
+    the visible position no longer matches the date chip."""
+    from core.notes import set_note_promote
+
+    save_note(
+        "old",
+        "Old",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 6, 1, 10, 0, tzinfo=timezone.utc),
+    )
+    save_note(
+        "new",
+        "New",
+        "https://x/b",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc),
+    )
+    # Promote the OLDER note LATER — its updated_at is now newer than the
+    # newer-by-creation-date note's. Position must still be [New, Old].
+    old_id = next(p.stem for p in tmp_path.glob("2026-06-01_*"))
+    set_note_promote(
+        old_id,
+        True,
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 10, 12, 0, tzinfo=timezone.utc),
+    )
+
+    notes = list_notes(notes_dir=tmp_path)
+    assert [n.title for n in notes] == ["New", "Old"]
+
+
 def test_list_notes_returns_empty_when_dir_missing(tmp_path):
     missing = tmp_path / "does-not-exist"
     assert list_notes(notes_dir=missing) == []

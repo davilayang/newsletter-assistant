@@ -162,19 +162,15 @@ def _iter_notes(notes_dir: Path) -> list[NoteRow]:
 
 
 def list_notes(notes_dir: Path | None = None) -> list[NoteRow]:
-    """All notes across per-note files, newest-first.
+    """All notes across per-note files, newest-first by creation date.
 
-    Sort key: `(updated_at, date, note_id)` DESC — updated_at is the
-    save-time freshness signal; date is the note's day; note_id breaks
-    ties deterministically.
+    Sort key: `(date, note_id)` DESC — matches the UI's date-group header
+    (`_date_group_label(note.date)`) so a promote flip does not reshuffle
+    the note into a different group. note_id breaks ties deterministically.
     """
     target_dir = notes_dir if notes_dir is not None else NOTES_DIR
     rows = _iter_notes(target_dir)
-    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    rows.sort(
-        key=lambda r: (r.updated_at or epoch, r.date, r.note_id),
-        reverse=True,
-    )
+    rows.sort(key=lambda r: (r.date, r.note_id), reverse=True)
     return rows
 
 
