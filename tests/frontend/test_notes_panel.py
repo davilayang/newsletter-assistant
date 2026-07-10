@@ -131,3 +131,130 @@ async def test_toggle_promote_missing_note_notifies_negative_and_skips_refresh(
     (msg,), kwargs = notify.call_args
     assert "not found" in msg.lower()
     assert kwargs.get("type") == "negative"
+
+
+# ── Promote-click branching (Gap 1: canonicalize hints via dialog) ────────────
+
+
+@pytest.mark.asyncio
+async def test_on_promote_click_zero_hints_skips_dialog_with_distinct_toast(
+    tmp_path, monkeypatch
+):
+    """A note with no `entities` hints skips the canonicalization dialog
+    entirely — nothing to canonicalize — but the toast has to distinguish
+    itself so the user notices the agent tagged nothing. §5.3."""
+    from frontend.notes_panel import _on_promote_click
+
+    monkeypatch.setattr(_notes, "NOTES_DIR", tmp_path)
+    path = _notes.save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        entities=[],
+        notes_dir=tmp_path,
+    )
+    row = _notes.read_note(path.stem, notes_dir=tmp_path)
+    assert row is not None and row.entities == ()
+
+    refresh_detail = AsyncMock()
+    reload_list = AsyncMock()
+    notify = MagicMock()
+    open_dialog = AsyncMock()
+
+    await _on_promote_click(
+        row,
+        refresh_detail=refresh_detail,
+        reload_list=reload_list,
+        notify=notify,
+        open_dialog=open_dialog,
+    )
+
+    open_dialog.assert_not_awaited()
+    after = _notes.read_note(path.stem, notes_dir=tmp_path)
+    assert after is not None and after.promote is True
+    (msg,), kwargs = notify.call_args
+    assert msg == "Promoted to wiki (no entities tagged)"
+    assert kwargs.get("type") == "positive"
+
+
+@pytest.mark.asyncio
+async def test_on_promote_click_unpromote_never_opens_dialog(tmp_path, monkeypatch):
+    """Un-promote (promote:true → false) never renders the dialog —
+    canonicalization only applies to forward promotes."""
+    from frontend.notes_panel import _on_promote_click
+
+    monkeypatch.setattr(_notes, "NOTES_DIR", tmp_path)
+    path = _notes.save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        entities=["AI harness design"],
+        notes_dir=tmp_path,
+    )
+    _notes.set_note_promote(path.stem, True, notes_dir=tmp_path)
+    row = _notes.read_note(path.stem, notes_dir=tmp_path)
+    assert row is not None and row.promote is True
+
+    refresh_detail = AsyncMock()
+    reload_list = AsyncMock()
+    notify = MagicMock()
+    open_dialog = AsyncMock()
+
+    await _on_promote_click(
+        row,
+        refresh_detail=refresh_detail,
+        reload_list=reload_list,
+        notify=notify,
+        open_dialog=open_dialog,
+    )
+
+    open_dialog.assert_not_awaited()
+    after = _notes.read_note(path.stem, notes_dir=tmp_path)
+    assert after is not None and after.promote is False
+    (msg,), kwargs = notify.call_args
+    assert "un-promoted" in msg.lower()
+    assert kwargs.get("type") == "warning"
+
+
+@pytest.mark.asyncio
+async def test_on_promote_click_with_hints_opens_dialog(tmp_path, monkeypatch):
+    """Forward-promote with ≥1 hint routes into the canonicalization
+    dialog — the write path is the dialog's responsibility, not the
+    click's."""
+    from frontend.notes_panel import _on_promote_click
+
+    monkeypatch.setattr(_notes, "NOTES_DIR", tmp_path)
+    path = _notes.save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        entities=["AI harness design"],
+        notes_dir=tmp_path,
+    )
+    row = _notes.read_note(path.stem, notes_dir=tmp_path)
+    assert row is not None
+
+    refresh_detail = AsyncMock()
+    reload_list = AsyncMock()
+    notify = MagicMock()
+    open_dialog = AsyncMock()
+
+    await _on_promote_click(
+        row,
+        refresh_detail=refresh_detail,
+        reload_list=reload_list,
+        notify=notify,
+        open_dialog=open_dialog,
+    )
+
+    open_dialog.assert_awaited_once()
+    # Click path never touches disk directly — dialog owns the write.
+    after = _notes.read_note(path.stem, notes_dir=tmp_path)
+    assert after is not None and after.promote is False
+    notify.assert_not_called()

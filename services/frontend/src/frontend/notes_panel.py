@@ -13,6 +13,7 @@ from frontend.list_detail_panel import (
     ListDetailPanel,
     build_list_detail_panel,
 )
+from frontend.promote_dialog import open_promote_dialog
 from frontend.ui_helpers import MARKDOWN_EXTRAS
 
 log = logging.getLogger(__name__)
@@ -59,6 +60,7 @@ async def _toggle_promote(
     refresh_detail: Callable[[], Awaitable[None]],
     reload_list: Callable[[], Awaitable[None]],
     notify: Callable[..., object],
+    positive_message: str = "Promoted to wiki",
 ) -> None:
     """Flip promote flag; on file-missing, negative toast + no refresh."""
     new_val = not row.promote
@@ -70,7 +72,7 @@ async def _toggle_promote(
     # Notify BEFORE refresh — refresh tears down the click's slot; ui.notify
     # then can't resolve its parent.
     if new_val:
-        notify("Promoted to wiki", type="positive")
+        notify(positive_message, type="positive")
     else:
         notify(
             "Un-promoted — click 'Promote to wiki' to restore",
@@ -80,6 +82,40 @@ async def _toggle_promote(
 
     await refresh_detail()
     await reload_list()
+
+
+async def _on_promote_click(
+    row: NoteRow,
+    *,
+    refresh_detail: Callable[[], Awaitable[None]],
+    reload_list: Callable[[], Awaitable[None]],
+    notify: Callable[..., object],
+    open_dialog: Callable[..., Awaitable[None]] = open_promote_dialog,
+) -> None:
+    """Un-promote / zero-hint → direct flip. Forward + hints → canonicalize dialog."""
+    if row.promote:
+        await _toggle_promote(
+            row,
+            refresh_detail=refresh_detail,
+            reload_list=reload_list,
+            notify=notify,
+        )
+        return
+    if not row.entities:
+        await _toggle_promote(
+            row,
+            refresh_detail=refresh_detail,
+            reload_list=reload_list,
+            notify=notify,
+            positive_message="Promoted to wiki (no entities tagged)",
+        )
+        return
+    await open_dialog(
+        row,
+        refresh_detail=refresh_detail,
+        reload_list=reload_list,
+        notify=notify,
+    )
 
 
 _ENTITY_CHIP_CAP = 5
@@ -131,7 +167,7 @@ def _render_promote_button(
     state_class = "note-promoted" if note.promote else "note-not-promoted"
 
     async def _click() -> None:
-        await _toggle_promote(
+        await _on_promote_click(
             note,
             refresh_detail=refresh_detail,
             reload_list=reload_list,

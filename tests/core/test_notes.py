@@ -196,6 +196,43 @@ def test_list_notes_returns_newest_first_across_files(tmp_path):
     assert [n.title for n in notes] == ["New", "Mid", "Old"]
 
 
+def test_list_notes_sorted_by_created_date_not_updated_at(tmp_path):
+    """List order tracks creation date (frontmatter `date`), not mutation
+    freshness. A promote flip on an older note must NOT reshuffle it to the
+    top — otherwise the group-by-created-date headers get interleaved and
+    the visible position no longer matches the date chip."""
+    from core.notes import set_note_promote
+
+    save_note(
+        "old",
+        "Old",
+        "https://x/a",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 6, 1, 10, 0, tzinfo=timezone.utc),
+    )
+    save_note(
+        "new",
+        "New",
+        "https://x/b",
+        session_id="s1",
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 9, 10, 0, tzinfo=timezone.utc),
+    )
+    # Promote the OLDER note LATER — its updated_at is now newer than the
+    # newer-by-creation-date note's. Position must still be [New, Old].
+    old_id = next(p.stem for p in tmp_path.glob("2026-06-01_*"))
+    set_note_promote(
+        old_id,
+        True,
+        notes_dir=tmp_path,
+        now=datetime(2026, 7, 10, 12, 0, tzinfo=timezone.utc),
+    )
+
+    notes = list_notes(notes_dir=tmp_path)
+    assert [n.title for n in notes] == ["New", "Old"]
+
+
 def test_list_notes_returns_empty_when_dir_missing(tmp_path):
     missing = tmp_path / "does-not-exist"
     assert list_notes(notes_dir=missing) == []
@@ -585,6 +622,69 @@ def test_set_note_entities_caps_at_five(tmp_path):
     row = set_note_entities(
         path.stem,
         ["a", "b", "c", "d", "e", "f", "g"],
+        notes_dir=tmp_path,
+    )
+    assert row is not None
+    assert row.entities == ("a", "b", "c", "d", "e")
+
+
+def test_set_note_entities_dedupes_preserving_first(tmp_path):
+    # Two dialog rows swapped to the same canonical name must collapse to one
+    # entry — otherwise the note file carries duplicate hints and kp's
+    # resolver processes the same name twice.
+    path = save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    row = set_note_entities(
+        path.stem,
+        ["Agent Harness", "Agent Harness", "MCP"],
+        notes_dir=tmp_path,
+    )
+    assert row is not None
+    assert row.entities == ("Agent Harness", "MCP")
+
+
+def test_save_note_dedupes_entities_symmetric_with_set_note_entities(tmp_path):
+    """save_note (create path) must dedup + cap the same way set_note_entities
+    (mutation path) does — otherwise agent-hallucinated duplicates land on
+    disk on initial save, and the promote dialog renders duplicate rows."""
+    from core.notes import save_note
+
+    p = save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        entities=["MCP", "MCP", "GPT-5", "MCP", "a", "b", "c"],
+        notes_dir=tmp_path,
+    )
+    from core.notes import read_note
+
+    n = read_note(p.stem, notes_dir=tmp_path)
+    assert n is not None
+    assert n.entities == ("MCP", "GPT-5", "a", "b", "c")
+
+
+def test_set_note_entities_dedupes_then_caps(tmp_path):
+    # Dedup runs before the 5-cap: 7 inputs with two dupes should yield 5
+    # distinct entities, not 5 items still carrying dupes.
+    path = save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    row = set_note_entities(
+        path.stem,
+        ["a", "b", "a", "c", "d", "e", "f"],
         notes_dir=tmp_path,
     )
     assert row is not None
