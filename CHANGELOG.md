@@ -18,6 +18,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.45.2] — 2026-07-10
+
+### Added
+
+- **Promote-to-wiki opens a canonicalization dialog** showing each `entities` hint as ✓ (resolves via kp's `resolve.json`) or ⚠ (would mint new); ⚠ rows hydrate async swap-chips from kp's `wiki` Chroma collection so a hint like `"AI harness design"` surfaces the existing `"Agent Harness"` cluster before kp's exact-match resolver sees it. User-typed free-text lands at the top of the list; Cancel and no-edit-Promote preserve today's raw-hint behaviour; zero-hint promotes skip the dialog with a distinguishing `"Promoted to wiki (no entities tagged)"` toast. (`services/frontend/src/frontend/{promote_dialog,notes_panel,data}.py`)
+
+### Changed
+
+- **Note-frontmatter entities are now deduped + capped at the write boundary** for both create and mutate paths (`list(dict.fromkeys(entities))[:5]`), so an agent-hallucinated `["MCP","MCP","GPT-5"]` collapses to `["MCP","GPT-5"]` on disk and the dialog no longer renders duplicate rows. (`packages/core/src/core/notes.py`)
+- **`resolve_name_index` now prefers direct entity names over colliding legacy aliases** and guards against a malformed `resolve.json` (schema_version 1 with `entities` accidentally emitted as a list). Same file's `wiki_suggestions_for_hint` now `log.warning`s on any swallowed exception so a broken retrieval path (OpenAI auth failure, Chroma outage) surfaces in ops logs. (`services/frontend/src/frontend/data.py`)
+- **Notes list now sorts by creation date, not `updated_at`.** The sort key used to reshuffle any note whose `updated_at` bumped (via `set_note_promote` / `set_note_entities`) to the top, interleaving the date-group headers (`_date_group_label(note.date)`) with positions that no longer matched the visible date chip. Sort key is now `(date, note_id) DESC` so a promote flip keeps the note in its creation-date group — the "Promoted" filter chip is the freshness surface, not the sort. (`packages/core/src/core/notes.py`)
+
+---
+
 ## [0.45.1] — 2026-07-09
 
 ### Added

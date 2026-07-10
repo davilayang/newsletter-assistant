@@ -14,7 +14,7 @@ from datetime import date
 
 from core import briefs as _briefs
 from core import notes as _notes
-from knowledge import session_store, store, user_store, vector_store
+from knowledge import session_store, store, user_store, vector_store, wiki_pages
 from nicegui import run
 
 log = logging.getLogger(__name__)
@@ -177,3 +177,73 @@ async def read_note(note_id: str) -> _notes.NoteRow | None:
 async def set_note_promote(note_id: str, promote: bool) -> _notes.NoteRow | None:
     """Flip a note's promote flag; thin facade over `core.notes.set_note_promote`."""
     return await run.io_bound(_notes.set_note_promote, note_id, promote)
+
+
+async def set_note_entities(note_id: str, entities: list[str]) -> _notes.NoteRow | None:
+    """Facade over `core.notes.set_note_entities` (dedup + cap enforced there)."""
+    return await run.io_bound(_notes.set_note_entities, note_id, entities)
+
+
+async def wiki_suggestions_for_hint(hint: str, n: int = 3) -> list[tuple[str, str]]:
+    """Per-hint semantic wiki hits `[(canonical_name, entity_id)]`.
+
+    Empty list on any failure; log.warning so a broken retrieval path
+    (OpenAI auth, Chroma outage) surfaces instead of silently going all-⚠.
+    """
+
+    def _query() -> list[tuple[str, str]]:
+        try:
+            hits = vector_store.search_wiki(hint, n_results=n)
+        except Exception as exc:  # noqa: BLE001 — recall degrades but must signal
+            log.warning(
+                "wiki_suggestions_for_hint(%r) failed, degrading to no chips: %s",
+                hint,
+                exc,
+            )
+            return []
+        return [(h.title, h.entity_id) for h in hits if h.title]
+
+    return await run.io_bound(_query)
+
+
+# ── Promote-canonicalize helpers ─────────────────────────────────────────────
+
+
+def normalize_name(name: str) -> str:
+    """Lowercase + trim + collapse internal whitespace.
+
+    ponytail: manual-sync copy of kp's `normalize_name` in
+    knowledge-pipeline `domains/wiki/identity.py`. Sibling repo, not a
+    workspace dep. Golden-pair test locks the whitespace contract; silent
+    semantic drift (Unicode folding etc.) is a known ceiling.
+    """
+    return " ".join(name.strip().lower().split())
+
+
+def resolve_name_index() -> dict[str, str]:
+    """Map normalized-name → canonical entity name from kp's `resolve.json`.
+
+    Two hops: direct `entities[eid].name`, plus `aliases[alias] → eid →
+    entities[eid].name`. Empty when resolve.json is absent or malformed
+    — dialog degrades to all-⚠, never blocks promote.
+    """
+    resolve = wiki_pages._load_resolve()
+    if resolve is None:
+        return {}
+    entities = resolve.get("entities", {})
+    if not isinstance(entities, dict):
+        return {}
+    aliases = resolve.get("aliases", {})
+    out: dict[str, str] = {}
+    # Aliases first so a direct entity name overwrites a colliding alias.
+    if isinstance(aliases, dict):
+        for alias, eid in aliases.items():
+            ent = entities.get(eid)
+            name = ent.get("name") if isinstance(ent, dict) else None
+            if name:
+                out[normalize_name(alias)] = name
+    for ent in entities.values():
+        name = ent.get("name") if isinstance(ent, dict) else None
+        if name:
+            out[normalize_name(name)] = name
+    return out
