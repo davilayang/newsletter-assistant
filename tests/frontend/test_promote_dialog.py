@@ -103,40 +103,49 @@ async def test_two_swaps_to_same_canonical_dedup_at_write(tmp_path, monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_free_text_add_appends_visible_row_and_persists(tmp_path, monkeypatch):
-    """User-added entries must be visible in the dialog (removable), not just
-    a hidden append at Promote-time. Modelled as an extra mint row so the
-    same ✕ / status render path applies."""
+async def test_free_text_add_prepends_visible_row_and_persists(tmp_path, monkeypatch):
+    """User-typed entries are the deliberate, most-salient link and go to
+    the top of the list — ahead of the agent's suggested hints. Same ✕ /
+    status render path applies."""
     monkeypatch.setattr(_notes, "NOTES_DIR", tmp_path)
     path = _save(tmp_path, ["MCP"])
 
     rows = promote_dialog.build_row_states(["MCP"], resolve_index={})
     promote_dialog.add_free_text_row(rows, "New concept")
 
-    # Rendered like every other row: user can see it and remove it.
+    # User-added row lands at the front.
     assert len(rows) == 2
-    assert rows[1].hint == "New concept"
-    assert rows[1].canonical == "New concept"
-    assert rows[1].status == "mint"  # deliberate-mint, still a ⚠ visually
+    assert rows[0].hint == "New concept"
+    assert rows[0].canonical == "New concept"
+    assert rows[0].status == "mint"  # deliberate-mint, still a ⚠ visually
     # Free-text rows must NOT hydrate — user typed it themselves; showing
     # canonical swap chips underneath the user's own text is noise.
-    assert rows[1].suggestions_loaded is True
+    assert rows[0].suggestions_loaded is True
 
     chosen = promote_dialog.chosen_entities(rows)
-    assert chosen == ["MCP", "New concept"]
+    assert chosen == ["New concept", "MCP"]
 
     await promote_dialog._finalise_promote(path.stem, chosen)
     disk = _notes.read_note(path.stem, notes_dir=tmp_path)
     assert disk is not None
-    assert disk.entities == ("MCP", "New concept")
+    assert disk.entities == ("New concept", "MCP")
 
 
 def test_free_text_row_removable(tmp_path):
     """A wrongly-added row must be removable via the same .removed flag."""
     rows = promote_dialog.build_row_states(["MCP"], resolve_index={})
     promote_dialog.add_free_text_row(rows, "Typo")
-    rows[1].removed = True
+    rows[0].removed = True
     assert promote_dialog.chosen_entities(rows) == ["MCP"]
+
+
+def test_free_text_add_stacks_newest_first(tmp_path):
+    """Two adds: second one lands at the very top (LIFO), agent hints stay
+    at the bottom."""
+    rows = promote_dialog.build_row_states(["MCP"], resolve_index={})
+    promote_dialog.add_free_text_row(rows, "first-add")
+    promote_dialog.add_free_text_row(rows, "second-add")
+    assert [r.hint for r in rows] == ["second-add", "first-add", "MCP"]
 
 
 @pytest.mark.asyncio

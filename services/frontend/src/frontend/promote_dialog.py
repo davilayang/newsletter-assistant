@@ -94,19 +94,22 @@ def swap_to(row: PromoteRowState, canonical: str, entity_id: str) -> None:
 
 
 def add_free_text_row(rows: list[PromoteRowState], name: str) -> None:
-    """Append a user-typed entity as a rendered ⚠ (deliberate-mint) row.
+    """Prepend a user-typed entity as a rendered ⚠ (deliberate-mint) row.
 
+    User-added is the highest-salience link (they typed it just now), so
+    it lands at the top of the list, ahead of the agent's suggested hints.
     Marked `suggestions_loaded=True` so `hydrate_rows` skips it — surfacing
     swap-chips under text the user just typed is noise. Same ✕ / remove
     path as hint rows so a wrongly-added entry is fixable.
     """
-    rows.append(
+    rows.insert(
+        0,
         PromoteRowState(
             hint=name,
             status="mint",
             canonical=name,
             suggestions_loaded=True,
-        )
+        ),
     )
 
 
