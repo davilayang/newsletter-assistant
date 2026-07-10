@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **SQLite DDL moved out of Python string constants into tracked `knowledge/schema/*.sql` files** (`raw_store.sql`, `sessions.sql`, `user_model.sql`) loaded via `knowledge._db.load_schema()` — groundwork for the phased DB schema migration (3-DB topology: rebuildable corpus cache / prunable sessions audit / never-pruned user model). `user_model.sql` groups the user-store tables (`facts`/`facts_history`/`profile_attrs`) that today still live inside `sessions.db` but are planned to move to their own file. `docs/schema/*.dbml` notes now cite the `.sql` files instead of the deleted `_CREATE_*` constants. Behaviour unchanged — pure refactor, DDL byte-identical. (`packages/knowledge/src/knowledge/{_db,store,session_store,user_store}.py`, `scripts/migrate_sessions_events.py`)
+
+### Added
+
+- **`knowledge._db.get_user_version` / `set_user_version`** — `PRAGMA user_version` bookkeeping helpers; every DB file now has a readable schema version (baseline 0) for gating future migration phases. Plus a regression test pinning `busy_timeout=5000` on all connections (already effective via Python's `sqlite3.connect(timeout=5.0)` default — the test stops a future explicit `timeout=` from silently lowering it). (`packages/knowledge/src/knowledge/_db.py`)
+
 ---
 
 ## [0.45.1] — 2026-07-09

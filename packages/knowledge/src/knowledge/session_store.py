@@ -9,133 +9,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from knowledge._db import DB_PATH
+from knowledge._db import DB_PATH, load_schema
 from knowledge._db import _connect as _open_connection
 
-_CREATE_SESSIONS = """
-CREATE TABLE IF NOT EXISTS sessions (
-    session_id    TEXT PRIMARY KEY,
-    started_at    TIMESTAMP NOT NULL,
-    ended_at      TIMESTAMP,
-    summary       TEXT
-);
-"""
-
-_CREATE_TURNS = """
-CREATE TABLE IF NOT EXISTS turns (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id    TEXT NOT NULL REFERENCES sessions(session_id),
-    role          TEXT NOT NULL,
-    content       TEXT NOT NULL,
-    timestamp     TIMESTAMP NOT NULL,
-    tool_call_id  TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id);
-"""
-
-_CREATE_TOOL_CALLS = """
-CREATE TABLE IF NOT EXISTS tool_calls (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
-    tool_name     TEXT NOT NULL,
-    arguments     TEXT,
-    result        TEXT,
-    is_error      INTEGER NOT NULL DEFAULT 0,
-    timestamp     TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_tool_calls_session ON tool_calls(session_id);
-"""
-
-_CREATE_EVENTS = """
-CREATE TABLE IF NOT EXISTS events (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
-    seq           INTEGER NOT NULL,
-    timestamp     TEXT NOT NULL,
-    type          TEXT NOT NULL,
-    content       TEXT,
-    tool_call_ref INTEGER REFERENCES tool_calls(id),
-    group_id      TEXT,
-    agent         TEXT,
-    UNIQUE(session_id, seq)
-);
-CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id);
-"""
-
-_CREATE_LLM_EVENTS = """
-CREATE TABLE IF NOT EXISTS llm_events (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
-    model_label   TEXT NOT NULL,
-    is_fallback   INTEGER NOT NULL DEFAULT 0,
-    ttft_ms       REAL,
-    total_ms      REAL,
-    input_tokens  INTEGER,
-    output_tokens INTEGER,
-    timestamp     TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_llm_events_session ON llm_events(session_id);
-"""
-
-# FROZEN AS OF v0.31.0 — production lens injection (`inject_lens_for_turn`
-# and the lens picker) was deleted; no new rows are written here. CREATE
-# statement kept so historical rows in existing DBs remain queryable and
-# fresh DBs created via migration still get the table.
-_CREATE_LENS_LOG = """
-CREATE TABLE IF NOT EXISTS lens_log (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id    TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
-    turn_index    INTEGER NOT NULL,
-    lens          TEXT NOT NULL,
-    chosen_by     TEXT NOT NULL,
-    topic         TEXT,
-    timestamp     TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_lens_log_session ON lens_log(session_id);
-CREATE INDEX IF NOT EXISTS idx_lens_log_lens ON lens_log(lens);
-"""
-
-_CREATE_POLICY_LOG = """
-CREATE TABLE IF NOT EXISTS policy_log (
-    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id         TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
-    turn_index         INTEGER NOT NULL,
-    intent             TEXT NOT NULL,
-    opening_angle      TEXT NOT NULL,
-    hook_anchor        TEXT,
-    next_move_type     TEXT NOT NULL,
-    topic_content_id   TEXT,
-    profile_attr_count INTEGER NOT NULL,
-    topic_prompt_label TEXT,
-    timestamp          TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_policy_log_session ON policy_log(session_id);
-CREATE INDEX IF NOT EXISTS idx_policy_log_intent ON policy_log(intent);
-"""
-
-_CREATE_CORE_LLM_CALLS = """
-CREATE TABLE IF NOT EXISTS core_llm_calls (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id      TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
-    caller_name     TEXT NOT NULL,
-    instruction     TEXT,
-    content         TEXT NOT NULL,
-    output          TEXT NOT NULL,
-    schema_name     TEXT,
-    prompt_label    TEXT,
-    model_label     TEXT NOT NULL,
-    is_fallback     INTEGER NOT NULL DEFAULT 0,
-    duration_ms     REAL,
-    input_tokens    INTEGER,
-    output_tokens   INTEGER,
-    cached_tokens   INTEGER,
-    generation_hash TEXT,
-    timestamp       TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_core_llm_calls_session ON core_llm_calls(session_id);
-CREATE INDEX IF NOT EXISTS idx_core_llm_calls_session_caller
-    ON core_llm_calls(session_id, caller_name);
-"""
+_DDL = load_schema("sessions")
 
 _MIGRATE_SESSIONS_V2 = [
     "ALTER TABLE sessions ADD COLUMN prompt_n_docstrings_hash TEXT",
@@ -151,7 +28,7 @@ _MIGRATE_PROMPT_LABEL_V3 = [
 # DDL for the prod migration; run by hand against the prod sessions.db once
 # per environment (idempotent: re-runs raise `OperationalError: duplicate
 # column name`, safe to ignore). Fresh DBs already get `topic_prompt_label`
-# via `_CREATE_POLICY_LOG` above — only existing deployments need this.
+# via `schema/sessions.sql` (policy_log) — only existing deployments need this.
 #
 # Why manual: idempotent reconcile scripts shouldn't carry one-time data-
 # layer migrations (see feedback memory: "Keep one-time migration commands
@@ -608,16 +485,7 @@ def _connect(
         # initialised" check before the tables actually exist.
         with _session_init_lock:
             if path not in _session_tables_initialised:
-                conn.executescript(
-                    _CREATE_SESSIONS
-                    + _CREATE_TURNS
-                    + _CREATE_TOOL_CALLS
-                    + _CREATE_EVENTS
-                    + _CREATE_LLM_EVENTS
-                    + _CREATE_LENS_LOG
-                    + _CREATE_POLICY_LOG
-                    + _CREATE_CORE_LLM_CALLS
-                )
+                conn.executescript(_DDL)
                 for stmt in (
                     *_MIGRATE_SESSIONS_V2,
                     *_MIGRATE_PROMPT_LABEL_V3,

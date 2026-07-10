@@ -28,7 +28,7 @@ Table newsletters {
     (source_key, newsletter_date) [name: 'idx_newsletters_source_date']
   }
 
-  Note: 'store._DDL (newsletters block) — newsletter publication metadata (one row per source × date).'
+  Note: 'knowledge/schema/raw_store.sql (newsletters block) — newsletter publication metadata (one row per source × date).'
 }
 
 Table contents {
@@ -57,7 +57,7 @@ Table contents {
   }
 
   Note: '''
-    store._DDL (contents block) — fetched-content rows. content_id is the canonical join key
+    knowledge/schema/raw_store.sql (contents block) — fetched-content rows. content_id is the canonical join key
     used across this DB (entities, topic_attrs, extractions) and across DBs
     (sessions.policy_log.topic_content_id and research.contexts.source_id
     point here — application-level only, no cross-DB FK).
@@ -76,7 +76,7 @@ Table entities {
     (name, content_id) [unique]
   }
 
-  Note: 'store._DDL (entities block) — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
+  Note: 'knowledge/schema/raw_store.sql (entities block) — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
 }
 
 Table topic_attrs {
@@ -94,7 +94,7 @@ Table topic_attrs {
   }
 
   Note: '''
-    store._DDL (topic_attrs block) — Topic Card (front-door Phase 2, v0.26.0).
+    knowledge/schema/raw_store.sql (topic_attrs block) — Topic Card (front-door Phase 2, v0.26.0).
     Long-format EAV mirror of profile_attrs shape, keyed on content_id instead
     of user_subject. Sub-agent extraction writes here as part of content fetch
     — see `agent.tools._common.extract_content`.

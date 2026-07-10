@@ -25,7 +25,7 @@ Table sessions {
   main_agent_prompt_label TEXT
 
   Note: '''
-    session_store._CREATE_SESSIONS — voice/text session metadata.
+    knowledge/schema/sessions.sql (sessions) — voice/text session metadata.
     `prompt_n_docstrings_hash` + `model_config_hash` added via migration
     `session_store._MIGRATE_SESSIONS_V2` — used to invalidate post-session
     evaluators when the prompt or model config changes.
@@ -49,7 +49,7 @@ Table turns {
   }
 
   Note: '''
-    session_store._CREATE_TURNS — per-turn transcript rows.
+    knowledge/schema/sessions.sql (turns) — per-turn transcript rows.
     `role` ∈ {user, assistant, tool_call, tool}. `tool_call_id` added via
     `session_store._MIGRATE_TURNS_V2` — OpenAI-emitted call id (LiveKit
     `FunctionCall.call_id`) linking role='tool_call' and role='tool' rows
@@ -83,7 +83,7 @@ Table events {
   }
 
   Note: '''
-    session_store._CREATE_EVENTS — the single ordered conversation/tool
+    knowledge/schema/sessions.sql (events) — the single ordered conversation/tool
     timeline that replaces the overloaded `turns` table (Phase-0 of the
     events-log refactor). Replay reconstructs the exact LLM-visible
     sequence from this log. Written by `session_store.append_event` (one
@@ -117,7 +117,7 @@ Table tool_calls {
   }
 
   Note: '''
-    session_store._CREATE_TOOL_CALLS — tool-invocation audit. The heavy
+    knowledge/schema/sessions.sql (tool_calls) — tool-invocation audit. The heavy
     tool-execution detail (args/result), referenced once from the events
     log rather than copied.
     `provider_call_id`, `content_id`, `quality_flag`, `triggering_event_id`
@@ -145,7 +145,7 @@ Table llm_events {
   }
 
   Note: '''
-    session_store._CREATE_LLM_EVENTS — per-LLM-call metrics (label, ttft, tokens, is_fallback).
+    knowledge/schema/sessions.sql (llm_events) — per-LLM-call metrics (label, ttft, tokens, is_fallback).
     `prompt_label` added via `session_store._MIGRATE_PROMPT_LABEL_V3` — captures
     the active main-agent prompt label for voice-loop calls; NULL for sub-agent
     calls dispatched via `core.llm` (those use their own prompt families).
@@ -173,7 +173,7 @@ Table facts {
   }
 
   Note: '''
-    user_store._CREATE_FACTS — user-level atomic facts (subject/relation/object).
+    knowledge/schema/user_model.sql (facts) — user-level atomic facts (subject/relation/object).
     Append-only via versioning: a "change" closes the current row by setting
     valid_to, then inserts a fresh row with new valid_from. Partial unique
     index uq_facts_current enforces "one current row per (subject, relation,
@@ -198,7 +198,7 @@ Table facts_history {
     fact_id [name: 'idx_facts_history_fact']
   }
 
-  Note: 'user_store._CREATE_FACTS_HISTORY — append-only fact change log.'
+  Note: 'knowledge/schema/user_model.sql (facts_history) — append-only fact change log.'
 }
 
 Table profile_attrs {
@@ -217,7 +217,7 @@ Table profile_attrs {
   }
 
   Note: '''
-    user_store._CREATE_PROFILE_ATTRS — Canonical Profile Card (front-door Phase 1, v0.26.0).
+    knowledge/schema/user_model.sql (profile_attrs) — Canonical Profile Card (front-door Phase 1, v0.26.0).
     Long-format EAV: one row per (user_subject, attribute, valid_from).
     source_fact_ids is a JSON array of facts.id values that produced this
     attribute, so a profile attribute is always traceable back to the raw facts
@@ -240,7 +240,7 @@ Table lens_log {
   }
 
   Note: '''
-    session_store._CREATE_LENS_LOG — per-turn lens pick audit.
+    knowledge/schema/sessions.sql (lens_log) — per-turn lens pick audit.
     FROZEN AS OF v0.31.0 — replay-only. The agent-side lens path
     (`agent.memory.lenses.pick_lens` + `inject_lens_for_turn`) and the
     `append_lens_log` writer were deleted; no new rows are written by
@@ -269,7 +269,7 @@ Table policy_log {
   }
 
   Note: '''
-    session_store._CREATE_POLICY_LOG — response-policy audit (front-door Phase 3, v0.26.0).
+    knowledge/schema/sessions.sql (policy_log) — response-policy audit (front-door Phase 3, v0.26.0).
     FROZEN AS OF v0.30.0 — replay-only. The agent-side response-policy
     injection path (`inject_response_policy_for_turn`) and the intent
     classifier were deleted; no new rows are written by production. The
@@ -287,7 +287,7 @@ Table policy_log {
     raw_store.topic_attrs is not required for prompt-level downstream
     analytics (and stays correct after re-extraction closes the historical
     topic_attrs row). Fresh DBs get topic_prompt_label via
-    session_store._CREATE_POLICY_LOG; existing prod DBs need a manual one-off
+    knowledge/schema/sessions.sql (policy_log); existing prod DBs need a manual one-off
     ALTER (see session_store._MIGRATE_POLICY_LOG_V2 comment block — not
     auto-applied).
   '''
@@ -317,7 +317,7 @@ Table core_llm_calls {
   }
 
   Note: '''
-    session_store._CREATE_CORE_LLM_CALLS — full input/output payload per
+    knowledge/schema/sessions.sql (core_llm_calls) — full input/output payload per
     core.llm.call / call_structured invocation. Persisted via the
     chokepoint in core.llm.invoke._emit_telemetry, wired by tracing.init()
     through core.llm.register_core_llm_call_sink(session_store.append_core_llm_call).

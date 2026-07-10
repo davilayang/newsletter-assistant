@@ -12,6 +12,13 @@ from core.config import settings
 
 DB_PATH: Path = settings.paths.sessions_db
 
+_SCHEMA_DIR = Path(__file__).parent / "schema"
+
+
+def load_schema(name: str) -> str:
+    """DDL text of `knowledge/schema/<name>.sql` — the tracked schema source of truth."""
+    return (_SCHEMA_DIR / f"{name}.sql").read_text(encoding="utf-8")
+
 
 @contextmanager
 def _connect(
@@ -96,6 +103,16 @@ def make_lazy_connect(
             yield conn
 
     return lazy_connect
+
+
+def get_user_version(conn: sqlite3.Connection) -> int:
+    """Schema version of this DB file (`PRAGMA user_version`); 0 = pre-migration baseline."""
+    return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def set_user_version(conn: sqlite3.Connection, version: int) -> None:
+    """Stamp the DB file's schema version — call at the end of a migration phase."""
+    conn.execute(f"PRAGMA user_version = {int(version)}")
 
 
 def now_iso() -> str:

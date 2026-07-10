@@ -31,7 +31,7 @@ from pathlib import Path
 
 from core.config import settings
 from knowledge.session_store import (
-    _CREATE_EVENTS,
+    _DDL,
     _MIGRATE_TOOL_CALLS_V2,
     classify_quality,
     extract_content_id,
@@ -49,7 +49,7 @@ _ROLE_TO_TYPE = {
 
 def _apply_ddl(conn: sqlite3.Connection) -> None:
     """Create `events` + add the new `tool_calls` columns. Idempotent."""
-    conn.executescript(_CREATE_EVENTS)
+    conn.executescript(_DDL)
     for stmt in _MIGRATE_TOOL_CALLS_V2:
         try:
             conn.execute(stmt)
