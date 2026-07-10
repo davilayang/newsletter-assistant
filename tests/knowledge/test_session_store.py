@@ -7,7 +7,6 @@ import pytest
 from knowledge.session_store import (
     append_llm_event,
     append_tool_call,
-    append_turn,
     create_session,
     delete_session,
     end_session,
@@ -17,6 +16,7 @@ from knowledge.session_store import (
     get_session,
     get_session_turns,
     get_tool_calls,
+    record_message,
 )
 
 
@@ -53,9 +53,9 @@ def test_end_session_with_summary(db: Path) -> None:
 
 def test_append_and_get_turns(db: Path) -> None:
     create_session("s1", db_path=db)
-    append_turn("s1", "user", "Hello", db_path=db)
-    append_turn("s1", "assistant", "Hi there!", db_path=db)
-    append_turn("s1", "user", "What's new?", db_path=db)
+    record_message("s1", "user", "Hello", db_path=db)
+    record_message("s1", "assistant", "Hi there!", db_path=db)
+    record_message("s1", "user", "What's new?", db_path=db)
 
     turns = get_session_turns("s1", db_path=db)
     assert len(turns) == 3
@@ -204,7 +204,7 @@ def test_append_llm_event_records_prompt_label(db: Path) -> None:
 
 def test_delete_session_cascades(db: Path) -> None:
     create_session("s1", db_path=db)
-    append_turn("s1", "user", "Hello", db_path=db)
+    record_message("s1", "user", "Hello", db_path=db)
     append_tool_call("s1", tool_name="fetch_subscription", db_path=db)
     append_llm_event("s1", model_label="ollama/qwen3.5:35b", db_path=db)
 

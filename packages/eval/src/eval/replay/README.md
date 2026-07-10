@@ -152,7 +152,7 @@ DB before re-running the extraction pipeline.
 captures the full input + output payload per `core.llm.call` /
 `call_structured` invocation (`extract_content`, `ask_about_content`,
 `profile_processor`, `summarize`). Replay can now reconstruct the exact
-production call without wrapper-regex on `turns.role='tool'` rows or
+production call without wrapper-regex on legacy tool-result rows or
 cross-DB joins with `corpus.contents`. Notebooks currently still use
 the wrapper-regex path — the migration is forward-only (only sessions
 recorded post-v0.32.0 have rows), so the natural shape is a shared

@@ -518,7 +518,7 @@ async def session(ctx: JobContext):
                 # append against a sessions row that no longer exists. Race
                 # is benign (the session is gone on purpose); log and drop.
                 logger.warning(
-                    "append_turn: dropping late %s turn for session %s "
+                    "record_message: dropping late %s turn for session %s "
                     "(sessions row gone — frontend likely deleted it)",
                     role,
                     session_id,
@@ -557,8 +557,7 @@ async def session(ctx: JobContext):
                 tool_name=call.name,
             )
             # One atomic write: enriched tool_calls row + ordered tool_call/
-            # tool_result events + legacy turns (dual-write window). Replaces
-            # the old split write across tool_calls + two append_turn calls.
+            # tool_result events.
             try:
                 session_store.record_tool_call(
                     session_id,

@@ -25,7 +25,7 @@ packages/knowledge/
 ├── src/knowledge/
 │   ├── store.py                       ← corpus.db (newsletters + contents + entities)
 │   ├── _db.py                         ← make_lazy_connect factory + _connect primitive + shared helpers (now_iso / parse_iso / json_encode_optional / json_decode_optional); used by all five stores
-│   ├── session_store.py               ← sessions.db audit side (sessions, turns, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0)
+│   ├── session_store.py               ← sessions.db audit side (sessions, events, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0; legacy turns cut over to events — readers get the old shape via get_session_turns)
 │   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)

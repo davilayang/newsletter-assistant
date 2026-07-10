@@ -1,11 +1,10 @@
 # tests/eval/test_replay_tool_rows.py
 #
-# Pins SessionReplay.turns_with_tool_results() against both
-# post-_MIGRATE_TURNS_V2 sessions (tool_call + tool rows with shared
-# tool_call_id) and legacy sessions (only tool_call rows; tool_call_id
-# stays NULL so the consumer can fall back to corpus reconstruction).
-
-import sqlite3
+# Pins SessionReplay.turns_with_tool_results() over the events-based
+# reconstruction: tool_call + tool rows pair by a shared tool_call_id
+# (tool_calls.provider_call_id); calls that never persisted a provider id
+# keep tool_call_id NULL so the consumer can fall back to corpus
+# reconstruction.
 
 from pathlib import Path
 
@@ -14,8 +13,9 @@ import pytest
 from eval.replay.session import SessionReplay
 from knowledge.session_store import (
     _session_tables_initialised,
-    append_turn,
     create_session,
+    record_message,
+    record_tool_call,
 )
 
 
@@ -32,22 +32,16 @@ def test_turns_with_tool_results_pairs_by_tool_call_id(
 ) -> None:
     sessions_db, corpus_db = replay_dbs
     create_session("s1", db_path=sessions_db)
-    append_turn("s1", "user", "fetch the medium article", db_path=sessions_db)
-    append_turn(
+    record_message("s1", "user", "fetch the medium article", db_path=sessions_db)
+    record_tool_call(
         "s1",
-        "tool_call",
-        "fetch_user_content(url=...)",
+        tool_name="fetch_user_content",
+        arguments='{"url": "https://x"}',
+        result="extracted markdown body",
+        provider_call_id="call_abc",
         db_path=sessions_db,
-        tool_call_id="call_abc",
     )
-    append_turn(
-        "s1",
-        "tool",
-        "extracted markdown body",
-        db_path=sessions_db,
-        tool_call_id="call_abc",
-    )
-    append_turn("s1", "assistant", "here is the summary", db_path=sessions_db)
+    record_message("s1", "assistant", "here is the summary", db_path=sessions_db)
 
     rows = SessionReplay(
         "s1",
@@ -64,53 +58,27 @@ def test_turns_with_tool_results_pairs_by_tool_call_id(
     assert rows[-1]["tool_call_id"] is None
 
 
-def test_turns_with_tool_results_legacy_session_keeps_tool_call_id_null(
-    tmp_path: Path,
+def test_turns_with_tool_results_without_provider_id_keeps_null(
+    replay_dbs: tuple[Path, Path],
 ) -> None:
-    # Build a sessions DB with the OLD schema (no tool_call_id).
-    sessions_db = tmp_path / "legacy_sessions.db"
-    with sqlite3.connect(sessions_db) as con:
-        con.execute(
-            "CREATE TABLE sessions ("
-            "  session_id TEXT PRIMARY KEY,"
-            "  started_at TIMESTAMP NOT NULL,"
-            "  ended_at   TIMESTAMP,"
-            "  summary    TEXT"
-            ")"
-        )
-        con.execute(
-            "CREATE TABLE turns ("
-            "  id         INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "  session_id TEXT NOT NULL REFERENCES sessions(session_id),"
-            "  role       TEXT NOT NULL,"
-            "  content    TEXT NOT NULL,"
-            "  timestamp  TIMESTAMP NOT NULL"
-            ")"
-        )
-        con.execute(
-            "INSERT INTO sessions (session_id, started_at) VALUES (?, ?)",
-            ("legacy", "2026-01-01T00:00:00+00:00"),
-        )
-        con.execute(
-            "INSERT INTO turns (session_id, role, content, timestamp) "
-            "VALUES (?, ?, ?, ?)",
-            ("legacy", "tool_call", "fetch(...)", "2026-01-01T00:00:01+00:00"),
-        )
-
-    # Mirror production: agent boot triggers _connect → migration adds the
-    # column, but existing rows remain NULL.
-    _session_tables_initialised.discard(sessions_db)
-    from knowledge.session_store import _connect
-
-    with _connect(sessions_db):
-        pass
+    # A call that never persisted a provider id (e.g. backfilled from a
+    # pre-_MIGRATE_TURNS_V2 session) must keep tool_call_id NULL so the
+    # consumer falls back to corpus reconstruction.
+    sessions_db, corpus_db = replay_dbs
+    create_session("legacy", db_path=sessions_db)
+    record_tool_call(
+        "legacy",
+        tool_name="fetch_user_content",
+        arguments='{"url": "https://x"}',
+        result="body",
+        db_path=sessions_db,
+    )
 
     rows = SessionReplay(
         "legacy",
         sessions_db_path=sessions_db,
-        corpus_db_path=tmp_path / "corpus.db",
+        corpus_db_path=corpus_db,
     ).turns_with_tool_results()
 
-    assert len(rows) == 1
-    assert rows[0]["role"] == "tool_call"
-    assert rows[0]["tool_call_id"] is None
+    assert [r["role"] for r in rows] == ["tool_call", "tool"]
+    assert all(r["tool_call_id"] is None for r in rows)

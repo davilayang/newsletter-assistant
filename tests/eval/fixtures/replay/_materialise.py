@@ -78,7 +78,7 @@ def materialise_fixture(fixture_dir: Path, sessions_db: Path, corpus_db: Path) -
         )
 
     for turn in turns:
-        session_store.append_turn(
+        session_store.record_message(
             session_meta["session_id"],
             turn["role"],
             turn["content"],

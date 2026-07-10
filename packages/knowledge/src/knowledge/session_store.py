@@ -38,12 +38,6 @@ _MIGRATE_POLICY_LOG_V2 = [
     "ALTER TABLE policy_log ADD COLUMN topic_prompt_label TEXT",
 ]
 
-_MIGRATE_TURNS_V2 = [
-    "ALTER TABLE turns ADD COLUMN tool_call_id TEXT",
-    "CREATE INDEX IF NOT EXISTS idx_turns_tool_call_id "
-    "ON turns(tool_call_id) WHERE tool_call_id IS NOT NULL",
-]
-
 # Enriches tool_calls so consumers stop parsing result-text blobs:
 #   provider_call_id   — the OpenAI/provider call id (the old turns.tool_call_id),
 #                        pairs an assistant tool-call with its tool-result. A DB
@@ -122,7 +116,10 @@ class SessionRow:
 
 @dataclass
 class TurnRow:
-    """One row from the `turns` table — a single user/assistant message in a session."""
+    """One legacy-shaped turn, reconstructed from `events` (+ `tool_calls`).
+
+    Kept as the read-side shape after the turns→events cutover so transcript
+    consumers (frontend, MCP, summariser, evaluators) stay unchanged."""
 
     id: int = field(metadata={"description": "Auto-increment primary key."})
     session_id: str = field(metadata={"description": "References sessions.session_id."})
@@ -489,7 +486,6 @@ def _connect(
                 for stmt in (
                     *_MIGRATE_SESSIONS_V2,
                     *_MIGRATE_PROMPT_LABEL_V3,
-                    *_MIGRATE_TURNS_V2,
                     *_MIGRATE_TOOL_CALLS_V2,
                     *_MIGRATE_EVENTS_V2,
                 ):
@@ -548,25 +544,6 @@ def end_session(
         )
 
 
-def append_turn(
-    session_id: str,
-    role: str,
-    content: str,
-    db_path: Path | None = None,
-    *,
-    tool_call_id: str | None = None,
-) -> int:
-    """Append a transcript turn to a session; return the inserted row id."""
-    now = datetime.now(tz=timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        cur = conn.execute(
-            "INSERT INTO turns (session_id, role, content, timestamp, tool_call_id) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (session_id, role, content, now, tool_call_id),
-        )
-        return int(cur.lastrowid or 0)
-
-
 def _next_seq(conn: sqlite3.Connection, session_id: str) -> int:
     """Next per-session monotonic event seq. Caller holds the write txn so the
     read-then-insert is atomic; `UNIQUE(session_id, seq)` is the backstop."""
@@ -613,23 +590,15 @@ def record_message(
     agent: str | None = None,
     db_path: Path | None = None,
 ) -> int:
-    """Atomically record a user/assistant message as a legacy `turns` row + an
-    ordered `events` row; return the event id.
+    """Record a user/assistant message as an ordered `events` row
+    (`user_msg`/`assistant_msg`); return the event id.
 
-    The live message path during the migration window — dual-writes `turns`
-    (legacy readers) and `events` (`user_msg`/`assistant_msg`) in one
-    transaction. `agent` attributes the events row to a subagent (e.g.
-    "coach"); None = main agent (the `turns` row carries no attribution).
-    Raises `sqlite3.IntegrityError` when the session row is gone
-    (the agent's late-turn race guard depends on this, same as `append_turn`).
+    `agent` attributes the events row to a subagent (e.g. "coach");
+    None = main agent. Raises `sqlite3.IntegrityError` when the session row
+    is gone (the agent's late-turn race guard depends on this).
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
-        conn.execute(
-            "INSERT INTO turns (session_id, role, content, timestamp) "
-            "VALUES (?, ?, ?, ?)",
-            (session_id, role, content, now),
-        )
         cur = conn.execute(
             "INSERT INTO events (session_id, seq, timestamp, type, content, agent) "
             "VALUES (?, ?, ?, ?, ?, ?)",
@@ -664,24 +633,58 @@ def get_session(session_id: str, db_path: Path | None = None) -> SessionRow | No
     )
 
 
+_EVENT_TYPE_TO_ROLE = {
+    "user_msg": "user",
+    "assistant_msg": "assistant",
+}
+
+
 def get_session_turns(session_id: str, db_path: Path | None = None) -> list[TurnRow]:
-    """Return all turns for a session, ordered chronologically."""
+    """Return all turns for a session, ordered chronologically.
+
+    Reconstructed from the `events` timeline (legacy `turns` table is gone):
+    `user_msg`/`assistant_msg` map back to their legacy roles; `tool_call`/
+    `tool_result` rebuild the legacy tool rows from the joined `tool_calls`
+    payload (`name(arguments)` / result text, `provider_call_id` as
+    `tool_call_id`); other event types (e.g. `coach_handback`) are skipped —
+    they never had a turns row.
+    """
     with _connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT * FROM turns WHERE session_id = ? ORDER BY id",
+            "SELECT e.id, e.session_id, e.type, e.content, e.timestamp, "
+            "tc.tool_name, tc.arguments, tc.result, tc.is_error, "
+            "tc.provider_call_id "
+            "FROM events e LEFT JOIN tool_calls tc ON e.tool_call_ref = tc.id "
+            "WHERE e.session_id = ? ORDER BY e.seq",
             (session_id,),
         ).fetchall()
-    return [
-        TurnRow(
-            id=r["id"],
-            session_id=r["session_id"],
-            role=r["role"],
-            content=r["content"],
-            timestamp=datetime.fromisoformat(r["timestamp"]),
-            tool_call_id=r["tool_call_id"],
+    out: list[TurnRow] = []
+    for r in rows:
+        tool_call_id = None
+        if r["type"] in _EVENT_TYPE_TO_ROLE:
+            role = _EVENT_TYPE_TO_ROLE[r["type"]]
+            content = r["content"]
+        elif r["type"] == "tool_call" and r["tool_name"] is not None:
+            role = "tool_call"
+            content = f"{r['tool_name']}({r['arguments'] or ''})"
+            tool_call_id = r["provider_call_id"]
+        elif r["type"] == "tool_result" and r["tool_name"] is not None:
+            role = "tool"
+            content = f"[TOOL ERROR]\n{r['result']}" if r["is_error"] else r["result"]
+            tool_call_id = r["provider_call_id"]
+        else:
+            continue
+        out.append(
+            TurnRow(
+                id=r["id"],
+                session_id=r["session_id"],
+                role=role,
+                content=content,
+                timestamp=datetime.fromisoformat(r["timestamp"]),
+                tool_call_id=tool_call_id,
+            )
         )
-        for r in rows
-    ]
+    return out
 
 
 def get_recent_sessions(
@@ -738,16 +741,14 @@ def get_last_session_summary(db_path: Path | None = None) -> str | None:
 
 
 def delete_session(session_id: str, db_path: Path | None = None) -> None:
-    """Delete a session and all related data (turns, events, tool_calls, llm_events).
+    """Delete a session and all related data (events, tool_calls, llm_events).
 
-    The turns table predates ON DELETE CASCADE, so we delete it explicitly.
     `events` does cascade, but is deleted explicitly too so the row is gone
     even if a connection ever runs with `foreign_keys=OFF`. tool_calls and
     llm_events cascade automatically.
     """
     with _connect(db_path) as conn:
         conn.execute("DELETE FROM events WHERE session_id = ?", (session_id,))
-        conn.execute("DELETE FROM turns WHERE session_id = ?", (session_id,))
         conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
 
 
@@ -789,9 +790,8 @@ def record_tool_call(
 
     Single transaction (fixes the old split write across two LiveKit events):
     inserts the enriched `tool_calls` row, the `tool_call` event (+ a
-    `tool_result` event when `result` is not None), back-links
-    `tool_calls.triggering_event_id`, and dual-writes the legacy `turns` rows so
-    `turns` readers stay green through the migration window. Returns the
+    `tool_result` event when `result` is not None), and back-links
+    `tool_calls.triggering_event_id`. Returns the
     `tool_calls` id. `content_id`/`quality_flag` are derived from the payload.
     `group_id` ties the events of one parallel-tool batch together so replay
     can collapse them into a single assistant message; NULL for a lone call.
@@ -836,30 +836,12 @@ def record_tool_call(
             (call_event_id, tc_id),
         )
 
-        # Legacy dual-write: tool_call turn always, tool turn only when a
-        # result came back (mirrors the agent's pre-refactor write path).
-        conn.execute(
-            "INSERT INTO turns (session_id, role, content, timestamp, tool_call_id) "
-            "VALUES (?, 'tool_call', ?, ?, ?)",
-            (
-                session_id,
-                f"{tool_name}({arguments[:200] if arguments else ''})",
-                now,
-                provider_call_id,
-            ),
-        )
         if result is not None:
             conn.execute(
                 "INSERT INTO events "
                 "(session_id, seq, timestamp, type, tool_call_ref, group_id, agent) "
                 "VALUES (?, ?, ?, 'tool_result', ?, ?, ?)",
                 (session_id, _next_seq(conn, session_id), now, tc_id, group_id, agent),
-            )
-            tool_turn_content = f"[TOOL ERROR]\n{result}" if is_error else result
-            conn.execute(
-                "INSERT INTO turns (session_id, role, content, timestamp, tool_call_id) "
-                "VALUES (?, 'tool', ?, ?, ?)",
-                (session_id, tool_turn_content, now, provider_call_id),
             )
         return tc_id
 

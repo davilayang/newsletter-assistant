@@ -139,7 +139,8 @@ display(
 # ## Walk `sessions.db.turns` and build the exact message list
 #
 # Pulls every row for this session in `id ASC` order via
-# `SessionReplay.turns_with_tool_results()`. Each row becomes one (or two —
+# `SessionReplay.turns_with_tool_results()` (reconstructed from `events` +
+# `tool_calls`). Each row becomes one (or two —
 # for tool_call rows the paired role='tool' row provides the literal tool
 # return) message.
 #
