@@ -85,6 +85,10 @@ def make_lazy_connect(
 
     `post_init` runs once per DB file after DDL + migrations — the hook for
     `user_version`-gated data migrations (check version, rewrite, stamp).
+    NOT atomic with the DDL: `executescript` commits implicitly first, so a
+    crash between DDL and post_init leaves the version stamp unset and the
+    hook simply re-runs on the next connect — post_init bodies must be
+    idempotent (the rewrite+stamp pair itself commits as one transaction).
     """
     initialised: set[Path] = set()
     lock = threading.Lock()

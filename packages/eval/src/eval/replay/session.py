@@ -300,6 +300,10 @@ class SessionReplay:
         db = self.sessions_db_path
         if self.user_model_db_path.exists():
             db = self.user_model_db_path
+        # Provenance is implicit (sibling default) — name the resolved source so
+        # a replay against an archived sessions.db snapshot with a newer
+        # user_model.db sibling doesn't silently reconstruct the wrong card.
+        logger.info("profile_card_at: reading profile_attrs from %s", db)
         with sqlite3.connect(db) as con:
             con.row_factory = sqlite3.Row
             rows = con.execute(

@@ -72,16 +72,29 @@ def test_migrate_copies_rows_renames_source_and_stamps_version(tmp_path: Path):
     assert "facts_history" not in names and "facts_history_dormant" in names
 
 
-def test_migrate_is_refusal_safe_on_rerun(tmp_path: Path):
-    """Second run refuses cleanly (source tables gone) without touching the copy."""
+def test_migrate_is_noop_safe_on_rerun(tmp_path: Path):
+    """Second run no-ops cleanly (source tables gone) without touching the copy."""
     sessions_db = tmp_path / "sessions.db"
     user_model_db = tmp_path / "user_model.db"
     _seed_old_sessions_db(sessions_db)
     migrate(sessions_db, user_model_db)
 
-    import pytest
-
-    with pytest.raises(SystemExit):
-        migrate(sessions_db, user_model_db)
+    migrate(sessions_db, user_model_db)
     with sqlite3.connect(user_model_db) as conn:
         assert conn.execute("SELECT count(*) FROM facts").fetchone()[0] == 2
+
+
+def test_migrate_on_fresh_env_still_creates_user_model_db(tmp_path: Path):
+    """Fresh environment (sessions.db without user tables): nothing to copy, but
+    user_model.db must still be created — datasette lists it as a positional
+    file and refuses to start when it's missing."""
+    sessions_db = tmp_path / "sessions.db"
+    user_model_db = tmp_path / "user_model.db"
+    with sqlite3.connect(sessions_db) as conn:
+        conn.execute("CREATE TABLE sessions (session_id TEXT PRIMARY KEY)")
+
+    migrate(sessions_db, user_model_db)
+
+    assert user_model_db.exists()
+    with sqlite3.connect(user_model_db) as conn:
+        assert conn.execute("SELECT count(*) FROM facts").fetchone()[0] == 0

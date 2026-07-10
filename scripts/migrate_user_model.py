@@ -34,6 +34,16 @@ def _checksum(conn: sqlite3.Connection, table: str) -> tuple:
     return conn.execute(f"SELECT count(*), {sums} FROM {table}").fetchone()
 
 
+def _ensure_user_model_db(user_model_db: Path) -> None:
+    """Create user_model.db with its DDL — datasette lists it as a positional
+    file and refuses to start when it's missing, so the file must exist even
+    on environments with nothing to migrate."""
+    from knowledge._db import load_schema
+
+    with sqlite3.connect(user_model_db) as dest:
+        dest.executescript(load_schema("user_model"))
+
+
 def migrate(sessions_db: Path, user_model_db: Path) -> None:
     if not sessions_db.exists():
         sys.exit(f"sessions.db not found at {sessions_db}")
@@ -44,19 +54,20 @@ def migrate(sessions_db: Path, user_model_db: Path) -> None:
         }
     missing = [t for t in TABLES if t not in names]
     if missing:
-        sys.exit(
-            f"source tables missing in {sessions_db}: {missing} — "
-            "already migrated? Nothing to do."
+        _ensure_user_model_db(user_model_db)
+        print(
+            f"source tables missing in {sessions_db}: {missing} — already "
+            f"migrated or fresh environment. Ensured {user_model_db} exists; "
+            "nothing to copy."
         )
+        return
 
     backup = sessions_db.with_name(sessions_db.name + ".pre-user-model-migration")
     with sqlite3.connect(sessions_db) as src, sqlite3.connect(backup) as dst:
         src.backup(dst)
 
-    from knowledge._db import load_schema
-
+    _ensure_user_model_db(user_model_db)
     with sqlite3.connect(user_model_db) as dest:
-        dest.executescript(load_schema("user_model"))
         dest.execute("ATTACH DATABASE ? AS src", (str(sessions_db),))
         for table in TABLES:
             dest.execute(f"INSERT INTO {table} SELECT * FROM src.{table}")
