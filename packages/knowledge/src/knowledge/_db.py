@@ -68,6 +68,7 @@ def make_lazy_connect(
     ddl: str,
     default_db_path: Path | Callable[[], Path],
     migrations: list[list[str]] | None = None,
+    post_init: Callable[[sqlite3.Connection], None] | None = None,
 ) -> Callable[..., Any]:
     """Factory: returns a `(db_path=None) -> ctxmgr` that wraps `_connect` with
     lazy DDL initialisation guarded by a per-factory set+lock.
@@ -81,6 +82,9 @@ def make_lazy_connect(
     `Callable[[], Path]` looked up at every call. Per-store modules that want
     monkeypatchable `DB_PATH` should pass `lambda: DB_PATH` — the lambda's
     free variable resolves against the current module attribute on each call.
+
+    `post_init` runs once per DB file after DDL + migrations — the hook for
+    `user_version`-gated data migrations (check version, rewrite, stamp).
     """
     initialised: set[Path] = set()
     lock = threading.Lock()
@@ -91,6 +95,8 @@ def make_lazy_connect(
                 return
             conn.executescript(ddl)
             _apply_migrations(conn, migrations)
+            if post_init is not None:
+                post_init(conn)
             initialised.add(path)
 
     @contextmanager

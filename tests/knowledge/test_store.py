@@ -1,6 +1,8 @@
 # tests/knowledge/test_corpus.py
 # Tests for the unified store — content functions.
 
+import sqlite3
+
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from knowledge.store import (
     set_vector_status,
     update_content_metadata,
     upsert_content_result,
+    touch_content,
     upsert_content_stub,
     upsert_newsletter,
 )
@@ -855,3 +858,68 @@ def test_get_content_by_url_prefers_subscription_over_user(db: Path) -> None:
     assert row is not None
     assert row.source_key == "kp_queue"
     assert row.content_origin == "kp_queue"
+
+
+def test_newsletter_stored_at_uses_iso_utc_offset_form(tmp_path):
+    """All persisted timestamps carry +00:00 (now_iso shape), not the legacy Z form."""
+    db = tmp_path / "corpus.db"
+    nid = upsert_newsletter("medium", date(2026, 7, 10), "T", "b", db_path=db)
+    with sqlite3.connect(db) as conn:
+        raw = conn.execute(
+            "SELECT stored_at FROM newsletters WHERE id = ?", (nid,)
+        ).fetchone()[0]
+    assert raw.endswith("+00:00"), raw
+
+
+def test_touch_content_last_accessed_uses_iso_utc_offset_form(tmp_path):
+    """touch_content stamps last_accessed_at in the +00:00 now_iso shape."""
+    db = tmp_path / "corpus.db"
+    upsert_content_stub("s::1", "medium", "T", db_path=db)
+    touch_content("s::1", db_path=db)
+    with sqlite3.connect(db) as conn:
+        raw = conn.execute(
+            "SELECT last_accessed_at FROM contents WHERE content_id = 's::1'"
+        ).fetchone()[0]
+    assert raw.endswith("+00:00"), raw
+
+
+def test_ddl_default_timestamps_use_iso_utc_offset_form(tmp_path):
+    """A raw INSERT that omits stored_at gets a +00:00 default from the DDL."""
+    db = tmp_path / "corpus.db"
+    upsert_content_stub("s::1", "medium", "T", db_path=db)  # forces DDL init
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO newsletters (source_key, newsletter_date) VALUES ('m', '2026-07-10')"
+        )
+        raw = conn.execute(
+            "SELECT stored_at FROM newsletters WHERE source_key='m'"
+        ).fetchone()[0]
+    assert raw.endswith("+00:00"), raw
+
+
+def test_first_connect_rewrites_legacy_z_rows_and_stamps_user_version(tmp_path):
+    """Opening a pre-Phase-1 corpus DB (Z-form rows, user_version 0) rewrites
+    timestamps to +00:00 and stamps user_version=1."""
+    db = tmp_path / "corpus.db"
+    with sqlite3.connect(db) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE newsletters (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, gmail_message_id TEXT,
+                source_key TEXT NOT NULL, newsletter_date DATE,
+                subject TEXT NOT NULL DEFAULT '', content_md TEXT NOT NULL DEFAULT '',
+                stored_at TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+                UNIQUE(source_key, newsletter_date)
+            );
+            INSERT INTO newsletters (source_key, newsletter_date, stored_at)
+            VALUES ('m', '2026-07-01', '2026-07-01T10:00:00Z');
+            """
+        )
+    upsert_content_stub("s::1", "medium", "T", db_path=db)  # first store connect
+    with sqlite3.connect(db) as conn:
+        raw = conn.execute(
+            "SELECT stored_at FROM newsletters WHERE source_key='m'"
+        ).fetchone()[0]
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+    assert raw == "2026-07-01T10:00:00+00:00", raw
+    assert version == 1

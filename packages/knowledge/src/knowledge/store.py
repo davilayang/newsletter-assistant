@@ -14,7 +14,13 @@ from pathlib import Path
 
 from core.config import settings
 
-from knowledge._db import load_schema, make_lazy_connect
+from knowledge._db import (
+    get_user_version,
+    load_schema,
+    make_lazy_connect,
+    now_iso,
+    set_user_version,
+)
 
 DB_PATH: Path = settings.paths.corpus_db
 
@@ -62,7 +68,39 @@ class ContentRow:
 # ── Connection ────────────────────────────────────────────────────────────────
 
 
-_connect = make_lazy_connect(ddl=_DDL, default_db_path=lambda: DB_PATH)
+def _migrate_v1_timestamps(conn: sqlite3.Connection) -> None:
+    """user_version 0 → 1: rewrite legacy timestamp shapes to the now_iso form.
+
+    Pre-Phase-1 rows carry `...Z` (old DDL default / strftime writers) and
+    legacy `extractions` rows carry CURRENT_TIMESTAMP's `YYYY-MM-DD HH:MM:SS`;
+    both are UTC, so the rewrite is shape-only.
+    """
+    if get_user_version(conn) >= 1:
+        return
+    conn.execute(
+        "UPDATE newsletters SET stored_at = replace(stored_at,'Z','+00:00') "
+        "WHERE stored_at LIKE '%Z'"
+    )
+    conn.execute(
+        "UPDATE contents SET "
+        "stored_at = replace(stored_at,'Z','+00:00'), "
+        "last_accessed_at = replace(last_accessed_at,'Z','+00:00') "
+        "WHERE stored_at LIKE '%Z' OR last_accessed_at LIKE '%Z'"
+    )
+    has_extractions = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='extractions'"
+    ).fetchone()
+    if has_extractions:
+        conn.execute(
+            "UPDATE extractions SET created_at = replace(created_at,' ','T') || '+00:00' "
+            "WHERE created_at NOT LIKE '%T%'"
+        )
+    set_user_version(conn, 1)
+
+
+_connect = make_lazy_connect(
+    ddl=_DDL, default_db_path=lambda: DB_PATH, post_init=_migrate_v1_timestamps
+)
 
 
 # ── Row parsers ───────────────────────────────────────────────────────────────
@@ -136,13 +174,13 @@ def upsert_newsletter(
     with _connect(db_path) as conn:
         conn.execute(
             """
-            INSERT INTO newsletters (source_key, newsletter_date, subject, content_md, gmail_message_id)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO newsletters (source_key, newsletter_date, subject, content_md, gmail_message_id, stored_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(source_key, newsletter_date) DO UPDATE SET
                 subject            = excluded.subject,
                 content_md         = excluded.content_md,
                 gmail_message_id   = COALESCE(excluded.gmail_message_id, newsletters.gmail_message_id),
-                stored_at          = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+                stored_at          = excluded.stored_at
             """,
             (
                 source_key,
@@ -150,6 +188,7 @@ def upsert_newsletter(
                 subject,
                 content_md,
                 gmail_message_id,
+                now_iso(),
             ),
         )
         if newsletter_date:
@@ -343,10 +382,8 @@ def upsert_content_result(
 def touch_content(content_id: str, db_path: Path | None = None) -> None:
     with _connect(db_path) as conn:
         conn.execute(
-            "UPDATE contents "
-            "SET last_accessed_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') "
-            "WHERE content_id = ?",
-            (content_id,),
+            "UPDATE contents SET last_accessed_at = ? WHERE content_id = ?",
+            (now_iso(), content_id),
         )
 
 

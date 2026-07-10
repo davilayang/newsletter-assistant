@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS extractions (
     schema          TEXT NOT NULL,
     prompt_version  TEXT NOT NULL,
     payload         TEXT NOT NULL,
-    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at      TIMESTAMP DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now')),
     PRIMARY KEY (content_id, schema, prompt_version)
 );
 """
