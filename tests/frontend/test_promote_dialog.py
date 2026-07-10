@@ -346,6 +346,35 @@ async def test_hydrate_skips_refresh_when_dialog_inactive(monkeypatch):
     assert fired["n"] == 0  # but UI never touched
 
 
+# ── Cancellation propagates through hydrate_rows ─────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_hydrate_rows_cancellation_actually_propagates(monkeypatch):
+    """`_deactivate` calls `hydrate_task.cancel()` on dialog close. That
+    cancellation MUST propagate to the caller — not be swallowed by
+    `return_exceptions=True` on `asyncio.gather`. Regression guard against
+    the review's Finding #5."""
+    import asyncio
+
+    from frontend import data as _data
+
+    async def _slow(hint: str, n: int = 3) -> list[tuple[str, str]]:
+        # Sleep long enough that the outer cancel arrives first.
+        await asyncio.sleep(5)
+        return []
+
+    monkeypatch.setattr(_data, "wiki_suggestions_for_hint", _slow)
+
+    rows = promote_dialog.build_row_states(["one", "two", "three"], resolve_index={})
+    task = asyncio.create_task(promote_dialog.hydrate_rows(rows))
+    await asyncio.sleep(0.05)  # let hydrate get past the gather start
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
 # ── Slice 18: promote-during-hydration fires with on-screen state ────────────
 
 

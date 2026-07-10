@@ -612,6 +612,28 @@ def test_set_note_entities_dedupes_preserving_first(tmp_path):
     assert row.entities == ("Agent Harness", "MCP")
 
 
+def test_save_note_dedupes_entities_symmetric_with_set_note_entities(tmp_path):
+    """save_note (create path) must dedup + cap the same way set_note_entities
+    (mutation path) does — otherwise agent-hallucinated duplicates land on
+    disk on initial save, and the promote dialog renders duplicate rows."""
+    from core.notes import save_note
+
+    p = save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        entities=["MCP", "MCP", "GPT-5", "MCP", "a", "b", "c"],
+        notes_dir=tmp_path,
+    )
+    from core.notes import read_note
+
+    n = read_note(p.stem, notes_dir=tmp_path)
+    assert n is not None
+    assert n.entities == ("MCP", "GPT-5", "a", "b", "c")
+
+
 def test_set_note_entities_dedupes_then_caps(tmp_path):
     # Dedup runs before the 5-cap: 7 inputs with two dupes should yield 5
     # distinct entities, not 5 items still carrying dupes.

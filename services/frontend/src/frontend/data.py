@@ -189,13 +189,19 @@ async def wiki_suggestions_for_hint(hint: str, n: int = 3) -> list[tuple[str, st
     """Per-hint semantic wiki suggestions: `[(canonical_name, entity_id)]`.
 
     Empty list on any failure (no wiki collection yet, network hiccup, hint
-    too short). Never raises — dialog degrades to raw-hint promote.
+    too short). Logs at WARNING on failure so ops can see a broken retrieval
+    path (OpenAI auth, Chroma disconnect) instead of a silent all-⚠ dialog.
     """
 
     def _query() -> list[tuple[str, str]]:
         try:
             hits = vector_store.search_wiki(hint, n_results=n)
-        except Exception:  # noqa: BLE001 — recall degrades quietly
+        except Exception as exc:  # noqa: BLE001 — recall degrades but must signal
+            log.warning(
+                "wiki_suggestions_for_hint(%r) failed, degrading to no chips: %s",
+                hint,
+                exc,
+            )
             return []
         return [(h.title, h.entity_id) for h in hits if h.title]
 
@@ -230,14 +236,21 @@ def resolve_name_index() -> dict[str, str]:
     if resolve is None:
         return {}
     entities = resolve.get("entities", {})
+    if not isinstance(entities, dict):
+        return {}
+    aliases = resolve.get("aliases", {})
     out: dict[str, str] = {}
+    # Aliases first so a real entity name always overwrites a colliding
+    # alias — a legacy alias whose text normalizes to another entity's
+    # canonical name must not silently misroute the hint.
+    if isinstance(aliases, dict):
+        for alias, eid in aliases.items():
+            ent = entities.get(eid)
+            name = ent.get("name") if isinstance(ent, dict) else None
+            if name:
+                out[normalize_name(alias)] = name
     for ent in entities.values():
         name = ent.get("name") if isinstance(ent, dict) else None
         if name:
             out[normalize_name(name)] = name
-    for alias, eid in resolve.get("aliases", {}).items():
-        ent = entities.get(eid)
-        name = ent.get("name") if isinstance(ent, dict) else None
-        if name:
-            out[normalize_name(alias)] = name
     return out

@@ -232,7 +232,7 @@ def save_note(
         "source": source,
         "url": article_url,
         "session_id": session_id,
-        "entities": list(entities or ()),
+        "entities": list(dict.fromkeys(entities or ()))[:5],
         "promote": promote,
         "updated_at": ts.isoformat(),
     }
