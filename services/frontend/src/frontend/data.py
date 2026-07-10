@@ -180,17 +180,15 @@ async def set_note_promote(note_id: str, promote: bool) -> _notes.NoteRow | None
 
 
 async def set_note_entities(note_id: str, entities: list[str]) -> _notes.NoteRow | None:
-    """Set a note's canonical entity hints; thin facade over
-    `core.notes.set_note_entities`. Dedup + 5-cap enforced upstream in core."""
+    """Facade over `core.notes.set_note_entities` (dedup + cap enforced there)."""
     return await run.io_bound(_notes.set_note_entities, note_id, entities)
 
 
 async def wiki_suggestions_for_hint(hint: str, n: int = 3) -> list[tuple[str, str]]:
-    """Per-hint semantic wiki suggestions: `[(canonical_name, entity_id)]`.
+    """Per-hint semantic wiki hits `[(canonical_name, entity_id)]`.
 
-    Empty list on any failure (no wiki collection yet, network hiccup, hint
-    too short). Logs at WARNING on failure so ops can see a broken retrieval
-    path (OpenAI auth, Chroma disconnect) instead of a silent all-⚠ dialog.
+    Empty list on any failure; log.warning so a broken retrieval path
+    (OpenAI auth, Chroma outage) surfaces instead of silently going all-⚠.
     """
 
     def _query() -> list[tuple[str, str]]:
@@ -214,12 +212,10 @@ async def wiki_suggestions_for_hint(hint: str, n: int = 3) -> list[tuple[str, st
 def normalize_name(name: str) -> str:
     """Lowercase + trim + collapse internal whitespace.
 
-    ponytail: manual-sync copy of kp's `normalize_name` at
-    knowledge-pipeline/packages/domains/src/domains/wiki/identity.py:31.
-    Duplicated because kp is a sibling repo, not a workspace dep. Golden-pair
-    test in tests/frontend/test_promote_helpers.py fails loudly if kp changes
-    the whitespace contract; silent semantic drift (e.g. Unicode folding)
-    stays a known ceiling.
+    ponytail: manual-sync copy of kp's `normalize_name` in
+    knowledge-pipeline `domains/wiki/identity.py`. Sibling repo, not a
+    workspace dep. Golden-pair test locks the whitespace contract; silent
+    semantic drift (Unicode folding etc.) is a known ceiling.
     """
     return " ".join(name.strip().lower().split())
 
@@ -227,10 +223,9 @@ def normalize_name(name: str) -> str:
 def resolve_name_index() -> dict[str, str]:
     """Map normalized-name → canonical entity name from kp's `resolve.json`.
 
-    Two hops: `entities[eid].name` direct, plus `aliases[alias] → eid →
-    entities[eid].name`. Empty dict when resolve.json is absent (kp not
-    mounted, pre-bridge checkout, or schema-version mismatch) — dialog
-    degrades to all-⚠ hints, never blocks promote.
+    Two hops: direct `entities[eid].name`, plus `aliases[alias] → eid →
+    entities[eid].name`. Empty when resolve.json is absent or malformed
+    — dialog degrades to all-⚠, never blocks promote.
     """
     resolve = wiki_pages._load_resolve()
     if resolve is None:
@@ -240,9 +235,7 @@ def resolve_name_index() -> dict[str, str]:
         return {}
     aliases = resolve.get("aliases", {})
     out: dict[str, str] = {}
-    # Aliases first so a real entity name always overwrites a colliding
-    # alias — a legacy alias whose text normalizes to another entity's
-    # canonical name must not silently misroute the hint.
+    # Aliases first so a direct entity name overwrites a colliding alias.
     if isinstance(aliases, dict):
         for alias, eid in aliases.items():
             ent = entities.get(eid)

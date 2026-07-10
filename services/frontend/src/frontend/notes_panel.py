@@ -92,13 +92,7 @@ async def _on_promote_click(
     notify: Callable[..., object],
     open_dialog: Callable[..., Awaitable[None]] = open_promote_dialog,
 ) -> None:
-    """Route promote-click by note state.
-
-    Un-promote and empty-hint promotes are direct flips (no dialog surface
-    when there's nothing to canonicalize); a forward promote with ≥1 hint
-    routes into the canonicalization dialog so the user can bind hints to
-    canonical wiki entities before kp's exact-match resolver sees them.
-    """
+    """Un-promote / zero-hint → direct flip. Forward + hints → canonicalize dialog."""
     if row.promote:
         await _toggle_promote(
             row,

@@ -1,22 +1,7 @@
-# src/frontend/promote_dialog.py
-#
-# Promote-canonicalize dialog for the notes tab.
-#
-# On promote-click the user is shown, per hint, whether it resolves ✓ to an
-# existing kp wiki entity (via resolve.json) or would ⚠ mint a new one. For
-# ⚠ hints, a slim asynchronous vector search over kp's `wiki` collection
-# surfaces up to N canonical suggestions the user can swap-to. On confirm
-# the chosen list is written to the note's `entities` frontmatter and only
-# then is `promote` flipped true.
-#
-# Two conflict rules keep the surface honest:
-#   • resolve-side wins over vector — a ✓ hint never renders suggestions.
-#   • normalize-match auto-promote — a ⚠ hint whose top vector suggestion
-#     shares the same normalized text is silently upgraded to ✓ with that
-#     canonical, avoiding a self-contradicting swap chip.
-#
-# Pure state (build_row_states, mutations, chosen_entities) is decoupled
-# from the NiceGUI widget so behaviour can be tested at disk / list-level.
+# Promote-canonicalize dialog: per-hint ✓/⚠ status vs kp's resolve.json,
+# async vector-search swap chips for ⚠ rows, confirm writes canonical entities
+# to frontmatter then flips promote. Conflict rules: resolve.json wins over
+# vector (✓ never shows chips); normalize-match auto-promotes ⚠→✓.
 
 import asyncio
 import logging
@@ -38,14 +23,7 @@ Status = Literal["resolved", "mint"]
 
 @dataclass
 class PromoteRowState:
-    """One hint row inside the dialog.
-
-    Semantics of the fields at confirm-time:
-      • `removed=True` — user clicked ✕; excluded from `chosen_entities`.
-      • `canonical` — what actually gets written; starts as `hint` (or the
-        resolve.json canonical name on ✓), mutates on chip-swap.
-      • `entity_id` — the kp entity the row binds to (set on ✓ or on swap).
-    """
+    """One hint row. `canonical` is what gets written on confirm."""
 
     hint: str
     status: Status  # ✓ resolved / ⚠ would mint
@@ -72,7 +50,7 @@ def build_row_states(
                     hint=hint,
                     status="resolved",
                     canonical=canonical_hit,
-                    entity_id=None,  # resolve.json alias→name only; id lookup would be a hop we don't need for the write
+                    entity_id=None,
                 )
             )
         else:
@@ -94,14 +72,7 @@ def swap_to(row: PromoteRowState, canonical: str, entity_id: str) -> None:
 
 
 def add_free_text_row(rows: list[PromoteRowState], name: str) -> None:
-    """Prepend a user-typed entity as a rendered ⚠ (deliberate-mint) row.
-
-    User-added is the highest-salience link (they typed it just now), so
-    it lands at the top of the list, ahead of the agent's suggested hints.
-    Marked `suggestions_loaded=True` so `hydrate_rows` skips it — surfacing
-    swap-chips under text the user just typed is noise. Same ✕ / remove
-    path as hint rows so a wrongly-added entry is fixable.
-    """
+    """Prepend a user-typed ⚠ row. `suggestions_loaded=True` skips hydration."""
     rows.insert(
         0,
         PromoteRowState(
@@ -114,12 +85,7 @@ def add_free_text_row(rows: list[PromoteRowState], name: str) -> None:
 
 
 def apply_suggestions(row: PromoteRowState, hits: list[tuple[str, str]]) -> None:
-    """Attach async-loaded suggestions to a ⚠ row.
-
-    Inverse conflict rule: if the top hit's normalized title equals the
-    hint's normalized text, auto-promote the row (silent bind) — the swap
-    chip would otherwise point at the same name the row already carries.
-    """
+    """Attach hits; if top hit's normalized title == hint, auto-promote ⚠→✓."""
     row.suggestions = hits
     row.suggestions_loaded = True
     if row.status == "mint" and hits:
@@ -129,26 +95,19 @@ def apply_suggestions(row: PromoteRowState, hits: list[tuple[str, str]]) -> None
 
 
 def should_show_chips(row: PromoteRowState) -> bool:
-    """Conflict rule (§5.2): only ⚠ rows surface swap chips. A ✓ row's
-    binding is authoritative — vector suggestions never override it."""
+    """✓ rows never surface chips — resolve.json is authoritative."""
     return row.status == "mint" and row.suggestions_loaded and bool(row.suggestions)
 
 
 def chosen_entities(rows: list[PromoteRowState]) -> list[str]:
-    """Order-preserving list of every non-removed row's canonical name.
-
-    Free-text additions live in the same list (see `add_free_text_row`) so
-    ordering is stable and every entry gets the same render + remove path.
-    Dedup + 5-cap deferred to core.notes.set_note_entities (single home).
-    """
+    """Canonical names of non-removed rows. Dedup + cap in core.notes."""
     return [r.canonical for r in rows if not r.removed]
 
 
 async def _finalise_promote(
     note_id: str, chosen: list[str]
 ) -> tuple[NoteRow | None, NoteRow | None]:
-    """Write entities then flip promote. Returns (entities_row, promote_row);
-    (None, None) when the note file has vanished between render and confirm."""
+    """Write entities then flip promote. (None, None) if note vanished."""
     entities_row = await data.set_note_entities(note_id, chosen)
     if entities_row is None:
         return None, None
@@ -162,20 +121,13 @@ async def hydrate_rows(
     refresh_hook: Callable[[], object] | None = None,
     is_active: Callable[[], bool] = lambda: True,
 ) -> None:
-    """Fan out per-hint wiki-suggestion queries for every ⚠ row in parallel.
-
-    Per-hint search failure is isolated: one row raising leaves the others'
-    suggestions intact (the plan's default-safe contract at §7). The
-    `refresh_hook` is called after each row's suggestions land IFF
-    `is_active()` — protects the widget's `ui.refreshable` slot from a
-    refresh-after-teardown race when the user cancels or confirms while
-    hydration is still in flight.
-    """
+    """Query wiki suggestions for ⚠ rows in parallel. Per-row failure isolated;
+    refresh_hook gated by is_active() to avoid refresh-after-teardown."""
 
     async def _one(row: PromoteRowState) -> None:
         try:
             hits = await data.wiki_suggestions_for_hint(row.hint, n=3)
-        except Exception:  # noqa: BLE001 — per-row isolation, plan §5.2
+        except Exception:  # noqa: BLE001 — per-row isolation
             hits = []
         apply_suggestions(row, hits)
         if refresh_hook is not None and is_active():
@@ -201,9 +153,7 @@ async def open_promote_dialog(
     reload_list: Callable[[], Awaitable[None]],
     notify: Callable[..., object] = ui.notify,
 ) -> None:
-    """Open the confirmation dialog. Hints resolve ✓/⚠ synchronously against
-    resolve.json; ⚠ rows hydrate their suggestion chips asynchronously so
-    the click-path doesn't block on remote Chroma calls."""
+    """Resolve ✓/⚠ sync against resolve.json; hydrate ⚠ chips async."""
     resolve_index = data.resolve_name_index()
     rows = build_row_states(list(note.entities), resolve_index)
     active = {"open": True}
