@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Silent voice sessions since the livekit-agents 1.6.4 bump (#433): Kokoro TTS model renamed `kokoro` → `tts-1`.** livekit-plugins-openai ≥1.6 splits synthesis by model name — only `tts-1`/`tts-1-hd` use the raw-audio stream path; every other name gets `stream_format="sse"`, which Kokoros doesn't speak (it returns plain MP3, the SSE parser finds no events, and the adapter logs `no audio frames were pushed`). Kokoros ignores the model field, so `tts-1` is behaviour-neutral server-side while restoring the raw-audio client path. Prod impact was total silence, because the OpenAI fallback was independently dead: the API key is scoped to chat completions only and `/v1/audio/speech` now 401s with `missing scopes: api.model.audio.request` — fix the key's Audio scope in the OpenAI dashboard (ops action, not code). (`config/models.yaml`)
+
 ---
 
 ## [0.45.2] — 2026-07-10
