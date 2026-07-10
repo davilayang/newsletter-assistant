@@ -600,7 +600,7 @@ display_columns(
 #   - Sub-agent extraction prompts may have changed since the session (v4 → v5).
 #   - Topic Card may have been re-extracted (`topic_attrs.valid_to IS NOT NULL` rows skipped).
 #   - The literal markdown structure (Core idea / What's new / Likely follow-up questions / etc) is not reproduced — only the cleaned content + Topic Card key/values.
-#   Post-migration sessions read the original tool return verbatim from `turns.role='tool'`; no fallback warning fires.
+#   Post-migration sessions read the original tool return verbatim from the `events`+`tool_calls` reconstruction; no fallback warning fires.
 # - **Intent classifier sub-call invisible.** The classifier ran a separate LLM call to decide `policy_intent`. Only the LABEL is recorded (in `policy_log.intent`). The classifier's prompt + raw response live in Langfuse only. The notebook injects the resulting Policy directive but not the classification rationale.
 # - **`tool_call_id` legacy fallback.** Post-migration rows carry the original `FunctionCall.call_id`. Legacy rows (pre-`_MIGRATE_TURNS_V2`) didn't persist it; the walk synthesises `call_{row_id}` so OpenAI's tool-call/tool-result pairing still validates locally.
 #
