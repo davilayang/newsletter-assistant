@@ -141,7 +141,7 @@ uv run poe mcp-inspector       # Launch MCP Inspector (browser UI) to probe loca
 
 ## Datasette (DB Browser + JSON API)
 
-Datasette serves `corpus.db`, `sessions.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
+Datasette serves `corpus.db`, `sessions.db`, `user_model.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
 
 ```bash
 # Local: start via Docker
@@ -195,7 +195,8 @@ packages/
     parsers/              # Newsletter / feed / playlist parsers (medium, tldr, the_batch, boring_cashcow, rss_feed, youtube_playlist)
     fetcher/              # fetch_and_cache() — tiered article + podcast + YouTube fetch
     store.py              # corpus.db — newsletters + contents + entities (writes owned by knowledge-pipeline; read side ships in Wave 3)
-    session_store.py      # sessions.db — voice transcripts + facts
+    session_store.py      # sessions.db — voice transcripts + per-turn audit
+    user_store.py         # user_model.db — facts + profile_attrs (durable user model, never pruned)
     vector_store.py       # Read-only consumer of the shared knowledge-pipeline Chroma (HttpClient); embeds queries with OpenAI text-embedding-3-small and passes query_embeddings= — no local writes. search()/search_conversations()/search_notes()/search_briefings() (SearchResult; search_briefings searches kp's `briefings` collection of chunked brief markdown — source_ref carries the `local:<file>` name the recall consumer maps back to a BriefRow for title+status) + search_wiki() (WikiHit — searches kp's `wiki` collection of entity summaries; get_collection, no side-effect create)
     wiki_pages.py         # Read-only adapter over kp's synthesized entity wiki on the RO /kp-data mount — fetch_entity(entity_id) reads _index/resolve.json (entity_id→file, schema_version) + rendered .md frontmatter → WikiPage (vetted summary + related-title tie-backs; raw prose body deliberately unused). Never touches wiki.db; degrades to None (never raises) on missing/old-format/pruned/malformed input. Recall's wiki lane: search_wiki (vector) → fetch_entity (file)
 
@@ -274,7 +275,8 @@ data/                     # Runtime — gitignored
   corpus.db            # Medium articles SQLite store (back this up)
   the_batch.db            # The Batch newsletter SQLite store
   boring_cashcow.db       # Boring Cash Cow newsletter SQLite store
-  sessions.db             # Voice session transcripts + user preferences
+  sessions.db             # Voice session transcripts + per-turn audit
+  user_model.db           # Durable user model — facts + profile_attrs (never pruned)
   notes/                  # Saved voice session notes — one markdown file per note (`<date>_<slug>-<shortid>.md`) with YAML frontmatter
   briefs/                 # MCP exit-ramp briefs — one .md file per brief (<uuid7>_<slug>.md)
   chroma/                 # (no longer used) — vector recall now reads the shared Chroma HTTP server owned by knowledge-pipeline; no local index

@@ -8,8 +8,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from knowledge._db import DB_PATH, load_schema
+from core.config import settings
+
 from knowledge._db import _connect as _open_connection
+from knowledge._db import load_schema
+
+DB_PATH: Path = settings.paths.user_model_db
 
 _DDL = load_schema("user_model")
 
@@ -94,8 +98,9 @@ def _connect(
     """Wrap `_db._connect` with per-DB-file user-store DDL initialisation.
 
     Tables managed here cover user-level data (facts/facts_history/profile_attrs)
-    against the same DB file as `session_store`. Each side's `_connect` lazily
-    runs its own DDL the first time it's called against a given path.
+    in their own `data/user_model.db` (moved out of sessions.db in the Phase 2
+    migration — `scripts/migrate_user_model.py` copies existing rows). DDL runs
+    lazily the first time this is called against a given path.
     """
     path = db_path if db_path is not None else DB_PATH
     with _open_connection(path) as conn:

@@ -247,3 +247,51 @@ def test_effective_prompt_label_defaults_to_v1_with_warning_when_null(
         "main_agent_prompt_label" in r.message and "v1" in r.message
         for r in caplog.records
     )
+
+
+def test_profile_card_at_reads_user_model_db_when_present(tmp_path):
+    """Post-Phase-2 layout: profile_attrs lives in user_model.db; replay must
+    read it from there (sessions.db no longer has the table)."""
+    from eval.replay import SessionReplay
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "corpus.db"
+    udb = tmp_path / "user_model.db"
+    with sqlite3.connect(sdb) as con:
+        con.executescript(
+            _CREATE_SESSIONS_DB.replace(
+                "CREATE TABLE profile_attrs", "CREATE TABLE _unused_profile_attrs"
+            )
+        )
+        con.execute(
+            "INSERT INTO sessions (session_id, started_at, main_agent_prompt_label) "
+            "VALUES (?, ?, 'v6')",
+            (SESSION_ID, STARTED),
+        )
+    with sqlite3.connect(rdb) as con:
+        con.executescript(_CREATE_CORPUS_DB)
+    with sqlite3.connect(udb) as con:
+        con.executescript(
+            """
+            CREATE TABLE profile_attrs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_subject TEXT NOT NULL DEFAULT 'user', attribute TEXT NOT NULL,
+                value TEXT NOT NULL, generated_at TIMESTAMP NOT NULL,
+                generator_version TEXT NOT NULL, source_fact_ids TEXT NOT NULL,
+                valid_from TIMESTAMP NOT NULL, valid_to TIMESTAMP
+            );
+            """
+        )
+        con.execute(
+            "INSERT INTO profile_attrs (user_subject, attribute, value, generated_at, "
+            "generator_version, source_fact_ids, valid_from) "
+            "VALUES ('user', 'role', 'engineer', ?, 'test', '[]', ?)",
+            (BEFORE, BEFORE),
+        )
+    replay = SessionReplay(
+        SESSION_ID,
+        sessions_db_path=sdb,
+        corpus_db_path=rdb,
+        user_model_db_path=udb,
+    )
+    assert replay.profile_card_at(STARTED) == {"role": "engineer"}

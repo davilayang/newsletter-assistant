@@ -387,7 +387,7 @@ do_pull_data() {
     )
     info "Snapshotting prod SQLite DBs → ${remote_snap_dir}"
     run_deploy "mkdir -p ${remote_snap_dir}"
-    for db in corpus.db sessions.db; do
+    for db in corpus.db sessions.db user_model.db; do
         run_deploy "python3 -c '${backup_py}' ~/${REMOTE_DIR}/data/${db} ${remote_snap_dir}/${db}"
         info "  ${db} ✓"
     done

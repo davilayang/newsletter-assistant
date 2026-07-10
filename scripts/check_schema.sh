@@ -25,6 +25,7 @@ DATA_DIR="${DATA_DIR:-data}"
 PAIRS=(
   "sessions:sessions.dbml"
   "corpus:corpus.dbml"
+  "user_model:user_model.dbml"
 )
 
 extract_dbml_tables() {
@@ -41,6 +42,7 @@ extract_db_tables() {
     | grep -oE 'CREATE TABLE[[:space:]]+(IF NOT EXISTS[[:space:]]+)?"?[a-zA-Z_][a-zA-Z0-9_]*"?' \
     | sed -E 's/CREATE TABLE[[:space:]]+(IF NOT EXISTS[[:space:]]+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/\2/' \
     | grep -v sqlite_sequence \
+    | grep -v '_dormant$' \  # transitional rename-aside copies (migrate_user_model.py) — dropped manually later
     | sort -u
 }
 

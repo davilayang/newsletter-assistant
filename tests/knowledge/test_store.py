@@ -14,9 +14,9 @@ from knowledge.store import (
     get_contents,
     make_content_id,
     set_vector_status,
+    touch_content,
     update_content_metadata,
     upsert_content_result,
-    touch_content,
     upsert_content_stub,
     upsert_newsletter,
 )

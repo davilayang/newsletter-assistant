@@ -1,8 +1,8 @@
-// sessions.db — voice/text session transcripts + user-level memory + audit
+// sessions.db — voice/text session transcripts + per-turn audit
 //
-// Source-of-truth: packages/knowledge/src/knowledge/{session_store,user_store}.py
-//                   (session-audit tables vs. user-level facts + profile_attrs;
-//                    same DB file, distinct module ownership)
+// Source-of-truth: packages/knowledge/src/knowledge/session_store.py
+// (user-level facts + profile_attrs moved to user_model.db — see
+//  user_model.dbml; legacy *_dormant copies may linger in migrated files)
 // Live path:       data/sessions.db
 // Rendered:        https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301
 //
@@ -12,7 +12,7 @@
 
 Project sessions_db {
   database_type: 'SQLite'
-  Note: 'Voice/text session transcripts, user-level memory, per-turn audit.'
+  Note: 'Voice/text session transcripts + per-turn audit.'
 }
 
 Table sessions {
@@ -149,79 +149,6 @@ Table llm_events {
     `prompt_label` added via `session_store._MIGRATE_PROMPT_LABEL_V3` — captures
     the active main-agent prompt label for voice-loop calls; NULL for sub-agent
     calls dispatched via `core.llm` (those use their own prompt families).
-  '''
-}
-
-Table facts {
-  id INTEGER [pk, increment]
-  subject TEXT [not null, default: 'user']
-  relation TEXT [not null]
-  object TEXT [not null]
-  weight REAL [not null, default: 1.0]
-  source TEXT [not null, default: 'user']
-  created_at TEXT [not null]
-  last_used_at TEXT
-  valid_from TEXT [not null]
-  valid_to TEXT
-
-  Indexes {
-    relation [name: 'idx_facts_relation']
-    subject [name: 'idx_facts_subject']
-    last_used_at [name: 'idx_facts_last_used']
-    valid_to [name: 'idx_facts_valid_to']
-    (subject, relation, object) [unique, name: 'uq_facts_current', note: 'WHERE valid_to IS NULL']
-  }
-
-  Note: '''
-    knowledge/schema/user_model.sql (facts) — user-level atomic facts (subject/relation/object).
-    Append-only via versioning: a "change" closes the current row by setting
-    valid_to, then inserts a fresh row with new valid_from. Partial unique
-    index uq_facts_current enforces "one current row per (subject, relation,
-    object)".
-  '''
-}
-
-Table facts_history {
-  id INTEGER [pk, increment]
-  fact_id INTEGER
-  action TEXT [not null]
-  old_subject TEXT
-  old_relation TEXT
-  old_object TEXT
-  new_subject TEXT
-  new_relation TEXT
-  new_object TEXT
-  changed_at TEXT [not null]
-  changed_by TEXT [not null, default: 'user']
-
-  Indexes {
-    fact_id [name: 'idx_facts_history_fact']
-  }
-
-  Note: 'knowledge/schema/user_model.sql (facts_history) — append-only fact change log.'
-}
-
-Table profile_attrs {
-  id INTEGER [pk, increment]
-  user_subject TEXT [not null, default: 'user']
-  attribute TEXT [not null]
-  value TEXT [not null]
-  generated_at TIMESTAMP [not null]
-  generator_version TEXT [not null]
-  source_fact_ids TEXT [not null]
-  valid_from TIMESTAMP [not null]
-  valid_to TIMESTAMP
-
-  Indexes {
-    (user_subject, attribute) [unique, name: 'idx_profile_attrs_current', note: 'WHERE valid_to IS NULL']
-  }
-
-  Note: '''
-    knowledge/schema/user_model.sql (profile_attrs) — Canonical Profile Card (front-door Phase 1, v0.26.0).
-    Long-format EAV: one row per (user_subject, attribute, valid_from).
-    source_fact_ids is a JSON array of facts.id values that produced this
-    attribute, so a profile attribute is always traceable back to the raw facts
-    it derived from.
   '''
 }
 

@@ -274,7 +274,7 @@ plugins:
         # ── D. Memory / personalisation ─────────────────────────────────
         active-fact-pct-pr:
           title: Active facts
-          db: sessions
+          db: user_model
           query: >
             SELECT CASE WHEN total = 0 THEN 0 ELSE ROUND(100.0 * active / total, 1) END AS pct
             FROM (
