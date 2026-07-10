@@ -38,11 +38,13 @@ extract_db_tables() {
   if [ ! -f "$db" ]; then
     return 0  # No live DB to check (fresh clone) — silently skip.
   fi
+  # *_dormant = transitional rename-aside copies left by scripts/migrate_user_model.py,
+  # dropped manually later — excluded from drift.
   sqlite3 "$db" ".schema" \
     | grep -oE 'CREATE TABLE[[:space:]]+(IF NOT EXISTS[[:space:]]+)?"?[a-zA-Z_][a-zA-Z0-9_]*"?' \
     | sed -E 's/CREATE TABLE[[:space:]]+(IF NOT EXISTS[[:space:]]+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/\2/' \
     | grep -v sqlite_sequence \
-    | grep -v '_dormant$' \  # transitional rename-aside copies (migrate_user_model.py) — dropped manually later
+    | grep -v '_dormant$' \
     | sort -u
 }
 
