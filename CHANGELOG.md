@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Promote-to-wiki now opens a canonicalization dialog** so the hints kp's exact-match resolver sees are already canonical wiki entity names. Each of a note's `entities` gets a per-row status (✓ check_circle when it resolves to a canonical entity via kp's `resolve.json`, ⚠ warning when it would mint a new one). Asynchronously, ⚠ rows hydrate up to 3 semantic swap-chips from kp's `wiki` Chroma collection (`search_wiki`) — vector search, not edit distance, so `"AI harness design"` surfaces the existing `"Agent Harness"` cluster despite the large lexical gap. Two conflict rules keep the surface honest: resolve.json is authoritative (a ✓ row never shows suggestions even on a non-matching top hit), and an inverse normalize-match auto-promotes (a ⚠ hint whose top vector title normalizes to itself silently binds to that canonical, avoiding a chip that swaps a name for itself). Cancel and no-edit-then-Promote are both preserved as no-ops on the current hints — the dialog is an opportunity, never a gate. Zero-hint promotes skip the dialog and toast a distinguishing `"Promoted to wiki (no entities tagged)"` so the user notices the agent tagged nothing. Un-promote never surfaces the dialog. The write path collapses to two ordered atomic disk writes: `set_note_entities(chosen)` then `set_note_promote(True)`. (`services/frontend/src/frontend/{promote_dialog,notes_panel,data}.py`)
+
+### Changed
+
+- **`core.notes.set_note_entities` now dedupes at the write boundary** (preserves first occurrence, then caps 5). Any caller — the new canonicalization dialog, a future MCP write, a repl — is protected against duplicate entries: two dialog rows swapped to the same canonical collapse to one on disk, and `list(dict.fromkeys(...))[:5]` also survives a bulk hint refresh that happens to include the existing set. (`packages/core/src/core/notes.py`)
+
 ---
 
 ## [0.45.1] — 2026-07-09

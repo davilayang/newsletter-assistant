@@ -335,7 +335,7 @@ def set_note_entities(
         return None
 
     fm, body = _parse(filepath.read_text(encoding="utf-8"))
-    fm["entities"] = list(entities)[:5]
+    fm["entities"] = list(dict.fromkeys(entities))[:5]
     fm["updated_at"] = (now or datetime.now(tz=timezone.utc)).isoformat()
     _atomic_write_text(filepath, _serialise(fm, body))
     return _row_from(fm, body, filepath)

@@ -591,6 +591,47 @@ def test_set_note_entities_caps_at_five(tmp_path):
     assert row.entities == ("a", "b", "c", "d", "e")
 
 
+def test_set_note_entities_dedupes_preserving_first(tmp_path):
+    # Two dialog rows swapped to the same canonical name must collapse to one
+    # entry — otherwise the note file carries duplicate hints and kp's
+    # resolver processes the same name twice.
+    path = save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    row = set_note_entities(
+        path.stem,
+        ["Agent Harness", "Agent Harness", "MCP"],
+        notes_dir=tmp_path,
+    )
+    assert row is not None
+    assert row.entities == ("Agent Harness", "MCP")
+
+
+def test_set_note_entities_dedupes_then_caps(tmp_path):
+    # Dedup runs before the 5-cap: 7 inputs with two dupes should yield 5
+    # distinct entities, not 5 items still carrying dupes.
+    path = save_note(
+        "Body.",
+        "T",
+        "https://x/a",
+        "Medium",
+        session_id="s1",
+        notes_dir=tmp_path,
+    )
+    row = set_note_entities(
+        path.stem,
+        ["a", "b", "a", "c", "d", "e", "f"],
+        notes_dir=tmp_path,
+    )
+    assert row is not None
+    assert row.entities == ("a", "b", "c", "d", "e")
+
+
 def test_set_note_entities_missing_note_returns_none(tmp_path):
     assert (
         set_note_entities("2026-01-01_nope-abcdef", ["x"], notes_dir=tmp_path) is None

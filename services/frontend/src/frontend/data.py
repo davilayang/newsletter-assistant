@@ -14,7 +14,7 @@ from datetime import date
 
 from core import briefs as _briefs
 from core import notes as _notes
-from knowledge import session_store, store, user_store, vector_store
+from knowledge import session_store, store, user_store, vector_store, wiki_pages
 from nicegui import run
 
 log = logging.getLogger(__name__)
@@ -177,3 +177,67 @@ async def read_note(note_id: str) -> _notes.NoteRow | None:
 async def set_note_promote(note_id: str, promote: bool) -> _notes.NoteRow | None:
     """Flip a note's promote flag; thin facade over `core.notes.set_note_promote`."""
     return await run.io_bound(_notes.set_note_promote, note_id, promote)
+
+
+async def set_note_entities(note_id: str, entities: list[str]) -> _notes.NoteRow | None:
+    """Set a note's canonical entity hints; thin facade over
+    `core.notes.set_note_entities`. Dedup + 5-cap enforced upstream in core."""
+    return await run.io_bound(_notes.set_note_entities, note_id, entities)
+
+
+async def wiki_suggestions_for_hint(hint: str, n: int = 3) -> list[tuple[str, str]]:
+    """Per-hint semantic wiki suggestions: `[(canonical_name, entity_id)]`.
+
+    Empty list on any failure (no wiki collection yet, network hiccup, hint
+    too short). Never raises — dialog degrades to raw-hint promote.
+    """
+
+    def _query() -> list[tuple[str, str]]:
+        try:
+            hits = vector_store.search_wiki(hint, n_results=n)
+        except Exception:  # noqa: BLE001 — recall degrades quietly
+            return []
+        return [(h.title, h.entity_id) for h in hits if h.title]
+
+    return await run.io_bound(_query)
+
+
+# ── Promote-canonicalize helpers ─────────────────────────────────────────────
+
+
+def normalize_name(name: str) -> str:
+    """Lowercase + trim + collapse internal whitespace.
+
+    ponytail: manual-sync copy of kp's `normalize_name` at
+    knowledge-pipeline/packages/domains/src/domains/wiki/identity.py:31.
+    Duplicated because kp is a sibling repo, not a workspace dep. Golden-pair
+    test in tests/frontend/test_promote_helpers.py fails loudly if kp changes
+    the whitespace contract; silent semantic drift (e.g. Unicode folding)
+    stays a known ceiling.
+    """
+    return " ".join(name.strip().lower().split())
+
+
+def resolve_name_index() -> dict[str, str]:
+    """Map normalized-name → canonical entity name from kp's `resolve.json`.
+
+    Two hops: `entities[eid].name` direct, plus `aliases[alias] → eid →
+    entities[eid].name`. Empty dict when resolve.json is absent (kp not
+    mounted, pre-bridge checkout, or schema-version mismatch) — dialog
+    degrades to all-⚠ hints, never blocks promote.
+    """
+    resolve = wiki_pages._load_resolve()
+    if resolve is None:
+        return {}
+    entities = resolve.get("entities", {})
+    out: dict[str, str] = {}
+    for ent in entities.values():
+        name = ent.get("name") if isinstance(ent, dict) else None
+        if name:
+            out[normalize_name(name)] = name
+    for alias, eid in resolve.get("aliases", {}).items():
+        ent = entities.get(eid)
+        name = ent.get("name") if isinstance(ent, dict) else None
+        if name:
+            out[normalize_name(alias)] = name
+    return out
