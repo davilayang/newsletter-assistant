@@ -15,7 +15,7 @@ services/
 config/              # Subscription registry (subscriptions.yaml), TTS rules
 scripts/             # Deployment and setup scripts
 docker/              # Per-service Dockerfiles
-data/                # Runtime data — gitignored (raw_store.db, the_batch.db, chroma/)
+data/                # Runtime data — gitignored (corpus.db, the_batch.db, chroma/)
 creds/               # OAuth credentials — gitignored
 ```
 
@@ -85,11 +85,11 @@ Opens at `http://127.0.0.1:8080`. The UI provides a voice session widget, articl
 ### Data Files
 
 Gitignored — back up `data/*.db`:
-- `data/raw_store.db` — Article content (source of truth)
+- `data/corpus.db` — Article content (source of truth)
 - `data/the_batch.db` — The Batch newsletter sections
 - `data/boring_cashcow.db` — Boring Cash Cow newsletter sections
 - `data/sessions.db` — Voice session transcripts and user preferences
-- `data/chroma/` — ChromaDB vector index (rebuildable from raw_store.db)
+- `data/chroma/` — ChromaDB vector index (rebuildable from corpus.db)
 
 
 ## Deployment (Raspberry Pi) using HTTPS

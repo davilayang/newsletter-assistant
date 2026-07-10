@@ -1,15 +1,15 @@
-// raw_store.db — fetched content + entity index + Topic Card + MCP cache
+// corpus.db — fetched content + entity index + Topic Card + MCP cache
 //
 // Source-of-truth: packages/knowledge/src/knowledge/store.py
 //                  + packages/mcp/src/mcp_server/_internal/extraction_cache.py (extractions)
-// Live path:       data/raw_store.db
-// Rendered:        https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96
+// Live path:       data/corpus.db
+// Rendered:        https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96
 //
 // After editing this file, re-paste the contents into the rendered URL above
 // so the dbdiagram.io snapshot stays in sync (manual step — no auto-sync).
 // Drift check: `uv run poe schema-check` (see docs/schema/README.md).
 
-Project raw_store_db {
+Project corpus_db {
   database_type: 'SQLite'
   Note: 'Newsletter publication metadata, fetched content rows, derived (entities, Topic Card, MCP extraction cache).'
 }
@@ -28,7 +28,7 @@ Table newsletters {
     (source_key, newsletter_date) [name: 'idx_newsletters_source_date']
   }
 
-  Note: 'store._DDL (newsletters block) — newsletter publication metadata (one row per source × date).'
+  Note: 'knowledge/schema/corpus.sql (newsletters block) — newsletter publication metadata (one row per source × date).'
 }
 
 Table contents {
@@ -57,7 +57,7 @@ Table contents {
   }
 
   Note: '''
-    store._DDL (contents block) — fetched-content rows. content_id is the canonical join key
+    knowledge/schema/corpus.sql (contents block) — fetched-content rows. content_id is the canonical join key
     used across this DB (entities, topic_attrs, extractions) and across DBs
     (sessions.policy_log.topic_content_id and research.contexts.source_id
     point here — application-level only, no cross-DB FK).
@@ -76,7 +76,7 @@ Table entities {
     (name, content_id) [unique]
   }
 
-  Note: 'store._DDL (entities block) — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
+  Note: 'knowledge/schema/corpus.sql (entities block) — in-repo entity index (Wave 3 substrate). Heavy extraction lives in the sibling knowledge-pipeline repo.'
 }
 
 Table topic_attrs {
@@ -94,7 +94,7 @@ Table topic_attrs {
   }
 
   Note: '''
-    store._DDL (topic_attrs block) — Topic Card (front-door Phase 2, v0.26.0).
+    knowledge/schema/corpus.sql (topic_attrs block) — Topic Card (front-door Phase 2, v0.26.0).
     Long-format EAV mirror of profile_attrs shape, keyed on content_id instead
     of user_subject. Sub-agent extraction writes here as part of content fetch
     — see `agent.tools._common.extract_content`.
@@ -113,11 +113,11 @@ Table extractions {
   }
 
   Note: '''
-    extraction_cache._DDL — MCP extraction cache. Lives in raw_store.db (NOT a
+    extraction_cache._DDL — MCP extraction cache. Lives in corpus.db (NOT a
     separate DB file) but is OWNED by mcp_server, not the knowledge package.
 
     LAZY: `extraction_cache.ensure_table()` runs on first MCP extract:// resource
-    access, so a fresh raw_store.db legitimately won't have this table. The
+    access, so a fresh corpus.db legitimately won't have this table. The
     drift checker tolerates absence (see check_schema.sh).
   '''
 }

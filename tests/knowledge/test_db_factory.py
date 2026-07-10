@@ -7,6 +7,23 @@ from datetime import date
 from pathlib import Path
 
 from knowledge import store
+from knowledge._db import _connect, get_user_version, set_user_version
+
+
+def test_connect_sets_busy_timeout_5000(tmp_path: Path) -> None:
+    """Writer contention must wait 5s, not fail instantly with SQLITE_BUSY."""
+    with _connect(tmp_path / "t.db") as conn:
+        assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+
+
+def test_user_version_baseline_zero_and_settable(tmp_path: Path) -> None:
+    """Fresh DB reports schema version 0; set_user_version persists across connections."""
+    db = tmp_path / "v.db"
+    with _connect(db) as conn:
+        assert get_user_version(conn) == 0
+        set_user_version(conn, 2)
+    with _connect(db) as conn:
+        assert get_user_version(conn) == 2
 
 
 def test_make_lazy_connect_late_binding_db_path_monkeypatch(tmp_path: Path) -> None:
@@ -18,7 +35,7 @@ def test_make_lazy_connect_late_binding_db_path_monkeypatch(tmp_path: Path) -> N
     lambda's free variable resolves against the module attribute on each
     call.
     """
-    db = tmp_path / "raw_store_late_bind.db"
+    db = tmp_path / "corpus_late_bind.db"
     original = store.DB_PATH
     store.DB_PATH = db
     try:

@@ -18,7 +18,7 @@ docs/
 └── schema/         ← SQLite ER diagrams + drift-check protocol
     ├── README.md       deep doc: edit protocol, cross-DB joins, orphan tables
     ├── sessions.dbml   voice/text session transcripts + user memory + audit
-    ├── raw_store.dbml  fetched content + Topic Card + MCP extraction cache
+    ├── corpus.dbml  fetched content + Topic Card + MCP extraction cache
     └── research.dbml   research-panel sessions, messages, contexts, documents
 ```
 
@@ -27,7 +27,7 @@ docs/
 ### [`schema/`](schema/) — SQLite database schemas
 
 DBML source-of-truth for all three local SQLite DBs (`sessions.db`,
-`raw_store.db`, `research.db`). Each DB has its own `.dbml` file and a
+`corpus.db`, `research.db`). Each DB has its own `.dbml` file and a
 published [dbdiagram.io](https://dbdiagram.io) render linked from the
 matching Datasette page (`/databases/<db>`).
 

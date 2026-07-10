@@ -131,11 +131,11 @@ def search(query: str, n_results: int = 5) -> list[SearchResult]:
 def enrich_articles(
     results: list[SearchResult], *, db_path: Path | None = None
 ) -> list[SearchResult]:
-    """Fill `url` / `author` on article hits from raw_store by content_id.
+    """Fill `url` / `author` on article hits from corpus by content_id.
 
     The producer indexes content_id + title but not url/author, so display
     consumers (voice recall, frontend search) resolve them here. Mutates and
-    returns the list. Hits without a raw_store row are left as-is.
+    returns the list. Hits without a corpus row are left as-is.
     """
     for r in results:
         if r.url or not r.content_id:

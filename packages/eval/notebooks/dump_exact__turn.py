@@ -31,15 +31,15 @@
 # **`sessions.db.turns` does NOT persist `tool` (role) result rows.**
 # Across the whole DB: 2594 assistant + 670 tool_call + 2506 user + **0 tool**.
 # Production tool returns live in Langfuse child observations and in derived
-# tables (`raw_store.contents`, `raw_store.topic_attrs`) but never as a `turns`
-# row. This notebook reconstructs each tool result from `raw_store.contents.content_md`
+# tables (`corpus.contents`, `corpus.topic_attrs`) but never as a `turns`
+# row. This notebook reconstructs each tool result from `corpus.contents.content_md`
 # + `topic_attrs` — close to but not byte-equal what the main agent saw.
 #
 # **Lossy elements vs production:**
 #
-# - Tool result = `raw_store` snapshot today, not the literal sub-agent extracted markdown emitted at session time.
+# - Tool result = `corpus` snapshot today, not the literal sub-agent extracted markdown emitted at session time.
 # - Intent classifier sub-call (input + output) not persisted locally — Langfuse only. Output label is in `policy_log.intent`, used here.
-# - Sub-agent extraction LLM call (input prompt + raw input) not persisted locally — output reachable via `raw_store`.
+# - Sub-agent extraction LLM call (input prompt + raw input) not persisted locally — output reachable via `corpus`.
 # - Topic Card snapshot drift if `topic_attrs` re-extracted since session time.
 #
 # **Faithful elements:**
@@ -62,7 +62,7 @@ TEMPERATURE: float = 0.0
 MAX_TOKENS: int = 1024
 
 SESSIONS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/sessions.db"
-RAW_STORE_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/raw_store.db"
+CORPUS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/corpus.db"
 
 # %% tags=["imports"]
 # Imports + workspace path setup.
@@ -97,7 +97,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_openai import ChatOpenAI
 
 assert Path(SESSIONS_DB).exists(), f"sessions.db not found at {SESSIONS_DB}"
-assert Path(RAW_STORE_DB).exists(), f"raw_store.db not found at {RAW_STORE_DB}"
+assert Path(CORPUS_DB).exists(), f"corpus.db not found at {CORPUS_DB}"
 assert os.environ.get(
     "OPENAI_API_KEY"
 ), "OPENAI_API_KEY not set — `uv run poe jupyter` loads .env"
@@ -108,7 +108,7 @@ assert os.environ.get(
 replay = SessionReplay(
     SESSION_ID,
     sessions_db_path=Path(SESSIONS_DB),
-    raw_store_db_path=Path(RAW_STORE_DB),
+    corpus_db_path=Path(CORPUS_DB),
 )
 meta = replay.metadata()
 prompt_label = meta.main_agent_prompt_label or "v2"
@@ -153,7 +153,7 @@ display(
 # | `tool` | skipped during iteration — already emitted alongside its `tool_call` |
 #
 # For sessions persisted before `session_store._MIGRATE_TURNS_V2`, the
-# paired `tool` row is absent; the walk falls back to `raw_store.db`
+# paired `tool` row is absent; the walk falls back to `corpus.db`
 # reconstruction and surfaces a warning. Post-migration sessions read the
 # literal tool return directly.
 #
@@ -164,8 +164,8 @@ display(
 _TOOL_CALL_RE = re.compile(r"^(?P<name>\w+)\((?P<args>.*)\)\s*$", re.DOTALL)
 
 
-def _reconstruct_tool_result(content_id: str | None, raw_store_path: str) -> str:
-    """Legacy-session fallback: rebuild a tool return from `raw_store.db`.
+def _reconstruct_tool_result(content_id: str | None, corpus_path: str) -> str:
+    """Legacy-session fallback: rebuild a tool return from `corpus.db`.
 
     Used only for sessions persisted BEFORE _MIGRATE_TURNS_V2 (no role='tool'
     rows in `sessions.db.turns`). Post-migration sessions read the literal
@@ -175,7 +175,7 @@ def _reconstruct_tool_result(content_id: str | None, raw_store_path: str) -> str
     """
     if not content_id:
         return "(tool result not reconstructable — no content_id)"
-    with sqlite3.connect(raw_store_path) as con:
+    with sqlite3.connect(corpus_path) as con:
         con.row_factory = sqlite3.Row
         c_row = con.execute(
             "SELECT title, author, url, content_md FROM contents WHERE content_id = ?",
@@ -206,14 +206,14 @@ def _reconstruct_tool_result(content_id: str | None, raw_store_path: str) -> str
         )
     parts.insert(
         0,
-        "_Reconstructed from `raw_store.db` snapshot — original tool return not persisted in `sessions.db.turns`._\n",
+        "_Reconstructed from `corpus.db` snapshot — original tool return not persisted in `sessions.db.turns`._\n",
     )
     return "\n".join(parts)
 
 
 rows = replay.turns_with_tool_results()
 # Post-_MIGRATE_TURNS_V2 sessions carry role='tool' rows paired by tool_call_id.
-# Build a lookup so the tool_call branch can resolve content without raw_store.
+# Build a lookup so the tool_call branch can resolve content without corpus.
 tool_rows_by_call_id = {
     r["tool_call_id"]: r for r in rows if r["role"] == "tool" and r["tool_call_id"]
 }
@@ -296,17 +296,17 @@ for row in rows:
         if paired is not None:
             tool_content = paired["content"]
         else:
-            # Legacy session pre-_MIGRATE_TURNS_V2: fall back to raw_store
+            # Legacy session pre-_MIGRATE_TURNS_V2: fall back to corpus
             # reconstruction using the same content-id heuristic as before.
             active_rt = replay_turns_by_ord.get(max(user_seen - 1, 0))
             next_rt = replay_turns_by_ord.get(user_seen)
             cid = (active_rt and active_rt.topic_content_id) or (
                 next_rt and next_rt.topic_content_id
             )
-            tool_content = _reconstruct_tool_result(cid, RAW_STORE_DB)
+            tool_content = _reconstruct_tool_result(cid, CORPUS_DB)
             walk_warnings.append(
                 f"row {rid}: no paired role='tool' row (legacy session) — "
-                f"falling back to raw_store reconstruction for tool_call_id={call_id!r}"
+                f"falling back to corpus reconstruction for tool_call_id={call_id!r}"
             )
         messages.append(
             {
@@ -335,7 +335,7 @@ if walk_warnings:
 #
 # Same rendering shape as `dump__turn.ipynb` but with tool_call and tool
 # messages shown distinctly. The reconstructed tool results carry the
-# "_Reconstructed from `raw_store.db`_" prefix so you can spot them at
+# "_Reconstructed from `corpus.db`_" prefix so you can spot them at
 # a glance.
 
 # %% tags=["render"]
@@ -595,7 +595,7 @@ display_columns(
 # ## When this notebook is misleading
 #
 # - **Multi-emission turns.** Production at fetch turns emits TWO assistant rows (pre-tool preamble + post-tool summary). This notebook predicts only the NEXT row after the target user turn — for TURN_INDEX = 0 that's the short preamble. The juicy post-tool prose is two rows further. Either set TURN_INDEX to a content-grounded turn or extend the compare cell to walk multiple consecutive assistant rows.
-# - **Tool result reconstruction (legacy sessions only).** For sessions persisted before `_MIGRATE_TURNS_V2`, the `tool` content is rebuilt from `raw_store.db` (cleaned markdown + Topic Card), NOT the literal sub-agent extracted markdown the main agent saw at session time. Differences:
+# - **Tool result reconstruction (legacy sessions only).** For sessions persisted before `_MIGRATE_TURNS_V2`, the `tool` content is rebuilt from `corpus.db` (cleaned markdown + Topic Card), NOT the literal sub-agent extracted markdown the main agent saw at session time. Differences:
 #   - Sub-agent extraction prompts may have changed since the session (v4 → v5).
 #   - Topic Card may have been re-extracted (`topic_attrs.valid_to IS NOT NULL` rows skipped).
 #   - The literal markdown structure (Core idea / What's new / Likely follow-up questions / etc) is not reproduced — only the cleaned content + Topic Card key/values.

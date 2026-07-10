@@ -5,9 +5,9 @@
 #   - Tables in the live DB that aren't in its DBML → drift (fails).
 #   - Tables in DBML that aren't in the live DB → tolerated.
 #
-# Why one-way: some tables are lazy-created (e.g. raw_store.db.extractions is
+# Why one-way: some tables are lazy-created (e.g. corpus.db.extractions is
 # only created on first MCP extract:// resource access, see
-# extraction_cache.py:128). A fresh raw_store.db legitimately won't have it,
+# extraction_cache.py:128). A fresh corpus.db legitimately won't have it,
 # so symmetric `diff` would false-positive.
 #
 # Scope: table-level only. Column-level drift is out of scope for v1.
@@ -24,7 +24,7 @@ DATA_DIR="${DATA_DIR:-data}"
 # db_basename : dbml_filename
 PAIRS=(
   "sessions:sessions.dbml"
-  "raw_store:raw_store.dbml"
+  "corpus:corpus.dbml"
 )
 
 extract_dbml_tables() {

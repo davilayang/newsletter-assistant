@@ -46,9 +46,9 @@ TEMPERATURE = 0.3
 MAX_TOKENS = 1024
 
 SESSIONS_DB = ROOT / "data" / "sessions.db"
-RAW_STORE_DB = ROOT / "data" / "raw_store.db"
+CORPUS_DB = ROOT / "data" / "corpus.db"
 
-assert SESSIONS_DB.exists() and RAW_STORE_DB.exists()
+assert SESSIONS_DB.exists() and CORPUS_DB.exists()
 assert os.environ.get("OPENAI_API_KEY"), "OPENAI_API_KEY not set"
 
 _LLM = ChatOpenAI(
@@ -125,7 +125,7 @@ async def run_session(session_id: str):
     replay = SessionReplay(
         session_id,
         sessions_db_path=SESSIONS_DB,
-        raw_store_db_path=RAW_STORE_DB,
+        corpus_db_path=CORPUS_DB,
     )
     meta = replay.metadata()
     actual_label = replay.effective_prompt_label()

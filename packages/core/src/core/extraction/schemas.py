@@ -28,7 +28,7 @@ class TopicCard(BaseModel):
 
     Persisted as one row in `extraction_calls` with `call_kind='topic_card'`
     and `output` = `model_dump_json()`. Consumed by NA's `_KpQueueHandler` →
-    `raw_store.apply_topic_diff()`."""
+    `corpus.apply_topic_diff()`."""
 
     extracted_title: str = Field(
         min_length=1,

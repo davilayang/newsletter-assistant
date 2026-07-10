@@ -37,10 +37,8 @@ import yaml
 from knowledge import session_store, store, user_store
 
 
-def materialise_fixture(
-    fixture_dir: Path, sessions_db: Path, raw_store_db: Path
-) -> None:
-    """Seed sessions_db + raw_store_db from YAML files in fixture_dir."""
+def materialise_fixture(fixture_dir: Path, sessions_db: Path, corpus_db: Path) -> None:
+    """Seed sessions_db + corpus_db from YAML files in fixture_dir."""
     session_meta = yaml.safe_load((fixture_dir / "session.yaml").read_text())
     prior_sessions = (
         yaml.safe_load((fixture_dir / "prior_sessions.yaml").read_text()) or []
@@ -119,7 +117,7 @@ def materialise_fixture(
             entry["content_id"],
             entry["card"],
             generator_version=entry.get("generator_version", "v5"),
-            db_path=raw_store_db,
+            db_path=corpus_db,
         )
 
 

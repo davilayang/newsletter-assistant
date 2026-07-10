@@ -126,7 +126,7 @@ async def extract_content(
        voice agent as the tool result. Required for the tool to succeed.
     2. **Topic Card** (parallel with call 3) — `core.llm.call_structured`
        against `topic_card_v1.md`, returns a `TopicCard` pydantic instance.
-       Persisted to `raw_store.topic_attrs` via `persist_topic_card`.
+       Persisted to `corpus.topic_attrs` via `persist_topic_card`.
     3. **Follow-ups** (parallel with call 2) — `core.llm.call_structured`
        against `followups_v1.md`, returns a `Followups` instance. Published
        to the frontend as chip suggestions via `publish_followups`.
@@ -243,7 +243,7 @@ async def extract_content(
 
 
 def persist_topic_card(content_id: str, card: TopicCard) -> None:
-    """Persist a TopicCard to raw_store.topic_attrs. Fail-soft on DB errors.
+    """Persist a TopicCard to corpus.topic_attrs. Fail-soft on DB errors.
 
     Field-name remap at the boundary: pydantic's `extracted_title` becomes
     `title` in topic_attrs to preserve parity with v4 consumers
@@ -252,18 +252,18 @@ def persist_topic_card(content_id: str, card: TopicCard) -> None:
     schema keeps `extracted_title` for cross-repo parity with kp.
     """
     try:
-        from knowledge import store as raw_store
+        from knowledge import store as corpus
 
         card_dict: dict[str, str | list[str]] = card.model_dump(exclude_none=True)
         if "extracted_title" in card_dict:
             card_dict["title"] = card_dict.pop("extracted_title")
         # Re-read DB_PATH at call time so test monkeypatches reach this path
         # (default-bound function args capture the value at import).
-        raw_store.apply_topic_diff(
+        corpus.apply_topic_diff(
             content_id,
             card_dict,
             generator_version=settings.extraction_topic_card_prompt_label,
-            db_path=raw_store.DB_PATH,
+            db_path=corpus.DB_PATH,
         )
     except Exception:
         logger.warning(

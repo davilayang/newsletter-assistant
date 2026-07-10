@@ -28,7 +28,7 @@ from ._common import (
 logger = logging.getLogger(__name__)
 
 # Grace period before the "Fetching the content now." filler fires. Cache-tier
-# HITs (kp_queue_cache, raw_store) return in <100ms; slow tiers take seconds.
+# HITs (kp_queue_cache, corpus) return in <100ms; slow tiers take seconds.
 # Skipping the filler on fast fetches avoids a useless utterance and removes
 # a competing SpeechHandle from the post-tool scheduling window.
 _FILLER_GRACE_S = 0.4
@@ -235,7 +235,7 @@ async def fetch_subscription_item(
         )
 
         # Race the fetch against a short grace window. Sub-second tiers
-        # (kp_queue_cache HIT, raw_store HIT via a peer tier) return before
+        # (kp_queue_cache HIT, corpus HIT via a peer tier) return before
         # the user could notice silence — emitting "Fetching the content
         # now." in that window queues a useless SpeechHandle that competes
         # with the post-tool content-delivery reply (Notion bug
@@ -273,7 +273,7 @@ async def fetch_subscription_item(
     # extract_override returns precomputed extraction artifacts (e.g.
     # kp_queue surfaces kp's three-call outputs) so NA can skip its sub-agent
     # extract. content_md (the raw body) stays persisted for
-    # ask_about_content; the TopicCard is mirrored into NA's raw_store so
+    # ask_about_content; the TopicCard is mirrored into NA's corpus so
     # the next turn's Topic Card injection fires, and the Followups
     # questions publish as chips — same downstream wiring as the sub-agent
     # extraction path.

@@ -54,7 +54,7 @@ from eval.replay import SessionReplay, reclassify_intent, rotate_anchor, run_ab
 replay = SessionReplay(
     "newsletter-94b0b07bf9ec",
     sessions_db_path=Path("/path/to/sessions.db"),
-    raw_store_db_path=Path("/path/to/raw_store.db"),
+    corpus_db_path=Path("/path/to/corpus.db"),
 )
 
 async def invoke(messages):
@@ -153,7 +153,7 @@ captures the full input + output payload per `core.llm.call` /
 `call_structured` invocation (`extract_content`, `ask_about_content`,
 `profile_processor`, `summarize`). Replay can now reconstruct the exact
 production call without wrapper-regex on `turns.role='tool'` rows or
-cross-DB joins with `raw_store.contents`. Notebooks currently still use
+cross-DB joins with `corpus.contents`. Notebooks currently still use
 the wrapper-regex path — the migration is forward-only (only sessions
 recorded post-v0.32.0 have rows), so the natural shape is a shared
 helper that prefers `core_llm_calls` and falls back to the existing
@@ -210,9 +210,9 @@ sessions live on the Hetzner VM. Two ways to load one:
 1. **`scp` the DB files down** (full snapshot):
    ```bash
    scp hcloud:~/newsletter-assistant/data/sessions.db /tmp/prod_sessions.db
-   scp hcloud:~/newsletter-assistant/data/raw_store.db /tmp/prod_raw_store.db
+   scp hcloud:~/newsletter-assistant/data/corpus.db /tmp/prod_corpus.db
    ```
-   Then point `SESSIONS_DB` + `RAW_STORE_DB` in the notebook config at
+   Then point `SESSIONS_DB` + `CORPUS_DB` in the notebook config at
    `/tmp/prod_*.db`.
 
 2. **Datasette JSON API** (single-session, no full file copy):

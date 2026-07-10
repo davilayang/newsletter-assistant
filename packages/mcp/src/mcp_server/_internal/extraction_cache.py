@@ -1,7 +1,7 @@
 """Extractions cache.
 
 Runs ``core.llm.call()`` once per ``(content_id, schema, prompt_version)``
-combination, persists the result in ``raw_store.db``, replays from cache on
+combination, persists the result in ``corpus.db``, replays from cache on
 subsequent reads. Used by the ``extract://`` MCP resource so we never re-pay
 LLM cost for an article we've already extracted.
 """
@@ -116,7 +116,7 @@ async def get_or_compute_extraction(
         content_id: Composite content id (e.g. ``medium::aaa``).
         schema: One of :data:`SCHEMAS`.
         content_md: Markdown body to feed the sub-agent.
-        db_path: Path to ``raw_store.db``.
+        db_path: Path to ``corpus.db``.
         prompt_version: Version tag baked into the cache key.
 
     Returns:

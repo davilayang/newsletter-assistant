@@ -56,7 +56,7 @@ def search_knowledge(
         # Vector search returns chunk-level hits; one article can surface
         # multiple chunks with the same content_id. Dedupe so each article
         # appears at most once. The producer keys chunks by content_id (the
-        # raw_store id) and does not carry url/author, so resolve by id.
+        # corpus id) and does not carry url/author, so resolve by id.
         seen_ids: set[str] = set()
         for hit in vector_store.search(query, n_results=k_eff):
             if not hit.content_id or hit.content_id in seen_ids:

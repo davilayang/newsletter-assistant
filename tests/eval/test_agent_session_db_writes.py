@@ -27,8 +27,8 @@ def sessions_conn(tmp_path: Path) -> sqlite3.Connection:
 
 
 @pytest.fixture
-def raw_store_conn(tmp_path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(tmp_path / "raw_store.db")
+def corpus_conn(tmp_path: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(tmp_path / "corpus.db")
     conn.execute(
         "CREATE TABLE topic_attrs ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -72,28 +72,28 @@ def test_ended_at_populated_red_when_session_missing(sessions_conn):
     assert result.passed is False
 
 
-def test_topic_attrs_populated_red_when_no_rows(raw_store_conn):
-    result = check_topic_attrs_populated_for_content(raw_store_conn, "content-1")
+def test_topic_attrs_populated_red_when_no_rows(corpus_conn):
+    result = check_topic_attrs_populated_for_content(corpus_conn, "content-1")
     assert result.passed is False
 
 
-def test_topic_attrs_populated_green_when_current_row_present(raw_store_conn):
-    raw_store_conn.execute(
+def test_topic_attrs_populated_green_when_current_row_present(corpus_conn):
+    corpus_conn.execute(
         "INSERT INTO topic_attrs "
         "(content_id, attribute, value, generated_at, generator_version, valid_from, valid_to) "
         "VALUES (?, ?, ?, ?, ?, ?, NULL)",
         ("content-1", "core_idea", "an idea", _now(), "v1", _now()),
     )
-    result = check_topic_attrs_populated_for_content(raw_store_conn, "content-1")
+    result = check_topic_attrs_populated_for_content(corpus_conn, "content-1")
     assert result.passed is True
 
 
-def test_topic_attrs_populated_red_when_only_expired_rows(raw_store_conn):
-    raw_store_conn.execute(
+def test_topic_attrs_populated_red_when_only_expired_rows(corpus_conn):
+    corpus_conn.execute(
         "INSERT INTO topic_attrs "
         "(content_id, attribute, value, generated_at, generator_version, valid_from, valid_to) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         ("content-1", "core_idea", "old", _now(), "v1", _now(), _now()),
     )
-    result = check_topic_attrs_populated_for_content(raw_store_conn, "content-1")
+    result = check_topic_attrs_populated_for_content(corpus_conn, "content-1")
     assert result.passed is False

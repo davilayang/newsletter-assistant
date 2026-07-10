@@ -353,7 +353,7 @@ def collect_assertions(
     db_spec = fixture.get("db_assert") or {}
     content_id = db_spec.get("topic_attrs_populated_for_content")
     if content_id:
-        with sqlite3.connect(result.paths.raw_store_db) as conn:
+        with sqlite3.connect(result.paths.corpus_db) as conn:
             conn.row_factory = sqlite3.Row
             assertions.append(check_topic_attrs_populated_for_content(conn, content_id))
 

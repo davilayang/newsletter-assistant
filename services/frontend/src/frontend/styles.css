@@ -342,7 +342,7 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   .brief-body-editor textarea { max-height: 35vh; }
 }
 
-/* Refs chips — quieter metadata badges (content IDs from raw_store).
+/* Refs chips — quieter metadata badges (content IDs from corpus).
    Doom-64 muted-foreground reads as content-not-action; avoids competing
    with the accent-blue action row buttons. */
 .brief-status-chip.brief-ref-chip {

@@ -5,7 +5,7 @@
 # point in a session. Production paths (services/agent/...) load data +
 # call these functions + write side-effects. Replay paths
 # (packages/eval/src/eval/replay/...) load data from sessions.db +
-# raw_store.db and call the same functions. Neither side reimplements
+# corpus.db and call the same functions. Neither side reimplements
 # the orchestration.
 #
 # Per-turn production append unit is `inject_per_turn` (Topic + Profile) —

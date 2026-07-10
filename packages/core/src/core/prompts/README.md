@@ -17,7 +17,7 @@ Versioned markdown prompts shared across the OS. Three families today:
   `narrative_v1.md` produces the markdown sections returned to the voice agent
   as the tool result (sequential call 1); `topic_card_v1.md` produces a
   `TopicCard` pydantic instance via `core.llm.call_structured` (parallel call
-  2, persisted to `raw_store.topic_attrs`); `followups_v1.md` produces a
+  2, persisted to `corpus.topic_attrs`); `followups_v1.md` produces a
   `Followups` instance (parallel call 3, published as chip suggestions to the
   frontend). Each call has its own `Settings` field:
   `extraction_narrative_prompt_label` / `extraction_topic_card_prompt_label` /

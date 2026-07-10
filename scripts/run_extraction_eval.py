@@ -59,7 +59,7 @@ DEFAULT_FIXTURE = (
     / "fixtures"
     / "extraction_golden.yaml"
 )
-DEFAULT_DB = REPO_ROOT / "data" / "raw_store.db"
+DEFAULT_DB = REPO_ROOT / "data" / "corpus.db"
 DEFAULT_RESULTS_DIR = REPO_ROOT / "results" / "extraction_eval"
 
 

@@ -16,7 +16,7 @@
 # %% [markdown]
 # # Sub-agent instruction A/B (single content, multiple questions)
 #
-# A/B for the `instruction` body passed to `core.llm.call` from `ask_about_content` / `lookup_from_source` style tools. Loads one cached `contents.content_md` from `raw_store.db`, fires N test questions through both instruction variants, and renders responses side by side.
+# A/B for the `instruction` body passed to `core.llm.call` from `ask_about_content` / `lookup_from_source` style tools. Loads one cached `contents.content_md` from `corpus.db`, fires N test questions through both instruction variants, and renders responses side by side.
 #
 # Use when changing the sub-agent's response shape contract (e.g. folding terse literal-fact bias + anti-hallucination phrasing into `ask_about_content`) and you want to eyeball whether the variant actually changes shape on the right questions without breaking the others.
 #
@@ -91,7 +91,7 @@ from IPython.display import HTML, display
 from knowledge import store
 
 # %%
-# Load content_md from raw_store.
+# Load content_md from corpus.
 row = store.get_content_by_id(CONTENT_ID)
 if not row or not row.content_md:
     raise RuntimeError(f"content not found or empty: {CONTENT_ID}")

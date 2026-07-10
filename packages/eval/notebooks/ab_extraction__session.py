@@ -25,7 +25,7 @@
 #
 # **Four variants per turn:**
 #
-# 1. **`control`** — Topic Card as-is from `raw_store.topic_attrs`. Baseline
+# 1. **`control`** — Topic Card as-is from `corpus.topic_attrs`. Baseline
 #    (current production behaviour).
 # 2. **`entities`** — adds an `entities_mentioned: [...]` field listing every
 #    named entity in source. Tests **positive evidence of presence/absence**:
@@ -61,7 +61,7 @@ RENDER_TO_ORDINAL: int = 34
 SHOW_RECORDED: bool = True
 
 SESSIONS_DB = "/tmp/prod_sessions.db"
-RAW_STORE_DB = "/tmp/prod_raw_store.db"
+CORPUS_DB = "/tmp/prod_corpus.db"
 
 # Per-content fixtures for `entities` + `section_markers`. Hand-curate after
 # inspecting Topic Cards in the "Inspect active Topic Cards" cell below.
@@ -163,7 +163,7 @@ from IPython.display import Markdown, display
 from openai import AsyncOpenAI
 
 assert Path(SESSIONS_DB).exists(), f"sessions.db not found at {SESSIONS_DB}"
-assert Path(RAW_STORE_DB).exists(), f"raw_store.db not found at {RAW_STORE_DB}"
+assert Path(CORPUS_DB).exists(), f"corpus.db not found at {CORPUS_DB}"
 API_KEY = os.environ.get("EVAL_API_KEY") or os.environ.get("OPENAI_API_KEY")
 assert API_KEY, "EVAL_API_KEY or OPENAI_API_KEY required"
 
@@ -171,7 +171,7 @@ assert API_KEY, "EVAL_API_KEY or OPENAI_API_KEY required"
 replay = SessionReplay(
     SESSION_ID,
     sessions_db_path=Path(SESSIONS_DB),
-    raw_store_db_path=Path(RAW_STORE_DB),
+    corpus_db_path=Path(CORPUS_DB),
 )
 meta = replay.metadata()
 
@@ -188,7 +188,7 @@ display(
 # ## Preflight — data-integrity check
 #
 # Verifies every `topic_content_id` in the render window has a populated
-# Topic Card in `raw_store.topic_attrs` before we burn API budget.
+# Topic Card in `corpus.topic_attrs` before we burn API budget.
 # Catches the failure mode that bit Round 1+2 of the entity-list
 # experiment on 2026-06-17 (ran against a `/tmp/prod_*.db` dump frozen
 # 36min before the bug content's Topic Card was written → empty cards →
@@ -205,7 +205,7 @@ _report.raise_if_not_ok()  # hard-fail if any Topic Card empty
 # Print the unique Topic Cards in this session's render window so the
 # `ENTITY_LIST_BY_CONTENT` and `EXHAUSTIVE_FIELDS` fixtures can be
 # hand-curated against real data. The entity list should be exhaustive
-# over the source — fetch `raw_store.contents.body` for the relevant
+# over the source — fetch `corpus.contents.body` for the relevant
 # content_id and list every named person, product, organisation, drug,
 # study, dataset, etc.
 

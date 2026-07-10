@@ -75,7 +75,7 @@ JUDGE_TEMPERATURE: float = 0.1
 LOCK_TERMS: re.Pattern | None = None
 
 SESSIONS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/sessions.db"
-RAW_STORE_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/raw_store.db"
+CORPUS_DB = "/Users/cyyang/GitHub/newsletter-assistant/data/corpus.db"
 
 
 # %%
@@ -113,7 +113,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 assert Path(SESSIONS_DB).exists(), f"sessions.db not found: {SESSIONS_DB}"
-assert Path(RAW_STORE_DB).exists(), f"raw_store.db not found: {RAW_STORE_DB}"
+assert Path(CORPUS_DB).exists(), f"corpus.db not found: {CORPUS_DB}"
 assert os.environ.get("OPENAI_API_KEY"), "OPENAI_API_KEY not set"
 
 
@@ -122,7 +122,7 @@ assert os.environ.get("OPENAI_API_KEY"), "OPENAI_API_KEY not set"
 replay = SessionReplay(
     SESSION_ID,
     sessions_db_path=Path(SESSIONS_DB),
-    raw_store_db_path=Path(RAW_STORE_DB),
+    corpus_db_path=Path(CORPUS_DB),
 )
 meta = replay.metadata()
 prompt_body = get_prompt("main_agent", PROMPT_LABEL)

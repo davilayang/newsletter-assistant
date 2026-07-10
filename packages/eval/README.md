@@ -227,4 +227,4 @@ When the next eval need arises and doesn't fit any of the existing categories, a
 
 - Trajectory + design context: `~/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md`
 - OS-wide framing: `~/GitHub/data-context-builder/documents/knowledge-os/framing.md`
-- DBML schemas (for any category that reads `sessions.db` / `raw_store.db`): `docs/schema/*.dbml`
+- DBML schemas (for any category that reads `sessions.db` / `corpus.db`): `docs/schema/*.dbml`

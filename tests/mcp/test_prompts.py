@@ -5,8 +5,8 @@ import pytest
 from mcp_server import prompts
 
 
-def test_deep_dive_returns_messages(raw_store_path: Path):
-    msgs = prompts.deep_dive(article_id="medium::aaa", db_path=raw_store_path)
+def test_deep_dive_returns_messages(corpus_path: Path):
+    msgs = prompts.deep_dive(article_id="medium::aaa", db_path=corpus_path)
     assert isinstance(msgs, list)
     assert len(msgs) >= 1
     joined = "\n".join(m["content"] for m in msgs)
@@ -16,9 +16,9 @@ def test_deep_dive_returns_messages(raw_store_path: Path):
     assert "save_note" in joined or "data/notes" in joined
 
 
-def test_deep_dive_unknown_article_raises(raw_store_path: Path):
+def test_deep_dive_unknown_article_raises(corpus_path: Path):
     with pytest.raises(LookupError):
-        prompts.deep_dive(article_id="missing", db_path=raw_store_path)
+        prompts.deep_dive(article_id="missing", db_path=corpus_path)
 
 
 def test_extract_session_todos_explicit_session(

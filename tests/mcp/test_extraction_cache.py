@@ -14,9 +14,9 @@ from mcp_server._internal.extraction_cache import (
 )
 
 
-def test_ensure_table_creates_schema(raw_store_path: Path):
-    ensure_table(db_path=raw_store_path)
-    with sqlite3.connect(raw_store_path) as conn:
+def test_ensure_table_creates_schema(corpus_path: Path):
+    ensure_table(db_path=corpus_path)
+    with sqlite3.connect(corpus_path) as conn:
         cur = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='extractions'"
         )
@@ -29,9 +29,9 @@ def test_schemas_constant_includes_all_four():
 
 @pytest.mark.asyncio
 async def test_get_or_compute_extraction_calls_llm_first_time(
-    raw_store_path: Path,
+    corpus_path: Path,
 ):
-    ensure_table(db_path=raw_store_path)
+    ensure_table(db_path=corpus_path)
     fake_payload = {"items": [{"text": "claim 1", "confidence": 0.9}]}
 
     fake_result = type(
@@ -52,7 +52,7 @@ async def test_get_or_compute_extraction_calls_llm_first_time(
             content_id="medium::aaa",
             schema="claims",
             content_md="Article body text.",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
 
     assert mock_call.await_count == 1
@@ -65,9 +65,9 @@ async def test_get_or_compute_extraction_calls_llm_first_time(
 
 @pytest.mark.asyncio
 async def test_get_or_compute_extraction_uses_cache_second_time(
-    raw_store_path: Path,
+    corpus_path: Path,
 ):
-    ensure_table(db_path=raw_store_path)
+    ensure_table(db_path=corpus_path)
     fake_payload = {"items": [{"text": "cached claim"}]}
     fake_result = type(
         "R",
@@ -87,13 +87,13 @@ async def test_get_or_compute_extraction_uses_cache_second_time(
             content_id="medium::aaa",
             schema="claims",
             content_md="x",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
         await get_or_compute_extraction(
             content_id="medium::aaa",
             schema="claims",
             content_md="x",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
 
     assert mock_call.await_count == 1
@@ -101,11 +101,11 @@ async def test_get_or_compute_extraction_uses_cache_second_time(
 
 @pytest.mark.asyncio
 async def test_get_or_compute_extraction_does_not_cache_on_json_decode_failure(
-    raw_store_path: Path,
+    corpus_path: Path,
 ):
     """A non-JSON LLM response must NOT be cached — otherwise the next
     call replays the bad response from cache and never retries."""
-    ensure_table(db_path=raw_store_path)
+    ensure_table(db_path=corpus_path)
 
     bad_result = type(
         "R",
@@ -134,13 +134,13 @@ async def test_get_or_compute_extraction_does_not_cache_on_json_decode_failure(
             content_id="medium::aaa",
             schema="claims",
             content_md="x",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
         second = await get_or_compute_extraction(
             content_id="medium::aaa",
             schema="claims",
             content_md="x",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
 
     # First call returned the wrapped fallback (raw text in items[0].text).
@@ -152,12 +152,12 @@ async def test_get_or_compute_extraction_does_not_cache_on_json_decode_failure(
 
 
 @pytest.mark.asyncio
-async def test_invalid_schema_raises(raw_store_path: Path):
-    ensure_table(db_path=raw_store_path)
+async def test_invalid_schema_raises(corpus_path: Path):
+    ensure_table(db_path=corpus_path)
     with pytest.raises(ValueError):
         await get_or_compute_extraction(
             content_id="medium::aaa",
             schema="not-a-schema",
             content_md="x",
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )

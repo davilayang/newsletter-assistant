@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Front-door substrate health — threshold checks over sessions.db + raw_store.db.
+"""Front-door substrate health — threshold checks over sessions.db + corpus.db.
 
 Monitors the live front-door primitives (Profile Card, Topic Card) that run on
 every voice turn. Each metric is independent; the script prints a one-line
@@ -62,10 +62,10 @@ _MIN_TOPIC_VALUE_LEN = 10
 # ── DB path helpers (test seam) ──────────────────────────────────────────────
 
 
-def _raw_store_db_path() -> Path:
+def _corpus_db_path() -> Path:
     from core.config import settings
 
-    return settings.paths.raw_store_db
+    return settings.paths.corpus_db
 
 
 # ── Metric 1: Topic Card freshness ───────────────────────────────────────────
@@ -186,17 +186,17 @@ def _format_block(r: MetricResult) -> str:
 
 
 def main() -> int:
-    raw_store_db = _raw_store_db_path()
+    corpus_db = _corpus_db_path()
 
     results: list[MetricResult] = []
-    with sqlite3.connect(raw_store_db) as rconn:
+    with sqlite3.connect(corpus_db) as rconn:
         results.append(metric_topic_freshness(rconn))
         results.append(metric_topic_card_quality(rconn))
 
     results.sort(key=lambda r: _METRIC_ORDER[r.name])
 
     print("Front-door substrate health")
-    print(f"  raw_store.db: {raw_store_db}")
+    print(f"  corpus.db: {corpus_db}")
     print()
     for r in results:
         print(_format_block(r))

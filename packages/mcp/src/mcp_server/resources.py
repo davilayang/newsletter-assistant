@@ -25,7 +25,7 @@ _FULL_CONTENT_BUDGET = 200_000
 
 def corpus_stats(
     *,
-    raw_store_path: Path = store.DB_PATH,
+    corpus_path: Path = store.DB_PATH,
     notes_dir: Path = settings.paths.notes_dir,
     briefs_dir: Path = settings.paths.briefs_dir,
     sessions_path: Path = session_store.DB_PATH,
@@ -33,7 +33,7 @@ def corpus_stats(
     """Corpus-wide counts: articles by source, voice sessions, vector index sizes, notes files, briefs."""
     articles: dict[str, int] = {}
     for src in _KNOWN_SOURCES:
-        articles[src] = store.count_contents(source_key=src, db_path=raw_store_path)
+        articles[src] = store.count_contents(source_key=src, db_path=corpus_path)
 
     contents_count = vector_store._get_collection(  # noqa: SLF001
         vector_store.COLLECTION_NAME

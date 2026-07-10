@@ -53,7 +53,7 @@ from core.prompts.composers import (
     compose_topic_card_message,
 )
 from knowledge import session_store, user_store
-from knowledge import store as raw_store
+from knowledge import store as corpus
 from livekit.agents import ChatContext
 
 logger = logging.getLogger(__name__)
@@ -179,9 +179,7 @@ def inject_per_turn(
     db_path = user_store.DB_PATH
     profile_card = user_store.get_profile_card(db_path=db_path)
     topic_card: dict[str, str | list[str]] = (
-        raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
-        if content_id
-        else {}
+        corpus.get_topic_card(content_id, db_path=corpus.DB_PATH) if content_id else {}
     )
 
     messages = compose_per_turn_messages(

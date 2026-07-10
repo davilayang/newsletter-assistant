@@ -80,9 +80,9 @@ def load_profile_card() -> dict:
 
 
 def load_topic_card(content_id: str) -> dict:
-    from knowledge import store as raw_store
+    from knowledge import store as corpus
 
-    return raw_store.get_topic_card(content_id, db_path=raw_store.DB_PATH)
+    return corpus.get_topic_card(content_id, db_path=corpus.DB_PATH)
 
 
 def build_coach_instructions(

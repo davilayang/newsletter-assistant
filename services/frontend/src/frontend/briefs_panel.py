@@ -149,7 +149,7 @@ def _render_read_mode(
         with ui.row().classes("items-center gap-2 q-mb-sm"):
             ui.label("Refs:").classes("text-caption text-grey")
             for cid in brief.content_ids:
-                # Refs are metadata (content-IDs from raw_store), not
+                # Refs are metadata (content-IDs from corpus), not
                 # interactive — render as quiet grey badges instead of
                 # accent-blue so they don't compete with the action row.
                 ui.chip(cid, icon="article", color=None).classes(

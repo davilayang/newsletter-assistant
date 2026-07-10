@@ -57,7 +57,7 @@ def _seed(
 # ── article enrichment (producer omits url/author) ────────────────────────────
 
 
-def test_enrich_articles_fills_url_author_from_raw_store(
+def test_enrich_articles_fills_url_author_from_corpus(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from types import SimpleNamespace
@@ -77,7 +77,7 @@ def test_enrich_articles_fills_url_author_from_raw_store(
 
     assert results[0].url == "https://medium.com/x"
     assert results[0].author == "Jane Doe"
-    # No raw_store row -> left untouched (empty), never errors.
+    # No corpus row -> left untouched (empty), never errors.
     assert results[1].url == ""
 
 
@@ -94,7 +94,7 @@ def test_search_returns_nearest_with_content_id_and_source_ref(
         text="Retrieval augmented generation grounds LLM answers.",
         metadata={
             "title": "RAG Pipelines",
-            "source_ref": "raw_store:medium::https://medium.com/rag",
+            "source_ref": "corpus:medium::https://medium.com/rag",
             "content_date": "2026-02-28",
         },
     )
@@ -103,7 +103,7 @@ def test_search_returns_nearest_with_content_id_and_source_ref(
         "contents",
         doc_id="medium::https://medium.com/db",
         text="A vector database stores embeddings.",
-        metadata={"title": "Vector DBs", "source_ref": "raw_store:db"},
+        metadata={"title": "Vector DBs", "source_ref": "corpus:db"},
     )
 
     results = vector_store.search("retrieval augmented generation", n_results=2)
@@ -112,7 +112,7 @@ def test_search_returns_nearest_with_content_id_and_source_ref(
     top = results[0]
     assert top.content_id == "medium::https://medium.com/rag"
     assert top.title == "RAG Pipelines"
-    assert top.source_ref == "raw_store:medium::https://medium.com/rag"
+    assert top.source_ref == "corpus:medium::https://medium.com/rag"
     assert isinstance(top.distance, float)
 
 

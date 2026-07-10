@@ -41,7 +41,7 @@ packages/mcp/
 │   │   ├── extract_session_todos_system.txt
 │   │   └── extract_session_todos_user.txt
 │   └── _internal/                     ← implementation detail — not for external consumers
-│       ├── extraction_cache.py        ← caches sub-agent extractions in raw_store.db.extractions
+│       ├── extraction_cache.py        ← caches sub-agent extractions in corpus.db.extractions
 │       ├── redaction.py               ← PII scrubber (reuses eval.post_session.pii regexes)
 │       └── uri.py                     ← qualifier ↔ source_key conversion (hyphen ↔ underscore)
 └── pyproject.toml
@@ -92,4 +92,4 @@ Clients add this to their `.mcp.json`:
 **New resource URI** — handler in `resources.py`, register decorator in `app.py`.
 **New tool** — handler in `tools.py`, register decorator in `app.py`.
 **New prompt** — template files in `prompt_templates/`, handler in `prompts.py`, decorator in `app.py`.
-**New extraction schema** — add `extract_{schema}.txt` template + extend `SCHEMAS` in `_internal/extraction_cache.py`. Cache table: `raw_store.db.extractions`.
+**New extraction schema** — add `extract_{schema}.txt` template + extend `SCHEMAS` in `_internal/extraction_cache.py`. Cache table: `corpus.db.extractions`.

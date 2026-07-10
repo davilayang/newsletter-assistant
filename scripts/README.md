@@ -26,7 +26,7 @@ Run each once on an existing DB; all are idempotent.
 
 | Script | Purpose |
 |---|---|
-| `migrate_content_origin.py` | Backfill `content_origin` column in `raw_store.db` |
+| `migrate_content_origin.py` | Backfill `content_origin` column in `corpus.db` |
 | `migrate_entities_schema.py` | Add entities table + `contents.entity_status` column |
 | `migrate_last_accessed_at.py` | Add/backfill required `contents.last_accessed_at` column |
 

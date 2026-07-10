@@ -27,7 +27,7 @@ kp + a CHANGELOG entry in each. See `core.extraction.schemas` module
 docstring.
 
 **Persistence.** NA's `_persist_topic_card` writes the dict
-representation to `raw_store.topic_attrs` via `apply_topic_diff`. The
+representation to `corpus.topic_attrs` via `apply_topic_diff`. The
 `extracted_title` field is remapped to `title` at the persistence
 boundary for parity with v4's existing topic_attrs schema + consumers
 (`composers.py` references `"title"`); the pydantic schema keeps

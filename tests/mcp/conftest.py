@@ -67,9 +67,9 @@ def seed_brief(briefs_dir: Path, **overrides: Any) -> _briefs.BriefRow:
 
 
 @pytest.fixture
-def raw_store_path(tmp_path: Path) -> Path:
-    """Initialised raw_store.db with two seed articles (medium + the_batch)."""
-    db_path = tmp_path / "raw_store.db"
+def corpus_path(tmp_path: Path) -> Path:
+    """Initialised corpus.db with two seed articles (medium + the_batch)."""
+    db_path = tmp_path / "corpus.db"
     today = date.today()
 
     store.upsert_content_result(
@@ -144,7 +144,7 @@ def sessions_path(tmp_path: Path, session_id_seeded: str) -> Path:
 
 
 @pytest.fixture
-def chroma(monkeypatch: pytest.MonkeyPatch, raw_store_path: Path) -> chromadb.ClientAPI:
+def chroma(monkeypatch: pytest.MonkeyPatch, corpus_path: Path) -> chromadb.ClientAPI:
     """In-memory Chroma seeded with the two articles, producer-shape.
 
     Monkeypatches the vector_store seams so all reads hit this client. Producer
@@ -157,7 +157,7 @@ def chroma(monkeypatch: pytest.MonkeyPatch, raw_store_path: Path) -> chromadb.Cl
     monkeypatch.setattr(vector_store, "_embed_query", fake_embed)
 
     for content_id in ("medium::aaa", "the_batch::bbb"):
-        row = store.get_content_by_id(content_id, db_path=raw_store_path)
+        row = store.get_content_by_id(content_id, db_path=corpus_path)
         assert row is not None
         seed_chunk(
             client,
@@ -166,7 +166,7 @@ def chroma(monkeypatch: pytest.MonkeyPatch, raw_store_path: Path) -> chromadb.Cl
             text=row.content_md,
             metadata={
                 "title": row.title,
-                "source_ref": f"raw_store:{content_id}",
+                "source_ref": f"corpus:{content_id}",
                 "content_date": row.content_date.isoformat()
                 if row.content_date
                 else "",

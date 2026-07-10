@@ -1,7 +1,7 @@
 """Backfill historical core.llm calls into sessions.db.core_llm_calls.
 
 Reconstructs `extract_content` + `ask_about_content` calls from existing
-`tool_calls.result` + `raw_store.contents.content_md` + best-effort
+`tool_calls.result` + `corpus.contents.content_md` + best-effort
 `llm_events` joins (±120s window). Filtered to `tool_calls.timestamp <
 V032_DEPLOY_TS` so the live sink path (post-v0.33.0) is the source of
 truth from then on.
@@ -84,8 +84,8 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument(
         "--raw-store-db",
         type=Path,
-        default=Path("data/raw_store.db"),
-        help="Path to raw_store.db",
+        default=Path("data/corpus.db"),
+        help="Path to corpus.db",
     )
     return p.parse_args()
 
@@ -173,7 +173,7 @@ def _build_extract_content_row(
     raw_content = _lookup_raw_content(raw_conn, content_id)
     if raw_content is None:
         sys.stderr.write(
-            f"WARN tool_call {tc_id}: content_id {content_id!r} not in raw_store.contents — skip\n"
+            f"WARN tool_call {tc_id}: content_id {content_id!r} not in corpus.contents — skip\n"
         )
         return None
 
@@ -224,7 +224,7 @@ def _build_ask_about_content_row(
     raw_content = _lookup_raw_content(raw_conn, content_id)
     if raw_content is None:
         sys.stderr.write(
-            f"WARN tool_call {tc_id}: content_id {content_id!r} not in raw_store.contents — skip\n"
+            f"WARN tool_call {tc_id}: content_id {content_id!r} not in corpus.contents — skip\n"
         )
         return None
 
@@ -290,8 +290,8 @@ def main() -> int:
 
     if not args.sessions_db.exists():
         sys.exit(f"sessions.db not found at {args.sessions_db}")
-    if not args.raw_store_db.exists():
-        sys.exit(f"raw_store.db not found at {args.raw_store_db}")
+    if not args.corpus_db.exists():
+        sys.exit(f"corpus.db not found at {args.corpus_db}")
 
     # Ensure core_llm_calls table exists before the idempotency check.
     # session_store._connect runs the CREATE TABLE IF NOT EXISTS DDL on
@@ -302,7 +302,7 @@ def main() -> int:
         pass
 
     sess_conn = sqlite3.connect(args.sessions_db)
-    raw_conn = sqlite3.connect(args.raw_store_db)
+    raw_conn = sqlite3.connect(args.corpus_db)
 
     skipped_sessions: set[str] = set()
     rows_to_write: list[BackfillRow] = []

@@ -35,7 +35,7 @@ def _content_type_from_source_key(source_key: str) -> str:
 
 
 def load_source(content_id: str, db_path: Path) -> tuple[str, str]:
-    """Returns (content_md, source_key). Opens raw_store.db read-only."""
+    """Returns (content_md, source_key). Opens corpus.db read-only."""
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         row = conn.execute(
@@ -45,7 +45,7 @@ def load_source(content_id: str, db_path: Path) -> tuple[str, str]:
     finally:
         conn.close()
     if not row:
-        raise KeyError(f"content_id not in raw_store: {content_id}")
+        raise KeyError(f"content_id not in corpus: {content_id}")
     content_md, source_key = row
     if not content_md or not content_md.strip():
         raise ValueError(f"empty content_md for {content_id}")

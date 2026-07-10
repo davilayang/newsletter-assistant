@@ -26,7 +26,7 @@ Wire shape from kp (see ``knowledge-pipeline/services/fetcher/src/fetcher/types.
 Mapped to NA's ``FetchResult``. ``metadata.title`` → ``title``,
 ``metadata.author`` → ``author``, ``metadata.content_date`` →
 ``content_date``, ``tier_used`` → ``fetch_tier``. ``etag`` and
-``tier_log`` are dropped — NA's ``raw_store.contents`` has no columns
+``tier_log`` are dropped — NA's ``corpus.contents`` has no columns
 for them; a future staleness-guard PR will plumb them in lockstep with
 the schema migration that needs them.
 
@@ -102,7 +102,7 @@ def _map_response(payload: dict[str, Any]) -> FetchResult:
     """Map kp's wire shape to NA's `FetchResult`.
 
     `etag` and `tier_log` from the payload are intentionally dropped:
-    NA's `raw_store.contents` has no columns for them. A future
+    NA's `corpus.contents` has no columns for them. A future
     staleness-guard PR will re-add the fields in lockstep with a schema
     migration and the actual cache-invalidation logic.
     """

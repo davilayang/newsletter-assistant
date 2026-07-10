@@ -21,7 +21,7 @@ from knowledge import _db, session_store, store, user_store
 class IsolatedPaths:
     data: Path
     sessions_db: Path
-    raw_store_db: Path
+    corpus_db: Path
 
 
 @contextmanager
@@ -31,7 +31,7 @@ def isolated_data_dir(tmp_dir: Path) -> Generator[IsolatedPaths, None, None]:
     paths = IsolatedPaths(
         data=tmp_dir,
         sessions_db=tmp_dir / "sessions.db",
-        raw_store_db=tmp_dir / "raw_store.db",
+        corpus_db=tmp_dir / "corpus.db",
     )
 
     originals = {
@@ -44,7 +44,7 @@ def isolated_data_dir(tmp_dir: Path) -> Generator[IsolatedPaths, None, None]:
     _db.DB_PATH = paths.sessions_db
     session_store.DB_PATH = paths.sessions_db
     user_store.DB_PATH = paths.sessions_db
-    store.DB_PATH = paths.raw_store_db
+    store.DB_PATH = paths.corpus_db
 
     try:
         yield paths

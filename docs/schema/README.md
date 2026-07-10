@@ -7,7 +7,7 @@ Canonical schema documentation for the three SQLite databases used by
 | DB | DBML | Rendered | Source-of-truth | Live path |
 |---|---|---|---|---|
 | `sessions.db` | [`sessions.dbml`](sessions.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301) | `packages/knowledge/src/knowledge/session_store.py` | `data/sessions.db` |
-| `raw_store.db` | [`raw_store.dbml`](raw_store.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/raw_store-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/raw_store.db` |
+| `corpus.db` | [`corpus.dbml`](corpus.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/corpus.db` |
 
 ## Rendering
 
@@ -38,8 +38,8 @@ files below must update the corresponding DBML **in the same PR**:
 | Source file | DBML to update |
 |---|---|
 | `packages/knowledge/src/knowledge/session_store.py` | `sessions.dbml` |
-| `packages/knowledge/src/knowledge/store.py` | `raw_store.dbml` |
-| `packages/mcp/src/mcp_server/_internal/extraction_cache.py` | `raw_store.dbml` |
+| `packages/knowledge/src/knowledge/store.py` | `corpus.dbml` |
+| `packages/mcp/src/mcp_server/_internal/extraction_cache.py` | `corpus.dbml` |
 
 For columns added via `ALTER TABLE`, update the column list in the
 relevant `Table` block.
@@ -59,7 +59,7 @@ uv run poe schema-check
 Pairs each live DB to its DBML (`scripts/check_schema.sh`). Direction is
 *live DB ⊆ DBML* — tables declared in DBML but absent from the live DB
 are tolerated, which handles lazy-created tables like `extractions` in
-`raw_store.db` (created on first MCP `extract://` resource access via
+`corpus.db` (created on first MCP `extract://` resource access via
 `extraction_cache.ensure_table()`). Table-level only for v1 — column-level
 changes aren't detected. Not yet wired into `uv run poe check`.
 
@@ -68,7 +68,7 @@ changes aren't detected. Not yet wired into `uv run poe check`.
 SQLite doesn't enforce cross-database foreign keys, so the following are
 application-level joins only (documented in DBML column notes):
 
-- `sessions.db.policy_log.topic_content_id` → `raw_store.db.contents.content_id`
+- `sessions.db.policy_log.topic_content_id` → `corpus.db.contents.content_id`
 
 `sessions.db.facts.subject = 'user'` and `sessions.db.profile_attrs.user_subject = 'user'`
 are the user-level identity slots (currently single-user; the schema
@@ -78,8 +78,8 @@ allows multi-user).
 
 Three tables previously sat in the live DBs with no corresponding
 `CREATE TABLE` in `packages/` or `services/` and zero rows:
-`sessions.db.preferences`, `raw_store.db.pipeline_runs`, and
-`raw_store.db.processing_log`. The latter two were stale artefacts
+`sessions.db.preferences`, `corpus.db.pipeline_runs`, and
+`corpus.db.processing_log`. The latter two were stale artefacts
 left behind when the ingestion pipeline moved to the sibling
 `knowledge-pipeline` repo; `preferences` was legacy from a removed
 feature. Dropped via `scripts/migrate_drop_orphan_tables.py`.

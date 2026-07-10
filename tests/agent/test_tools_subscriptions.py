@@ -88,7 +88,7 @@ async def test_drilldown_content_id_round_trips_through_extraction() -> None:
 
 @pytest.mark.asyncio
 async def test_fetch_subscription_item_unknown_id_returns_resolve_message() -> None:
-    """LLM hands an id that doesn't exist in raw_store — tool returns a graceful
+    """LLM hands an id that doesn't exist in corpus — tool returns a graceful
     "Couldn't resolve" message instead of crashing, without touching the
     fetcher or extractor."""
     content_id = "tldr_data::https://example.com/never-listed"
