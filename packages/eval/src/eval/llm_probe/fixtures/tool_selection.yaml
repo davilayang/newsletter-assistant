@@ -91,6 +91,31 @@
     - "can you find the exact quote about retrieval latency?"
     - "what specific datasets did they test on?"
 
+- name: drilldown_on_url_shaped_content_id_not_refetch
+  dimension: tool_selection
+  description: "Drill-down after a fetch must route to ask_about_content with the URL-shaped content_id — not re-fetch via fetch_user_content(url=…). Regression probe for the misroute observed in the 0.46.0 pre-deploy e2e (drill-down turn → fetch_user_content with the URL pulled out of the content_id header). Questions are specific-detail ones the extraction can't answer, so answering without a tool is also a fail."
+  turns:
+    - role: assistant
+      content: |
+        [content_id: tldr::https://www.example.com/openai-launches-new-models]
+
+        <extraction>
+        Core idea: OpenAI shipped a three-tier model family; the top tier coordinates
+        multiple specialised agents on one task.
+
+        What's new or non-obvious: Multi-agent coordination is now a first-class API
+        primitive rather than an orchestration-layer pattern.
+
+        Named concepts and entities: OpenAI, multi-agent coordination, tiered pricing.
+        </extraction>
+    - role: user
+      content: "hmm, what did they say about the token cost exactly?"
+  expected_tools: ["ask_about_content"]
+  exact_match: true
+  variations:
+    - "what specific tradeoffs did the article call out?"
+    - "can you find the exact wording on how the agents hand off work?"
+
 - name: tell_me_more_uses_likely_followups_not_ask_about_content
   dimension: tool_selection
   description: "Open-ended 'tell me more' after a fetch should be answered from Likely follow-up questions + adaptive sections in the extraction, NOT a speculative ask_about_content call"

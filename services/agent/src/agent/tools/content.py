@@ -42,7 +42,11 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 
     For specifics the extraction doesn't have (exact quotes, named examples,
     gaps, tradeoffs), call `ask_about_content` with the content_id printed
-    in the extraction header.
+    in the extraction header. NEVER call this tool to answer a question
+    about content already fetched in this conversation — a `[content_id: …]`
+    header in a prior tool result means the content is cached; the id
+    contains a URL after the `::`, but it is a content_id for
+    `ask_about_content`, not a URL to re-fetch.
 
     Args:
         url: Valid URL from user (article page, .mp3 audio, or YouTube link).
@@ -233,6 +237,8 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
 
     Args:
         content_id: From the fetch output header (the `[content_id: …]` line).
+            Pass it verbatim — it is `<source>::<url>` shaped; do not strip
+            the prefix or hand the bare URL to a fetch tool instead.
         question: The user's specific question, phrased clearly.
     """
     logger.info("ask_about_content: content_id=%s question=%r", content_id, question)
