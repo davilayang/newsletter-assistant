@@ -16,6 +16,10 @@ _SSH_ID         := $(if $(IDENTITY_FILE),-i $(IDENTITY_FILE))
 # .env.deploy. Unset → falls back to FETCHER_URL in .env (the in-cluster
 # kp-fetcher:8000 alias, which won't resolve outside docker compose).
 FETCHER_REMOTE_URL ?= $(if $(TAILNET_HOST),https://$(TAILNET_HOST)/fetcher)
+# Chroma host for `make dev` — the default `chroma` only resolves on the
+# kos-network inside docker compose; outside it recall lanes + MCP
+# corpus_stats silently degrade to "no results" on connect error.
+CHROMA_HOST ?= localhost
 
 build:  ## Build images for local dev
 	docker compose build
