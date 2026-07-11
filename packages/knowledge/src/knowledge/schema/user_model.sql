@@ -2,7 +2,7 @@
 -- profile_attrs), owned by knowledge.user_store. Never pruned. Existing rows
 -- were moved out of sessions.db by scripts/migrate_user_model.py (Phase 2).
 -- Applied idempotently (CREATE IF NOT EXISTS) on first connect per DB file.
--- Keep docs/schema/sessions.dbml in sync (verified by `poe schema-check`).
+-- Keep docs/schema/user_model.dbml in sync (verified by `poe schema-check`).
 
 CREATE TABLE IF NOT EXISTS facts (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
