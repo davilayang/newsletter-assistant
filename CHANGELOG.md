@@ -9,6 +9,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.1] — 2026-07-11
+
+### Added
+
+- **Voice recall marks entities carrying user-produced synthesis.** When kp's wiki page for an entity has ≥1 `derived` claim (a promoted note), the recall wiki block appends "Includes your own notes on this." under the summary — one voice-shaped line typed-separate from Reported/Opinion (framing §7). (`services/agent/src/agent/tools/knowledge.py`)
+- **New MCP resource `wiki://{entity_id}`.** Full wiki page payload (summary, `has_derived`, body, `## <Section>` split, related titles, source refs) so an agentic-CLI session can pick up a user's own synthesis on an entity. `LookupError` on pruned/absent pages. (`packages/mcp/src/mcp_server/{resources,app}.py`)
+- **`search_knowledge` MCP tool grows a `"wiki"` source.** Fans out to `vector_store.search_wiki`, yields `wiki://{entity_id}` URIs alongside the article/note/session lanes. (`packages/mcp/src/mcp_server/{tools,app}.py`)
+
+### Changed
+
+- **`WikiPage.has_derived` now sourced from `resolve.json` entity entry, not `.md` frontmatter.** kp writes the flag only when synthesizing the entity index; reading frontmatter silently returned `False` on every real prod page. A frozen agent_harness snapshot under `tests/knowledge/fixtures/wiki_snapshot/` guards `wiki_pages.fetch_entity` against silent kp-side render-shape drift. (`packages/knowledge/src/knowledge/wiki_pages.py`)
+
+---
+
 ## [0.46.0] — 2026-07-11
 
 ### Added

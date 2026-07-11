@@ -15,7 +15,8 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 | Resource | `extract://{schema}/{article_id}`         | Cached sub-agent extractions (`claims`, `quotes`, `data`, `conclusions`) |
 | Resource | `briefs://list`                           | Metadata-only listing of all briefs, newest first (no body) |
 | Resource | `brief://{brief_id}`                      | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md`; a read-time source-provenance block is appended to `content` when the brief has `related_artifacts` |
-| Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles + notes + sessions |
+| Resource | `wiki://{entity_id}`                      | Full kp entity wiki page — summary, `has_derived`, body, `## <Section>` split, related titles, source refs; backed by `knowledge.wiki_pages.fetch_entity`; raises `LookupError` when the entity is pruned or absent |
+| Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles, notes, sessions, and the entity wiki (`sources` subset of `["articles", "notes", "sessions", "wiki"]`) |
 | Tool     | `update_brief_status(brief_id, status)`   | Apply-ramp write-back — flip a brief to `done`/`dropped`/`drafted` |
 | Tool     | `update_note_content(note_id, old_str, new_str)` | Edit-tool-style surgical replace inside one voice note's body (frontmatter is off-limits); `note_id` = filename stem of a `data/notes/<date>_<slug>-<shortid>.md` file, surfaced by `notes://list` |
 | Prompt   | `/deep-dive {article_id}`                 | System+user messages for structured analysis |
@@ -28,8 +29,8 @@ packages/mcp/
 ├── README.md                          ← this file
 ├── src/mcp_server/
 │   ├── app.py                         ← FastMCP entry — `python -m mcp_server.app`
-│   ├── resources.py                   ← pure handler functions for the 9 resource URIs
-│   ├── tools.py                       ← search_knowledge + update_brief_status + update_note_content handlers
+│   ├── resources.py                   ← pure handler functions for the 10 resource URIs
+│   ├── tools.py                       ← search_knowledge (articles/notes/sessions/wiki) + update_brief_status + update_note_content handlers
 │   ├── prompts.py                     ← /deep-dive, /extract-session-todos handlers
 │   ├── prompt_templates/              ← LLM-facing prompts (8 .txt files)
 │   │   ├── deep_dive_system.txt
@@ -51,7 +52,8 @@ packages/mcp/
 
 - **`core.config`** — `settings` for default DB / Chroma paths
 - **`knowledge.store`** — `get_content_by_id`, `count_contents`
-- **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`
+- **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`, `search_wiki`
+- **`knowledge.wiki_pages`** — `fetch_entity` (backs `wiki://{entity_id}`)
 - **`knowledge.session_store`** — `get_session`, `get_session_turns`, `get_recent_sessions`
 - **`eval.post_session.pii`** — regex constants for the redaction wrapper
 - **`core.llm`** — `call()` for cache-miss extraction calls (chain construction is handled inside `core.llm` directly; no runtime registration needed)

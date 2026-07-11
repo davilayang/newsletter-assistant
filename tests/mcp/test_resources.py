@@ -431,3 +431,90 @@ async def test_extract_resource_unknown_article_raises(corpus_path: Path):
             article_id="does-not-exist",
             db_path=corpus_path,
         )
+
+
+# ── wiki_resource ─────────────────────────────────────────────────────────
+
+
+_WIKI_PAGE_MD = """\
+---
+entity_id: e_ah
+title: Agent harness
+entity_type: concept
+summary: A harness for exercising agents end-to-end.
+aliases: [agent harness]
+related: []
+sources: ['medium::https://example.com/a']
+num_sources: 1
+has_derived: true
+updated_at: 2026-07-11
+---
+
+## From my notes
+
+*My note on Agent harness — my note, 2026-07-10*
+
+Real definition: end-to-end fixture that dispatches at the fetcher boundary.
+
+## Reported
+
+- Uses a mock dispatcher at the fetcher boundary.
+"""
+
+
+def _seed_wiki(tmp: Path) -> Path:
+    wiki = tmp / "wiki"
+    (wiki / "_index").mkdir(parents=True)
+    (wiki / "agent-harness-ah.md").write_text(_WIKI_PAGE_MD, encoding="utf-8")
+    resolve = {
+        "schema_version": 1,
+        "aliases": {"agent harness": "e_ah"},
+        "entities": {
+            "e_ah": {
+                "name": "Agent harness",
+                "type": "concept",
+                "file": "agent-harness-ah.md",
+                "num_sources": 1,
+                "page_hash": "H1",
+                "has_derived": True,
+            }
+        },
+        "snapshot_id": "snap1",
+    }
+    (wiki / "_index" / "resolve.json").write_text(json.dumps(resolve), encoding="utf-8")
+    return wiki
+
+
+def test_wiki_resource_returns_full_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from knowledge import wiki_pages
+
+    wiki = _seed_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    out = resources.wiki_resource(entity_id="e_ah")
+    assert out["entity_id"] == "e_ah"
+    assert out["title"] == "Agent harness"
+    assert out["entity_type"] == "concept"
+    assert out["summary"].startswith("A harness")
+    assert out["num_sources"] == 1
+    assert out["has_derived"] is True
+    assert out["related"] == []
+    assert out["sources"] == ["medium::https://example.com/a"]
+    # Body carries the raw prose; sections dict carries the parsed splits.
+    assert "## From my notes" in out["body"]
+    assert "from_my_notes" in out["sections"]
+    assert "end-to-end fixture" in out["sections"]["from_my_notes"]
+    assert "reported" in out["sections"]
+
+
+def test_wiki_resource_unknown_id_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from knowledge import wiki_pages
+
+    wiki = _seed_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    with pytest.raises(LookupError):
+        resources.wiki_resource(entity_id="e_missing")

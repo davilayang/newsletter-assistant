@@ -274,6 +274,8 @@ def _format_wiki_section(pages: list[WikiPage]) -> list[str]:
         related = [_inert(r) for r in p.related[:4] if _inert(r)]
         if related:
             lines.append(f"  Connects to: {', '.join(related)}.")
+        if p.has_derived:
+            lines.append("  Includes your own notes on this.")
         lines.append("")
     lines.append(_WIKI_CLOSE)
     lines.append("Want to go deeper on any of these?")

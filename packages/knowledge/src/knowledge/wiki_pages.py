@@ -35,6 +35,9 @@ class WikiPage:
     related: list[str] = field(default_factory=list)  # resolved related titles
     sources: list[str] = field(default_factory=list)  # source-refs
     stale: bool = False  # page_hash mismatch vs the search hit (FM2)
+    has_derived: bool = False  # page carries `derived` claims (promoted notes)
+    body: str = ""  # free-prose body after the frontmatter block
+    sections: dict[str, str] = field(default_factory=dict)  # `## <Section>` split
 
 
 def _wiki_dir() -> Path | None:
@@ -87,7 +90,7 @@ def fetch_entity(
     assert wiki is not None  # resolve loaded => wiki dir exists
     try:
         text = (wiki / ent["file"]).read_text(encoding="utf-8")
-        meta = _read_frontmatter(text)
+        meta, body = _read_frontmatter(text)
         if not meta:
             return None  # empty / missing / unparseable frontmatter
         # Identity is frontmatter-authoritative (kp domains/wiki/io.py); a page
@@ -110,6 +113,11 @@ def fetch_entity(
             sources=[str(s) for s in _as_list(meta.get("sources"))],
             stale=expected_page_hash is not None
             and expected_page_hash != ent.get("page_hash"),
+            # `has_derived` lives on the resolve entry, not the .md frontmatter
+            # — kp writes it only when synthesizing the entity index.
+            has_derived=bool(ent.get("has_derived", False)),
+            body=body,
+            sections=_split_body_sections(body),
         )
     except Exception:  # noqa: BLE001 — any parse failure degrades to no wiki hit
         return None
@@ -121,17 +129,34 @@ def _as_list(value: object) -> list:
     return value if isinstance(value, list) else []
 
 
-def _read_frontmatter(text: str) -> dict:
-    """Parse the `---`-delimited YAML frontmatter mapping (body is unused — the
-    summary is the recall unit). Mirrors kp domains/wiki/io.py's split. Returns
-    {} when the delimiters are missing or the block isn't a YAML mapping; may
-    raise yaml.YAMLError on malformed YAML (caller guards)."""
+def _read_frontmatter(text: str) -> tuple[dict, str]:
+    """Split `---`-delimited YAML frontmatter from the free-prose body. Returns
+    ({}, "") when the delimiters are missing or the block isn't a YAML mapping;
+    may raise yaml.YAMLError on malformed YAML (caller guards)."""
     text = text.strip()
     if not text.startswith(_FRONTMATTER_DELIMITER):
-        return {}
+        return {}, ""
     rest = text[len(_FRONTMATTER_DELIMITER) :]
     end = rest.find(f"\n{_FRONTMATTER_DELIMITER}")
     if end == -1:
-        return {}
+        return {}, ""
     meta = yaml.safe_load(rest[:end])
-    return meta if isinstance(meta, dict) else {}
+    if not isinstance(meta, dict):
+        return {}, ""
+    body = rest[end + len(_FRONTMATTER_DELIMITER) + 1 :].strip()
+    return meta, body
+
+
+def _split_body_sections(body: str) -> dict[str, str]:
+    """Split body by `## <Section>` headers into a snake_case-keyed dict.
+    Empty when the body has no `##` headers."""
+    # Prepend "\n" so a leading `## X` at position 0 matches the same delimiter
+    # as later headers.
+    chunks = ("\n" + body).split("\n## ")
+    out: dict[str, str] = {}
+    for chunk in chunks[1:]:
+        head, _, content = chunk.partition("\n")
+        key = head.strip().lower().replace(" ", "_")
+        if key:
+            out[key] = content.strip()
+    return out
