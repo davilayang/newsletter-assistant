@@ -212,11 +212,13 @@ def test_fetch_entity_malformed_resolve_entry_returns_none(
 
 # ── NA-3: derived-bearing pages (mock KP-3 output) ────────────────────────────
 #
-# KP-3 (`knowledge-pipeline/ai-plannings/2026-07-08_note-entity-promote-to-wiki.md`)
-# will emit `has_derived: true` + a "## From my notes" body section on entities
-# carrying promoted-note derived claims. NA reads them so recall + MCP surface
-# the user's own synthesis, typed-separate from Reported/Opinion (framing §7).
-# Fixture is hand-crafted to match the target shape; real KP output not yet live.
+# Fixture mirrors kp KP-3a's landed render shape (kp PR #213, 2026-07-11):
+# `has_derived: true` in frontmatter + a `## From my notes` body section on
+# entities carrying promoted-note derived claims. NA reads them so recall + MCP
+# surface the user's own synthesis, typed-separate from Reported/Opinion
+# (framing §7). Follow-up: swap for a snapshot of a real prod page when
+# convenient — until then, this hand-crafted copy is the source of truth for
+# the parser contract.
 
 _DERIVED_PAGE = """\
 ---
@@ -228,7 +230,6 @@ aliases: [agent harness]
 related: []
 sources: ['medium::https://example.com/harness']
 num_sources: 2
-has_derived: true
 updated_at: 2026-07-08
 ---
 
@@ -258,6 +259,7 @@ def _build_derived_wiki(tmp: Path) -> Path:
                 "file": "agent-harness-ah.md",
                 "num_sources": 2,
                 "page_hash": "H_AH",
+                "has_derived": True,
             }
         },
         "snapshot_id": "snap_ah",
@@ -272,8 +274,10 @@ def _build_derived_wiki(tmp: Path) -> Path:
 def test_fetch_entity_surfaces_has_derived_true(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A page carrying `has_derived: true` in frontmatter surfaces the flag so
-    # recall can present the "From my notes" section as user synthesis.
+    # kp KP-3a stamps `has_derived: true` on the resolve.json entity entry
+    # (NOT the .md frontmatter — verified against real prod output 2026-07-11).
+    # NA reads it from resolve so recall can present "From my notes" as user
+    # synthesis, typed-separate from Reported/Opinion (framing §7).
     wiki = _build_derived_wiki(tmp_path)
     monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
 
@@ -296,3 +300,25 @@ def test_fetch_entity_splits_body_into_sections(
     assert "framework distils across HARNESS.md" in page.sections["from_my_notes"]
     assert "Harnesses coordinate tool binding" in page.sections["reported"]
     assert "prompt is the harness's shortest-lived surface" in page.sections["opinion"]
+
+
+# ── Drift-guard against a real prod snapshot ─────────────────────────────────
+# Frozen copy of one prod entity carrying a promoted note (kp KP-3a render,
+# pulled 2026-07-11). Guards against silent kp-side render-shape drift breaking
+# NA's parser. Refresh via ssh pull when kp changes the render contract.
+
+_SNAPSHOT_DIR = Path(__file__).parent / "fixtures" / "wiki_snapshot"
+_SNAPSHOT_ENTITY_ID = "e_3ddfee787f164aa2"
+
+
+def test_fetch_entity_against_real_prod_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: _SNAPSHOT_DIR)
+    page = wiki_pages.fetch_entity(_SNAPSHOT_ENTITY_ID)
+    assert page is not None
+    assert page.title == "Agent harness"
+    assert page.has_derived is True
+    assert "from_my_notes" in page.sections
+    assert "reported" in page.sections
+    assert page.summary.startswith("An agent harness is")

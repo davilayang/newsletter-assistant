@@ -5,7 +5,7 @@ import chromadb
 import pytest
 
 from knowledge import session_store
-from knowledge.vector_store import SearchResult
+from knowledge.vector_store import SearchResult, WikiHit
 from mcp_server import resources, tools
 
 from .conftest import seed_chunk
@@ -166,3 +166,44 @@ def test_search_knowledge_sessions_drops_missing_session_id(
 
     uris = [item["uri"] for item in out["items"]]
     assert uris == ["session://transcript/sess-real"]
+
+
+def test_search_knowledge_wiki_lane_returns_wiki_uris(
+    raw_store_path: Path, chroma: chromadb.ClientAPI
+):
+    """`sources=["wiki"]` fans out to `search_wiki` and yields
+    `wiki://{entity_id}` URIs the `wiki_resource` handler can resolve."""
+    hits = [
+        WikiHit(
+            entity_id="e_ah",
+            summary="Agent harness is an end-to-end fixture at the fetcher boundary.",
+            distance=0.15,
+            title="Agent harness",
+            num_sources=3,
+        ),
+        WikiHit(
+            entity_id="e_kimi",
+            summary="Kimi K2.5 is an open-source LLM with 256K context.",
+            distance=0.22,
+            title="Kimi K2.5",
+            num_sources=5,
+        ),
+    ]
+    with patch(
+        "mcp_server.tools.vector_store.search_wiki",
+        return_value=hits,
+    ):
+        out = tools.search_knowledge(
+            query="agent harness",
+            sources=["wiki"],
+            db_path=raw_store_path,
+        )
+    uris = [item["uri"] for item in out["items"]]
+    assert "wiki://e_ah" in uris
+    assert "wiki://e_kimi" in uris
+    kinds = {item["kind"] for item in out["items"]}
+    assert kinds == {"wiki"}
+    # Snippet carries the summary — the vetted retrieval hook.
+    ah = next(item for item in out["items"] if item["uri"] == "wiki://e_ah")
+    assert "end-to-end fixture" in ah["snippet"]
+    assert ah["title"] == "Agent harness"

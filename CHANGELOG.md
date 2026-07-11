@@ -7,6 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Voice recall marks entities carrying user-produced synthesis.** When kp's wiki page for an entity has ≥1 `derived` claim from a promoted note, the recall wiki block now appends "Includes your own notes on this." under the summary — one voice-shaped line so the agent can invite the user to revisit their own thinking, typed-separate from Reported/Opinion (framing §7). Sourced from `resolve.json`'s per-entity `has_derived` flag (kp KP-3a, PR #213), not `.md` frontmatter — verified against prod 2026-07-11. (`services/agent/src/agent/tools/knowledge.py`)
+- **New MCP resource `wiki://{entity_id}`.** Full wiki page payload — summary, `has_derived`, body, `## <Section>` split, related titles, source refs — so an agentic-CLI session can pick up a user's own synthesis on an entity. Backed by `wiki_pages.fetch_entity`; raises `LookupError` on pruned/absent pages. (`packages/mcp/src/mcp_server/{resources,app}.py`)
+- **`search_knowledge` MCP tool grows a `"wiki"` source.** Fans out to `vector_store.search_wiki` and yields `wiki://{entity_id}` URIs alongside the existing article/note/session lanes — discoverability for MCP callers who want to search over kp's synthesized entity summaries. (`packages/mcp/src/mcp_server/{tools,app}.py`)
+- **Real prod wiki-page snapshot fixture.** One agent_harness page + its resolve.json entry frozen under `tests/knowledge/fixtures/wiki_snapshot/` guards `wiki_pages.fetch_entity` against silent kp-side render-shape drift. Refresh manually when kp changes the render contract. (`tests/knowledge/{test_wiki_pages,fixtures/wiki_snapshot}`)
+
+### Changed
+
+- **`WikiPage.has_derived` now sourced from `resolve.json` entity entry, not `.md` frontmatter.** kp KP-3a (PR #213) stamps the flag on the resolve entry only — reading frontmatter silently returned `False` on every real prod page. Aligning the read path with prod's actual write path. (`packages/knowledge/src/knowledge/wiki_pages.py`)
+
 ---
 
 ## [0.46.0] — 2026-07-11

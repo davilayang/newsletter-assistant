@@ -17,7 +17,7 @@ from ._internal.uri import build_article_uri
 # extended `SearchResult` with `session_id`, so "sessions" is re-enabled here
 # and we build URIs from the real session id (not the title — that was the
 # Phase 1 bug). Hits without a `session_id` are still dropped defensively.
-_VALID_SOURCES = {"articles", "notes", "sessions"}
+_VALID_SOURCES = {"articles", "notes", "sessions", "wiki"}
 _K_MAX = 50
 
 
@@ -29,16 +29,16 @@ def search_knowledge(
     since: str | None = None,
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
-    """Tool: search_knowledge — fan-out semantic search across articles, notes, and sessions.
+    """Tool: search_knowledge — fan-out semantic search across articles, notes, sessions, and wiki.
 
     Returns URIs only; the caller resolves full content via the resource layer.
 
     Args:
         query: free-text search.
-        sources: subset of ["articles", "notes", "sessions"]; default all.
+        sources: subset of ["articles", "notes", "sessions", "wiki"]; default all.
         k: top-k results (max 50).
-        since: ISO date — filters articles by stored_at; notes/sessions are
-            not currently filtered (Phase 2).
+        since: ISO date — filters articles by stored_at; notes/sessions/wiki
+            are not currently filtered (Phase 2).
     """
     sources = sources or list(_VALID_SOURCES)
     invalid = set(sources) - _VALID_SOURCES
@@ -112,6 +112,22 @@ def search_knowledge(
                     "title": hit.title,
                     "snippet": (hit.chunk or "")[:200],
                     "kind": "note",
+                }
+            )
+
+    if "wiki" in sources:
+        # kp's synthesized entity summaries — resolves via `wiki://{entity_id}`.
+        # `search_wiki` returns WikiHit (entity_id + summary), not a chunk row.
+        for whit in vector_store.search_wiki(query, n_results=k_eff):
+            if not whit.entity_id:
+                continue
+            items.append(
+                {
+                    "uri": f"wiki://{whit.entity_id}",
+                    "score": 1.0 - whit.distance,
+                    "title": whit.title,
+                    "snippet": (whit.summary or "")[:200],
+                    "kind": "wiki",
                 }
             )
 

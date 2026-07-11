@@ -123,6 +123,12 @@ async def extract(schema: str, article_id: str) -> dict[str, Any]:
     return await _resources.extract_resource(schema=schema, article_id=article_id)
 
 
+@mcp.resource("wiki://{entity_id}")
+def wiki(entity_id: str) -> dict[str, Any]:
+    """One entity's full wiki page — summary, body, `## <Section>` split, `has_derived`."""
+    return _resources.wiki_resource(entity_id=entity_id)
+
+
 # ── Tools ───────────────────────────────────────────────────────────────────
 
 
@@ -138,16 +144,16 @@ def search_knowledge(
     k: int = 10,
     since: str | None = None,
 ) -> dict[str, Any]:
-    """Semantic search across articles and notes.
+    """Semantic search across articles, notes, sessions, and the entity wiki.
 
     Returns a list of URIs and snippets. Fetch full content via the
-    article:// or note:// resources. Voice sessions are deferred to Phase 2.
+    ``article://``, ``note://``, ``session://``, or ``wiki://`` resources.
 
     Args:
         query: free-text search.
-        sources: subset of ["articles", "notes"]; default all.
+        sources: subset of ["articles", "notes", "sessions", "wiki"]; default all.
         k: top-k results (max 50).
-        since: ISO date — filters articles by stored_at; notes are not
+        since: ISO date — filters articles by stored_at; other lanes are not
             currently filtered (Phase 2).
     """
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)

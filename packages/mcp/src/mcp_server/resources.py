@@ -12,7 +12,7 @@ from typing import Any
 from core import briefs as _briefs
 from core import notes as _notes
 from core.config import settings
-from knowledge import session_store, store, vector_store
+from knowledge import session_store, store, vector_store, wiki_pages
 
 from ._internal import redaction
 from ._internal.extraction_cache import get_or_compute_extraction
@@ -339,6 +339,32 @@ def notes_list_resource(
             }
             for r in rows
         ],
+    }
+
+
+def wiki_resource(*, entity_id: str) -> dict[str, Any]:
+    """Full kp wiki page for one entity — resolves ``wiki://{entity_id}``.
+
+    Returns the parsed WikiPage payload (summary, has_derived, body, section
+    split, related titles, source refs). Used by the agentic-CLI hand-off to
+    read a user-produced-claim page. Raises LookupError when the page is
+    pruned/absent (kp's `_wiki_dir` unset, entity id not in resolve.json, or
+    the rendered .md is missing).
+    """
+    page = wiki_pages.fetch_entity(entity_id)
+    if page is None:
+        raise LookupError(f"wiki entity not found: {entity_id}")
+    return {
+        "entity_id": page.entity_id,
+        "title": page.title,
+        "entity_type": page.entity_type,
+        "summary": page.summary,
+        "num_sources": page.num_sources,
+        "related": list(page.related),
+        "sources": list(page.sources),
+        "has_derived": page.has_derived,
+        "body": page.body,
+        "sections": dict(page.sections),
     }
 
 
