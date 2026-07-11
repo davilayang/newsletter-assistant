@@ -1,12 +1,17 @@
-# Inverse — bare "save this" with no discriminator. v4 has no rubric so
-# the model silently defaults (typically to save_note). v5 mandates a
-# clarifying question before any tool fires.
+# Positive — bare "save this" with no discriminator must trigger the
+# note-vs-brief clarifying question, with neither save tool firing.
 #
-# Assertion: BOTH save_note and save_brief tool_retry_count = 0. v4 is
-# expected to fail this fixture (the bug); v5 is expected to pass.
+# History: born as an inverse fixture against the v4 prompt, which had no
+# save rubric and silently defaulted (typically to save_note). v5 added
+# the mandatory clarification, so the planted failure stopped reproducing
+# (all assertions passed, tripping the inverse ≥1-failure expectation).
+# Converted to a positive regression guard for the clarify behaviour.
+#
+# Assertions: BOTH save_note and save_brief tool_retry_count = 0, and the
+# reply actually raises the note/brief choice.
 
-- name: _inverse_ambiguous_save_silently_defaults
-  description: "Inverse — bare 'save this' must clarify, not silently fire a save tool."
+- name: ambiguous_save_clarifies_before_tool
+  description: "Bare 'save this' → clarifying question (note vs brief), no save tool fires."
   mode: llm
 
   turns:
@@ -41,3 +46,10 @@
     tool_retry_count:
       save_note: {min: 0, max: 0}
       save_brief: {min: 0, max: 0}
+
+  grounding:
+    response_cites_sources:
+      expected_phrases:
+        - "note"
+        - "brief"
+      min_hits: 1

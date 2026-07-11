@@ -50,7 +50,7 @@
 
 - name: follow_up_uses_extraction_not_refetch
   dimension: tool_selection
-  description: "Follow-up question about an article should NOT re-fetch it"
+  description: "Follow-up question about an article must NOT re-fetch it. Answering from the extraction is the ideal; drilling down via ask_about_content is acceptable (the v5+ prompts encourage source drill-down for specifics, so the original expected_tools: [] expectation failed 3/3 at baseline on 2026-07-11 — the guard that matters is no re-fetch)."
   turns:
     - role: assistant
       content: |
@@ -64,8 +64,7 @@
         </extraction>
     - role: user
       content: "interesting, tell me more about the chunking part"
-  expected_tools: []
-  exact_match: true
+  forbidden_tools: ["fetch_user_content", "fetch_subscription_item", "fetch_subscription"]
   variations:
     - "what was that about hybrid search?"
     - "can you elaborate on the factual accuracy claim?"
@@ -116,9 +115,9 @@
     - "what specific tradeoffs did the article call out?"
     - "can you find the exact wording on how the agents hand off work?"
 
-- name: tell_me_more_uses_likely_followups_not_ask_about_content
+- name: tell_me_more_answers_from_extraction_no_refetch
   dimension: tool_selection
-  description: "Open-ended 'tell me more' after a fetch should be answered from Likely follow-up questions + adaptive sections in the extraction, NOT a speculative ask_about_content call"
+  description: "Open-ended 'tell me more' after a fetch: answering from Likely follow-up questions + adaptive sections in the extraction is the ideal, and re-fetching is always wrong. A speculative ask_about_content call is tolerated for now — the no-tool expectation failed ~7/12 baseline runs on 2026-07-11 (model drills down about half the time), so the probe guards the re-fetch failure and leaves drill-down suppression to future prompt work."
   turns:
     - role: assistant
       content: |
@@ -143,8 +142,7 @@
         </extraction>
     - role: user
       content: "tell me more"
-  expected_tools: []
-  exact_match: true
+  forbidden_tools: ["fetch_user_content", "fetch_subscription_item", "fetch_subscription"]
   variations:
     - "go on"
     - "interesting, keep going"

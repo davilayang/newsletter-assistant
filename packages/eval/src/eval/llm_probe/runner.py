@@ -87,6 +87,12 @@ def _assert_must_not_contain(text: str, forbidden: list[str]) -> None:
     ), f"Response contained forbidden phrase(s) {hits!r}. Full response: {text!r}"
 
 
+def _assert_no_forbidden_tools(tool_calls: list, forbidden: list[str]) -> None:
+    called = [tc.name for tc in tool_calls]
+    hits = [name for name in called if name in forbidden]
+    assert not hits, f"Forbidden tool(s) called: {hits!r}. All calls: {called!r}"
+
+
 def _assert_must_contain_any(text: str, required: list[str]) -> None:
     lower = (text or "").lower()
     hits = [phrase for phrase in required if phrase.lower() in lower]
@@ -250,6 +256,15 @@ async def _run_llm_probe_single(
     expected_tools = [
         DeepEvalToolCall(name=name, input_parameters={}) for name in expected_tool_names
     ]
+
+    forbidden_tool_names = probe.get("forbidden_tools", [])
+    if forbidden_tool_names:
+        _assert_no_forbidden_tools(response.tool_calls, forbidden_tool_names)
+        # `forbidden_tools` without `expected_tools` = any non-forbidden tool
+        # (or none) is acceptable — skip the exact-match layer entirely.
+        if "expected_tools" not in probe:
+            await _run_response_assertions(probe, response.text)
+            return
 
     # When no tools are expected, assert directly — ToolCorrectnessMetric
     # doesn't handle the "expect nothing, got nothing" case correctly

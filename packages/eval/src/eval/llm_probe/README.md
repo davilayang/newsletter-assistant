@@ -94,6 +94,7 @@ reserved for `post_session` checks only.
       content: "User's spoken message"
   expected_tools: [fetch_subscription_item]   # omitted/empty → "must NOT call any tool"
   exact_match: false                          # require exact ordering of expected_tools
+  forbidden_tools: [fetch_user_content]       # optional — fail if any of these are called; without expected_tools, any OTHER tool (or none) is acceptable
   skip_argument_check: false                  # drop ArgumentCorrectnessMetric for this case
   samples: 3                                  # optional — run the probe N times for stability
   pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
@@ -126,6 +127,11 @@ user turn.
 1. **Tool-call assertions** (DeepEval) — `expected_tools` /
    `exact_match` / `skip_argument_check`. Uses
    `ToolCorrectnessMetric` + (optionally) `ArgumentCorrectnessMetric`.
+   `forbidden_tools` is a deterministic pre-check (no DeepEval): the
+   probe fails if any listed tool is called; when `expected_tools` is
+   absent it replaces the exact-match layer entirely, expressing
+   "anything but these" — used where the ideal is answer-from-context
+   but a drill-down tool is tolerated and only a re-fetch is a bug.
 2. **Substring response assertions** — `response_must_not_contain` /
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no

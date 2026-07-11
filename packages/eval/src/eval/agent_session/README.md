@@ -146,7 +146,7 @@ agent_session/
 │   ├── _inverse_stale_anchor_recap.yaml         no_unsolicited_recap inverse (stale anchor recap)
 │   ├── save_brief_lands_on_explicit_request.yaml llm — save_brief fires on explicit request; save_note does not
 │   ├── resume_offers_open_thread.yaml           llm — content-scoped resume: [resume] block in fetch result → agent picks up open thread, not cold summary
-│   └── _inverse_ambiguous_save_silently_defaults.yaml llm — bare "save this" without qualifier; neither save fires
+│   └── ambiguous_save_clarifies_before_tool.yaml llm — bare "save this" → note-vs-brief clarification; neither save fires (converted from inverse once the v5 rubric fixed the silent default)
 ├── assertions/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass
