@@ -22,6 +22,7 @@ class IsolatedPaths:
     data: Path
     sessions_db: Path
     corpus_db: Path
+    user_model_db: Path
 
 
 @contextmanager
@@ -32,6 +33,7 @@ def isolated_data_dir(tmp_dir: Path) -> Generator[IsolatedPaths, None, None]:
         data=tmp_dir,
         sessions_db=tmp_dir / "sessions.db",
         corpus_db=tmp_dir / "corpus.db",
+        user_model_db=tmp_dir / "user_model.db",
     )
 
     originals = {
@@ -43,7 +45,7 @@ def isolated_data_dir(tmp_dir: Path) -> Generator[IsolatedPaths, None, None]:
 
     _db.DB_PATH = paths.sessions_db
     session_store.DB_PATH = paths.sessions_db
-    user_store.DB_PATH = paths.sessions_db
+    user_store.DB_PATH = paths.user_model_db
     store.DB_PATH = paths.corpus_db
 
     try:

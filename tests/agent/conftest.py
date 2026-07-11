@@ -1,9 +1,14 @@
 # tests/agent/conftest.py
 """Shared fixtures for agent evaluation tests."""
 
+import importlib
 import os
 
 import pytest
+
+# `import core.llm.call` would resolve to the re-exported `call` function
+# (core.llm/__init__.py shadows the submodule name); importlib gets the module.
+_core_llm_call_module = importlib.import_module("core.llm.call")
 
 from agent.tools import (
     ask_about_content,
@@ -71,6 +76,35 @@ def all_tools() -> list:
         recall,
         start_apply_coaching,
     ]
+
+
+async def _blocked_invoke_chain(*args, **kwargs):
+    raise RuntimeError(
+        "Real LLM call blocked by tests/agent/conftest.py — patch core.llm.call / "
+        "core.llm.call_structured (or the tool-level extract boundary) in the test."
+    )
+
+
+@pytest.fixture(autouse=True)
+def _no_real_llm_or_real_db(request, tmp_path, monkeypatch):
+    """Unit tests must never hit a real LLM or the real data/ DBs.
+
+    `_invoke_chain` is the single chokepoint both `core.llm.call` and
+    `core.llm.call_structured` route through, so blocking it covers every
+    import-time alias (`llm_call` in agent tools, summarize, extraction_cache).
+    DB writes are redirected to tmp via the same helper agent_session uses.
+    Eval-marked tests manage their own isolation and real-LLM access.
+    """
+    if request.node.get_closest_marker("eval") or request.node.get_closest_marker(
+        "agent_session"
+    ):
+        yield
+        return
+    from eval.agent_session.isolation import isolated_data_dir
+
+    monkeypatch.setattr(_core_llm_call_module, "_invoke_chain", _blocked_invoke_chain)
+    with isolated_data_dir(tmp_path):
+        yield
 
 
 def pytest_configure(config):

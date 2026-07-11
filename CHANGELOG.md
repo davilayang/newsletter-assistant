@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`poe check` no longer writes junk rows into the real `data/corpus.db` or makes unmocked LLM calls.** Several `tests/agent` suites (rss dispatch, subscriptions, kp_queue) patched the narrative call (`core.llm.call`) but left the parallel structured-output calls unpatched, so every run fired real `call_structured` topic-card/followups requests and persisted the results (observed 2026-07-11: +16 `topic_attrs` rows per run of `test_tools_rss_dispatch.py` alone, ~10s of paid LLM latency). An autouse fixture in `tests/agent/conftest.py` now blocks `core.llm.call._invoke_chain` — the single chokepoint both `call` and `call_structured` route through, covering every import-time alias — and redirects all SQLite writes to a per-test tmp dir via `eval.agent_session.isolation.isolated_data_dir`; `eval`- and `agent_session`-marked tests are exempt (they manage their own isolation and real-LLM access). Also fixes a stale binding in that isolation helper: `user_store.DB_PATH` now points at a tmp `user_model.db` instead of `sessions.db` (pre-Phase-2 leftover). (`tests/agent/conftest.py`, `packages/eval/src/eval/agent_session/isolation.py`)
+
 ---
 
 ## [0.46.0] — 2026-07-11
