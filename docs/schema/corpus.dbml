@@ -1,7 +1,14 @@
 // corpus.db — fetched content + entity index + Topic Card + MCP cache
 //
-// Source-of-truth: packages/knowledge/src/knowledge/store.py
+// Source-of-truth: packages/knowledge/src/knowledge/schema/corpus.sql (DDL)
+//                  + packages/knowledge/src/knowledge/store.py (ALTER-chain migrations)
 //                  + packages/mcp/src/mcp_server/_internal/extraction_cache.py (extractions)
+//
+// Timestamp defaults below show the canonical +00:00 ISO-8601 form from
+// corpus.sql. Pre-existing DB files created before the timestamp unification
+// keep the legacy `Z`-form strftime default in their embedded DDL — row
+// values were rewritten by the user_version=1 connect hook, column defaults
+// are not (SQLite ALTER can't change a default without a table rebuild).
 // Live path:       data/corpus.db
 // Rendered:        https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96
 //
@@ -21,7 +28,7 @@ Table newsletters {
   newsletter_date DATE
   subject TEXT [not null, default: '']
   content_md TEXT [not null, default: '']
-  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%S+00:00','now')`]
 
   Indexes {
     (source_key, newsletter_date) [unique]
@@ -46,8 +53,8 @@ Table contents {
   fetch_attempts INTEGER [not null, default: 0]
   vector_status TEXT [not null, default: 'pending']
   entity_status TEXT [not null, default: 'pending']
-  last_accessed_at TIMESTAMP [not null]
-  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+  last_accessed_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%S+00:00','now')`]
+  stored_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%S+00:00','now')`]
 
   Indexes {
     newsletter_id [name: 'idx_contents_newsletter_id']
@@ -59,7 +66,7 @@ Table contents {
   Note: '''
     knowledge/schema/corpus.sql (contents block) — fetched-content rows. content_id is the canonical join key
     used across this DB (entities, topic_attrs, extractions) and across DBs
-    (sessions.policy_log.topic_content_id and research.contexts.source_id
+    (sessions.policy_log.topic_content_id and sessions.tool_calls.content_id
     point here — application-level only, no cross-DB FK).
   '''
 }
@@ -68,7 +75,7 @@ Table entities {
   id INTEGER [pk, increment]
   name TEXT [not null]
   content_id TEXT [not null, ref: > contents.content_id, note: 'ON DELETE CASCADE']
-  mentioned_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%SZ','now')`]
+  mentioned_at TIMESTAMP [not null, default: `strftime('%Y-%m-%dT%H:%M:%S+00:00','now')`]
 
   Indexes {
     name [name: 'idx_entities_name']

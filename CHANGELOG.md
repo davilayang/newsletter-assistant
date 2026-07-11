@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.0] — 2026-07-11
+
 ### Added
 
 - **`data/user_model.db` — the durable-user-model DB, third leg of the 3-DB topology (rebuildable `corpus.db` cache / prunable `sessions.db` audit / never-pruned `user_model.db`).** `facts`, `facts_history`, and `profile_attrs` move out of `sessions.db` into their own file (DDL unchanged, from `knowledge/schema/user_model.sql`). Existing rows migrate via `scripts/migrate_user_model.py` — a manual one-off per environment: `.backup` snapshot, ATTACH-copy, per-table checksum verification (row count + sum of column lengths), `foreign_key_check` + `integrity_check`, `user_version=2` stamp, then the source tables are **renamed `*_dormant`** (not dropped) so rollback stays possible while any stale `sessions.db` reader fails loudly instead of silently reading old rows — dropping `*_dormant` is a separate manual step after soak. Safe to rerun and safe on a fresh environment: the script always ensures `user_model.db` exists even when there's nothing to copy, since Datasette lists it as a positional file and refuses to boot when it's missing. Consumers updated: replay's `profile_card_at` reads the sibling `user_model.db` (falls back to `sessions.db` for pre-migration snapshots and logs which file supplied the card, so replay against an archived snapshot can't silently use the wrong point-in-time card), Datasette serves it + the Active-facts dashboard queries it, the deploy backup list includes it, and `schema-check` gains a split-out `user_model.dbml` while ignoring transitional `*_dormant` names. (`packages/knowledge/src/knowledge/user_store.py`, `packages/core/src/core/config.py`, `scripts/migrate_user_model.py`, `packages/eval/src/eval/replay/session.py`)

@@ -1,6 +1,7 @@
 // sessions.db — voice/text session transcripts + per-turn audit
 //
-// Source-of-truth: packages/knowledge/src/knowledge/session_store.py
+// Source-of-truth: packages/knowledge/src/knowledge/schema/sessions.sql (DDL)
+//                  + packages/knowledge/src/knowledge/session_store.py (ALTER-chain migrations)
 // (user-level facts + profile_attrs moved to user_model.db — see
 //  user_model.dbml; legacy *_dormant copies may linger in migrated files)
 // Live path:       data/sessions.db
@@ -242,10 +243,4 @@ TableGroup audit [color: #888] {
   lens_log
   policy_log
   core_llm_calls
-}
-
-TableGroup user_memory [color: #4a7] {
-  facts
-  facts_history
-  profile_attrs
 }
