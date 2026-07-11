@@ -210,15 +210,14 @@ def test_fetch_entity_malformed_resolve_entry_returns_none(
     assert wiki_pages.fetch_entity("e_broken") is None
 
 
-# ── NA-3: derived-bearing pages (mock KP-3 output) ────────────────────────────
+# ── Derived-bearing pages ────────────────────────────────────────────────────
 #
-# Fixture mirrors kp KP-3a's landed render shape (kp PR #213, 2026-07-11):
-# `has_derived: true` in frontmatter + a `## From my notes` body section on
-# entities carrying promoted-note derived claims. NA reads them so recall + MCP
-# surface the user's own synthesis, typed-separate from Reported/Opinion
-# (framing §7). Follow-up: swap for a snapshot of a real prod page when
-# convenient — until then, this hand-crafted copy is the source of truth for
-# the parser contract.
+# Fixture mirrors the kp wiki-render shape for entities carrying a promoted-
+# note `derived` claim: `has_derived: true` on the resolve.json entity entry
+# and a `## From my notes` body section on the .md. NA reads them so recall +
+# MCP surface the user's own synthesis, typed-separate from Reported/Opinion
+# (framing §7). A companion drift-guard against a real prod snapshot lives at
+# `test_fetch_entity_against_real_prod_snapshot` below.
 
 _DERIVED_PAGE = """\
 ---
@@ -274,10 +273,10 @@ def _build_derived_wiki(tmp: Path) -> Path:
 def test_fetch_entity_surfaces_has_derived_true(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # kp KP-3a stamps `has_derived: true` on the resolve.json entity entry
-    # (NOT the .md frontmatter — verified against real prod output 2026-07-11).
-    # NA reads it from resolve so recall can present "From my notes" as user
-    # synthesis, typed-separate from Reported/Opinion (framing §7).
+    # `has_derived` lives on the resolve.json entity entry, NOT the .md
+    # frontmatter. NA reads it from resolve so recall can present "From my
+    # notes" as user synthesis, typed-separate from Reported/Opinion
+    # (framing §7).
     wiki = _build_derived_wiki(tmp_path)
     monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
 
@@ -303,9 +302,9 @@ def test_fetch_entity_splits_body_into_sections(
 
 
 # ── Drift-guard against a real prod snapshot ─────────────────────────────────
-# Frozen copy of one prod entity carrying a promoted note (kp KP-3a render,
-# pulled 2026-07-11). Guards against silent kp-side render-shape drift breaking
-# NA's parser. Refresh via ssh pull when kp changes the render contract.
+# Frozen copy of one prod entity carrying a promoted note. Guards against
+# silent kp-side render-shape drift breaking NA's parser. Refresh via ssh
+# pull when kp changes the render contract.
 
 _SNAPSHOT_DIR = Path(__file__).parent / "fixtures" / "wiki_snapshot"
 _SNAPSHOT_ENTITY_ID = "e_3ddfee787f164aa2"

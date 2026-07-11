@@ -169,7 +169,7 @@ def test_search_knowledge_sessions_drops_missing_session_id(
 
 
 def test_search_knowledge_wiki_lane_returns_wiki_uris(
-    raw_store_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     """`sources=["wiki"]` fans out to `search_wiki` and yields
     `wiki://{entity_id}` URIs the `wiki_resource` handler can resolve."""
@@ -196,7 +196,7 @@ def test_search_knowledge_wiki_lane_returns_wiki_uris(
         out = tools.search_knowledge(
             query="agent harness",
             sources=["wiki"],
-            db_path=raw_store_path,
+            db_path=corpus_path,
         )
     uris = [item["uri"] for item in out["items"]]
     assert "wiki://e_ah" in uris

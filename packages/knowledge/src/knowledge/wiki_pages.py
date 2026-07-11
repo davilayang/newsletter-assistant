@@ -113,8 +113,8 @@ def fetch_entity(
             sources=[str(s) for s in _as_list(meta.get("sources"))],
             stale=expected_page_hash is not None
             and expected_page_hash != ent.get("page_hash"),
-            # kp KP-3a (PR #213) stamps `has_derived` on the resolve entity
-            # entry, not the .md frontmatter (verified against prod 2026-07-11).
+            # `has_derived` lives on the resolve entry, not the .md frontmatter
+            # — kp writes it only when synthesizing the entity index.
             has_derived=bool(ent.get("has_derived", False)),
             body=body,
             sections=_split_body_sections(body),
