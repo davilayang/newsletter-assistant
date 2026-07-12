@@ -1,4 +1,9 @@
-from agent.tools.grounding import build_citable_units
+from agent.tools.grounding import (
+    Claim,
+    GroundedAnswer,
+    build_citable_units,
+    verify_grounding,
+)
 
 
 def test_build_citable_units_splits_and_strips():
@@ -22,3 +27,62 @@ def test_build_citable_units_windows_unpunctuated_transcript():
     units = build_citable_units(blob)
     assert len(units) > 1  # not one blob
     assert all(len(u) <= 500 for u in units)  # each unit localises a citation
+
+
+UNITS = [
+    "The model was trained on 8 GPUs.",  # 0
+    "Ada Lovelace wrote the first algorithm.",  # 1
+    "It cost about forty dollars.",  # 2
+]
+
+
+def test_grounded_when_tokens_present_in_cited_units():
+    ans = GroundedAnswer(claims=[Claim(text="Trained on 8 GPUs", cited_indices=[0])])
+    res = verify_grounding(ans, UNITS)
+    assert res.ungrounded_claims == []
+
+
+def test_ungrounded_when_number_absent_from_cited_unit():
+    ans = GroundedAnswer(claims=[Claim(text="Trained on 64 GPUs", cited_indices=[0])])
+    res = verify_grounding(ans, UNITS)
+    assert [c.text for c in res.ungrounded_claims] == ["Trained on 64 GPUs"]
+
+
+def test_ungrounded_when_entity_absent_from_cited_unit():
+    ans = GroundedAnswer(
+        claims=[Claim(text="Grace Hopper wrote it", cited_indices=[1])]
+    )
+    res = verify_grounding(ans, UNITS)
+    assert len(res.ungrounded_claims) == 1  # neither "Grace" nor "Hopper" in unit 1
+
+
+def test_entity_paraphrase_passes_per_word():
+    # codex review: per-word match tolerates paraphrase — "Lovelace" alone resolves
+    ans = GroundedAnswer(
+        claims=[Claim(text="The Lovelace algorithm", cited_indices=[1])]
+    )
+    res = verify_grounding(ans, UNITS)
+    assert res.ungrounded_claims == []
+
+
+def test_ungrounded_on_dangling_index():
+    ans = GroundedAnswer(claims=[Claim(text="8 GPUs", cited_indices=[9])])
+    res = verify_grounding(ans, UNITS)
+    assert len(res.ungrounded_claims) == 1
+
+
+def test_tokenless_claim_passes_layer1():
+    ans = GroundedAnswer(claims=[Claim(text="it was expensive", cited_indices=[2])])
+    res = verify_grounding(ans, UNITS)
+    assert res.ungrounded_claims == []  # no checkable token — Layer 2's job (deferred)
+
+
+def test_sentence_initial_capital_is_not_an_entity():
+    # POC 2026-07-12 regression: a true claim whose only capitals are sentence-initial
+    # ("They", "Search") must NOT false-reject. Cited unit lacks those words verbatim;
+    # they're not entities. WITHOUT the _CAP_STOP filter this was 43% of real claims.
+    ans = GroundedAnswer(
+        claims=[Claim(text="They ran two searches.", cited_indices=[0])]
+    )
+    res = verify_grounding(ans, UNITS)
+    assert res.ungrounded_claims == []  # "They" is not an entity → nothing to fail on
