@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **In-tool grounding verifier for `ask_about_content`, behind `ASK_ABOUT_CONTENT_VERIFY` (default off).** The one generative drill-down tool now verifies its sub-agent's answer against source *inside the tool call*, before it reaches the voice agent — so a hallucinated deep-dive answer never becomes the ground truth downstream checks lean on (framing §9.1 reliability precondition). The sub-agent returns structured `{rendered_answer, claims:[{text, cited_indices}]}` pointing at read-time-numbered source units (`build_citable_units` — sentence-split with a fixed-word-window fallback for the rare unpunctuated-legacy transcript). A code-only Layer-1 check (`verify_grounding`) resolves indices and matches hard tokens (numbers / quoted spans) + entity words (capitalized, per-word) against the cited units with **word-boundary matching** so a claimed "4" can't pass on source "64" nor "Ada" on "Adaptive". Three render outcomes: all grounded → speak `rendered_answer` unchanged; some ungrounded → gap-named hedge (names the *kind* of unconfirmed thing — figures / names — never the value, which would re-plant the wrong specific); zero claims → source-boundary refusal (never speak an uncited answer). Flag-off path is byte-for-byte the prior plain path. Semantic-entailment (Layer 2) and render-from-claims coverage-strip remain deferred — the whole-answer-coarse hedge and the sub-agent's claim-completeness are the accepted Phase-0.5 tradeoffs. (`services/agent/src/agent/tools/grounding.py`, `services/agent/src/agent/tools/content.py`, `packages/core/src/core/config.py`)
+
 ---
 
 ## [0.46.1] — 2026-07-11

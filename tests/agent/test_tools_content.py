@@ -294,3 +294,96 @@ async def test_ask_about_content_touches_cached_row() -> None:
 
     assert result == "answer"
     mock_touch.assert_called_once_with(cached.content_id)
+
+
+def _verify_row() -> MagicMock:
+    cached = MagicMock()
+    cached.content_id = "c1"
+    cached.content_md = "The model used 8 GPUs. Training finished Tuesday."
+    return cached
+
+
+@pytest.mark.asyncio
+async def test_ask_about_content_hedges_on_ungrounded_claim() -> None:
+    from agent.tools.grounding import Claim, GroundedAnswer
+
+    async def fake_structured(*, content, instruction, schema, caller_name):
+        ans = GroundedAnswer(
+            rendered_answer="It used 64 GPUs.",  # hallucinated prose
+            claims=[
+                Claim(text="It used 64 GPUs.", cited_indices=[0])
+            ],  # 64 not in unit 0
+        )
+        return ans, MagicMock()
+
+    with (
+        patch(
+            "agent.tools.content.store.get_content_by_id", return_value=_verify_row()
+        ),
+        patch("agent.tools.content.store.touch_content"),
+        patch("agent.tools.content.settings.ask_about_content_verify", True),
+        patch("agent.tools.content.llm_call_structured", new=fake_structured),
+    ):
+        from agent.tools.content import ask_about_content
+
+        out = await ask_about_content._func(
+            _make_context(), content_id="c1", question="How many GPUs?"
+        )
+
+    assert "64" not in out  # unconfirmed value must NOT be spoken (even hedged)
+    assert "figures" in out  # gap-named: names the KIND of gap, not the value
+
+
+@pytest.mark.asyncio
+async def test_ask_about_content_passes_grounded_answer_through() -> None:
+    from agent.tools.grounding import Claim, GroundedAnswer
+
+    async def fake_structured(*, content, instruction, schema, caller_name):
+        ans = GroundedAnswer(
+            rendered_answer="It used 8 GPUs.",
+            claims=[Claim(text="It used 8 GPUs.", cited_indices=[0])],
+        )
+        return ans, MagicMock()
+
+    with (
+        patch(
+            "agent.tools.content.store.get_content_by_id", return_value=_verify_row()
+        ),
+        patch("agent.tools.content.store.touch_content"),
+        patch("agent.tools.content.settings.ask_about_content_verify", True),
+        patch("agent.tools.content.llm_call_structured", new=fake_structured),
+    ):
+        from agent.tools.content import ask_about_content
+
+        out = await ask_about_content._func(
+            _make_context(), content_id="c1", question="How many GPUs?"
+        )
+
+    assert out == "It used 8 GPUs."
+
+
+@pytest.mark.asyncio
+async def test_ask_about_content_refuses_on_empty_claims() -> None:
+    # Case 8b: sub-agent asserts something but cites NOTHING → must not be spoken.
+    from agent.tools.grounding import GroundedAnswer
+
+    async def fake_structured(*, content, instruction, schema, caller_name):
+        ans = GroundedAnswer(rendered_answer="It cost two million dollars.", claims=[])
+        return ans, MagicMock()
+
+    with (
+        patch(
+            "agent.tools.content.store.get_content_by_id", return_value=_verify_row()
+        ),
+        patch("agent.tools.content.store.touch_content"),
+        patch("agent.tools.content.settings.ask_about_content_verify", True),
+        patch("agent.tools.content.llm_call_structured", new=fake_structured),
+    ):
+        from agent.tools.content import ask_about_content
+
+        out = await ask_about_content._func(
+            _make_context(), content_id="c1", question="What did it cost?"
+        )
+
+    assert "two million" not in out  # uncited assertion suppressed
+    assert "source" in out  # source-boundary refusal spoken

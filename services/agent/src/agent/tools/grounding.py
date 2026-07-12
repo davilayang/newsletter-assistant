@@ -1,0 +1,202 @@
+import re
+
+from dataclasses import dataclass
+
+from pydantic import BaseModel, Field
+
+_MAX_UNIT_CHARS = 500  # a unit longer than this won't localise a citation usefully
+
+
+def _window(text: str, size: int = 320) -> list[str]:
+    out: list[str] = []
+    cur = ""
+    for w in text.split():
+        if cur and len(cur) + len(w) + 1 > size:
+            out.append(cur)
+            cur = ""
+        cur = f"{cur} {w}".strip()
+    if cur:
+        out.append(cur)
+    return out
+
+
+def build_citable_units(content_md: str) -> list[str]:
+    # ponytail: naive sentence split (breaks on "Dr."/decimals — harmless for
+    # citation resolution). Real prod finding (2026-07-11): caption-sourced
+    # transcripts can have ~4 periods in 72KB, so sentence-split alone yields
+    # giant units — any over-long unit is re-chunked into fixed word windows so
+    # a citation still points at a localisable span. Ceiling: window boundaries
+    # are arbitrary; upgrade to a real tokenizer only if the POC shows it costs recall.
+    units: list[str] = []
+    for s in re.split(r"(?<=[.!?])\s+", content_md):
+        s = s.strip()
+        if not s:
+            continue
+        units.extend(_window(s) if len(s) > _MAX_UNIT_CHARS else [s])
+    return units
+
+
+class Claim(BaseModel):
+    text: str
+    cited_indices: list[int] = Field(default_factory=list)
+
+
+class GroundedAnswer(BaseModel):
+    rendered_answer: str = ""  # natural-prose reply — what the tool speaks
+    claims: list[Claim] = Field(
+        default_factory=list
+    )  # evidence pointers — verified only
+
+
+@dataclass(frozen=True)
+class GroundingResult:
+    grounded_claims: list[Claim]
+    ungrounded_claims: list[Claim]
+
+
+# Hard tokens (numbers + quoted spans): exact substring. Entity words
+# (capitalized): matched per-word (codex review) so paraphrase survives.
+_HARD_RE = re.compile(r'"[^"]+"|\b\d[\d,.]*\b')
+_ENTITY_RE = re.compile(r"\b[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*")
+
+# ponytail: _CAP_STOP is a STOPGAP, not a principled fix (codex 2026-07-12) — a
+# single-word-capitalization + denylist heuristic rots when phrasing/casing shifts
+# across content types. Ceiling/upgrade path: if false-reject creeps back (watch via
+# Task 6 scores), narrow the entity check to only unambiguously-extractable anchors —
+# numbers, quoted spans, and MULTI-word proper-noun runs — and drop single-word
+# capitalization inference entirely. Kept as-is for Phase 0.5 because the POC showed
+# it drives false-reject to ~0 on real content and the lexical check is opportunistic
+# (not load-bearing), so the cheap heuristic is proportionate. Don't over-invest here.
+#
+# Capitalized function words that are NOT entities — they appear capitalized only
+# because a claim is a sentence and they start it (or a clause). POC 2026-07-12:
+# WITHOUT this filter, sentence-initial capitals ("They", "Search", "Two",
+# "Connections", "State"…) counted as entities and false-rejected 43% (9/21) of
+# true conceptual claims — every one an R3 false-reject (L2 confirmed entailed).
+# Filtering these + the claim's own first word collapsed false-reject to ~0 (1/20)
+# with zero loss of true catch (adversarial still 5/5 refused, 0 false-pass).
+_CAP_STOP = frozenset(
+    {
+        "The",
+        "They",
+        "It",
+        "This",
+        "That",
+        "These",
+        "Those",
+        "Two",
+        "Each",
+        "An",
+        "A",
+        "In",
+        "Their",
+        "There",
+        "He",
+        "She",
+        "We",
+        "You",
+        "Search",
+        "Connections",
+        "State",
+        "Both",
+        "Some",
+        "All",
+        "One",
+        "First",
+        "Second",
+        "Third",
+        "Its",
+        "His",
+        "Her",
+        "Our",
+        "When",
+        "While",
+        "If",
+        "As",
+        "For",
+    }
+)
+
+
+def _hard_tokens(text: str) -> list[str]:
+    return [t.strip('"').strip() for t in _HARD_RE.findall(text)]
+
+
+def _hard_present(cited: str, tok: str) -> bool:
+    # Boundary-aware, NOT plain substring (codex 2026-07-12): a claimed "4" must
+    # not match inside source "64", nor "0.45". Guard both sides against adjacent
+    # word chars, digits, dots, commas so a number is a standalone value.
+    return re.search(rf"(?<![\w.,]){re.escape(tok)}(?![\w.,])", cited) is not None
+
+
+def _word_present(cited: str, word: str) -> bool:
+    # Word-boundary match (codex 2026-07-12): entity "Ada" must not match inside
+    # "Adaptive". Both sides on \b.
+    return re.search(rf"\b{re.escape(word)}\b", cited) is not None
+
+
+def _entity_words(text: str) -> list[str]:
+    words = text.split()
+    initial = words[0] if words else ""
+    out: list[str] = []
+    for run in _ENTITY_RE.findall(text):
+        for w in run.split():  # per-word, not the whole run
+            if w in _CAP_STOP or w == initial:
+                continue  # sentence-initial / function-word capital, not an entity
+            out.append(w)
+    return out
+
+
+def verify_grounding(answer: GroundedAnswer, units: list[str]) -> GroundingResult:
+    grounded: list[Claim] = []
+    ungrounded: list[Claim] = []
+    for claim in answer.claims:
+        if any(i < 0 or i >= len(units) for i in claim.cited_indices):
+            ungrounded.append(claim)  # dangling pointer
+            continue
+        cited = " ".join(units[i] for i in claim.cited_indices).lower()
+        hard_ok = all(_hard_present(cited, t.lower()) for t in _hard_tokens(claim.text))
+        ent_ok = all(_word_present(cited, w.lower()) for w in _entity_words(claim.text))
+        if hard_ok and ent_ok:
+            grounded.append(claim)  # incl. tokenless claims (Layer 2 deferred)
+        else:
+            ungrounded.append(claim)
+    return GroundingResult(grounded, ungrounded)
+
+
+def _gap_hedge(ungrounded: list[Claim]) -> str:
+    # Gap-named hedge (framing §9 Q5: name the specific gap, not a blank "part of
+    # that"). Names WHAT KIND of thing couldn't be backed — a figure / a name —
+    # NOT the unconfirmed value: echoing "64 GPUs, unconfirmed" would still plant
+    # the wrong number in the listener's ear, defeating a verifier meant to keep
+    # bad specifics out of memory. Kind derived from the failed claim's token class.
+    kinds: set[str] = set()
+    for c in ungrounded:
+        if _hard_tokens(c.text):
+            kinds.add("figures")
+        if _entity_words(c.text):
+            kinds.add("names")
+    what = " or ".join(sorted(kinds)) or "details"
+    return (
+        f"I looked, but I couldn't confirm the {what} in that against the source — "
+        "I don't want to give you something I can't back."
+    )
+
+
+_NO_GROUNDING = "I don't see anything in the source that directly answers that."
+
+
+def render_verified_reply(answer: GroundedAnswer, result: GroundingResult) -> str:
+    # Three outcomes:
+    #  - zero claims → the sub-agent grounded NOTHING (its own "not in source"
+    #    signal, or an uncited assertion — Case 8b). Refuse uniformly on the
+    #    source's boundary; never trust an uncited rendered_answer.
+    #  - some ungrounded → gap-named hedge (names the KIND of unconfirmed thing).
+    #  - all grounded → speak the natural prose unchanged.
+    # ponytail: still whole-answer coarse — partial-strip (speak only the grounded
+    # portion) deferred until the POC shows it's worth the prose surgery.
+    if not result.grounded_claims and not result.ungrounded_claims:
+        return _NO_GROUNDING
+    if result.ungrounded_claims:
+        return _gap_hedge(result.ungrounded_claims)
+    return answer.rendered_answer

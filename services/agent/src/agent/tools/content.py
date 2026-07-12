@@ -4,7 +4,9 @@
 import asyncio
 import logging
 
+from core.config import settings
 from core.llm import call as llm_call
+from core.llm import call_structured as llm_call_structured
 from knowledge import store
 from knowledge.fetcher import fetch_and_cache, tiers_for_url
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
@@ -19,6 +21,12 @@ from ._common import (
     persist_topic_card,
     spawn_publish_followups,
     validate_url,
+)
+from .grounding import (
+    GroundedAnswer,
+    build_citable_units,
+    render_verified_reply,
+    verify_grounding,
 )
 from .subscriptions import _FILLER_GRACE_S
 
@@ -264,14 +272,46 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         "knowledge.\n\n"
         f"Question: {question}"
     )
+    if not settings.ask_about_content_verify:
+        try:
+            result = await llm_call(
+                content=cached.content_md,
+                instruction=instruction,
+                caller_name="ask_about_content",
+            )
+        except Exception:
+            logger.warning("ask_about_content: sub-agent failed", exc_info=True)
+            return (
+                "Sorry, I couldn't process that question right now. Please try again."
+            )
+        logger.info("ask_about_content: answered in %d chars", len(result.text))
+        return result.text
+
+    units = build_citable_units(cached.content_md)
+    numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
+    grounded_instruction = (
+        instruction + "\n\nThe prior message's source lines are numbered `[i]`. "
+        "Put your natural spoken reply in `rendered_answer`. In `claims`, list the "
+        "factual claims it makes; each cites the `[i]` indices that support it. If "
+        "the answer is not in the source, leave claims empty."
+    )
     try:
-        result = await llm_call(
-            content=cached.content_md,
-            instruction=instruction,
+        # Pass the NUMBERED source as the cacheable content message (not the uncached
+        # instruction tail) so a large numbered transcript isn't re-sent full-price
+        # on every same-content drill-down (real sessions do 2+ calls per content).
+        answer, _ = await llm_call_structured(
+            content=numbered,
+            instruction=grounded_instruction,
+            schema=GroundedAnswer,
             caller_name="ask_about_content",
         )
     except Exception:
-        logger.warning("ask_about_content: sub-agent failed", exc_info=True)
+        logger.warning("ask_about_content: verify sub-agent failed", exc_info=True)
         return "Sorry, I couldn't process that question right now. Please try again."
-    logger.info("ask_about_content: answered in %d chars", len(result.text))
-    return result.text
+    res = verify_grounding(answer, units)
+    logger.info(
+        "ask_about_content: %d grounded, %d ungrounded claim(s)",
+        len(res.grounded_claims),
+        len(res.ungrounded_claims),
+    )
+    return render_verified_reply(answer, res)

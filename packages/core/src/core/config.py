@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ollama_api_key: str = ""
 
+    ask_about_content_verify: bool = Field(
+        default=False,
+        description="Verify ask_about_content sub-agent answers against source in-tool "
+        "(structured citations + Layer-1 grounding check) before returning to the voice agent.",
+    )
+
     # Content fetcher — fetching itself runs in kp's standalone service.
     # Per-tier API keys (jina, rapidapi, tavily, llamaparse, youtube proxy)
     # live in kp's env, not NA's.
