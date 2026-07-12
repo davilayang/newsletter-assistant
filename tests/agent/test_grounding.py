@@ -77,6 +77,22 @@ def test_tokenless_claim_passes_layer1():
     assert res.ungrounded_claims == []  # no checkable token — Layer 2's job (deferred)
 
 
+def test_number_substring_does_not_false_pass():
+    # codex 2026-07-12: "4" must NOT match inside "64" — word-boundary, not substring.
+    units = ["The model used 64 GPUs."]
+    ans = GroundedAnswer(claims=[Claim(text="It used 4 GPUs", cited_indices=[0])])
+    res = verify_grounding(ans, units)
+    assert len(res.ungrounded_claims) == 1
+
+
+def test_entity_substring_does_not_false_pass():
+    # codex 2026-07-12: "Ada" must NOT match inside "Adaptive" — word-boundary.
+    units = ["Adaptive routing was used."]
+    ans = GroundedAnswer(claims=[Claim(text="It used Ada tooling", cited_indices=[0])])
+    res = verify_grounding(ans, units)
+    assert len(res.ungrounded_claims) == 1
+
+
 def test_sentence_initial_capital_is_not_an_entity():
     # POC 2026-07-12 regression: a true claim whose only capitals are sentence-initial
     # ("They", "Search") must NOT false-reject. Cited unit lacks those words verbatim;

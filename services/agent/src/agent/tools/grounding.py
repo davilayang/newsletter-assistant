@@ -122,6 +122,19 @@ def _hard_tokens(text: str) -> list[str]:
     return [t.strip('"').strip() for t in _HARD_RE.findall(text)]
 
 
+def _hard_present(cited: str, tok: str) -> bool:
+    # Boundary-aware, NOT plain substring (codex 2026-07-12): a claimed "4" must
+    # not match inside source "64", nor "0.45". Guard both sides against adjacent
+    # word chars, digits, dots, commas so a number is a standalone value.
+    return re.search(rf"(?<![\w.,]){re.escape(tok)}(?![\w.,])", cited) is not None
+
+
+def _word_present(cited: str, word: str) -> bool:
+    # Word-boundary match (codex 2026-07-12): entity "Ada" must not match inside
+    # "Adaptive". Both sides on \b.
+    return re.search(rf"\b{re.escape(word)}\b", cited) is not None
+
+
 def _entity_words(text: str) -> list[str]:
     words = text.split()
     initial = words[0] if words else ""
@@ -142,8 +155,8 @@ def verify_grounding(answer: GroundedAnswer, units: list[str]) -> GroundingResul
             ungrounded.append(claim)  # dangling pointer
             continue
         cited = " ".join(units[i] for i in claim.cited_indices).lower()
-        hard_ok = all(t.lower() in cited for t in _hard_tokens(claim.text))
-        ent_ok = all(w.lower() in cited for w in _entity_words(claim.text))
+        hard_ok = all(_hard_present(cited, t.lower()) for t in _hard_tokens(claim.text))
+        ent_ok = all(_word_present(cited, w.lower()) for w in _entity_words(claim.text))
         if hard_ok and ent_ok:
             grounded.append(claim)  # incl. tokenless claims (Layer 2 deferred)
         else:
