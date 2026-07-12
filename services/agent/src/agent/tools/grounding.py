@@ -149,3 +149,41 @@ def verify_grounding(answer: GroundedAnswer, units: list[str]) -> GroundingResul
         else:
             ungrounded.append(claim)
     return GroundingResult(grounded, ungrounded)
+
+
+def _gap_hedge(ungrounded: list[Claim]) -> str:
+    # Gap-named hedge (framing §9 Q5: name the specific gap, not a blank "part of
+    # that"). Names WHAT KIND of thing couldn't be backed — a figure / a name —
+    # NOT the unconfirmed value: echoing "64 GPUs, unconfirmed" would still plant
+    # the wrong number in the listener's ear, defeating a verifier meant to keep
+    # bad specifics out of memory. Kind derived from the failed claim's token class.
+    kinds: set[str] = set()
+    for c in ungrounded:
+        if _hard_tokens(c.text):
+            kinds.add("figures")
+        if _entity_words(c.text):
+            kinds.add("names")
+    what = " or ".join(sorted(kinds)) or "details"
+    return (
+        f"I looked, but I couldn't confirm the {what} in that against the source — "
+        "I don't want to give you something I can't back."
+    )
+
+
+_NO_GROUNDING = "I don't see anything in the source that directly answers that."
+
+
+def render_verified_reply(answer: GroundedAnswer, result: GroundingResult) -> str:
+    # Three outcomes:
+    #  - zero claims → the sub-agent grounded NOTHING (its own "not in source"
+    #    signal, or an uncited assertion — Case 8b). Refuse uniformly on the
+    #    source's boundary; never trust an uncited rendered_answer.
+    #  - some ungrounded → gap-named hedge (names the KIND of unconfirmed thing).
+    #  - all grounded → speak the natural prose unchanged.
+    # ponytail: still whole-answer coarse — partial-strip (speak only the grounded
+    # portion) deferred until the POC shows it's worth the prose surgery.
+    if not result.grounded_claims and not result.ungrounded_claims:
+        return _NO_GROUNDING
+    if result.ungrounded_claims:
+        return _gap_hedge(result.ungrounded_claims)
+    return answer.rendered_answer
