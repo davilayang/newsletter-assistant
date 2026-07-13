@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.5] — 2026-07-13
+
+### Changed
+
+- **Grounding verifier now grounds markdown-emphasised identifiers instead of false-rejecting them.** Medium/markdown source wraps names and versions in italic/bold (`_LLMSchemaCompareOperator_`, `0.4.0_`); the word-char `_` glued to a token defeated the `\b` entity boundary and the number right-guard, so a correctly-cited claim was scored ungrounded and the whole answer coarse-refused. `verify_grounding` now strips `_`/`*` from the cited comparison string (comparison-only — the sub-agent still sees clean numbered units). Caught on a real prod session (`newsletter-dac7acf6a509`, 2026-07-13): the "list all operators" answer cited `LLMSchemaCompareOperator`/`SparkSubmitOperator` verbatim yet refused; post-fix those claims ground. Upgrades such answers `refuse → hedge`, not always to `grounded` — the whole-answer-coarse hedge (one ungrounded sibling claim suppresses the reply) remains a separate, tracked limitation. (`services/agent/src/agent/tools/grounding.py`)
+
+### Added
+
+- **`dump_verify__session.ipynb` — deterministic grounding-verifier replay workbench.** Loads every recorded `ask_about_content` verify call in a session from `sessions.db.core_llm_calls` (numbered source + returned `GroundedAnswer`) and re-runs the production `verify_grounding`/`classify_outcome`/`render_verified_reply` offline — no LLM, no API cost — so a processing change in `grounding.py` shows exactly which real-prod outcomes it flips, with a per-claim trace naming which entity/number missed which cited unit. The LLM-free half of verifier iteration (the prompt axis stays in `ab_subagent__turn.ipynb`); reuses the `replay` substrate readers + renderer, no forked verifier logic. (`packages/eval/notebooks/dump_verify__session.{ipynb,py}`)
+
+---
+
 ## [0.46.4] — 2026-07-13
 
 ### Added

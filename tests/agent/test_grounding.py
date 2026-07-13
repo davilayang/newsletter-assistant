@@ -197,3 +197,30 @@ def test_sentence_initial_capital_is_not_an_entity():
     )
     res = verify_grounding(ans, UNITS)
     assert res.ungrounded_claims == []  # "They" is not an entity → nothing to fail on
+
+
+def test_markdown_emphasis_entity_grounds():
+    # Real prod over-refusal (session dac7acf6a509, 2026-07-13): Medium source wraps an
+    # identifier in italic underscores — "_LLMSchemaCompareOperator_". The \b boundary
+    # can't fire against a word-char "_", so the entity false-rejected and the whole
+    # cited answer was refused ("couldn't confirm the names"). Emphasis must not defeat
+    # the match — the source names the identifier verbatim.
+    units = ["The _LLMSchemaCompareOperator_ compares schemas across databases."]
+    ans = GroundedAnswer(
+        claims=[
+            Claim(
+                text="The LLMSchemaCompareOperator compares schemas", cited_indices=[0]
+            )
+        ]
+    )
+    res = verify_grounding(ans, units)
+    assert res.ungrounded_claims == []
+
+
+def test_markdown_emphasis_number_grounds():
+    # Same prod bug: "_common-ai 0.4.0_" — the trailing italic "_" tripped the number
+    # right-guard, false-rejecting a version present verbatim in the cited unit.
+    units = ["It ships in _apache-airflow-providers-common-ai 0.4.0_ today."]
+    ans = GroundedAnswer(claims=[Claim(text="available in 0.4.0", cited_indices=[0])])
+    res = verify_grounding(ans, units)
+    assert res.ungrounded_claims == []
