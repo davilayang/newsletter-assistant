@@ -38,7 +38,7 @@ from eval.benchmark.verifier.runner import (  # noqa: E402
 pytestmark = [pytest.mark.verifier]
 
 _FIXTURE = (
-    Path(__file__).resolve().parents[1]
+    Path(__file__).resolve().parents[2]
     / "packages"
     / "eval"
     / "src"
@@ -51,7 +51,7 @@ _FIXTURE = (
 _CORPUS_DB = Path(
     os.getenv(
         "VERIFIER_CORPUS_DB",
-        str(Path(__file__).resolve().parents[1] / "data" / "corpus.db"),
+        str(Path(__file__).resolve().parents[2] / "data" / "corpus.db"),
     )
 )
 _ITEMS = load_verifier_golden(_FIXTURE)
