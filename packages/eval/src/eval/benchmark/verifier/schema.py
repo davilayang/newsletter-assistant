@@ -32,7 +32,7 @@ class ItemScore(BaseModel):
 
 class VerifierEvalReport(BaseModel):
     """Aggregate of a run. Rates are REPORT output (directional); the gate is the
-    per-item assert (outcome == expect) done in the pytest shim, not these rates."""
+    per-item matched_expectation assert in the pytest shim, not these rates."""
 
     over_refusal_rate: float
     refusal_miss_rate: float

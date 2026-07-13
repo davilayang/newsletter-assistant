@@ -22,9 +22,10 @@ offline — exercises `build_citable_units → call_structured → verify_ground
 The corpus is a small hand-labelled smoke set (~15-25 items). Deriving a
 pass-rate threshold "just above observed-good" from one run on it is
 curve-fitting — one or two misses swing a rate several points. So the gate is
-a **per-item assert** (`outcome == expect`) done in the pytest shim. The two
-rates (`over_refusal_rate`, `refusal_miss_rate`) are **report output** —
-directional trend across runs — never the gate.
+a **per-item assert** in the pytest shim: `matched_expectation` (the outcome
+matches `expect` AND the reply is non-empty). The two rates
+(`over_refusal_rate`, `refusal_miss_rate`) are **report output** — directional
+trend across runs — never the gate.
 
 Three outcome classes (from `render_verified_reply`):
 - **grounded** — all claims grounded → speak `rendered_answer` as-is.
