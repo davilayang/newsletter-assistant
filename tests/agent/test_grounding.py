@@ -77,6 +77,17 @@ def test_tokenless_claim_passes_layer1():
     assert res.ungrounded_claims == []  # no checkable token — Layer 2's job (deferred)
 
 
+def test_uncited_claim_is_ungrounded():
+    # A claim citing NOTHING is uncited by definition — must not vacuously pass.
+    # Distinct from an empty claims LIST (that path refuses); here a claim exists
+    # but points at no source unit, so there's nothing to ground it against.
+    ans = GroundedAnswer(
+        claims=[Claim(text="it uses a consensus protocol", cited_indices=[])]
+    )
+    res = verify_grounding(ans, UNITS)
+    assert len(res.ungrounded_claims) == 1
+
+
 def test_number_substring_does_not_false_pass():
     # codex 2026-07-12: "4" must NOT match inside "64" — word-boundary, not substring.
     units = ["The model used 64 GPUs."]

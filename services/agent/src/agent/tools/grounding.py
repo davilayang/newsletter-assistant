@@ -151,6 +151,9 @@ def verify_grounding(answer: GroundedAnswer, units: list[str]) -> GroundingResul
     grounded: list[Claim] = []
     ungrounded: list[Claim] = []
     for claim in answer.claims:
+        if not claim.cited_indices:
+            ungrounded.append(claim)  # uncited claim — nothing to ground against
+            continue
         if any(i < 0 or i >= len(units) for i in claim.cited_indices):
             ungrounded.append(claim)  # dangling pointer
             continue
