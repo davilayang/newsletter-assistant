@@ -816,3 +816,22 @@ class TestDisabledTracing:
             tracing.emit_turn_trace(role="assistant", content="Hi")
             traces = _get_batch_calls(_setup_tracing)
             assert len(traces) == 0
+
+
+class TestVerifyBuffer:
+    """Per-session verify-call buffer: bridges per-call verifier stats to
+    the per-session score post at session end."""
+
+    def test_verify_buffer_accumulates_and_drains(self, _setup_tracing):
+        tracing.set_session_id("s1")
+        tracing.buffer_verify_call(
+            {"outcome": "grounded", "grounded": 2, "ungrounded": 0, "unchecked": 1}
+        )
+        tracing.buffer_verify_call(
+            {"outcome": "refuse", "grounded": 0, "ungrounded": 0, "unchecked": 0}
+        )
+        drained = tracing.drain_verify_calls()
+        assert len(drained) == 2
+        assert tracing.drain_verify_calls() == []  # drain clears
+        tracing.set_session_id("s2")
+        assert tracing.drain_verify_calls() == []  # reset on new session

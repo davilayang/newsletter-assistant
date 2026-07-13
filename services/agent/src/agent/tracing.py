@@ -64,6 +64,10 @@ _last_turn_trace_id: str | None = (
 # trace_id. `_emit_turn` reuses it, and the snapshot helper exposed to
 # background regens reads it first.
 _pending_turn_trace_id: str | None = None
+# Per-session buffer of verify_call_stats dicts — populated by ask_about_content
+# when ASK_ABOUT_CONTENT_VERIFY=true, drained by the session-end evaluator to
+# post verify_* rates. Live-only; not persisted, not re-derivable offline.
+_pending_verify_calls: list[dict] = []
 
 
 def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
@@ -84,6 +88,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
+    global _pending_verify_calls
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
@@ -96,7 +101,19 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_profile_card_message = None
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
+    _pending_verify_calls = []
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
+
+
+def buffer_verify_call(stats: dict) -> None:
+    _pending_verify_calls.append(stats)
+
+
+def drain_verify_calls() -> list[dict]:
+    global _pending_verify_calls
+    out = _pending_verify_calls
+    _pending_verify_calls = []
+    return out
 
 
 def get_trace_id() -> str | None:

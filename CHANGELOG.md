@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.4] — 2026-07-13
+
+### Added
+
+- **Grounding-verifier telemetry surfaces to Langfuse.** Three per-session NUMERIC scores under `category: verifier` on every session with ≥1 verified `ask_about_content` call: `verify_grounded_rate` (call-weighted; higher = better), `verify_refuse_rate` (call-weighted; counts refuse **and** hedge as over-refusal), `verify_unchecked_rate` (claim-weighted `Σ unchecked / Σ grounded`; omitted when zero grounded claims). An "unchecked" claim is a Layer-1 auto-pass with no hard token and no entity word — the rising-line trigger for the deferred Layer-2 semantic check. Per-call stats buffer in `tracing._pending_verify_calls` (reset in `set_session_id`), drained by `evaluate_session`. Companion 1-in-5 sampled shadow-dump logs each auto-passed claim + cited source units to Dozzle. Verified live: 22/22 scores posted, `verify_refuse_rate=1.00` on a two-refuse session. (`services/agent/src/agent/{tools/grounding,tools/content,tracing,evaluators/run}.py`, `config/langfuse_scores.yaml`)
+
+---
+
 ## [0.46.3] — 2026-07-13
 
 ### Added

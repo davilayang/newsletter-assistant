@@ -130,6 +130,25 @@ def _hard_tokens(text: str) -> list[str]:
     return [t.strip('"').strip() for t in _HARD_RE.findall(text)]
 
 
+def unchecked_claims(claims: list[Claim]) -> list[Claim]:
+    # Grounded claims Layer 1 could not actually check: no hard token (number/quote)
+    # AND no entity word. verify_grounding's `all()` over empty token lists returns
+    # True, so these pass vacuously. The auto-pass bucket the shadow-dump audits.
+    return [c for c in claims if not _hard_tokens(c.text) and not _entity_words(c.text)]
+
+
+def verify_call_stats(res: "GroundingResult") -> dict:
+    # One per-call telemetry record — buffered live, session-aggregated at end.
+    # outcome reuses classify_outcome so the score matches what render_verified_reply
+    # actually spoke.
+    return {
+        "outcome": classify_outcome(res),
+        "grounded": len(res.grounded_claims),
+        "ungrounded": len(res.ungrounded_claims),
+        "unchecked": len(unchecked_claims(res.grounded_claims)),
+    }
+
+
 def _hard_present(cited: str, tok: str) -> bool:
     # Boundary-aware, NOT plain substring (codex 2026-07-12): a claimed "4" must
     # not match inside source "64", nor "0.45". Left guard blocks a preceding word

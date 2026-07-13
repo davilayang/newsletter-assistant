@@ -2,6 +2,7 @@
 # User-provided content fetching tool (articles, podcasts, YouTube).
 
 import asyncio
+import hashlib
 import logging
 
 from core.config import settings
@@ -12,7 +13,7 @@ from knowledge.fetcher import fetch_and_cache, tiers_for_url
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent import subscriptions
+from agent import subscriptions, tracing
 from agent.subscriptions import make_subscription_content_id
 from agent.subscriptions._handlers import get_handler
 
@@ -24,10 +25,13 @@ from ._common import (
 )
 from .grounding import (
     GroundedAnswer,
+    GroundingResult,
     build_citable_units,
     compose_ask_instruction,
     compose_grounded_instruction,
     render_verified_reply,
+    unchecked_claims,
+    verify_call_stats,
     verify_grounding,
 )
 from .subscriptions import _FILLER_GRACE_S
@@ -293,9 +297,29 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         logger.warning("ask_about_content: verify sub-agent failed", exc_info=True)
         return "Sorry, I couldn't process that question right now. Please try again."
     res = verify_grounding(answer, units)
+    stats = verify_call_stats(res)
+    tracing.buffer_verify_call(stats)
     logger.info(
-        "ask_about_content: %d grounded, %d ungrounded claim(s)",
-        len(res.grounded_claims),
-        len(res.ungrounded_claims),
+        "ask_about_content: outcome=%s grounded=%d ungrounded=%d unchecked=%d",
+        stats["outcome"],
+        stats["grounded"],
+        stats["ungrounded"],
+        stats["unchecked"],
     )
+    _maybe_dump_unchecked(res, units)
     return render_verified_reply(answer, res)
+
+
+def _maybe_dump_unchecked(res: GroundingResult, units: list[str]) -> None:
+    # Sampled spot-audit of auto-passed claims — the only signal that separates
+    # inherent-tokenless (fine) from a semantic false-pass Layer 1 can't catch.
+    # ~1-in-5 sessions by trace-id hash (stable, no RNG). Read via Dozzle at /logs.
+    # ponytail: naive modulus, tune to 1/N if audit volume needs adjustment.
+    tid = tracing.get_trace_id() or ""
+    if not tid or int(hashlib.sha256(tid.encode()).hexdigest(), 16) % 5:
+        return
+    for c in unchecked_claims(res.grounded_claims):
+        cited = " | ".join(units[i] for i in c.cited_indices if 0 <= i < len(units))
+        logger.info(
+            "verify_unchecked_dump trace=%s claim=%r cited=%r", tid, c.text, cited
+        )
