@@ -9,8 +9,10 @@ Two suites:
   articles before they enter the voice agent's ChatContext (script-driven
   A/B workbench).
 - `verifier/` — standing offline **release gate** for the `ask_about_content`
-  in-tool grounding verifier (pytest-driven, `poe test-verifier`; per-item
-  assert, not an A/B). See `verifier/README.md`.
+  in-tool grounding verifier (pytest-driven, `poe test-verifier`; not an A/B).
+  Gate is split by direction: adversarial (`expect=refuse`) is a hard
+  per-item assert, grounded/held_out (`expect=grounded`) is report-only. See
+  `verifier/README.md`.
 
 ## When to reach for it vs siblings
 

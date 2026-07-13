@@ -164,6 +164,15 @@ class Settings(BaseSettings):
             "the apply-coaching AgentTask loads as its instructions."
         ),
     )
+    ask_about_content_prompt_label: str = Field(
+        default="base_v1",
+        description=(
+            "Picks which file in "
+            "`packages/core/src/core/prompts/ask_about_content/` the "
+            "`ask_about_content` tool loads as its source-only base instruction "
+            "(`compose_ask_instruction`)."
+        ),
+    )
 
     # Phase 2: Neo4j
     neo4j_uri: str = ""

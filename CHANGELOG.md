@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.3] — 2026-07-13
+
+### Added
+
+- **`ask_about_content` prompt family + `ASK_ABOUT_CONTENT_PROMPT_LABEL`.** The `ask_about_content` tool's source-only base instruction moved from an inline string into a versioned prompt file (`packages/core/src/core/prompts/ask_about_content/base_v1.md`), A/B-selectable like every other prompt family.
+
+### Changed
+
+- **Grounding verifier over-refusal cut on real content.** Fixed three Layer-1 lexical over-refusals in the (flag-gated) `ask_about_content` verifier: a number ending a clause ("day 90."), a letter-glued version string ("v0.1" → a stray "1"), and singular/plural entity drift ("SDKs" vs source "SDK"). Also tuned the grounded sub-agent instruction (generous citation + verbatim names/numbers + few claims) — measured over-refusal 17%→12% with refusal-miss held at 0% across an N=6 live A/B. (`services/agent/src/agent/tools/grounding.py`)
+- **Verifier release gate now splits by direction.** `uv run poe test-verifier` hard-asserts only the adversarial `refuse` items (the stable safety property — a miss means the tool would speak an answer not in the source); grounded items are report-only warnings, because over-refusal jitters run-to-run and a strict grounded assert would be a flaky gate. (`tests/agent/test_verifier_eval.py`)
+
+---
+
 ## [0.46.2] — 2026-07-13
 
 ### Added
