@@ -2,8 +2,17 @@ from agent.tools.grounding import (
     Claim,
     GroundedAnswer,
     build_citable_units,
+    compose_ask_instruction,
     verify_grounding,
 )
+
+
+def test_compose_ask_instruction_loads_body_and_appends_question():
+    # Refactor guard: the base instruction now loads from the versioned
+    # ask_about_content prompt family; the dynamic question is appended in code.
+    out = compose_ask_instruction("How many GPUs?")
+    assert "from the source only" in out  # body came from the prompt file
+    assert out.endswith("Question: How many GPUs?")
 
 
 def test_build_citable_units_splits_and_strips():
@@ -94,6 +103,40 @@ def test_number_substring_does_not_false_pass():
     ans = GroundedAnswer(claims=[Claim(text="It used 4 GPUs", cited_indices=[0])])
     res = verify_grounding(ans, units)
     assert len(res.ungrounded_claims) == 1
+
+
+def test_number_at_sentence_end_grounds():
+    # A number ending a sentence ("day 90.") must ground — the right boundary must
+    # treat a trailing sentence period/comma as punctuation, not as part of the number.
+    units = ["The agent scores 24 on day 90."]
+    ans = GroundedAnswer(
+        claims=[Claim(text="It scores 24 on day 90", cited_indices=[0])]
+    )
+    res = verify_grounding(ans, units)
+    assert res.ungrounded_claims == []
+
+
+def test_version_string_produces_no_false_rejecting_stray_token():
+    # A letter-glued version ("v0.1") must NOT extract a stray partial ("1") that then
+    # false-rejects. It yields no hard token (Layer-2's job); the claim grounds on its
+    # entity words instead.
+    units = ["The spec is OKF v0.1 compliant."]
+    ans = GroundedAnswer(claims=[Claim(text="It follows OKF v0.1", cited_indices=[0])])
+    res = verify_grounding(ans, units)
+    assert res.ungrounded_claims == []
+
+
+def test_number_does_not_match_inside_larger_number():
+    # The relaxed right boundary must still reject a claimed "90" inside a different
+    # source number — 900 (trailing digit), 90.5 (decimal), 90,000 (thousands).
+    for unit in (
+        "It ran 900 times.",
+        "It scored 90.5 points.",
+        "It cost 90,000 dollars.",
+    ):
+        ans = GroundedAnswer(claims=[Claim(text="the value 90", cited_indices=[0])])
+        res = verify_grounding(ans, [unit])
+        assert len(res.ungrounded_claims) == 1, unit
 
 
 def test_entity_substring_does_not_false_pass():

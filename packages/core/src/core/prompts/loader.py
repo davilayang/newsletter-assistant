@@ -9,6 +9,7 @@ selected via Settings:
     - extraction:       Settings.extraction_narrative_prompt_label      (env EXTRACTION_NARRATIVE_PROMPT_LABEL)
     - session_summary:  Settings.session_summary_prompt_label           (env SESSION_SUMMARY_PROMPT_LABEL)
     - articulation:     Settings.articulation_coach_prompt_label        (env ARTICULATION_COACH_PROMPT_LABEL)
+    - ask_about_content: Settings.ask_about_content_prompt_label         (env ASK_ABOUT_CONTENT_PROMPT_LABEL)
 
 The "extraction" family contains three labelled prompt sets (narrative,
 topic_card, followups — see `prompts/extraction/`). The "current" meta-label
@@ -40,6 +41,7 @@ _SETTINGS_FIELD_FOR_FAMILY: Final[Mapping[str, str]] = MappingProxyType(
         "extraction": "extraction_narrative_prompt_label",
         "session_summary": "session_summary_prompt_label",
         "articulation": "articulation_coach_prompt_label",
+        "ask_about_content": "ask_about_content_prompt_label",
     }
 )
 

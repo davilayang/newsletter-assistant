@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from core.prompts import get_prompt
 from pydantic import BaseModel, Field
 
 _MAX_UNIT_CHARS = 500  # a unit longer than this won't localise a citation usefully
@@ -57,7 +58,13 @@ class GroundingResult:
 
 # Hard tokens (numbers + quoted spans): exact substring. Entity words
 # (capitalized): matched per-word (codex review) so paraphrase survives.
-_HARD_RE = re.compile(r'"[^"]+"|\b\d[\d,.]*\b')
+# ponytail: the `(?<![A-Za-z.])` guard drops a digit-run glued to a letter or a
+# preceding decimal point, so a version/identifier ("v0.1", "IPv6", "GPT-4") yields
+# NO hard token instead of a false-rejecting partial ("v0.1" → stray "1"). Ceiling:
+# such identifiers aren't positively anchored (they pass Layer 1 vacuously, like any
+# tokenless claim) and formats like "GPT-4"/"$1.2B"/"10-20" stay un-anchored — a
+# tracked Layer-1 gap, not chased here since false-reject (not false-pass) is the risk.
+_HARD_RE = re.compile(r'"[^"]+"|(?<![A-Za-z.])\b\d[\d,.]*\b')
 _ENTITY_RE = re.compile(r"\b[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*")
 
 # ponytail: _CAP_STOP is a STOPGAP, not a principled fix (codex 2026-07-12) — a
@@ -125,9 +132,13 @@ def _hard_tokens(text: str) -> list[str]:
 
 def _hard_present(cited: str, tok: str) -> bool:
     # Boundary-aware, NOT plain substring (codex 2026-07-12): a claimed "4" must
-    # not match inside source "64", nor "0.45". Guard both sides against adjacent
-    # word chars, digits, dots, commas so a number is a standalone value.
-    return re.search(rf"(?<![\w.,]){re.escape(tok)}(?![\w.,])", cited) is not None
+    # not match inside source "64", nor "0.45". Left guard blocks a preceding word
+    # char / digit-dot-comma. Right guard blocks a trailing digit and a decimal or
+    # thousands separator ("90.5", "90,000") but ALLOWS a trailing sentence period /
+    # list comma so a number ending a clause ("day 90.") still grounds.
+    return (
+        re.search(rf"(?<![\w.,]){re.escape(tok)}(?![\w])(?![.,]\d)", cited) is not None
+    )
 
 
 def _word_present(cited: str, word: str) -> bool:
@@ -203,22 +214,12 @@ def classify_outcome(result: GroundingResult) -> Literal["grounded", "hedge", "r
 
 def compose_ask_instruction(question: str) -> str:
     # The base ask_about_content instruction (answer-from-source, shaped by
-    # question type) — shared by production content.py (both plain and verify
-    # paths) and the verifier eval so the eval measures the prompt production ships.
-    return (
-        "Answer the user's question about this article from the source only.\n\n"
-        "Shape your reply to the question type:\n"
-        "- Literal-fact questions (who / what year / what name / how many / "
-        "which dataset) → one short clause. Name the thing, no preamble, "
-        "no explanation.\n"
-        "- Synthesis questions (explain / why / how does / trade-offs / gaps) "
-        "→ a focused paragraph. Be specific and cite relevant parts from "
-        "the text.\n\n"
-        "If the answer is not in the source, say "
-        '"I don\'t see that in the content" — do not guess from prior '
-        "knowledge.\n\n"
-        f"Question: {question}"
-    )
+    # question type), loaded from the versioned `ask_about_content` prompt family
+    # so it's A/B-selectable like every other prompt. Shared by production
+    # content.py (both plain and verify paths) and the verifier eval, so the eval
+    # measures the prompt production ships. The dynamic Question tail stays in code.
+    body = get_prompt("ask_about_content", "current")
+    return f"{body}\n\nQuestion: {question}"
 
 
 def compose_grounded_instruction(base_instruction: str) -> str:

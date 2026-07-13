@@ -1,6 +1,6 @@
 # Prompt families
 
-Versioned markdown prompts shared across the OS. Three families today:
+Versioned markdown prompts shared across the OS. Five families today:
 
 - **`main_agent/`** — the LiveKit voice agent's system prompt. Consumed by
   `services/agent/src/agent/agent.py` at import time. The `main_agent` slot
@@ -42,6 +42,15 @@ Versioned markdown prompts shared across the OS. Three families today:
   thread tail but never the full content, and returns a structured outcome
   through its `finish_coaching` tool. Settings field:
   `articulation_coach_prompt_label` (default `coach_v1`).
+- **`ask_about_content/`** — the source-only base instruction for the
+  `ask_about_content` deep-dive tool. Consumed by
+  `services/agent/src/agent/tools/grounding.py:compose_ask_instruction`
+  (which appends the dynamic `Question:` tail) on both the plain and the
+  grounding-verified paths, and by the verifier benchmark eval so it scores
+  the prompt production ships. Label `base_v1`; Settings field
+  `ask_about_content_prompt_label`. The verify-mode numbered-lines + cited-claims
+  tail stays in code (`compose_grounded_instruction`) — it's schema-coupled to
+  `GroundedAnswer` and the `verify_grounding` parser, not free prose.
 
 ## File convention
 
