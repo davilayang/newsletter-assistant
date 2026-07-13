@@ -727,3 +727,18 @@ def test_verify_scores_all_refused_omits_unchecked_rate():
     assert s["verify_grounded_rate"] == 0.0
     assert s["verify_refuse_rate"] == 1.0
     assert "verify_unchecked_rate" not in s  # 0 grounded claims -> no denominator
+
+
+def test_verify_refuse_rate_counts_hedge_as_over_refusal():
+    # codex 2026-07-13: yaml + CHANGELOG describe verify_refuse_rate as "refused
+    # or hedged" — hedge is content the user asked about that got cut. Strict-refuse-
+    # only would hide hedge-heavy sessions where claims dropped silently.
+    calls = [
+        {"outcome": "grounded", "grounded": 5, "ungrounded": 0, "unchecked": 0},
+        {"outcome": "hedge", "grounded": 2, "ungrounded": 1, "unchecked": 0},
+        {"outcome": "refuse", "grounded": 0, "ungrounded": 0, "unchecked": 0},
+        {"outcome": "hedge", "grounded": 3, "ungrounded": 2, "unchecked": 0},
+    ]
+    s = _aggregate_verify_scores(calls)
+    assert s["verify_grounded_rate"] == 1 / 4
+    assert s["verify_refuse_rate"] == 3 / 4  # 2 hedge + 1 refuse of 4 calls

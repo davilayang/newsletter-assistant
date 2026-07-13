@@ -159,7 +159,13 @@ def _aggregate_verify_scores(calls: list[dict]) -> dict[str, float]:
     n = len(calls)
     scores: dict[str, float] = {
         "verify_grounded_rate": sum(c["outcome"] == "grounded" for c in calls) / n,
-        "verify_refuse_rate": sum(c["outcome"] == "refuse" for c in calls) / n,
+        # Over-refusal watch: hedge counts alongside refuse because the user's
+        # experience is the same — content they asked about got cut. A pure
+        # refuse-only rate hides hedge-heavy sessions where claims dropped
+        # silently. Rename to verify_full_refuse_rate + split hedge into its
+        # own score if the two shapes need separate dashboards later.
+        "verify_refuse_rate": sum(c["outcome"] in ("refuse", "hedge") for c in calls)
+        / n,
     }
     # Claim-weighted across the whole session: a 1-claim call must not swing the
     # session mean like a 20-claim call. Undefined when no grounded claims -> omit
