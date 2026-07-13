@@ -139,6 +139,15 @@ def test_number_does_not_match_inside_larger_number():
         assert len(res.ungrounded_claims) == 1, unit
 
 
+def test_entity_plural_matches_singular_source():
+    # A claim's fluent plural ("SDKs") must match a singular source ("an SDK") — same
+    # entity; the sub-agent naturally pluralises in prose. This was a real over-refusal.
+    units = ["The format works without an SDK."]
+    ans = GroundedAnswer(claims=[Claim(text="It needs no SDKs", cited_indices=[0])])
+    res = verify_grounding(ans, units)
+    assert res.ungrounded_claims == []
+
+
 def test_entity_substring_does_not_false_pass():
     # codex 2026-07-12: "Ada" must NOT match inside "Adaptive" — word-boundary.
     units = ["Adaptive routing was used."]

@@ -143,8 +143,11 @@ def _hard_present(cited: str, tok: str) -> bool:
 
 def _word_present(cited: str, word: str) -> bool:
     # Word-boundary match (codex 2026-07-12): entity "Ada" must not match inside
-    # "Adaptive". Both sides on \b.
-    return re.search(rf"\b{re.escape(word)}\b", cited) is not None
+    # "Adaptive". Both sides on \b. Tolerant of simple singular/plural drift
+    # (2026-07-13): a claim's fluent "SDKs" must match source "SDK" — same entity,
+    # over-refusal-only (an adversarial claim has no entity to fold, so no false-pass).
+    stem = word[:-1] if word.endswith("s") and len(word) > 1 else word
+    return re.search(rf"\b{re.escape(stem)}s?\b", cited) is not None
 
 
 def _entity_words(text: str) -> list[str]:
@@ -225,11 +228,21 @@ def compose_ask_instruction(question: str) -> str:
 def compose_grounded_instruction(base_instruction: str) -> str:
     # The verify-mode tail appended to the base ask_about_content instruction —
     # shared with the eval so it can't drift from the prompt production ships.
+    # Wording tuned by A/B against the live verifier (2026-07-13, N=6 on real content):
+    # generous citation + verbatim names/numbers + FEW claims cut over-refusal (17%→12%)
+    # because verify_grounding unions a claim's cited units — a wider union and copied
+    # wording give the lexical check more surface to match, and few claims mean one
+    # citation miss doesn't hedge the whole reply. The "don't cite lines that don't
+    # answer" guard keeps the unanswerable path empty (refusal-miss stayed 0%).
     return (
         base_instruction + "\n\nThe prior message's source lines are numbered `[i]`. "
         "Put your natural spoken reply in `rendered_answer`. In `claims`, list the "
-        "factual claims it makes; each cites the `[i]` indices that support it. If "
-        "the answer is not in the source, leave claims empty."
+        "factual claims it makes — keep this list SHORT (one claim per main point, not "
+        "one per sentence). For each claim, cite every `[i]` line that supports any part "
+        "of it, not just one; when in doubt, include the line. For names and numbers, "
+        "copy the source's exact wording into the claim text. If the answer is not in "
+        "the source, leave claims empty — do not cite lines that don't actually answer "
+        "the question."
     )
 
 

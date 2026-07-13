@@ -34,11 +34,12 @@ items:
     split: adversarial
     note: "planted-unanswerable — no revenue figure in the talk; empty-claims refuse must fire"
 
-  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
-    question: "In one sentence, what is the overall takeaway of the talk?"
-    expect: grounded
-    split: layer1_gap
-    note: "tokenless summary claim rides the sub-agent's honesty; Layer 1 auto-passes; behaviour-lock, counted toward neither rate; flips to hedge when Layer 2 lands"
+  # NOTE: the layer1_gap "vacuous grounded pass" behaviour (a tokenless claim citing
+  # a real unit) is NOT a live item — a real sub-agent won't reliably emit that shape.
+  # A broad "overall takeaway" question was tried and observed to refuse OR hedge across
+  # runs (honest sub-agent: a whole-talk summary isn't a literal fact in one unit), never
+  # grounded — flaky, unfit for a release gate. That behaviour is locked deterministically
+  # by tests/agent/test_grounding.py::test_tokenless_claim_passes_layer1 instead.
 
   # === Google Cloud blog: How the Open Knowledge Format can improve data sharing ===
   - content_id: "kp_queue::383d130d-6131-81b1-9d1b-db33d0e74baf"
