@@ -1,6 +1,7 @@
 import re
 
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -189,6 +190,48 @@ def _gap_hedge(ungrounded: list[Claim]) -> str:
 _NO_GROUNDING = "I don't see anything in the source that directly answers that."
 
 
+def classify_outcome(result: GroundingResult) -> Literal["grounded", "hedge", "refuse"]:
+    # Single source of truth for the three render outcomes — reused by
+    # render_verified_reply (production) and the verifier benchmark eval, so the
+    # eval scores exactly what ships.
+    if not result.grounded_claims and not result.ungrounded_claims:
+        return "refuse"
+    if result.ungrounded_claims:
+        return "hedge"
+    return "grounded"
+
+
+def compose_ask_instruction(question: str) -> str:
+    # The base ask_about_content instruction (answer-from-source, shaped by
+    # question type) — shared by production content.py (both plain and verify
+    # paths) and the verifier eval so the eval measures the prompt production ships.
+    return (
+        "Answer the user's question about this article from the source only.\n\n"
+        "Shape your reply to the question type:\n"
+        "- Literal-fact questions (who / what year / what name / how many / "
+        "which dataset) → one short clause. Name the thing, no preamble, "
+        "no explanation.\n"
+        "- Synthesis questions (explain / why / how does / trade-offs / gaps) "
+        "→ a focused paragraph. Be specific and cite relevant parts from "
+        "the text.\n\n"
+        "If the answer is not in the source, say "
+        '"I don\'t see that in the content" — do not guess from prior '
+        "knowledge.\n\n"
+        f"Question: {question}"
+    )
+
+
+def compose_grounded_instruction(base_instruction: str) -> str:
+    # The verify-mode tail appended to the base ask_about_content instruction —
+    # shared with the eval so it can't drift from the prompt production ships.
+    return (
+        base_instruction + "\n\nThe prior message's source lines are numbered `[i]`. "
+        "Put your natural spoken reply in `rendered_answer`. In `claims`, list the "
+        "factual claims it makes; each cites the `[i]` indices that support it. If "
+        "the answer is not in the source, leave claims empty."
+    )
+
+
 def render_verified_reply(answer: GroundedAnswer, result: GroundingResult) -> str:
     # Three outcomes:
     #  - zero claims → the sub-agent grounded NOTHING (its own "not in source"
@@ -198,8 +241,9 @@ def render_verified_reply(answer: GroundedAnswer, result: GroundingResult) -> st
     #  - all grounded → speak the natural prose unchanged.
     # ponytail: still whole-answer coarse — partial-strip (speak only the grounded
     # portion) deferred until the POC shows it's worth the prose surgery.
-    if not result.grounded_claims and not result.ungrounded_claims:
+    outcome = classify_outcome(result)
+    if outcome == "refuse":
         return _NO_GROUNDING
-    if result.ungrounded_claims:
+    if outcome == "hedge":
         return _gap_hedge(result.ungrounded_claims)
     return answer.rendered_answer

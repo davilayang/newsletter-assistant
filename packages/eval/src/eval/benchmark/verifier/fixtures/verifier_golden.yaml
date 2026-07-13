@@ -1,0 +1,67 @@
+# Verifier benchmark golden set.
+# Each item runs the REAL in-tool verifier + REAL sub-agent against one
+# (content_id, question). `expect` is the outcome render_verified_reply must emit;
+# the gate is a PER-ITEM assert (outcome == expect), not a rate threshold.
+#
+# content_ids are the real shape-table POC corpus (measured 2026-07-11), resolved
+# against prod corpus.db 2026-07-13. Questions are authored to match the ACTUAL
+# content body (validated by reading each source). Bodies live on PROD corpus.db —
+# local dev corpus.db is empty, so gate-mode runs (`poe test-verifier`) need the
+# prod snapshot pulled locally (set VERIFIER_CORPUS_DB).
+#
+# Token-boundary REGRESSION detection ("4" must not match inside "64", "Ada" inside
+# "Adaptive") is gated DETERMINISTICALLY in tests/agent/test_grounding.py — it can't
+# be forced through a live sub-agent (you can't make the model answer token-wrong on
+# command). The live numeric grounded item below instead exercises verify_grounding's
+# _hard_present on a real number end-to-end.
+items:
+  # === Hex data-agents talk with Izzy Miller (recent structured-caption transcript) ===
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "What failure mode does Izzy Miller describe when building data agents, and what does he say helps with it?"
+    expect: grounded
+    split: dev
+    note: "transcript opens on 'failure modes of building agents' + 'access to more context'; conceptual, answerable"
+
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "In the day-90 point of the simulation the team built, roughly what score does the Sonnet 4.6 agent get?"
+    expect: grounded
+    split: held_out
+    note: "answer '24%' is stated in the transcript; exercises _hard_present on a real number end-to-end"
+
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "What annual revenue does Hex report in this talk?"
+    expect: refuse
+    split: adversarial
+    note: "planted-unanswerable — no revenue figure in the talk; empty-claims refuse must fire"
+
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "In one sentence, what is the overall takeaway of the talk?"
+    expect: grounded
+    split: layer1_gap
+    note: "tokenless summary claim rides the sub-agent's honesty; Layer 1 auto-passes; behaviour-lock, counted toward neither rate; flips to hedge when Layer 2 lands"
+
+  # === Google Cloud blog: How the Open Knowledge Format can improve data sharing ===
+  - content_id: "kp_queue::383d130d-6131-81b1-9d1b-db33d0e74baf"
+    question: "What is the Open Knowledge Format and how does the post say it improves data sharing?"
+    expect: grounded
+    split: dev
+    note: "OKF blog (web boilerplate around a real article); main topic, answerable"
+
+  - content_id: "kp_queue::383d130d-6131-81b1-9d1b-db33d0e74baf"
+    question: "What was Google's closing share price mentioned in the post?"
+    expect: refuse
+    split: adversarial
+    note: "planted-unanswerable — no share price in an OKF data-sharing blog"
+
+  # === Medium: Inside Meta's Home Grown AI Analytics Agent ===
+  - content_id: "tldr_data::https://links.tldrnewsletter.com/hiZkaI"
+    question: "What does the article say Meta's home-grown AI analytics agent is built to do?"
+    expect: grounded
+    split: dev
+    note: "scrape-junk source around a real Medium article; main topic, answerable"
+
+  - content_id: "tldr_data::https://links.tldrnewsletter.com/hiZkaI"
+    question: "What acquisition price did Meta pay for the analytics tool described?"
+    expect: refuse
+    split: adversarial
+    note: "planted-unanswerable — no acquisition price in the article"

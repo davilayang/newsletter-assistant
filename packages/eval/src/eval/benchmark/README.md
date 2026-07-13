@@ -4,9 +4,13 @@ Real-LLM × fixture-corpus × judge-graded A/B harness. Run on demand
 when iterating on a prompt; the per-item verdicts + consistent-winner
 aggregate gate whether a candidate prompt graduates to production.
 
-Currently one suite: `extraction/` — the sub-agent extraction prompt
-that condenses fetched articles before they enter the voice agent's
-ChatContext.
+Two suites:
+- `extraction/` — the sub-agent extraction prompt that condenses fetched
+  articles before they enter the voice agent's ChatContext (script-driven
+  A/B workbench).
+- `verifier/` — standing offline **release gate** for the `ask_about_content`
+  in-tool grounding verifier (pytest-driven, `poe test-verifier`; per-item
+  assert, not an A/B). See `verifier/README.md`.
 
 ## When to reach for it vs siblings
 
@@ -23,6 +27,8 @@ ChatContext.
 ```
 benchmark/
 ├── README.md
+├── _common.py                              load_source + load_golden (shared across suites)
+├── verifier/                               grounding-verifier release gate — see verifier/README.md
 └── extraction/
     ├── fixtures/
     │   └── extraction_golden.yaml          GoldenItem corpus (dev / held_out / adversarial splits)

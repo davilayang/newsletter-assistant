@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.46.1"
+version = "0.46.2"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -201,8 +201,13 @@ help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed serve
 ## Code QA ##
 
 [tool.poe.tasks.test]
-cmd = "pytest -m 'not eval and not agent_session' -n auto"
+cmd = "pytest -m 'not eval and not agent_session and not verifier' -n auto"
 help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n0 to debug)"
+
+[tool.poe.tasks.test-verifier]
+cmd = "pytest tests/agent/test_verifier_eval.py -v -m verifier"
+envfile = ".env.eval"
+help = "Live release gate for the ask_about_content grounding verifier (per-item assert; needs .env.eval + a corpus.db with the fixture content_ids)"
 
 [tool.poe.tasks.test-agent-session]
 cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session"
@@ -295,6 +300,7 @@ asyncio_mode = "auto"
 markers = [
     "eval: LLM evaluation scenarios (require API keys, slow)",
     "agent_session: full-agent harness fixtures (boots NewsletterAssistant, mocks at fetcher boundary)",
+    "verifier: live release gate for the ask_about_content grounding verifier (real sub-agent on real content; needs .env.eval)",
 ]
 
 [tool.ruff]

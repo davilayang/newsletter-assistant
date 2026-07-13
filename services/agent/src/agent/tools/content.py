@@ -25,6 +25,8 @@ from ._common import (
 from .grounding import (
     GroundedAnswer,
     build_citable_units,
+    compose_ask_instruction,
+    compose_grounded_instruction,
     render_verified_reply,
     verify_grounding,
 )
@@ -258,20 +260,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
     await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
     context.session.say("Let me look that up in the content.")
 
-    instruction = (
-        "Answer the user's question about this article from the source only.\n\n"
-        "Shape your reply to the question type:\n"
-        "- Literal-fact questions (who / what year / what name / how many / "
-        "which dataset) → one short clause. Name the thing, no preamble, "
-        "no explanation.\n"
-        "- Synthesis questions (explain / why / how does / trade-offs / gaps) "
-        "→ a focused paragraph. Be specific and cite relevant parts from "
-        "the text.\n\n"
-        "If the answer is not in the source, say "
-        '"I don\'t see that in the content" — do not guess from prior '
-        "knowledge.\n\n"
-        f"Question: {question}"
-    )
+    instruction = compose_ask_instruction(question)
     if not settings.ask_about_content_verify:
         try:
             result = await llm_call(
@@ -289,12 +278,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
 
     units = build_citable_units(cached.content_md)
     numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
-    grounded_instruction = (
-        instruction + "\n\nThe prior message's source lines are numbered `[i]`. "
-        "Put your natural spoken reply in `rendered_answer`. In `claims`, list the "
-        "factual claims it makes; each cites the `[i]` indices that support it. If "
-        "the answer is not in the source, leave claims empty."
-    )
+    grounded_instruction = compose_grounded_instruction(instruction)
     try:
         # Pass the NUMBERED source as the cacheable content message (not the uncached
         # instruction tail) so a large numbered transcript isn't re-sent full-price
