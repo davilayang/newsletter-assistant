@@ -140,6 +140,8 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     else:
         scores["fallback_rate"] = 1.0
 
+    scores.update(_verify_scores())
+
     logger.info(
         "Session %s evaluation: %s",
         session_id,
@@ -147,6 +149,36 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     )
 
     return scores
+
+
+def _aggregate_verify_scores(calls: list[dict]) -> dict[str, float]:
+    # Empty session (no verified ask_about_content call) -> post nothing; a
+    # zero-call session would otherwise dilute the dashboard mean.
+    if not calls:
+        return {}
+    n = len(calls)
+    scores: dict[str, float] = {
+        "verify_grounded_rate": sum(c["outcome"] == "grounded" for c in calls) / n,
+        "verify_refuse_rate": sum(c["outcome"] == "refuse" for c in calls) / n,
+    }
+    # Claim-weighted across the whole session: a 1-claim call must not swing the
+    # session mean like a 20-claim call. Undefined when no grounded claims -> omit
+    # the key (session posts refuse_rate only, no unchecked_rate divide-by-zero).
+    grounded_total = sum(c["grounded"] for c in calls)
+    if grounded_total:
+        scores["verify_unchecked_rate"] = (
+            sum(c["unchecked"] for c in calls) / grounded_total
+        )
+    return scores
+
+
+def _verify_scores() -> dict[str, float]:
+    # Drains the live tracing buffer at session end. Live-only, not re-derivable
+    # offline (per-call counts aren't persisted); merged into evaluate_session's
+    # return so it rides the existing NUMERIC score-post rail unchanged.
+    from agent import tracing
+
+    return _aggregate_verify_scores(tracing.drain_verify_calls())
 
 
 def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
