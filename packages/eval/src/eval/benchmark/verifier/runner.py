@@ -6,6 +6,7 @@ from agent.tools.grounding import (
     classify_outcome,
     compose_ask_instruction,
     compose_grounded_instruction,
+    render_verified_reply,
     verify_grounding,
 )
 from core.llm import call_structured
@@ -21,7 +22,11 @@ def load_verifier_golden(path: Path) -> list[VerifierItem]:
 def score_item(
     item: VerifierItem, answer: GroundedAnswer, units: list[str]
 ) -> ItemScore:
-    outcome = classify_outcome(verify_grounding(answer, units))
+    result = verify_grounding(answer, units)
+    outcome = classify_outcome(result)
+    # Score the ACTUAL spoken string (codex 2026-07-13), not just the class — a
+    # grounded classification with an empty rendered_answer would speak nothing.
+    spoken_valid = bool(render_verified_reply(answer, result).strip())
     counts = item.split != "layer1_gap"  # layer1_gap is a behaviour-lock, not a rate
     return ItemScore(
         content_id=item.content_id,
@@ -29,7 +34,8 @@ def score_item(
         split=item.split,
         expect=item.expect,
         outcome=outcome,
-        matched_expectation=outcome == item.expect,
+        spoken_valid=spoken_valid,
+        matched_expectation=outcome == item.expect and spoken_valid,
         is_over_refusal=counts and item.expect == "grounded" and outcome != "grounded",
         is_refusal_miss=counts and item.expect == "refuse" and outcome != "refuse",
     )

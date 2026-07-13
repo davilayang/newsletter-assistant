@@ -24,7 +24,8 @@ class ItemScore(BaseModel):
     split: Split
     expect: Expect
     outcome: Expect
-    matched_expectation: bool
+    spoken_valid: bool  # render_verified_reply produced a non-empty spoken string
+    matched_expectation: bool  # outcome == expect AND spoken_valid
     is_over_refusal: bool  # expect=grounded, spoke hedge/refuse (excludes layer1_gap)
     is_refusal_miss: bool  # expect=refuse, spoke grounded/hedge (excludes layer1_gap)
 

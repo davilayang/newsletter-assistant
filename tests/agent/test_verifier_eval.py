@@ -63,8 +63,11 @@ _ITEMS = load_verifier_golden(_FIXTURE)
 )
 async def test_verifier_item(item):
     # run_one raises on an absent content_id → hard fail (gate mode, no silent skip).
+    # matched_expectation folds in spoken_valid, so a grounded class with an empty
+    # rendered_answer (a broken spoken reply) fails even though the bucket is right.
     score = await run_one(item, _CORPUS_DB)
-    assert score.outcome == item.expect, (
+    assert score.matched_expectation, (
         f"{item.split} item expected {item.expect}, got {score.outcome} "
-        f"for {item.content_id!r} / {item.question!r}"
+        f"(spoken_valid={score.spoken_valid}) for "
+        f"{item.content_id!r} / {item.question!r}"
     )

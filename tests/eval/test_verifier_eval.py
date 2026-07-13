@@ -12,6 +12,7 @@ def _score(expect, split, outcome, over=False, miss=False) -> ItemScore:
         split=split,
         expect=expect,
         outcome=outcome,
+        spoken_valid=True,
         matched_expectation=outcome == expect,
         is_over_refusal=over,
         is_refusal_miss=miss,
@@ -50,6 +51,20 @@ def test_score_item_flags_over_refusal():
     assert score.matched_expectation is False
     assert score.is_over_refusal is True
     assert score.is_refusal_miss is False
+
+
+def test_score_item_grounded_but_empty_render_is_not_a_pass():
+    # codex 2026-07-13: scoring the outcome CLASS isn't enough — a grounded
+    # classification whose rendered_answer is empty would speak nothing. The gate
+    # must catch a broken spoken reply, not just the right bucket.
+    item = VerifierItem(content_id="c", question="q", expect="grounded", split="dev")
+    ans = GroundedAnswer(
+        rendered_answer="   ", claims=[Claim(text="8 GPUs", cited_indices=[0])]
+    )
+    score = score_item(item, ans, _UNITS)
+    assert score.outcome == "grounded"
+    assert score.spoken_valid is False
+    assert score.matched_expectation is False
 
 
 def test_score_item_flags_refusal_miss():

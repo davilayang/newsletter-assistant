@@ -59,6 +59,13 @@ gate-mode runs need a prod snapshot — set `VERIFIER_CORPUS_DB` to point at
 it. A `content_id` absent from the corpus is a **hard error** in gate mode
 (`require_full=True`): a release gate must not go green on a partial corpus.
 
+**Skip ≠ pass (release-runbook guard).** The pytest shim module-*skips* when
+`.env.eval` is missing (so it doesn't pollute `poe check`). Pytest treats a
+skipped test as non-failing — so a misconfigured run reports green *by absence*,
+not by passing. When using this as the release gate, you MUST confirm the run
+actually executed: check for `N passed` (not `N skipped`) for
+`tests/agent/test_verifier_eval.py`. A skipped run is not a green gate.
+
 ## Layout
 
 ```
