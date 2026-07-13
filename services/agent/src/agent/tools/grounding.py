@@ -191,7 +191,14 @@ def verify_grounding(answer: GroundedAnswer, units: list[str]) -> GroundingResul
         if any(i < 0 or i >= len(units) for i in claim.cited_indices):
             ungrounded.append(claim)  # dangling pointer
             continue
-        cited = " ".join(units[i] for i in claim.cited_indices).lower()
+        # Strip markdown emphasis before matching: Medium/markdown source wraps
+        # identifiers and versions in italic/bold ("_LLMSchemaCompareOperator_",
+        # "0.4.0_"), and a word-char "_" glued to a token defeats the \b entity
+        # boundary and the number right-guard — a real prod false-reject (whole
+        # cited answer refused). Comparison-only; the sub-agent still sees clean units.
+        cited = re.sub(
+            r"[_*]", " ", " ".join(units[i] for i in claim.cited_indices)
+        ).lower()
         hard_ok = all(_hard_present(cited, t.lower()) for t in _hard_tokens(claim.text))
         ent_ok = all(_word_present(cited, w.lower()) for w in _entity_words(claim.text))
         if hard_ok and ent_ok:
