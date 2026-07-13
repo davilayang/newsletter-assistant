@@ -3,8 +3,20 @@ from agent.tools.grounding import (
     GroundedAnswer,
     build_citable_units,
     compose_ask_instruction,
+    unchecked_claims,
     verify_grounding,
 )
+
+
+def test_unchecked_claims_flags_tokenless_grounded_claim():
+    # No number/quote, no capitalized entity -> nothing for Layer 1 to check.
+    claims = [
+        Claim(text="it improves throughput", cited_indices=[0]),  # unchecked
+        Claim(text="Trained on 8 GPUs", cited_indices=[0]),        # has hard token
+        Claim(text="Written by Ada", cited_indices=[1]),           # has entity (not sentence-initial)
+    ]
+    got = unchecked_claims(claims)
+    assert [c.text for c in got] == ["it improves throughput"]
 
 
 def test_compose_ask_instruction_loads_body_and_appends_question():

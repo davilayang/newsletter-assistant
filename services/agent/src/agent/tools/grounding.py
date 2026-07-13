@@ -130,6 +130,13 @@ def _hard_tokens(text: str) -> list[str]:
     return [t.strip('"').strip() for t in _HARD_RE.findall(text)]
 
 
+def unchecked_claims(claims: list[Claim]) -> list[Claim]:
+    # Grounded claims Layer 1 could not actually check: no hard token (number/quote)
+    # AND no entity word. verify_grounding's `all()` over empty token lists returns
+    # True, so these pass vacuously. The auto-pass bucket the shadow-dump audits.
+    return [c for c in claims if not _hard_tokens(c.text) and not _entity_words(c.text)]
+
+
 def _hard_present(cited: str, tok: str) -> bool:
     # Boundary-aware, NOT plain substring (codex 2026-07-12): a claimed "4" must
     # not match inside source "64", nor "0.45". Left guard blocks a preceding word
