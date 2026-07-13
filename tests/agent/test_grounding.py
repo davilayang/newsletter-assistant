@@ -1,9 +1,11 @@
 from agent.tools.grounding import (
     Claim,
     GroundedAnswer,
+    GroundingResult,
     build_citable_units,
     compose_ask_instruction,
     unchecked_claims,
+    verify_call_stats,
     verify_grounding,
 )
 
@@ -17,6 +19,22 @@ def test_unchecked_claims_flags_tokenless_grounded_claim():
     ]
     got = unchecked_claims(claims)
     assert [c.text for c in got] == ["it improves throughput"]
+
+
+def test_verify_call_stats_counts_outcome_and_buckets():
+    res = GroundingResult(
+        grounded_claims=[
+            Claim(text="it scales well", cited_indices=[0]),          # unchecked
+            Claim(text="Trained on 8 GPUs", cited_indices=[0]),        # has hard token
+        ],
+        ungrounded_claims=[Claim(text="cost 64 dollars", cited_indices=[0])],
+    )
+    assert verify_call_stats(res) == {
+        "outcome": "hedge",   # has ungrounded -> hedge
+        "grounded": 2,
+        "ungrounded": 1,
+        "unchecked": 1,
+    }
 
 
 def test_compose_ask_instruction_loads_body_and_appends_question():
