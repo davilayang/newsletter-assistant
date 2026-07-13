@@ -14,3 +14,16 @@ class VerifierItem(BaseModel):
     expect: Expect
     split: Split
     note: str = ""
+
+
+class ItemScore(BaseModel):
+    """Per-item result of one verifier run, scored against the item's expectation."""
+
+    content_id: str
+    question: str
+    split: Split
+    expect: Expect
+    outcome: Expect
+    matched_expectation: bool
+    is_over_refusal: bool  # expect=grounded, spoke hedge/refuse (excludes layer1_gap)
+    is_refusal_miss: bool  # expect=refuse, spoke grounded/hedge (excludes layer1_gap)
