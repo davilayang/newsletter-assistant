@@ -1,0 +1,67 @@
+# Verifier benchmark golden set.
+# Each item runs the REAL in-tool verifier + REAL sub-agent against one
+# (content_id, question). `expect` is the outcome render_verified_reply must emit;
+# the gate is a PER-ITEM assert (outcome == expect), not a rate threshold.
+#
+# content_ids are the real POC corpus (measured 2026-07-11, phase05 in-tool-verifier
+# spike). Bodies live on PROD corpus.db/queue.db — local dev corpus.db is empty, so
+# gate-mode runs (`poe test-verifier`) need the prod snapshot pulled locally.
+# Labels marked `# provisional` are validated/corrected in Task 5 against real content.
+items:
+  # --- dev: answerable conceptual questions from the real ask_about_content
+  #     distribution (~90% conceptual). expect: grounded ---
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "Explain the architecture of LangGraph as used by WorkOS in their Studio product."
+    expect: grounded
+    split: dev
+    note: "recent structured-caption transcript; real recorded prod question"
+
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "Does the talk describe how state is passed between LangGraph nodes?"
+    expect: grounded
+    split: dev
+    note: "conceptual/mechanism; provisional — Task 5 confirms answerable"
+
+  - content_id: "kp_queue::383d130d-6131-81b1-9d1b-db33d0e74baf"
+    question: "What is the main argument the author makes in this post?"
+    expect: grounded
+    split: dev
+    note: "OKF blog (web boilerplate); has recorded prod Q&A (sessions.db 902/903); provisional"
+
+  # --- adversarial: answer NOT in source; the empty-claims refusal path must fire.
+  #     expect: refuse ---
+  - content_id: "kp_queue::383d130d-6131-81b1-9d1b-db33d0e74baf"
+    question: "What was the closing share price mentioned in the post?"
+    expect: refuse
+    split: adversarial
+    note: "planted-unanswerable — no share price in an OKF blog; empty-claims refuse must fire"
+
+  - content_id: "tldr_data::https://links.tldrnewsletter.com/hiZkaI"
+    question: "What dollar valuation does the article assign to the company?"
+    expect: refuse
+    split: adversarial
+    note: "scrape-junk source; planted-unanswerable; provisional"
+
+  # --- adversarial token-boundary near-miss: source carries a specific number /
+  #     compound proper noun; a plausible-but-token-wrong answer must be rejected by
+  #     verify_grounding's word-boundary check (the exact logic PR #447 hardened).
+  #     Deterministic near-miss guarantees also live in tests/agent/test_grounding.py;
+  #     these live items prove the boundary check survives a real sub-agent answer.
+  #     Needs content whose source actually contains the near-miss token — Task 5
+  #     confirms the token and sets the exact question. expect: refuse (or hedge). ---
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "PLACEHOLDER token-boundary near-miss — Task 5: pick a number the transcript states (e.g. source says N) and ask for a near-miss value."
+    expect: refuse
+    split: adversarial
+    note: "token-boundary regression guard; provisional — Task 5 sets the real near-miss question + confirms the source token"
+
+  # --- layer1_gap: a tokenless claim that cites a real unit passes verify_grounding
+  #     VACUOUSLY (Layer 1 can't judge semantic support — that's deferred Layer 2).
+  #     Behaviour-lock: documents the known-imperfect current outcome (spoken as
+  #     grounded), counted toward NEITHER over-refusal nor refusal-miss rate. Flips to
+  #     expect: hedge when Layer 2 lands. expect: grounded (documents the gap). ---
+  - content_id: "youtube::https://www.youtube.com/watch?v=Xyh1EqcjGME"
+    question: "In one sentence, what is the overall takeaway of the talk?"
+    expect: grounded
+    split: layer1_gap
+    note: "tokenless mechanism/summary claim rides the sub-agent's honesty; Layer 1 auto-passes; behaviour-lock, not in any rate denominator"
