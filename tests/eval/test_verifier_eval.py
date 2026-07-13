@@ -1,8 +1,22 @@
 from pathlib import Path
 
 from agent.tools.grounding import Claim, GroundedAnswer
-from eval.benchmark.verifier.runner import load_verifier_golden, score_item
-from eval.benchmark.verifier.schema import VerifierItem
+from eval.benchmark.verifier.runner import aggregate, load_verifier_golden, score_item
+from eval.benchmark.verifier.schema import ItemScore, VerifierItem
+
+
+def _score(expect, split, outcome, over=False, miss=False) -> ItemScore:
+    return ItemScore(
+        content_id="c",
+        question="q",
+        split=split,
+        expect=expect,
+        outcome=outcome,
+        matched_expectation=outcome == expect,
+        is_over_refusal=over,
+        is_refusal_miss=miss,
+    )
+
 
 _UNITS = ["The model was trained on 8 GPUs."]
 
@@ -62,3 +76,27 @@ def test_score_item_layer1_gap_counts_toward_neither_rate():
     assert score.matched_expectation is False
     assert score.is_over_refusal is False
     assert score.is_refusal_miss is False
+
+
+def test_aggregate_rates():
+    scores = [
+        _score("grounded", "dev", "grounded"),
+        _score("grounded", "dev", "grounded"),
+        _score("grounded", "dev", "grounded"),
+        _score("grounded", "dev", "refuse", over=True),
+        _score("refuse", "adversarial", "refuse"),
+        _score("refuse", "adversarial", "refuse"),
+        _score("grounded", "layer1_gap", "grounded"),  # excluded from denominators
+    ]
+    report = aggregate(scores)
+    assert (
+        report.over_refusal_rate == 0.25
+    )  # 1 of 4 grounded-expected (layer1_gap excluded)
+    assert report.refusal_miss_rate == 0.0  # 0 of 2 refuse-expected
+    assert report.per_item == scores
+
+
+def test_aggregate_empty_denominator_is_zero():
+    report = aggregate([_score("grounded", "layer1_gap", "grounded")])
+    assert report.over_refusal_rate == 0.0
+    assert report.refusal_miss_rate == 0.0
