@@ -73,7 +73,7 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"none")
 ├─ _pending_profile_card_message    — composed "User profile:\n- attribute: value" block
 ├─ _pending_turn_trace_id           — UUID pre-allocated at turn entry; reused by _emit_turn
-├─ _pending_verify_calls            — list of verify_call_stats dicts from ask_about_content (verify path only); drained at session end into verify_* Langfuse scores
+├─ _pending_verify_calls            — list of verify_call_stats dicts from ask_about_content (verify path only); NOT cleared on turn emit — accumulates across the whole session, drained ONCE at session end into verify_* Langfuse scores
 └─ _last_turn_trace_id              — trace_id of the most recently emitted session_turn_*
 
 The two `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → user). Empty buffers are skipped. The two `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
