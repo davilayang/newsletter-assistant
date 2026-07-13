@@ -9,12 +9,12 @@ Mandatory mitigations per spec §5.2 / §5.3:
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._common import load_source
 from .extract import extract
 from .judges.base import DEFAULT_JUDGE_PROMPT_VERSION, get_judge_system_prompt
 from .schema import ABVerdict, ExtractionResult, GoldenItem, JudgeVerdict
@@ -32,24 +32,6 @@ def _content_type_from_source_key(source_key: str) -> str:
     if source_key in ("the_batch", "the batch", "tldr", "tldr_data"):
         return "digest"
     return "article"
-
-
-def load_source(content_id: str, db_path: Path) -> tuple[str, str]:
-    """Returns (content_md, source_key). Opens corpus.db read-only."""
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
-        row = conn.execute(
-            "SELECT content_md, source_key FROM contents WHERE content_id = ?",
-            (content_id,),
-        ).fetchone()
-    finally:
-        conn.close()
-    if not row:
-        raise KeyError(f"content_id not in corpus: {content_id}")
-    content_md, source_key = row
-    if not content_md or not content_md.strip():
-        raise ValueError(f"empty content_md for {content_id}")
-    return content_md, source_key
 
 
 JudgeFn = Callable[..., Awaitable[JudgeVerdict]]

@@ -30,8 +30,6 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-import yaml
-
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 
@@ -39,6 +37,7 @@ from openai import AsyncOpenAI
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "packages" / "eval" / "src"))
 
+from eval.benchmark._common import load_golden  # noqa: E402
 from eval.benchmark.extraction import GoldenItem  # noqa: E402
 from eval.benchmark.extraction.card_scorers import (  # noqa: E402
     aggregate_hook_lengths,
@@ -63,13 +62,8 @@ DEFAULT_DB = REPO_ROOT / "data" / "corpus.db"
 DEFAULT_RESULTS_DIR = REPO_ROOT / "results" / "extraction_eval"
 
 
-def load_fixture(path: Path) -> list[GoldenItem]:
-    raw = yaml.safe_load(path.read_text())
-    return [GoldenItem(**i) for i in raw["items"]]
-
-
 async def main_async(args: argparse.Namespace) -> int:
-    fixture = load_fixture(args.fixture)
+    fixture = load_golden(args.fixture, GoldenItem)
     items = [i for i in fixture if i.split == args.split]
     if args.limit:
         items = items[: args.limit]

@@ -25,6 +25,7 @@ from ._common import (
 from .grounding import (
     GroundedAnswer,
     build_citable_units,
+    compose_grounded_instruction,
     render_verified_reply,
     verify_grounding,
 )
@@ -289,12 +290,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
 
     units = build_citable_units(cached.content_md)
     numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
-    grounded_instruction = (
-        instruction + "\n\nThe prior message's source lines are numbered `[i]`. "
-        "Put your natural spoken reply in `rendered_answer`. In `claims`, list the "
-        "factual claims it makes; each cites the `[i]` indices that support it. If "
-        "the answer is not in the source, leave claims empty."
-    )
+    grounded_instruction = compose_grounded_instruction(instruction)
     try:
         # Pass the NUMBERED source as the cacheable content message (not the uncached
         # instruction tail) so a large numbered transcript isn't re-sent full-price
