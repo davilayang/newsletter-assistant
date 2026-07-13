@@ -122,7 +122,7 @@ Quick start:
 uv run poe test-llm-probe                         # Run all llm_probe evals
 uv run poe test-llm-probe-one stt                 # Run by name (substring match)
 uv run poe test-agent-session                     # Run all agent_session fixtures (replay mode needs no API key)
-uv run poe test-verifier                          # Live release gate for the ask_about_content grounding verifier (per-item; needs .env.eval + a corpus.db with the fixture content_ids)
+uv run poe test-verifier                          # Live release gate for the ask_about_content grounding verifier (hard-asserts refuse items, reports grounded over-refusal; needs .env.eval + a corpus.db with the fixture content_ids)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
@@ -187,7 +187,7 @@ packages/
     extraction/           # Pydantic schemas for the three-call extraction payload — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)
       schemas.py
     extraction_followups.py  # Legacy markdown parser for the `Likely follow-up questions` section from v3 text-based extraction; superseded by structured-output Followups schema — kept for backward compat, has TODO to remove
-    prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/, articulation/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
+    prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/, articulation/, ask_about_content/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
@@ -387,6 +387,7 @@ The server exposes:
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `ARTICULATION_COACH_PROMPT_LABEL` *(optional — default `coach_v1`; selects which versioned prompt under `packages/core/src/core/prompts/articulation/` the apply-coaching AgentTask loads)*
    - `ASK_ABOUT_CONTENT_VERIFY` *(optional — default `false`; when true, `ask_about_content` verifies its sub-agent answer against source in-tool via `agent/tools/grounding.py` before returning)*
+   - `ASK_ABOUT_CONTENT_PROMPT_LABEL` *(optional — default `base_v1`; selects which file under `packages/core/src/core/prompts/ask_about_content/` the `ask_about_content` tool loads as its source-only base instruction)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs and notes. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
    - `CREDS_DIR` *(optional — default repo-relative `creds/`; override to relocate Gmail OAuth credentials + token. Containers should set explicitly.)*
