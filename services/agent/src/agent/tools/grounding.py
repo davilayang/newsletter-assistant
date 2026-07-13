@@ -201,6 +201,26 @@ def classify_outcome(result: GroundingResult) -> Literal["grounded", "hedge", "r
     return "grounded"
 
 
+def compose_ask_instruction(question: str) -> str:
+    # The base ask_about_content instruction (answer-from-source, shaped by
+    # question type) — shared by production content.py (both plain and verify
+    # paths) and the verifier eval so the eval measures the prompt production ships.
+    return (
+        "Answer the user's question about this article from the source only.\n\n"
+        "Shape your reply to the question type:\n"
+        "- Literal-fact questions (who / what year / what name / how many / "
+        "which dataset) → one short clause. Name the thing, no preamble, "
+        "no explanation.\n"
+        "- Synthesis questions (explain / why / how does / trade-offs / gaps) "
+        "→ a focused paragraph. Be specific and cite relevant parts from "
+        "the text.\n\n"
+        "If the answer is not in the source, say "
+        '"I don\'t see that in the content" — do not guess from prior '
+        "knowledge.\n\n"
+        f"Question: {question}"
+    )
+
+
 def compose_grounded_instruction(base_instruction: str) -> str:
     # The verify-mode tail appended to the base ask_about_content instruction —
     # shared with the eval so it can't drift from the prompt production ships.

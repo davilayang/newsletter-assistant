@@ -25,6 +25,7 @@ from ._common import (
 from .grounding import (
     GroundedAnswer,
     build_citable_units,
+    compose_ask_instruction,
     compose_grounded_instruction,
     render_verified_reply,
     verify_grounding,
@@ -259,20 +260,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
     await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
     context.session.say("Let me look that up in the content.")
 
-    instruction = (
-        "Answer the user's question about this article from the source only.\n\n"
-        "Shape your reply to the question type:\n"
-        "- Literal-fact questions (who / what year / what name / how many / "
-        "which dataset) → one short clause. Name the thing, no preamble, "
-        "no explanation.\n"
-        "- Synthesis questions (explain / why / how does / trade-offs / gaps) "
-        "→ a focused paragraph. Be specific and cite relevant parts from "
-        "the text.\n\n"
-        "If the answer is not in the source, say "
-        '"I don\'t see that in the content" — do not guess from prior '
-        "knowledge.\n\n"
-        f"Question: {question}"
-    )
+    instruction = compose_ask_instruction(question)
     if not settings.ask_about_content_verify:
         try:
             result = await llm_call(

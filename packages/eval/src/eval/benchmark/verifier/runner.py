@@ -1,8 +1,16 @@
 from pathlib import Path
 
-from agent.tools.grounding import GroundedAnswer, classify_outcome, verify_grounding
+from agent.tools.grounding import (
+    GroundedAnswer,
+    build_citable_units,
+    classify_outcome,
+    compose_ask_instruction,
+    compose_grounded_instruction,
+    verify_grounding,
+)
+from core.llm import call_structured
 
-from .._common import load_golden
+from .._common import load_golden, load_source
 from .schema import ItemScore, VerifierEvalReport, VerifierItem
 
 
@@ -44,3 +52,41 @@ def aggregate(scores: list[ItemScore]) -> VerifierEvalReport:
         ),
         per_item=scores,
     )
+
+
+async def run_one(item: VerifierItem, corpus_db: Path) -> ItemScore:
+    """Run the real verifier flow for one item: load source → real sub-agent →
+    verify_grounding → score. Uses the production sub-agent chain + the shared
+    prompt composers, so it measures exactly what production ships."""
+    content_md, _ = load_source(item.content_id, corpus_db)
+    units = build_citable_units(content_md)
+    numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
+    instruction = compose_grounded_instruction(compose_ask_instruction(item.question))
+    answer, _ = await call_structured(
+        content=numbered,
+        instruction=instruction,
+        schema=GroundedAnswer,
+        caller_name="verifier_eval",
+    )
+    return score_item(item, answer, units)
+
+
+async def run_verifier_eval(
+    items: list[VerifierItem], corpus_db: Path, *, require_full: bool = True
+) -> VerifierEvalReport:
+    """Run every item and aggregate. In gate mode (require_full=True) a content_id
+    absent from the corpus is a hard error — a release gate must not go green on a
+    partial corpus. In dev-convenience mode (require_full=False) absent items are
+    skipped so a contributor can run on whatever content they have locally."""
+    scores: list[ItemScore] = []
+    for item in items:
+        try:
+            scores.append(await run_one(item, corpus_db))
+        except (KeyError, ValueError) as exc:
+            if require_full:
+                raise RuntimeError(
+                    f"gate mode: content unavailable for {item.content_id!r} ({exc}). "
+                    "A release gate must not go green on a partial corpus — pull the "
+                    "prod corpus snapshot or run with require_full=False for dev."
+                ) from exc
+    return aggregate(scores)
