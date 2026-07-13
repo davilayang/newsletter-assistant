@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Grounding-verifier telemetry surfaces to Langfuse (Phase 0.5 Task 6).** Three per-session NUMERIC scores under `category: verifier` on every session with ≥1 verified `ask_about_content` call: `verify_grounded_rate` (call-weighted; higher = better), `verify_refuse_rate` (call-weighted watch metric; higher = worse), `verify_unchecked_rate` (**claim**-weighted watch metric — `Σ unchecked claims / Σ grounded claims` across the session so a 1-claim call can't swing the mean like a 20-claim call). An "unchecked" claim is a Layer-1 auto-pass with no hard token (number/quote) **and** no entity word — verify_grounding's `all()` over empty lists grounds it vacuously; naming this bucket + measuring its rate is the prerequisite trigger for the deferred Layer-2 semantic check. Per-call stats buffer in `tracing._pending_verify_calls` (same `_pending_*` pattern as the other in-flight buffers, reset in `set_session_id`); `evaluate_session` drains + aggregates into the existing NUMERIC score-post rail, no new sink. Zero-call sessions post nothing (would dilute the dashboard mean); a session with only refusals omits `verify_unchecked_rate` (undefined without a denominator) rather than posting a misleading zero. Companion sampled shadow-dump — ~1-in-5 sessions by trace-id hash — logs each auto-passed claim's text + cited source units via `logger.info`, readable in Dozzle at `/logs`; this is the only signal that separates inherent-tokenless (fine) from a semantic false-pass the lexical Layer-1 can't catch. Buffer is live-only, not persisted, so verifier counts can't be backfilled offline — accepted tradeoff. (`services/agent/src/agent/tools/grounding.py`, `services/agent/src/agent/tracing.py`, `services/agent/src/agent/tools/content.py`, `services/agent/src/agent/evaluators/run.py`, `config/langfuse_scores.yaml`)
+
 ---
 
 ## [0.46.3] — 2026-07-13

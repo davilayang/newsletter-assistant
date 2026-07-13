@@ -832,6 +832,6 @@ class TestVerifyBuffer:
         )
         drained = tracing.drain_verify_calls()
         assert len(drained) == 2
-        assert tracing.drain_verify_calls() == []          # drain clears
+        assert tracing.drain_verify_calls() == []  # drain clears
         tracing.set_session_id("s2")
-        assert tracing.drain_verify_calls() == []          # reset on new session
+        assert tracing.drain_verify_calls() == []  # reset on new session

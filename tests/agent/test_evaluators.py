@@ -707,11 +707,11 @@ from agent.evaluators.run import _aggregate_verify_scores  # noqa: E402
 def test_verify_scores_call_and_claim_weighted():
     calls = [
         {"outcome": "grounded", "grounded": 20, "ungrounded": 0, "unchecked": 2},
-        {"outcome": "refuse",   "grounded": 0,  "ungrounded": 0, "unchecked": 0},
-        {"outcome": "grounded", "grounded": 1,  "ungrounded": 0, "unchecked": 1},
+        {"outcome": "refuse", "grounded": 0, "ungrounded": 0, "unchecked": 0},
+        {"outcome": "grounded", "grounded": 1, "ungrounded": 0, "unchecked": 1},
     ]
     s = _aggregate_verify_scores(calls)
-    assert s["verify_grounded_rate"] == 2 / 3          # call-weighted: 2 of 3 calls grounded
+    assert s["verify_grounded_rate"] == 2 / 3  # call-weighted: 2 of 3 calls grounded
     assert s["verify_refuse_rate"] == 1 / 3
     # claim-weighted, NOT mean-of-ratios: (2+1) unchecked / (20+1) grounded = 3/21
     assert s["verify_unchecked_rate"] == 3 / 21
@@ -726,4 +726,4 @@ def test_verify_scores_all_refused_omits_unchecked_rate():
     s = _aggregate_verify_scores(calls)
     assert s["verify_grounded_rate"] == 0.0
     assert s["verify_refuse_rate"] == 1.0
-    assert "verify_unchecked_rate" not in s            # 0 grounded claims -> no denominator
+    assert "verify_unchecked_rate" not in s  # 0 grounded claims -> no denominator

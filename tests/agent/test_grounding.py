@@ -14,8 +14,10 @@ def test_unchecked_claims_flags_tokenless_grounded_claim():
     # No number/quote, no capitalized entity -> nothing for Layer 1 to check.
     claims = [
         Claim(text="it improves throughput", cited_indices=[0]),  # unchecked
-        Claim(text="Trained on 8 GPUs", cited_indices=[0]),        # has hard token
-        Claim(text="Written by Ada", cited_indices=[1]),           # has entity (not sentence-initial)
+        Claim(text="Trained on 8 GPUs", cited_indices=[0]),  # has hard token
+        Claim(
+            text="Written by Ada", cited_indices=[1]
+        ),  # has entity (not sentence-initial)
     ]
     got = unchecked_claims(claims)
     assert [c.text for c in got] == ["it improves throughput"]
@@ -24,13 +26,13 @@ def test_unchecked_claims_flags_tokenless_grounded_claim():
 def test_verify_call_stats_counts_outcome_and_buckets():
     res = GroundingResult(
         grounded_claims=[
-            Claim(text="it scales well", cited_indices=[0]),          # unchecked
-            Claim(text="Trained on 8 GPUs", cited_indices=[0]),        # has hard token
+            Claim(text="it scales well", cited_indices=[0]),  # unchecked
+            Claim(text="Trained on 8 GPUs", cited_indices=[0]),  # has hard token
         ],
         ungrounded_claims=[Claim(text="cost 64 dollars", cited_indices=[0])],
     )
     assert verify_call_stats(res) == {
-        "outcome": "hedge",   # has ungrounded -> hedge
+        "outcome": "hedge",  # has ungrounded -> hedge
         "grounded": 2,
         "ungrounded": 1,
         "unchecked": 1,

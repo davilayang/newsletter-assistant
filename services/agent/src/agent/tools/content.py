@@ -5,7 +5,6 @@ import asyncio
 import hashlib
 import logging
 
-from agent import tracing
 from core.config import settings
 from core.llm import call as llm_call
 from core.llm import call_structured as llm_call_structured
@@ -14,7 +13,7 @@ from knowledge.fetcher import fetch_and_cache, tiers_for_url
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
-from agent import subscriptions
+from agent import subscriptions, tracing
 from agent.subscriptions import make_subscription_content_id
 from agent.subscriptions._handlers import get_handler
 
