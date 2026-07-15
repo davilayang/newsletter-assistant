@@ -19,7 +19,9 @@ from pathlib import Path
 import anthropic
 
 GOLD_DIR = Path(__file__).parent / "fixtures" / "gold"
-MODEL = "claude-fable-5"
+# Cross-family from the OpenAI arms (Anthropic), so a clean gold author + T6 judge.
+# Fable 5 was the first choice; swapped to Opus 4.8 when the Fable credit line ran dry.
+MODEL = "claude-opus-4-8"
 
 CODEBOOK = """You label whether a SOURCE supports an answer to a QUESTION, for a grounding eval.
 You see ONLY the source and the question — never any candidate answer. Judge from the source alone.
