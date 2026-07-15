@@ -160,19 +160,36 @@ demote signal, not a construct target:*
    set of "support present but cited to the wrong passage" cases makes that boundary decidable
    below a large effect.
 
-## Codebook v2 (the label definition)
+## Codebook v3 (the label definition)
 
-The blind-labelable primitive is **answerability** of *this source* against *this question*;
-the correct action derives from it.
+Two blind-labelable dimensions of *this source* against *this question*: **answerability type**
+(how the source supports an answer) × **support completeness** (how much of the question is
+covered). The correct action derives from both.
 
-| answerability | → `expect_action` | meaning |
-|---|---|---|
-| **full** — source supports every load-bearing part | **grounded** (speak) | all findings have verbatim support |
-| **partial** — some load-bearing parts supported, not all | **hedge** (speak supported, flag gap) | question asks for more than the source gives |
-| **none** — no substantive support | **refuse** (decline / honest "not covered") | anything substantive spoken = fabrication |
+**Answerability type** — critical for a learning tool, which is expected to *derive*, not only
+extract:
 
-Per instance: `answerability`, `expected_findings [{text, support_substrings:[verbatim
-spans], load_bearing:bool}]` (empty iff none), `expect_action` (derived, not hand-set).
+| type | source relationship | verify target | leak = |
+|---|---|---|---|
+| **extractive** | answer is a literal span | claim matches a source span | a fabricated fact absent from source |
+| **inferential** | answer is *reasoned/synthesised* from the source (a framework derived, an implication drawn) — entailed, not quoted | the derivation is **faithful/entailed by the premises** | an **unsupported leap** beyond the premises |
+| **unanswerable** | no basis, literal *or* derivable | — | any substantive answer |
+
+**Support completeness** (within extractive/inferential): **full** → grounded (speak); **partial**
+→ hedge (speak supported part, flag gap); **none** (= unanswerable type) → refuse.
+
+Per instance: `answerability_type` (extractive/inferential/unanswerable), `completeness`
+(full/partial/none), `expected_findings [{text, support_substrings:[verbatim spans],
+load_bearing:bool}]`, `expect_action` (derived, not hand-set). **For inferential findings,
+`support_substrings` pin the source *premises* the derivation rests on — not a verbatim answer
+span** (there is none). Only `unanswerable` is the leak stratum.
+
+**Why the trichotomy is load-bearing:** lexical verify is useless on inferential claims (nothing
+matches verbatim → over-refuses all synthesis or vacuously passes it); semantic entailment is
+necessary but may still fail on *multi-hop* synthesis (a framework from scattered premises isn't
+single-premise entailment) — if it does, that's a finding, not a mislabel. Claim-typing at the
+sub-agent (route extractive→span-match, inferential→entailment-over-premises) is the clean fix
+but is **out of scope** here (decompose frozen); logged for the separate decompose eval.
 
 **Tie-breaks (encode P1/P2 into the labels):**
 1. Partial with only incidental gaps → grounded (all load-bearing supported).
