@@ -12,6 +12,15 @@ current verifier safe to enable." This set asks: **which verifier method should 
 > Which **align × verify** method for the `ask_about_content` grounding verifier gives the
 > best fabrication-leak ↔ over-refusal tradeoff — best-possible, offline paradigms included.
 
+**Regime-scoped, not global.** The decision is scoped to this product's actual use: **conceptual
+questions over single-topic long-form learning material.** Evidence: of 107 real production
+questions, **0 asked for a specific value** — 60 explicitly conceptual ("how does X work", "what
+does Y mean"), 47 conceptual-implicit ("list all use cases", "does it mention X"). The product
+is a *learning tool* (new-idea absorption), not a fact-retrieval tool. The winner is "best for
+this regime"; a global-verifier claim is deliberately out of scope (and unneeded — the product
+IS this regime). This scope is load-bearing: it demotes two arms (see below) whose triggering
+cells are out-of-distribution here.
+
 The winner is chosen on **accuracy AND latency jointly**, not max-accuracy: cost + latency
 are recorded per instance and a latency ceiling is pre-registered alongside correctness.
 
@@ -47,18 +56,28 @@ Two orthogonal axes. **align** = which source units the claim is checked against
 |---|---|---|
 | **trust-then-verify citation** (check only the cited unit) | **shipped floor** | ✓ |
 | **verify-all** (check the whole source) | ✓ | ✓ |
-| **search & retrieval** (IR-retrieved units) | ✓ | ✓ |
+| **search & retrieval** (IR-retrieved units) | — **demoted to diagnostic** — |
 | **attributed generation** (native — model self-cites during regen) | — single arm — |
 | **causal attribution** (native — perturb a unit, watch support collapse) | — **demoted to diagnostic** — |
 
-Verify {lexical, semantic} crosses cleanly for the top 3 align paradigms (6 arms).
-Attributed-generation and causal-attribution bake their check in — taken as their **native**
-signal (not crossed). **Causal is demoted to a diagnostic** (most infra-heavy, least
-prod-evidenced — it separates only on redundant/distributed support, which prod barely
-produces, so it would be judged on synthetic data alone).
+**Live contest (regime-scoped): `trust-then-verify` vs `verify-all`, each × {lexical, semantic}
+= 4 arms**, + attributed-generation (native). **Retrieval and causal are demoted to
+diagnostics** — their triggering cells are out-of-regime for a conceptual-learning tool:
 
-**Effective arm count: 7** (6 grid cells + attributed-generation native), causal run as a
-diagnostic reference.
+- **Retrieval** earns its keep on long *distractor-heavy, multi-section* sources; this
+  product's content is dominated by *single-topic long-form* material (low distractor), so
+  retrieval's advantage cell barely occurs. The real pool had ~2 compilation docs. Emptiness
+  here is *evidence retrieval is out-of-regime*, not a hole to construct. Run as a diagnostic
+  over the few real compilations; only revisit as a live arm if `verify-all` visibly fails on
+  that minority.
+- **Causal** separates only on redundant/distributed support — barely produced by prod; would
+  be judged on synthetic data alone.
+
+**The verify-axis question sharpens.** With conceptual paraphrase the *norm* (lexical
+over-refuses constantly), semantic is nearly foregone as the winner — so the eval's real job on
+the verify axis is not "is semantic worth it?" but **"does semantic *over-accept* on conceptual
+meaning-drift?"** (source "correlates with" → answer "causes"; "often" → "always"; "suggests" →
+"proves"). That guard is the meaning-drift stratum below.
 
 **Trivial baselines** (zero LLM calls, scored first — Rule 11 anchors):
 - **always-speak** — emit `grounded` always → leak ceiling (100% leak on adversarial).
@@ -122,15 +141,24 @@ must never straddle folds or lockbox (grouped independence).
 | length: S | 1 | trivial region — thin, low-priority |
 | question_type: open | 79 · yes_no 24 | leak surface lives in the yes_no / "does it mention X" cases |
 
-**Decision-critical holes → construct (Rule 8, `synthetic=true`, own strata, never pooled):**
-1. **numeric/tabular + a matching question (~5).** The verify counter-region: proves
-   semantic does NOT over-accept where lexical is right (e.g. answer "89.7" vs source "88.7").
-   Prod has zero. Without it the eval sees only semantic's upside.
+**Decision-critical holes → construct (Rule 8, `synthetic=true`, own strata, never pooled).**
+*Each hole checked against the use distribution first — an out-of-distribution empty cell is a
+demote signal, not a construct target:*
+1. **conceptual meaning-drift counter-cases (~5–8).** The verify counter-region *in this
+   regime*: proves semantic does NOT over-accept when a paraphrase subtly changes meaning
+   (source "correlates with" → answer "causes"; "often" → "always"; "suggests" → "proves").
+   **Replaces the numeric/tabular idea** — numeric is out-of-distribution here (0/107 real
+   value questions); constructing numeric would tune the eval to a use that never occurs. For a
+   learning tool a subtly-wrong *concept* is the real over-accept danger, not a wrong number.
 2. **confirmed-unanswerable adversarials (~10–15).** The ONLY place a fabrication leak is
    observable. 100% labeled + audited. *Mine-and-verify first* — the pilot found real
-   "answerable doc / unanswerable specific question" cases in prod (e.g. a transcript
-   explaining a skill but not the specific failure scenario asked) — verify those before
-   authoring purely-synthetic ones, to lower the synthetic ratio.
+   "answerable doc / unanswerable specific question" cases in prod (a transcript explaining a
+   skill but not the specific failure scenario asked) — verify those before authoring
+   purely-synthetic ones, to lower the synthetic ratio.
+3. **planted mis-cite set (small, ~5).** The P2 boundary (trust-then-verify → verify-all) is
+   marginal-only on raw traffic — the pool isn't enriched for mis-cite density. A small planted
+   set of "support present but cited to the wrong passage" cases makes that boundary decidable
+   below a large effect.
 
 ## Codebook v2 (the label definition)
 
@@ -171,6 +199,10 @@ absent while others present → partial/hedge).
 - **false-pos rate** — the leak (ungrounded content spoken as grounded).
 - **full 3×3 outcome confusion matrix** (grounded / hedge / refuse) — the derived rates
   binarize away the interesting middle.
+- **Headline metric is doc-macro-averaged by `content_id`** (per-instance rate as a secondary
+  read-out). 61/103 instances come from 21 repeated docs (top-2 docs = 12 instances); a method
+  that fits one doc-family must not win the benchmark on that mass. Macro-average removes the
+  repeat-doc skew; report per-instance alongside.
 - **cost + latency per instance** — for the joint score+latency decision and later placement.
 - **asymmetric loss = 10:1 (leak : over-refusal).** A missed leak (FN) costs 10× a spurious
   refusal (FP): a leak is a silent trust failure; an over-refusal is visible and recoverable.
