@@ -1,0 +1,1 @@
+The article on data quality argues that most model errors trace to the training data, not the architecture. It walks through deduplication, label-noise detection, and coverage gaps, and makes the case that cleaning data usually beats a bigger model. The framing is about process and priorities, not a specific experiment.

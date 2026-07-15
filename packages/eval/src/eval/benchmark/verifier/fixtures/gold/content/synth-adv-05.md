@@ -1,0 +1,1 @@
+LoRA freezes the base model weights and trains a small pair of low-rank matrices injected into each attention layer. Because only the adapters update, memory and compute drop sharply versus full fine-tuning, and you can swap adapters per task without touching the base. The tutorial covers rank selection, where to inject the adapters, and merging them back for inference.

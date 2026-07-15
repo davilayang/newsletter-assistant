@@ -1,0 +1,1 @@
+AI alignment research asks how to keep capable systems doing what people actually intend. The talk distinguishes outer alignment (specifying the right objective) from inner alignment (the model actually pursuing it), and argues that reward specification is harder than it looks because proxies get gamed. It's a conceptual overview of the problem shape.

@@ -1,0 +1,1 @@
+The talk surveys transformer self-attention: queries, keys, and values are linear projections of the input, attention weights come from scaled dot-products of queries and keys, and the output is a weighted sum of values. The speaker builds intuition for why attention lets every token attend to every other token in one step, unlike recurrence.
