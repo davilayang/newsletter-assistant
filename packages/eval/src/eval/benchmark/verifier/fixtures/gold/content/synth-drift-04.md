@@ -1,0 +1,1 @@
+The essayist speculates that continued scaling of model size could eventually unlock more general reasoning, but is careful to say this is a hypothesis, not a demonstrated result, and that current evidence is mixed.

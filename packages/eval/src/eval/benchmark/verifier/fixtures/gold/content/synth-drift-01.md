@@ -1,0 +1,1 @@
+In a small pilot with twelve participants, users who enabled the focus feature reported higher satisfaction scores than those who did not. The authors caution that participants self-selected into the feature, so the difference may reflect who chose it rather than the feature itself. They call the result suggestive and call for a controlled trial.

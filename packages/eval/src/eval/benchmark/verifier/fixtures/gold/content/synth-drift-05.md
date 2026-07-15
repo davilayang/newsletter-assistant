@@ -1,0 +1,1 @@
+Across the dataset the two indicators tend to rise and fall together. The analyst is explicit that this is a statistical association only and warns readers against reading it as one indicator driving the other, since a common external factor could move both.

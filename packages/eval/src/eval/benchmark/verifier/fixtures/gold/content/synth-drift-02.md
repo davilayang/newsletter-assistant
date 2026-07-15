@@ -1,0 +1,1 @@
+The model reached ninety percent accuracy on the team's internal evaluation set. The authors note the internal set was drawn from the same distribution as training and may overstate performance on live production traffic, which they have not yet measured.

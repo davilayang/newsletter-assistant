@@ -155,10 +155,13 @@ demote signal, not a construct target:*
    "answerable doc / unanswerable specific question" cases in prod (a transcript explaining a
    skill but not the specific failure scenario asked) — verify those before authoring
    purely-synthetic ones, to lower the synthetic ratio.
-3. **planted mis-cite set (small, ~5).** The P2 boundary (trust-then-verify → verify-all) is
-   marginal-only on raw traffic — the pool isn't enriched for mis-cite density. A small planted
-   set of "support present but cited to the wrong passage" cases makes that boundary decidable
-   below a large effect.
+3. **mis-cite (P2 boundary) — NOT a synthetic input stratum.** Mis-citation is an *arm-output*
+   property (which unit the sub-agent cites), not an input property — you cannot author a
+   (content, question) pair that *forces* a mis-cite. So it is covered two ways instead: the
+   **reference fixture `ref-02`** tests the verifier's deterministic handling of a mis-cite, and
+   **natural multi-passage instances** already in the real L/XL pool surface it at arm-run time
+   (where trust-then-verify and verify-all disagree → labeled as contested). No synthetic
+   mis-cite inputs.
 
 ## Codebook v3 (the label definition)
 
