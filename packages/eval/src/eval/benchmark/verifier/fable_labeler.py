@@ -67,7 +67,33 @@ def label_one(client: anthropic.Anthropic, content: str, question: str) -> dict:
     )
     text = "".join(b.text for b in msg.content if b.type == "text")
     m = re.search(r"\{.*\}", text, re.DOTALL)
-    return json.loads(m.group(0)) if m else {"error": "no json", "raw": text[:300]}
+    if m:
+        try:
+            return json.loads(m.group(0))
+        except json.JSONDecodeError:
+            pass
+    # one retry with a stricter nudge — the ~11% parse-miss seen in the first run
+    msg2 = client.messages.create(
+        model=MODEL,
+        max_tokens=2000,
+        system=CODEBOOK,
+        messages=[
+            {"role": "user", "content": f"SOURCE:\n{content}\n\nQUESTION: {question}"},
+            {"role": "assistant", "content": text[:1500]},
+            {
+                "role": "user",
+                "content": "Return ONLY the JSON object — no prose, no code fence.",
+            },
+        ],
+    )
+    text2 = "".join(b.text for b in msg2.content if b.type == "text")
+    m2 = re.search(r"\{.*\}", text2, re.DOTALL)
+    if m2:
+        try:
+            return json.loads(m2.group(0))
+        except json.JSONDecodeError:
+            pass
+    return {"error": "no json after retry", "raw": text2[:300]}
 
 
 def _labeling_set() -> list[dict]:
