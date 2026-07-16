@@ -221,6 +221,50 @@ architecture change**:
 over-refusal (5/17) are improved but not solved. The fix is the entailment judge (below),
 not more architecture — do not gate v2 on it.
 
+## Real-traffic ship gates — usability + leak (both cleared)
+
+Two gates run on the real prod (content, question) pairs (mined from `tool_calls`), not the
+synthetic gold — the direct ship signal.
+
+**Usability gate (n=87 real pairs, shadow-run of full v2):** v2 speaks-substantive on **96%**
+of answered questions (≥1 grounded claim → hedge speaks the grounded part) vs v1's **27%**
+(all-claims-grounded-or-blanket-suppress). Overall speak-rate v1 25% → v2 90%. **56 real
+answers v1 would have suppressed, v2 speaks.** This is the exact failure that disabled v1, fixed.
+The hedge-render is the lever; the semantic verify also pulls weight (recovered 176 claims over
+the 87). Latency: decompose p50 5.3s / p95 11s (reading the full content — the floor, not the
+verifier), + ~1 parallel round-trip for verify.
+
+**Leak gate (cross-family audit, n=30 pairs → 56 audited claims):** two independent judges
+(Opus = Anthropic, codex = OpenAI) agreed **8/8** — flagged the same 5 leaks, passed the same 3
+controls. Leak rate **5/56 ≈ 9%** (single-run, Wilson upper ~18%). **The leak channel is the
+LEXICAL fast-path, not the semantic judge:** lexical-passed claims leaked **25% (3/12)**,
+semantic-recovered only **4.5% (2/44)**. Lexical matches tokens, so it passes **fabricated
+attributions** the tokens don't license — e.g. *"a gaming company **uses** Airflow's Task State
+Store"* when the source only says the company *described the pain* and the feature is the
+article's *general* solution. Semantic entailment catches exactly these; lexical structurally
+cannot. (Reconciles with the gold's "semantic leaks 4/8": that was the *adversarial* stratum;
+real traffic has few planted leaps, so real semantic leak is low.)
+
+**Design change the leak gate forced:** v2 verify must run **semantic entailment on ALL claims**,
+not lexical-first-semantic-on-fail. The lexical-first shortcut was a latency optimization and it
+IS the leak hole (lexical-pass claims skip the semantic check that catches their fabricated
+relations). Semantic-on-all is still ~1 parallel round-trip (cited-units-only) and projects leak
+down toward ~4.5%.
+
+**KOS verdict (framing §7/§9.1):** v2 > v1 confidently — over-refusal (annoyance axis) fixed
+27%→96%, AND leak (deception axis, framing-weighted-worse) low + cross-family-confirmed + main
+channel fixable via semantic-on-all. Both axes measured on real traffic.
+
+## Firm v2 build spec
+
+1. **Decompose:** premise-complete-citation prompt + claim-shape guard (state the fact, never
+   "mentioned in line N" — see the framework/enumeration note below).
+2. **Verify:** semantic entailment on **ALL** claims (NOT lexical-first — the leak gate killed that
+   optimization); run the per-claim entailment in parallel against each claim's cited units.
+3. **Render:** hedge — speak the grounded claims + flag the ungrounded; hard-refuse only when 0
+   claims ground. This (not the verify method) is the usability lever.
+4. **No architecture change** (no claim store / retrieval / sections — all killed in Phase 2).
+
 ## Real-traffic reality-check (the 4 v1-enabled prod cases)
 
 The synthetic gold is powered but synthetic; the one session where v1 ran live
