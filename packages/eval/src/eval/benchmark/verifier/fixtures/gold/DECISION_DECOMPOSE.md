@@ -254,6 +254,38 @@ Findings (n=4, single-run — anecdote-grade, directional):
   claim here. v2 needs a **claim-shape guard** (state the fact, never "mentioned in line N")
   and may want the base prompt on list-shaped questions.
 
+## Framework/structure questions — an uncovered common type (v2 gate + next eval round)
+
+Probing v2 on **"framework/structure" asks** ("what are the components of X?", "describe the
+architecture", "what steps/structure does the author lay out?") surfaced a coverage gap:
+
+- **It is the single most common inferential shape — 29% of real prod `ask_about_content`
+  questions (25/87 unique)** — yet the inferential gold has **1/25** of this shape. So A1's
+  0.71 recall **never measured the most common type.**
+- **The failure I first reported ("v2 over-refuses framework, e.g. LLMos 0 claims on a 70k-char
+  doc") was largely single-run decompose noise.** A re-run grounded the same 5 real framework
+  questions **5/5** (including the two that had refused). Do NOT inherit the "systematic
+  over-refusal" read — it was one unlucky ~32%-flip draw. Framework asks are not reliably failing.
+- **But a real signal appeared on a different axis — coverage.** On "what functions/components
+  are the harness?" A1 grounded **1/1** (named one component and stopped — technically grounded,
+  a thin answer); B-dump grounded **6/6** (enumerated six). For enumeration questions the quality
+  bar is **completeness**, and pre-extracted claims (B-dump) may assemble a fuller component list
+  than raw self-cite hunting across a long doc. Not certifiable from single runs.
+
+**Two requirements this forces on the framework eval round:**
+1. **Multi-run per arm.** The ~32% decompose flip swamps arm differences at n=1 — single-run
+   framework results are worthless. k≥3 runs, report mean + spread.
+2. **A coverage metric, not just grounded/hedge/refuse.** The current outcome scorer can't see
+   under-answering (A1's 1-of-6 "grounds"). The framework stratum must score **component-level
+   precision/recall** against a reference component set.
+
+**Status:** v2 must NOT be certified on the framework/structure type until this is measured; it
+is the next eval round (its own stratum + arms, below). The killed arms (B-dump, B-section) may
+win *here* even though they lost on causal-derived questions — framework asks are a different
+regime (cooperative enumeration + coverage over long content, no adversarial-leap risk), so the
+leak-averse verdict that killed them does not transfer. This is question-type-conditional and may
+imply a router, not a single arm.
+
 ---
 
 # What a later revisit should re-examine (eval caveats)
