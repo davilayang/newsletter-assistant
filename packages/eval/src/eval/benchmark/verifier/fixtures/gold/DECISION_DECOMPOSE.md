@@ -221,6 +221,39 @@ architecture change**:
 over-refusal (5/17) are improved but not solved. The fix is the entailment judge (below),
 not more architecture — do not gate v2 on it.
 
+## Real-traffic reality-check (the 4 v1-enabled prod cases)
+
+The synthetic gold is powered but synthetic; the one session where v1 ran live
+(`newsletter-dac7acf6a509`, 2026-07-13, before the flag was turned back off) gives 4 REAL
+`ask_about_content` calls to replay v2 against — two over-refusals + two controls. Replayed
+the recorded sub-agent answers (and a v2 re-decompose) through v2's verify:
+
+| case | question shape | v1 (prod, spoke nothing) | v2 (premise-decompose + semantic + hedge) |
+|---|---|---|---|
+| use-cases | derived / multi-part | refused | **grounded, 4/4 claims** — full recovery |
+| list-operators | enumeration | refused | hedge (see caveat) |
+| prevents-hallucination | genuinely-absent *(control)* | refused | **refuse** — correct, no leak |
+
+Findings (n=4, single-run — anecdote-grade, directional):
+
+- **v2 recovers the decisive over-refusal fully** — the use-cases answer v1 blanket-suppressed
+  now grounds all 4 claims and speaks. This is the exact failure that disabled v1.
+- **The control stays safe** — the genuinely-unanswerable question still refuses; the
+  premise-decompose did not fabricate to fill it.
+- **The bigger real-traffic lever is the HEDGE-RENDER, not the semantic verify.** Both v1
+  over-refusals had ≥1 solidly-grounded claim (the gaming-Databricks use case; the
+  LLMSchemaCompareOperator answer) that v1's blanket "I can't back this" *threw away*. v2's
+  hedge speaks the grounded part. On these real cases the semantic step recovered nothing
+  extra — the residual failures were **mis-citations**, not paraphrase over-refusals (semantic
+  fixes paraphrase, not a wrong pointer).
+- **v2-build caveat surfaced by the list-operators case:** the premise-emphasis prompt, tuned
+  for *derived* claims ("cite the full premise set"), **degrades on enumeration questions** —
+  it emitted degenerate meta-claims ("The LLMSchemaCompareOperator is mentioned in line 66")
+  with *correct* citations that verify rightly rejects (the source states what the operator
+  *does*, not "it is mentioned in line 66"). The base decompose produced a better substantive
+  claim here. v2 needs a **claim-shape guard** (state the fact, never "mentioned in line N")
+  and may want the base prompt on list-shaped questions.
+
 ---
 
 # What a later revisit should re-examine (eval caveats)
