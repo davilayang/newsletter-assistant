@@ -30,61 +30,25 @@ from .data_models import FetchResult
 class KpExtractionArtifacts:
     """All three precomputed extraction outputs for a kp queue row.
 
-    `narrative_md`: kp's narrative call — the richest of the three outputs
-    (numbers, verbatim quotes, named entities). Preferred as the LLM tool
-    result (the spoken drilldown intro), matching what NA's own sources
-    deliver; None when kp wrote no narrative row. `topic_card_md`: rendered
-    markdown composed from the topic_card pydantic instance — the fallback
-    tool result when narrative is absent. `topic_card`: pydantic model for
-    `_persist_topic_card` (the next-turn Topic Card injection). `followups`:
-    pydantic model for the chip publisher. Any of these may be None if the
-    corresponding `extraction_calls` row is missing or malformed; the caller
-    skips that side-effect rather than aborting the whole drilldown.
+    `narrative_md` (required): kp's narrative call — the richest of the three
+    outputs (numbers, verbatim quotes, named entities). The LLM tool result
+    (the spoken drilldown intro), matching what NA's own sources deliver.
+    When kp wrote no narrative row there is no artifact to surface —
+    `load_kp_extraction_artifacts_by_page_id` returns None and the caller
+    falls through to NA's own extraction rather than speaking the terse card.
+    `topic_card` (optional): pydantic model for `_persist_topic_card` (the
+    next-turn Topic Card injection). `followups` (optional): pydantic model
+    for the chip publisher. Either may be None if its `extraction_calls` row
+    is missing or malformed; the caller skips that side-effect rather than
+    aborting the whole drilldown.
     """
 
-    topic_card_md: str
-    topic_card: TopicCard | None
-    followups: Followups | None
-    narrative_md: str | None = None
+    narrative_md: str
+    topic_card: TopicCard | None = None
+    followups: Followups | None = None
 
 
 logger = logging.getLogger(__name__)
-
-
-_TOPIC_CARD_FIELDS: tuple[tuple[str, str], ...] = (
-    ("core_mechanism", "Core mechanism"),
-    ("best_example", "Best example"),
-    ("second_example", "Second example"),
-    ("transferable_pattern", "Transferable pattern"),
-    ("main_tension", "Main tension"),
-)
-
-
-def _compose_topic_card_md(payload: dict[str, Any]) -> str:
-    """Render a `TopicCard`-shaped dict into Topic Card markdown.
-
-    The dict shape matches `core.extraction.schemas.TopicCard.model_dump()`.
-    kp persists this JSON as `extraction_calls.output` for `call_kind =
-    'topic_card'`. Field order mirrors NA's sub-agent extract output so
-    `ask_about_content` and downstream consumers see a consistent shape
-    regardless of which side produced the extraction.
-    """
-    sections: list[str] = []
-    title = payload.get("extracted_title") or ""
-    if title:
-        sections.append(f"# {title}")
-    for key, label in _TOPIC_CARD_FIELDS:
-        val = payload.get(key)
-        if isinstance(val, str) and val.strip():
-            sections.append(f"## {label}\n\n{val.strip()}")
-    tie_backs = payload.get("candidate_tie_backs")
-    if isinstance(tie_backs, list) and tie_backs:
-        bullets = "\n".join(f"- {t}" for t in tie_backs if str(t).strip())
-        if bullets:
-            sections.append(f"## Candidate tie-backs\n\n{bullets}")
-    elif isinstance(tie_backs, str) and tie_backs.strip():
-        sections.append(f"## Candidate tie-backs\n\n{tie_backs.strip()}")
-    return "\n\n".join(sections)
 
 
 def _connect_ro(db_path: str) -> sqlite3.Connection:
@@ -202,19 +166,17 @@ SELECT
 def load_kp_extraction_artifacts_by_page_id(
     notion_page_id: str,
 ) -> KpExtractionArtifacts | None:
-    """Load topic_card markdown + typed TopicCard + typed Followups in one
-    queue.db round-trip. Returns None when the page isn't extracted yet,
-    when queue.db is unreachable, or when the latest `topic_card` row is
-    missing / has unparseable JSON / composes to an empty markdown body
-    (no point publishing chips without a Topic Card to pair them with for
-    the per-turn injection).
+    """Load kp's narrative markdown + typed TopicCard + typed Followups in one
+    queue.db round-trip. Returns None when the page isn't extracted yet, when
+    queue.db is unreachable, or when the latest `narrative` row is missing /
+    empty — narrative is the required artifact (the spoken intro), so with no
+    narrative there is nothing to surface and the caller falls through to NA's
+    own extraction.
 
-    Degraded-mode contract — the returned `KpExtractionArtifacts.topic_card`
-    is None when the topic_card row's JSON parses but fails pydantic schema
-    validation; `topic_card_md` still ships (composed from the parsed dict)
-    so the agent sees usable markdown even when persistence has to be
-    skipped. `followups` is None on missing OR schema-invalid Followups
-    rows — chips just stay empty in that case.
+    Degraded-mode contract — `topic_card` and `followups` are best-effort:
+    each is None when its row is missing OR parses but fails pydantic schema
+    validation. The narrative still ships in that case; only the corresponding
+    side-effect (Topic Card persistence / chip publish) is skipped.
     """
     db_path = settings.kp_queue_db_path
     if not db_path:
@@ -234,22 +196,22 @@ def load_kp_extraction_artifacts_by_page_id(
         return None
     if row is None:
         return None
-    topic_payload = _parse_topic_card_output(row["topic_card_output"])
-    if topic_payload is None:
+    # Narrative is stored as plain markdown (not JSON) — no schema to validate.
+    # It is the required artifact: no narrative row means there is nothing to
+    # speak, so return None and let the caller fall through to NA's own
+    # extraction rather than surfacing the terse Topic Card.
+    narrative_raw = row["narrative_output"]
+    narrative_md = narrative_raw.strip() if isinstance(narrative_raw, str) else ""
+    if not narrative_md:
         return None
-    md = _compose_topic_card_md(topic_payload)
-    if not md:
-        return None
+    # Topic Card + Followups are best-effort — either may be None (missing or
+    # schema-invalid row); the caller skips that side-effect.
     topic_card = _validate_topic_card(row["topic_card_output"])
     followups = _validate_followups(row["followups_output"])
-    # Narrative is stored as plain markdown (not JSON) — no schema to validate.
-    narrative_raw = row["narrative_output"]
-    narrative_md = narrative_raw.strip() if isinstance(narrative_raw, str) else None
     return KpExtractionArtifacts(
-        topic_card_md=md,
+        narrative_md=narrative_md,
         topic_card=topic_card,
         followups=followups,
-        narrative_md=narrative_md or None,
     )
 
 

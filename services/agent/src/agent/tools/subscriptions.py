@@ -288,9 +288,9 @@ async def fetch_subscription_item(
         if override.followups is not None:
             spawn_publish_followups(context, content_id, override.followups.questions)
         # Speak kp's narrative (the rich intro — numbers, quotes, entities),
-        # matching what NA's own sources deliver; fall back to the Topic Card
-        # markdown when kp wrote no narrative row.
-        return override.narrative_md or override.topic_card_md
+        # matching what NA's own sources deliver. When kp wrote no narrative
+        # the override is None (handled above) and this path is never reached.
+        return override.narrative_md
 
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context

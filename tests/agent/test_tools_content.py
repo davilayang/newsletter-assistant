@@ -97,13 +97,13 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
         captured["content_origin"] = kwargs.get("content_origin")
         return "Raw body content. " * 100
 
-    kp_topic_card = "# Topic Card from kp."
+    kp_narrative = "kp narrative from queue.db — numbers, quotes, entities."
 
     from core.extraction.schemas import Followups, TopicCard
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
 
     kp_artifacts = KpExtractionArtifacts(
-        topic_card_md=kp_topic_card,
+        narrative_md=kp_narrative,
         topic_card=TopicCard(
             extracted_title="Topic Card from kp",
             core_mechanism="kp mechanism.",
@@ -148,7 +148,7 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
     assert captured["content_origin"] == "kp_queue"
     # page_id parsed from content_id directly — no URL→page_id lookup.
     mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
-    assert result == kp_topic_card
+    assert result == kp_narrative
     # kp's TopicCard + Followups wired into NA's downstream consumers.
     mock_persist.assert_called_once()
     assert mock_persist.call_args.args[1].extracted_title == "Topic Card from kp"
@@ -170,9 +170,9 @@ async def test_fetch_user_content_cache_hit_via_subscription_returns_kp_override
     from core.extraction.schemas import Followups, TopicCard
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
 
-    kp_topic_card_md = "# Topic Card from kp."
+    kp_narrative = "kp narrative from queue.db — cached body prose."
     kp_artifacts = KpExtractionArtifacts(
-        topic_card_md=kp_topic_card_md,
+        narrative_md=kp_narrative,
         topic_card=TopicCard(
             extracted_title="cached title",
             core_mechanism="m.",
@@ -211,7 +211,7 @@ async def test_fetch_user_content_cache_hit_via_subscription_returns_kp_override
 
         result = await fetch_user_content._func(_make_context(), url=stub.url)
 
-    assert result == kp_topic_card_md
+    assert result == kp_narrative
     mock_touch.assert_called_once_with(stub.content_id)
     mock_fetch.assert_not_called()
     mock_persist.assert_called_once()
