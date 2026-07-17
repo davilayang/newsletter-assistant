@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.6] — 2026-07-17
+
 ### Changed
 
 - **kp_queue drilldown now speaks kp's narrative, not the terse Topic Card.** For Knowledge-Queue items, kp pre-extracts three outputs into `queue.db` (`narrative`, `topic_card`, `followups`); NA read only the latter two and spoke `topic_card_md` as the drilldown intro — silently discarding the narrative, which is by far the richest output (a real prod item carried 14 verbatim quotes, numbers like "IND compiled in 15–20 min" and "2× discovery speedup", and named entities — none of which survive in the 5-field Topic Card). This left kp_queue introducing content in a different, specifics-stripped voice than NA's own sources (Medium/RSS/YT), the exact "strip specifics for tidiness" failure the OS decision rubric warns against. `KpExtractionArtifacts.narrative_md` is now the required artifact and the spoken tool result for both `fetch_subscription_item` and `fetch_user_content`'s kp-cache-hit path; `topic_card`/`followups` are optional side-effects. When kp wrote no narrative row, `load_kp_extraction_artifacts_by_page_id` returns None and the drilldown falls through to NA's own three-call extraction over the raw body — it no longer speaks the terse card (the old `topic_card_md` fallback + its composer were removed). Topic Card still mirrors to `corpus.topic_attrs` for next-turn injection and followups still publish as chips — unchanged. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/tools/{subscriptions,content}.py`)
