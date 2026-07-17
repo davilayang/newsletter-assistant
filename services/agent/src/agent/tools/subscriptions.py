@@ -273,10 +273,10 @@ async def fetch_subscription_item(
     # extract_override returns precomputed extraction artifacts (e.g.
     # kp_queue surfaces kp's three-call outputs) so NA can skip its sub-agent
     # extract. content_md (the raw body) stays persisted for
-    # ask_about_content; the TopicCard is mirrored into NA's corpus so
-    # the next turn's Topic Card injection fires, and the Followups
-    # questions publish as chips — same downstream wiring as the sub-agent
-    # extraction path.
+    # ask_about_content; kp's narrative becomes the tool result (the spoken
+    # intro), the TopicCard is mirrored into NA's corpus so the next turn's
+    # Topic Card injection fires, and the Followups questions publish as
+    # chips — same downstream wiring as the sub-agent extraction path.
     override = await loop.run_in_executor(
         None, lambda: handler.extract_override(content_id, url, content)
     )
@@ -287,7 +287,10 @@ async def fetch_subscription_item(
             )
         if override.followups is not None:
             spawn_publish_followups(context, content_id, override.followups.questions)
-        return override.topic_card_md
+        # Speak kp's narrative (the rich intro — numbers, quotes, entities),
+        # matching what NA's own sources deliver; fall back to the Topic Card
+        # markdown when kp wrote no narrative row.
+        return override.narrative_md or override.topic_card_md
 
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context

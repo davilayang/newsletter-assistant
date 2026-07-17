@@ -333,6 +333,65 @@ def test_load_kp_extraction_artifacts_parses_followups_when_present(
     assert artifacts.followups.questions == ["q1?", "q2?", "q3?", "q4?"]
 
 
+def test_load_kp_extraction_artifacts_exposes_narrative_md(monkeypatch, tmp_path: Path):
+    """kp's narrative call is the richest of the three outputs (numbers,
+    verbatim quotes, named entities) — the loader must surface it as
+    `narrative_md` so the tool can speak it as the drilldown intro."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        ("p-NM", "https://nm.example/", "https://nm.example/", "body", "t"),
+    )
+    narrative_md = "Core idea: speeds drug discovery 2x. Quote: 'ship faster'."
+    topic = {
+        "extracted_title": "Title NM",
+        "core_mechanism": "mech",
+        "best_example": "ex",
+        "transferable_pattern": "pattern",
+        "main_tension": "tension",
+    }
+    for kind, output in (
+        ("narrative", narrative_md),
+        ("topic_card", json.dumps(topic)),
+    ):
+        conn.execute(
+            "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+            "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("p-NM", kind, f"{kind}_v1", "0" * 64, "gpt-4.1-mini", output, 1, 1, "t"),
+        )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    artifacts = load_kp_extraction_artifacts_by_page_id("p-NM")
+    assert artifacts is not None
+    assert artifacts.narrative_md == narrative_md
+    # Topic card still loads for the next-turn-memory path.
+    assert artifacts.topic_card is not None
+
+
 def test_load_kp_extraction_artifacts_returns_none_without_topic_card_row(
     monkeypatch, tmp_path: Path
 ):

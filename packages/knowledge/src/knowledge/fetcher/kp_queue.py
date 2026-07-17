@@ -30,17 +30,22 @@ from .data_models import FetchResult
 class KpExtractionArtifacts:
     """All three precomputed extraction outputs for a kp queue row.
 
-    `topic_card_md`: rendered markdown for the LLM tool result (composed
-    from the topic_card pydantic instance). `topic_card`: pydantic model
-    for `_persist_topic_card`. `followups`: pydantic model for the chip
-    publisher. Any of the latter two may be None if the corresponding
-    `extraction_calls` row is missing or malformed; the caller skips that
-    side-effect rather than aborting the whole drilldown.
+    `narrative_md`: kp's narrative call — the richest of the three outputs
+    (numbers, verbatim quotes, named entities). Preferred as the LLM tool
+    result (the spoken drilldown intro), matching what NA's own sources
+    deliver; None when kp wrote no narrative row. `topic_card_md`: rendered
+    markdown composed from the topic_card pydantic instance — the fallback
+    tool result when narrative is absent. `topic_card`: pydantic model for
+    `_persist_topic_card` (the next-turn Topic Card injection). `followups`:
+    pydantic model for the chip publisher. Any of these may be None if the
+    corresponding `extraction_calls` row is missing or malformed; the caller
+    skips that side-effect rather than aborting the whole drilldown.
     """
 
     topic_card_md: str
     topic_card: TopicCard | None
     followups: Followups | None
+    narrative_md: str | None = None
 
 
 logger = logging.getLogger(__name__)
@@ -182,7 +187,12 @@ SELECT
       WHERE ec.notion_page_id = q.notion_page_id
         AND ec.call_kind = 'followups'
       ORDER BY ec.extracted_at DESC, ec.id DESC
-      LIMIT 1) AS followups_output
+      LIMIT 1) AS followups_output,
+    (SELECT ec.output FROM extraction_calls ec
+      WHERE ec.notion_page_id = q.notion_page_id
+        AND ec.call_kind = 'narrative'
+      ORDER BY ec.extracted_at DESC, ec.id DESC
+      LIMIT 1) AS narrative_output
   FROM queue_items q
  WHERE q.notion_page_id = ?
    AND q.extracted_at IS NOT NULL
@@ -232,8 +242,14 @@ def load_kp_extraction_artifacts_by_page_id(
         return None
     topic_card = _validate_topic_card(row["topic_card_output"])
     followups = _validate_followups(row["followups_output"])
+    # Narrative is stored as plain markdown (not JSON) — no schema to validate.
+    narrative_raw = row["narrative_output"]
+    narrative_md = narrative_raw.strip() if isinstance(narrative_raw, str) else None
     return KpExtractionArtifacts(
-        topic_card_md=md, topic_card=topic_card, followups=followups
+        topic_card_md=md,
+        topic_card=topic_card,
+        followups=followups,
+        narrative_md=narrative_md or None,
     )
 
 
