@@ -452,12 +452,12 @@ async def test_fetch_subscription_dispatches_kp_queue():
 
 
 @pytest.mark.asyncio
-async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_topic_card():
+async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_narrative():
     """kp_queue source: handler prepends 'kp_queue_cache' tier, runs
     post-fetch (Notion `Consumed=true`), and the agent receives kp's
-    pre-composed Topic Card via extract_override — NA's sub-agent extract
-    is skipped entirely (no LLM call). Raw body is still the persisted
-    content_md so ask_about_content can quote later."""
+    narrative via extract_override — NA's sub-agent extract is skipped
+    entirely (no LLM call). Raw body is still the persisted content_md so
+    ask_about_content can quote later."""
     captured: dict = {}
 
     def _fake_fetch_and_cache(url, **kwargs):
@@ -466,13 +466,13 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
         captured["source_key"] = kwargs["source_key"]
         return "Raw body content from kp queue.db. " * 20
 
-    kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
+    kp_narrative = "kp narrative — Core idea, numbers, quotes, named entities."
 
     from core.extraction.schemas import Followups, TopicCard
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
 
     kp_artifacts = KpExtractionArtifacts(
-        topic_card_md=kp_topic_card,
+        narrative_md=kp_narrative,
         topic_card=TopicCard(
             extracted_title="kp Title",
             core_mechanism="kp summary.",
@@ -537,7 +537,7 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
     mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
     # extract_override returned kp's artifacts → sub-agent extract skipped.
     mock_llm.assert_not_called()
-    assert result == kp_topic_card
+    assert result == kp_narrative
     # TopicCard mirrored into NA's corpus and chips published — same
     # downstream wiring as the sub-agent extraction path.
     mock_persist.assert_called_once()
@@ -551,6 +551,80 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
 
 
 @pytest.mark.asyncio
+async def test_fetch_subscription_item_kp_queue_speaks_narrative_over_topic_card():
+    """When kp's narrative is present, the agent speaks IT (the rich intro:
+    numbers, quotes, entities) instead of the terse Topic Card — parity with
+    NA's own sources. Topic Card is still persisted for next-turn injection."""
+
+    def _fake_fetch_and_cache(url, **kwargs):
+        return "Raw body content from kp queue.db. " * 20
+
+    kp_narrative = (
+        "Core idea: Benchling agents speed drug discovery 2x. "
+        "Quote: 'quality answers go way up'. Named: FDA, IND, co-scientist."
+    )
+
+    from core.extraction.schemas import Followups, TopicCard
+    from knowledge.fetcher.kp_queue import KpExtractionArtifacts
+
+    kp_artifacts = KpExtractionArtifacts(
+        narrative_md=kp_narrative,
+        topic_card=TopicCard(
+            extracted_title="kp Title",
+            core_mechanism="kp summary.",
+            best_example="kp specific example.",
+            transferable_pattern="apply elsewhere.",
+            main_tension="speed vs depth.",
+        ),
+        followups=Followups(
+            questions=["q1?", "q2?", "q3?", "q4?"],
+        ),
+    )
+
+    stub = _make_stub_row(url="https://arxiv.org/abs/2605.00001", source_key="kp_queue")
+
+    with (
+        patch(
+            "agent.tools.subscriptions.store.get_content_by_id",
+            return_value=stub,
+        ),
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {
+                "kp_queue": {
+                    "label": "Knowledge Queue",
+                    "type": "kp_queue",
+                    "type_attrs": {},
+                    "speech_aliases": ["kp queue"],
+                }
+            },
+        ),
+        patch(
+            "agent.subscriptions._handlers.load_kp_extraction_artifacts_by_page_id",
+            return_value=kp_artifacts,
+        ),
+        patch("agent.subscriptions._handlers.mark_consumed"),
+        patch("agent.tools.subscriptions.persist_topic_card") as mock_persist,
+        patch("agent.tools.subscriptions.spawn_publish_followups"),
+        patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
+        patch("core.llm.call", new_callable=AsyncMock) as mock_llm,
+    ):
+        from agent.tools.subscriptions import fetch_subscription_item
+
+        result = await fetch_subscription_item._func(
+            _make_context(),
+            content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
+        )
+
+    # Spoken intro is the narrative, not the Topic Card.
+    assert result == kp_narrative
+    mock_llm.assert_not_called()
+    # Topic Card still mirrored into corpus for the next-turn injection.
+    mock_persist.assert_called_once()
+    assert mock_persist.call_args.args[1].extracted_title == "kp Title"
+
+
+@pytest.mark.asyncio
 async def test_fetch_subscription_item_returns_md_when_publish_followups_raises():
     """The chip publish runs as a background task — a publish failure must
     not break the tool return. Regression guard for `spawn_publish_followups`:
@@ -561,13 +635,13 @@ async def test_fetch_subscription_item_returns_md_when_publish_followups_raises(
     def _fake_fetch_and_cache(url, **kwargs):
         return "Raw body content. " * 20
 
-    kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
+    kp_narrative = "kp narrative — Core idea, numbers, quotes, named entities."
 
     from core.extraction.schemas import Followups, TopicCard
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
 
     kp_artifacts = KpExtractionArtifacts(
-        topic_card_md=kp_topic_card,
+        narrative_md=kp_narrative,
         topic_card=TopicCard(
             extracted_title="kp Title",
             core_mechanism="kp summary.",
@@ -618,7 +692,7 @@ async def test_fetch_subscription_item_returns_md_when_publish_followups_raises(
             content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
-    assert result == kp_topic_card
+    assert result == kp_narrative
 
 
 @pytest.mark.asyncio
@@ -747,13 +821,13 @@ async def test_fetch_subscription_item_skips_filler_on_fast_cache_hit():
     def _fake_fetch_and_cache(url, **kwargs):
         return "Raw body content from kp queue.db. " * 20
 
-    kp_topic_card = "# kp Title\n\n## Core mechanism\n\nkp summary."
+    kp_narrative = "kp narrative — Core idea, numbers, quotes, named entities."
 
     from core.extraction.schemas import Followups, TopicCard
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
 
     kp_artifacts = KpExtractionArtifacts(
-        topic_card_md=kp_topic_card,
+        narrative_md=kp_narrative,
         topic_card=TopicCard(
             extracted_title="kp Title",
             core_mechanism="kp summary.",
@@ -796,7 +870,7 @@ async def test_fetch_subscription_item_skips_filler_on_fast_cache_hit():
             content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
-    assert result == kp_topic_card
+    assert result == kp_narrative
 
     # No filler — the fetch completed inside the grace window.
     say_texts = [call.args[0] for call in ctx.session.say.call_args_list]

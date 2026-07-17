@@ -114,6 +114,26 @@ def queue_db(tmp_path: Path) -> Path:
     )
     conn.execute(
         """
+        INSERT INTO extraction_calls (
+            notion_page_id, call_kind, prompt_label, prompt_sha256,
+            schema_name, model, output, tokens_in, tokens_out, extracted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "page-A",
+            "narrative",
+            "narrative_v1",
+            "0" * 64,
+            None,
+            "gpt-4.1-mini",
+            "Core idea: X trains models. Numbers: 2x. Quote: 'ship it'.",
+            100,
+            50,
+            "2026-05-30T12:00:00Z",
+        ),
+    )
+    conn.execute(
+        """
         INSERT INTO queue_items (
             notion_page_id, url, canonical_url, content_type
         ) VALUES (?, ?, ?, ?)
@@ -248,13 +268,13 @@ def test_lookup_extracted_titles_reads_latest_topic_card(monkeypatch, tmp_path: 
 # ---------------------------------------------------------------------------
 
 
-def test_load_kp_extraction_artifacts_returns_topic_card_and_followups(kp_settings):
-    """Happy path on the fixture DB: topic_card row only, no followups row."""
+def test_load_kp_extraction_artifacts_returns_narrative_and_topic_card(kp_settings):
+    """Happy path on the fixture DB: narrative + topic_card rows, no followups."""
     from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
 
     artifacts = load_kp_extraction_artifacts_by_page_id("page-A")
     assert artifacts is not None
-    assert "Best paper ever" in artifacts.topic_card_md
+    assert "Core idea" in artifacts.narrative_md
     assert artifacts.topic_card is not None
     assert artifacts.topic_card.extracted_title == "Best paper ever"
     # Fixture has no followups row for page-A.
@@ -304,7 +324,12 @@ def test_load_kp_extraction_artifacts_parses_followups_when_present(
         "main_tension": "tension",
     }
     followups = {"questions": ["q1?", "q2?", "q3?", "q4?"]}
-    for kind, output in (("topic_card", topic), ("followups", followups)):
+    rows: tuple[tuple[str, str], ...] = (
+        ("topic_card", json.dumps(topic)),
+        ("followups", json.dumps(followups)),
+        ("narrative", "Core idea: F. Numbers and quotes here."),
+    )
+    for kind, output in rows:
         conn.execute(
             "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
             "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
@@ -315,7 +340,7 @@ def test_load_kp_extraction_artifacts_parses_followups_when_present(
                 f"{kind}_v1",
                 "0" * 64,
                 "gpt-4.1-mini",
-                json.dumps(output),
+                output,
                 1,
                 1,
                 "2026-06-01T00:00:00Z",
@@ -333,10 +358,70 @@ def test_load_kp_extraction_artifacts_parses_followups_when_present(
     assert artifacts.followups.questions == ["q1?", "q2?", "q3?", "q4?"]
 
 
-def test_load_kp_extraction_artifacts_returns_none_without_topic_card_row(
+def test_load_kp_extraction_artifacts_exposes_narrative_md(monkeypatch, tmp_path: Path):
+    """kp's narrative call is the richest of the three outputs (numbers,
+    verbatim quotes, named entities) — the loader must surface it as
+    `narrative_md` so the tool can speak it as the drilldown intro."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        ("p-NM", "https://nm.example/", "https://nm.example/", "body", "t"),
+    )
+    narrative_md = "Core idea: speeds drug discovery 2x. Quote: 'ship faster'."
+    topic = {
+        "extracted_title": "Title NM",
+        "core_mechanism": "mech",
+        "best_example": "ex",
+        "transferable_pattern": "pattern",
+        "main_tension": "tension",
+    }
+    for kind, output in (
+        ("narrative", narrative_md),
+        ("topic_card", json.dumps(topic)),
+    ):
+        conn.execute(
+            "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+            "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("p-NM", kind, f"{kind}_v1", "0" * 64, "gpt-4.1-mini", output, 1, 1, "t"),
+        )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    artifacts = load_kp_extraction_artifacts_by_page_id("p-NM")
+    assert artifacts is not None
+    assert artifacts.narrative_md == narrative_md
+    # Topic card still loads for the next-turn-memory path.
+    assert artifacts.topic_card is not None
+
+
+def test_load_kp_extraction_artifacts_loads_narrative_without_topic_card_row(
     monkeypatch, tmp_path: Path
 ):
-    """No topic_card row → no point publishing chips on their own."""
+    """Narrative present, no topic_card row → still loads (narrative is the
+    required artifact); topic_card is None so its side-effect is skipped."""
     from core.config import settings
     from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
 
@@ -389,7 +474,71 @@ def test_load_kp_extraction_artifacts_returns_none_without_topic_card_row(
     conn.close()
     monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
 
-    assert load_kp_extraction_artifacts_by_page_id("p-N") is None
+    artifacts = load_kp_extraction_artifacts_by_page_id("p-N")
+    assert artifacts is not None
+    assert artifacts.narrative_md == "# Narrative"
+    assert artifacts.topic_card is None
+
+
+def test_load_kp_extraction_artifacts_returns_none_without_narrative_row(
+    monkeypatch, tmp_path: Path
+):
+    """No narrative row → None (nothing to speak), even when topic_card
+    exists — the caller falls through to NA's own extraction."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        ("p-NT", "https://nt.example/", "https://nt.example/", "body", "t"),
+    )
+    topic = {
+        "extracted_title": "Title NT",
+        "core_mechanism": "mech",
+        "best_example": "ex",
+        "transferable_pattern": "pattern",
+        "main_tension": "tension",
+    }
+    conn.execute(
+        "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+        "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "p-NT",
+            "topic_card",
+            "topic_card_v1",
+            "0" * 64,
+            "gpt-4.1-mini",
+            json.dumps(topic),
+            1,
+            1,
+            "t",
+        ),
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    assert load_kp_extraction_artifacts_by_page_id("p-NT") is None
 
 
 def test_load_kp_extraction_artifacts_tolerates_schema_invalid_followups(
@@ -437,7 +586,12 @@ def test_load_kp_extraction_artifacts_tolerates_schema_invalid_followups(
     }
     # Schema-invalid: questions list has only 2 entries (min_length=4).
     invalid_followups = {"questions": ["q1?", "q2?"]}
-    for kind, output in (("topic_card", valid_topic), ("followups", invalid_followups)):
+    rows: tuple[tuple[str, str], ...] = (
+        ("topic_card", json.dumps(valid_topic)),
+        ("followups", json.dumps(invalid_followups)),
+        ("narrative", "Core idea: B narrative."),
+    )
+    for kind, output in rows:
         conn.execute(
             "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
             "prompt_sha256, model, output, tokens_in, tokens_out, extracted_at) "
@@ -448,7 +602,7 @@ def test_load_kp_extraction_artifacts_tolerates_schema_invalid_followups(
                 f"{kind}_v1",
                 "0" * 64,
                 "gpt-4.1-mini",
-                json.dumps(output),
+                output,
                 1,
                 1,
                 "2026-06-01T00:00:00Z",
