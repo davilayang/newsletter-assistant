@@ -69,6 +69,15 @@ class Settings(BaseSettings):
         "(structured citations + Layer-1 grounding check) before returning to the voice agent.",
     )
 
+    inject_topic_card: bool = Field(
+        default=False,
+        description="Append the prepared per-content Topic Card as a per-turn "
+        "system message. Default off — a card-ablation eval (0.46.7) found the "
+        "system-role card structurally out-ranks the tool-role source and "
+        "suppresses verified ask_about_content retrieval; it never enriched. "
+        "Flip on only to A/B the historical behaviour.",
+    )
+
     # Content fetcher — fetching itself runs in kp's standalone service.
     # Per-tier API keys (jina, rapidapi, tavily, llamaparse, youtube proxy)
     # live in kp's env, not NA's.

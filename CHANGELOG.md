@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Per-turn Topic Card system-message injection is now off by default.** A card-ablation eval (17 real prod under-retrieval turns, K=3, gpt-4.1-mini arms, Opus faithfulness judge) found the prepared per-content Topic Card, injected each turn as a `system` message, never enriched the answer and actively harmed detail-demanding asks: the OpenAI instruction hierarchy (`system > developer > user > tool`) makes the top-authority card structurally out-rank the no-authority tool-role source, so on concrete-implementation / named-example asks the agent answered from the lossy 7-field card and *suppressed* escalation to `ask_about_content`, hallucinating from memory. New default-off `inject_topic_card` Settings flag gates the load in `inject_per_turn`; when off it feeds an empty card to the (unchanged) `compose_per_turn_messages`, so replay of historical sessions still reconstructs the card the LLM actually saw. Flip the flag on (env `INJECT_TOPIC_CARD=true` + restart) only to A/B the historical behaviour. (`packages/core/src/core/config.py`, `services/agent/src/agent/memory/context.py`)
+
 ---
 
 ## [0.46.7] — 2026-07-19
