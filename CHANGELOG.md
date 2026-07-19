@@ -7,14 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.6] — 2026-07-19
+
 ### Added
 
-- **`card_ablation_probe.py` — reusable single-turn card-ablation harness over recorded prod sessions.** Replays each framed real turn card-ON vs card-OFF on the exact teacher-forced history (`build_messages`), invokes the production LLM with the real `ask_about_content` schema bound, and records per-arm escalation (did the verified-retrieval tool fire — the clean programmatic metric) + answer text + judge-ready source. Faithfulness is a documented main-thread Opus-subagent handoff over the emitted JSON (a script can't dispatch a harness subagent). Three marked `# SWAP` points (ARMS / FRAME / judge rubric) make it swap-and-go for the next card ablation (e.g. Profile Card). Manual dev harness — not CI; needs `OPENAI_API_KEY` + a local prod snapshot of `sessions.db`/`corpus.db`. Its first result: the per-turn Topic Card (a system-role message) structurally out-ranks the no-authority tool-source and suppresses verified retrieval, hallucinating on detail asks, and was never more grounded than card-OFF. (`packages/eval/src/eval/replay/card_ablation_probe.py`)
-- **`drop_topic_card` replay override + card-ablation sibling recipe.** The card-OFF arm: blanks each turn's Topic Card AND re-selects its response policy against the empty card (the recorded policy `hook_anchor` is itself a card value, so blanking alone would leak it back through the replay policy line). `overrides.py` documents how to write the `drop_profile_card` sibling and the demote-to-lower-authority variant. (`packages/eval/src/eval/replay/overrides.py`, `tests/eval/test_replay_overrides.py`)
+- **`card_ablation_probe.py` — reusable single-turn card-ON vs card-OFF probe over recorded prod sessions.** Replays each framed turn on teacher-forced history and records per-arm retrieval-escalation + judge-ready source; swap `ARMS`/`FRAME` for the next card ablation (e.g. Profile Card). Ships the `drop_topic_card` replay override (the card-OFF arm). Manual dev harness — needs `OPENAI_API_KEY` + a local prod snapshot of `sessions.db`/`corpus.db`. (`packages/eval/src/eval/replay/{card_ablation_probe,overrides}.py`)
 
-### Fixed
+### Changed
 
-- **`agent_session` LLM-mode runner now injects the Profile Card too, not just the Topic Card.** Production `inject_per_turn` appends both a Topic Card and a Profile Card system message every turn; the harness only re-appended the Topic Card, so any fixture that should see profile context was measuring the harness, not the product. The runner now composes the per-turn stack via production's `compose_per_turn_messages` (Topic → Profile, empty slots dropped), so it can't drift from the live per-turn contract. (`packages/eval/src/eval/agent_session/runner.py`, `tests/eval/test_agent_session_llm_mode.py`)
+- **`agent_session` LLM-mode runner now injects the Profile Card too, not just the Topic Card** — composes the per-turn stack via production's `compose_per_turn_messages`, so profile-reading fixtures measure the product, not the harness. (`packages/eval/src/eval/agent_session/runner.py`)
 
 ---
 

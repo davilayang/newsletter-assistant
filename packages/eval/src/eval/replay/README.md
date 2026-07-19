@@ -113,6 +113,48 @@ result = await run_ab(
 #   .recorded_response        -> what production actually said
 ```
 
+## Card-ablation probe
+
+`card_ablation_probe.py` is a reusable single-turn card-ON vs card-OFF
+probe over recorded production sessions. It replays each real turn
+twice — once with a per-turn injected card (e.g. the Topic Card), once
+with the card ablated via an `overrides.py` `TurnOverride` — on the
+exact recorded history (teacher-forced via `build_messages`), invokes
+the production LLM (`gpt-4.1-mini`) with the real tool schema bound,
+and records per-arm whether verified retrieval fired plus the answer
+text and a judge-ready source excerpt to a JSON file.
+
+It is a **manual dev harness, not CI** — needs `OPENAI_API_KEY` and a
+local prod snapshot of `data/sessions.db` + `data/corpus.db` (see
+"Pulling prod data into a local replay DB" above). Run:
+`set -a; source .env; set +a; PROBE_K=3 uv run python -m eval.replay.card_ablation_probe`.
+
+**The faithfulness judge is not in the script.** The script only emits
+`results/card_ablation_probe.json` (escalation booleans + answer text +
+source per arm). Judging whether an answer is grounded, hedged, or
+ungrounded is a main-thread handoff: dispatch an Opus subagent
+(cross-family vs the gpt-4.1-mini arms) over that JSON with a rubric —
+a script cannot dispatch a harness subagent itself.
+
+**To reuse it for a new card ablation** (e.g. Profile Card instead of
+Topic Card), the module docstring documents three swap points marked
+`# SWAP`:
+
+1. **`ARMS`** — the override tuples per arm (card-on = no override,
+   card-off = the ablation override). For a Profile Card ablation,
+   write a `drop_profile_card` sibling in `overrides.py` (its docstring
+   sketches the recipe: `replace(t, profile_card={})` for every turn,
+   no policy re-selection needed — the Profile Card doesn't drive the
+   response-policy `hook_anchor`, so blanking it can't leak back
+   through the policy line).
+2. **`FRAME`** — the `(session_id, needle, ask_type, card_state)` rows
+   mined from production: sessions where the relevant card was present
+   and the user asked a question the ablation should separate on.
+   `needle` is a case-insensitive substring that locates the target
+   user turn; `card_state` is a free label for slicing.
+3. **The judge rubric** — swap per ablation when dispatching the
+   main-thread Opus subagent step above.
+
 ## Notebooks
 
 Each notebook is a thin consumer (one knob → one notebook):
