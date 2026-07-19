@@ -7,6 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- refactor(ask_about_content): move the verify-mode citation tail from an inline
+  string in `grounding.py` into the versioned `citation_tail_v1.md`, so all
+  ask_about_content prompt prose lives in the prompts folder and the citation
+  instruction is A/B-selectable; schema-coupling guarded by a marker regression test.
+
 ---
 
 ## [0.46.8] — 2026-07-19

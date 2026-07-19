@@ -7,6 +7,7 @@ from core.prompts import get_prompt
 from pydantic import BaseModel, Field
 
 _MAX_UNIT_CHARS = 500  # a unit longer than this won't localise a citation usefully
+_CITATION_TAIL_LABEL = "citation_tail_v1"
 
 
 def _window(text: str, size: int = 320) -> list[str]:
@@ -252,24 +253,12 @@ def compose_ask_instruction(question: str) -> str:
 
 
 def compose_grounded_instruction(base_instruction: str) -> str:
-    # The verify-mode tail appended to the base ask_about_content instruction —
-    # shared with the eval so it can't drift from the prompt production ships.
-    # Wording tuned by A/B against the live verifier (2026-07-13, N=6 on real content):
-    # generous citation + verbatim names/numbers + FEW claims cut over-refusal (17%→12%)
-    # because verify_grounding unions a claim's cited units — a wider union and copied
-    # wording give the lexical check more surface to match, and few claims mean one
-    # citation miss doesn't hedge the whole reply. The "don't cite lines that don't
-    # answer" guard keeps the unanswerable path empty (refusal-miss stayed 0%).
-    return (
-        base_instruction + "\n\nThe prior message's source lines are numbered `[i]`. "
-        "Put your natural spoken reply in `rendered_answer`. In `claims`, list the "
-        "factual claims it makes — keep this list SHORT (one claim per main point, not "
-        "one per sentence). For each claim, cite every `[i]` line that supports any part "
-        "of it, not just one; when in doubt, include the line. For names and numbers, "
-        "copy the source's exact wording into the claim text. If the answer is not in "
-        "the source, leave claims empty — do not cite lines that don't actually answer "
-        "the question."
-    )
+    # Verify-mode tail appended to the base ask_about_content instruction, loaded
+    # from the versioned ask_about_content family so all prompt prose lives in the
+    # prompts folder. Schema-coupling to GroundedAnswer + verify_grounding is guarded
+    # by test_grounded_instruction_keeps_schema_markers, not by inlining.
+    tail = get_prompt("ask_about_content", _CITATION_TAIL_LABEL)
+    return f"{base_instruction}\n\n{tail}"
 
 
 def render_verified_reply(answer: GroundedAnswer, result: GroundingResult) -> str:

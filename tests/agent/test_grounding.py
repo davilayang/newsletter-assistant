@@ -4,6 +4,7 @@ from agent.tools.grounding import (
     GroundingResult,
     build_citable_units,
     compose_ask_instruction,
+    compose_grounded_instruction,
     unchecked_claims,
     verify_call_stats,
     verify_grounding,
@@ -224,3 +225,35 @@ def test_markdown_emphasis_number_grounds():
     ans = GroundedAnswer(claims=[Claim(text="available in 0.4.0", cited_indices=[0])])
     res = verify_grounding(ans, units)
     assert res.ungrounded_claims == []
+
+
+def test_grounded_instruction_appends_tail_to_base():
+    out = compose_grounded_instruction("BASE")
+    assert out.startswith("BASE\n\n")
+
+
+def test_grounded_instruction_keeps_schema_markers():
+    # Guards the coupling that inlining used to protect: the tail MUST keep steering
+    # the model to fill GroundedAnswer's fields and cite [i] units, or verify_grounding
+    # has nothing to check. A prompt edit that drops any of these fails here.
+    out = compose_grounded_instruction("")
+    assert "rendered_answer" in out
+    assert "claims" in out
+    assert "[i]" in out
+
+
+def test_grounded_instruction_is_byte_identical_to_relocated_tail():
+    # Pins the exact composed string so the refactor's load-bearing invariant is
+    # defended in code, not just on disk: a stray trailing newline in
+    # citation_tail_v1.md (read_text keeps it, strip_design_notes only lstrips)
+    # or any dropped/altered wording fails here instead of silently drifting.
+    assert compose_grounded_instruction("BASE") == (
+        "BASE\n\nThe prior message's source lines are numbered `[i]`. "
+        "Put your natural spoken reply in `rendered_answer`. In `claims`, list the "
+        "factual claims it makes — keep this list SHORT (one claim per main point, not "
+        "one per sentence). For each claim, cite every `[i]` line that supports any part "
+        "of it, not just one; when in doubt, include the line. For names and numbers, "
+        "copy the source's exact wording into the claim text. If the answer is not in "
+        "the source, leave claims empty — do not cite lines that don't actually answer "
+        "the question."
+    )

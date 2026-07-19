@@ -7,9 +7,10 @@ verbatim from the inline f-string previously in
 prompt is versioned and A/B-selectable like every other family.
 
 The dynamic `Question: <question>` tail is appended in code (it interpolates the
-user turn). The verify-mode numbered-lines + cited-claims tail is composed
-separately by `compose_grounded_instruction` — it stays in code because it is
-schema-coupled to `GroundedAnswer` and the `verify_grounding` parser.
+user turn). The verify-mode numbered-lines + cited-claims tail now lives in the
+sibling `citation_tail_v1.md` (loaded by `compose_grounded_instruction`); its
+schema-coupling to `GroundedAnswer` + the `verify_grounding` parser is guarded
+by `test_grounded_instruction_keeps_schema_markers`.
 
 ---
 
