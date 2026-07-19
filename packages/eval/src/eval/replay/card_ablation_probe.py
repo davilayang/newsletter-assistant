@@ -44,6 +44,7 @@ import json
 import os
 import sqlite3
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -120,8 +121,18 @@ FRAME: list[tuple[str, str, str, str]] = [
     ),
 ]
 
-client = AsyncOpenAI(api_key=os.environ["OPENAI_API_KEY"])
-SCHEMAS = extract_tool_schemas([ask_about_content])
+
+# Built lazily (not at import) so a bare `import` of this module doesn't require
+# OPENAI_API_KEY; `lru_cache` makes each a build-once singleton. Matches the
+# repo's inline-lazy client convention (llm_probe/helpers, agent_session/llm_step).
+@lru_cache(maxsize=1)
+def _client() -> AsyncOpenAI:
+    return AsyncOpenAI(api_key=os.environ["OPENAI_API_KEY"])
+
+
+@lru_cache(maxsize=1)
+def _schemas() -> list[dict]:  # matches extract_tool_schemas' own return type
+    return extract_tool_schemas([ask_about_content])
 
 
 def source_for(cid: str | None) -> str:
@@ -140,10 +151,10 @@ def source_for(cid: str | None) -> str:
 async def invoke(messages: list[dict[str, Any]]) -> TurnResponse:
     """Call the arm's LLM with the real `ask_about_content` schema bound, so a
     fired retrieval tool is observable as a tool_call (the escalation signal)."""
-    resp = await client.chat.completions.create(
+    resp = await _client().chat.completions.create(
         model=MODEL,
         messages=messages,  # type: ignore[arg-type]  # plain OpenAI message dicts; SDK TypedDict is stricter than needed here
-        tools=SCHEMAS,
+        tools=_schemas(),  # type: ignore[arg-type]  # extract_tool_schemas returns list[dict]; SDK wants its ToolParam TypedDict
         temperature=0.3,
     )
     msg = resp.choices[0].message

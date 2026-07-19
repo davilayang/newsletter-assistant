@@ -12,9 +12,9 @@
 #     re-selection needed (unlike drop_topic_card) — the Profile Card doesn't
 #     drive the response-policy `hook_anchor`, so blanking it can't leak back
 #     through the policy line.
-#   - demote-to-context (Lever A): re-inject the card at a *lower* authority
-#     (a user-role block) instead of dropping it, to test the system-role
-#     authority-inversion hypothesis without removing the card's content.
+#   - demote-to-context: re-inject the card at a *lower* authority (a user-role
+#     block) instead of dropping it, to test the system-role authority-inversion
+#     hypothesis without removing the card's content.
 
 from collections.abc import Callable
 from dataclasses import replace
