@@ -9,7 +9,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
-## [0.46.6] — 2026-07-19
+## [0.46.7] — 2026-07-19
 
 ### Added
 
@@ -18,6 +18,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Changed
 
 - **`agent_session` LLM-mode runner now injects the Profile Card too, not just the Topic Card** — composes the per-turn stack via production's `compose_per_turn_messages`, so profile-reading fixtures measure the product, not the harness. (`packages/eval/src/eval/agent_session/runner.py`)
+
+---
+
+## [0.46.6] — 2026-07-17
+
+### Changed
+
+- **kp_queue drilldown now speaks kp's narrative, not the terse Topic Card.** kp pre-extracts three outputs per queued item (`narrative`, `topic_card`, `followups`); NA had been surfacing the 5-field Topic Card as the drilldown intro and discarding the far richer narrative (numbers, verbatim quotes, named entities) — a specifics-stripped voice unlike NA's own sources. `KpExtractionArtifacts.narrative_md` is now required and is the spoken tool result for `fetch_subscription_item` + `fetch_user_content`'s kp-cache-hit path; when no narrative row exists, `load_kp_extraction_artifacts_by_page_id` returns None and the drilldown falls through to NA's own extraction (no card fallback). Topic Card still persists to `corpus.topic_attrs` and followups still publish as chips. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/tools/{subscriptions,content}.py`)
 
 ---
 

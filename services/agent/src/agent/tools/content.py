@@ -225,7 +225,9 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
             spawn_publish_followups(
                 context, cached.content_id, override.followups.questions
             )
-        return override.topic_card_md
+        # Speak kp's narrative (the rich intro). No narrative → override is
+        # None (handled above), so this path always has one.
+        return override.narrative_md
 
     return await extract_content(
         content, content_id, caller="fetch_user_content", context=context
