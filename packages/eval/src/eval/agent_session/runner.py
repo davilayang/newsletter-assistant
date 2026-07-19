@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.prompts.assembly import compose_per_turn_messages
 from knowledge import session_store
 
 from eval.agent_session.assertions._result import AssertionResult
@@ -237,6 +238,17 @@ async def _llm_turns(
 ) -> None:
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
 
+    # Per-turn hook injection, mirroring production's `inject_per_turn`:
+    # Topic Card + Profile Card appended as system messages after each user
+    # turn, ephemeral (fed to the LLM, never persisted as session turns).
+    # Composed once — cards are static per fixture. Calls production's
+    # `compose_per_turn_messages` (Topic before Profile, empty slot dropped)
+    # so the harness can't drift from the live per-turn contract.
+    per_turn_msgs = compose_per_turn_messages(
+        topic_card=fixture.get("topic_card") or {},
+        profile_card=fixture.get("profile_card") or {},
+    )
+
     for turn in fixture.get("turns", []):
         if turn.get("role") != "user":
             continue
@@ -248,6 +260,7 @@ async def _llm_turns(
             role="user",
             content=user_text,
         )
+        messages.extend(per_turn_msgs)
 
         for _ in range(max_tool_hops):
             response: LLMStepResponse = await llm_client.step(

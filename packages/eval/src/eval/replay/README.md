@@ -32,10 +32,11 @@ replay/
 ├── __init__.py
 ├── session.py            SessionReplay + ReplayTurn (loaders, point-in-time cards)
 ├── runner.py             run_ab + build_messages (SDK-agnostic invoke); TurnResponse + ToolCall for tool-aware replays
-├── overrides.py          reclassify_intent + rotate_anchor + TurnOverride type
+├── overrides.py          reclassify_intent + rotate_anchor + drop_topic_card + TurnOverride type (+ card-ablation sibling recipe)
 ├── render.py             column_html + display_columns (side-by-side notebook renderer; tool-call aware)
 ├── tools.py              ToolStub + recorded_tool_result (canned-result lookup from sessions.db.core_llm_calls)
 ├── sub_agent_lookup.py   get_core_llm_call + CallSource (live vs backfilled) for sessions.db.core_llm_calls reads
+├── card_ablation_probe.py  reusable single-turn card-ON vs card-OFF probe on real prod turns (escalation + judge-ready source); swap ARMS/FRAME for a new card ablation (e.g. Profile Card). Manual dev harness — needs OPENAI_API_KEY + prod-snapshot DBs
 └── README.md             this file
 ```
 

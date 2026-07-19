@@ -4,6 +4,17 @@
 # in order before assembling messages. Cross-turn awareness (e.g.,
 # rotate-when-same-anchor-repeats-N×) is why overrides act on the whole
 # list, not turn-by-turn.
+#
+# Reusable card-ablation pattern (used by `card_ablation_probe.py`):
+# `drop_topic_card` is the card-OFF arm for the Topic Card. Siblings for other
+# card experiments are cheap copies —
+#   - drop_profile_card: `replace(t, profile_card={})` for every turn. No policy
+#     re-selection needed (unlike drop_topic_card) — the Profile Card doesn't
+#     drive the response-policy `hook_anchor`, so blanking it can't leak back
+#     through the policy line.
+#   - demote-to-context (Lever A): re-inject the card at a *lower* authority
+#     (a user-role block) instead of dropping it, to test the system-role
+#     authority-inversion hypothesis without removing the card's content.
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -17,6 +28,35 @@ from core.prompts.composers import (
 from .session import ReplayTurn
 
 TurnOverride = Callable[[list[ReplayTurn]], list[ReplayTurn]]
+
+
+def drop_topic_card() -> TurnOverride:
+    """Card-OFF branch of the Topic-Card worthiness ablation.
+
+    Blank each turn's Topic Card AND re-select its policy against the empty
+    card. Blanking alone is not enough: the recorded policy's `hook_anchor`
+    is itself a Topic Card value, so replay's policy line would leak the card
+    back in. Re-selecting with no card reproduces what production's policy
+    layer emitted on a card-less turn — an empty anchor. Intent and Profile
+    Card are preserved, so the only variable removed is the topic hook.
+    """
+
+    def transform(turns: list[ReplayTurn]) -> list[ReplayTurn]:
+        return [
+            replace(
+                t,
+                topic_card={},
+                policy=select_response_policy(
+                    t.intent,
+                    topic_card={},
+                    profile_card=t.profile_card,
+                    topic_content_id=t.topic_content_id,
+                ),
+            )
+            for t in turns
+        ]
+
+    return transform
 
 
 def _reselect_with_intent(turn: ReplayTurn, new_intent: str) -> ReplayTurn:
