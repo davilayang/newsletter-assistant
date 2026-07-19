@@ -103,7 +103,13 @@ T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
     │     previous turn's id.
     │
     └─ inject_context_for_turn:
-         inject_per_turn → injects Topic Card + Profile Card system messages
+         inject_per_turn → injects Profile Card, and Topic Card only when
+         `content_id` is set AND settings.inject_topic_card is on (default
+         off — flag gated after a card-ablation eval found the system-role
+         Topic Card suppresses verified retrieval). With the flag off,
+         inject_per_turn returns topic_content_id=None, topic_attrs_count=0,
+         topic_card_message="" — buffer_topic_card still runs but with an
+         empty message, so no "Topic card:" block appears in the turn trace.
          → tracing.buffer_topic_card / buffer_profile_card
 
 T2  generate_reply / framework continues

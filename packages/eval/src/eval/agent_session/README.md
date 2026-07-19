@@ -65,13 +65,19 @@ harness sits at level 2, with level 4's card injection shipped.
    regressions ("v5 only emits the bug 40% of the time vs v4's 100%").
    One-line extension to the pytest shim.
 4. **Per-turn card injection.** Shipped. In `mode: llm`, the runner
-   composes a Topic Card and a Profile Card system message per user
-   turn via production's `core.prompts.assembly.compose_per_turn_messages`
-   — the same function production's `inject_per_turn` calls — so a
-   fixture opting into `topic_card:` / `profile_card:` YAML blocks sees
-   exactly what the live agent sees per turn (Topic before Profile,
-   an empty card dict is dropped, both are ephemeral — fed to the LLM,
-   never persisted as session turns). Recorded source content via
+   composes a Profile Card system message per user turn (and a Topic
+   Card too, but only when `settings.inject_topic_card` is on) via
+   production's `core.prompts.assembly.compose_per_turn_messages` — the
+   same function production's `inject_per_turn` calls — so a fixture
+   opting into `topic_card:` / `profile_card:` YAML blocks sees exactly
+   what the live agent sees per turn (Topic before Profile, an empty
+   card dict is dropped, both are ephemeral — fed to the LLM, never
+   persisted as session turns). The Topic Card is **off by default** —
+   production stopped injecting it after a card-ablation eval found the
+   system-role card suppresses verified retrieval — so a fixture that
+   needs the Topic Card on-path must set `inject_topic_card` (the
+   `mode: llm` topic-injection tests do this via `monkeypatch`).
+   Recorded source content via
    `from_session:` (borrowing a real production Topic Card by session
    id) is a separate, still-open piece — fixtures today hand-author the
    card dict inline.

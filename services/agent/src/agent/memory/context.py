@@ -44,6 +44,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from core.config import settings
 from core.prompts.assembly import (
     build_session_prefix,
     compose_per_turn_messages,
@@ -179,7 +180,9 @@ def inject_per_turn(
     db_path = user_store.DB_PATH
     profile_card = user_store.get_profile_card(db_path=db_path)
     topic_card: dict[str, str | list[str]] = (
-        corpus.get_topic_card(content_id, db_path=corpus.DB_PATH) if content_id else {}
+        corpus.get_topic_card(content_id, db_path=corpus.DB_PATH)
+        if content_id and settings.inject_topic_card
+        else {}
     )
 
     messages = compose_per_turn_messages(
