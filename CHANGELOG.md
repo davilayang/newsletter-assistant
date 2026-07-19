@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.7] — 2026-07-19
+
+### Added
+
+- **`card_ablation_probe.py` — reusable single-turn card-ON vs card-OFF probe over recorded prod sessions.** Replays each framed turn on teacher-forced history and records per-arm retrieval-escalation + judge-ready source; swap `ARMS`/`FRAME` for the next card ablation (e.g. Profile Card). Ships the `drop_topic_card` replay override (the card-OFF arm). Manual dev harness — needs `OPENAI_API_KEY` + a local prod snapshot of `sessions.db`/`corpus.db`. (`packages/eval/src/eval/replay/{card_ablation_probe,overrides}.py`)
+
+### Changed
+
+- **`agent_session` LLM-mode runner now injects the Profile Card too, not just the Topic Card** — composes the per-turn stack via production's `compose_per_turn_messages`, so profile-reading fixtures measure the product, not the harness. (`packages/eval/src/eval/agent_session/runner.py`)
+
+---
+
 ## [0.46.6] — 2026-07-17
 
 ### Changed

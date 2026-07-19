@@ -4,7 +4,7 @@
 from dataclasses import replace
 
 from core.prompts.composers import ResponsePolicy
-from eval.replay.overrides import reclassify_intent, rotate_anchor
+from eval.replay.overrides import drop_topic_card, reclassify_intent, rotate_anchor
 from eval.replay.session import ReplayTurn
 
 
@@ -174,3 +174,23 @@ def test_rotate_anchor_preserves_other_policy_fields() -> None:
     assert out[2].policy.opening_angle == "reduce"
     assert out[2].policy.next_move_type == "drill_down"
     assert out[2].policy.topic_content_id == "cid-1"
+
+
+# ── drop_topic_card ──────────────────────────────────────────────────────────
+
+
+def test_drop_topic_card_blanks_card_and_reselects_empty_anchor() -> None:
+    # The card-OFF branch of the topic-card worthiness ablation: blank the
+    # Topic Card so `_per_turn_injection` emits no Topic message, forcing the
+    # agent to reach for source-verified retrieval instead of the thin card.
+    turns = [_make_turn(ordinal=i) for i in range(3)]
+    out = drop_topic_card()(turns)
+    assert all(t.topic_card == {} for t in out)
+    # The recorded policy's hook_anchor is a Topic Card value — must be
+    # re-selected with the blanked card so no topic concept leaks back in
+    # through the policy line replay still injects.
+    assert all(t.policy.hook_anchor == "" for t in out)
+    # Non-topic per-turn state is untouched.
+    assert out[0].profile_card == turns[0].profile_card
+    assert out[0].user_text == turns[0].user_text
+    assert out[0].intent == turns[0].intent

@@ -52,7 +52,7 @@ extra signal.
 ### LLM-mode confidence ladder for prompt / tool-docstring iteration
 
 LLM-mode signal is real but bounded. Four levels of confidence; today's
-harness sits at level 2.
+harness sits at level 2, with level 4's card injection shipped.
 
 1. **Single-sample LLM run.** What ships today. Catches gross
    regressions ("v5 still emits 'What stuck?' every time"). Stochastic
@@ -64,13 +64,17 @@ harness sits at level 2.
    times; reports rate per fixture per label. Catches partial
    regressions ("v5 only emits the bug 40% of the time vs v4's 100%").
    One-line extension to the pytest shim.
-4. **Per-turn card injection + recorded source content.** Not yet
-   wired. Production injects per-turn Topic Card + Profile Card system
-   messages via `inject_per_turn`; today's harness sends only the
-   `main_agent` prompt + user turns. Closing the gap requires wiring
-   `inject_per_turn` into `_llm_turns` in `runner.py` and using
-   `from_session:` to borrow real production Topic Cards (PR E shipped
-   the lookup; fixtures just need to opt in).
+4. **Per-turn card injection.** Shipped. In `mode: llm`, the runner
+   composes a Topic Card and a Profile Card system message per user
+   turn via production's `core.prompts.assembly.compose_per_turn_messages`
+   — the same function production's `inject_per_turn` calls — so a
+   fixture opting into `topic_card:` / `profile_card:` YAML blocks sees
+   exactly what the live agent sees per turn (Topic before Profile,
+   an empty card dict is dropped, both are ephemeral — fed to the LLM,
+   never persisted as session turns). Recorded source content via
+   `from_session:` (borrowing a real production Topic Card by session
+   id) is a separate, still-open piece — fixtures today hand-author the
+   card dict inline.
 
 **What today's LLM-mode harness CAN tell you:**
 
@@ -79,14 +83,16 @@ harness sits at level 2.
   #A, #B, #C compared to v4" (sweep mode, single-sample per pair).
 - "Tool-docstring rewrite Z routed the LLM differently on this fixture"
   (substring assertions, single-sample).
+- "Does a thin/misleading Topic Card change the agent's tool-routing
+  behaviour on this turn?" (card-injection fixtures, single-sample).
 
 **What today's LLM-mode harness CANNOT tell you:**
 
 - The bug rate (need level 3 N-sample).
-- Whether the production-prompt-shape including per-turn cards still
-  triggers the bug (need level 4).
-- Whether the bug appears under live source-content variance (need
-  level 4's `from_session:` opt-in).
+- Whether the bug appears under *recorded* production source content
+  and card values, as opposed to a hand-authored fixture card (need
+  `from_session:` card sourcing — not yet wired for `topic_card:` /
+  `profile_card:`).
 
 Practical guidance for shipping a prompt iteration:
 
@@ -95,8 +101,8 @@ Practical guidance for shipping a prompt iteration:
 - **Before merging to production**, escalate to level 3 (N-sample) so
   the bug rate is measurable, not just the bug presence.
 - **For high-stakes shifts** (e.g. main_agent v4 → v5 default flip),
-  also escalate to level 4 (production-prompt-shape with cards +
-  recorded source content) so the harness sees what production sees.
+  add `topic_card:` / `profile_card:` blocks to the fixture so the
+  harness sees the same per-turn context production injects.
 
 ## When to reach for it vs siblings
 
@@ -214,6 +220,18 @@ opt-in:
 ```yaml
 - name: healthy_kp_queue
   description: "Healthy kp_queue fetch — three assertion classes pass."
+
+  # mode: llm only. Composed once per fixture and injected as a system
+  # message after EVERY user turn (Topic before Profile, an omitted key
+  # or {} drops that card) — mirrors production's per-turn `inject_per_turn`
+  # via the shared `core.prompts.assembly.compose_per_turn_messages`. Both
+  # are ephemeral: fed to the LLM, never persisted as session turns.
+  topic_card:
+    title: "Sparse Attention via Block-wise Hashing"
+    core_mechanism: "LSH buckets queries to cut attention cost"
+  profile_card:
+    role: "engineer"
+    project: "AR headset"
 
   turns:
     - role: user
