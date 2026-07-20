@@ -115,14 +115,14 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` release gate for the in-tool grounding verifier, `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
 uv run poe test-llm-probe                         # Run all llm_probe evals
 uv run poe test-llm-probe-one stt                 # Run by name (substring match)
 uv run poe test-agent-session                     # Run all agent_session fixtures (replay mode needs no API key)
-uv run poe test-verifier                          # Live release gate for the ask_about_content grounding verifier (hard-asserts refuse items, reports grounded over-refusal; needs .env.eval + a corpus.db with the fixture content_ids)
+uv run poe test-verifier                          # Offline baseline harness for the ask_about_content grounding-verifier lexical check — reports precision/recall, no live gate (ask_about_content is observe-only; needs .env.eval + a corpus.db with the fixture content_ids)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 

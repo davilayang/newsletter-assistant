@@ -106,7 +106,11 @@ T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
          inject_per_turn → injects Profile Card, and Topic Card only when
          `content_id` is set AND settings.inject_topic_card is on (default
          off — flag gated after a card-ablation eval found the system-role
-         Topic Card suppresses verified retrieval). With the flag off,
+         Topic Card suppressed `ask_about_content`'s retrieval via authority
+         inversion; the eval ran while `ask_about_content` still had an
+         in-tool verify/hedge/refuse gate, since removed for the always-on
+         observe-only shape, but the authority-inversion finding is about
+         message-role ranking and still holds). With the flag off,
          inject_per_turn returns topic_content_id=None, topic_attrs_count=0,
          topic_card_message="" — buffer_topic_card still runs but with an
          empty message, so no "Topic card:" block appears in the turn trace.

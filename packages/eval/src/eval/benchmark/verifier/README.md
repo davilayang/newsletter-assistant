@@ -51,7 +51,10 @@ Three outcome classes (from `render_verified_reply`):
 |---|---|---|
 | over-refusal rate | answerable (`expect=grounded`) | verifier hedges/refuses true answers |
 | refusal-miss rate | adversarial (`expect=refuse`) | verifier speaks answers not in source — incl. Layer-1 token-boundary regressions |
-| suspected-false-pass | grounded claims, LLM-judged | semantic hallucination Layer 1 waved through (report; triggers the deferred Layer-2 build) |
+
+A semantic-entailment check (Layer 2 — catching a hallucination that Layer 1's
+lexical match would wave through) is deferred to separate work; this harness
+only scores the Layer-1 lexical baseline above.
 
 ## Splits
 
@@ -96,9 +99,9 @@ semantic-verifier comparison, confirm the run actually executed: check for
 verifier/
 ├── README.md
 ├── schema.py                        VerifierItem, ItemScore, VerifierEvalReport
+├── lexical_baseline.py              verify_grounding, classify_outcome, render_verified_reply, unchecked_claims,
+│                                     verify_call_stats, GroundingResult — moved verbatim off the live tool path
 ├── runner.py                        load_verifier_golden, score_item, aggregate, run_one, run_verifier_eval
-├── judge.py                         (Task 6) entailment probe — suspected-false-pass diagnostic
-├── judge_prompts/entail_v1.md       (Task 6) versioned entailment prompt
 └── fixtures/verifier_golden.yaml    VerifierItem corpus (dev / held_out / adversarial / layer1_gap)
 ```
 

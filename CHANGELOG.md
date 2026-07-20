@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.10] — 2026-07-20
+
 ### Changed
 
 - refactor(ask_about_content): collapse the tool to a single always-on structured
