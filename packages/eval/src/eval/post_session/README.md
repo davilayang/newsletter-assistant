@@ -144,6 +144,14 @@ OFFLINE**, plus the DELETE reject arm.
 live board) targets **≤ 8**. NATIVE lives on its own tab and OFFLINE is
 not on the live board, so neither counts against that budget.
 
+**Current state (be honest):** OFFLINE describes where a content-driven
+score *should* run — its real home is `benchmark`, `agent_session`, or
+`llm_probe`, whichever already owns that concern. Several scores routed
+OFFLINE by this rubric have only been *unposted*, not yet moved into
+those harnesses; their modules currently live here with unit tests but no
+runner. Routing a new score OFFLINE means wiring it into its harness home,
+not leaving it as an unrun module here.
+
 ## Adding a new evaluator
 
 0. Route it through the 4-way rubric above first. Only ONLINE-GATE /

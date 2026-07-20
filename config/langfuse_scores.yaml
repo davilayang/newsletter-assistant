@@ -15,7 +15,10 @@
 #     measure, providedModelName dimension) — pin a dashboard tile, no score.
 #   - Content-driven quality (summary_conciseness, extraction_quality,
 #     tool_argument_validity, speech_fluency, chat_response_fitness,
-#     workflow_adherence): OFFLINE — run against fixtures, not live sessions.
+#     workflow_adherence): OFFLINE — not posted per session. Their modules +
+#     unit tests are retained; a standing offline harness for all of them is
+#     not yet wired (a follow-up rehomes each into benchmark/agent_session or
+#     deletes the redundant ones).
 #
 # Fields:
 #   name:        Score name (must match what evaluators/run.py posts)
