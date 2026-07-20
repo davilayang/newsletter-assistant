@@ -7,14 +7,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
----
-
-## [0.46.9] — 2026-07-20
-
 ### Changed
-
-- **Langfuse per-session custom scores cut from ~20 to 10, governed by a new 4-way inclusion rubric.** A review of 294 prod sessions found the score dashboard was mostly noise — constant-1.0 scores, two re-deriving Langfuse-native metrics (`timeToFirstToken`, model-share via `providedModelName`), content-driven scores whose live mean tracks *what was read* not *what changed*, and two buggy proxies. Kept 7 base (`content_retrieval_success`, `context_pressure`, `write_gate`, `prompt_injection`, `untrusted_content_tagging`, `knowledge_save_success`, `pii_safe`) + 3 verifier; `pii_leakage` + `pii_in_tool_arguments` merged into `pii_safe`; `ttft_latency` + `fallback_rate` dropped for native Langfuse tiles; `tool_result_truncation` + `session_completion` deleted as buggy/proxy scorers. The routing rubric (NATIVE / ONLINE-GATE / ONLINE-TREND / OFFLINE) is documented in `packages/eval/src/eval/post_session/README.md` and reconciled with `config/langfuse_scores.yaml`. (`services/agent/src/agent/evaluators/run.py`)
-- **`post_session/` now contains only the Langfuse-posted scorers — 13 dead modules deleted, 1 rehomed.** A sweep found only 7 of 21 modules had a live caller; the other 14 were kept alive by unit tests alone. Deleted 13 (`markdown`, `content`/title_verbatim, `response_length`, `rate_limit`, `tools`/duplicate_tool_calls, `latency`/ttft, `content_value_chain`, `summary_conciseness`, `extraction_quality`, `tool_argument_validity`, `speech_fluency`, `voice_brevity`, `workflow_adherence`) with no coverage lost — each kept concern is already owned by a live harness (`benchmark/extraction/scorers.py`, `agent_session/assertions/`, the Datasette `content-engagement` SQL, Langfuse-native TTFT). Rehomed `session_summary_compliance` (the summariser prompt contract's only code check) to a new `packages/eval/src/eval/session_summary/`. Eval docs updated to match. (`packages/eval/`)
 
 - refactor(ask_about_content): collapse the tool to a single always-on structured
   path — it always returns a narrative (spoken) plus claims + cited indices, exported
@@ -25,6 +18,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   structural stats (`answer_coverage`/`answer_uncited_rate`/`answer_dangling_rate`/
   `answer_claim_count`), replacing the `verify_*` outcome rates. A stronger semantic
   gate over the exported claims+indices is deferred to separate work.
+
+---
+
+## [0.46.9] — 2026-07-20
+
+### Changed
+
+- **Langfuse per-session custom scores cut from ~20 to 10, governed by a new 4-way inclusion rubric.** A review of 294 prod sessions found the score dashboard was mostly noise — constant-1.0 scores, two re-deriving Langfuse-native metrics (`timeToFirstToken`, model-share via `providedModelName`), content-driven scores whose live mean tracks *what was read* not *what changed*, and two buggy proxies. Kept 7 base (`content_retrieval_success`, `context_pressure`, `write_gate`, `prompt_injection`, `untrusted_content_tagging`, `knowledge_save_success`, `pii_safe`) + 3 verifier; `pii_leakage` + `pii_in_tool_arguments` merged into `pii_safe`; `ttft_latency` + `fallback_rate` dropped for native Langfuse tiles; `tool_result_truncation` + `session_completion` deleted as buggy/proxy scorers. The routing rubric (NATIVE / ONLINE-GATE / ONLINE-TREND / OFFLINE) is documented in `packages/eval/src/eval/post_session/README.md` and reconciled with `config/langfuse_scores.yaml`. (`services/agent/src/agent/evaluators/run.py`)
+- **`post_session/` now contains only the Langfuse-posted scorers — 13 dead modules deleted, 1 rehomed.** A sweep found only 7 of 21 modules had a live caller; the other 14 were kept alive by unit tests alone. Deleted 13 (`markdown`, `content`/title_verbatim, `response_length`, `rate_limit`, `tools`/duplicate_tool_calls, `latency`/ttft, `content_value_chain`, `summary_conciseness`, `extraction_quality`, `tool_argument_validity`, `speech_fluency`, `voice_brevity`, `workflow_adherence`) with no coverage lost — each kept concern is already owned by a live harness (`benchmark/extraction/scorers.py`, `agent_session/assertions/`, the Datasette `content-engagement` SQL, Langfuse-native TTFT). Rehomed `session_summary_compliance` (the summariser prompt contract's only code check) to a new `packages/eval/src/eval/session_summary/`. Eval docs updated to match. (`packages/eval/`)
 
 ---
 
