@@ -9,8 +9,6 @@ from agent.tools.grounding import (
     build_citable_units,  # noqa: F401 — re-exported
 )
 
-_MAX_UNIT_CHARS = 500  # a unit longer than this won't localise a citation usefully
-
 
 @dataclass(frozen=True)
 class GroundingResult:
