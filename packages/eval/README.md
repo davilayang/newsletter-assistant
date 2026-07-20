@@ -182,9 +182,11 @@ packages/eval/
 │   └── ... (replay consumers — ab_prompt, ab_policy, ab_anchor, ab_extraction, dump, etc.)
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports the post_session checks
-│   ├── post_session/                  ← runtime scorers — see post_session/README.md
+│   ├── post_session/                  ← online-posted Langfuse scorers only — see post_session/README.md
 │   │   ├── README.md
-│   │   └── ... (23 modules)
+│   │   └── ... (7 scorer modules)
+│   ├── session_summary/               ← summariser-contract check (unit-test-run, not Langfuse-posted)
+│   │   └── session_summary_compliance.py
 │   ├── benchmark/                     ← offline A/B + verifier release gate — see benchmark/README.md
 │   │   ├── README.md
 │   │   ├── _common.py                 ← shared load_source + load_golden
@@ -216,7 +218,7 @@ packages/eval/
 
 ## Content-value analytics
 
-`post_session/content_value_chain.py` scores per-article engagement — what the user did after fetching an article — and surfaces as a 7-day rolling average on the Datasette `content-engagement` dashboard rather than as a Langfuse score. Full table in [`src/eval/post_session/README.md`](src/eval/post_session/README.md).
+Per-article engagement — what the user did after fetching an article (fetch→ask→save) — surfaces as a 7-day rolling average on the Datasette `content-engagement` dashboard. It is computed directly in the dashboard SQL (`config/datasette-metadata.yaml`, `content-engagement` widgets) over `sessions.db tool_calls`, not by a Langfuse scorer.
 
 ## Future categories
 
@@ -225,7 +227,7 @@ When the next eval need arises and doesn't fit any of the existing categories, a
 - **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where post_session checks are too narrow)
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
 - **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only the offline benchmark's adaptive-shape scorer covers this)
-- **Per-turn scoring** (planned) — post selected `post_session` scores (voice_brevity, chat_response_fitness, speech_fluency, content_retrieval_success, workflow_adherence) to individual `session_turn_NNN` traces instead of session-level aggregates
+- **Per-turn scoring** (planned) — post selected `post_session` scores (e.g. `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN` traces instead of session-level aggregates
 
 ## Reference
 

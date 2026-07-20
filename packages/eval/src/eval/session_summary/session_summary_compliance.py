@@ -1,5 +1,8 @@
-# packages/eval/src/eval/session_summary_compliance.py
+# packages/eval/src/eval/session_summary/session_summary_compliance.py
 """Session summary compliance evaluator.
+
+Sole contract check for the post-session summariser prompt family
+(core/prompts/session_summary/); unit-test-run, not posted to Langfuse.
 
 Checks post-session summaries against the 5 constraints in session_summary.txt:
   1. No banned openers ("The user", "The conversation", "During", "This session")
