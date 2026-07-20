@@ -19,7 +19,7 @@
 # The **processing-axis workbench** for the `ask_about_content` grounding
 # verifier. Loads every recorded verify call in a session from
 # `sessions.db.core_llm_calls` (the numbered source the sub-agent saw + the
-# `GroundedAnswer` it returned), then re-runs the **production**
+# `ContentAnswer` it returned), then re-runs the **production**
 # `verify_grounding` / `classify_outcome` / `render_verified_reply` over each
 # one — offline, deterministic, zero API cost.
 #
@@ -87,8 +87,8 @@ for pkg in ("core", "knowledge", "eval", "agent"):
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
 
-from agent.tools.grounding import (
-    GroundedAnswer,
+from agent.tools.grounding import ContentAnswer
+from eval.benchmark.verifier.lexical_baseline import (
     _entity_words,
     _hard_tokens,
     classify_outcome,
@@ -133,11 +133,11 @@ _calls = [
         "id": r.id,
         "ask": ask_text(r.instruction),
         "units": parse_units(r.content),
-        "answer": GroundedAnswer.model_validate_json(r.output),
+        "answer": ContentAnswer.model_validate_json(r.output),
         "duration_ms": r.duration_ms,
     }
     for r in _rows
-    if r.schema_name == "GroundedAnswer"  # verify path only (skips plain-mode rows)
+    if r.schema_name == "ContentAnswer"  # verify path only (skips plain-mode rows)
 ]
 display(
     Markdown(

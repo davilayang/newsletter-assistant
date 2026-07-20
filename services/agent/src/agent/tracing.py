@@ -64,10 +64,10 @@ _last_turn_trace_id: str | None = (
 # trace_id. `_emit_turn` reuses it, and the snapshot helper exposed to
 # background regens reads it first.
 _pending_turn_trace_id: str | None = None
-# Per-session buffer of verify_call_stats dicts — populated by ask_about_content
-# when ASK_ABOUT_CONTENT_VERIFY=true, drained by the session-end evaluator to
-# post verify_* rates. Live-only; not persisted, not re-derivable offline.
-_pending_verify_calls: list[dict] = []
+# Per-session buffer of answer_stats dicts — populated by every ask_about_content
+# call, drained by the session-end evaluator to post answer_* rates. Live-only;
+# not persisted, not re-derivable offline.
+_pending_answer_stats: list[dict] = []
 
 
 def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
@@ -88,7 +88,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
-    global _pending_verify_calls
+    global _pending_answer_stats
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
@@ -101,18 +101,34 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_profile_card_message = None
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
-    _pending_verify_calls = []
+    _pending_answer_stats = []
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
-def buffer_verify_call(stats: dict) -> None:
-    _pending_verify_calls.append(stats)
+def buffer_answer_stats(stats: dict, answer) -> None:
+    """Buffer a per-call answer_stats dict and export its claims to Langfuse.
+
+    `answer` is a `agent.tools.grounding.ContentAnswer` — its `claims` (text +
+    cited_indices) are attached as an observation on the in-flight turn trace
+    so the evidence pointers are inspectable in Langfuse without ever
+    entering the voice agent's ChatContext (only `rendered_answer` does).
+    """
+    _pending_answer_stats.append(stats)
+    claims_payload = [
+        {"text": c.text, "cited_indices": c.cited_indices} for c in answer.claims
+    ]
+    _add_observation_to_last_turn(
+        name="ask_about_content_claims",
+        input_val=None,
+        output_val=claims_payload,
+        metadata=stats,
+    )
 
 
-def drain_verify_calls() -> list[dict]:
-    global _pending_verify_calls
-    out = _pending_verify_calls
-    _pending_verify_calls = []
+def drain_answer_stats() -> list[dict]:
+    global _pending_answer_stats
+    out = _pending_answer_stats
+    _pending_answer_stats = []
     return out
 
 

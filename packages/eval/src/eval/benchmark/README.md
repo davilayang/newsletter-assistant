@@ -8,11 +8,12 @@ Two suites:
 - `extraction/` — the sub-agent extraction prompt that condenses fetched
   articles before they enter the voice agent's ChatContext (script-driven
   A/B workbench).
-- `verifier/` — standing offline **release gate** for the `ask_about_content`
-  in-tool grounding verifier (pytest-driven, `poe test-verifier`; not an A/B).
-  Gate is split by direction: adversarial (`expect=refuse`) is a hard
-  per-item assert, grounded/held_out (`expect=grounded`) is report-only. See
-  `verifier/README.md`.
+- `verifier/` — offline **baseline harness** for the `ask_about_content`
+  in-tool grounding verifier's lexical check (pytest-driven, `poe
+  test-verifier`; not an A/B). `ask_about_content` is observe-only, so
+  nothing live gates on this anymore — it reports precision/recall (both
+  directions report-only) so a future semantic verifier can be raced against
+  the lexical baseline. See `verifier/README.md`.
 
 ## When to reach for it vs siblings
 
@@ -30,7 +31,7 @@ Two suites:
 benchmark/
 ├── README.md
 ├── _common.py                              load_source + load_golden (shared across suites)
-├── verifier/                               grounding-verifier release gate — see verifier/README.md
+├── verifier/                               grounding-verifier offline baseline harness — see verifier/README.md
 └── extraction/
     ├── fixtures/
     │   └── extraction_golden.yaml          GoldenItem corpus (dev / held_out / adversarial splits)

@@ -9,6 +9,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.10] — 2026-07-20
+
+### Changed
+
+- refactor(ask_about_content): collapse the tool to a single always-on structured
+  path — it always returns a narrative (spoken) plus claims + cited indices, exported
+  to Langfuse tracing only; the voice agent sees only the narrative. Removed the
+  in-tool grounding gate (`verify_grounding`/hedge/refuse) and the
+  `ASK_ABOUT_CONTENT_VERIFY` flag from the live path; the lexical check is reparked in
+  `benchmark/verifier` as an offline baseline. Live telemetry is now code-only
+  structural stats (`answer_coverage`/`answer_uncited_rate`/`answer_dangling_rate`/
+  `answer_claim_count`), replacing the `verify_*` outcome rates. A stronger semantic
+  gate over the exported claims+indices is deferred to separate work.
+
+---
+
 ## [0.46.9] — 2026-07-20
 
 ### Changed
