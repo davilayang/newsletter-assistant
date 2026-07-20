@@ -11,7 +11,11 @@ Versioned markdown prompts shared across the OS. Five families today:
   v5 plus the one-line `**Apply-asks:**` routing pointer to
   `start_apply_coaching` (the line is load-bearing: docstring-only routing
   measured 11/13 → 2/13 without it; v5 stays line-free as the A/B
-  baseline). Override via `MAIN_AGENT_PROMPT_LABEL`.
+  baseline); `v7` — placeholder label, body verbatim `v6`, parks a planned
+  fix for `llm_probe`'s `follow_up_uses_extraction_not_refetch` gap
+  (answer in-context follow-ups from the extraction before escalating to
+  `ask_about_content`) for a later session; production default stays `v6`.
+  Override via `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
   `narrative_v1.md` produces the markdown sections returned to the voice agent
