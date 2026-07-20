@@ -44,7 +44,7 @@ class ContentAnswer(BaseModel):
     rendered_answer: str = ""  # natural-prose reply — what the tool speaks
     claims: list[Claim] = Field(
         default_factory=list
-    )  # evidence pointers — verified only
+    )  # source pointers — traced to Langfuse, not spoken, not gated
 
 
 def answer_stats(answer: ContentAnswer, units: list[str]) -> dict:
