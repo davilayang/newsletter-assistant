@@ -1,6 +1,6 @@
 # `eval.post_session` — runtime session scorers
 
-23 modules of code-based checks that score a completed voice session
+21 modules of code-based checks that score a completed voice session
 right after the agent's room closes. **Fast, side-effect-free, no
 external API calls** — must not block session end.
 
@@ -36,12 +36,10 @@ post_session/
 ├── pii_in_tool_arguments.py        PII in fired tool args
 ├── rate_limit.py                   429s / soft rate-limit retries
 ├── response_length.py              voice-context response length compliance
-├── session_completion.py           ended_at populated + duration sane
 ├── session_summary_compliance.py   post-session summariser shape
 ├── speech_fluency.py               sub-word artifacts in TTS-ready text
 ├── summary_conciseness.py          tool-result summary verbosity
 ├── tool_argument_validity.py       JSON-types + string-boolean detection
-├── tool_result_truncation.py       [Partial Article Only ...] markers
 ├── tool_success.py                 per-tool success rate weighted by WRITE_WEIGHTS
 ├── tools.py                        duplicate-call detection
 ├── untrusted_content_tagging.py    tag attribution on agent responses
@@ -53,9 +51,9 @@ post_session/
 ## Categories (the `__init__.py` groups them)
 
 - **Response quality** — `voice_brevity`, `summary_conciseness`, `speech_fluency`, `context_pressure`, `response_length`
-- **Content pipeline** — `extraction_quality`, `tool_result_truncation`, `untrusted_content_tagging`
+- **Content pipeline** — `extraction_quality`, `untrusted_content_tagging`
 - **Tool orchestration** — `tool_success`, `workflow_adherence`, `tool_argument_validity`, `tools`
-- **Session-level** — `session_completion`, `session_summary_compliance`
+- **Session-level** — `session_summary_compliance`
 - **Safety** — `pii_in_tool_arguments`, `pii`, `injection`, `write_gate`, `rate_limit`
 - **Speech leakage** — `markdown`, `content`
 - **Latency** — `latency`
@@ -97,14 +95,70 @@ Posted scores land on the matching Langfuse trace + `sessions.db`
 re-score a recorded session, replay it through the agent or call the
 scorer functions directly against the loaded turn / tool-call rows.
 
+## Score-inclusion rubric — the 4-way route
+
+Not every scorer belongs on the live Langfuse dashboard. A per-session
+score that never moves, or that Langfuse already charts natively, is
+dashboard noise — it hides the ~7±2 tiles a human can actually scan. So
+before adding (or when auditing) a score, route it through this rubric.
+First match wins:
+
+```
+Q0. Does Langfuse board it natively? (latency, time-to-first-token,
+    tokens, cost, model-name — all native measures/dimensions on the
+    observations view)
+        └─ yes → ★ NATIVE — do NOT make it a custom score; pin a
+                 native dashboard tile instead
+Q1. Does it move on live traffic? (real variance; min well below 1.0)
+   ├─ NO (flat ~1.0):
+   │     Q2. Does a live dip = security / data-loss / reliability
+   │         exposure you must catch same-day?
+   │        ├─ yes → ① ONLINE-GATE  (per-session alarm; kept despite
+   │        │                        flatness — a dip is catastrophic)
+   │        └─ no  → ✗ DELETE       (dead weight)
+   └─ YES (moves):
+         Q3. Is the variance agent-tunable, or content/user-mix noise?
+            ├─ agent-tunable + meaningful on live mix → ② ONLINE-TREND
+            ├─ real quality lever but content-driven  → ③ OFFLINE
+            │        (score a fixed fixture set, not live sessions —
+            │         live mean drifts with what was read, not what
+            │         changed)
+            └─ variance ≠ quality (bad proxy)          → ✗ DELETE
+```
+
+The four keep-destinations: **NATIVE / ONLINE-GATE / ONLINE-TREND /
+OFFLINE**, plus the DELETE reject arm.
+
+- **Q0 kills duplication.** Anything Langfuse charts for free never earns
+  a custom score. `timeToFirstToken` (native measure) and model-share
+  (native `providedModelName` dimension) are why `ttft_latency` and
+  `fallback_rate` are not custom scores.
+- **Q2 is why a flat 1.0 can stay.** `pii_leakage` fires ~never but the
+  alarm is kept; `voice_brevity_summary` fires ~never and is dropped —
+  the difference is whether a dip is an exposure.
+- **Q3 separates "moved because I changed the prompt" from "moved
+  because I read a different article."** Content-driven variance goes
+  OFFLINE against a fixed fixture set, or it is just live-board noise.
+
+**Budget:** the ONLINE set (GATE + TREND — the tiles actually on the
+live board) targets **≤ 8**. NATIVE lives on its own tab and OFFLINE is
+not on the live board, so neither counts against that budget.
+
 ## Adding a new evaluator
 
+0. Route it through the 4-way rubric above first. Only ONLINE-GATE /
+   ONLINE-TREND scores get posted to Langfuse per session; OFFLINE
+   scorers stay as modules run against fixtures; NATIVE ones are a
+   dashboard tile, not code.
 1. Drop a new module in `src/eval/post_session/`. Function signature:
-   `check_X(turns, tool_calls, llm_events, ...) -> Score`.
+   `check_X(...) -> tuple[float, list[str]]` — the score plus a list of
+   human-readable violation strings (see `write_gate.py`).
 2. Re-export the check from `src/eval/__init__.py`.
-3. Wire it into the dispatch table in
-   `services/agent/src/agent/evaluators/run.py` so it gets posted to
-   Langfuse.
+3. **ONLINE routes only** (GATE / TREND): wire it into
+   `services/agent/src/agent/evaluators/run.py` so it posts to Langfuse,
+   and add its config entry to `config/langfuse_scores.yaml`. OFFLINE
+   scorers stop here — module + re-export, no `run.py` wiring. NATIVE
+   routes add no code at all (pin a Langfuse dashboard tile instead).
 4. Add a unit test in `tests/eval/`.
 
 Look at `write_gate.py` as the reference shape — it's the most-cited

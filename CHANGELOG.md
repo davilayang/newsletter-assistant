@@ -7,6 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Langfuse custom scores cut from ~20 posted per session to 10, governed by a new 4-way inclusion rubric.** A review of 294 prod sessions (90 days) plus source + official-Langfuse-docs analysis found the dashboard was mostly noise: constant-1.0 scores with zero iteration signal, two scores re-deriving metrics Langfuse boards natively, content-driven quality scores whose live mean drifts with what was read (not what changed), and two buggy/proxy scorers. The kept set is now **7 base** (`content_retrieval_success`, `context_pressure` — trend; `write_gate`, `prompt_injection`, `untrusted_content_tagging`, `knowledge_save_success`, `pii_safe` — gate) **+ 3 verifier**. Specific moves:
+  - **Dropped as native-duplicates:** `ttft_latency`, `fallback_rate` — Langfuse's observations view exposes `timeToFirstToken` and the `providedModelName` dimension natively; pin a dashboard tile instead of a custom score.
+  - **Deleted as buggy/proxy:** `tool_result_truncation.py` (flagged "truncated" on `len(result) >= 490`, so every 2–3K-char extraction narrative tripped it — measured length, not truncation) and `session_completion.py` (`(fetch or save) AND ≥3 user turns` — a product-shape proxy contaminated by user hangups, not agent quality).
+  - **Merged:** `pii_leakage` + `pii_in_tool_arguments` → one `pii_safe` = `min(both)` (one PII alarm across spoken output + tool args; per-surface violations still logged).
+  - **Moved offline (stopped posting, modules kept for fixture runs):** `summary_conciseness`, `extraction_quality`, `tool_argument_validity`, `speech_fluency`, `chat_response_fitness`, `workflow_adherence`, `voice_brevity_summary`, `session_summary_compliance`.
+  - **Config drift fixed:** `config/langfuse_scores.yaml` was documenting 15 scores while `run.py` posted ~20; it now matches the posted set exactly. The 4-way routing rubric (NATIVE / ONLINE-GATE / ONLINE-TREND / OFFLINE + DELETE, ≤8 online-tile budget) is recorded in `packages/eval/src/eval/post_session/README.md`. (`services/agent/src/agent/evaluators/{run,__init__}.py`, `packages/eval/src/eval/{__init__.py,post_session/README.md}`, `config/langfuse_scores.yaml`, `tests/eval/test_phase1_evaluators.py`)
+
 ---
 
 ## [0.46.8] — 2026-07-19

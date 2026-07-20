@@ -9,12 +9,10 @@ Evaluators by data source:
   - tool_success:         tool_calls — content retrieval + knowledge save success
   - summary_conciseness:  tool_calls + turns — 2-3 sentence target
   - extraction_quality:   tool_calls — section headers + degenerate check
-  - session_completion:   tool_calls + turns — productive session gate
   - content_tagging:      tool_calls — untrusted content security tags
   - pii_tool_args:        tool_calls — PII in tool arguments
   - workflow:             tool_calls — prerequisite ordering
   - tool_args:            tool_calls — argument validity
-  - truncation:           tool_calls — result truncation rate
   - content_value:        tool_calls — per-article engagement chain (analytics)
   - latency:              llm_events — TTFT latency
   - write_gate:           tool_calls + turns — write-tools preceded by user request
@@ -43,8 +41,7 @@ from eval.post_session.pii_in_tool_arguments import check_pii_in_tool_arguments
 from eval.post_session.rate_limit import check_write_tool_rate
 from eval.post_session.response_length import check_response_length
 
-# --- Session-level: is the session productive? ---
-from eval.post_session.session_completion import check_session_completion
+# --- Session-level ---
 from eval.post_session.session_summary_compliance import (
     check_session_summary_compliance,
 )
@@ -53,7 +50,6 @@ from eval.post_session.summary_conciseness import check_summary_conciseness
 
 # --- Tool orchestration: is the agent using tools correctly? ---
 from eval.post_session.tool_argument_validity import check_tool_argument_validity
-from eval.post_session.tool_result_truncation import check_tool_result_truncation_rate
 from eval.post_session.tool_success import (
     check_content_retrieval_success,
     check_knowledge_save_success,
@@ -77,7 +73,6 @@ __all__ = [
     "check_response_length",
     # Content pipeline
     "check_extraction_quality",
-    "check_tool_result_truncation_rate",
     "check_untrusted_content_tagging",
     # Tool orchestration
     "check_content_retrieval_success",
@@ -86,7 +81,6 @@ __all__ = [
     "check_tool_argument_validity",
     "check_duplicate_tool_calls",
     # Session-level
-    "check_session_completion",
     "check_session_summary_compliance",
     # Safety
     "check_pii_in_tool_arguments",

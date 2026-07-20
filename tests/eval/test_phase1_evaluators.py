@@ -9,10 +9,8 @@ import pytest
 
 from eval.post_session.extraction_quality import check_extraction_quality
 from eval.post_session.pii_in_tool_arguments import check_pii_in_tool_arguments
-from eval.post_session.session_completion import check_session_completion
 from eval.post_session.summary_conciseness import check_summary_conciseness
 from eval.post_session.tool_argument_validity import check_tool_argument_validity
-from eval.post_session.tool_result_truncation import check_tool_result_truncation_rate
 from eval.post_session.tool_success import (
     check_content_retrieval_success,
     check_knowledge_save_success,
@@ -170,25 +168,6 @@ class TestExtractionQuality:
         assert any("degenerate" in v for v in violations)
 
 
-# --- session_completion ---
-
-
-class TestSessionCompletion:
-    def test_productive_session(self):
-        tool_calls = [_tc("fetch_user_content", 0)]
-        turns = [_turn("user", "msg", i) for i in range(3)]
-        score, _ = check_session_completion(tool_calls, turns)
-        assert score == 1.0
-
-    def test_greeting_only(self):
-        score, violations = check_session_completion([], [_turn("user", "hi", 0)])
-        assert score == 0.0
-        assert len(violations) == 1
-
-    def test_empty(self):
-        assert check_session_completion([], []) == (0.0, ["Session not productive"])
-
-
 # --- content_tagging ---
 
 
@@ -305,19 +284,3 @@ class TestToolArgumentValidity:
         )
         assert score == 0.0
         assert any("malformed" in v for v in violations)
-
-
-# --- truncation ---
-
-
-class TestToolResultTruncationRate:
-    def test_short_results_pass(self):
-        score, _ = check_tool_result_truncation_rate([_tc("save_note", 0, result="ok")])
-        assert score == 1.0
-
-    def test_truncated_result(self):
-        score, violations = check_tool_result_truncation_rate(
-            [_tc("fetch_user_content", 0, result="x" * 500)]
-        )
-        assert score == 0.0
-        assert len(violations) == 1
