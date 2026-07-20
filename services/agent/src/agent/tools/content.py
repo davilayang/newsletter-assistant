@@ -2,11 +2,8 @@
 # User-provided content fetching tool (articles, podcasts, YouTube).
 
 import asyncio
-import hashlib
 import logging
 
-from core.config import settings
-from core.llm import call as llm_call
 from core.llm import call_structured as llm_call_structured
 from knowledge import store
 from knowledge.fetcher import fetch_and_cache, tiers_for_url
@@ -25,13 +22,9 @@ from ._common import (
 )
 from .grounding import (
     ContentAnswer,
-    GroundingResult,
+    answer_stats,
     build_citable_units,
     compose_answer_instruction,
-    render_verified_reply,
-    unchecked_claims,
-    verify_call_stats,
-    verify_grounding,
 )
 from .subscriptions import _FILLER_GRACE_S
 
@@ -266,61 +259,28 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
     context.session.say("Let me look that up in the content.")
 
     instruction = compose_answer_instruction(question)
-    if not settings.ask_about_content_verify:
-        try:
-            result = await llm_call(
-                content=cached.content_md,
-                instruction=instruction,
-                caller_name="ask_about_content",
-            )
-        except Exception:
-            logger.warning("ask_about_content: sub-agent failed", exc_info=True)
-            return (
-                "Sorry, I couldn't process that question right now. Please try again."
-            )
-        logger.info("ask_about_content: answered in %d chars", len(result.text))
-        return result.text
-
     units = build_citable_units(cached.content_md)
     numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
-    grounded_instruction = compose_answer_instruction(question)
     try:
         # Pass the NUMBERED source as the cacheable content message (not the uncached
         # instruction tail) so a large numbered transcript isn't re-sent full-price
         # on every same-content drill-down (real sessions do 2+ calls per content).
         answer, _ = await llm_call_structured(
             content=numbered,
-            instruction=grounded_instruction,
+            instruction=instruction,
             schema=ContentAnswer,
             caller_name="ask_about_content",
         )
     except Exception:
-        logger.warning("ask_about_content: verify sub-agent failed", exc_info=True)
+        logger.warning("ask_about_content: sub-agent failed", exc_info=True)
         return "Sorry, I couldn't process that question right now. Please try again."
-    res = verify_grounding(answer, units)
-    stats = verify_call_stats(res)
-    tracing.buffer_verify_call(stats)
+    stats = answer_stats(answer, units)
+    tracing.buffer_answer_stats(stats, answer)
     logger.info(
-        "ask_about_content: outcome=%s grounded=%d ungrounded=%d unchecked=%d",
-        stats["outcome"],
-        stats["grounded"],
-        stats["ungrounded"],
-        stats["unchecked"],
+        "ask_about_content: claims=%d uncited=%d dangling=%d coverage=%.2f",
+        stats["claim_count"],
+        stats["uncited_count"],
+        stats["dangling_count"],
+        stats["coverage"],
     )
-    _maybe_dump_unchecked(res, units)
-    return render_verified_reply(answer, res)
-
-
-def _maybe_dump_unchecked(res: GroundingResult, units: list[str]) -> None:
-    # Sampled spot-audit of auto-passed claims — the only signal that separates
-    # inherent-tokenless (fine) from a semantic false-pass Layer 1 can't catch.
-    # ~1-in-5 sessions by trace-id hash (stable, no RNG). Read via Dozzle at /logs.
-    # ponytail: naive modulus, tune to 1/N if audit volume needs adjustment.
-    tid = tracing.get_trace_id() or ""
-    if not tid or int(hashlib.sha256(tid.encode()).hexdigest(), 16) % 5:
-        return
-    for c in unchecked_claims(res.grounded_claims):
-        cited = " | ".join(units[i] for i in c.cited_indices if 0 <= i < len(units))
-        logger.info(
-            "verify_unchecked_dump trace=%s claim=%r cited=%r", tid, c.text, cited
-        )
+    return answer.rendered_answer
