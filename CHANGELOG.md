@@ -9,6 +9,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.11] — 2026-07-20
+
+### Added
+- **Prompt-change merge gate + `main_agent/v7` placeholder.** CLAUDE.md now requires prompt-path PRs to pass the full `llm_probe` + `agent_session` suite before merge (review-enforced). `main_agent/v7.md` parks the one open v6 gap — `follow_up_uses_extraction_not_refetch` over-escalation; its body is verbatim v6 and the default stays v6. (`CLAUDE.md`, `packages/core/src/core/prompts/main_agent/v7.md`)
+
+### Changed
+- **`llm_probe` hygiene: retired three stale/unbuilt probes and fixed a judge-spec crash.** Dropped `tell_me_more_uses_likely_followups` (`narrative_v1` no longer emits a "Likely follow-up questions" section into agent context), `reach_mode_on_quiz_cue` (Reach quiz-recall not built), `topic_card_leads_from_prepared` (Topic Card injection is default-off). Hardened `runner.py` to coerce a YAML-bool `expected:` back to the judge's yes/no vocabulary — an unquoted value crashed on `bool.lower()` before the judge ran. (`packages/eval/src/eval/llm_probe/`)
+- **`agent_session` swaps a stale tripwire for a positive fixture.** Converted `_inverse_ambiguous_save_silently_defaults` (its bug was fixed in v5) to `save_clarifies_on_ambiguous_request`, asserting neither save tool fires on a bare "save this". (`packages/eval/src/eval/agent_session/fixtures/`)
+
+---
+
 ## [0.46.10] — 2026-07-20
 
 ### Changed

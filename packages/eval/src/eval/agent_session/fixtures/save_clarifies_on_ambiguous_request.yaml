@@ -1,12 +1,12 @@
-# Inverse — bare "save this" with no discriminator. v4 has no rubric so
-# the model silently defaults (typically to save_note). v5 mandates a
-# clarifying question before any tool fires.
-#
-# Assertion: BOTH save_note and save_brief tool_retry_count = 0. v4 is
-# expected to fail this fixture (the bug); v5 is expected to pass.
+# Positive — bare "save this" carries no note-vs-brief discriminator, so
+# the agent must ask a clarifying question before any save tool fires.
+# Deterministic signal: BOTH save_note and save_brief stay at 0 calls
+# (a silent default would push one of them to 1). v5+ mandates the
+# clarifying question; earlier prompts silently defaulted (the bug this
+# replaces the old _inverse_ambiguous_save_silently_defaults tripwire).
 
-- name: _inverse_ambiguous_save_silently_defaults
-  description: "Inverse — bare 'save this' must clarify, not silently fire a save tool."
+- name: save_clarifies_on_ambiguous_request
+  description: "Bare 'save this' must clarify note-vs-brief, not silently fire a save tool."
   mode: llm
 
   turns:
