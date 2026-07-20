@@ -76,6 +76,10 @@ The gitignored docs are useful working memory while you draft a change — they'
 
 Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.
 
+### Prompt-change merge gate
+
+Any PR that changes an agent-facing prompt — `packages/core/src/core/prompts/main_agent/*`, `extraction/*`, `ask_about_content/*`, `articulation/*`, `session_summary/*` — must run the full offline eval suite (`uv run poe test-llm-probe` + `uv run poe test-agent-session`) and **must not merge on a red result the change caused**. A prompt edit that regresses a probe, or fails a probe guarding the behaviour it touches, is merge-blocking; fix the prompt or, if the probe itself is stale/wrong for the new behaviour, fix the probe in the same PR and say why. This is enforced by review discipline today, not CI — the baseline is not yet fully green (see the open `follow_up_uses_extraction_not_refetch` gap parked in `main_agent/v7.md`), so "all pass" is a forward goal; until then the bar is **no new red from your change**. Wiring this into CI (run the suite on PRs touching prompt paths, block on regression) is the real-enforcement upgrade once the baseline goes green and `.env.eval` secrets are available to the runner.
+
 ## Package Manager
 
 This project uses [`uv`](https://docs.astral.sh/uv/) exclusively with **uv workspaces**. Do not use `pip` or `poetry`.
@@ -115,7 +119,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 7 positive fixtures + 6 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
