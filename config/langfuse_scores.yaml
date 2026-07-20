@@ -13,12 +13,14 @@
 # below. NOT here on purpose:
 #   - Latency / model-share: Langfuse boards these natively (timeToFirstToken
 #     measure, providedModelName dimension) — pin a dashboard tile, no score.
-#   - Content-driven quality (summary_conciseness, extraction_quality,
-#     tool_argument_validity, speech_fluency, chat_response_fitness,
-#     workflow_adherence): OFFLINE — not posted per session. Their modules +
-#     unit tests are retained; a standing offline harness for all of them is
-#     not yet wired (a follow-up rehomes each into benchmark/agent_session or
-#     deletes the redundant ones).
+#   - Content-driven quality: OFFLINE — never posted per session. These were
+#     removed from post_session and now live in the harness that runs each
+#     concern: extraction section-header quality → benchmark/extraction;
+#     tool-arg shape + workflow ordering → agent_session/assertions;
+#     session-summary contract → eval/session_summary. The rest
+#     (summary_conciseness, speech_fluency, voice_brevity, markdown,
+#     title_verbatim, response_length, rate_limit, duplicate_tool_calls) were
+#     deleted as dead/superseded.
 #
 # Fields:
 #   name:        Score name (must match what evaluators/run.py posts)
