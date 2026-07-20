@@ -4,8 +4,7 @@ from agent.tools.grounding import (
     GroundedAnswer,
     build_citable_units,
     classify_outcome,
-    compose_ask_instruction,
-    compose_grounded_instruction,
+    compose_answer_instruction,
     render_verified_reply,
     verify_grounding,
 )
@@ -67,7 +66,7 @@ async def run_one(item: VerifierItem, corpus_db: Path) -> ItemScore:
     content_md, _ = load_source(item.content_id, corpus_db)
     units = build_citable_units(content_md)
     numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
-    instruction = compose_grounded_instruction(compose_ask_instruction(item.question))
+    instruction = compose_answer_instruction(item.question)
     answer, _ = await call_structured(
         content=numbered,
         instruction=instruction,

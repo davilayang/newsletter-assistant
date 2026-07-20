@@ -179,7 +179,7 @@ class Settings(BaseSettings):
             "Picks which file in "
             "`packages/core/src/core/prompts/ask_about_content/` the "
             "`ask_about_content` tool loads as its source-only base instruction "
-            "(`compose_ask_instruction`)."
+            "(`compose_answer_instruction`)."
         ),
     )
 

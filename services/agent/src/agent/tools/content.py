@@ -27,8 +27,7 @@ from .grounding import (
     GroundedAnswer,
     GroundingResult,
     build_citable_units,
-    compose_ask_instruction,
-    compose_grounded_instruction,
+    compose_answer_instruction,
     render_verified_reply,
     unchecked_claims,
     verify_call_stats,
@@ -266,7 +265,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
     await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
     context.session.say("Let me look that up in the content.")
 
-    instruction = compose_ask_instruction(question)
+    instruction = compose_answer_instruction(question)
     if not settings.ask_about_content_verify:
         try:
             result = await llm_call(
@@ -284,7 +283,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
 
     units = build_citable_units(cached.content_md)
     numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
-    grounded_instruction = compose_grounded_instruction(instruction)
+    grounded_instruction = compose_answer_instruction(question)
     try:
         # Pass the NUMBERED source as the cacheable content message (not the uncached
         # instruction tail) so a large numbered transcript isn't re-sent full-price

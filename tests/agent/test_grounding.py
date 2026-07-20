@@ -3,7 +3,7 @@ from agent.tools.grounding import (
     GroundedAnswer,
     GroundingResult,
     build_citable_units,
-    compose_ask_instruction,
+    compose_answer_instruction,
     unchecked_claims,
     verify_call_stats,
     verify_grounding,
@@ -39,12 +39,13 @@ def test_verify_call_stats_counts_outcome_and_buckets():
     }
 
 
-def test_compose_ask_instruction_loads_body_and_appends_question():
-    # Refactor guard: the base instruction now loads from the versioned
-    # ask_about_content prompt family; the dynamic question is appended in code.
-    out = compose_ask_instruction("How many GPUs?")
-    assert "from the source only" in out  # body came from the prompt file
-    assert out.endswith("Question: How many GPUs?")
+def test_answer_instruction_has_question_and_schema_markers():
+    out = compose_answer_instruction("How many GPUs?")
+    assert "Question: How many GPUs?" in out
+    assert "rendered_answer" in out
+    assert "claims" in out
+    assert "[i]" in out
+    assert out.startswith("Answer the user")  # source-answer shaping still leads
 
 
 def test_build_citable_units_splits_and_strips():
