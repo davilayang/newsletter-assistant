@@ -7,7 +7,7 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 | Category | When | What | Reference |
 |---|---|---|---|
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over transcript + tool timeline | [`src/eval/post_session/README.md`](src/eval/post_session/README.md) |
-| `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier release gate (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
+| `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier offline baseline harness (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
 | `eval.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/llm_probe/README.md`](src/eval/llm_probe/README.md) |
 | `eval.replay`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail. Includes `card_ablation_probe.py` — a reusable card-ON vs card-OFF probe measuring whether a per-turn injected card (e.g. Topic Card) changes tool-routing + faithfulness on real prod turns | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
 | `eval.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports two per-fixture modes: `replay` (YAML hand-authors every turn — used for harness self-test + founding-corpus turn-shape docs; fully offline) and `llm` (LLM produces assistant turns against production tool schemas — used for actual bug detection and prompt iteration; needs `.env.eval`) | [`src/eval/agent_session/README.md`](src/eval/agent_session/README.md) |
@@ -185,13 +185,13 @@ packages/eval/
 │   ├── post_session/                  ← runtime scorers — see post_session/README.md
 │   │   ├── README.md
 │   │   └── ... (23 modules)
-│   ├── benchmark/                     ← offline A/B + verifier release gate — see benchmark/README.md
+│   ├── benchmark/                     ← offline A/B + verifier offline baseline harness — see benchmark/README.md
 │   │   ├── README.md
 │   │   ├── _common.py                 ← shared load_source + load_golden
 │   │   ├── extraction/
 │   │   │   ├── fixtures/extraction_golden.yaml
 │   │   │   ├── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
-│   │   └── verifier/                  ← grounding-verifier release gate (poe test-verifier)
+│   │   └── verifier/                  ← grounding-verifier offline baseline harness (poe test-verifier) — no live component gates on it
 │   │       ├── fixtures/verifier_golden.yaml
 │   │       ├── schema.py, runner.py, README.md
 │   ├── llm_probe/                     ← LLM-direct probes — see llm_probe/README.md

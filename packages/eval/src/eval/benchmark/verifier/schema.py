@@ -31,8 +31,9 @@ class ItemScore(BaseModel):
 
 
 class VerifierEvalReport(BaseModel):
-    """Aggregate of a run. Rates are REPORT output (directional); the gate is the
-    per-item matched_expectation assert in the pytest shim, not these rates."""
+    """Aggregate of a run. No live component gates on these rates anymore
+    (ask_about_content is observe-only) — they're the offline lexical-baseline
+    measurement a future semantic verifier will be compared against."""
 
     over_refusal_rate: float
     refusal_miss_rate: float
