@@ -88,7 +88,7 @@ def evaluate_session(session_id: str) -> dict[str, float]:
         logger.warning("PII in tool args in %s: %s", session_id, v)
     scores["pii_safe"] = min(pii_score, pii_args_score)
 
-    scores.update(_verify_scores())
+    scores.update(_answer_scores())
 
     logger.info(
         "Session %s evaluation: %s",
@@ -99,40 +99,36 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     return scores
 
 
-def _aggregate_verify_scores(calls: list[dict]) -> dict[str, float]:
-    # Empty session (no verified ask_about_content call) -> post nothing; a
-    # zero-call session would otherwise dilute the dashboard mean.
-    if not calls:
+def _aggregate_answer_scores(stats: list[dict]) -> dict[str, float]:
+    # Empty session (no ask_about_content call) -> post nothing; a zero-call
+    # session would otherwise dilute the dashboard mean.
+    if not stats:
         return {}
-    n = len(calls)
-    scores: dict[str, float] = {
-        "verify_grounded_rate": sum(c["outcome"] == "grounded" for c in calls) / n,
-        # Over-refusal watch: hedge counts alongside refuse because the user's
-        # experience is the same — content they asked about got cut. A pure
-        # refuse-only rate hides hedge-heavy sessions where claims dropped
-        # silently. Rename to verify_full_refuse_rate + split hedge into its
-        # own score if the two shapes need separate dashboards later.
-        "verify_refuse_rate": sum(c["outcome"] in ("refuse", "hedge") for c in calls)
-        / n,
+    n = len(stats)
+    claim_total = sum(s["claim_count"] for s in stats)
+    return {
+        "answer_coverage": sum(s["coverage"] for s in stats) / n,
+        # Claim-weighted across the whole session: a 1-claim call must not
+        # swing the session mean like a 20-claim call.
+        "answer_uncited_rate": (
+            sum(s["uncited_count"] for s in stats) / claim_total if claim_total else 0.0
+        ),
+        "answer_dangling_rate": (
+            sum(s["dangling_count"] for s in stats) / claim_total
+            if claim_total
+            else 0.0
+        ),
+        "answer_claim_count": claim_total / n,
     }
-    # Claim-weighted across the whole session: a 1-claim call must not swing the
-    # session mean like a 20-claim call. Undefined when no grounded claims -> omit
-    # the key (session posts refuse_rate only, no unchecked_rate divide-by-zero).
-    grounded_total = sum(c["grounded"] for c in calls)
-    if grounded_total:
-        scores["verify_unchecked_rate"] = (
-            sum(c["unchecked"] for c in calls) / grounded_total
-        )
-    return scores
 
 
-def _verify_scores() -> dict[str, float]:
+def _answer_scores() -> dict[str, float]:
     # Drains the live tracing buffer at session end. Live-only, not re-derivable
-    # offline (per-call counts aren't persisted); merged into evaluate_session's
+    # offline (per-call stats aren't persisted); merged into evaluate_session's
     # return so it rides the existing NUMERIC score-post rail unchanged.
     from agent import tracing
 
-    return _aggregate_verify_scores(tracing.drain_verify_calls())
+    return _aggregate_answer_scores(tracing.drain_answer_stats())
 
 
 def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:

@@ -102,34 +102,46 @@
     logs name which.
   category: online_gate
 
-# --- Grounding-verifier scores (ask_about_content; posted only when the
-#     session had >=1 verified call) ---
+# --- ask_about_content structural stats (observe-only — the tool never
+#     refuses or hedges; posted only when the session had >=1 call) ---
 
-- name: verify_grounded_rate
+- name: answer_coverage
   data_type: NUMERIC
   min_value: 0
   max_value: 1
   description: >-
-    Fraction of verified ask_about_content calls that spoke a grounded answer
-    (all claims backed by cited source). Higher = better. Call-weighted.
-  category: verifier
+    Mean, across ask_about_content calls this session, of the fraction of
+    source citable units (sentences/windows) that at least one claim cited.
+    Higher = the answer drew on more of the source, not just one spot.
+  category: answer
 
-- name: verify_refuse_rate
+- name: answer_uncited_rate
   data_type: NUMERIC
   min_value: 0
   max_value: 1
   description: >-
-    Fraction of verified ask_about_content calls that refused or hedged.
-    WATCH metric — higher = worse (over-refusal). Call-weighted.
-  category: verifier
+    Fraction of claims, across all ask_about_content calls this session, that
+    carried no cited_indices at all. WATCH metric — higher = more claims with
+    zero evidence pointer attached. Claim-weighted (sum of uncited claims over
+    sum of all claims), not a mean of per-call rates.
+  category: answer
 
-- name: verify_unchecked_rate
+- name: answer_dangling_rate
   data_type: NUMERIC
   min_value: 0
   max_value: 1
   description: >-
-    Fraction of grounded claims Layer 1 could not actually check — no number,
-    quote, or entity to compare, so auto-passed. WATCH metric — a rising line
-    is the trigger to build the deferred Layer-2 semantic check. Claim-weighted;
-    omitted when the session has zero grounded claims (no denominator).
-  category: verifier
+    Fraction of claims, across all ask_about_content calls this session, whose
+    cited_indices pointed outside the source's citable-unit range (an
+    out-of-bounds index). WATCH metric — higher = the model is citing indices
+    that don't exist. Claim-weighted, not a mean of per-call rates.
+  category: answer
+
+- name: answer_claim_count
+  data_type: NUMERIC
+  min_value: 0
+  description: >-
+    Mean number of claims per ask_about_content call this session. Purely
+    descriptive (no watch direction) — tracks how much the sub-agent is
+    decomposing answers into individually-cited claims.
+  category: answer
