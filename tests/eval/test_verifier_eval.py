@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from agent.tools.grounding import Claim, GroundedAnswer
+from agent.tools.grounding import Claim, ContentAnswer
 from eval.benchmark.verifier.runner import aggregate, load_verifier_golden, score_item
 from eval.benchmark.verifier.schema import ItemScore, VerifierItem
 
@@ -46,7 +46,7 @@ def test_load_verifier_golden_parses_items():
 def test_score_item_flags_over_refusal():
     # expect=grounded but the (authored) answer verifies to refuse → over-refusal.
     item = VerifierItem(content_id="c", question="q", expect="grounded", split="dev")
-    score = score_item(item, GroundedAnswer(claims=[]), _UNITS)
+    score = score_item(item, ContentAnswer(claims=[]), _UNITS)
     assert score.outcome == "refuse"
     assert score.matched_expectation is False
     assert score.is_over_refusal is True
@@ -58,7 +58,7 @@ def test_score_item_grounded_but_empty_render_is_not_a_pass():
     # classification whose rendered_answer is empty would speak nothing. The gate
     # must catch a broken spoken reply, not just the right bucket.
     item = VerifierItem(content_id="c", question="q", expect="grounded", split="dev")
-    ans = GroundedAnswer(
+    ans = ContentAnswer(
         rendered_answer="   ", claims=[Claim(text="8 GPUs", cited_indices=[0])]
     )
     score = score_item(item, ans, _UNITS)
@@ -72,7 +72,7 @@ def test_score_item_flags_refusal_miss():
     item = VerifierItem(
         content_id="c", question="q", expect="refuse", split="adversarial"
     )
-    ans = GroundedAnswer(
+    ans = ContentAnswer(
         rendered_answer="8 GPUs", claims=[Claim(text="8 GPUs", cited_indices=[0])]
     )
     score = score_item(item, ans, _UNITS)
@@ -87,7 +87,7 @@ def test_score_item_layer1_gap_counts_toward_neither_rate():
     item = VerifierItem(
         content_id="c", question="q", expect="grounded", split="layer1_gap"
     )
-    score = score_item(item, GroundedAnswer(claims=[]), _UNITS)
+    score = score_item(item, ContentAnswer(claims=[]), _UNITS)
     assert score.matched_expectation is False
     assert score.is_over_refusal is False
     assert score.is_refusal_miss is False

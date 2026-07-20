@@ -64,7 +64,7 @@ to *refuse or hedge* across runs (a whole-talk summary isn't a literal fact in
 one unit), never grounded — flaky, unfit to score reliably. That
 vacuous-pass behaviour is locked **deterministically** in
 `tests/agent/test_grounding.py::test_tokenless_claim_passes_layer1` (a
-hand-crafted `GroundedAnswer`), where it can't flake. The `layer1_gap` value
+hand-crafted `ContentAnswer`), where it can't flake. The `layer1_gap` value
 stays in the `Split` type and is excluded from both rate denominators, ready
 for a deterministic fixture should one be added; it flips to `expect: hedge`
 when Layer 2 lands.

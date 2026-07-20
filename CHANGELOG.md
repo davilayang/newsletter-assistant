@@ -16,6 +16,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   - **Routed offline (stopped posting per session):** `summary_conciseness`, `extraction_quality`, `tool_argument_validity`, `speech_fluency`, `chat_response_fitness`, `workflow_adherence`, `voice_brevity_summary`, `session_summary_compliance`. Their modules + unit tests are retained but not yet rehomed into an offline harness — a follow-up relocates each into `benchmark`/`agent_session` (where the concern is already covered) or deletes the redundant ones.
   - **Config drift fixed:** `config/langfuse_scores.yaml` was documenting 15 scores while `run.py` posted ~20; it now matches the posted set exactly. The 4-way routing rubric (NATIVE / ONLINE-GATE / ONLINE-TREND / OFFLINE + DELETE, ≤8 online-tile budget) is recorded in `packages/eval/src/eval/post_session/README.md`. (`services/agent/src/agent/evaluators/{run,__init__}.py`, `packages/eval/src/eval/{__init__.py,post_session/README.md}`, `config/langfuse_scores.yaml`, `tests/eval/test_phase1_evaluators.py`)
 
+- refactor(ask_about_content): collapse the tool to a single always-on structured
+  path — it always returns a narrative (spoken) plus claims + cited indices, exported
+  to Langfuse tracing only; the voice agent sees only the narrative. Removed the
+  in-tool grounding gate (`verify_grounding`/hedge/refuse) and the
+  `ASK_ABOUT_CONTENT_VERIFY` flag from the live path; the lexical check is reparked in
+  `benchmark/verifier` as an offline baseline. Live telemetry is now code-only
+  structural stats (`answer_coverage`/`answer_uncited_rate`/`answer_dangling_rate`/
+  `answer_claim_count`), replacing the `verify_*` outcome rates. A stronger semantic
+  gate over the exported claims+indices is deferred to separate work.
+
 ---
 
 ## [0.46.8] — 2026-07-19

@@ -50,7 +50,7 @@ Versioned markdown prompts shared across the OS. Five families today:
   the prompt production ships. Label `base_v1`; Settings field
   `ask_about_content_prompt_label`. The verify-mode numbered-lines + cited-claims
   tail stays in code (`compose_grounded_instruction`) — it's schema-coupled to
-  `GroundedAnswer` and the `verify_grounding` parser, not free prose.
+  `ContentAnswer` and the `verify_grounding` parser, not free prose.
 
 ## File convention
 

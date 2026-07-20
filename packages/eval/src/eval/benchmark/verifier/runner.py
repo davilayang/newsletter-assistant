@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from agent.tools.grounding import (
-    GroundedAnswer,
+    ContentAnswer,
     build_citable_units,
     compose_answer_instruction,
 )
@@ -17,7 +17,7 @@ def load_verifier_golden(path: Path) -> list[VerifierItem]:
 
 
 def score_item(
-    item: VerifierItem, answer: GroundedAnswer, units: list[str]
+    item: VerifierItem, answer: ContentAnswer, units: list[str]
 ) -> ItemScore:
     result = verify_grounding(answer, units)
     outcome = classify_outcome(result)
@@ -68,7 +68,7 @@ async def run_one(item: VerifierItem, corpus_db: Path) -> ItemScore:
     answer, _ = await call_structured(
         content=numbered,
         instruction=instruction,
-        schema=GroundedAnswer,
+        schema=ContentAnswer,
         caller_name="verifier_eval",
     )
     return score_item(item, answer, units)

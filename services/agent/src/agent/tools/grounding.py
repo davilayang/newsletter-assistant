@@ -47,9 +47,6 @@ class ContentAnswer(BaseModel):
     )  # evidence pointers — verified only
 
 
-GroundedAnswer = ContentAnswer  # transitional alias, removed in Task B4
-
-
 def answer_stats(answer: ContentAnswer, units: list[str]) -> dict:
     # Code-only structural stats — no regex, no verify_grounding reuse. The only
     # live regression signal once the lexical grounding gate is gone (codex).
