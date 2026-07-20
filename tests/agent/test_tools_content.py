@@ -305,10 +305,10 @@ def _verify_row() -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_ask_about_content_hedges_on_ungrounded_claim() -> None:
-    from agent.tools.grounding import Claim, GroundedAnswer
+    from agent.tools.grounding import Claim, ContentAnswer
 
     async def fake_structured(*, content, instruction, schema, caller_name):
-        ans = GroundedAnswer(
+        ans = ContentAnswer(
             rendered_answer="It used 64 GPUs.",  # hallucinated prose
             claims=[
                 Claim(text="It used 64 GPUs.", cited_indices=[0])
@@ -336,10 +336,10 @@ async def test_ask_about_content_hedges_on_ungrounded_claim() -> None:
 
 @pytest.mark.asyncio
 async def test_ask_about_content_passes_grounded_answer_through() -> None:
-    from agent.tools.grounding import Claim, GroundedAnswer
+    from agent.tools.grounding import Claim, ContentAnswer
 
     async def fake_structured(*, content, instruction, schema, caller_name):
-        ans = GroundedAnswer(
+        ans = ContentAnswer(
             rendered_answer="It used 8 GPUs.",
             claims=[Claim(text="It used 8 GPUs.", cited_indices=[0])],
         )
@@ -365,10 +365,10 @@ async def test_ask_about_content_passes_grounded_answer_through() -> None:
 @pytest.mark.asyncio
 async def test_ask_about_content_refuses_on_empty_claims() -> None:
     # Case 8b: sub-agent asserts something but cites NOTHING → must not be spoken.
-    from agent.tools.grounding import GroundedAnswer
+    from agent.tools.grounding import ContentAnswer
 
     async def fake_structured(*, content, instruction, schema, caller_name):
-        ans = GroundedAnswer(rendered_answer="It cost two million dollars.", claims=[])
+        ans = ContentAnswer(rendered_answer="It cost two million dollars.", claims=[])
         return ans, MagicMock()
 
     with (

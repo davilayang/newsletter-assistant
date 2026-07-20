@@ -43,11 +43,37 @@ class Claim(BaseModel):
     cited_indices: list[int] = Field(default_factory=list)
 
 
-class GroundedAnswer(BaseModel):
+class ContentAnswer(BaseModel):
     rendered_answer: str = ""  # natural-prose reply — what the tool speaks
     claims: list[Claim] = Field(
         default_factory=list
     )  # evidence pointers — verified only
+
+
+GroundedAnswer = ContentAnswer  # transitional alias, removed in Task B4
+
+
+def answer_stats(answer: ContentAnswer, units: list[str]) -> dict:
+    # Code-only structural stats — no regex, no verify_grounding reuse. The only
+    # live regression signal once the lexical grounding gate is gone (codex).
+    n_units = len(units)
+    uncited_count = 0
+    dangling_count = 0
+    valid_indices: set[int] = set()
+    for claim in answer.claims:
+        if not claim.cited_indices:
+            uncited_count += 1
+            continue
+        if any(i < 0 or i >= n_units for i in claim.cited_indices):
+            dangling_count += 1
+        valid_indices.update(i for i in claim.cited_indices if 0 <= i < n_units)
+    coverage = len(valid_indices) / n_units if n_units else 0.0
+    return {
+        "claim_count": len(answer.claims),
+        "uncited_count": uncited_count,
+        "dangling_count": dangling_count,
+        "coverage": coverage,
+    }
 
 
 @dataclass(frozen=True)
@@ -181,7 +207,7 @@ def _entity_words(text: str) -> list[str]:
     return out
 
 
-def verify_grounding(answer: GroundedAnswer, units: list[str]) -> GroundingResult:
+def verify_grounding(answer: ContentAnswer, units: list[str]) -> GroundingResult:
     grounded: list[Claim] = []
     ungrounded: list[Claim] = []
     for claim in answer.claims:
@@ -250,7 +276,7 @@ def compose_answer_instruction(question: str) -> str:
     return f"{body}\n\nQuestion: {question}"
 
 
-def render_verified_reply(answer: GroundedAnswer, result: GroundingResult) -> str:
+def render_verified_reply(answer: ContentAnswer, result: GroundingResult) -> str:
     # Three outcomes:
     #  - zero claims → the sub-agent grounded NOTHING (its own "not in source"
     #    signal, or an uncited assertion — Case 8b). Refuse uniformly on the

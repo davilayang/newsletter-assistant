@@ -24,7 +24,7 @@ from ._common import (
     validate_url,
 )
 from .grounding import (
-    GroundedAnswer,
+    ContentAnswer,
     GroundingResult,
     build_citable_units,
     compose_answer_instruction,
@@ -291,7 +291,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         answer, _ = await llm_call_structured(
             content=numbered,
             instruction=grounded_instruction,
-            schema=GroundedAnswer,
+            schema=ContentAnswer,
             caller_name="ask_about_content",
         )
     except Exception:
