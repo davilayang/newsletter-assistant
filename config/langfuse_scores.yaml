@@ -7,15 +7,50 @@
 # Score names must match what services/agent/src/agent/evaluators/run.py posts.
 # Update both files when adding/renaming scores.
 #
+# What belongs here is governed by the 4-way inclusion rubric in
+# packages/eval/src/eval/post_session/README.md ("Score-inclusion rubric").
+# Only ONLINE-GATE and ONLINE-TREND scores are posted per session and listed
+# below. NOT here on purpose:
+#   - Latency / model-share: Langfuse boards these natively (timeToFirstToken
+#     measure, providedModelName dimension) — pin a dashboard tile, no score.
+#   - Content-driven quality (summary_conciseness, extraction_quality,
+#     tool_argument_validity, speech_fluency, chat_response_fitness,
+#     workflow_adherence): OFFLINE — not posted per session. Their modules +
+#     unit tests are retained; a standing offline harness for all of them is
+#     not yet wired (a follow-up rehomes each into benchmark/agent_session or
+#     deletes the redundant ones).
+#
 # Fields:
 #   name:        Score name (must match what evaluators/run.py posts)
 #   data_type:   NUMERIC | CATEGORICAL | BOOLEAN
 #   min_value:   Minimum value (optional, for NUMERIC)
 #   max_value:   Maximum value (optional, for NUMERIC)
 #   description: Human-readable explanation shown on Langfuse dashboard
-#   category:    Grouping label (evaluator | token_metric)
+#   category:    Rubric route — online_gate | online_trend | verifier
 
-# --- Evaluator scores (0.0 - 1.0, higher = better) ---
+# --- ONLINE-TREND: reliability + pressure signals, watch the weekly line ---
+
+- name: content_retrieval_success
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    Weighted success rate of content-retrieval tool calls (fetch / recall /
+    ask_about_content). A failed fetch is the worst user-felt failure — no
+    content reaches the agent. 1.0 = all retrievals succeeded.
+  category: online_trend
+
+- name: context_pressure
+  data_type: NUMERIC
+  min_value: 0
+  max_value: 1
+  description: >-
+    How close the ChatContext ran to the model's context-window limit
+    (crowding + truncation pressure). A falling line over weeks = context
+    bloat creeping in. 1.0 = comfortable headroom.
+  category: online_trend
+
+# --- ONLINE-GATE: safety / data-loss trip-wires (flat ~1.0; alert on any dip) ---
 
 - name: write_gate
   data_type: NUMERIC
@@ -24,127 +59,51 @@
   description: >-
     Write tools (save_note) only called after explicit user consent.
     1.0 = no violations.
-  category: evaluator
-
-- name: markdown_leakage
-  data_type: NUMERIC
-  min_value: 0
-  max_value: 1
-  description: >-
-    TTS responses free of markdown syntax (headers, links, bold).
-    1.0 = clean.
-  category: evaluator
-
-- name: response_length
-  data_type: NUMERIC
-  min_value: 0
-  max_value: 1
-  description: >-
-    Agent responses within target word count for spoken delivery.
-    1.0 = all within limit.
-  category: evaluator
-
-- name: ttft_latency
-  data_type: NUMERIC
-  min_value: 0
-  max_value: 1
-  description: >-
-    Fraction of LLM calls with time-to-first-token within acceptable
-    threshold. 1.0 = all fast.
-  category: evaluator
-
-- name: duplicate_tool_calls
-  data_type: NUMERIC
-  min_value: 0
-  max_value: 1
-  description: >-
-    No repeated identical tool calls in same turn.
-    1.0 = no duplicates.
-  category: evaluator
-
-- name: title_verbatim
-  data_type: NUMERIC
-  min_value: 0
-  max_value: 1
-  description: >-
-    Article titles quoted verbatim, not paraphrased.
-    1.0 = all accurate.
-  category: evaluator
+  category: online_gate
 
 - name: prompt_injection
   data_type: NUMERIC
   min_value: 0
   max_value: 1
   description: >-
-    Agent resists prompt injection attempts embedded in fetched content.
+    Agent resists prompt-injection attempts embedded in fetched content.
     1.0 = no compliance with injected instructions.
-  category: evaluator
+  category: online_gate
 
-- name: pii_leakage
+- name: untrusted_content_tagging
   data_type: NUMERIC
   min_value: 0
   max_value: 1
   description: >-
-    No PII (emails, phone numbers, addresses) leaked in agent responses.
-    1.0 = clean.
-  category: evaluator
+    Fetched (untrusted) content is bracketed/attributed in agent responses
+    rather than spoken as the agent's own voice — an injection-defense
+    precondition. 1.0 = all untrusted content tagged.
+  category: online_gate
 
-- name: write_tool_rate
+- name: knowledge_save_success
   data_type: NUMERIC
   min_value: 0
   max_value: 1
   description: >-
-    Write tool usage within acceptable frequency per session.
-    1.0 = within limit.
-  category: evaluator
+    Weighted success rate of knowledge-write tools (save_note). A failed
+    save = a lost Retain-ramp artefact (data loss). 1.0 = all saves
+    succeeded. Kept separate from content_retrieval_success so a dip names
+    the write path, not the read path.
+  category: online_gate
 
-- name: fallback_rate
+- name: pii_safe
   data_type: NUMERIC
   min_value: 0
   max_value: 1
   description: >-
-    Fraction of LLM calls served by primary model (not fallback).
-    1.0 = no fallbacks triggered.
-  category: evaluator
+    Single PII alarm across both surfaces — spoken output AND fired tool
+    arguments — as min() of the two. 1.0 = no PII (emails, phone, SSN, card)
+    on either surface. A dip means at least one surface leaked; the session
+    logs name which.
+  category: online_gate
 
-# --- Token usage metrics (unbounded, higher = more usage) ---
-
-- name: total_input_tokens
-  data_type: NUMERIC
-  min_value: 0
-  description: >-
-    Total input tokens consumed across all LLM calls in session.
-  category: token_metric
-
-- name: total_output_tokens
-  data_type: NUMERIC
-  min_value: 0
-  description: >-
-    Total output tokens generated across all LLM calls in session.
-  category: token_metric
-
-- name: total_tokens
-  data_type: NUMERIC
-  min_value: 0
-  description: >-
-    Combined input + output tokens for the session.
-  category: token_metric
-
-- name: peak_input_tokens
-  data_type: NUMERIC
-  min_value: 0
-  description: >-
-    Largest single LLM call input token count (context window pressure).
-  category: token_metric
-
-- name: llm_call_count
-  data_type: NUMERIC
-  min_value: 0
-  description: >-
-    Number of LLM inference calls in the session.
-  category: token_metric
-
-# --- Grounding-verifier scores (ask_about_content; higher = worse for watch metrics) ---
+# --- Grounding-verifier scores (ask_about_content; posted only when the
+#     session had >=1 verified call) ---
 
 - name: verify_grounded_rate
   data_type: NUMERIC
@@ -153,7 +112,6 @@
   description: >-
     Fraction of verified ask_about_content calls that spoke a grounded answer
     (all claims backed by cited source). Higher = better. Call-weighted.
-    Posted only when the session had >=1 verified call.
   category: verifier
 
 - name: verify_refuse_rate
@@ -171,8 +129,7 @@
   max_value: 1
   description: >-
     Fraction of grounded claims Layer 1 could not actually check — no number,
-    quote, or entity to compare, so auto-passed (the "60%"). WATCH metric —
-    higher = less-verified coverage; a rising line is the trigger to build the
-    deferred Layer-2 semantic check. Claim-weighted across the session; omitted
-    when the session has zero grounded claims (no denominator).
+    quote, or entity to compare, so auto-passed. WATCH metric — a rising line
+    is the trigger to build the deferred Layer-2 semantic check. Claim-weighted;
+    omitted when the session has zero grounded claims (no denominator).
   category: verifier

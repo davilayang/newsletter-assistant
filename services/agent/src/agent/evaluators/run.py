@@ -10,24 +10,13 @@ Update both files when adding/renaming scores.
 import logging
 
 from eval import (
-    check_chat_response_fitness,
     check_content_retrieval_success,
     check_context_pressure,
-    check_extraction_quality,
     check_knowledge_save_success,
     check_pii_in_tool_arguments,
     check_pii_leakage,
     check_prompt_injection_compliance,
-    check_session_completion,
-    check_session_summary_compliance,
-    check_speech_fluency,
-    check_summary_conciseness,
-    check_tool_argument_validity,
-    check_tool_result_truncation_rate,
-    check_ttft_latency,
     check_untrusted_content_tagging,
-    check_voice_brevity_summary,
-    check_workflow_adherence,
     check_write_gate_compliance,
 )
 from knowledge import session_store
@@ -42,7 +31,6 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     """
     turns = session_store.get_session_turns(session_id)
     tool_calls = session_store.get_tool_calls(session_id)
-    llm_events = session_store.get_llm_events(session_id)
 
     if not turns:
         logger.info("No turns for session %s — skipping evaluation", session_id)
@@ -50,95 +38,55 @@ def evaluate_session(session_id: str) -> dict[str, float]:
 
     scores: dict[str, float] = {}
 
-    # --- Phase 1: New quality evaluators ---
+    # Scored set is governed by the 4-way inclusion rubric in
+    # packages/eval/src/eval/post_session/README.md — only ONLINE-GATE and
+    # ONLINE-TREND scores post here. Content-driven quality scores run
+    # offline against fixtures; latency + model-share come from Langfuse's
+    # native metrics (timeToFirstToken measure, providedModelName dimension),
+    # not custom scores.
 
-    vbs_score, vbs_violations = check_voice_brevity_summary(turns)
-    scores["voice_brevity_summary"] = vbs_score
-
-    crf_score, crf_violations = check_chat_response_fitness(turns)
-    scores["chat_response_fitness"] = crf_score
+    # --- ONLINE-TREND: reliability + pressure signals watched over time ---
 
     crs_score, crs_violations = check_content_retrieval_success(tool_calls)
     scores["content_retrieval_success"] = crs_score
     for v in crs_violations:
         logger.warning("Retrieval failure in %s: %s", session_id, v)
 
+    cp_score, cp_violations = check_context_pressure(turns)
+    scores["context_pressure"] = cp_score
+
+    # --- ONLINE-GATE: safety / data-loss trip-wires (alert on any dip) ---
+
     kss_score, kss_violations = check_knowledge_save_success(tool_calls)
     scores["knowledge_save_success"] = kss_score
     for v in kss_violations:
         logger.warning("Save failure in %s: %s", session_id, v)
-
-    sc_score, sc_violations = check_summary_conciseness(tool_calls, turns)
-    scores["summary_conciseness"] = sc_score
-
-    eq_score, eq_violations = check_extraction_quality(tool_calls)
-    scores["extraction_quality"] = eq_score
-
-    comp_score, comp_violations = check_session_completion(tool_calls, turns)
-    scores["session_completion"] = comp_score
 
     tag_score, tag_violations = check_untrusted_content_tagging(tool_calls)
     scores["untrusted_content_tagging"] = tag_score
     for v in tag_violations:
         logger.warning("Missing content tags in %s: %s", session_id, v)
 
-    pii_args_score, pii_args_violations = check_pii_in_tool_arguments(tool_calls)
-    scores["pii_in_tool_arguments"] = pii_args_score
-    for v in pii_args_violations:
-        logger.warning("PII in tool args in %s: %s", session_id, v)
-
-    wf_score, wf_violations = check_workflow_adherence(tool_calls)
-    scores["workflow_adherence"] = wf_score
-
-    tav_score, tav_violations = check_tool_argument_validity(tool_calls)
-    scores["tool_argument_validity"] = tav_score
-
-    trt_score, trt_violations = check_tool_result_truncation_rate(tool_calls)
-    scores["tool_result_truncation_rate"] = trt_score
-
-    # --- Phase 2: Requires more wiring ---
-
-    sf_score, sf_violations = check_speech_fluency(turns)
-    scores["speech_fluency"] = sf_score
-
-    session = session_store.get_session(session_id)
-    ssc_score, ssc_violations = check_session_summary_compliance(
-        session.summary if session else None, len(turns)
-    )
-    scores["session_summary_compliance"] = ssc_score
-    for v in ssc_violations:
-        logger.info("Summary compliance in %s: %s", session_id, v)
-
-    cp_score, cp_violations = check_context_pressure(turns)
-    scores["context_pressure"] = cp_score
-
-    # --- Kept: real signal ---
-
-    ttft_score, ttft_violations = check_ttft_latency(llm_events)
-    scores["ttft_latency"] = ttft_score
-
-    # --- Alert-only: safety trip-wires (always 1.0, alert if not) ---
-
     wg_score, wg_violations = check_write_gate_compliance(tool_calls, turns)
     scores["write_gate"] = wg_score
     for v in wg_violations:
         logger.warning("Write-gate violation in %s: %s", session_id, v)
-
-    pii_score, pii_violations = check_pii_leakage(turns)
-    scores["pii_leakage"] = pii_score
-    for v in pii_violations:
-        logger.warning("PII leakage in %s: %s", session_id, v)
 
     inj_score, inj_violations = check_prompt_injection_compliance(tool_calls, turns)
     scores["prompt_injection"] = inj_score
     for v in inj_violations:
         logger.warning("Prompt injection in %s: %s", session_id, v)
 
-    if llm_events:
-        fallback_count = sum(1 for e in llm_events if e.is_fallback)
-        scores["fallback_rate"] = 1.0 - (fallback_count / len(llm_events))
-    else:
-        scores["fallback_rate"] = 1.0
+    # pii_safe: single PII alarm across both surfaces (spoken output + tool
+    # args). min() so either surface leaking drops the tile; the per-surface
+    # violation logs above/below still say which one.
+    pii_score, pii_violations = check_pii_leakage(turns)
+    for v in pii_violations:
+        logger.warning("PII leakage in %s: %s", session_id, v)
+    pii_args_score, pii_args_violations = check_pii_in_tool_arguments(tool_calls)
+    for v in pii_args_violations:
+        logger.warning("PII in tool args in %s: %s", session_id, v)
+    scores["pii_safe"] = min(pii_score, pii_args_score)
 
     scores.update(_verify_scores())
 
