@@ -12,6 +12,12 @@ from eval.benchmark.claim_faithfulness.schema import HarvestedClaim
 # answer_faithfulness/fixtures/arm_outputs_<arm>.jsonl). The gold's constructed
 # half (source_arm="constructed") is Opus-authored and added directly to the
 # claim fixtures — it bypasses harvest() and is intentionally absent here.
+# ponytail: STALE re-run tooling. answer_faithfulness collapsed to a single
+# shipped subject (its per-arm dumps became one runs/outputs.jsonl, no D arm), so
+# harvest() now finds nothing and returns []. The committed screen gold is frozen
+# and does NOT need re-harvest — this only matters if you ever re-harvest, which
+# would need updating this path to runs/outputs.jsonl + rethinking the D-arm
+# fabrication region.
 ARMS = ("C", "claims_first", "D")
 
 

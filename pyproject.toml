@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.46.14"
+version = "0.46.15"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -209,6 +209,11 @@ cmd = "pytest tests/agent/test_verifier_eval.py -v -m verifier"
 envfile = ".env.eval"
 help = "Offline baseline harness for the ask_about_content grounding verifier's lexical check — reports precision/recall, no live gate (needs .env.eval + a corpus.db with the fixture content_ids)"
 
+[tool.poe.tasks.test-answer-faithfulness]
+cmd = "pytest tests/agent/test_answer_faithfulness_eval.py -v -m answer_faithfulness_eval"
+envfile = ".env.eval"
+help = "Regression floor for the ask_about_content answer shape — asserts the deterministic axes (cite-leak, index-correctness) vs baseline.json; the full acceptable gate needs the hand-run jury pass (see the package README). Needs .env.eval."
+
 [tool.poe.tasks.test-agent-session]
 cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session"
 envfile = ".env.eval"
@@ -301,6 +306,7 @@ markers = [
     "eval: LLM evaluation scenarios (require API keys, slow)",
     "agent_session: full-agent harness fixtures (boots NewsletterAssistant, mocks at fetcher boundary)",
     "verifier: offline lexical-baseline harness for the ask_about_content grounding verifier (real sub-agent on real content; needs .env.eval)",
+    "answer_faithfulness_eval: regression floor for the shipped ask_about_content answer shape (real sub-agent over the committed gold; asserts deterministic axes vs baseline.json; needs .env.eval)",
 ]
 
 [tool.ruff]

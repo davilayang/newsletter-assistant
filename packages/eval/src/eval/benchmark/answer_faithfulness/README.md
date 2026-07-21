@@ -6,27 +6,26 @@ answers deep-dive follow-up questions about a fetched article (defined in
 [`../../../STYLEGUIDE.md`](../../../STYLEGUIDE.md) for the cross-surface
 conventions this follows.
 
-## Role — standing regression floor (residual decision-race arms, collapse pending)
+## Role — standing regression floor
 
-Standing job: a **regression floor** — catch a prompt / model / schema change to
-`ask_about_content` that drops the `acceptable` rate below the shipped baseline.
-
-It still carries a finished decision race's machinery — the arms `C` (shipped,
-narrative-first) and `claims_first` (the decided winner, not yet shipped) in
-`arms.py`, plus the McNemar path in `runner.py`. Per the style guide's lifecycle
-rule, once the production flip ships, collapse to the single shipped subject
-(drop the arm registry, the `arm` field, McNemar) and converge the run seam onto
-`grounding.compose_answer_instruction` (today `arms.py` rebuilds the instruction
-locally). Until then the two arms coexist by design.
+One shipped subject, one job: catch a prompt / model / schema change to
+`ask_about_content` that drops the answer `acceptable` rate below the committed
+baseline. No arms, no candidate registry — the answer-shape decision race (a
+narrative-first vs claims-first `ContentAnswer`) is over; production ships the
+claims-first shape (`claims` declared before `rendered_answer`, so under strict
+`json_schema` decoding the model commits cited claims first and the spoken
+narrative is generated conditioned on them — grounding-by-construction). This
+surface scores exactly that one shipped shape.
 
 ## Subject seam
 
-Scores the `ask_about_content` answer path: numbers the source into citable
-units (`grounding.build_citable_units`), runs the answer sub-agent
-(`core.llm.call_structured` against the `ContentAnswer` schema), and scores the
-result. Target seam for the instruction is `grounding.compose_answer_instruction`
-(shared with production `content.py` and the `verifier` eval); see the role note
-above for the current gap.
+Scores the shipped `ask_about_content` answer path via the SAME functions
+production uses (no fork): numbers the source into citable units
+(`grounding.build_citable_units`), composes the instruction with
+`grounding.compose_answer_instruction` (shared with production `content.py` and
+the `verifier` eval), and runs the answer sub-agent (`core.llm.call_structured`
+against the production `ContentAnswer` schema). `runner.run_shipped` is the single
+subject; if prod's prompt or schema changes, this eval follows automatically.
 
 ## Axes
 
@@ -44,24 +43,45 @@ above for the current gap.
 These combine into the `acceptable()` composite (`schema.py`), leak-averse at
 4:1 (a fabrication costs 4× a missed required fact).
 
+**Note on `hand_verdicts.jsonl`:** it is the jury-reliability calibration
+corpus — human verdicts used to validate the cross-family jury, not part of the
+live subject. It is keyed by `iid` (one verdict per gold item); the earlier
+two-arm labels from the decision race were reduced to the shipped subject's set
+when the race collapsed.
+
 ## Gate vs report
 
-Regression **gate**, not report-only. The deterministic axes run headless; the
-full `acceptable` gate needs the hand-run jury pass merged in. No committed
-baseline artifact yet — the shipped arm's measured rates are the current
-reference; a `baseline.json` the shim asserts against is the intended end state
-(part of the pending collapse).
+Regression **gate**, not report-only (this IS the merge gate for
+prompt/model/schema changes to `ask_about_content`, per the project's
+prompt-change merge gate). House-style: a committed `baseline.json` the shim
+asserts against.
+
+- The **deterministic axes** (`cite_leak_rate`, `mean_index_correct_rate`) are
+  gated **automatically** by the pytest shim via `runner.check_regression`
+  (flags any axis more than `tol=0.05` worse than baseline).
+- The full **`acceptable`** floor needs the hand-run jury merged in, so it stays
+  a **documented manual pass** at prompt-change time, not a headless assertion.
+
+`baseline.json` is recorded from the first real run against the shipped shape
+(`{"cite_leak_rate", "mean_index_correct_rate", "n", "recorded"}`); until it
+exists the shim skips with a record instruction.
 
 ## Run
 
 ```bash
-# deterministic half (needs OPENAI key to run the arms; scoring is offline)
-uv run python -m eval.benchmark.answer_faithfulness.runner --arms C,claims_first
+# deterministic regression gate (needs .env.eval; env-skips without it)
+uv run poe test-answer-faithfulness
+
+# dump per-item outputs + jury labeling packets (runs/, gitignored)
+uv run python -m eval.benchmark.answer_faithfulness.runner
+
+# re-record the committed floor from a fresh run (writes baseline.json)
+uv run python -m eval.benchmark.answer_faithfulness.runner --record-baseline
 ```
 
-The jury pass is hand-run: dump labeling packets, score with a cross-family
-subagent jury, then merge. Post-collapse this becomes a `poe test-answer-faithfulness`
-pytest shim (see the style guide's Run-mode rule).
+The jury pass is hand-run: the `python -m` dump writes `runs/packets.jsonl`;
+score those with a cross-family subagent jury, then merge via
+`runner.merge_verdicts` for the full `acceptable` view.
 
 ## Dataset semantics
 

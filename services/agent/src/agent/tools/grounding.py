@@ -41,10 +41,18 @@ class Claim(BaseModel):
 
 
 class ContentAnswer(BaseModel):
-    rendered_answer: str = ""  # natural-prose reply — what the tool speaks
+    # Field order is load-bearing: under OpenAI strict json_schema decoding the
+    # model generates properties in declaration order, so declaring claims FIRST
+    # forces it to commit cited source pointers before writing the spoken reply —
+    # the narrative is then generated conditioned on the claims
+    # (grounding-by-construction). The reorder also changes model_dump() /
+    # JSON-schema key order — that reorder IS the lever (the structured-output
+    # call emits properties in this order) — but no code consumer depends on key
+    # order; every reader accesses fields by name.
     claims: list[Claim] = Field(
         default_factory=list
-    )  # source pointers — traced to Langfuse, not spoken, not gated
+    )  # source pointers — committed first; traced to Langfuse, not spoken, not gated
+    rendered_answer: str = ""  # natural-prose reply — what the tool speaks
 
 
 def answer_stats(answer: ContentAnswer, units: list[str]) -> dict:

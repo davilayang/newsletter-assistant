@@ -2,9 +2,9 @@ import random
 
 from eval.benchmark.answer_faithfulness import load_hand_verdicts
 from eval.benchmark.answer_faithfulness.schema import (
-    ArmOutput,
     Case,
     GoldItem,
+    ItemOutput,
     NarrativeVerdict,
     acceptable,
 )
@@ -62,12 +62,12 @@ def verdict_must_recall(row: dict) -> float:
     if "must_recall" in row:
         return float(row["must_recall"])
     raise KeyError(
-        f"jury row for (iid={row.get('iid')}, arm={row.get('arm')}) has neither "
+        f"jury row for iid={row.get('iid')} has neither "
         "'facts_present' nor 'must_recall'"
     )
 
 
-def build_labeling_packet(gold: GoldItem, case: Case, out: ArmOutput) -> str:
+def build_labeling_packet(gold: GoldItem, case: Case, out: ItemOutput) -> str:
     load_bearing = [mc for mc in gold.must_cover if mc.load_bearing]
     facts = "\n".join(f"  F{i}: {mc.claim}" for i, mc in enumerate(load_bearing))
     if not facts:
@@ -94,7 +94,8 @@ Candidate answer:
 
 
 def calibration_split() -> tuple[list[dict], list[dict]]:
-    rows = sorted(load_hand_verdicts(), key=lambda r: (r["iid"], r["arm"]))
+    # The hand-verdict calibration corpus is keyed by iid (one shipped subject).
+    rows = sorted(load_hand_verdicts(), key=lambda r: r["iid"])
     rng = random.Random(20260721)
     shuffled = rows[:]
     rng.shuffle(shuffled)
@@ -118,13 +119,13 @@ def calibration_agreement(jury: list[dict], hand: list[dict]) -> dict:
     # of 0.79 vs 0.81 counts as must_recall-agreeing (within the 0.2 diagnostic
     # tolerance) yet flips `acceptable` (the 0.8 threshold). The acceptable number
     # is the gate; the per-field ones are diagnostics, not the same signal.
-    jury_by_key = {(r["iid"], r["arm"]): r for r in jury}
+    jury_by_iid = {r["iid"]: r for r in jury}
     bool_fields = ("leak", "flags_boundary", "over_refuse", "on_question")
     field_matches = {f: 0 for f in (*bool_fields, "must_recall")}
     acceptable_matches = 0
     n = 0
     for h in hand:
-        j = jury_by_key.get((h["iid"], h["arm"]))
+        j = jury_by_iid.get(h["iid"])
         if j is None:
             continue
         n += 1

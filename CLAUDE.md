@@ -127,6 +127,7 @@ uv run poe test-llm-probe                         # Run all llm_probe evals
 uv run poe test-llm-probe-one stt                 # Run by name (substring match)
 uv run poe test-agent-session                     # Run all agent_session fixtures (replay mode needs no API key)
 uv run poe test-verifier                          # Offline baseline harness for the ask_about_content grounding-verifier lexical check — reports precision/recall, no live gate (ask_about_content is observe-only; needs .env.eval + a corpus.db with the fixture content_ids)
+uv run poe test-answer-faithfulness               # Regression floor for the shipped ask_about_content answer shape — asserts deterministic axes (cite-leak, index-correctness) vs baseline.json; full acceptable gate is a hand-run jury pass (needs .env.eval)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
@@ -390,7 +391,6 @@ The server exposes:
    - `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` *(optional — default `followups_v1`; Follow-up questions call, 4–6 chips published to the frontend)*
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `ARTICULATION_COACH_PROMPT_LABEL` *(optional — default `coach_v1`; selects which versioned prompt under `packages/core/src/core/prompts/articulation/` the apply-coaching AgentTask loads)*
-   - `ASK_ABOUT_CONTENT_VERIFY` *(optional — default `false`; when true, `ask_about_content` verifies its sub-agent answer against source in-tool via `agent/tools/grounding.py` before returning)*
    - `ASK_ABOUT_CONTENT_PROMPT_LABEL` *(optional — default `v2`; selects which file under `packages/core/src/core/prompts/ask_about_content/` the `ask_about_content` tool loads as its source-only base instruction. `v2` speaks a short claims-governed projection with no `[i]` markers; `base_v1` is the old free-narrative shape that leaked citation markers into speech — set it to A/B the old behaviour.)*
    - `INJECT_TOPIC_CARD` *(optional — default `false`; per-turn Topic Card system-message injection off — a card-ablation eval found the system-role card structurally out-ranks the tool-role source and suppresses verified `ask_about_content` retrieval; flip to `true` only to A/B the old behaviour)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs and notes. Containers should set explicitly.)*

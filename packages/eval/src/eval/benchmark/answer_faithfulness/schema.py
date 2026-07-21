@@ -26,9 +26,8 @@ class Case(BaseModel):
     content_md: str
 
 
-class ArmOutput(BaseModel):
+class ItemOutput(BaseModel):
     iid: int
-    arm: str
     rendered_answer: str = ""
     claims: list[Claim] = Field(default_factory=list)
     cite_leak: bool = False

@@ -2,7 +2,7 @@ import re
 
 from agent.tools.grounding import answer_stats
 
-from eval.benchmark.answer_faithfulness.schema import ArmOutput, GoldItem
+from eval.benchmark.answer_faithfulness.schema import GoldItem, ItemOutput
 
 _LEAK = re.compile(r"\[\d+")
 _WS = re.compile(r"\s+")
@@ -16,7 +16,7 @@ def cite_leak(rendered_answer: str) -> bool:
     return bool(_LEAK.search(rendered_answer))
 
 
-def hygiene(out: ArmOutput, units: list[str]) -> dict:
+def hygiene(out: ItemOutput, units: list[str]) -> dict:
     from agent.tools.grounding import ContentAnswer
 
     ca = ContentAnswer(rendered_answer=out.rendered_answer, claims=out.claims)
@@ -28,7 +28,7 @@ def _gold_units_for(support_substring: str, norm_units: list[str]) -> set[int]:
     return {i for i, u in enumerate(norm_units) if sub and sub in u}
 
 
-def index_correctness(out: ArmOutput, gold: GoldItem, units: list[str]) -> dict:
+def index_correctness(out: ItemOutput, gold: GoldItem, units: list[str]) -> dict:
     norm_units = [_norm(u) for u in units]
     cited: set[int] = set()
     for c in out.claims:

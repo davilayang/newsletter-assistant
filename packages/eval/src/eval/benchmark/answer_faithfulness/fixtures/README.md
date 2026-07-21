@@ -1,11 +1,12 @@
 # `ask_about_content` answer-faithfulness gold — codebook
 
-This is the gold dataset behind the offline eval that decides which
-`ask_about_content` answer arm (the voice-agent tool that answers deep-dive
-follow-up questions about a fetched article, defined in
-`agent/tools/grounding.py` in the `services/agent` package) ships, and that
-serves as the standing regression floor for future prompt or model changes
-to that tool.
+This is the gold dataset behind the offline **regression floor** for the
+shipped `ask_about_content` answer shape (the voice-agent tool that answers
+deep-dive follow-up questions about a fetched article, defined in
+`agent/tools/grounding.py` in the `services/agent` package). One shipped
+subject — the production `ContentAnswer` shape (claims committed before the
+spoken narrative — grounding-by-construction) — scored against this gold to
+catch prompt / model / schema regressions.
 
 Three files, joined by an integer id:
 
@@ -13,29 +14,23 @@ Three files, joined by an integer id:
 - `cases.jsonl` — 72 source candidate pairs: article text + question for each
   (article, question) pair that carried a content snapshot; the 31 gold items
   label a subset of these.
-- `hand_verdicts.jsonl` — 62 rows (31 gold items x 2 answer arms, `C` and
-  `D`), the calibration set the automated jury must reproduce (see "Two label
-  layers" below). `C` is the shipped answer shape; `D` was a candidate in the
-  one-time decision race (a 3-call pipeline, since rejected) — both are kept
-  here only as calibration reference answers, not because `D` is a maintained
-  arm. The live arm slots are `C` and `claims_first` (see `arms.py`).
+- `hand_verdicts.jsonl` — 31 rows, one per gold item (keyed by `iid`), the
+  jury-reliability calibration set the automated jury must reproduce (see "Two
+  label layers" below). These are human verdicts on the shipped answer shape,
+  used to validate the cross-family jury before it's trusted at scale — not the
+  live scoring output. (An earlier two-answer-shape decision race labeled twice
+  as many verdicts; when that race settled on the shipped shape, the corpus was
+  reduced to the single shipped subject.)
 
 ## What this gold decides
 
-Two things:
-
-1. **Regression + A/B for the shipped answer shape.** `ask_about_content`
-   produces its answer via one LLM shape (currently arm `C`, a single
-   constrained call). This gold, scored through the jury described below, is
-   the standing floor to catch regressions and to A/B a candidate shape
-   (e.g. `claims_first`) against the shipped one before it graduates. (It
-   also settled the original arm choice: a one-time race between the shipped
-   `C` and a rejected 3-call pipeline arm `D`, preserved as a separate
-   decision-support record and not maintained here.)
-2. **The regression floor.** Once an arm ships, this same gold is re-run
-   against future prompt or model changes to `ask_about_content` — a
-   changed prompt that drops the `acceptable` pass rate below the shipped
-   arm's baseline is a regression, not a stylistic tweak.
+**Regression floor for the shipped answer shape.** This gold, scored through
+the jury described below, catches future prompt or model changes to
+`ask_about_content` that drop the `acceptable` pass rate below the shipped
+shape's committed baseline — a regression, not a stylistic tweak. (It also
+settled a one-time answer-shape decision race — a narrative-first vs a
+claims-first `ContentAnswer`, plus a rejected 3-call pipeline — preserved as a
+separate decision-support record, not maintained here.)
 
 It does **not** decide whether the *citations* inside an answer are
 individually correct — see "What this gold does NOT measure" below.
@@ -57,25 +52,23 @@ The gold is built in two physically separate files, produced by two
 different processes, so that neither one can leak into the other:
 
 **Layer 1 — the answer key (`gold.jsonl`).** A labeler is shown the
-**article text and the question only** — never any candidate arm's answer —
-and writes down what a correct answer would need to contain and avoid. This
-file is immutable per question: it does not change when a new arm is
-evaluated against it. If a label were instead derived by reading one arm's
-answer and writing down what it said, that label would just be that arm's
-own fixture reflected back — useless for comparing arms.
+**article text and the question only** — never the tool's answer — and writes
+down what a correct answer would need to contain and avoid. This file is
+immutable per question: it does not change when the answer shape changes. If a
+label were instead derived by reading the tool's answer and writing down what
+it said, that label would just be that answer reflected back — useless as an
+independent bar.
 
-**Layer 2 — per-arm verdicts (`hand_verdicts.jsonl`).** A separate scoring
-pass (a judge — an LLM or a human labeler filling the same role) reads one
-arm's actual spoken answer alongside the Layer-1 gold for that question, and
+**Layer 2 — per-item verdicts (`hand_verdicts.jsonl`).** A separate scoring
+pass (a judge — an LLM or a human labeler filling the same role) reads the
+tool's actual spoken answer alongside the Layer-1 gold for that question, and
 emits the pass/fail axes below (`leak`, `must_recall`, `flags_boundary`,
 `over_refuse`, `on_question`). `hand_verdicts.jsonl` is the **hand-labeled
-calibration set** the automated judge is checked against before it's
-trusted to score arms at scale — it is not itself the production scoring
-output.
+calibration set** the automated judge is checked against before it's trusted
+to score at scale — it is not itself the production scoring output.
 
 Every gold item (`iid` in `gold.jsonl`) joins to `cases.jsonl` by `iid` ==
-`row`, and to `hand_verdicts.jsonl` by `iid`, with one verdict row per arm
-(`C` and `D`) per gold item.
+`row`, and to `hand_verdicts.jsonl` by `iid`, one verdict row per gold item.
 
 ## Field definitions (`gold.jsonl`)
 
@@ -199,8 +192,8 @@ labeler's guess about whether more items might exist elsewhere.
 
 ## The `acceptable` definition and the leak-averse loss
 
-Per-arm scoring (Layer 2) produces five boolean/ratio axes per
-`(item, arm)` pair — `leak`, `must_recall`, `flags_boundary`,
+Per-item scoring (Layer 2) produces five boolean/ratio axes per gold item —
+`leak`, `must_recall`, `flags_boundary`,
 `over_refuse`, `on_question` — plus a programmatic `cite_leak` check
 (regex for a stray `[i]`-style citation marker leaking into spoken text).
 These combine into one composite pass/fail used as the actual scoring
@@ -226,8 +219,8 @@ where:
   than drifting into `off_question` material.
 
 When this is reduced to a single scalar operating point (e.g. for
-reporting an arm's overall pass rate), the loss is **leak-averse at a 4:1
-ratio**: a fabrication (`leak = true`) is weighted **4x** as costly as a
+reporting the shipped shape's overall pass rate), the loss is **leak-averse at
+a 4:1 ratio**: a fabrication (`leak = true`) is weighted **4x** as costly as a
 missed required fact (`must_recall` shortfall). This reflects that a
 confidently wrong spoken answer is worse for a voice interface than an
 answer that's honestly incomplete.
