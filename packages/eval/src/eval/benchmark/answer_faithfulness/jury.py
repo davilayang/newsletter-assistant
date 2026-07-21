@@ -1,7 +1,7 @@
 import random
 
-from eval.benchmark.answer_quality import load_hand_verdicts
-from eval.benchmark.answer_quality.schema import (
+from eval.benchmark.answer_faithfulness import load_hand_verdicts
+from eval.benchmark.answer_faithfulness.schema import (
     ArmOutput,
     Case,
     GoldItem,

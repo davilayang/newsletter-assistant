@@ -7,8 +7,8 @@ from pathlib import Path
 
 from agent.tools.grounding import build_citable_units
 
-from eval.benchmark.answer_quality import arms, load_cases, load_gold, scorers
-from eval.benchmark.answer_quality.schema import NarrativeVerdict, acceptable
+from eval.benchmark.answer_faithfulness import arms, load_cases, load_gold, scorers
+from eval.benchmark.answer_faithfulness.schema import NarrativeVerdict, acceptable
 
 # Transient per-run arm dumps (gitignored) — NOT committed fixtures. The jury
 # reads these to build labeling packets; they are run artifacts, not gold.
@@ -48,7 +48,7 @@ async def run_and_score_deterministic(arm: str) -> list[dict]:
 
 
 def merge_verdicts(det_rows: list[dict], jury_verdicts: list[dict]) -> list[dict]:
-    from eval.benchmark.answer_quality.jury import verdict_must_recall
+    from eval.benchmark.answer_faithfulness.jury import verdict_must_recall
 
     jury_by_key = {(j["iid"], j["arm"]): j for j in jury_verdicts}
     merged = []

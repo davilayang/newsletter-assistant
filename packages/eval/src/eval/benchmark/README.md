@@ -14,7 +14,7 @@ Two suites:
   nothing live gates on this anymore — it reports precision/recall (both
   directions report-only) so a future semantic verifier can be raced against
   the lexical baseline. See `verifier/README.md`.
-- `answer_quality/` — the **regression gold for the shipped `ask_about_content`
+- `answer_faithfulness/` — the **regression gold for the shipped `ask_about_content`
   answer shape**, plus the runner to A/B a candidate against it, on a 31-item
   gold set. Two arm slots: `C` (the currently-shipped path — the narrative
   answer field before the claims field) and `claims_first` (a candidate —
@@ -37,10 +37,10 @@ Two suites:
   holistic float that two cross-family jurors scored inconsistently (calibration
   0.60 → 0.90). `runner.py`'s `run_and_score_deterministic` is the only function
   that calls the OpenAI API; `merge_verdicts`, `mcnemar_discordance`, and
-  `report` are pure and unit-tested (`tests/eval/test_answer_quality_gold.py`).
-  CLI: `uv run python -m eval.benchmark.answer_quality.runner --arms
+  `report` are pure and unit-tested (`tests/eval/test_answer_faithfulness_gold.py`).
+  CLI: `uv run python -m eval.benchmark.answer_faithfulness.runner --arms
   C,claims_first` runs the deterministic half, dumps per-arm outputs to the
-  gitignored `answer_quality/runs/arm_outputs_<arm>.jsonl` (transient run
+  gitignored `answer_faithfulness/runs/arm_outputs_<arm>.jsonl` (transient run
   artifacts, not committed gold), and prints a deterministic-only report table;
   the paired McNemar (current vs candidate) needs the merged (jury-labeled) rows
   to reflect the real `acceptable` gate.
@@ -62,7 +62,7 @@ benchmark/
 ├── README.md
 ├── _common.py                              load_source + load_golden (shared across suites)
 ├── verifier/                               grounding-verifier offline baseline harness — see verifier/README.md
-├── answer_quality/                         regression gold for the shipped answer shape + A/B-a-candidate runner (deterministic axes offline, narrative axis merged from a hand/subagent jury)
+├── answer_faithfulness/                         regression gold for the shipped answer shape + A/B-a-candidate runner (deterministic axes offline, narrative axis merged from a hand/subagent jury)
 │   ├── fixtures/                           gold.jsonl, cases.jsonl, hand_verdicts.jsonl (calibration set), README.md (codebook)
 │   ├── schema.py                           GoldItem, Case, ArmOutput, NarrativeVerdict, acceptable()
 │   ├── scorers.py                          cite_leak, hygiene (dangling/uncited/coverage), index_correctness

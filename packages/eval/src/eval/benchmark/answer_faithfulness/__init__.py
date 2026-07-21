@@ -2,7 +2,7 @@ import json
 
 from pathlib import Path
 
-from eval.benchmark.answer_quality.schema import Case, GoldItem
+from eval.benchmark.answer_faithfulness.schema import Case, GoldItem
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -27,8 +27,8 @@ def load_hand_verdicts() -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-from eval.benchmark.answer_quality.arms import run_arm  # noqa: E402
-from eval.benchmark.answer_quality.runner import (  # noqa: E402
+from eval.benchmark.answer_faithfulness.arms import run_arm  # noqa: E402
+from eval.benchmark.answer_faithfulness.runner import (  # noqa: E402
     merge_verdicts,
     report,
     run_and_score_deterministic,

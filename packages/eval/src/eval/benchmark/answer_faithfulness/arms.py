@@ -43,7 +43,7 @@ async def _run_arm_c(case: Case) -> ArmOutput:
         content=numbered,
         instruction=f"{C_INSTR}\n\nQuestion: {case.question}",
         schema=ContentAnswer,
-        caller_name="answer_quality_arm_c",
+        caller_name="answer_faithfulness_arm_c",
     )
     return ArmOutput(
         iid=case.row,
@@ -59,7 +59,7 @@ async def _run_arm_claims_first(case: Case) -> ArmOutput:
         content=numbered,
         instruction=f"{C_INSTR}\n\nQuestion: {case.question}",
         schema=ClaimsFirstAnswer,
-        caller_name="answer_quality_arm_claims_first",
+        caller_name="answer_faithfulness_arm_claims_first",
     )
     return ArmOutput(
         iid=case.row,

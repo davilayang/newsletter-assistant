@@ -1,13 +1,13 @@
 import re
 
 from agent.tools.grounding import Claim, build_citable_units
-from eval.benchmark.answer_quality import (
+from eval.benchmark.answer_faithfulness import (
     load_cases,
     load_gold,
     load_hand_verdicts,
     scorers,
 )
-from eval.benchmark.answer_quality.schema import (
+from eval.benchmark.answer_faithfulness.schema import (
     ArmOutput,
     GoldItem,
     MustCover,
@@ -156,7 +156,7 @@ def test_index_correctness_unscoreable_when_substring_straddles_units():
 
 
 def test_arms_registry_has_current_and_candidate():
-    from eval.benchmark.answer_quality import arms
+    from eval.benchmark.answer_faithfulness import arms
 
     # C = shipped-current, claims_first = candidate under regression/A-B. The
     # rejected 3-call "D" pipeline is not maintained here (see the decision record).
@@ -164,7 +164,7 @@ def test_arms_registry_has_current_and_candidate():
 
 
 def test_claims_first_schema_declares_claims_before_answer():
-    from eval.benchmark.answer_quality import arms
+    from eval.benchmark.answer_faithfulness import arms
 
     # the whole lever: token-order commits claims first so the narrative is
     # generated conditioned on them (grounding-by-construction).
@@ -189,7 +189,7 @@ def test_index_correctness_normalises_whitespace():
 
 
 def test_rubric_names_all_five_verdict_axes():
-    from eval.benchmark.answer_quality import jury
+    from eval.benchmark.answer_faithfulness import jury
 
     r = jury.RUBRIC.lower()
     for axis in ("leak", "must_recall", "flags_boundary", "over_refuse", "on_question"):
@@ -197,7 +197,7 @@ def test_rubric_names_all_five_verdict_axes():
 
 
 def test_calibration_split_is_stable_52_10_disjoint():
-    from eval.benchmark.answer_quality import jury
+    from eval.benchmark.answer_faithfulness import jury
 
     cal, held = jury.calibration_split()
     assert len(cal) == 52 and len(held) == 10
@@ -210,7 +210,7 @@ def test_calibration_split_is_stable_52_10_disjoint():
 
 
 def test_labeling_packet_is_blind_and_complete():
-    from eval.benchmark.answer_quality import jury
+    from eval.benchmark.answer_faithfulness import jury
 
     gold = GoldItem(
         iid=1,
@@ -223,7 +223,7 @@ def test_labeling_packet_is_blind_and_complete():
         forbidden=["the suite had 89 tasks"],
         off_question=["Terminal Bench"],
     )
-    from eval.benchmark.answer_quality.schema import Case
+    from eval.benchmark.answer_faithfulness.schema import Case
 
     case = Case(
         row=1, question="How was the eval built?", content_id="x", content_md="..."
@@ -240,7 +240,7 @@ def test_labeling_packet_is_blind_and_complete():
 
 
 def test_calibration_agreement_math():
-    from eval.benchmark.answer_quality import jury
+    from eval.benchmark.answer_faithfulness import jury
 
     hand = [
         {
@@ -278,7 +278,7 @@ def test_calibration_agreement_math():
 
 
 def test_must_recall_from_facts_is_the_fraction():
-    from eval.benchmark.answer_quality import jury
+    from eval.benchmark.answer_faithfulness import jury
 
     assert jury.must_recall_from_facts([True, True, False]) == 2 / 3
     assert jury.must_recall_from_facts([True, True]) == 1.0
@@ -286,8 +286,8 @@ def test_must_recall_from_facts_is_the_fraction():
 
 
 def test_packet_numbers_load_bearing_facts_for_per_fact_scoring():
-    from eval.benchmark.answer_quality import jury
-    from eval.benchmark.answer_quality.schema import Case
+    from eval.benchmark.answer_faithfulness import jury
+    from eval.benchmark.answer_faithfulness.schema import Case
 
     gold = GoldItem(
         iid=1,
@@ -307,7 +307,7 @@ def test_packet_numbers_load_bearing_facts_for_per_fact_scoring():
 
 
 def test_calibration_agreement_normalises_per_fact_jury_vs_float_hand():
-    from eval.benchmark.answer_quality import jury
+    from eval.benchmark.answer_faithfulness import jury
 
     # hand carries a float must_recall; jury carries per-fact facts_present.
     # Both must reduce to the same acceptable verdict via verdict_must_recall.
@@ -340,7 +340,7 @@ def test_calibration_agreement_normalises_per_fact_jury_vs_float_hand():
 
 
 def test_mcnemar_counts_discordant_pairs():
-    from eval.benchmark.answer_quality.runner import mcnemar_discordance
+    from eval.benchmark.answer_faithfulness.runner import mcnemar_discordance
 
     # C acceptable, flip not → b; flip acceptable, C not → c
     c = [True, True, False, False]
@@ -350,7 +350,7 @@ def test_mcnemar_counts_discordant_pairs():
 
 
 def test_merge_folds_cite_leak_into_leak_and_computes_acceptable():
-    from eval.benchmark.answer_quality.runner import merge_verdicts
+    from eval.benchmark.answer_faithfulness.runner import merge_verdicts
 
     det = [{"iid": 1, "arm": "C", "cite_leak": True, "index_correct_rate": 1.0}]
     # jury said not-leak, but the deterministic cite_leak must force leak=True → acceptable=False
@@ -371,7 +371,7 @@ def test_merge_folds_cite_leak_into_leak_and_computes_acceptable():
 
 
 def test_report_surfaces_cite_leak_rate():
-    from eval.benchmark.answer_quality.runner import report
+    from eval.benchmark.answer_faithfulness.runner import report
 
     arm_rows = {
         "C": [
