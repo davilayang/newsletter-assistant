@@ -14,6 +14,30 @@ Two suites:
   nothing live gates on this anymore — it reports precision/recall (both
   directions report-only) so a future semantic verifier can be raced against
   the lexical baseline. See `verifier/README.md`.
+- `answer_quality/` — offline gold + runner comparing three `ask_about_content`
+  answer-generation arms on a 31-item gold set: `C` (shipped — narrative
+  answer field before the claims field), `claims_first` (the flip under test
+  — identical schema with the claims field declared first, so OpenAI strict
+  structured-output field ordering forces the model to commit citable claims
+  before writing the narrative), and `D` (a 3-call plan → evidence-extract →
+  compose pipeline). Two deterministic axes run offline-from-codebase (needs
+  only the OpenAI key to run the arms themselves, no external judge): a
+  regex `cite_leak` check for spoken `[i]` citation markers, and
+  `index_correctness` — whether cited unit indices actually cover the gold
+  `must_cover` facts. A third axis (`must_recall` / `on_question` /
+  `over_refuse` / `flags_boundary` / narrative `leak`) is scored by a
+  cross-family subagent jury run by hand (not in code) against
+  `judge.build_labeling_packet`, then merged in via
+  `runner.merge_verdicts`. `runner.py`'s `run_and_score_deterministic` is
+  the only function that calls the OpenAI API; `merge_verdicts`,
+  `mcnemar_discordance`, and `report` are pure and unit-tested
+  (`tests/eval/test_answer_quality_gold.py`). CLI: `uv run python -m
+  eval.benchmark.answer_quality.runner --arms C,claims_first` runs the
+  deterministic half, dumps per-arm outputs to
+  `answer_quality/fixtures/arm_outputs_<arm>.jsonl`, and prints a
+  deterministic-only report table; the paired McNemar (C vs claims_first)
+  needs the merged (jury-labeled) rows to reflect the real `acceptable`
+  gate.
 
 ## When to reach for it vs siblings
 
@@ -32,6 +56,13 @@ benchmark/
 ├── README.md
 ├── _common.py                              load_source + load_golden (shared across suites)
 ├── verifier/                               grounding-verifier offline baseline harness — see verifier/README.md
+├── answer_quality/                         C vs claims_first vs D answer-arch gold + runner (deterministic axes offline, narrative axis merged from a hand/subagent jury)
+│   ├── fixtures/                           gold.jsonl, cases.jsonl, hand_verdicts.jsonl, dumped arm_outputs_<arm>.jsonl
+│   ├── schema.py                           GoldItem, Case, ArmOutput, NarrativeVerdict, acceptable()
+│   ├── scorers.py                          cite_leak, hygiene (dangling/uncited/coverage), index_correctness
+│   ├── arms.py                             ARMS registry + run_arm (C / claims_first / D)
+│   ├── judge.py                            build_labeling_packet, calibration_split, calibration_agreement (hand-run jury tooling)
+│   └── runner.py                           run_and_score_deterministic (API), merge_verdicts / mcnemar_discordance / report (pure)
 └── extraction/
     ├── fixtures/
     │   └── extraction_golden.yaml          GoldenItem corpus (dev / held_out / adversarial splits)

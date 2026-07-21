@@ -269,3 +269,34 @@ def test_calibration_agreement_math():
         judge.calibration_agreement(jury_one_off, hand)["heldout_acceptable_agreement"]
         == 0.5
     )
+
+
+def test_mcnemar_counts_discordant_pairs():
+    from eval.benchmark.answer_quality.runner import mcnemar_discordance
+
+    # C acceptable, flip not → b; flip acceptable, C not → c
+    c = [True, True, False, False]
+    flip = [True, False, True, False]
+    b, cc = mcnemar_discordance(c, flip)
+    assert (b, cc) == (1, 1)  # one C-only-pass, one flip-only-pass
+
+
+def test_merge_folds_cite_leak_into_leak_and_computes_acceptable():
+    from eval.benchmark.answer_quality.runner import merge_verdicts
+
+    det = [{"iid": 1, "arm": "C", "cite_leak": True, "index_correct_rate": 1.0}]
+    # jury said not-leak, but the deterministic cite_leak must force leak=True → acceptable=False
+    jury = [
+        {
+            "iid": 1,
+            "arm": "C",
+            "leak": False,
+            "must_recall": 1.0,
+            "flags_boundary": True,
+            "over_refuse": False,
+            "on_question": True,
+        }
+    ]
+    merged = merge_verdicts(det, jury)
+    assert merged[0]["leak"] is True
+    assert merged[0]["acceptable"] is False

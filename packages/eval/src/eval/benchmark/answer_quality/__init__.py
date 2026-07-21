@@ -1,4 +1,5 @@
 import json
+
 from pathlib import Path
 
 from eval.benchmark.answer_quality.schema import Case, GoldItem
@@ -24,3 +25,22 @@ def load_cases() -> dict[int, Case]:
 def load_hand_verdicts() -> list[dict]:
     with open(FIXTURES / "hand_verdicts.jsonl") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+from eval.benchmark.answer_quality.arms import run_arm  # noqa: E402
+from eval.benchmark.answer_quality.runner import (  # noqa: E402
+    merge_verdicts,
+    report,
+    run_and_score_deterministic,
+)
+
+__all__ = [
+    "load_gold",
+    "load_cases",
+    "load_hand_verdicts",
+    "FIXTURES",
+    "run_arm",
+    "run_and_score_deterministic",
+    "merge_verdicts",
+    "report",
+]
