@@ -34,10 +34,11 @@ def test_answer_instruction_has_question_and_schema_markers():
 
 
 def test_shipped_ask_instruction_forbids_citation_markers_in_speech():
-    # Arm C leak fix: the shipped ask_about_content instruction must forbid
-    # `[i]` citation markers in the spoken `rendered_answer`. base_v1 (Arm A)
-    # had no such directive, so the voice read markers aloud on ~40% of answers
-    # (measured on 72 prod items, 2026-07-21 answer-quality gold).
+    # Citation-marker leak fix: the shipped ask_about_content instruction must
+    # forbid `[i]` citation markers in the spoken `rendered_answer`. The old
+    # base_v1 free-narrative shape had no such directive, so the voice read
+    # markers aloud on ~40% of answers (measured on 72 prod items, 2026-07-21
+    # answer-quality gold).
     out = compose_answer_instruction("What is X?").lower()
     assert "no `[i]` markers" in out
 
