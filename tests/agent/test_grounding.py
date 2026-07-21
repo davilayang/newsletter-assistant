@@ -47,6 +47,15 @@ def test_compose_ask_instruction_loads_body_and_appends_question():
     assert out.endswith("Question: How many GPUs?")
 
 
+def test_shipped_ask_instruction_forbids_citation_markers_in_speech():
+    # Arm C leak fix: the shipped ask_about_content instruction must forbid
+    # `[i]` citation markers in the spoken `rendered_answer`. base_v1 (Arm A)
+    # had no such directive, so the voice read markers aloud on ~40% of answers
+    # (measured on 72 prod items, 2026-07-21 answer-quality gold).
+    out = compose_ask_instruction("What is X?").lower()
+    assert "no `[i]` markers" in out
+
+
 def test_build_citable_units_splits_and_strips():
     md = "First sentence here. Second one follows!\n\n  Third?  "
     assert build_citable_units(md) == [

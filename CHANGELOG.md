@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`ask_about_content` now speaks a constrained, claims-governed answer (Arm C) instead of a free narrative — fixes the citation-marker leak.** The shipped prompt flips `base_v1` → `constrained_v1`: `rendered_answer` becomes a SHORT, on-question projection built only from the cited `claims`, with an explicit "no `[i]` markers in the spoken reply" directive. `base_v1` let the model write an unbounded paragraph decoupled from the claims, which bled `[i]` source markers into speech (the voice reads numbers aloud) on ~40% of answers and left the spoken text ungovernable by a grounding verifier. Chosen over a 3-call recall-max pipeline ("Arm D") on a 2026-07-21 answer-quality gold (73 real post-2026-06-15 prod questions, cross-family jury-labelled, leak-averse 4:1): Arm C won at every model tier because the pipeline fabricated ~5–7× more — its "maximise recall" gather stage manufactures a "yes" on questions the source answers with "no". Default flip via `ASK_ABOUT_CONTENT_PROMPT_LABEL`; set it back to `base_v1` to A/B the old shape. (`packages/core/src/core/prompts/ask_about_content/constrained_v1.md`, `packages/core/src/core/config.py`)
+
 ---
 
 ## [0.46.5] — 2026-07-13

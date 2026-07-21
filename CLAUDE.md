@@ -387,7 +387,7 @@ The server exposes:
    - `SESSION_SUMMARY_PROMPT_LABEL` *(optional — default `v1`; selects which versioned prompt under `packages/core/src/core/prompts/session_summary/` the post-session summariser loads)*
    - `ARTICULATION_COACH_PROMPT_LABEL` *(optional — default `coach_v1`; selects which versioned prompt under `packages/core/src/core/prompts/articulation/` the apply-coaching AgentTask loads)*
    - `ASK_ABOUT_CONTENT_VERIFY` *(optional — default `false`; when true, `ask_about_content` verifies its sub-agent answer against source in-tool via `agent/tools/grounding.py` before returning)*
-   - `ASK_ABOUT_CONTENT_PROMPT_LABEL` *(optional — default `base_v1`; selects which file under `packages/core/src/core/prompts/ask_about_content/` the `ask_about_content` tool loads as its source-only base instruction)*
+   - `ASK_ABOUT_CONTENT_PROMPT_LABEL` *(optional — default `constrained_v1`; selects which file under `packages/core/src/core/prompts/ask_about_content/` the `ask_about_content` tool loads as its source-only base instruction. `constrained_v1` (Arm C) speaks a short claims-governed projection with no `[i]` markers; `base_v1` is the old free-narrative shape that leaked citation markers into speech — set it to A/B the old behaviour.)*
    - `DATA_DIR` *(optional — default repo-relative `data/`; override to relocate all SQLite DBs and notes. Containers should set explicitly.)*
    - `CONFIG_DIR` *(optional — default repo-relative `config/`; override to relocate all YAML config files. Containers should set explicitly.)*
    - `CREDS_DIR` *(optional — default repo-relative `creds/`; override to relocate Gmail OAuth credentials + token. Containers should set explicitly.)*

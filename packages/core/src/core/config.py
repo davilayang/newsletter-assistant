@@ -165,7 +165,7 @@ class Settings(BaseSettings):
         ),
     )
     ask_about_content_prompt_label: str = Field(
-        default="base_v1",
+        default="constrained_v1",
         description=(
             "Picks which file in "
             "`packages/core/src/core/prompts/ask_about_content/` the "
