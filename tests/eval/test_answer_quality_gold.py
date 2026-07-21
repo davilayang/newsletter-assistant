@@ -151,6 +151,21 @@ def test_index_correctness_unscoreable_when_substring_straddles_units():
     assert r["index_correct_rate"] == 0.0  # 0/0 defined as 0.0, but excluded from denom
 
 
+def test_arms_registry_has_three_arms():
+    from eval.benchmark.answer_quality import arms
+
+    assert set(arms.ARMS) == {"C", "claims_first", "D"}
+
+
+def test_claims_first_schema_declares_claims_before_answer():
+    from eval.benchmark.answer_quality import arms
+
+    # the whole lever: token-order commits claims first so the narrative is
+    # generated conditioned on them (grounding-by-construction).
+    fields = list(arms.ClaimsFirstAnswer.model_fields)
+    assert fields.index("claims") < fields.index("rendered_answer")
+
+
 def test_index_correctness_normalises_whitespace():
     content = "Alpha.\n\n  The score was  43   percent.\n\nOmega."
     units = build_citable_units(content)
