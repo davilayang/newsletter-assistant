@@ -10,9 +10,9 @@ to that tool.
 Three files, joined by an integer id:
 
 - `gold.jsonl` — 31 rows, one per `(article, question)` pair, the answer key.
-- `cases.jsonl` — 72 rows, the source article text + question for every
-  candidate pair the gold was drawn from (gold covers a labelled subset of
-  these).
+- `cases.jsonl` — 72 source candidate pairs: article text + question for each
+  (article, question) pair that carried a content snapshot; the 31 gold items
+  label a subset of these.
 - `hand_verdicts.jsonl` — 62 rows (31 gold items x 2 answer arms, `C` and
   `D`), the calibration set for the automated judge (see "Two label layers"
   below).
@@ -36,12 +36,14 @@ individually correct — see "What this gold does NOT measure" below.
 
 ## Unit of analysis
 
-One row = one `(article, question)` pair. The 31 gold items were drawn from
-**73 real production questions asked against `ask_about_content` after
-2026-06-15, spanning 42 distinct articles** — i.e. this is a sample of real
-user asks, not synthetic questions invented for the eval, with a small
-number of synthetic perturbation probes mixed in (see the `synthetic` strata
-tag below).
+One row = one `(article, question)` pair. The 31 labelled gold items were
+drawn from a pool of **73 real post-2026-06-15 production questions across
+42 distinct articles**. 72 of those 73 questions persisted a source-article
+snapshot in `cases.jsonl` (one was dropped for lack of usable content); the
+31 gold items are a labelled subset of those 72. (This is a sample of real
+user asks, not synthetic questions invented for the eval, with a small number
+of synthetic perturbation probes mixed in — see the `synthetic` strata tag
+below.)
 
 ## Two label layers, kept blind-separate
 
