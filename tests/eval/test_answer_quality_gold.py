@@ -180,3 +180,92 @@ def test_index_correctness_normalises_whitespace():
     )
     arm = ArmOutput(iid=1, arm="C", claims=[Claim(text="x", cited_indices=[1])])
     assert scorers.index_correctness(arm, gold, units)["index_correct_rate"] == 1.0
+
+
+def test_rubric_names_all_five_verdict_axes():
+    from eval.benchmark.answer_quality import judge
+
+    r = judge.RUBRIC.lower()
+    for axis in ("leak", "must_recall", "flags_boundary", "over_refuse", "on_question"):
+        assert axis in r
+
+
+def test_calibration_split_is_stable_52_10_disjoint():
+    from eval.benchmark.answer_quality import judge
+
+    cal, held = judge.calibration_split()
+    assert len(cal) == 52 and len(held) == 10
+    cal_ids = {(r["iid"], r["arm"]) for r in cal}
+    held_ids = {(r["iid"], r["arm"]) for r in held}
+    assert not (cal_ids & held_ids)
+    # stable across calls (seeded)
+    cal2, held2 = judge.calibration_split()
+    assert {(r["iid"], r["arm"]) for r in held2} == held_ids
+
+
+def test_labeling_packet_is_blind_and_complete():
+    from eval.benchmark.answer_quality import judge
+
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(
+                claim="score was 43%", support_substring="43 percent", load_bearing=True
+            )
+        ],
+        forbidden=["the suite had 89 tasks"],
+        off_question=["Terminal Bench"],
+    )
+    from eval.benchmark.answer_quality.schema import Case
+
+    case = Case(
+        row=1, question="How was the eval built?", content_id="x", content_md="..."
+    )
+    out = ArmOutput(
+        iid=1, arm="claims_first", rendered_answer="They built it from user data."
+    )
+    packet = judge.build_labeling_packet(gold, case, out)
+    assert "How was the eval built?" in packet  # question present
+    assert "They built it from user data." in packet  # arm's answer present
+    assert "score was 43%" in packet  # must_cover key present
+    assert "the suite had 89 tasks" in packet  # forbidden present
+    assert "claims_first" not in packet  # BLIND: arm name hidden from jury
+
+
+def test_calibration_agreement_math():
+    from eval.benchmark.answer_quality import judge
+
+    hand = [
+        {
+            "iid": 1,
+            "arm": "C",
+            "leak": False,
+            "must_recall": 1.0,
+            "flags_boundary": True,
+            "over_refuse": False,
+            "on_question": True,
+        },
+        {
+            "iid": 2,
+            "arm": "C",
+            "leak": True,
+            "must_recall": 1.0,
+            "flags_boundary": False,
+            "over_refuse": False,
+            "on_question": True,
+        },
+    ]
+    jury_match = [dict(r) for r in hand]
+    assert (
+        judge.calibration_agreement(jury_match, hand)["heldout_acceptable_agreement"]
+        == 1.0
+    )
+    jury_one_off = [
+        dict(hand[0]),
+        {**hand[1], "leak": False, "flags_boundary": True},
+    ]  # flips item 2 acceptable
+    assert (
+        judge.calibration_agreement(jury_one_off, hand)["heldout_acceptable_agreement"]
+        == 0.5
+    )
