@@ -28,23 +28,25 @@ class TestAskAboutArticle:
     @pytest.mark.asyncio
     async def test_loads_content_and_answers_via_llm(self):
         """ask_about_content should load full content from DB and answer via the LLM."""
+        from agent.tools.grounding import Claim, ContentAnswer
+
         mock_cached = MagicMock()
         mock_cached.content_md = "Full article about RAG chunking strategies..."
 
         mock_context = MagicMock()
+
+        answer = ContentAnswer(
+            rendered_answer="RAG chunking uses 800-token windows with 100-token overlap.",
+            claims=[Claim(text="800-token windows", cited_indices=[0])],
+        )
+        mock_sub = AsyncMock(return_value=(answer, MagicMock()))
 
         with (
             patch(
                 "agent.tools.content.store.get_content_by_id", return_value=mock_cached
             ),
             patch("agent.tools.content.store.touch_content"),
-            patch(
-                "agent.tools.content.llm_call",
-                new_callable=AsyncMock,
-                return_value=_make_result(
-                    "RAG chunking uses 800-token windows with 100-token overlap."
-                ),
-            ) as mock_sub,
+            patch("agent.tools.content.llm_call_structured", new=mock_sub),
         ):
             from agent.tools.content import ask_about_content
 
@@ -110,7 +112,7 @@ class TestAskAboutArticle:
             ),
             patch("agent.tools.content.store.touch_content"),
             patch(
-                "agent.tools.content.llm_call",
+                "agent.tools.content.llm_call_structured",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("LLM timeout"),
             ),

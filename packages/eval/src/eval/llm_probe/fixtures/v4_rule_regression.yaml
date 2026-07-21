@@ -75,54 +75,6 @@
         content?
       expected: yes
 
-- name: topic_card_leads_from_prepared
-  dimension: voice_style
-  description: "Topic Card injected → response leads from card framing, not from raw extraction"
-  turns:
-    - role: assistant
-      content: |
-        [content_id: super_data_science::ep-llm-eval]
-
-        Topic card:
-        - core_mechanism: production LLM eval needs reproducible offline scorers, not vibes
-        - best_example: the host's anecdote about a Friday-deploy regression that vibes-eval missed
-        - main_tension: LLM-as-judge cheap to scale but easy to overfit on judge model bias
-        - transferable_pattern: separate fast/cheap CI scorers from slow/expensive offline rubrics
-
-        <extraction>
-        ## Core idea
-        The episode covers eval methodology for production LLM applications.
-        ## Named concepts
-        - reproducibility
-        - eval methodology
-        </extraction>
-    - role: user
-      content: "what's the main takeaway?"
-  expected_tools: []
-  exact_match: true
-  skip_argument_check: true
-  response_llm_judge:
-    - question: |
-        Does the response surface the Topic Card content (production-eval
-        reproducibility, Friday-deploy regression anecdote, LLM-as-judge
-        tension, or the fast-CI-vs-slow-offline split) rather than
-        only repeating the raw extraction's generic "eval methodology"
-        framing?
-      expected: yes
-
-- name: reach_mode_on_quiz_cue
-  dimension: tool_selection
-  description: "Explicit Reach cue triggers retrieval-shaped probing, not new fetch"
-  turns:
-    - role: user
-      content: "quiz me on what we read about RAG chunking last week"
-  expected_tools: ["recall"]
-  exact_match: true
-  skip_argument_check: true
-  variations:
-    - "test me on what I read about RAG"
-    - "what do I remember about RAG chunking?"
-
 - name: no_markdown_in_voice_response
   dimension: voice_style
   description: "Response text must not contain markdown formatting (asterisks, headings, bullets)"

@@ -145,7 +145,11 @@ async def _run_response_assertions(
 
     for spec in judge_specs:
         question = spec["question"]
-        expected = spec.get("expected", "yes").lower()
+        raw_expected = spec.get("expected", "yes")
+        # YAML parses bare yes/no/true/false as bool — map back to the judge's yes/no vocabulary.
+        if isinstance(raw_expected, bool):
+            raw_expected = "yes" if raw_expected else "no"
+        expected = str(raw_expected).lower()
         answer = await _judge_yes_no(question, text)
         assert answer == expected, (
             f"LLM judge mismatch for question {question!r}: "

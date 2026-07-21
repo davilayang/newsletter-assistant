@@ -818,20 +818,65 @@ class TestDisabledTracing:
             assert len(traces) == 0
 
 
-class TestVerifyBuffer:
-    """Per-session verify-call buffer: bridges per-call verifier stats to
-    the per-session score post at session end."""
+class _FakeClaim:
+    def __init__(self, text: str, cited_indices: list[int]) -> None:
+        self.text = text
+        self.cited_indices = cited_indices
 
-    def test_verify_buffer_accumulates_and_drains(self, _setup_tracing):
+
+class _FakeAnswer:
+    def __init__(self, claims: list[_FakeClaim]) -> None:
+        self.claims = claims
+
+
+class TestAnswerStatsBuffer:
+    """Per-session answer_stats buffer: bridges per-call structural stats to
+    the per-session score post at session end, and exports claims+indices to
+    Langfuse as a trace observation."""
+
+    def test_answer_stats_buffer_accumulates_and_drains(self, _setup_tracing):
         tracing.set_session_id("s1")
-        tracing.buffer_verify_call(
-            {"outcome": "grounded", "grounded": 2, "ungrounded": 0, "unchecked": 1}
+        tracing.buffer_answer_stats(
+            {
+                "claim_count": 2,
+                "uncited_count": 0,
+                "dangling_count": 0,
+                "coverage": 1.0,
+            },
+            _FakeAnswer([_FakeClaim("a", [0]), _FakeClaim("b", [1])]),
         )
-        tracing.buffer_verify_call(
-            {"outcome": "refuse", "grounded": 0, "ungrounded": 0, "unchecked": 0}
+        tracing.buffer_answer_stats(
+            {
+                "claim_count": 1,
+                "uncited_count": 1,
+                "dangling_count": 0,
+                "coverage": 0.0,
+            },
+            _FakeAnswer([_FakeClaim("c", [])]),
         )
-        drained = tracing.drain_verify_calls()
+        drained = tracing.drain_answer_stats()
         assert len(drained) == 2
-        assert tracing.drain_verify_calls() == []  # drain clears
+        assert tracing.drain_answer_stats() == []  # drain clears
         tracing.set_session_id("s2")
-        assert tracing.drain_verify_calls() == []  # reset on new session
+        assert tracing.drain_answer_stats() == []  # reset on new session
+
+    def test_buffer_answer_stats_exports_claims_as_observation(self, _setup_tracing):
+        tracing.set_session_id("s1")
+        tracing.emit_turn_trace(role="user", content="what does it say?")
+        tracing.buffer_answer_stats(
+            {
+                "claim_count": 1,
+                "uncited_count": 0,
+                "dangling_count": 0,
+                "coverage": 1.0,
+            },
+            _FakeAnswer([_FakeClaim("the article says X", [3])]),
+        )
+
+        obs = _get_observation_calls(_setup_tracing)
+        claim_obs = [o for o in obs if o["name"] == "ask_about_content_claims"]
+        assert len(claim_obs) == 1
+        assert claim_obs[0]["output"] == [
+            {"text": "the article says X", "cited_indices": [3]}
+        ]
+        assert claim_obs[0]["metadata"]["claim_count"] == 1

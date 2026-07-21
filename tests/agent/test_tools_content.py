@@ -97,13 +97,13 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
         captured["content_origin"] = kwargs.get("content_origin")
         return "Raw body content. " * 100
 
-    kp_topic_card = "# Topic Card from kp."
+    kp_narrative = "kp narrative from queue.db — numbers, quotes, entities."
 
     from core.extraction.schemas import Followups, TopicCard
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
 
     kp_artifacts = KpExtractionArtifacts(
-        topic_card_md=kp_topic_card,
+        narrative_md=kp_narrative,
         topic_card=TopicCard(
             extracted_title="Topic Card from kp",
             core_mechanism="kp mechanism.",
@@ -148,7 +148,7 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
     assert captured["content_origin"] == "kp_queue"
     # page_id parsed from content_id directly — no URL→page_id lookup.
     mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
-    assert result == kp_topic_card
+    assert result == kp_narrative
     # kp's TopicCard + Followups wired into NA's downstream consumers.
     mock_persist.assert_called_once()
     assert mock_persist.call_args.args[1].extracted_title == "Topic Card from kp"
@@ -170,9 +170,9 @@ async def test_fetch_user_content_cache_hit_via_subscription_returns_kp_override
     from core.extraction.schemas import Followups, TopicCard
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
 
-    kp_topic_card_md = "# Topic Card from kp."
+    kp_narrative = "kp narrative from queue.db — cached body prose."
     kp_artifacts = KpExtractionArtifacts(
-        topic_card_md=kp_topic_card_md,
+        narrative_md=kp_narrative,
         topic_card=TopicCard(
             extracted_title="cached title",
             core_mechanism="m.",
@@ -211,7 +211,7 @@ async def test_fetch_user_content_cache_hit_via_subscription_returns_kp_override
 
         result = await fetch_user_content._func(_make_context(), url=stub.url)
 
-    assert result == kp_topic_card_md
+    assert result == kp_narrative
     mock_touch.assert_called_once_with(stub.content_id)
     mock_fetch.assert_not_called()
     mock_persist.assert_called_once()
@@ -271,18 +271,23 @@ async def test_fetch_user_content_cache_hit_via_subscription_no_override_falls_t
 
 @pytest.mark.asyncio
 async def test_ask_about_content_touches_cached_row() -> None:
+    from agent.tools.grounding import Claim, ContentAnswer
+
     cached = MagicMock()
     cached.content_id = "medium::https://example.com/article"
     cached.content_md = "full content"
 
+    async def fake_structured(*, content, instruction, schema, caller_name):
+        ans = ContentAnswer(
+            rendered_answer="answer",
+            claims=[Claim(text="answer", cited_indices=[0])],
+        )
+        return ans, MagicMock()
+
     with (
         patch("agent.tools.content.store.get_content_by_id", return_value=cached),
         patch("agent.tools.content.store.touch_content") as mock_touch,
-        patch(
-            "agent.tools.content.llm_call",
-            new_callable=AsyncMock,
-            return_value=MagicMock(text="answer"),
-        ),
+        patch("agent.tools.content.llm_call_structured", new=fake_structured),
     ):
         from agent.tools.content import ask_about_content
 
@@ -304,15 +309,13 @@ def _verify_row() -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_ask_about_content_hedges_on_ungrounded_claim() -> None:
-    from agent.tools.grounding import Claim, GroundedAnswer
+async def test_ask_about_content_returns_narrative_verbatim() -> None:
+    from agent.tools.grounding import Claim, ContentAnswer
 
     async def fake_structured(*, content, instruction, schema, caller_name):
-        ans = GroundedAnswer(
-            rendered_answer="It used 64 GPUs.",  # hallucinated prose
-            claims=[
-                Claim(text="It used 64 GPUs.", cited_indices=[0])
-            ],  # 64 not in unit 0
+        ans = ContentAnswer(
+            rendered_answer="Seven GPUs.",
+            claims=[Claim(text="seven GPUs", cited_indices=[0])],
         )
         return ans, MagicMock()
 
@@ -321,7 +324,6 @@ async def test_ask_about_content_hedges_on_ungrounded_claim() -> None:
             "agent.tools.content.store.get_content_by_id", return_value=_verify_row()
         ),
         patch("agent.tools.content.store.touch_content"),
-        patch("agent.tools.content.settings.ask_about_content_verify", True),
         patch("agent.tools.content.llm_call_structured", new=fake_structured),
     ):
         from agent.tools.content import ask_about_content
@@ -330,18 +332,18 @@ async def test_ask_about_content_hedges_on_ungrounded_claim() -> None:
             _make_context(), content_id="c1", question="How many GPUs?"
         )
 
-    assert "64" not in out  # unconfirmed value must NOT be spoken (even hedged)
-    assert "figures" in out  # gap-named: names the KIND of gap, not the value
+    assert out == "Seven GPUs."
 
 
 @pytest.mark.asyncio
-async def test_ask_about_content_passes_grounded_answer_through() -> None:
-    from agent.tools.grounding import Claim, GroundedAnswer
+async def test_ask_about_content_never_suppresses_uncited_claim() -> None:
+    # Observe-only: an uncited/dangling claim is traced, never gated or hedged.
+    from agent.tools.grounding import Claim, ContentAnswer
 
     async def fake_structured(*, content, instruction, schema, caller_name):
-        ans = GroundedAnswer(
-            rendered_answer="It used 8 GPUs.",
-            claims=[Claim(text="It used 8 GPUs.", cited_indices=[0])],
+        ans = ContentAnswer(
+            rendered_answer="It cost two million dollars.",
+            claims=[Claim(text="It cost two million dollars.", cited_indices=[])],
         )
         return ans, MagicMock()
 
@@ -350,33 +352,6 @@ async def test_ask_about_content_passes_grounded_answer_through() -> None:
             "agent.tools.content.store.get_content_by_id", return_value=_verify_row()
         ),
         patch("agent.tools.content.store.touch_content"),
-        patch("agent.tools.content.settings.ask_about_content_verify", True),
-        patch("agent.tools.content.llm_call_structured", new=fake_structured),
-    ):
-        from agent.tools.content import ask_about_content
-
-        out = await ask_about_content._func(
-            _make_context(), content_id="c1", question="How many GPUs?"
-        )
-
-    assert out == "It used 8 GPUs."
-
-
-@pytest.mark.asyncio
-async def test_ask_about_content_refuses_on_empty_claims() -> None:
-    # Case 8b: sub-agent asserts something but cites NOTHING → must not be spoken.
-    from agent.tools.grounding import GroundedAnswer
-
-    async def fake_structured(*, content, instruction, schema, caller_name):
-        ans = GroundedAnswer(rendered_answer="It cost two million dollars.", claims=[])
-        return ans, MagicMock()
-
-    with (
-        patch(
-            "agent.tools.content.store.get_content_by_id", return_value=_verify_row()
-        ),
-        patch("agent.tools.content.store.touch_content"),
-        patch("agent.tools.content.settings.ask_about_content_verify", True),
         patch("agent.tools.content.llm_call_structured", new=fake_structured),
     ):
         from agent.tools.content import ask_about_content
@@ -385,5 +360,4 @@ async def test_ask_about_content_refuses_on_empty_claims() -> None:
             _make_context(), content_id="c1", question="What did it cost?"
         )
 
-    assert "two million" not in out  # uncited assertion suppressed
-    assert "source" in out  # source-boundary refusal spoken
+    assert out == "It cost two million dollars."

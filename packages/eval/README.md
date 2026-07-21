@@ -7,9 +7,9 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 | Category | When | What | Reference |
 |---|---|---|---|
 | `eval.post_session` | After every voice session | Deterministic, code-based scorers over transcript + tool timeline | [`src/eval/post_session/README.md`](src/eval/post_session/README.md) |
-| `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier release gate (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
+| `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier offline baseline harness (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
 | `eval.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/llm_probe/README.md`](src/eval/llm_probe/README.md) |
-| `eval.replay`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
+| `eval.replay`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail. Includes `card_ablation_probe.py` — a reusable card-ON vs card-OFF probe measuring whether a per-turn injected card (e.g. Topic Card) changes tool-routing + faithfulness on real prod turns | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
 | `eval.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports two per-fixture modes: `replay` (YAML hand-authors every turn — used for harness self-test + founding-corpus turn-shape docs; fully offline) and `llm` (LLM produces assistant turns against production tool schemas — used for actual bug detection and prompt iteration; needs `.env.eval`) | [`src/eval/agent_session/README.md`](src/eval/agent_session/README.md) |
 
 > **Naming note.** `eval.replay` (forensic re-run of *recorded production
@@ -182,16 +182,18 @@ packages/eval/
 │   └── ... (replay consumers — ab_prompt, ab_policy, ab_anchor, ab_extraction, dump, etc.)
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports the post_session checks
-│   ├── post_session/                  ← runtime scorers — see post_session/README.md
+│   ├── post_session/                  ← online-posted Langfuse scorers only — see post_session/README.md
 │   │   ├── README.md
-│   │   └── ... (23 modules)
-│   ├── benchmark/                     ← offline A/B + verifier release gate — see benchmark/README.md
+│   │   └── ... (7 scorer modules)
+│   ├── session_summary/               ← summariser-contract check (unit-test-run, not Langfuse-posted)
+│   │   └── session_summary_compliance.py
+│   ├── benchmark/                     ← offline A/B + verifier offline baseline harness — see benchmark/README.md
 │   │   ├── README.md
 │   │   ├── _common.py                 ← shared load_source + load_golden
 │   │   ├── extraction/
 │   │   │   ├── fixtures/extraction_golden.yaml
 │   │   │   ├── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
-│   │   └── verifier/                  ← grounding-verifier release gate (poe test-verifier)
+│   │   └── verifier/                  ← grounding-verifier offline baseline harness (poe test-verifier) — no live component gates on it
 │   │       ├── fixtures/verifier_golden.yaml
 │   │       ├── schema.py, runner.py, README.md
 │   ├── llm_probe/                     ← LLM-direct probes — see llm_probe/README.md
@@ -200,12 +202,12 @@ packages/eval/
 │   │   ├── helpers.py, loader.py, runner.py
 │   ├── agent_session/                  ← full-agent harness — see agent_session/README.md
 │   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML fixtures (9 positive + 12 inverse)
+│   │   ├── fixtures/                  ← YAML fixtures (10 positive + 11 inverse)
 │   │   ├── assertions/                ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   └── isolation.py, loader.py, mock_tools.py, runner.py
 │   └── replay/                        ← session-replay substrate — see replay/README.md
 │       ├── README.md
-│       └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
+│       └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py, card_ablation_probe.py)
 └── pyproject.toml
 ```
 
@@ -216,7 +218,7 @@ packages/eval/
 
 ## Content-value analytics
 
-`post_session/content_value_chain.py` scores per-article engagement — what the user did after fetching an article — and surfaces as a 7-day rolling average on the Datasette `content-engagement` dashboard rather than as a Langfuse score. Full table in [`src/eval/post_session/README.md`](src/eval/post_session/README.md).
+Per-article engagement — what the user did after fetching an article (fetch→ask→save) — surfaces as a 7-day rolling average on the Datasette `content-engagement` dashboard. It is computed directly in the dashboard SQL (`config/datasette-metadata.yaml`, `content-engagement` widgets) over `sessions.db tool_calls`, not by a Langfuse scorer.
 
 ## Future categories
 
@@ -225,7 +227,7 @@ When the next eval need arises and doesn't fit any of the existing categories, a
 - **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where post_session checks are too narrow)
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
 - **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only the offline benchmark's adaptive-shape scorer covers this)
-- **Per-turn scoring** (planned) — post selected `post_session` scores (voice_brevity, chat_response_fitness, speech_fluency, content_retrieval_success, workflow_adherence) to individual `session_turn_NNN` traces instead of session-level aggregates
+- **Per-turn scoring** (planned) — post selected `post_session` scores (e.g. `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN` traces instead of session-level aggregates
 
 ## Reference
 

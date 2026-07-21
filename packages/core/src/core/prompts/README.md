@@ -11,7 +11,11 @@ Versioned markdown prompts shared across the OS. Five families today:
   v5 plus the one-line `**Apply-asks:**` routing pointer to
   `start_apply_coaching` (the line is load-bearing: docstring-only routing
   measured 11/13 → 2/13 without it; v5 stays line-free as the A/B
-  baseline). Override via `MAIN_AGENT_PROMPT_LABEL`.
+  baseline); `v7` — placeholder label, body verbatim `v6`, parks a planned
+  fix for `llm_probe`'s `follow_up_uses_extraction_not_refetch` gap
+  (answer in-context follow-ups from the extraction before escalating to
+  `ask_about_content`) for a later session; production default stays `v6`.
+  Override via `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
   `narrative_v1.md` produces the markdown sections returned to the voice agent
@@ -30,7 +34,7 @@ Versioned markdown prompts shared across the OS. Five families today:
 - **`session_summary/`** — the post-session summariser prompt that produces
   the 5-8 sentence recap stored on `sessions.summary`. Consumed by
   `services/agent/src/agent/memory/summarize.py` at module import; audited
-  by `packages/eval/src/eval/post_session/session_summary_compliance.py`.
+  by `packages/eval/src/eval/session_summary/session_summary_compliance.py`.
   The `session_summary` slot in `packages/eval/src/eval/benchmark/__init__.py`
   is queued as a future A/B suite.
 - **`articulation/`** — subagent prompts for the articulation ladder
@@ -42,15 +46,16 @@ Versioned markdown prompts shared across the OS. Five families today:
   thread tail but never the full content, and returns a structured outcome
   through its `finish_coaching` tool. Settings field:
   `articulation_coach_prompt_label` (default `coach_v1`).
-- **`ask_about_content/`** — the source-only base instruction for the
+- **`ask_about_content/`** — the single source-only instruction for the
   `ask_about_content` deep-dive tool. Consumed by
-  `services/agent/src/agent/tools/grounding.py:compose_ask_instruction`
-  (which appends the dynamic `Question:` tail) on both the plain and the
-  grounding-verified paths, and by the verifier benchmark eval so it scores
-  the prompt production ships. Label `base_v1`; Settings field
-  `ask_about_content_prompt_label`. The verify-mode numbered-lines + cited-claims
-  tail stays in code (`compose_grounded_instruction`) — it's schema-coupled to
-  `GroundedAnswer` and the `verify_grounding` parser, not free prose.
+  `services/agent/src/agent/tools/grounding.py:compose_answer_instruction`
+  (which appends the dynamic `Question:` tail), and by the verifier benchmark
+  eval so it scores the prompt production ships. Label `base_v1`; Settings field
+  `ask_about_content_prompt_label`. The body carries both the source-only
+  answering guidance AND the structured-emission tail (numbered `[i]` lines,
+  fill `rendered_answer`, list SHORT cited `claims`) — the tool always returns
+  that structured `ContentAnswer`; the voice agent speaks only `rendered_answer`
+  while claims/indices go to Langfuse tracing.
 
 ## File convention
 

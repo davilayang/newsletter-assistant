@@ -73,7 +73,7 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"none")
 ├─ _pending_profile_card_message    — composed "User profile:\n- attribute: value" block
 ├─ _pending_turn_trace_id           — UUID pre-allocated at turn entry; reused by _emit_turn
-├─ _pending_verify_calls            — list of verify_call_stats dicts from ask_about_content (verify path only); NOT cleared on turn emit — accumulates across the whole session, drained ONCE at session end into verify_* Langfuse scores
+├─ _pending_answer_stats            — list of answer_stats dicts from every ask_about_content call (observe-only — the tool never refuses); NOT cleared on turn emit — accumulates across the whole session, drained ONCE at session end into answer_* Langfuse scores
 └─ _last_turn_trace_id              — trace_id of the most recently emitted session_turn_*
 
 The two `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → user). Empty buffers are skipped. The two `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
@@ -103,7 +103,17 @@ T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
     │     previous turn's id.
     │
     └─ inject_context_for_turn:
-         inject_per_turn → injects Topic Card + Profile Card system messages
+         inject_per_turn → injects Profile Card, and Topic Card only when
+         `content_id` is set AND settings.inject_topic_card is on (default
+         off — flag gated after a card-ablation eval found the system-role
+         Topic Card suppressed `ask_about_content`'s retrieval via authority
+         inversion; the eval ran while `ask_about_content` still had an
+         in-tool verify/hedge/refuse gate, since removed for the always-on
+         observe-only shape, but the authority-inversion finding is about
+         message-role ranking and still holds). With the flag off,
+         inject_per_turn returns topic_content_id=None, topic_attrs_count=0,
+         topic_card_message="" — buffer_topic_card still runs but with an
+         empty message, so no "Topic card:" block appears in the turn trace.
          → tracing.buffer_topic_card / buffer_profile_card
 
 T2  generate_reply / framework continues

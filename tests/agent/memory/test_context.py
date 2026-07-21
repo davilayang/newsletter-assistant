@@ -80,13 +80,16 @@ def test_inject_per_turn_omits_profile_when_card_empty(tmp_path, monkeypatch) ->
 def test_inject_per_turn_includes_topic_card_when_present(
     tmp_path, monkeypatch
 ) -> None:
-    """When a content_id with a Topic Card is active, inject_per_turn
-    inserts a 'Topic card:' block BEFORE the Profile Card block."""
+    """When inject_topic_card is on and a content_id with a Topic Card is
+    active, inject_per_turn inserts a 'Topic card:' block BEFORE the
+    Profile Card block. Flag-ON path only — flag defaults off in prod
+    (0.46.7 card-ablation eval)."""
     import knowledge.session_store as sstore
     import knowledge.store as corpus
     import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
+    from core.config import settings
     from livekit.agents import ChatContext
 
     sdb = tmp_path / "sessions.db"
@@ -94,6 +97,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(corpus, "DB_PATH", rdb)
+    monkeypatch.setattr(settings, "inject_topic_card", True)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor
@@ -133,6 +137,67 @@ def test_inject_per_turn_includes_topic_card_when_present(
     assert full.index("Topic card") < full.index("User profile")
 
 
+def test_inject_per_turn_skips_topic_card_when_flag_off(tmp_path, monkeypatch) -> None:
+    """Default-off flag: with a populated Topic Card AND Profile Card, the
+    Topic Card block is suppressed while the Profile Card still injects.
+
+    Card-ablation eval finding: the per-turn Topic Card, injected as a
+    system message, structurally out-ranks the tool-role source and
+    suppresses verified ask_about_content retrieval. Gated default-off."""
+    import knowledge.session_store as sstore
+    import knowledge.store as corpus
+    import knowledge.user_store as ustore
+
+    from agent.memory.context import inject_per_turn
+    from core.config import settings
+    from livekit.agents import ChatContext
+
+    sdb = tmp_path / "sessions.db"
+    rdb = tmp_path / "raw.db"
+    monkeypatch.setattr(sstore, "DB_PATH", sdb)
+    monkeypatch.setattr(ustore, "DB_PATH", sdb)
+    monkeypatch.setattr(corpus, "DB_PATH", rdb)
+    monkeypatch.setattr(settings, "inject_topic_card", False)
+
+    sstore.create_session("s1", db_path=sdb)
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    ustore.apply_profile_diff(
+        {"role": "data scientist focused on dbt"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=sdb,
+    )
+    corpus.apply_topic_diff(
+        "c1",
+        {
+            "title": "Article about X",
+            "core_mechanism": "The X mechanism",
+            "transferable_pattern": "Apply X",
+        },
+        generator_version="v4",
+        db_path=rdb,
+    )
+
+    chat_ctx = ChatContext()
+    result = inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+        content_id="c1",
+    )
+
+    full = _ctx_text(chat_ctx)
+    assert "User profile" in full
+    assert "Topic card" not in full
+    assert result.topic_attrs_count == 0
+    assert result.topic_content_id is None
+    assert result.topic_card_message == ""
+
+
 def test_inject_per_turn_omits_topic_card_when_absent(tmp_path, monkeypatch) -> None:
     """No content_id, or content_id with no rows → no Topic Card block."""
     import knowledge.session_store as sstore
@@ -169,12 +234,14 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     tmp_path, monkeypatch
 ) -> None:
     """The InjectResult carries the counts the caller needs to mirror into
-    Langfuse via buffer_topic_card / buffer_profile_card."""
+    Langfuse via buffer_topic_card / buffer_profile_card. Flag-ON path —
+    flag defaults off in prod (0.46.7 card-ablation eval)."""
     import knowledge.session_store as sstore
     import knowledge.store as corpus
     import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
+    from core.config import settings
     from livekit.agents import ChatContext
 
     sdb = tmp_path / "sessions.db"
@@ -182,6 +249,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     monkeypatch.setattr(sstore, "DB_PATH", sdb)
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(corpus, "DB_PATH", rdb)
+    monkeypatch.setattr(settings, "inject_topic_card", True)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor

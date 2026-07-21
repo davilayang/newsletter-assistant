@@ -169,6 +169,169 @@ async def test_llm_mode_breaks_loop_on_text_only_response(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+async def test_llm_mode_injects_topic_card_system_message_after_user_turn(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """With `inject_topic_card` on, a fixture `topic_card:` block is composed
+    and injected as a system message right after each user turn — mirroring
+    production's per-turn `inject_per_turn`. The card is ephemeral (fed to the
+    LLM, not persisted to sessions.db), so a should-retrieve routing eval can
+    present the agent the same thin card production would. Flag-ON path — the
+    injection is off by default in prod (0.46.7 card-ablation eval)."""
+    monkeypatch.setattr("core.config.settings.inject_topic_card", True)
+    fixture = {
+        "name": "card_injection",
+        "mode": "llm",
+        "topic_card": {
+            "title": "Sparse Attention via Block-wise Hashing",
+            "core_mechanism": "LSH buckets queries to cut attention cost",
+        },
+        "turns": [{"role": "user", "content": "what does it do"}],
+    }
+    client = StubLLMClient(
+        responses=[
+            LLMStepResponse(
+                text="It hashes queries.",
+                tool_calls=[],
+                ttft_ms=10.0,
+                total_ms=20.0,
+                input_tokens=5,
+                output_tokens=5,
+                model_label="stub",
+                is_fallback=False,
+            )
+        ]
+    )
+
+    result = await run_fixture(
+        fixture,
+        tmp_dir=tmp_path,
+        system_prompt="sys",
+        tool_schemas=[],
+        llm_client=client,
+    )
+
+    # What the LLM actually saw: system(prompt) → user → system(topic card)
+    msgs = client.calls[0]["messages"]
+    roles = [m["role"] for m in msgs]
+    assert roles == ["system", "user", "system"], roles
+    card_msg = msgs[-1]["content"]
+    assert "Topic card:" in card_msg
+    assert "LSH buckets queries to cut attention cost" in card_msg
+
+    # Ephemeral: the card is not recorded as a session turn.
+    turns = session_store.get_session_turns(
+        result.session_id, db_path=result.paths.sessions_db
+    )
+    assert not any("Topic card:" in (t.content or "") for t in turns)
+
+
+@pytest.mark.asyncio
+async def test_llm_mode_injects_profile_card_after_topic_card(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """With `inject_topic_card` on, `inject_per_turn` appends BOTH a Topic Card
+    and a Profile Card system message every turn, Topic before Profile. The
+    harness must mirror that full per-turn contract — injecting Topic alone
+    measures the harness, not the product. A fixture `profile_card:` block is
+    composed and injected right after the Topic Card each user turn. Flag-ON
+    path — Topic Card injection is off by default in prod (0.46.7 eval)."""
+    monkeypatch.setattr("core.config.settings.inject_topic_card", True)
+    fixture = {
+        "name": "profile_injection",
+        "mode": "llm",
+        "topic_card": {"core_mechanism": "LSH buckets queries"},
+        "profile_card": {"role": "engineer", "project": "AR headset"},
+        "turns": [{"role": "user", "content": "what does it do"}],
+    }
+    client = StubLLMClient(
+        responses=[
+            LLMStepResponse(
+                text="ok",
+                tool_calls=[],
+                ttft_ms=10.0,
+                total_ms=20.0,
+                input_tokens=5,
+                output_tokens=5,
+                model_label="stub",
+                is_fallback=False,
+            )
+        ]
+    )
+
+    result = await run_fixture(
+        fixture,
+        tmp_dir=tmp_path,
+        system_prompt="sys",
+        tool_schemas=[],
+        llm_client=client,
+    )
+
+    # system(prompt) → user → system(topic) → system(profile), in that order.
+    msgs = client.calls[0]["messages"]
+    roles = [m["role"] for m in msgs]
+    assert roles == ["system", "user", "system", "system"], roles
+    assert "Topic card:" in msgs[2]["content"]
+    assert "User profile:" in msgs[3]["content"]
+    assert "AR headset" in msgs[3]["content"]
+
+    # Ephemeral: neither card is recorded as a session turn.
+    turns = session_store.get_session_turns(
+        result.session_id, db_path=result.paths.sessions_db
+    )
+    assert not any("User profile:" in (t.content or "") for t in turns)
+
+
+@pytest.mark.asyncio
+async def test_llm_mode_skips_topic_card_when_flag_off(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Default-off flag: even with a fixture `topic_card:` block, no Topic Card
+    system message is injected — mirroring the new prod default. The Profile
+    Card still injects. Keeps the harness tracking the live per-turn contract
+    (card-off) so a fixture card can't silently diverge from production."""
+    monkeypatch.setattr("core.config.settings.inject_topic_card", False)
+    fixture = {
+        "name": "card_off",
+        "mode": "llm",
+        "topic_card": {"core_mechanism": "LSH buckets queries"},
+        "profile_card": {"role": "engineer"},
+        "turns": [{"role": "user", "content": "what does it do"}],
+    }
+    client = StubLLMClient(
+        responses=[
+            LLMStepResponse(
+                text="ok",
+                tool_calls=[],
+                ttft_ms=10.0,
+                total_ms=20.0,
+                input_tokens=5,
+                output_tokens=5,
+                model_label="stub",
+                is_fallback=False,
+            )
+        ]
+    )
+
+    await run_fixture(
+        fixture,
+        tmp_dir=tmp_path,
+        system_prompt="sys",
+        tool_schemas=[],
+        llm_client=client,
+    )
+
+    # system(prompt) → user → system(profile); no Topic Card system message.
+    msgs = client.calls[0]["messages"]
+    assert [m["role"] for m in msgs] == ["system", "user", "system"]
+    assert not any("Topic card:" in (m["content"] or "") for m in msgs)
+    assert "User profile:" in msgs[-1]["content"]
+
+
+@pytest.mark.asyncio
 async def test_llm_mode_caps_tool_loop_to_hop_limit(tmp_path: Path):
     fixture = {
         "name": "llm_mode_loop_cap",

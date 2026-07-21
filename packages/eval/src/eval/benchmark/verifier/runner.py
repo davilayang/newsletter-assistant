@@ -1,17 +1,14 @@
 from pathlib import Path
 
 from agent.tools.grounding import (
-    GroundedAnswer,
+    ContentAnswer,
     build_citable_units,
-    classify_outcome,
-    compose_ask_instruction,
-    compose_grounded_instruction,
-    render_verified_reply,
-    verify_grounding,
+    compose_answer_instruction,
 )
 from core.llm import call_structured
 
 from .._common import load_golden, load_source
+from .lexical_baseline import classify_outcome, render_verified_reply, verify_grounding
 from .schema import ItemScore, VerifierEvalReport, VerifierItem
 
 
@@ -20,7 +17,7 @@ def load_verifier_golden(path: Path) -> list[VerifierItem]:
 
 
 def score_item(
-    item: VerifierItem, answer: GroundedAnswer, units: list[str]
+    item: VerifierItem, answer: ContentAnswer, units: list[str]
 ) -> ItemScore:
     result = verify_grounding(answer, units)
     outcome = classify_outcome(result)
@@ -67,11 +64,11 @@ async def run_one(item: VerifierItem, corpus_db: Path) -> ItemScore:
     content_md, _ = load_source(item.content_id, corpus_db)
     units = build_citable_units(content_md)
     numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
-    instruction = compose_grounded_instruction(compose_ask_instruction(item.question))
+    instruction = compose_answer_instruction(item.question)
     answer, _ = await call_structured(
         content=numbered,
         instruction=instruction,
-        schema=GroundedAnswer,
+        schema=ContentAnswer,
         caller_name="verifier_eval",
     )
     return score_item(item, answer, units)

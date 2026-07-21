@@ -63,10 +63,13 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ollama_api_key: str = ""
 
-    ask_about_content_verify: bool = Field(
+    inject_topic_card: bool = Field(
         default=False,
-        description="Verify ask_about_content sub-agent answers against source in-tool "
-        "(structured citations + Layer-1 grounding check) before returning to the voice agent.",
+        description="Append the prepared per-content Topic Card as a per-turn "
+        "system message. Default off — a card-ablation eval (0.46.7) found the "
+        "system-role card structurally out-ranks the tool-role source and "
+        "suppresses verified ask_about_content retrieval; it never enriched. "
+        "Flip on only to A/B the historical behaviour.",
     )
 
     # Content fetcher — fetching itself runs in kp's standalone service.
@@ -170,7 +173,7 @@ class Settings(BaseSettings):
             "Picks which file in "
             "`packages/core/src/core/prompts/ask_about_content/` the "
             "`ask_about_content` tool loads as its source-only base instruction "
-            "(`compose_ask_instruction`)."
+            "(`compose_answer_instruction`)."
         ),
     )
 

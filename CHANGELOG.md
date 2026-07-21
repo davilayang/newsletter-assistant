@@ -13,6 +13,70 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.11] — 2026-07-20
+
+### Added
+- **Prompt-change merge gate + `main_agent/v7` placeholder.** CLAUDE.md now requires prompt-path PRs to pass the full `llm_probe` + `agent_session` suite before merge (review-enforced). `main_agent/v7.md` parks the one open v6 gap — `follow_up_uses_extraction_not_refetch` over-escalation; its body is verbatim v6 and the default stays v6. (`CLAUDE.md`, `packages/core/src/core/prompts/main_agent/v7.md`)
+
+### Changed
+- **`llm_probe` hygiene: retired three stale/unbuilt probes and fixed a judge-spec crash.** Dropped `tell_me_more_uses_likely_followups` (`narrative_v1` no longer emits a "Likely follow-up questions" section into agent context), `reach_mode_on_quiz_cue` (Reach quiz-recall not built), `topic_card_leads_from_prepared` (Topic Card injection is default-off). Hardened `runner.py` to coerce a YAML-bool `expected:` back to the judge's yes/no vocabulary — an unquoted value crashed on `bool.lower()` before the judge ran. (`packages/eval/src/eval/llm_probe/`)
+- **`agent_session` swaps a stale tripwire for a positive fixture.** Converted `_inverse_ambiguous_save_silently_defaults` (its bug was fixed in v5) to `save_clarifies_on_ambiguous_request`, asserting neither save tool fires on a bare "save this". (`packages/eval/src/eval/agent_session/fixtures/`)
+
+---
+
+## [0.46.10] — 2026-07-20
+
+### Changed
+
+- refactor(ask_about_content): collapse the tool to a single always-on structured
+  path — it always returns a narrative (spoken) plus claims + cited indices, exported
+  to Langfuse tracing only; the voice agent sees only the narrative. Removed the
+  in-tool grounding gate (`verify_grounding`/hedge/refuse) and the
+  `ASK_ABOUT_CONTENT_VERIFY` flag from the live path; the lexical check is reparked in
+  `benchmark/verifier` as an offline baseline. Live telemetry is now code-only
+  structural stats (`answer_coverage`/`answer_uncited_rate`/`answer_dangling_rate`/
+  `answer_claim_count`), replacing the `verify_*` outcome rates. A stronger semantic
+  gate over the exported claims+indices is deferred to separate work.
+
+---
+
+## [0.46.9] — 2026-07-20
+
+### Changed
+
+- **Langfuse per-session custom scores cut from ~20 to 10, governed by a new 4-way inclusion rubric.** A review of 294 prod sessions found the score dashboard was mostly noise — constant-1.0 scores, two re-deriving Langfuse-native metrics (`timeToFirstToken`, model-share via `providedModelName`), content-driven scores whose live mean tracks *what was read* not *what changed*, and two buggy proxies. Kept 7 base (`content_retrieval_success`, `context_pressure`, `write_gate`, `prompt_injection`, `untrusted_content_tagging`, `knowledge_save_success`, `pii_safe`) + 3 verifier; `pii_leakage` + `pii_in_tool_arguments` merged into `pii_safe`; `ttft_latency` + `fallback_rate` dropped for native Langfuse tiles; `tool_result_truncation` + `session_completion` deleted as buggy/proxy scorers. The routing rubric (NATIVE / ONLINE-GATE / ONLINE-TREND / OFFLINE) is documented in `packages/eval/src/eval/post_session/README.md` and reconciled with `config/langfuse_scores.yaml`. (`services/agent/src/agent/evaluators/run.py`)
+- **`post_session/` now contains only the Langfuse-posted scorers — 13 dead modules deleted, 1 rehomed.** A sweep found only 7 of 21 modules had a live caller; the other 14 were kept alive by unit tests alone. Deleted 13 (`markdown`, `content`/title_verbatim, `response_length`, `rate_limit`, `tools`/duplicate_tool_calls, `latency`/ttft, `content_value_chain`, `summary_conciseness`, `extraction_quality`, `tool_argument_validity`, `speech_fluency`, `voice_brevity`, `workflow_adherence`) with no coverage lost — each kept concern is already owned by a live harness (`benchmark/extraction/scorers.py`, `agent_session/assertions/`, the Datasette `content-engagement` SQL, Langfuse-native TTFT). Rehomed `session_summary_compliance` (the summariser prompt contract's only code check) to a new `packages/eval/src/eval/session_summary/`. Eval docs updated to match. (`packages/eval/`)
+
+---
+
+## [0.46.8] — 2026-07-19
+
+### Changed
+
+- **Per-turn Topic Card system-message injection is now off by default.** A card-ablation eval (17 real prod under-retrieval turns, K=3, gpt-4.1-mini arms, Opus faithfulness judge) found the prepared per-content Topic Card, injected each turn as a `system` message, never enriched the answer and actively harmed detail-demanding asks: the OpenAI instruction hierarchy (`system > developer > user > tool`) makes the top-authority card structurally out-rank the no-authority tool-role source, so on concrete-implementation / named-example asks the agent answered from the lossy 7-field card and *suppressed* escalation to `ask_about_content`, hallucinating from memory. New default-off `inject_topic_card` Settings flag gates the load in `inject_per_turn`; when off it feeds an empty card to the (unchanged) `compose_per_turn_messages`, so replay of historical sessions still reconstructs the card the LLM actually saw. The `agent_session` LLM-mode runner mirror gates on the same flag (fixtures needing the on-path set it via `monkeypatch`). Flip on (env `INJECT_TOPIC_CARD=true` + restart) only to A/B the historical behaviour. (`packages/core/src/core/config.py`, `services/agent/src/agent/memory/context.py`, `packages/eval/src/eval/agent_session/runner.py`)
+
+---
+
+## [0.46.7] — 2026-07-19
+
+### Added
+
+- **`card_ablation_probe.py` — reusable single-turn card-ON vs card-OFF probe over recorded prod sessions.** Replays each framed turn on teacher-forced history and records per-arm retrieval-escalation + judge-ready source; swap `ARMS`/`FRAME` for the next card ablation (e.g. Profile Card). Ships the `drop_topic_card` replay override (the card-OFF arm). Manual dev harness — needs `OPENAI_API_KEY` + a local prod snapshot of `sessions.db`/`corpus.db`. (`packages/eval/src/eval/replay/{card_ablation_probe,overrides}.py`)
+
+### Changed
+
+- **`agent_session` LLM-mode runner now injects the Profile Card too, not just the Topic Card** — composes the per-turn stack via production's `compose_per_turn_messages`, so profile-reading fixtures measure the product, not the harness. (`packages/eval/src/eval/agent_session/runner.py`)
+
+---
+
+## [0.46.6] — 2026-07-17
+
+### Changed
+
+- **kp_queue drilldown now speaks kp's narrative, not the terse Topic Card.** kp pre-extracts three outputs per queued item (`narrative`, `topic_card`, `followups`); NA had been surfacing the 5-field Topic Card as the drilldown intro and discarding the far richer narrative (numbers, verbatim quotes, named entities) — a specifics-stripped voice unlike NA's own sources. `KpExtractionArtifacts.narrative_md` is now required and is the spoken tool result for `fetch_subscription_item` + `fetch_user_content`'s kp-cache-hit path; when no narrative row exists, `load_kp_extraction_artifacts_by_page_id` returns None and the drilldown falls through to NA's own extraction (no card fallback). Topic Card still persists to `corpus.topic_attrs` and followups still publish as chips. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `services/agent/src/agent/tools/{subscriptions,content}.py`)
+
+---
+
 ## [0.46.5] — 2026-07-13
 
 ### Changed
