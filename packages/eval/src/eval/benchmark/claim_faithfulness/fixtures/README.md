@@ -2,7 +2,7 @@
 
 Gold dataset for the **artifact axis** of `ask_about_content`: does an emitted
 claim faithfully represent its source, or is it a fabrication / overstatement?
-Sibling to the `answer_quality/` **narrative** gold — that one catches *missed*
+Sibling to the `answer_faithfulness/` **narrative** gold — that one catches *missed*
 content (a floor on what an answer must cover); this one catches *fabricated*
 content at the **claim** unit.
 

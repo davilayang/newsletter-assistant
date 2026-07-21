@@ -55,5 +55,5 @@ k8s/secret.env
 packages/eval/notebooks/.jupyter/
 .jupyter_ystore.db
 
-# claim-faithfulness / answer-quality arm run artifacts (reproducible, not gold)
+# claim-faithfulness / answer-faithfulness arm run artifacts (reproducible, not gold)
 arm_outputs_*.jsonl
