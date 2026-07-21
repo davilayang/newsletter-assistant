@@ -6,10 +6,20 @@ import statistics
 from datetime import date
 from pathlib import Path
 
-from agent.tools.grounding import build_citable_units
+from agent.tools.grounding import (
+    ContentAnswer,
+    build_citable_units,
+    compose_answer_instruction,
+)
+from core.llm import call_structured
 
-from eval.benchmark.answer_faithfulness import arms, load_cases, load_gold, scorers
-from eval.benchmark.answer_faithfulness.schema import NarrativeVerdict, acceptable
+from eval.benchmark.answer_faithfulness import load_cases, load_gold, scorers
+from eval.benchmark.answer_faithfulness.schema import (
+    Case,
+    ItemOutput,
+    NarrativeVerdict,
+    acceptable,
+)
 
 # Transient per-run dump (gitignored) — NOT a committed fixture. The jury reads
 # this to build labeling packets; it is a run artifact, not gold.
@@ -20,13 +30,37 @@ OUT_DIR = Path(__file__).parent / "runs"
 _LOWER_IS_BETTER = {"cite_leak_rate", "leak_rate", "unscoreable_count"}
 
 
+def _numbered_units(case: Case) -> tuple[list[str], str]:
+    units = build_citable_units(case.content_md)
+    return units, "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
+
+
+async def run_shipped(case: Case) -> ItemOutput:
+    # The single scored subject: the shipped ask_about_content answer path, called
+    # through the SAME seam prod and the verifier eval use (compose_answer_instruction
+    # + the production ContentAnswer schema) so the eval measures exactly what ships.
+    # No prompt fork, no arm registry — the answer-shape decision race is over.
+    _, numbered = _numbered_units(case)
+    answer, _ = await call_structured(
+        content=numbered,
+        instruction=compose_answer_instruction(case.question),
+        schema=ContentAnswer,
+        caller_name="answer_faithfulness",
+    )
+    return ItemOutput(
+        iid=case.row,
+        rendered_answer=answer.rendered_answer,
+        claims=answer.claims,
+    )
+
+
 async def run_and_score_deterministic() -> list[dict]:
     gold = {g.iid: g for g in load_gold()}
     cases = load_cases()
     rows = []
     for iid, g in gold.items():
         case = cases[iid]
-        out = await arms.run_shipped(case)
+        out = await run_shipped(case)
         units = build_citable_units(case.content_md)
         leak = scorers.cite_leak(out.rendered_answer)
         hyg = scorers.hygiene(out, units)
@@ -163,7 +197,6 @@ if __name__ == "__main__":
     # pytest shim (test_answer_faithfulness_eval.py) against baseline.json;
     # --record-baseline (re)writes that committed floor from this run.
     from eval.benchmark.answer_faithfulness.jury import build_labeling_packet
-    from eval.benchmark.answer_faithfulness.schema import ItemOutput
 
     parser = argparse.ArgumentParser()
     parser.add_argument(

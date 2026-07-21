@@ -82,9 +82,8 @@ benchmark/
 │   ├── baseline.json                       committed deterministic floor the shim asserts against (recorded from first shipped-shape run)
 │   ├── schema.py                           GoldItem, Case, ItemOutput, NarrativeVerdict, acceptable()
 │   ├── scorers.py                          cite_leak, hygiene (dangling/uncited/coverage), index_correctness
-│   ├── arms.py                             run_shipped — the single shipped subject, scored via compose_answer_instruction
 │   ├── jury.py                             build_labeling_packet, must_recall_from_facts, calibration_split, calibration_agreement (hand-run jury tooling)
-│   └── runner.py                           run_and_score_deterministic (API), merge_verdicts / report / check_regression (pure)
+│   └── runner.py                           run_shipped (single subject, via compose_answer_instruction) + run_and_score_deterministic (API), merge_verdicts / report / check_regression (pure)
 ├── claim_faithfulness/                     claim-level companion gold (fabrication/overstatement) — report-only calibration tooling, see claim_faithfulness/README.md
 │   ├── fixtures/                           pilot_* + screen_* claims/gold/intended jsonl (100-claim ternary gold + codebook README)
 │   ├── schema.py                           HarvestedClaim, ClaimVerdict

@@ -24,7 +24,7 @@ production uses (no fork): numbers the source into citable units
 (`grounding.build_citable_units`), composes the instruction with
 `grounding.compose_answer_instruction` (shared with production `content.py` and
 the `verifier` eval), and runs the answer sub-agent (`core.llm.call_structured`
-against the production `ContentAnswer` schema). `arms.run_shipped` is the single
+against the production `ContentAnswer` schema). `runner.run_shipped` is the single
 subject; if prod's prompt or schema changes, this eval follows automatically.
 
 ## Axes
