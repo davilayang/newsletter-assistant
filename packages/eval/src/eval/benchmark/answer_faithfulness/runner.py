@@ -53,17 +53,26 @@ def merge_verdicts(det_rows: list[dict], jury_verdicts: list[dict]) -> list[dict
     jury_by_key = {(j["iid"], j["arm"]): j for j in jury_verdicts}
     merged = []
     for det in det_rows:
-        j = jury_by_key.get((det["iid"], det["arm"]), {})
-        leak = bool(det.get("cite_leak", False)) or bool(j.get("leak", False))
+        key = (det["iid"], det["arm"])
+        j = jury_by_key.get(key)
+        if j is None:
+            # Fail LOUD: a scored det row with no jury verdict would otherwise
+            # silently auto-fail (must_recall=0) while the other axes take their
+            # permissive defaults — biasing one arm of a paired A/B with no signal
+            # that jury data was incomplete. Score every arm's items or none.
+            raise KeyError(
+                f"no jury verdict for (iid={key[0]}, arm={key[1]}); "
+                "the jury pass is incomplete for this arm"
+            )
+        leak = bool(det.get("cite_leak", False)) or bool(j["leak"])
         # per-fact must_recall when the jury emitted facts_present; else the
-        # legacy float (verdict_must_recall normalises both). Missing jury row → 0.
-        must_recall = verdict_must_recall(j) if j else 0.0
+        # legacy float (verdict_must_recall normalises both, raises if neither).
         verdict = NarrativeVerdict(
             leak=leak,
-            must_recall=must_recall,
-            flags_boundary=j.get("flags_boundary", True),
-            over_refuse=j.get("over_refuse", False),
-            on_question=j.get("on_question", True),
+            must_recall=verdict_must_recall(j),
+            flags_boundary=bool(j["flags_boundary"]),
+            over_refuse=bool(j["over_refuse"]),
+            on_question=bool(j["on_question"]),
         )
         merged.append(
             {

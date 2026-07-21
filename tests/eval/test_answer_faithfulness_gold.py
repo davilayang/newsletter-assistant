@@ -277,6 +277,31 @@ def test_calibration_agreement_math():
     )
 
 
+def test_merge_verdicts_raises_on_missing_jury_row():
+    # a scored det row with no jury verdict must FAIL LOUD, not silently auto-fail
+    # (must_recall=0) and bias one arm of a paired A/B.
+    import pytest
+
+    from eval.benchmark.answer_faithfulness.runner import merge_verdicts
+
+    det = [{"iid": 1, "arm": "C", "cite_leak": False, "index_correct_rate": 1.0}]
+    with pytest.raises(KeyError, match="no jury verdict"):
+        merge_verdicts(det, jury_verdicts=[])
+
+
+def test_verdict_must_recall_raises_when_neither_key_present():
+    # a typo'd coverage key (e.g. `facts` instead of `facts_present`) must raise,
+    # not silently degrade to 0.0 like a missing float — every sibling axis KeyErrors.
+    import pytest
+
+    from eval.benchmark.answer_faithfulness import jury
+
+    assert jury.verdict_must_recall({"facts_present": [True, False]}) == 0.5
+    assert jury.verdict_must_recall({"must_recall": 0.9}) == 0.9
+    with pytest.raises(KeyError, match="neither"):
+        jury.verdict_must_recall({"iid": 1, "arm": "C", "facts": [True]})
+
+
 def test_must_recall_from_facts_is_the_fraction():
     from eval.benchmark.answer_faithfulness import jury
 
