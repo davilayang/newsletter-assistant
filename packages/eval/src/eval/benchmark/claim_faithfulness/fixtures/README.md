@@ -1,5 +1,9 @@
 # Claim-faithfulness gold (artifact axis) — codebook
 
+Per-item field codebook for the `claim_faithfulness` surface. Surface role,
+subject seam, axes, and run command live in the category README
+([`../README.md`](../README.md)); this file is the dataset semantics only.
+
 Gold dataset for the **artifact axis** of `ask_about_content`: does an emitted
 claim faithfully represent its source, or is it a fabrication / overstatement?
 Sibling to the `answer_faithfulness/` **narrative** gold — that one catches *missed*
