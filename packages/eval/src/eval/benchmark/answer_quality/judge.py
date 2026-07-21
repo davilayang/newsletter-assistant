@@ -66,13 +66,6 @@ def calibration_split() -> tuple[list[dict], list[dict]]:
     return shuffled[:-10], shuffled[-10:]
 
 
-def ingest_verdicts(raw: list[dict]) -> list[NarrativeVerdict]:
-    return [
-        NarrativeVerdict(**{k: v for k, v in r.items() if k != "iid" and k != "arm"})
-        for r in raw
-    ]
-
-
 def calibration_agreement(jury: list[dict], hand: list[dict]) -> dict:
     jury_by_key = {(r["iid"], r["arm"]): r for r in jury}
     fields = ("leak", "must_recall", "flags_boundary", "over_refuse", "on_question")

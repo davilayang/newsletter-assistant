@@ -25,8 +25,6 @@ from pydantic import BaseModel, Field
 
 from .schema import ArmOutput, Case
 
-MODEL = "gpt-4.1-mini"  # matches the shipped Arm C call; call_structured resolves the actual chain/model internally, this is documentation of what's pinned.
-
 C_INSTR = get_prompt("ask_about_content", "current")
 
 

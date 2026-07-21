@@ -304,3 +304,17 @@ def test_merge_folds_cite_leak_into_leak_and_computes_acceptable():
     merged = merge_verdicts(det, jury)
     assert merged[0]["leak"] is True
     assert merged[0]["acceptable"] is False
+
+
+def test_report_surfaces_cite_leak_rate():
+    from eval.benchmark.answer_quality.runner import report
+
+    arm_rows = {
+        "C": [
+            {"cite_leak": True, "leak": True, "acceptable": False},
+            {"cite_leak": False, "leak": False, "acceptable": True},
+        ]
+    }
+    rep = report(arm_rows)
+    assert "cite_leak_rate" in rep["C"]
+    assert rep["C"]["cite_leak_rate"] == 0.5

@@ -89,6 +89,9 @@ def report(arm_rows: dict[str, list[dict]]) -> dict:
                 sum(1 for r in rows if r.get("acceptable")) / n if n else 0.0
             ),
             "leak_rate": sum(1 for r in rows if r.get("leak")) / n if n else 0.0,
+            "cite_leak_rate": sum(1 for r in rows if r.get("cite_leak")) / n
+            if n
+            else 0.0,
             "mean_must_recall": (
                 statistics.fmean(r.get("must_recall", 0.0) for r in rows) if n else 0.0
             ),
