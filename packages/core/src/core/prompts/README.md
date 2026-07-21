@@ -50,7 +50,10 @@ Versioned markdown prompts shared across the OS. Five families today:
   `ask_about_content` deep-dive tool. Consumed by
   `services/agent/src/agent/tools/grounding.py:compose_answer_instruction`
   (which appends the dynamic `Question:` tail), and by the verifier benchmark
-  eval so it scores the prompt production ships. Label `base_v1`; Settings field
+  eval so it scores the prompt production ships. Labels: `v2` (default —
+  `rendered_answer` is a SHORT on-question projection built only from the cited
+  `claims`, no `[i]` markers in speech) and `base_v1` (older free-narrative shape
+  that leaked `[i]` markers into the spoken reply — kept for A/B). Settings field
   `ask_about_content_prompt_label`. The body carries both the source-only
   answering guidance AND the structured-emission tail (numbered `[i]` lines,
   fill `rendered_answer`, list SHORT cited `claims`) — the tool always returns
