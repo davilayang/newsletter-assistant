@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.13] — 2026-07-21
+
 ### Added
 
 - **Answer-faithfulness regression gold for the shipped `ask_about_content` answer shape** (`packages/eval/src/eval/benchmark/answer_faithfulness/`) — a committed 31-item gold (real post-2026-06-15 prod questions + blind-authored answer keys + a self-contained codebook) with deterministic offline scorers (`cite_leak`, `index_correctness` against the gold's cited-unit map, claim hygiene) and a cross-family subagent-jury narrative axis; `runner.py` scores the current shipped config and A/Bs one candidate answer shape, reporting a paired McNemar on the `acceptable` gate. `must_recall` is scored **per-fact** — the jury marks each load-bearing `must_cover` fact present/absent and `jury.must_recall_from_facts` computes the fraction — after a holistic-float convention proved unreproducible between two cross-family jurors (calibration agreement 0.60 → 0.90). The surface currently carries a residual two-shape comparison (the shipped narrative-first answer vs a claims-first candidate) that collapses to a single subject once the candidate ships. (`packages/eval/src/eval/benchmark/answer_faithfulness/`)
