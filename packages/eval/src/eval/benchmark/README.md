@@ -22,8 +22,8 @@ Two suites:
   structured-output field ordering forces the model to commit citable claims
   before writing the narrative). To A/B a future prompt/schema variant, add a
   third slot in `arms.py`. (The one-time three-arm decision race that chose the
-  shipped shape — including the rejected 3-call `D` pipeline — lives only in the
-  decision-support record, PR #463, not here.) Two deterministic axes run
+  shipped shape — including the rejected 3-call `D` pipeline — is preserved as a
+  separate decision-support record, not maintained here.) Two deterministic axes run
   offline-from-codebase (needs only the OpenAI key to run the arms themselves,
   no external judge): a regex `cite_leak` check for spoken `[i]` citation
   markers, and `index_correctness` — whether cited unit indices actually cover

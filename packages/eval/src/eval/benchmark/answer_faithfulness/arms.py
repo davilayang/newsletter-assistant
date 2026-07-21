@@ -12,8 +12,8 @@
 #   instruction body, same call_structured path as prod.
 #
 # To A/B a future prompt/schema variant, add a third slot here and score it
-# against the gold the same way. (The rejected 3-call "D" pipeline lives only
-# in the decision-support record, PR #463 — not maintained here.)
+# against the gold the same way. (The rejected 3-call "D" pipeline is kept in a
+# separate decision-support record, not maintained here.)
 
 from typing import Awaitable, Callable
 

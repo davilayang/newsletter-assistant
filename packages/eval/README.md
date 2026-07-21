@@ -20,16 +20,12 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 > `eval.replay`; if the source is a YAML fixture, that's
 > `agent_session`.
 
-## Consistency contract — one rule per axis
+## Consistency contract
 
-Every category follows the same shape so the next person finding the right surface doesn't have to ask:
-
-| Axis | Rule |
-|---|---|
-| **Fixtures** | If a category has YAML fixtures, they live in `src/eval/<category>/fixtures/`. One fixture home per category — no `tests/eval/fixtures/`, no top-level `scenarios/`. |
-| **Docs** | Every load-bearing category has `src/eval/<category>/README.md`. This top-level README is the index — link out, don't duplicate. |
-| **Tests** | Harness-shim entry points live in `tests/agent/` (per-category one shim, e.g. `test_llm_probes.py`). Module unit tests live in `tests/eval/`. |
-| **Mock boundary** (agent_session) | At the fetcher (`core.fetcher.fetch_and_cache`), never at the `@function_tool` decorator — otherwise sub-agent extraction inside tool bodies can't fire. Both replay mode (YAML authors assistant `tool_calls`) and LLM-driven mode enforce the same boundary. |
+Every eval category follows one normative shape — fixtures home, subject seam,
+arms, run convention, baseline/gate, mock boundary — so the next person finding
+the right surface (or building a new one) doesn't have to ask. The rules live in
+[`STYLEGUIDE.md`](STYLEGUIDE.md).
 
 ## Quick start
 

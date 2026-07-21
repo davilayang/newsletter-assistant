@@ -1,4 +1,4 @@
-# `ask_about_content` answer-quality gold — codebook
+# `ask_about_content` answer-faithfulness gold — codebook
 
 This is the gold dataset behind the offline eval that decides which
 `ask_about_content` answer arm (the voice-agent tool that answers deep-dive
@@ -28,9 +28,10 @@ Two things:
    produces its answer via one LLM shape (currently arm `C`, a single
    constrained call). This gold, scored through the jury described below, is
    the standing floor to catch regressions and to A/B a candidate shape
-   (e.g. `claims_first`) against the shipped one before it graduates. (It is
-   also what settled the original arm choice — that one-time race, including
-   the rejected 3-call arm `D`, lives in the decision-support record, PR #463.)
+   (e.g. `claims_first`) against the shipped one before it graduates. (It
+   also settled the original arm choice: a one-time race between the shipped
+   `C` and a rejected 3-call pipeline arm `D`, preserved as a separate
+   decision-support record and not maintained here.)
 2. **The regression floor.** Once an arm ships, this same gold is re-run
    against future prompt or model changes to `ask_about_content` — a
    changed prompt that drops the `acceptable` pass rate below the shipped
