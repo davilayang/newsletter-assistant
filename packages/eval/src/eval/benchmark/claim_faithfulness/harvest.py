@@ -1,0 +1,63 @@
+import json
+
+from pathlib import Path
+
+from agent.tools.grounding import build_citable_units
+
+from eval.benchmark.answer_quality import FIXTURES as AQ_FIXTURES
+from eval.benchmark.answer_quality import load_cases, load_gold
+from eval.benchmark.claim_faithfulness.schema import HarvestedClaim
+
+ARMS = ("C", "claims_first", "D")
+
+
+def stratum_tags(cited_indices: list[int], n_units: int, polarity: str) -> list[str]:
+    tags: list[str] = []
+    if not cited_indices:
+        tags.append("uncited")
+    elif any(i < 0 or i >= n_units for i in cited_indices):
+        tags.append("dangling")
+    if polarity == "negative":
+        tags.append("neg_polarity")
+    return tags
+
+
+def explode(
+    row: dict, content_id: str, units: list[str], polarity: str
+) -> list[HarvestedClaim]:
+    out: list[HarvestedClaim] = []
+    for c in row.get("claims", []):
+        ci = c.get("cited_indices", [])
+        out.append(
+            HarvestedClaim(
+                content_id=content_id,
+                iid=row["iid"],
+                claim_text=c["text"],
+                cited_indices=ci,
+                source_arm=row["arm"],
+                stratum_tags=stratum_tags(ci, len(units), polarity),
+            )
+        )
+    return out
+
+
+def harvest(fixtures_dir: Path | None = None) -> list[HarvestedClaim]:
+    fixtures_dir = Path(fixtures_dir) if fixtures_dir else AQ_FIXTURES
+    cases = load_cases()
+    gold = {g.iid: g for g in load_gold()}
+    out: list[HarvestedClaim] = []
+    for arm in ARMS:
+        p = fixtures_dir / f"arm_outputs_{arm}.jsonl"
+        if not p.exists():
+            continue
+        for line in p.read_text().splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            case = cases.get(row["iid"])
+            units = build_citable_units(case.content_md) if case else []
+            g = gold.get(row["iid"])
+            polarity = (g.polarity if g else "") or ""
+            content_id = case.content_id if case else ""
+            out.extend(explode(row, content_id, units, polarity))
+    return out

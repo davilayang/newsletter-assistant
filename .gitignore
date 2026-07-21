@@ -54,3 +54,6 @@ k8s/secret.env
 # jupyter-collaboration scratch (per-session CRDT state)
 packages/eval/notebooks/.jupyter/
 .jupyter_ystore.db
+
+# claim-faithfulness / answer-quality arm run artifacts (reproducible, not gold)
+arm_outputs_*.jsonl
