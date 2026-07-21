@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.14] — 2026-07-21
+
 ### Added
 
 - **Claim-faithfulness gold — the artifact axis for `ask_about_content`** (`packages/eval/src/eval/benchmark/claim_faithfulness/`) — a 100-claim hand-labelled gold that catches *fabricated / overstated* claims at the **claim** unit (ternary `ground` / `hedge` / `reject`), complementing the answer-level `answer_faithfulness` floor which — being a `must_cover` floor — structurally only catches *missed* content. Claims are harvested from real arm runs (neg-polarity / synthesis / extractive strata) plus an Opus-constructed controlled half that guarantees 6-type leap coverage the wild distribution can't; labels come from a blind cross-family (Fable) subagent jury with human adjudication on every `reject` + negative-polarity claim, validated against construction intent at κ=0.73 (22/26 match). Report-only **calibration tooling** — the committed gold (`fixtures/screen_gold.jsonl`) is what a future derived-claim verify-method race will assert against; it gates nothing live. Locked codebook rules: absent-in-source → `reject`, scope/qualifier overstatement → `hedge`, number-distortion → `reject` (a ~2× wrong figure is a wrong fact, not a partial truth). (`packages/eval/src/eval/benchmark/claim_faithfulness/`)
