@@ -72,8 +72,11 @@ exists the shim skips with a record instruction.
 # deterministic regression gate (needs .env.eval; env-skips without it)
 uv run poe test-answer-faithfulness
 
-# record baseline.json / dump per-item outputs + jury labeling packets
+# dump per-item outputs + jury labeling packets (runs/, gitignored)
 uv run python -m eval.benchmark.answer_faithfulness.runner
+
+# re-record the committed floor from a fresh run (writes baseline.json)
+uv run python -m eval.benchmark.answer_faithfulness.runner --record-baseline
 ```
 
 The jury pass is hand-run: the `python -m` dump writes `runs/packets.jsonl`;

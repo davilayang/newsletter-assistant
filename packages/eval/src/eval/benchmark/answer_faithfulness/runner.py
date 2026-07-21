@@ -1,7 +1,9 @@
+import argparse
 import asyncio
 import json
 import statistics
 
+from datetime import date
 from pathlib import Path
 
 from agent.tools.grounding import build_citable_units
@@ -130,6 +132,21 @@ def check_regression(rep: dict, baseline: dict, tol: float = 0.05) -> list[str]:
     return regressed
 
 
+def record_baseline(rep: dict, path: Path) -> dict:
+    # The committed regression floor the shim asserts against: only the
+    # deterministic axes (the jury-scored `acceptable` floor is a manual pass, so
+    # it is deliberately NOT frozen here). Reproducible from a runner pass, never
+    # hand-typed.
+    baseline = {
+        "cite_leak_rate": rep["cite_leak_rate"],
+        "mean_index_correct_rate": rep["mean_index_correct_rate"],
+        "n": rep["n"],
+        "recorded": date.today().isoformat(),
+    }
+    path.write_text(json.dumps(baseline, indent=2) + "\n")
+    return baseline
+
+
 def _print_report(rep: dict) -> None:
     print(
         f"n={rep['n']} acceptable_rate={rep['acceptable_rate']:.2f} "
@@ -143,13 +160,22 @@ def _print_report(rep: dict) -> None:
 if __name__ == "__main__":
     # Dumps per-item outputs + labeling packets for the hand-run jury pass — the
     # one thing the headless shim can't do. Deterministic axes are gated by the
-    # pytest shim (test_answer_faithfulness_eval.py) against baseline.json.
+    # pytest shim (test_answer_faithfulness_eval.py) against baseline.json;
+    # --record-baseline (re)writes that committed floor from this run.
     from eval.benchmark.answer_faithfulness.jury import build_labeling_packet
+    from eval.benchmark.answer_faithfulness.schema import ItemOutput
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--record-baseline",
+        action="store_true",
+        help="write the deterministic axes of this run to baseline.json (the committed floor)",
+    )
+    args = parser.parse_args()
 
     rows = asyncio.run(run_and_score_deterministic())
     gold = {g.iid: g for g in load_gold()}
     cases = load_cases()
-    from eval.benchmark.answer_faithfulness.schema import ItemOutput
 
     with open(OUT_DIR / "packets.jsonl", "w") as f:
         for r in rows:
@@ -162,4 +188,9 @@ if __name__ == "__main__":
     det_only = [
         {**r, "leak": r["cite_leak"], "acceptable": not r["cite_leak"]} for r in rows
     ]
-    _print_report(report(det_only))
+    rep = report(det_only)
+    _print_report(rep)
+    if args.record_baseline:
+        baseline_path = Path(__file__).parent / "baseline.json"
+        record_baseline(rep, baseline_path)
+        print(f"[recorded baseline] {baseline_path}")

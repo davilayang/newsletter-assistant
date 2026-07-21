@@ -45,8 +45,10 @@ class ContentAnswer(BaseModel):
     # model generates properties in declaration order, so declaring claims FIRST
     # forces it to commit cited source pointers before writing the spoken reply —
     # the narrative is then generated conditioned on the claims
-    # (grounding-by-construction). Order is inert to code consumers (all read
-    # fields by name); the effect is on the model's generation.
+    # (grounding-by-construction). The reorder also changes model_dump() /
+    # JSON-schema key order — that reorder IS the lever (the structured-output
+    # call emits properties in this order) — but no code consumer depends on key
+    # order; every reader accesses fields by name.
     claims: list[Claim] = Field(
         default_factory=list
     )  # source pointers — committed first; traced to Langfuse, not spoken, not gated

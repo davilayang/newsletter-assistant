@@ -378,6 +378,25 @@ def test_report_is_flat_and_surfaces_cite_leak_rate():
     assert rep["acceptable_rate"] == 0.5
 
 
+def test_committed_baseline_exists_and_is_valid():
+    # Locks the gate against silently no-opping: the pytest shim SKIPS when
+    # baseline.json is absent, so a missing/malformed floor turns the merge gate
+    # into a no-op. The committed floor must exist and carry the deterministic
+    # axes the shim asserts (cite_leak_rate, mean_index_correct_rate).
+    import json
+
+    from eval.benchmark.answer_faithfulness import FIXTURES
+
+    baseline_path = FIXTURES.parent / "baseline.json"
+    assert (
+        baseline_path.exists()
+    ), "baseline.json missing — the regression gate would no-op"
+    b = json.loads(baseline_path.read_text())
+    assert "cite_leak_rate" in b
+    assert "mean_index_correct_rate" in b
+    assert isinstance(b["n"], int) and b["n"] == 31
+
+
 def test_check_regression_flags_dropped_axes():
     from eval.benchmark.answer_faithfulness.runner import check_regression
 
