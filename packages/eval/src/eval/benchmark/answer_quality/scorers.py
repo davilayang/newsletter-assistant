@@ -30,7 +30,7 @@ def _gold_units_for(support_substring: str, norm_units: list[str]) -> set[int]:
 
 def index_correctness(out: ArmOutput, gold: GoldItem, units: list[str]) -> dict:
     norm_units = [_norm(u) for u in units]
-    cited = set()
+    cited: set[int] = set()
     for c in out.claims:
         cited.update(i for i in c.cited_indices if 0 <= i < len(units))
     covered = 0
