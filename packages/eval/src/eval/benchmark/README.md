@@ -44,6 +44,22 @@ Two suites:
   artifacts, not committed gold), and prints a deterministic-only report table;
   the paired McNemar (current vs candidate) needs the merged (jury-labeled) rows
   to reflect the real `acceptable` gate.
+- `claim_faithfulness/` — the **claim-level companion gold** to
+  `answer_faithfulness/`. Where the answer gold's `must_cover` floor catches
+  content the answer *missed*, this gold catches content the answer
+  *fabricated / overstated*, labelling each individually emitted claim ternary
+  `ground` / `hedge` / `reject` against the numbered source. 100 hand-labelled
+  claims — harvested from real arm runs (neg-polarity / synthesis / extractive
+  strata) plus an Opus-constructed controlled half that guarantees 6-type leap
+  coverage — labelled by a blind cross-family (Fable) subagent jury with human
+  adjudication on every `reject` + negative-polarity claim. **Report-only
+  calibration tooling**: it validates the blind judge against construction
+  intent (κ=0.73) and gates nothing live; the committed `fixtures/screen_gold.jsonl`
+  is what a future derived-claim verify-method decision race will assert
+  against. Deterministic strata tagging (`harvest.stratum_tags`) and the κ
+  computation are pure/offline; the labeling flow is hand-run (no in-code judge —
+  a same-family judge self-prefers). Unit tests:
+  `tests/eval/test_claim_faithfulness_gold.py`. See `claim_faithfulness/README.md`.
 
 ## When to reach for it vs siblings
 
@@ -69,6 +85,11 @@ benchmark/
 │   ├── arms.py                             ARMS registry + run_arm (C shipped-current / claims_first candidate)
 │   ├── jury.py                             build_labeling_packet, must_recall_from_facts, calibration_split, calibration_agreement (hand-run jury tooling)
 │   └── runner.py                           run_and_score_deterministic (API), merge_verdicts / mcnemar_discordance / report (pure)
+├── claim_faithfulness/                     claim-level companion gold (fabrication/overstatement) — report-only calibration tooling, see claim_faithfulness/README.md
+│   ├── fixtures/                           pilot_* + screen_* claims/gold/intended jsonl (100-claim ternary gold + codebook README)
+│   ├── schema.py                           HarvestedClaim, ClaimVerdict
+│   ├── harvest.py                          explode arm-run claims → per-claim rows + stratum_tags (pure)
+│   └── label_io.py                         blind labeling-packet builder, ternary loaders, Cohen's κ agreement
 └── extraction/
     ├── fixtures/
     │   └── extraction_golden.yaml          GoldenItem corpus (dev / held_out / adversarial splits)
