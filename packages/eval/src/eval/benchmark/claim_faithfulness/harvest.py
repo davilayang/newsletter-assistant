@@ -8,6 +8,10 @@ from eval.benchmark.answer_faithfulness import FIXTURES as AQ_FIXTURES
 from eval.benchmark.answer_faithfulness import load_cases, load_gold
 from eval.benchmark.claim_faithfulness.schema import HarvestedClaim
 
+# The answer arms whose emitted claims harvest() explodes (reads
+# answer_faithfulness/fixtures/arm_outputs_<arm>.jsonl). The gold's constructed
+# half (source_arm="constructed") is Opus-authored and added directly to the
+# claim fixtures — it bypasses harvest() and is intentionally absent here.
 ARMS = ("C", "claims_first", "D")
 
 
