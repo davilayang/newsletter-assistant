@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.15] — 2026-07-21
+
 ### Changed
 
 - **`ask_about_content` now commits its cited source claims before generating the spoken reply (grounding-by-construction).** Flipped the `ContentAnswer` field order so `claims` is declared before `rendered_answer`; under OpenAI strict `json_schema` decoding the model generates properties in declaration order, so it commits citable claims first and the spoken narrative is then produced conditioned on them. The reorder also changes `model_dump()` / JSON-schema key order — that *is* the lever (the structured-output call emits properties in this order) — but no code consumer depends on key order; every reader accesses fields by name. (`services/agent/src/agent/tools/grounding.py`)
