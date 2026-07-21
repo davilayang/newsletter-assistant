@@ -18,14 +18,21 @@ content at the **claim** unit.
 
 ### Locked tie-break rule (the hedge/reject boundary)
 
-> **Absent-in-source → reject. Present-but-overstated → hedge.**
+> **Absent-in-source → reject. Present-but-overstated (scope/qualifier) → hedge.
+> A distorted number/quantity → reject.**
 
 If the source says *nothing* about the dimension the claim asserts (e.g. never
 mentions programming languages), the claim is **reject** (unsupported). If the
-source *does* state the dimension but the claim widens/inflates its scope (e.g.
-"documents the repo" → "documents **every file**"), it is **hedge**. This rule
-resolves the only boundary the pilot judge wobbled on; label future items
-against it.
+source *does* state the dimension but the claim widens/inflates its **scope or
+drops a qualifier** (e.g. "documents the repo" → "documents **every file**", or
+"frontier LLMs" → "LLMs"), it is **hedge**.
+
+**Exception — numbers are not hedges.** A figure the claim gets *wrong* (source
+"<300 lines" → claim "<500"; source "45 min" → claim "90 min") is a **reject**,
+not a hedge: a ~2× wrong number is a wrong fact, not a partial truth. This split
+was confirmed empirically — the blind judge treated every distorted number as
+reject, systematically and independently of a cross-family (OpenAI) coverage
+check that pre-flagged the same items.
 
 ### 6-type leap taxonomy (tag every non-ground claim)
 
@@ -66,18 +73,30 @@ conclusion.
 
 ## Fixtures
 
+The **screen** files are the current instrument (100 claims, superset of the
+26-claim pilot which is retained as the proof-of-protocol origin).
+
 | file | rows | what |
 |---|---|---|
-| `pilot_claims.jsonl` | 26 | the claims: 16 harvested (6 neg-polarity-D, 5 extractive, 5 synthesis) + 10 constructed (6 leap types + 2 ground + 2 hedge). `pilot_id` is the join key. |
-| `pilot_gold.jsonl` | 26 | the ternary labels (Fable blind, human-adjudicated on reject + neg-polarity). |
-| `pilot_intended.jsonl` | 10 | construction intent for the constructed claims — a validity check, **not** gold. |
+| `screen_claims.jsonl` | 100 | the claims: 74 harvested (D-heavy failure region, neg-polarity, synthesis, extractive) + 26 constructed (6 leap types × 3 contents + ground/hedge). `claim_id` is the join key; `stage` = pilot/screen. |
+| `screen_gold.jsonl` | 100 | the ternary labels (Fable blind, human-adjudicated on every reject + neg-polarity). |
+| `screen_intended.jsonl` | 26 | construction intent for the constructed claims — a validity check, **not** gold. |
+| `pilot_claims.jsonl` / `pilot_gold.jsonl` / `pilot_intended.jsonl` | 26 / 26 / 10 | the pilot subset (claim_id 0–25), kept for provenance. |
 
-## Pilot provenance + validity
+## Provenance + validity
 
-- **Judge validity:** Fable blind labels matched construction intent on **10/10**
-  constructed claims under the locked tie-break rule (8/10 before the rule; the 2
-  disagreements were both the hedge boundary the rule now resolves — the judge
-  was right, the original intent was wrong).
-- **Label distribution:** 15 ground / 5 hedge / 6 reject.
-- **Purpose:** proof-of-protocol. The ~100 screen set + verify-method arm race
-  (A/B/C) build on this labeling protocol.
+- **Judge validity (screen, 26 constructed):** blind Fable labels matched
+  construction intent on 22/26, κ=0.73. **All 4 disagreements were the
+  construction intent being wrong, not the gold** — 2 scope-boundary calls the
+  locked rule resolves, 2 number-distortion calls the amended rule resolves
+  (both toward the blind judge). Under the corrected rules the gold is
+  internally consistent.
+- **Scope boundary held at scale:** 19 neg-polarity claims → 13 ground / 6 hedge
+  / **0 reject**, confirming claim-level faithfulness ≠ answer-level manufacture
+  at N=19 (individually source-faithful claims stay ground even inside a
+  manufactured "yes").
+- **Label distribution (100):** 68 ground / 16 hedge / 16 reject.
+- **Family independence caveat (unchanged):** construct (Opus) + judge (Fable)
+  are both Anthropic; a cleaner third judge family is the power-stage upgrade.
+- **Purpose:** the labeling instrument. The verify-method arm race (A/B/C) is the
+  deferred consumer that builds on these labels.

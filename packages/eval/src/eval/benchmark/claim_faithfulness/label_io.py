@@ -44,6 +44,22 @@ def load_pilot_gold() -> dict[int, ClaimVerdict]:
     return ingest_ternary_verdicts(rows)
 
 
+def load_screen_claims() -> list[dict]:
+    with open(FIXTURES / "screen_claims.jsonl") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def load_screen_gold() -> dict[int, ClaimVerdict]:
+    out: dict[int, ClaimVerdict] = {}
+    for line in (FIXTURES / "screen_gold.jsonl").read_text().splitlines():
+        if line.strip():
+            r = json.loads(line)
+            out[r["claim_id"]] = ClaimVerdict(
+                label=r["label"], leap_type=r.get("leap_type")
+            )
+    return out
+
+
 def build_labeling_packet(claim: dict, question: str, units: list[str]) -> str:
     numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
     return (
@@ -104,6 +120,8 @@ __all__ = [
     "RUBRIC",
     "load_pilot_claims",
     "load_pilot_gold",
+    "load_screen_claims",
+    "load_screen_gold",
     "build_labeling_packet",
     "packets_for_pilot",
     "ingest_ternary_verdicts",

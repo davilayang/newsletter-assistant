@@ -47,6 +47,14 @@ def test_pilot_gold_loads_and_joins_to_claims():
     assert all(v.label in ("ground", "hedge", "reject") for v in gold.values())
 
 
+def test_screen_gold_loads_and_joins_to_claims():
+    gold = label_io.load_screen_gold()
+    claim_ids = {c["claim_id"] for c in label_io.load_screen_claims()}
+    assert len(gold) == 100
+    assert set(gold) == claim_ids  # every claim labeled, every label joins
+    assert all(v.label in ("ground", "hedge", "reject") for v in gold.values())
+
+
 def test_ternary_agreement_kappa():
     a = {
         0: ClaimVerdict(label="ground"),
