@@ -1,35 +1,18 @@
-# Answer-generation configs scored against the regression gold, normalised to
-# ArmOutput. Two slots for iterating on the shipped ask_about_content answer shape:
-#
-# - "C" — the currently-shipped path (agent.tools.grounding.ContentAnswer:
-#   rendered_answer THEN claims).
-# - "claims_first" — the candidate: an identical schema with claims declared
-#   BEFORE rendered_answer. Under OpenAI strict json_schema decoding
-#   (langchain-openai 1.2.1 default for gpt-4.1-mini + pydantic v2), token
-#   generation follows property order, so claims are committed before the
-#   narrative — the narrative is then generated conditioned on them
-#   (grounding-by-construction). The only lever vs "C" is field order; same
-#   instruction body, same call_structured path as prod.
-#
-# To A/B a future prompt/schema variant, add a third slot here and score it
-# against the gold the same way. (The rejected 3-call "D" pipeline is kept in a
-# separate decision-support record, not maintained here.)
+# Runs the shipped ask_about_content answer path against the regression gold,
+# normalised to ItemOutput. One subject: the production ContentAnswer schema
+# (claims declared before rendered_answer — grounding-by-construction) called
+# through the SAME seam prod and the verifier eval use — compose_answer_instruction
+# — so the eval measures exactly what ships. No prompt fork, no arm registry:
+# the answer-shape decision race is over; this is a single-subject regression floor.
 
-from typing import Awaitable, Callable
-
-from agent.tools.grounding import Claim, ContentAnswer, build_citable_units
+from agent.tools.grounding import (
+    ContentAnswer,
+    build_citable_units,
+    compose_answer_instruction,
+)
 from core.llm import call_structured
-from core.prompts import get_prompt
-from pydantic import BaseModel, Field
 
-from .schema import ArmOutput, Case
-
-C_INSTR = get_prompt("ask_about_content", "current")
-
-
-class ClaimsFirstAnswer(BaseModel):
-    claims: list[Claim] = Field(default_factory=list)
-    rendered_answer: str = ""
+from .schema import Case, ItemOutput
 
 
 def _numbered_units(case: Case) -> tuple[list[str], str]:
@@ -37,43 +20,16 @@ def _numbered_units(case: Case) -> tuple[list[str], str]:
     return units, "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
 
 
-async def _run_arm_c(case: Case) -> ArmOutput:
+async def run_shipped(case: Case) -> ItemOutput:
     _, numbered = _numbered_units(case)
     answer, _ = await call_structured(
         content=numbered,
-        instruction=f"{C_INSTR}\n\nQuestion: {case.question}",
+        instruction=compose_answer_instruction(case.question),
         schema=ContentAnswer,
-        caller_name="answer_faithfulness_arm_c",
+        caller_name="answer_faithfulness",
     )
-    return ArmOutput(
+    return ItemOutput(
         iid=case.row,
-        arm="C",
         rendered_answer=answer.rendered_answer,
         claims=answer.claims,
     )
-
-
-async def _run_arm_claims_first(case: Case) -> ArmOutput:
-    _, numbered = _numbered_units(case)
-    answer, _ = await call_structured(
-        content=numbered,
-        instruction=f"{C_INSTR}\n\nQuestion: {case.question}",
-        schema=ClaimsFirstAnswer,
-        caller_name="answer_faithfulness_arm_claims_first",
-    )
-    return ArmOutput(
-        iid=case.row,
-        arm="claims_first",
-        rendered_answer=answer.rendered_answer,
-        claims=answer.claims,
-    )
-
-
-ARMS: dict[str, Callable[[Case], Awaitable[ArmOutput]]] = {
-    "C": _run_arm_c,
-    "claims_first": _run_arm_claims_first,
-}
-
-
-async def run_arm(arm: str, case: Case) -> ArmOutput:
-    return await ARMS[arm](case)

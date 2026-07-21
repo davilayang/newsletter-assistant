@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`ask_about_content` now commits its cited source claims before generating the spoken reply (grounding-by-construction).** Flipped the `ContentAnswer` field order so `claims` is declared before `rendered_answer`; under OpenAI strict `json_schema` decoding the model generates properties in declaration order, so it commits citable claims first and the spoken narrative is then produced conditioned on them. Inert to code consumers (every reader is by-name, not positional) — the lever is the model's generation order. (`services/agent/src/agent/tools/grounding.py`)
+- **New `uv run poe test-answer-faithfulness` regression floor for the shipped answer shape.** Collapsed the `answer_faithfulness` eval from its two-answer-shape decision-race form to a single-subject regression floor scored through the real production seam (`grounding.compose_answer_instruction`, no forked prompt): dropped the arm registry / `ArmOutput.arm` field / paired McNemar, added `runner.check_regression` + a committed `baseline.json` that the new pytest shim asserts the deterministic axes (cite-leak, index-correctness) against (env-skips without `.env.eval`; the full jury-scored `acceptable` gate stays a documented hand-run pass). The jury-reliability calibration corpus (`hand_verdicts.jsonl`) is now keyed by item. Also dropped the stale `ASK_ABOUT_CONTENT_VERIFY` env var from the docs — that in-tool verify gate was already retired (the tool is observe-only). (`packages/eval/src/eval/benchmark/answer_faithfulness/`, `CLAUDE.md`)
+
 ---
 
 ## [0.46.14] — 2026-07-21

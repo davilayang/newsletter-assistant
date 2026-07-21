@@ -27,8 +27,9 @@ def load_hand_verdicts() -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-from eval.benchmark.answer_faithfulness.arms import run_arm  # noqa: E402
+from eval.benchmark.answer_faithfulness.arms import run_shipped  # noqa: E402
 from eval.benchmark.answer_faithfulness.runner import (  # noqa: E402
+    check_regression,
     merge_verdicts,
     report,
     run_and_score_deterministic,
@@ -39,8 +40,9 @@ __all__ = [
     "load_cases",
     "load_hand_verdicts",
     "FIXTURES",
-    "run_arm",
+    "run_shipped",
     "run_and_score_deterministic",
     "merge_verdicts",
     "report",
+    "check_regression",
 ]
