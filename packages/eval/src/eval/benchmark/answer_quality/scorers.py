@@ -1,7 +1,8 @@
 import re
 
 from agent.tools.grounding import answer_stats
-from eval.benchmark.answer_quality.schema import ArmOutput, Case, GoldItem
+
+from eval.benchmark.answer_quality.schema import ArmOutput, GoldItem
 
 _LEAK = re.compile(r"\[\d+")
 _WS = re.compile(r"\s+")
