@@ -1,6 +1,8 @@
 # ask_about_content answer-shape — decision record
 
-**Not for merge.** Decision-support branch (mirrors PR #453's convention). Review here, then **close (do not merge)** once the maintained regression substrate lands off `main` (branch `feat/aac-answer-regression-gold`). This branch preserves the one-time three-arm race — including the rejected Arm D pipeline — as the reproducible record of *how* the answer shape was chosen; it is not the thing you maintain.
+**Not for merge.** Decision-support branch (mirrors PR #453's convention). Review here, then **close (do not merge)** once the maintained regression substrate lands off `main` (branch `feat/aac-answer-regression-gold`, PR #465). This branch preserves the one-time three-arm race — including the rejected Arm D pipeline — as the reproducible record of *how* the answer shape was chosen; it is not the thing you maintain.
+
+> **Naming note:** this record keeps the decision-time package name `answer_quality/`. The maintained substrate was renamed to **`answer_faithfulness/`** (PR #465) — "quality" was vague and overclaimed a fluency axis the gold doesn't measure; the gold scores *source-faithful answering*. Follow the substrate branch for the current name.
 
 ## Decision
 
