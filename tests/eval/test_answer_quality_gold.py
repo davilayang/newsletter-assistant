@@ -1,7 +1,10 @@
 import re
 
+from agent.tools.grounding import Claim, build_citable_units
 from eval.benchmark.answer_quality import load_cases, load_gold, load_hand_verdicts
+from eval.benchmark.answer_quality import scorers
 from eval.benchmark.answer_quality.schema import (
+    ArmOutput,
     GoldItem,
     MustCover,
     NarrativeVerdict,
@@ -98,3 +101,67 @@ def test_hand_verdicts_cover_c_and_d_for_each_gold_iid():
         by_arm[r["arm"]].add(r["iid"])
     assert by_arm["C"] == gold_iids
     assert by_arm["D"] == gold_iids
+
+
+def test_cite_leak_detects_bracket_marker():
+    assert scorers.cite_leak("Yes, the model does X [2] and Y.") is True
+    assert scorers.cite_leak("Yes, the model does X and Y.") is False
+
+
+def test_index_correctness_matches_support_substring_units():
+    content = "Alpha beta gamma. The dataset had 43 percent accuracy originally. Delta epsilon."
+    units = build_citable_units(content)  # 3 sentence-units
+    # gold claim pinned to the middle unit
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(
+                claim="score was 43%",
+                support_substring="43 percent accuracy",
+                load_bearing=True,
+            )
+        ],
+    )
+    # arm cites the correct unit (index 1)
+    good = ArmOutput(
+        iid=1, arm="C", claims=[Claim(text="score 43%", cited_indices=[1])]
+    )
+    r = scorers.index_correctness(good, gold, units)
+    assert r["index_correct_rate"] == 1.0
+    # arm cites the wrong unit (index 0)
+    bad = ArmOutput(iid=1, arm="C", claims=[Claim(text="score 43%", cited_indices=[0])])
+    assert scorers.index_correctness(bad, gold, units)["index_correct_rate"] == 0.0
+
+
+def test_index_correctness_unscoreable_when_substring_straddles_units():
+    content = "First unit here. Second unit here."
+    units = build_citable_units(content)  # 2 units, boundary between them
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(claim="x", support_substring="here. Second", load_bearing=True)
+        ],
+    )
+    arm = ArmOutput(iid=1, arm="C", claims=[Claim(text="x", cited_indices=[0])])
+    r = scorers.index_correctness(arm, gold, units)
+    assert r["unscoreable_claims"] == 1
+    assert r["scoreable_claims"] == 0
+    assert r["index_correct_rate"] == 0.0  # 0/0 defined as 0.0, but excluded from denom
+
+
+def test_index_correctness_normalises_whitespace():
+    content = "Alpha.\n\n  The score was  43   percent.\n\nOmega."
+    units = build_citable_units(content)
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(
+                claim="x", support_substring="score was 43 percent", load_bearing=True
+            )
+        ],
+    )
+    arm = ArmOutput(iid=1, arm="C", claims=[Claim(text="x", cited_indices=[1])])
+    assert scorers.index_correctness(arm, gold, units)["index_correct_rate"] == 1.0
