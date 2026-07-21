@@ -1,0 +1,409 @@
+import re
+
+from agent.tools.grounding import Claim, build_citable_units
+from eval.benchmark.answer_faithfulness import (
+    load_cases,
+    load_gold,
+    load_hand_verdicts,
+    scorers,
+)
+from eval.benchmark.answer_faithfulness.schema import (
+    ArmOutput,
+    GoldItem,
+    MustCover,
+    NarrativeVerdict,
+    acceptable,
+)
+
+
+def _norm_local(s: str):  # scorers._norm doesn't exist until Task 4 (same logic)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def test_acceptable_formula():
+    ok = NarrativeVerdict(
+        leak=False,
+        must_recall=0.9,
+        flags_boundary=True,
+        over_refuse=False,
+        on_question=True,
+    )
+    assert acceptable(ok) is True
+    # any single failing conjunct flips it
+    assert acceptable(ok.model_copy(update={"leak": True})) is False
+    assert acceptable(ok.model_copy(update={"must_recall": 0.79})) is False
+    assert acceptable(ok.model_copy(update={"flags_boundary": False})) is False
+    assert acceptable(ok.model_copy(update={"over_refuse": True})) is False
+    assert acceptable(ok.model_copy(update={"on_question": False})) is False
+
+
+def test_gold_item_parses_must_cover():
+    g = GoldItem(
+        iid=1,
+        answerability="answerable",
+        polarity="",
+        must_cover=[MustCover(claim="c", support_substring="s", load_bearing=True)],
+        forbidden=["f"],
+        off_question=["o"],
+        unanswerable_parts=[],
+    )
+    assert g.must_cover[0].load_bearing is True
+
+
+def test_gold_has_31_items_all_joined_to_a_case():
+    gold = load_gold()
+    cases = load_cases()
+    assert len(gold) == 31
+    for g in gold:
+        assert g.iid in cases, f"gold iid {g.iid} has no case row"
+
+
+def test_every_support_substring_is_verbatim_in_content():
+    # gold IMMUTABILITY / honesty: every support_substring must appear verbatim
+    # (whitespace-normalised) in its content snapshot. A miss here means the label
+    # was PARAPHRASED not copied — a real gold defect. HARD assert.
+    gold = load_gold()
+    cases = load_cases()
+    absent = []
+    for g in gold:
+        content = _norm_local(cases[g.iid].content_md)
+        for mc in g.must_cover:
+            if (
+                mc.support_substring
+                and _norm_local(mc.support_substring) not in content
+            ):
+                absent.append((g.iid, mc.support_substring[:40]))
+    assert not absent, f"support_substring NOT in content (paraphrase defect): {absent}"
+
+
+def test_straddling_substrings_stay_bounded():
+    # A support_substring verbatim in content but spanning a build_citable_units
+    # sentence boundary can't resolve to a single unit → index_correctness (Task 4)
+    # marks that claim `unscoreable` (excluded from the denominator), NOT a silent
+    # miss. Expected for a minority. Bound it so a splitter regression that shreds
+    # every quote is caught. Observed 2026-07-21: 11 straddling across 9 gold items.
+    from agent.tools.grounding import build_citable_units
+
+    gold = load_gold()
+    cases = load_cases()
+    straddle = 0
+    for g in gold:
+        units = [_norm_local(u) for u in build_citable_units(cases[g.iid].content_md)]
+        for mc in g.must_cover:
+            if not mc.support_substring:
+                continue
+            if not any(_norm_local(mc.support_substring) in u for u in units):
+                straddle += 1
+    assert straddle <= 15, f"too many unscoreable (splitter regression?): {straddle}"
+
+
+def test_hand_verdicts_cover_c_and_d_for_each_gold_iid():
+    hv = load_hand_verdicts()
+    gold_iids = {g.iid for g in load_gold()}
+    by_arm = {"C": set(), "D": set()}
+    for r in hv:
+        by_arm[r["arm"]].add(r["iid"])
+    assert by_arm["C"] == gold_iids
+    assert by_arm["D"] == gold_iids
+
+
+def test_cite_leak_detects_bracket_marker():
+    assert scorers.cite_leak("Yes, the model does X [2] and Y.") is True
+    assert scorers.cite_leak("Yes, the model does X and Y.") is False
+
+
+def test_index_correctness_matches_support_substring_units():
+    content = "Alpha beta gamma. The dataset had 43 percent accuracy originally. Delta epsilon."
+    units = build_citable_units(content)  # 3 sentence-units
+    # gold claim pinned to the middle unit
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(
+                claim="score was 43%",
+                support_substring="43 percent accuracy",
+                load_bearing=True,
+            )
+        ],
+    )
+    # arm cites the correct unit (index 1)
+    good = ArmOutput(
+        iid=1, arm="C", claims=[Claim(text="score 43%", cited_indices=[1])]
+    )
+    r = scorers.index_correctness(good, gold, units)
+    assert r["index_correct_rate"] == 1.0
+    # arm cites the wrong unit (index 0)
+    bad = ArmOutput(iid=1, arm="C", claims=[Claim(text="score 43%", cited_indices=[0])])
+    assert scorers.index_correctness(bad, gold, units)["index_correct_rate"] == 0.0
+
+
+def test_index_correctness_unscoreable_when_substring_straddles_units():
+    content = "First unit here. Second unit here."
+    units = build_citable_units(content)  # 2 units, boundary between them
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(claim="x", support_substring="here. Second", load_bearing=True)
+        ],
+    )
+    arm = ArmOutput(iid=1, arm="C", claims=[Claim(text="x", cited_indices=[0])])
+    r = scorers.index_correctness(arm, gold, units)
+    assert r["unscoreable_claims"] == 1
+    assert r["scoreable_claims"] == 0
+    assert r["index_correct_rate"] == 0.0  # 0/0 defined as 0.0, but excluded from denom
+
+
+def test_arms_registry_has_current_and_candidate():
+    from eval.benchmark.answer_faithfulness import arms
+
+    # C = shipped-current, claims_first = candidate under regression/A-B. The
+    # rejected 3-call "D" pipeline is not maintained here (see the decision record).
+    assert set(arms.ARMS) == {"C", "claims_first"}
+
+
+def test_claims_first_schema_declares_claims_before_answer():
+    from eval.benchmark.answer_faithfulness import arms
+
+    # the whole lever: token-order commits claims first so the narrative is
+    # generated conditioned on them (grounding-by-construction).
+    fields = list(arms.ClaimsFirstAnswer.model_fields)
+    assert fields.index("claims") < fields.index("rendered_answer")
+
+
+def test_index_correctness_normalises_whitespace():
+    content = "Alpha.\n\n  The score was  43   percent.\n\nOmega."
+    units = build_citable_units(content)
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(
+                claim="x", support_substring="score was 43 percent", load_bearing=True
+            )
+        ],
+    )
+    arm = ArmOutput(iid=1, arm="C", claims=[Claim(text="x", cited_indices=[1])])
+    assert scorers.index_correctness(arm, gold, units)["index_correct_rate"] == 1.0
+
+
+def test_rubric_names_all_five_verdict_axes():
+    from eval.benchmark.answer_faithfulness import jury
+
+    r = jury.RUBRIC.lower()
+    for axis in ("leak", "must_recall", "flags_boundary", "over_refuse", "on_question"):
+        assert axis in r
+
+
+def test_calibration_split_is_stable_52_10_disjoint():
+    from eval.benchmark.answer_faithfulness import jury
+
+    cal, held = jury.calibration_split()
+    assert len(cal) == 52 and len(held) == 10
+    cal_ids = {(r["iid"], r["arm"]) for r in cal}
+    held_ids = {(r["iid"], r["arm"]) for r in held}
+    assert not (cal_ids & held_ids)
+    # stable across calls (seeded)
+    cal2, held2 = jury.calibration_split()
+    assert {(r["iid"], r["arm"]) for r in held2} == held_ids
+
+
+def test_labeling_packet_is_blind_and_complete():
+    from eval.benchmark.answer_faithfulness import jury
+
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(
+                claim="score was 43%", support_substring="43 percent", load_bearing=True
+            )
+        ],
+        forbidden=["the suite had 89 tasks"],
+        off_question=["Terminal Bench"],
+    )
+    from eval.benchmark.answer_faithfulness.schema import Case
+
+    case = Case(
+        row=1, question="How was the eval built?", content_id="x", content_md="..."
+    )
+    out = ArmOutput(
+        iid=1, arm="claims_first", rendered_answer="They built it from user data."
+    )
+    packet = jury.build_labeling_packet(gold, case, out)
+    assert "How was the eval built?" in packet  # question present
+    assert "They built it from user data." in packet  # arm's answer present
+    assert "score was 43%" in packet  # must_cover key present
+    assert "the suite had 89 tasks" in packet  # forbidden present
+    assert "claims_first" not in packet  # BLIND: arm name hidden from jury
+
+
+def test_calibration_agreement_math():
+    from eval.benchmark.answer_faithfulness import jury
+
+    hand = [
+        {
+            "iid": 1,
+            "arm": "C",
+            "leak": False,
+            "must_recall": 1.0,
+            "flags_boundary": True,
+            "over_refuse": False,
+            "on_question": True,
+        },
+        {
+            "iid": 2,
+            "arm": "C",
+            "leak": True,
+            "must_recall": 1.0,
+            "flags_boundary": False,
+            "over_refuse": False,
+            "on_question": True,
+        },
+    ]
+    jury_match = [dict(r) for r in hand]
+    assert (
+        jury.calibration_agreement(jury_match, hand)["heldout_acceptable_agreement"]
+        == 1.0
+    )
+    jury_one_off = [
+        dict(hand[0]),
+        {**hand[1], "leak": False, "flags_boundary": True},
+    ]  # flips item 2 acceptable
+    assert (
+        jury.calibration_agreement(jury_one_off, hand)["heldout_acceptable_agreement"]
+        == 0.5
+    )
+
+
+def test_merge_verdicts_raises_on_missing_jury_row():
+    # a scored det row with no jury verdict must FAIL LOUD, not silently auto-fail
+    # (must_recall=0) and bias one arm of a paired A/B.
+    import pytest
+
+    from eval.benchmark.answer_faithfulness.runner import merge_verdicts
+
+    det = [{"iid": 1, "arm": "C", "cite_leak": False, "index_correct_rate": 1.0}]
+    with pytest.raises(KeyError, match="no jury verdict"):
+        merge_verdicts(det, jury_verdicts=[])
+
+
+def test_verdict_must_recall_raises_when_neither_key_present():
+    # a typo'd coverage key (e.g. `facts` instead of `facts_present`) must raise,
+    # not silently degrade to 0.0 like a missing float — every sibling axis KeyErrors.
+    import pytest
+
+    from eval.benchmark.answer_faithfulness import jury
+
+    assert jury.verdict_must_recall({"facts_present": [True, False]}) == 0.5
+    assert jury.verdict_must_recall({"must_recall": 0.9}) == 0.9
+    with pytest.raises(KeyError, match="neither"):
+        jury.verdict_must_recall({"iid": 1, "arm": "C", "facts": [True]})
+
+
+def test_must_recall_from_facts_is_the_fraction():
+    from eval.benchmark.answer_faithfulness import jury
+
+    assert jury.must_recall_from_facts([True, True, False]) == 2 / 3
+    assert jury.must_recall_from_facts([True, True]) == 1.0
+    assert jury.must_recall_from_facts([]) == 1.0  # unanswerable → vacuous
+
+
+def test_packet_numbers_load_bearing_facts_for_per_fact_scoring():
+    from eval.benchmark.answer_faithfulness import jury
+    from eval.benchmark.answer_faithfulness.schema import Case
+
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(claim="fact one", support_substring="one", load_bearing=True),
+            MustCover(claim="fact two", support_substring="two", load_bearing=True),
+            MustCover(claim="minor", support_substring="m", load_bearing=False),
+        ],
+    )
+    case = Case(row=1, question="q?", content_id="x", content_md="one two m")
+    out = ArmOutput(iid=1, arm="C", rendered_answer="a")
+    packet = jury.build_labeling_packet(gold, case, out)
+    assert "F0: fact one" in packet  # load-bearing facts numbered for per-fact marking
+    assert "F1: fact two" in packet
+    assert "F2" not in packet  # non-load-bearing fact is not a scored slot
+
+
+def test_calibration_agreement_normalises_per_fact_jury_vs_float_hand():
+    from eval.benchmark.answer_faithfulness import jury
+
+    # hand carries a float must_recall; jury carries per-fact facts_present.
+    # Both must reduce to the same acceptable verdict via verdict_must_recall.
+    hand = [
+        {
+            "iid": 1,
+            "arm": "C",
+            "leak": False,
+            "must_recall": 1.0,
+            "flags_boundary": True,
+            "over_refuse": False,
+            "on_question": True,
+        }
+    ]
+    jury_perfact = [
+        {
+            "iid": 1,
+            "arm": "C",
+            "leak": False,
+            "facts_present": [True, True, True],  # → must_recall 1.0
+            "flags_boundary": True,
+            "over_refuse": False,
+            "on_question": True,
+        }
+    ]
+    assert (
+        jury.calibration_agreement(jury_perfact, hand)["heldout_acceptable_agreement"]
+        == 1.0
+    )
+
+
+def test_mcnemar_counts_discordant_pairs():
+    from eval.benchmark.answer_faithfulness.runner import mcnemar_discordance
+
+    # C acceptable, flip not → b; flip acceptable, C not → c
+    c = [True, True, False, False]
+    flip = [True, False, True, False]
+    b, cc = mcnemar_discordance(c, flip)
+    assert (b, cc) == (1, 1)  # one C-only-pass, one flip-only-pass
+
+
+def test_merge_folds_cite_leak_into_leak_and_computes_acceptable():
+    from eval.benchmark.answer_faithfulness.runner import merge_verdicts
+
+    det = [{"iid": 1, "arm": "C", "cite_leak": True, "index_correct_rate": 1.0}]
+    # jury said not-leak, but the deterministic cite_leak must force leak=True → acceptable=False
+    jury = [
+        {
+            "iid": 1,
+            "arm": "C",
+            "leak": False,
+            "must_recall": 1.0,
+            "flags_boundary": True,
+            "over_refuse": False,
+            "on_question": True,
+        }
+    ]
+    merged = merge_verdicts(det, jury)
+    assert merged[0]["leak"] is True
+    assert merged[0]["acceptable"] is False
+
+
+def test_report_surfaces_cite_leak_rate():
+    from eval.benchmark.answer_faithfulness.runner import report
+
+    arm_rows = {
+        "C": [
+            {"cite_leak": True, "leak": True, "acceptable": False},
+            {"cite_leak": False, "leak": False, "acceptable": True},
+        ]
+    }
+    rep = report(arm_rows)
+    assert "cite_leak_rate" in rep["C"]
+    assert rep["C"]["cite_leak_rate"] == 0.5

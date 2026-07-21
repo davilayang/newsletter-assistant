@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.13] — 2026-07-21
+
+### Added
+
+- **Answer-faithfulness regression gold for the shipped `ask_about_content` answer shape** (`packages/eval/src/eval/benchmark/answer_faithfulness/`) — a committed 31-item gold (real post-2026-06-15 prod questions + blind-authored answer keys + a self-contained codebook) with deterministic offline scorers (`cite_leak`, `index_correctness` against the gold's cited-unit map, claim hygiene) and a cross-family subagent-jury narrative axis; `runner.py` scores the current shipped config and A/Bs one candidate answer shape, reporting a paired McNemar on the `acceptable` gate. `must_recall` is scored **per-fact** — the jury marks each load-bearing `must_cover` fact present/absent and `jury.must_recall_from_facts` computes the fraction — after a holistic-float convention proved unreproducible between two cross-family jurors (calibration agreement 0.60 → 0.90). The surface currently carries a residual two-shape comparison (the shipped narrative-first answer vs a claims-first candidate) that collapses to a single subject once the candidate ships. (`packages/eval/src/eval/benchmark/answer_faithfulness/`)
+- **Cross-surface eval conventions in `packages/eval/STYLEGUIDE.md`** — one normative rule per axis (fixtures home, subject seam, determinism, judge/jury, run mode, baseline/gate) plus a surface-role lifecycle rule (declare a surface as decision-race / regression-floor / calibration-tooling, and collapse or label a graduated race), extracted from the six existing eval surfaces so a later session builds or cleans one consistently. Each eval category now carries its own README under this contract. (`packages/eval/STYLEGUIDE.md`, `packages/eval/README.md`)
+
+---
+
 ## [0.46.12] — 2026-07-21
 
 ### Changed

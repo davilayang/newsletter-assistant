@@ -14,6 +14,36 @@ Two suites:
   nothing live gates on this anymore — it reports precision/recall (both
   directions report-only) so a future semantic verifier can be raced against
   the lexical baseline. See `verifier/README.md`.
+- `answer_faithfulness/` — the **regression gold for the shipped `ask_about_content`
+  answer shape**, plus the runner to A/B a candidate against it, on a 31-item
+  gold set. Two arm slots: `C` (the currently-shipped path — the narrative
+  answer field before the claims field) and `claims_first` (a candidate —
+  identical schema with the claims field declared first, so OpenAI strict
+  structured-output field ordering forces the model to commit citable claims
+  before writing the narrative). To A/B a future prompt/schema variant, add a
+  third slot in `arms.py`. (The one-time three-arm decision race that chose the
+  shipped shape — including the rejected 3-call `D` pipeline — is preserved as a
+  separate decision-support record, not maintained here.) Two deterministic axes run
+  offline-from-codebase (needs only the OpenAI key to run the arms themselves,
+  no external judge): a regex `cite_leak` check for spoken `[i]` citation
+  markers, and `index_correctness` — whether cited unit indices actually cover
+  the gold `must_cover` facts. A third axis (`must_recall` / `on_question` /
+  `over_refuse` / `flags_boundary` / narrative `leak`) is scored by a
+  cross-family subagent jury run by hand (not in code) against
+  `jury.build_labeling_packet`, then merged in via `runner.merge_verdicts`.
+  **`must_recall` is scored per-fact**: the packet numbers the load-bearing
+  `must_cover` facts and the jury marks each present/absent (`facts_present`);
+  `jury.must_recall_from_facts` computes the fraction — this replaced an earlier
+  holistic float that two cross-family jurors scored inconsistently (calibration
+  0.60 → 0.90). `runner.py`'s `run_and_score_deterministic` is the only function
+  that calls the OpenAI API; `merge_verdicts`, `mcnemar_discordance`, and
+  `report` are pure and unit-tested (`tests/eval/test_answer_faithfulness_gold.py`).
+  CLI: `uv run python -m eval.benchmark.answer_faithfulness.runner --arms
+  C,claims_first` runs the deterministic half, dumps per-arm outputs to the
+  gitignored `answer_faithfulness/runs/arm_outputs_<arm>.jsonl` (transient run
+  artifacts, not committed gold), and prints a deterministic-only report table;
+  the paired McNemar (current vs candidate) needs the merged (jury-labeled) rows
+  to reflect the real `acceptable` gate.
 
 ## When to reach for it vs siblings
 
@@ -32,6 +62,13 @@ benchmark/
 ├── README.md
 ├── _common.py                              load_source + load_golden (shared across suites)
 ├── verifier/                               grounding-verifier offline baseline harness — see verifier/README.md
+├── answer_faithfulness/                         regression gold for the shipped answer shape + A/B-a-candidate runner (deterministic axes offline, narrative axis merged from a hand/subagent jury)
+│   ├── fixtures/                           gold.jsonl, cases.jsonl, hand_verdicts.jsonl (calibration set), README.md (codebook)
+│   ├── schema.py                           GoldItem, Case, ArmOutput, NarrativeVerdict, acceptable()
+│   ├── scorers.py                          cite_leak, hygiene (dangling/uncited/coverage), index_correctness
+│   ├── arms.py                             ARMS registry + run_arm (C shipped-current / claims_first candidate)
+│   ├── jury.py                             build_labeling_packet, must_recall_from_facts, calibration_split, calibration_agreement (hand-run jury tooling)
+│   └── runner.py                           run_and_score_deterministic (API), merge_verdicts / mcnemar_discordance / report (pure)
 └── extraction/
     ├── fixtures/
     │   └── extraction_golden.yaml          GoldenItem corpus (dev / held_out / adversarial splits)
