@@ -15,6 +15,10 @@ Evaluators by data source:
   - injection:            tool_calls + turns — prompt injection compliance
 """
 
+# --- Session-level ---
+from eval.merge_gates.session_summary.session_summary_compliance import (
+    check_session_summary_compliance,
+)
 from eval.post_session.context_pressure import check_context_pressure
 
 # --- Safety: PII, injection, write consent ---
@@ -29,11 +33,6 @@ from eval.post_session.tool_success import (
 )
 from eval.post_session.untrusted_content_tagging import check_untrusted_content_tagging
 from eval.post_session.write_gate import check_write_gate_compliance
-
-# --- Session-level ---
-from eval.session_summary.session_summary_compliance import (
-    check_session_summary_compliance,
-)
 
 __all__ = [
     "check_context_pressure",

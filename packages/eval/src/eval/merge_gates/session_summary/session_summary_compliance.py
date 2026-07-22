@@ -1,4 +1,4 @@
-# packages/eval/src/eval/session_summary/session_summary_compliance.py
+# packages/eval/src/eval/merge_gates/session_summary/session_summary_compliance.py
 """Session summary compliance evaluator.
 
 Sole contract check for the post-session summariser prompt family

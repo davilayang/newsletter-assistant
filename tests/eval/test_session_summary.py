@@ -1,7 +1,7 @@
 # tests/eval/test_session_summary.py
 """Tests for the session-summary compliance contract check."""
 
-from eval.session_summary.session_summary_compliance import (
+from eval.merge_gates.session_summary.session_summary_compliance import (
     check_session_summary_compliance,
 )
 
