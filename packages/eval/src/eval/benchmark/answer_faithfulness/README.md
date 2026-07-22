@@ -37,13 +37,13 @@ subject; if prod's prompt or schema changes, this eval follows automatically.
   subagent jury run by hand** (not in code: `langchain_anthropic` isn't wired and
   a same-family judge self-prefers), against `jury.build_labeling_packet`, then
   merged via `runner.merge_verdicts`. `jury.py` also holds the held-out
-  calibration split that checks the jury against `hand_verdicts.jsonl` before
+  calibration split that checks the jury against `grader_validation/hand_verdicts.jsonl` before
   it's trusted.
 
 These combine into the `acceptable()` composite (`schema.py`), leak-averse at
 4:1 (a fabrication costs 4× a missed required fact).
 
-**Note on `hand_verdicts.jsonl`:** it is the jury-reliability calibration
+**Note on `grader_validation/hand_verdicts.jsonl`:** it is the jury-reliability calibration
 corpus — human verdicts used to validate the cross-family jury, not part of the
 live subject. It is keyed by `iid` (one verdict per gold item); the earlier
 two-arm labels from the decision race were reduced to the shipped subject's set
@@ -85,6 +85,6 @@ score those with a cross-family subagent jury, then merge via
 
 ## Dataset semantics
 
-The per-item field codebook (`gold.jsonl` / `cases.jsonl` / `hand_verdicts.jsonl`
+The per-item field codebook (`gold.jsonl` / `cases.jsonl` / `grader_validation/hand_verdicts.jsonl`
 schema, `must_cover` floor-not-ceiling, tie-break rules, strata tags) lives in
 [`fixtures/README.md`](fixtures/README.md).

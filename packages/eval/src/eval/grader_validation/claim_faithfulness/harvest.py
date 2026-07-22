@@ -6,7 +6,7 @@ from agent.tools.grounding import build_citable_units
 
 from eval.benchmark.answer_faithfulness import FIXTURES as AQ_FIXTURES
 from eval.benchmark.answer_faithfulness import load_cases, load_gold
-from eval.benchmark.claim_faithfulness.schema import HarvestedClaim
+from eval.grader_validation.claim_faithfulness.schema import HarvestedClaim
 
 # The answer arms whose emitted claims harvest() explodes (reads
 # answer_faithfulness/fixtures/arm_outputs_<arm>.jsonl). The gold's constructed

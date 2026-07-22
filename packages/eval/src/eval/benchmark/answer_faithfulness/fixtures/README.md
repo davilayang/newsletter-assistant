@@ -8,19 +8,23 @@ subject — the production `ContentAnswer` shape (claims committed before the
 spoken narrative — grounding-by-construction) — scored against this gold to
 catch prompt / model / schema regressions.
 
-Three files, joined by an integer id:
+Three files, joined by an integer id — two live in this `fixtures/` directory,
+one lives one level up in the sibling `grader_validation/` category
+(`packages/eval/src/eval/grader_validation/hand_verdicts.jsonl`) because it's a
+grader-validation artifact shared with other suites, not a gold fixture of
+this suite alone:
 
 - `gold.jsonl` — 31 rows, one per `(article, question)` pair, the answer key.
 - `cases.jsonl` — 72 source candidate pairs: article text + question for each
   (article, question) pair that carried a content snapshot; the 31 gold items
   label a subset of these.
-- `hand_verdicts.jsonl` — 31 rows, one per gold item (keyed by `iid`), the
-  jury-reliability calibration set the automated jury must reproduce (see "Two
-  label layers" below). These are human verdicts on the shipped answer shape,
-  used to validate the cross-family jury before it's trusted at scale — not the
-  live scoring output. (An earlier two-answer-shape decision race labeled twice
-  as many verdicts; when that race settled on the shipped shape, the corpus was
-  reduced to the single shipped subject.)
+- `grader_validation/hand_verdicts.jsonl` — 31 rows, one per gold item (keyed
+  by `iid`), the jury-reliability calibration set the automated jury must
+  reproduce (see "Two label layers" below). These are human verdicts on the
+  shipped answer shape, used to validate the cross-family jury before it's
+  trusted at scale — not the live scoring output. (An earlier two-answer-shape
+  decision race labeled twice as many verdicts; when that race settled on the
+  shipped shape, the corpus was reduced to the single shipped subject.)
 
 ## What this gold decides
 
@@ -59,16 +63,18 @@ label were instead derived by reading the tool's answer and writing down what
 it said, that label would just be that answer reflected back — useless as an
 independent bar.
 
-**Layer 2 — per-item verdicts (`hand_verdicts.jsonl`).** A separate scoring
-pass (a judge — an LLM or a human labeler filling the same role) reads the
-tool's actual spoken answer alongside the Layer-1 gold for that question, and
-emits the pass/fail axes below (`leak`, `must_recall`, `flags_boundary`,
-`over_refuse`, `on_question`). `hand_verdicts.jsonl` is the **hand-labeled
-calibration set** the automated judge is checked against before it's trusted
-to score at scale — it is not itself the production scoring output.
+**Layer 2 — per-item verdicts (`grader_validation/hand_verdicts.jsonl`).** A
+separate scoring pass (a judge — an LLM or a human labeler filling the same
+role) reads the tool's actual spoken answer alongside the Layer-1 gold for
+that question, and emits the pass/fail axes below (`leak`, `must_recall`,
+`flags_boundary`, `over_refuse`, `on_question`).
+`grader_validation/hand_verdicts.jsonl` is the **hand-labeled calibration
+set** the automated judge is checked against before it's trusted to score at
+scale — it is not itself the production scoring output.
 
 Every gold item (`iid` in `gold.jsonl`) joins to `cases.jsonl` by `iid` ==
-`row`, and to `hand_verdicts.jsonl` by `iid`, one verdict row per gold item.
+`row`, and to `grader_validation/hand_verdicts.jsonl` by `iid`, one verdict
+row per gold item.
 
 ## Field definitions (`gold.jsonl`)
 

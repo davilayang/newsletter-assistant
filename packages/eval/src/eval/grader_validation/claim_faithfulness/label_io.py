@@ -7,7 +7,7 @@ from agent.tools.grounding import build_citable_units
 from core.grounding_format import format_numbered_source
 
 from eval.benchmark.answer_faithfulness import load_cases, load_gold
-from eval.benchmark.claim_faithfulness.schema import ClaimVerdict
+from eval.grader_validation.claim_faithfulness.schema import ClaimVerdict
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

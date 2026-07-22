@@ -88,7 +88,7 @@ for pkg in ("core", "knowledge", "eval", "agent"):
         sys.path.insert(0, str(src))
 
 from agent.tools.grounding import ContentAnswer
-from eval.benchmark.verifier.lexical_baseline import (
+from eval.grader_validation.verifier.lexical_baseline import (
     _entity_words,
     _hard_tokens,
     classify_outcome,

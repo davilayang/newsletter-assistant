@@ -55,7 +55,7 @@ card-quality axes without a documented reason.
 
 - Whether the shipped `ask_about_content` answer shape is grounded —
   that is `eval.benchmark.answer_faithfulness` (regression floor vs a
-  committed `baseline.json`) and `eval.benchmark.claim_faithfulness`
+  committed `baseline.json`) and `eval.grader_validation.claim_faithfulness`
   (claim-level fabrication/overstatement gold), both siblings under
   `eval.benchmark`, not here.
 - Tool selection or response-text regressions on other prompts — that's

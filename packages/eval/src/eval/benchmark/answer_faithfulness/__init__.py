@@ -5,6 +5,7 @@ from pathlib import Path
 from eval.benchmark.answer_faithfulness.schema import Case, GoldItem
 
 FIXTURES = Path(__file__).parent / "fixtures"
+GRADER_VALIDATION_DIR = Path(__file__).parent.parent.parent / "grader_validation"
 
 
 def load_gold() -> list[GoldItem]:
@@ -23,7 +24,7 @@ def load_cases() -> dict[int, Case]:
 
 
 def load_hand_verdicts() -> list[dict]:
-    with open(FIXTURES / "hand_verdicts.jsonl") as f:
+    with open(GRADER_VALIDATION_DIR / "hand_verdicts.jsonl") as f:
         return [json.loads(line) for line in f if line.strip()]
 
 

@@ -6,7 +6,7 @@ outcome per-item against the hand-labelled golden set. `ask_about_content` is
 observe-only now (Cluster B refactor) — nothing live gates on this anymore. These
 measurements exist so a future semantic verifier can be raced against this lexical
 baseline (user decision 2026-07-20) — see
-packages/eval/src/eval/benchmark/verifier/README.md.
+packages/eval/src/eval/grader_validation/verifier/README.md.
 
 Run:
     uv run poe test-verifier
@@ -30,7 +30,7 @@ if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
         allow_module_level=True,
     )
 
-from eval.benchmark.verifier.runner import (  # noqa: E402
+from eval.grader_validation.verifier.runner import (  # noqa: E402
     aggregate,
     load_verifier_golden,
     run_one,
@@ -44,7 +44,7 @@ _FIXTURE = (
     / "eval"
     / "src"
     / "eval"
-    / "benchmark"
+    / "grader_validation"
     / "verifier"
     / "fixtures"
     / "verifier_golden.yaml"

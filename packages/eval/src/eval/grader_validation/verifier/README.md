@@ -1,4 +1,6 @@
-# `eval.benchmark.verifier` — offline baseline harness for the grounding verifier's lexical check
+# `eval.grader_validation.verifier` — offline baseline harness for the grounding verifier's lexical check
+
+TODO(retire): superseded once the semantic grounding replacement ships.
 
 Runs the **real** in-tool grounding verifier end-to-end against real content
 + a real sub-agent, and reports the spoken outcome per-item against a

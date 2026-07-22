@@ -54,7 +54,7 @@ same-family judge self-prefers):
 
 ```bash
 # harvest emitted claims from the answer_faithfulness arm dumps (offline)
-uv run python -c "from eval.benchmark.claim_faithfulness.harvest import harvest; print(len(harvest()))"
+uv run python -c "from eval.grader_validation.claim_faithfulness.harvest import harvest; print(len(harvest()))"
 ```
 
 Then dump blind labeling packets (`label_io.packets_for_pilot`), score with a

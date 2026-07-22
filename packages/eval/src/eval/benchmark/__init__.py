@@ -6,9 +6,8 @@ runner, and scorers, and produces a comparison report (e.g. A/B win-rate,
 per-item verdicts).
 
 Suites today:
-- `verifier`, `answer_faithfulness`, `claim_faithfulness` — regression floors
-  and report-only calibration tooling for the shipped `ask_about_content`
-  answer shape.
+- `answer_faithfulness` — the standing regression floor for the shipped
+  `ask_about_content` answer shape.
 
 Future siblings (no churn to existing suites when added):
 - `main_agent` — voice-agent system-prompt regression floor
@@ -16,7 +15,9 @@ Future siblings (no churn to existing suites when added):
 
 The extraction-prompt decision race (candidate-A-vs-B before shipping) lives
 under `eval.ab_tests.extraction`, not here — it picks a winner rather than
-gating a regression floor.
+gating a regression floor. `verifier` and `claim_faithfulness` — the harnesses
+measuring whether an automated grader matches human ground truth — moved to
+`eval.grader_validation`, not here.
 
 Shared infrastructure (cross-suite LLM judges, etc.) is currently colocated
 inside the suite that needs it. When a second suite needs the same infra,
