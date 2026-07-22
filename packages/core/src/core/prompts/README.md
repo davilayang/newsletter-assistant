@@ -3,9 +3,9 @@
 Versioned markdown prompts shared across the OS. Five families today:
 
 - **`main_agent/`** — the LiveKit voice agent's system prompt. Consumed by
-  `services/agent/src/agent/agent.py` at import time. The `main_agent` slot
-  in `packages/eval/src/eval/benchmark/__init__.py` is queued as a future
-  A/B suite — when it lands, it loads from here too. Labels: `v1`–`v4`,
+  `services/agent/src/agent/agent.py` at import time. A `main_agent` slot
+  under `packages/eval/src/eval/ab_tests/` is queued as a future A/B suite
+  — when it lands, it loads from here too. Labels: `v1`–`v4`,
   `v4-no-policy` (ablation); `v5` — forks `v4`, adds the
   save_note/save_brief Save-rubric section; `v6` (production default) —
   v5 plus the one-line `**Apply-asks:**` routing pointer to
@@ -28,8 +28,8 @@ Versioned markdown prompts shared across the OS. Five families today:
   `extraction_followups_prompt_label` (defaults `narrative_v1` / `topic_card_v1`
   / `followups_v1`). The `"current"` meta-label for this family resolves to
   `extraction_narrative_prompt_label` only (the load-bearing tool-result call).
-  Historical single-call prompts (`v0_legacy`–`v5`) are retained for benchmark
-  A/B. Also consumed by `packages/eval/src/eval/benchmark/extraction/` for
+  Historical single-call prompts (`v0_legacy`–`v5`) are retained for offline
+  A/B. Also consumed by `packages/eval/src/eval/ab_tests/extraction/` for
   offline A/B prompt-iteration.
 - **`session_summary/`** — the post-session summariser prompt that produces
   the 5-8 sentence recap stored on `sessions.summary`. Consumed by

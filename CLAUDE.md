@@ -95,7 +95,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — `post_session` scorers, `benchmark` A/B, `llm_probe` YAML probes, `agent_session` full-agent fixtures, `session_replays` session forensics |
+| `newsletter-eval` | `packages/eval` | Eval harness — 5 workflow categories: `session_scores` runtime scorers, `ab_tests` offline A/B, `merge_gates` (`llm_probe`, `agent_session`, `answer_faithfulness`, `session_summary`) pre-merge regression floors, `grader_validation` (`verifier`, `claim_faithfulness`) grader-vs-human calibration, `session_replays` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -119,7 +119,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `session_replays` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `ab_tests` (offline A/B — `extraction` prompt candidates), `merge_gates` (pre-merge regression floors — `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `answer_faithfulness`, `session_summary`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `claim_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
@@ -207,11 +207,18 @@ packages/
     wiki_pages.py         # Read-only adapter over kp's synthesized entity wiki on the RO /kp-data mount — fetch_entity(entity_id) reads _index/resolve.json (entity_id→file, schema_version) + rendered .md frontmatter → WikiPage (vetted summary + related-title tie-backs; raw prose body deliberately unused). Never touches wiki.db; degrades to None (never raises) on missing/old-format/pruned/malformed input. Recall's wiki lane: search_wiki (vector) → fetch_entity (file)
 
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
-    post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
-    benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
-    llm_probe/            # LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
-    agent_session/        # Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
+    session_scores/       # Runtime scorers (7 modules): write_gate, pii, injection, tool_success, context_pressure, …
+    ab_tests/extraction/  # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
+    merge_gates/          # Pre-merge regression floors — one shipped subject vs a committed baseline each
+      llm_probe/          #   LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
+      agent_session/      #   Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
+      answer_faithfulness/  #   Regression floor for the shipped ask_about_content answer shape (needs .env.eval)
+      session_summary/    #   Unit-test-run compliance check for the session-summary prompt contract
+    grader_validation/    # Grader-vs-human calibration before a judge is trusted to score at scale
+      verifier/           #   Offline baseline harness for the ask_about_content grounding-verifier lexical check
+      claim_faithfulness/ #   Claim-level fabrication/overstatement gold for ask_about_content
     session_replays/      # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
+    _shared/              # Cross-category substrate (not an eval surface) — common.py, eval_client.py
   eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb` — see notebooks/README.md
     ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
     ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)
@@ -316,12 +323,12 @@ scripts/                  # Deployment, migration, and utility scripts — see s
 
 tests/                    # Tests (stay at root)
   agent/
-    test_llm_probes.py    # Thin pytest shim — imports from eval.llm_probe
-    test_agent_sessions.py # Thin pytest shim — imports from eval.agent_session
+    test_llm_probes.py    # Thin pytest shim — imports from eval.merge_gates.llm_probe
+    test_agent_sessions.py # Thin pytest shim — imports from eval.merge_gates.agent_session
     conftest.py           # Fixtures: system_prompt, all_tools
 
 # YAML llm_probe + agent_session fixtures and their harnesses live in packages/eval/ —
-# see packages/eval/src/eval/llm_probe/ + packages/eval/src/eval/agent_session/.
+# see packages/eval/src/eval/merge_gates/llm_probe/ + packages/eval/src/eval/merge_gates/agent_session/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (corpus, vector_store) for the UI sidebar.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from eval.ab_tests.extraction.judges.base import (
     JUDGE_PROMPT_VERSIONS,
     build_user_message,
@@ -22,6 +24,8 @@ from eval.ab_tests.extraction.schema import (
     ShapeTag,
 )
 from eval.ab_tests.extraction.scorers import adaptive_shape_score
+
+pytestmark = pytest.mark.extraction
 
 
 def _golden(tags: list[ShapeTag]) -> GoldenItem:

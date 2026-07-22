@@ -6,6 +6,8 @@ import pytest
 
 from eval.ab_tests.extraction.extract import extract
 
+pytestmark = pytest.mark.extraction
+
 
 class _FakeCompletions:
     def __init__(self, captured: dict[str, object]) -> None:

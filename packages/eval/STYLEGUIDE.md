@@ -99,8 +99,9 @@ cross-surface.
 ## Verdict vocabulary — claim vs answer are different units
 
 `ground` (claim verdict, ≈ "grounded") and `reject` (claim verdict, ≈
-"refuse", an answer verdict) sound like synonyms across the two verifiers but
-are **deliberately left uncoupled** — don't merge them into one verdict enum.
+`refuse`'s answer-level counterpart) sound like synonyms across the two
+verifiers but are **deliberately left uncoupled** — don't merge them into one
+verdict enum.
 They score different units of analysis: `ground`/`reject` on the claim side
 is a per-claim verdict and carries a leap-type classification plus
 `hedge_quality`, neither of which the per-answer verifier (which produces

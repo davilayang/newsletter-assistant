@@ -4,17 +4,25 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 
 ## Categories
 
-| Category | When | What | Reference |
-|---|---|---|---|
-| `eval.session_scores` | After every voice session | Deterministic, code-based scorers over transcript + tool timeline | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
-| `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier offline baseline harness (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
-| `eval.merge_gates.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md) |
-| `eval.session_replays`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
-| `eval.merge_gates.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports two per-fixture modes: `replay` (YAML hand-authors every turn — used for harness self-test + founding-corpus turn-shape docs; fully offline) and `llm` (LLM produces assistant turns against production tool schemas — used for actual bug detection and prompt iteration; needs `.env.eval`) | [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md) |
+Five workflow categories, one router each. Category names are derived from
+what the category *does*, not from what it scores — see [`STYLEGUIDE.md`](STYLEGUIDE.md)
+for the closed 5-role vocabulary each category owns exactly one of.
+
+| Category | Role | When | What | Reference |
+|---|---|---|---|---|
+| `eval.session_scores` | monitor | After every voice session | Deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
+| `eval.ab_tests`       | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
+| `eval.merge_gates`    | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape), `session_summary` (the summariser prompt contract) | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md), [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md), [`src/eval/merge_gates/answer_faithfulness/README.md`](src/eval/merge_gates/answer_faithfulness/README.md), [`src/eval/merge_gates/session_summary/README.md`](src/eval/merge_gates/session_summary/README.md) |
+| `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
+| `eval.session_replays`  | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
+
+`eval._shared` is not an eval surface — cross-category substrate only
+(`common.py`: `load_source` + `load_golden`; `eval_client.py`:
+`build_eval_client`). No category-specific logic belongs there.
 
 > **Naming note.** `eval.session_replays` (forensic re-run of *recorded production
 > sessions*) is distinct from `agent_session.mode: replay` (YAML-authored
-> turn-by-turn playback inside the agent_session harness). Different
+> turn-by-turn playback inside the `agent_session` harness). Different
 > categories, different mechanisms — same word reused. When in doubt: if
 > the source is a real `session_id` from production, that's
 > `eval.session_replays`; if the source is a YAML fixture, that's
@@ -38,17 +46,23 @@ uv run poe test-llm-probe-one stt                                        # filte
 uv run poe test-agent-session                                            # all fixtures
 uv run poe test-agent-session-one healthy_kp_queue                       # filter by name
 
-# session_scores — unit-test the scorers
+# answer_faithfulness — regression floor for the shipped ask_about_content answer shape
+uv run poe test-answer-faithfulness
+
+# verifier — offline baseline harness for the grounding-verifier lexical check
+uv run poe test-verifier
+
+# session_scores + claim_faithfulness + ab_tests unit tests — plain pytest, no marker/gate, run under `poe test`
 uv run pytest tests/eval/ -v
 
-# benchmark — A/B a prompt against a held-out corpus
+# ab_tests/extraction — A/B a prompt candidate against a held-out corpus (hand-run, no CI gate)
 uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limit 1 --no-anthropic
 
 # session_replays — open the right notebook in JupyterLab
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
 ```
 
-Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe` and `benchmark` workflows (see `.env.eval.example`).
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe`, `agent_session` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`).
 
 ## Improvement flywheel
 
@@ -56,9 +70,9 @@ Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe` and `ben
 Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close the gap
 ```
 
-Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `llm_probe/` catches pre-deploy regressions; `session_scores/` catches production drift; `benchmark/` keeps prompt iterations honest; `session_replays/` localises forensic root cause.
+Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `merge_gates/` catches pre-deploy regressions; `session_scores/` catches production drift; `ab_tests/` keeps prompt iterations honest; `session_replays/` localises forensic root cause; `grader_validation/` keeps the judges that score the others honest.
 
-The structural split is load-bearing: `session_scores` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `llm_probe` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
+The structural split is load-bearing: `session_scores` is **fast, side-effect-free, no external API calls** (must not block session end); `merge_gates`, `ab_tests`, and `grader_validation` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
 ## Iteration workflow — using this substrate to land prompt / code changes with empirical receipts
 
@@ -67,10 +81,10 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
 1. **Name the failure** in one sentence. If you can't, you don't have a target — stop and observe production first (`session_replays`, datasette `frontdoor-health`). "v5 over-clarifies on explicit save cues" is a target; "v5 feels off" is not.
 
 2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
-   - Single-turn tool selection or response text → `llm_probe/fixtures/`
-   - Full multi-turn agent flow with DB writes → `agent_session/fixtures/` (positive case = name, inverse case = `_inverse_<name>`)
+   - Single-turn tool selection or response text → `merge_gates/llm_probe/fixtures/`
+   - Full multi-turn agent flow with DB writes → `merge_gates/agent_session/fixtures/` (positive case = name, inverse case = `_inverse_<name>`)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
-   - Offline prompt A/B with judge scoring → `benchmark/fixtures/`
+   - Offline prompt A/B with judge scoring → `ab_tests/extraction/fixtures/`
 
    Each surface has its own README with the YAML schema. The fixture is the test; nothing else needs editing.
 
@@ -139,7 +153,7 @@ The public surface is `from eval import ...` — every `session_scores` check is
 # Post-session evaluators — public surface
 from eval import check_write_gate_compliance, check_pii_leakage
 
-# Benchmark internals — import directly, no root re-export
+# ab_tests internals — import directly, no root re-export
 from eval.ab_tests.extraction.scorers import adaptive_shape_score
 from eval.ab_tests.extraction.card_scorers import (
     combined_card_quality_score,
@@ -150,10 +164,8 @@ from eval.ab_tests.extraction.card_scorers import (
 from eval.ab_tests.extraction.runner import run_ab_for_item
 from eval.ab_tests.extraction.schema import GoldenItem, ABVerdict
 
-# llm_probe internals — import directly
+# merge_gates internals — import directly
 from eval.merge_gates.llm_probe import load_probes, run_llm_probe_test, LlmProbeResponse
-
-# agent_session internals — import directly
 from eval.merge_gates.agent_session.loader import load_fixtures, fixture_ids, resolve_recorded_result
 from eval.merge_gates.agent_session.runner import run_fixture, collect_assertions, RunResult
 from eval.merge_gates.agent_session.assertions.content import CapturedToolCall, check_tool_result_non_empty
@@ -161,56 +173,74 @@ from eval.merge_gates.agent_session.assertions.db_writes import (
     check_ended_at_populated, check_topic_attrs_populated_for_content,
 )
 from eval.merge_gates.agent_session.assertions.tool_arg_shape import check_forbid_string_booleans
+from eval.merge_gates.answer_faithfulness.runner import check_regression
 
-# Replay substrate
+# grader_validation internals — import directly
+from eval.grader_validation.verifier.lexical_baseline import verify_grounding, classify_outcome
+from eval.grader_validation.claim_faithfulness import explode, label_io
+
+# session_replays substrate
 from eval.session_replays import SessionReplay, run_ab, recorded_tool_result
 ```
 
-Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `benchmark` / `llm_probe` / `session_replays` module stays under its own subpackage and consumers import what they need.
+Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `ab_tests` / `merge_gates` / `grader_validation` / `session_replays` module stays under its own subpackage and consumers import what they need.
 
 ## Folder layout
 
 ```
 packages/eval/
 ├── README.md                          ← this file (cross-category index)
+├── STYLEGUIDE.md                      ← cross-surface conventions (fixtures home, subject seam, gate vocab, roles)
 ├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass)
 │   ├── README.md
 │   └── ... (session_replays consumers — ab_prompt, ab_policy, ab_anchor, ab_extraction, dump, etc.)
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports the session_scores checks
-│   ├── session_scores/                  ← online-posted Langfuse scorers only — see session_scores/README.md
+│   ├── _shared/                       ← cross-category substrate (not an eval surface) — common.py (load_source + load_golden), eval_client.py (build_eval_client)
+│   ├── session_scores/                ← online-posted Langfuse scorers only (monitor) — see session_scores/README.md
 │   │   ├── README.md
 │   │   └── ... (7 scorer modules)
-│   ├── session_summary/               ← summariser-contract check (unit-test-run, not Langfuse-posted)
-│   │   └── session_summary_compliance.py
-│   ├── _shared/                       ← cross-category substrate (not an eval surface) — common.py (load_source + load_golden), eval_client.py (build_eval_client)
-│   ├── benchmark/                     ← offline A/B + verifier offline baseline harness — see benchmark/README.md
-│   │   ├── README.md
-│   │   ├── extraction/
-│   │   │   ├── fixtures/extraction_golden.yaml
-│   │   │   ├── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
-│   │   └── verifier/                  ← grounding-verifier offline baseline harness (poe test-verifier) — no live component gates on it
-│   │       ├── fixtures/verifier_golden.yaml
-│   │       ├── schema.py, runner.py, README.md
-│   ├── llm_probe/                     ← LLM-direct probes — see llm_probe/README.md
-│   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML probes (13 files)
-│   │   ├── helpers.py, loader.py, runner.py
-│   ├── agent_session/                  ← full-agent harness — see agent_session/README.md
-│   │   ├── README.md
-│   │   ├── fixtures/                  ← YAML fixtures (10 positive + 11 inverse)
-│   │   ├── assertions/                ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
-│   │   └── isolation.py, loader.py, mock_tools.py, runner.py
-│   └── session_replays/                ← session-replay substrate — see session_replays/README.md
+│   ├── ab_tests/                      ← decision-race: candidate-vs-candidate comparisons
+│   │   └── extraction/                ← sub-agent extraction-prompt A/B — see extraction/README.md
+│   │       ├── README.md
+│   │       ├── fixtures/extraction_golden.yaml
+│   │       └── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
+│   ├── merge_gates/                   ← regression-floor: one shipped subject vs a committed baseline
+│   │   ├── llm_probe/                 ← LLM-direct probes — see llm_probe/README.md
+│   │   │   ├── README.md
+│   │   │   ├── fixtures/              ← YAML probes (13 files)
+│   │   │   └── helpers.py, loader.py, runner.py
+│   │   ├── agent_session/             ← full-agent harness — see agent_session/README.md
+│   │   │   ├── README.md
+│   │   │   ├── fixtures/              ← YAML fixtures (10 positive + 11 inverse)
+│   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
+│   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
+│   │   ├── answer_faithfulness/       ← regression floor for the shipped ask_about_content answer shape — see answer_faithfulness/README.md
+│   │   │   ├── README.md
+│   │   │   ├── baseline.json          ← committed floor the shim asserts against
+│   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
+│   │   └── session_summary/           ← summariser-contract check (unit-test-run, not Langfuse-posted) — see session_summary/README.md
+│   │       └── session_summary_compliance.py
+│   ├── grader_validation/             ← grader-validation: judge/jury checked against hand labels before scoring at scale
+│   │   ├── verifier/                  ← grounding-verifier lexical-check offline baseline (poe test-verifier) — no live component gates on it
+│   │   │   ├── fixtures/verifier_golden.yaml
+│   │   │   └── schema.py, runner.py, lexical_baseline.py, README.md
+│   │   ├── claim_faithfulness/        ← claim-level fabrication/overstatement gold — see claim_faithfulness/README.md
+│   │   │   ├── fixtures/screen_gold.jsonl
+│   │   │   └── harvest.py, label_io.py, schema.py, README.md
+│   │   └── hand_verdicts.jsonl        ← shared human-labelled calibration corpus
+│   └── session_replays/               ← forensics: session-replay substrate — see session_replays/README.md
 │       ├── README.md
 │       └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
 └── pyproject.toml
 ```
 
 **Tests live at the repo root** (not inside `packages/eval/`):
-- `tests/agent/test_llm_probes.py` — pytest shim for `llm_probe`
-- `tests/agent/test_agent_sessions.py` — pytest shim for `agent_session`
-- `tests/eval/` — module unit tests for `session_scores`, `benchmark`, `session_replays`, `agent_session`
+- `tests/agent/test_llm_probes.py` — pytest shim for `merge_gates.llm_probe`
+- `tests/agent/test_agent_sessions.py` — pytest shim for `merge_gates.agent_session`
+- `tests/agent/test_verifier_eval.py` — pytest shim for `grader_validation.verifier`
+- `tests/agent/test_answer_faithfulness_eval.py` — pytest shim for `merge_gates.answer_faithfulness`
+- `tests/eval/` — module unit tests for `session_scores`, `ab_tests`, `merge_gates`, `grader_validation`, `session_replays`
 
 ## Content-value analytics
 
@@ -220,9 +250,8 @@ Per-article engagement — what the user did after fetching an article (fetch→
 
 When the next eval need arises and doesn't fit any of the existing categories, add a sibling — don't shoehorn it. Candidates already named:
 
-- **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where session_scores checks are too narrow)
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
-- **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only the offline benchmark's adaptive-shape scorer covers this)
+- **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only `ab_tests/extraction`'s adaptive-shape scorer covers this)
 - **Per-turn scoring** (planned) — post selected `session_scores` scores (e.g. `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN` traces instead of session-level aggregates
 
 ## Reference

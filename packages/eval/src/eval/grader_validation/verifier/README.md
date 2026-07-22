@@ -1,5 +1,9 @@
 # `eval.grader_validation.verifier` — offline baseline harness for the grounding verifier's lexical check
 
+**Role — grader-validation.** Checks the in-tool lexical-check grader against
+a hand-labelled golden set before (and after) it's trusted to score at scale;
+report-only now that the tool it once gated is observe-only.
+
 TODO(retire): superseded once the semantic grounding replacement ships.
 
 Runs the **real** in-tool grounding verifier end-to-end against real content
@@ -10,16 +14,16 @@ harness to block. It survives as the **offline baseline**: a future semantic
 verifier (replacing the lexical check) gets raced against these
 precision/recall numbers before it ships (user decision 2026-07-20).
 
-## Why a benchmark, not the other eval surfaces
+## Why a grader-validation harness, not the other eval surfaces
 
 The verifier is **tool-internal** — it runs inside the `ask_about_content`
 tool body, between the sub-agent call and the returned string. The other
 surfaces can't reach it: `agent_session` mocks at the fetcher boundary (the
 real verifier never runs — a fixture there is a tautology); `llm_probe` is
-LLM-direct and never executes tool code; `replay` reads recorded tool
-returns. Only a benchmark-shaped harness — real LLM on real content, scored
-offline — exercises `build_citable_units → call_structured → verify_grounding
-→ render_verified_reply`.
+LLM-direct and never executes tool code; `session_replays` reads recorded
+tool returns. Only a real-LLM-on-real-content, scored-offline harness —
+exercising `build_citable_units → call_structured → verify_grounding →
+render_verified_reply` — can score the verifier itself.
 
 ## Both directions are report-only now
 
@@ -110,7 +114,7 @@ verifier/
 Driver note: unlike the extraction suite (script-driven A/B workbench), this
 suite is **pytest-driven** (`poe test-verifier`, `verifier` marker) — the
 `llm_probe` / `agent_session` convention, deliberately, even though it lives
-under `benchmark/` and (with nothing live left to gate) no longer needs to
-fail CI. Deterministic token-boundary / uncited-claim guarantees for the
-verifier logic live in `tests/agent/test_grounding.py`; this suite covers the
-real end-to-end behaviour that unit tests can't reach.
+under `grader_validation/` and (with nothing live left to gate) no longer
+needs to fail CI. Deterministic token-boundary / uncited-claim guarantees for
+the verifier logic live in `tests/agent/test_grounding.py`; this suite covers
+the real end-to-end behaviour that unit tests can't reach.

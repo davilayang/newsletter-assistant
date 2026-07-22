@@ -1,5 +1,8 @@
 # `eval.merge_gates.llm_probe` — LLM-direct probes
 
+**Role — regression-floor.** One shipped subject (the active prompt label)
+scored against committed YAML probes; merge-blocking, no candidate arms.
+
 YAML-driven probes that hit the LLM directly via the OpenAI Chat
 Completions API with tool schemas extracted from the agent's
 `@function_tool` definitions. The live agent never boots; tool bodies
@@ -23,7 +26,7 @@ shape, session lifecycle. Those need the real agent to boot — see
 | "Tool call must write the correct row into `topic_attrs`" | `agent_session` |
 | "Sub-agent extraction fallback must complete in <Xs" | `agent_session` |
 | "Forensic replay of one production turn through prompt variants" | `replay` |
-| "Aggregate prompt A/B with judge scoring" | `benchmark` |
+| "Aggregate prompt A/B with judge scoring" | `ab_tests` |
 | "Score a completed voice session after it ends" | `session_scores` |
 
 ## Layout

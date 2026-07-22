@@ -1,9 +1,13 @@
 # `eval.session_replays` — session-replay substrate
 
+**Role — forensics.** Re-runs recorded production sessions through prompt /
+policy / tool-binding variants to diagnose a specific regression; not a
+standing gate and not a candidate race.
+
 Faithfully re-run recorded voice-agent sessions through arbitrary
 prompt / policy / intent / tool-binding variants. Designed for
 human-in-the-loop forensics on real production turns — not for CI
-regression (use llm_probe) or aggregate metrics (use benchmark).
+regression (use llm_probe) or aggregate metrics (use ab_tests).
 
 ## When to reach for it vs siblings
 
@@ -12,7 +16,7 @@ regression (use llm_probe) or aggregate metrics (use benchmark).
 | Score a completed voice session after it ends | `session_scores` |
 | Catch a pre-merge regression on tool selection or response text | `llm_probe` |
 | Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` |
-| Compare prompt A vs prompt B on a held-out corpus | `benchmark` |
+| Compare prompt A vs prompt B on a held-out corpus | `ab_tests` |
 | **Re-run one production turn through prompt / policy / intent / tool-binding variants** | `session_replays` |
 
 Reach for session_replays when:

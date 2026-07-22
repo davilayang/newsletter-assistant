@@ -1,5 +1,8 @@
 # `eval.merge_gates.agent_session` — full-agent harness fixtures
 
+**Role — regression-floor.** One shipped subject (the full agent) scored
+against committed YAML fixtures; merge-blocking, no candidate arms.
+
 YAML-driven fixtures that drive the agent through a fixed sequence of
 turns, dispatch tool calls through a mock-tool dispatcher at the
 fetcher boundary, write to a tmp `sessions.db` / `corpus.db`, and
@@ -122,7 +125,7 @@ Practical guidance for shipping a prompt iteration:
 | "Agent must pick `save_note` when user says X" | `llm_probe` |
 | "Response must contain a specific person's name" | `llm_probe` |
 | "Re-run **one recorded production session** through prompt variants for forensic diagnosis" | `session_replays` |
-| "Aggregate prompt A/B with judge scoring" | `benchmark` |
+| "Aggregate prompt A/B with judge scoring" | `ab_tests` |
 | "Score a completed voice session after it ends" | `session_scores` |
 
 > **Naming overlap warning.** `eval.session_replays` (a separate sibling category)

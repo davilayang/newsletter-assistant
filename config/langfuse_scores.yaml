@@ -8,16 +8,16 @@
 # Update both files when adding/renaming scores.
 #
 # What belongs here is governed by the 4-way inclusion rubric in
-# packages/eval/src/eval/post_session/README.md ("Score-inclusion rubric").
+# packages/eval/src/eval/session_scores/README.md ("Score-inclusion rubric").
 # Only ONLINE-GATE and ONLINE-TREND scores are posted per session and listed
 # below. NOT here on purpose:
 #   - Latency / model-share: Langfuse boards these natively (timeToFirstToken
 #     measure, providedModelName dimension) — pin a dashboard tile, no score.
 #   - Content-driven quality: OFFLINE — never posted per session. These were
-#     removed from post_session and now live in the harness that runs each
-#     concern: extraction section-header quality → benchmark/extraction;
-#     tool-arg shape + workflow ordering → agent_session/assertions;
-#     session-summary contract → eval/session_summary. The rest
+#     removed from session_scores and now live in the harness that runs each
+#     concern: extraction section-header quality → ab_tests/extraction;
+#     tool-arg shape + workflow ordering → merge_gates/agent_session/assertions;
+#     session-summary contract → merge_gates/session_summary. The rest
 #     (summary_conciseness, speech_fluency, voice_brevity, markdown,
 #     title_verbatim, response_length, rate_limit, duplicate_tool_calls) were
 #     deleted as dead/superseded.

@@ -1,5 +1,8 @@
 # `eval.session_scores` — runtime session scorers
 
+**Role — monitor.** Recurring, non-blocking scoring of live sessions; gates
+nothing, emits rates and trends.
+
 7 modules of code-based checks that score a completed voice session
 right after the agent's room closes and **post the result to Langfuse**.
 Fast, side-effect-free, no external API calls — must not block session
@@ -12,7 +15,7 @@ rows).
 
 **This directory is online-posted scorers only.** A check that isn't
 posted to Langfuse per session does not belong here — it lives in the
-harness that runs it (`benchmark`, `agent_session`, `llm_probe`) or is
+harness that runs it (`ab_tests`, `agent_session`, `llm_probe`) or is
 deleted. That invariant is what the 4-way rubric below enforces.
 
 ## When to reach for it vs siblings
@@ -22,7 +25,7 @@ deleted. That invariant is what the 4-way rubric below enforces.
 | Score a real session after it ends (posts to Langfuse) | `session_scores` |
 | Catch a pre-merge regression on tool selection or response text | `llm_probe` |
 | Catch a pre-merge regression on DB writes / tool-arg shape / turn shape / latency | `agent_session` |
-| Compare prompt A vs prompt B on a held-out corpus | `benchmark` |
+| Compare prompt A vs prompt B on a held-out corpus | `ab_tests` |
 | Re-run one production turn through prompt / policy variants | `replay` |
 
 ## Layout
@@ -166,7 +169,7 @@ not on the live board, so neither counts against that budget.
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
-(`benchmark` / `agent_session` / `llm_probe`), and `session_scores/` holds
+(`ab_tests` / `agent_session` / `llm_probe`), and `session_scores/` holds
 only online-posted scorers. Routing a new score OFFLINE means wiring it
 into its harness, never leaving an unrun module here.
 
@@ -182,7 +185,7 @@ into its harness, never leaving an unrun module here.
 4. Add a unit test in `tests/eval/`.
 
 **OFFLINE / NATIVE routes don't add a module here.** OFFLINE checks go in
-their harness (`benchmark` / `agent_session` / `llm_probe`); NATIVE ones
+their harness (`ab_tests` / `agent_session` / `llm_probe`); NATIVE ones
 are a Langfuse dashboard tile, no code.
 
 Look at `write_gate.py` as the reference shape — it's the most-cited
