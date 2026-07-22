@@ -183,9 +183,9 @@ packages/eval/
 │   │   └── ... (7 scorer modules)
 │   ├── session_summary/               ← summariser-contract check (unit-test-run, not Langfuse-posted)
 │   │   └── session_summary_compliance.py
+│   ├── _shared/                       ← cross-category substrate (not an eval surface) — common.py (load_source + load_golden), eval_client.py (build_eval_client)
 │   ├── benchmark/                     ← offline A/B + verifier offline baseline harness — see benchmark/README.md
 │   │   ├── README.md
-│   │   ├── _common.py                 ← shared load_source + load_golden
 │   │   ├── extraction/
 │   │   │   ├── fixtures/extraction_golden.yaml
 │   │   │   ├── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py

@@ -24,8 +24,8 @@ from deepeval import assert_test  # type: ignore[attr-defined]
 from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
 from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
-from openai import AsyncOpenAI
 
+from eval._shared.eval_client import build_eval_client
 from eval.llm_probe.helpers import ToolCall, extract_tool_schemas, run_llm_probe
 
 # --- DeepEval bridging helpers ---
@@ -102,7 +102,7 @@ async def _judge_yes_no(question: str, response_text: str) -> str:
     model = os.environ["EVAL_MODEL"]
     api_key = os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY")
     base_url = os.getenv("EVAL_BASE_URL") or None
-    client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+    client = build_eval_client(api_key=api_key, base_url=base_url)
     judge_system = (
         "You are an evaluator. Given a model response and a yes/no question "
         "about it, answer with exactly one word: 'yes' or 'no'. No punctuation, "

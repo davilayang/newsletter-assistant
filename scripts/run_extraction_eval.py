@@ -37,7 +37,7 @@ from openai import AsyncOpenAI
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "packages" / "eval" / "src"))
 
-from eval.benchmark._common import load_golden  # noqa: E402
+from eval._shared.common import load_golden  # noqa: E402
 from eval.benchmark.extraction import GoldenItem  # noqa: E402
 from eval.benchmark.extraction.card_scorers import (  # noqa: E402
     aggregate_hook_lengths,

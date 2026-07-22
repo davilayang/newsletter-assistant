@@ -8,7 +8,8 @@ from agent.tools.grounding import (
 from core.grounding_format import format_numbered_source
 from core.llm import call_structured
 
-from .._common import load_golden, load_source
+from eval._shared.common import load_golden, load_source
+
 from .lexical_baseline import classify_outcome, render_verified_reply, verify_grounding
 from .schema import ItemScore, VerifierEvalReport, VerifierItem
 

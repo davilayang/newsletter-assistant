@@ -75,7 +75,6 @@ Two suites:
 ```
 benchmark/
 ├── README.md
-├── _common.py                              load_source + load_golden (shared across suites)
 ├── verifier/                               grounding-verifier offline baseline harness — see verifier/README.md
 ├── answer_faithfulness/                    single-subject regression floor for the shipped answer shape (deterministic axes gated vs baseline.json, narrative axis merged from a hand/subagent jury)
 │   ├── fixtures/                           gold.jsonl, cases.jsonl, hand_verdicts.jsonl (jury calibration set), README.md (codebook)

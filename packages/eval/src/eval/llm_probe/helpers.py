@@ -10,7 +10,8 @@ import os
 from dataclasses import dataclass, field
 
 from livekit.agents.llm import ToolContext
-from openai import AsyncOpenAI
+
+from eval._shared.eval_client import build_eval_client
 
 
 @dataclass
@@ -79,7 +80,7 @@ async def run_llm_probe(
     # Uses OpenAI SDK — works with any OpenAI-compatible endpoint
     # (OpenAI, Ollama, vLLM, Together, etc.). For non-OpenAI providers
     # (Anthropic, Gemini), use a proxy like LiteLLM or swap the client.
-    client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+    client = build_eval_client(api_key=api_key, base_url=base_url)
 
     tool_schemas = extract_tool_schemas(tools)
 

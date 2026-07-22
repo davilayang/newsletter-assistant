@@ -77,9 +77,9 @@ class OpenAIClient:
         messages: list[dict[str, Any]],
         tool_schemas: list[dict[str, Any]],
     ) -> LLMStepResponse:
-        from openai import AsyncOpenAI
+        from eval._shared.eval_client import build_eval_client
 
-        client = AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
+        client = build_eval_client(api_key=self.api_key, base_url=self.base_url)
 
         kwargs: dict[str, Any] = dict(
             model=self.model,

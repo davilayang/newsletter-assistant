@@ -14,7 +14,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._common import load_source
+from eval._shared.common import load_source
+
 from .extract import extract
 from .judges.base import DEFAULT_JUDGE_PROMPT_VERSION, get_judge_system_prompt
 from .schema import ABVerdict, ExtractionResult, GoldenItem, JudgeVerdict
