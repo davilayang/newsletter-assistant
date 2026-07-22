@@ -118,19 +118,14 @@ result = await run_ab(
 
 ## Notebooks
 
-Each notebook is a thin consumer (one knob → one notebook):
+Each notebook is a thin consumer of this substrate (one knob → one
+notebook), ~15 lines of substrate calls plus a render cell. The full
+inventory (per-notebook purpose + config) and the
+`<mode>_<knob>__<scope>.ipynb` naming convention live in
+[`packages/eval/notebooks/README.md`](../../../notebooks/README.md) — the
+canonical list; not duplicated here to avoid drift.
 
-| Notebook | Knob | When |
-|---|---|---|
-| `packages/eval/notebooks/ab_prompt__session.ipynb` | prompt body | testing a `main_agent/<label>.md` change |
-| `packages/eval/notebooks/ab_policy__session.ipynb` | policy + intent | diagnosing lock-in / anchor symptoms |
-| `packages/eval/notebooks/ab_anchor__session.ipynb` | anchor mechanism (4 legs: current, anchor-on, no-policy, no-policy+v4 prompt) | measuring whether anchor injection earns its keep; per-leg prompt-label support |
-| `packages/eval/notebooks/dump__turn.ipynb` | none (faithfulness) | single-turn ground-truth inspection + substrate-drift check |
-
-Naming follows `<mode>_<knob>__<scope>.ipynb` — see `packages/eval/notebooks/README.md`.
-
-Add a new notebook when you have a new knob — they're ~15 lines of
-substrate calls plus a render cell.
+Add a new notebook when you have a new knob.
 
 ## Faithfulness contract — what's reproduced, what's not
 
@@ -258,29 +253,12 @@ Per advisor review during PR #320:
   predicate-style overrides for intent + anchor rotation.
 - **Out (defer until a real consumer needs it):** `persist.py` (JSON
   result snapshots), built-in drift-CI job, dict-keyed override
-  variants, callable-shape tool stubs.
-- **Promoted from deferred (2026-06-01):** `render.py` — was originally
-  deferred under the "keep render inline" guidance. Four notebooks
-  (`dump__turn`, `dump_exact__turn`, `ab_prompt__session`,
-  `ab_tieback__turn`) had inline copies of the same flex-column HTML
-  helper. Past the "twice in a row" threshold, extracted under
-  `eval.session_replays.render` with `column_html` / `columns_row_html` /
-  `display_columns` (`ab_subagent__turn` uses a different grid layout
-  and stays inline by design).
-- **Promoted from deferred (2026-06-15):** `tools.py` + `tools=[...]`
-  kwarg on `run_ab` — was originally deferred ("tool-binding runner
-  (`tools=[...]` stubs)") because no consumer needed tool-selection
-  signal. Consumer that crossed the bar: Notion bug
-  `380d130d-6131-81d0-…f98` (Summary Exhaustivity Bias). Both failure
-  modes A (confabulated denial — "did v5 fire `ask_about_content`?")
-  and B (save_note insertion under source attribution — "did the
-  body derive from the Topic Card or from the user's earlier prompt?")
-  need tool-call args in the result. Stub-shape kept simple per the
-  original spec: `(name, canned_result_str)` only. `TurnResponse(text,
-  tool_calls)` is the structured return; `render.column_html` handles
-  it alongside the legacy `str` return without breaking notebook
-  back-compat. `sub_agent_lookup` already-existed module documented
-  on this pass (was missing from the module surface).
+  variants, callable-shape tool stubs (`(name, lambda args: ...)`).
+- **Shipped once a second consumer crossed the "twice in a row" bar:**
+  `render.py` (`column_html` / `columns_row_html` / `display_columns` —
+  shared flex-column HTML across ≥3 notebooks) and `tools.py` +
+  `tools=[...]` on `run_ab` (`(name, canned_result_str)` stubs for
+  tool-selection signal). Per-move rationale + dates are in the CHANGELOG.
 
 If you find yourself reaching for one of the deferred pieces twice in
 a row, that's the signal to build it.

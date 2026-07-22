@@ -34,9 +34,9 @@ human-adjudicated *label*, not model-free inputs.
   a blind **cross-family** subagent jury (Fable; the arms are gpt-4.1-mini)
   labels against `label_io.build_labeling_packet`, and every `reject` + every
   negative-polarity claim is human-adjudicated.
-- **Leap type (categorical):** one of 6 (`fabricated_specific`,
-  `overgeneralization`, `misattribution`, `unlicensed_causal`,
-  `number_distortion`, `negation_flip`) tagged on every non-ground claim.
+- **Leap type (categorical):** one of a 6-type taxonomy tagged on every
+  non-ground claim (the slugs + their definitions are in the codebook —
+  [`fixtures/README.md`](fixtures/README.md)).
 - **Strata (deterministic, pure):** `harvest.stratum_tags` tags each claim
   `uncited` / `dangling` / `neg_polarity` for coverage — offline, no network.
 

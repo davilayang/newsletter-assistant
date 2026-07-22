@@ -119,7 +119,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `ab_tests` (offline A/B — `extraction` prompt candidates), `merge_gates` (pre-merge regression floors — `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `answer_faithfulness`, `session_summary`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `claim_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `ab_tests` (offline A/B — `extraction` prompt candidates), `merge_gates` (pre-merge regression floors — `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `answer_faithfulness`, `session_summary`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `claim_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 10 positive fixtures + 11 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
@@ -220,11 +220,7 @@ packages/
       claim_faithfulness/ #   Claim-level fabrication/overstatement gold for ask_about_content
     session_replays/      # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
     _shared/              # Cross-category substrate (not an eval surface) — common.py, eval_client.py
-  eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb` — see notebooks/README.md
-    ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
-    ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)
-    dump__turn.ipynb             # Single-turn ground-truth prompt dump + faithfulness/cache check
-    dump_exact__turn.ipynb       # Exact-replay single-turn dump — walks the session's `events` timeline (legacy turn shape reconstructed via `session_store.get_session_turns`); tool returns read from the joined `tool_calls` rows (calls without a persisted provider id fall back to `corpus.db` reconstruction)
+  eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb`. Full inventory (10 notebooks) + template/jupytext/papermill conventions in packages/eval/notebooks/README.md — not enumerated here to avoid drift
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`

@@ -148,16 +148,15 @@ file renders cleanly in any markdown viewer.
 | `current` meta-label | Resolves at call time to `extraction_narrative_prompt_label` (the load-bearing tool-result call of the three). This harness A/B's full-extraction single-call prompts via `current`-vs-`<label>` — useful for testing the historical `v0_legacy`–`v5` line against itself; the three-call shape is not currently in this harness's surface. |
 | Judge rubric (`v1`, `v2`, ...) | `judges/system_prompts/judge_<version>.md` |
 
-### File format: design notes + horizontal rule + prompt body
+### File format
 
-Each prompt file is markdown. A header section at the top documents WHY
-this version exists (which findings it implements, what it changed
-against the previous version, baseline results). A `---` horizontal rule
-separates the notes from the prompt body. **Only content below the rule
-reaches the LLM** — the loader strips everything above it.
-
-A header-less file (no `\n---\n` separator) is returned verbatim —
-useful when authoring a new prompt as plain text first.
+Extraction prompt files follow the shared prompt-family convention
+(markdown; design-notes header above a `---` rule, only the body below the
+rule reaches the LLM; header-less files returned verbatim). That convention
+is documented once, canonically, in
+[`packages/core/src/core/prompts/README.md`](../../../../../core/src/core/prompts/README.md).
+Judge rubric files under `judges/system_prompts/` use the same
+design-notes + `---` shape.
 
 ## Adding a new prompt variant
 

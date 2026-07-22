@@ -54,64 +54,33 @@ extra signal.
 
 ### LLM-mode confidence ladder for prompt / tool-docstring iteration
 
-LLM-mode signal is real but bounded. Four levels of confidence; today's
-harness sits at level 2, with level 4's card injection shipped.
+LLM-mode signal is real but bounded. Today's harness runs **single-sample**
+(catches gross regressions like "v5 still emits 'What stuck?' every time";
+stochastic misses possible) and supports a **multi-prompt-label sweep**
+(`MAIN_AGENT_PROMPT_LABELS=v4,v5 uv run poe test-agent-session` runs the
+suite once per label, comparing bug-rate across labels at single-sample
+resolution). Two escalations are **not yet wired**: **N-sample per fixture**
+(needed to measure a bug *rate*, not just presence — a one-line shim
+extension) and **`from_session:` card sourcing** for `topic_card:` /
+`profile_card:` (so a fixture sees *recorded* production cards instead of
+hand-authored ones).
 
-1. **Single-sample LLM run.** What ships today. Catches gross
-   regressions ("v5 still emits 'What stuck?' every time"). Stochastic
-   misses possible.
-2. **Multi-prompt-label sweep.** `MAIN_AGENT_PROMPT_LABELS=v4,v5 uv run
-   poe test-agent-session` runs the suite once per label. Compares
-   bug-rate at single-sample resolution across labels.
-3. **N-sample per fixture.** Not yet wired. Each fixture runs N=5
-   times; reports rate per fixture per label. Catches partial
-   regressions ("v5 only emits the bug 40% of the time vs v4's 100%").
-   One-line extension to the pytest shim.
-4. **Per-turn card injection.** Shipped. In `mode: llm`, the runner
-   composes a Profile Card system message per user turn (and a Topic
-   Card too, but only when `settings.inject_topic_card` is on) via
-   production's `core.prompts.assembly.compose_per_turn_messages` — the
-   same function production's `inject_per_turn` calls — so a fixture
-   opting into `topic_card:` / `profile_card:` YAML blocks sees exactly
-   what the live agent sees per turn (Topic before Profile, an empty
-   card dict is dropped, both are ephemeral — fed to the LLM, never
-   persisted as session turns). The Topic Card is **off by default** —
-   production stopped injecting it after a card-ablation eval found the
-   system-role card suppresses verified retrieval — so a fixture that
-   needs the Topic Card on-path must set `inject_topic_card` (the
-   `mode: llm` topic-injection tests do this via `monkeypatch`).
-   Recorded source content via
-   `from_session:` (borrowing a real production Topic Card by session
-   id) is a separate, still-open piece — fixtures today hand-author the
-   card dict inline.
+**Per-turn card injection is shipped.** In `mode: llm` the runner composes a
+Profile Card system message per user turn — and a Topic Card too, but only
+when `settings.inject_topic_card` is on — via production's
+`core.prompts.assembly.compose_per_turn_messages` (the same function
+`inject_per_turn` calls), so a fixture opting into `topic_card:` /
+`profile_card:` YAML sees exactly what the live agent sees (Topic before
+Profile, empty card dict dropped, both ephemeral — never persisted as turns).
+The Topic Card is **off by default** (production stopped injecting it after a
+card-ablation eval found the system-role card suppresses verified retrieval);
+a fixture needing it on-path must set `inject_topic_card` (the topic-injection
+tests do this via `monkeypatch`).
 
-**What today's LLM-mode harness CAN tell you:**
-
-- "Bug #X is currently live under prompt label Y" (yes/no, single-sample).
-- "Prompt label v5 closes the most-obvious bug-shape variations of bugs
-  #A, #B, #C compared to v4" (sweep mode, single-sample per pair).
-- "Tool-docstring rewrite Z routed the LLM differently on this fixture"
-  (substring assertions, single-sample).
-- "Does a thin/misleading Topic Card change the agent's tool-routing
-  behaviour on this turn?" (card-injection fixtures, single-sample).
-
-**What today's LLM-mode harness CANNOT tell you:**
-
-- The bug rate (need level 3 N-sample).
-- Whether the bug appears under *recorded* production source content
-  and card values, as opposed to a hand-authored fixture card (need
-  `from_session:` card sourcing — not yet wired for `topic_card:` /
-  `profile_card:`).
-
-Practical guidance for shipping a prompt iteration:
-
-- **Sanity-check the iteration** with today's harness — quick yes/no
-  signal that the gross bug shape is gone.
-- **Before merging to production**, escalate to level 3 (N-sample) so
-  the bug rate is measurable, not just the bug presence.
-- **For high-stakes shifts** (e.g. main_agent v4 → v5 default flip),
-  add `topic_card:` / `profile_card:` blocks to the fixture so the
-  harness sees the same per-turn context production injects.
+Practical guidance: sanity-check an iteration with today's single-sample
+harness; before merging, escalate to N-sample so the bug *rate* is measurable;
+for high-stakes shifts (e.g. main_agent v4 → v5 default flip) add `topic_card:`
+/ `profile_card:` blocks so the harness sees production's per-turn context.
 
 ## When to reach for it vs siblings
 

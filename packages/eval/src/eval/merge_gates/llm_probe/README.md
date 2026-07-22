@@ -144,3 +144,74 @@ Drop an entry into one of the YAML files in `fixtures/` (or create a
 new one). The loader picks it up automatically — no registry edit
 needed. Pytest collects one test case per probe; one extra case per
 `variations` entry.
+
+## Iteration workflow — landing prompt / code changes with receipts
+
+The eval substrate is reusable for **any** prompt iteration, not just the cycle that produced it. Same shape applies to: a new `main_agent` label, an `ask_about_content` sub-agent rewrite, a `session_summary` prompt edit, a tool-docstring tightening, a Response Policy schema change. Walk-through:
+
+1. **Name the failure** in one sentence. If you can't, you don't have a target — stop and observe production first (`session_replays`, datasette `frontdoor-health`). "v5 over-clarifies on explicit save cues" is a target; "v5 feels off" is not.
+
+2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
+   - Single-turn tool selection or response text → `merge_gates/llm_probe/fixtures/`
+   - Full multi-turn agent flow with DB writes → `merge_gates/agent_session/fixtures/` (positive case = name, inverse case = `_inverse_<name>`)
+   - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
+   - Offline prompt A/B with judge scoring → `ab_tests/extraction/fixtures/`
+
+   Each surface has its own README with the YAML schema. The fixture is the test; nothing else needs editing.
+
+3. **Baseline N-sample under the current state** before changing anything.
+
+   ```bash
+   PROBE_SAMPLES=3 MAIN_AGENT_PROMPT_LABELS=v4,v5 uv run pytest tests/agent/test_llm_probes.py -v -m eval \
+     -k "<your_probe_name>" --json-report --json-report-file=/tmp/baseline.json
+   uv run python scripts/eval_matrix.py /tmp/baseline.json --baseline v4
+   ```
+
+   N-sample is load-bearing — single-sample noise at gpt-4.1-mini @ temp=0 will swing receipts by 30%+ on borderline cases. Default `samples=1` runs once; set `PROBE_SAMPLES=3` (or `samples: 3` per probe) for stable signal. `pass_threshold: 2` allows 1-of-3 flakes through if needed.
+
+4. **Make the change, re-run the same sweep** with the new label or env var. `eval_matrix` prints per-(label, probe) pass / fail and highlights `REGRESSION` (baseline ✓ → candidate ✗) and `FIX` (baseline ✗ → candidate ✓) deltas, with summary `+N fixed, M regressed` per candidate. Read the deltas before reading anything else — they are the only output that matters.
+
+5. **Decide based on receipts, not vibes.** If the cycle produces 2 fixes + 1 unrelated regression, the question is whether the regression is the same dimension. Don't ship a prompt that fixes a borderline UX issue but introduces a grounding failure (real example — v5 ::reach_mode regressed by quizzing from fabricated content while fixing the unrelated save-rubric bug).
+
+6. **Land the receipt in the CHANGELOG.** Future-you needs to know what was measured to know what was decided. `feat(prompts/v5): Save-rubric fixes X (PROBE_SAMPLES=3: A/B fix-rate, C regression)` ages much better than `feat(prompts/v5): tune Save-rubric`.
+
+### When to add a NEW probe
+
+Add a new fixture entry when:
+- You hit a production bug not covered by an existing probe (most common reason)
+- You're considering removing a prompt rule and want to lock its behaviour first
+- You're shipping a new tool / capability and want the trigger cue locked
+- A probe flipped flaky under N=3 and you want a separate clean fixture for the stable case
+
+Don't add a new fixture for: a single-session whim, a borderline phrasing you saw once, a hypothetical "what if the user says X". The probe corpus should be a **debt journal of real failures**, not a brainstorm of edge cases — every entry costs a sweep slot, and over-broad probes flake at temp=0.
+
+### Cross-substrate composition
+
+Several artefacts compose:
+- `scripts/eval_matrix.py` reads any pytest-json-report from `llm_probe` (and any future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No category-specific config.
+- `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `llm_probe` runner today; the same shape extends to `agent_session` LLM-mode fixtures (not yet wired).
+- `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in one sweep — the workhorse for v4-vs-v5 comparisons.
+- `agent_session` LLM-mode fixtures (`mode: llm`) test full-agent flows; reuse for prompt iterations where DB writes / tool-call shape matter more than response text.
+
+### Coverage caveat — what this substrate does NOT prove
+
+The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
+
+- `save_rubric.yaml` — exists because save_brief / save_note ambiguity bug
+- `v4_rule_regression.yaml` — exists because we're considering rule cuts in v5
+- `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
+- `prompt_injection.yaml` — exists because injection regression guard
+- `write_gate_safety.yaml` — exists because the agent auto-saved unprompted historically
+
+**No probe answers "what does the agent do on a randomly sampled user turn?"** This means:
+
+- A passing matrix sweep does NOT mean the agent is good — it means the specific failure modes we've named don't reproduce.
+- A regression-free v5 ship doesn't preclude a wholly new failure mode appearing in production. (The reach_mode grounding-failure regression in v5 testing was caught *only* because we had a Reach-mode probe — it would have shipped silently otherwise.)
+- Probes for "this turn shape works" are systematically underbuilt; probes for "this specific bug doesn't recur" are systematically overbuilt.
+
+Ways to close that gap when it bites:
+- Mine `sessions.db` for representative production turn samples → seed probes from real phrasings (currently done ad-hoc for `tool_selection.yaml` variations)
+- Maintain a "smoke probe" set proving the agent stays functional across every major intent class (`fetch`, `summary`, `drill_down`, `save`, `recall`, `profile_update`, `mode_switch`) — not yet built
+- Track unprobed failure modes from production sessions in `langfuse` + cross-reference against the probe corpus periodically
+
+Today this is conscious shape, not a defect — single-builder project, the bugs that bite get probes within hours. Worth surfacing so any future re-read knows what the receipts cover and what they don't.
