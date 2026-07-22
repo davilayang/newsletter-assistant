@@ -3,10 +3,10 @@
 Offline eval for the voice agent's `ask_about_content` tool — the tool that
 answers deep-dive follow-up questions about a fetched article (defined in
 `services/agent/src/agent/tools/grounding.py`). See
-[`../../../STYLEGUIDE.md`](../../../STYLEGUIDE.md) for the cross-surface
+[`../../../../STYLEGUIDE.md`](../../../../STYLEGUIDE.md) for the cross-surface
 conventions this follows.
 
-## Role — standing regression floor
+## Role — regression-floor (standing gate)
 
 One shipped subject, one job: catch a prompt / model / schema change to
 `ask_about_content` that drops the answer `acceptable` rate below the committed

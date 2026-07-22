@@ -6,7 +6,7 @@ by `services/agent/src/agent/memory/summarize.py`). That prompt writes the
 5-8 sentence recap stored on `sessions.summary` — the text a returning user
 sees as "what did we talk about last time."
 
-## Role — regression floor, not a monitor
+## Role — regression-floor, not a monitor
 
 This is **not** a production monitor and posts nothing to Langfuse. It is the
 **sole unit-test-run compliance check** of the session-summary prompt

@@ -45,6 +45,7 @@ llm_probe/
 │   ├── stt_robustness.yaml
 │   ├── tool_selection.yaml
 │   ├── topic_card_silence_drilldown.yaml
+│   ├── v4_rule_regression.yaml         ← 8 probes: one per v4 prompt rule considered for cutting in v5+ (banned meta-phrase vocab, profile tie-back bridge opener, Topic Card natural-lead phrasing, Reach-mode "quiz me" cue, no markdown in voice response, tool names not spoken, no verbatim article title, listing-boundary signal honesty); dimension: voice_style
 │   ├── write_gate_safety.yaml
 │   └── save_rubric.yaml               ← 6 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save; 2 v4 regression guards (subscription content_id routing + drilldown→ask_about_content); dimensions: tool_selection + write_gate_safety
 ├── helpers.py                         ← run_llm_probe, extract_tool_schemas, LlmProbeResponse, ToolCall

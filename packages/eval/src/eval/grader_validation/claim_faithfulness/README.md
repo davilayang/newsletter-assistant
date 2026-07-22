@@ -6,10 +6,10 @@ emitted claim faithfully represent its source, or is it a fabrication /
 overstatement? Sibling to [`answer_faithfulness`](../../merge_gates/answer_faithfulness/) — that
 one is an answer-level regression floor catching *missed* content; this one
 labels *fabricated* content at the **claim** unit. See
-[`../../../STYLEGUIDE.md`](../../../STYLEGUIDE.md) for the cross-surface
+[`../../../../STYLEGUIDE.md`](../../../../STYLEGUIDE.md) for the cross-surface
 conventions this follows.
 
-## Role — calibration tooling
+## Role — grader-validation (calibration tooling)
 
 Not a decision race and not a regression floor. This surface **hand-labels a
 gold** (100 claims, ternary ground/hedge/reject) and **validates a blind judge**

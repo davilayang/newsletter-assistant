@@ -1,6 +1,6 @@
 # `eval.ab_tests.extraction` — extraction-prompt decision race
 
-## Role
+## Role — decision-race
 
 **Decision-race harness.** Run on demand when iterating on the sub-agent
 extraction prompt, to pick a winner between two prompt variants before

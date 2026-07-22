@@ -6,6 +6,8 @@ report-only now that the tool it once gated is observe-only.
 
 TODO(retire): superseded once the semantic grounding replacement ships.
 
+## Subject
+
 Runs the **real** in-tool grounding verifier end-to-end against real content
 + a real sub-agent, and reports the spoken outcome per-item against a
 hand-labelled golden set. `ask_about_content` is **observe-only** now — the
@@ -25,9 +27,9 @@ tool returns. Only a real-LLM-on-real-content, scored-offline harness —
 exercising `build_citable_units → call_structured → verify_grounding →
 render_verified_reply` — can score the verifier itself.
 
-## Both directions are report-only now
+## Gate vs report
 
-Measured live (2026-07-13, N=6 on real content): the two directions behaved
+**Report-only, both directions.** Measured live (2026-07-13, N=6 on real content): the two directions behaved
 differently under the old release gate, so they used to gate differently —
 adversarial (`expect=refuse`) was a hard per-item assert (the safety
 property: an unanswerable question has nothing to cite, so a miss meant the
@@ -47,6 +49,8 @@ release.
 The deterministic lexical guarantees (token boundaries, plural folding, uncited
 claims) are locked separately and precisely in `tests/agent/test_grounding.py`,
 where they can't flake.
+
+## Axes
 
 Three outcome classes (from `render_verified_reply`):
 - **grounded** — all claims grounded → speak `rendered_answer` as-is.

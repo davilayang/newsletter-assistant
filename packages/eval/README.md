@@ -205,18 +205,14 @@ packages/eval/
 │   │       ├── fixtures/extraction_golden.yaml
 │   │       └── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
 │   ├── grader_validation/             ← grader checked vs hand labels
-│   │   ├── verifier/                  ← grounding lexical-check baseline
-│   │   │   ├── fixtures/verifier_golden.yaml
-│   │   │   └── schema.py, runner.py, lexical_baseline.py, README.md
 │   │   ├── claim_faithfulness/        ← claim-level fabrication gold
 │   │   │   ├── fixtures/screen_gold.jsonl
 │   │   │   └── harvest.py, label_io.py, schema.py, README.md
-│   │   └── hand_verdicts.jsonl        ← shared calibration corpus
+│   │   ├── hand_verdicts.jsonl        ← shared calibration corpus
+│   │   └── verifier/                  ← grounding lexical-check baseline
+│   │       ├── fixtures/verifier_golden.yaml
+│   │       └── schema.py, runner.py, lexical_baseline.py, README.md
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
-│   │   ├── llm_probe/                 ← LLM-direct probes
-│   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML probes (13 files)
-│   │   │   └── helpers.py, loader.py, runner.py
 │   │   ├── agent_session/             ← full-agent harness
 │   │   │   ├── README.md
 │   │   │   ├── fixtures/              ← YAML fixtures (10 positive + 11 inverse)
@@ -226,7 +222,12 @@ packages/eval/
 │   │   │   ├── README.md
 │   │   │   ├── baseline.json          ← committed floor the shim asserts against
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
+│   │   ├── llm_probe/                 ← LLM-direct probes
+│   │   │   ├── README.md
+│   │   │   ├── fixtures/              ← YAML probes (13 files)
+│   │   │   └── helpers.py, loader.py, runner.py
 │   │   └── session_summary/           ← summariser-contract check
+│   │       ├── README.md
 │   │       └── session_summary_compliance.py
 │   ├── session_replays/               ← forensics: replay substrate
 │   │   ├── README.md
