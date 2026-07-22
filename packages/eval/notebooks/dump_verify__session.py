@@ -95,7 +95,7 @@ from eval.grader_validation.verifier.lexical_baseline import (
     render_verified_reply,
     verify_grounding,
 )
-from eval.replay import column_html
+from eval.session_replays import column_html
 from IPython.display import HTML, Markdown, display
 from knowledge.session_store import get_core_llm_calls
 

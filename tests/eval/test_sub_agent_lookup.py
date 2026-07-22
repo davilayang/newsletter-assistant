@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.replay.sub_agent_lookup import (
+from eval.session_replays.sub_agent_lookup import (
     V032_DEPLOY_TS,
     CallSource,
     CoreLLMCallNotFound,

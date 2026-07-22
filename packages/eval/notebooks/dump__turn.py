@@ -21,7 +21,7 @@
 # renders the output side-by-side with the recorded response.
 #
 # Sibling of `ab_prompt__session.ipynb` and `ab_policy__session.ipynb` —
-# same substrate (`eval.replay`), narrower scope. One session, one turn,
+# same substrate (`eval.session_replays`), narrower scope. One session, one turn,
 # one variant. Use when you need to:
 #
 # - See literally what production sent for one specific turn (no
@@ -92,8 +92,8 @@ for pkg in ("core", "knowledge", "eval"):
         sys.path.insert(0, str(src))
 
 from core.prompts import get_prompt
-from eval.replay import SessionReplay
-from eval.replay.runner import build_messages
+from eval.session_replays import SessionReplay
+from eval.session_replays.runner import build_messages
 from IPython.display import HTML, Markdown, display
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -389,7 +389,7 @@ ratio = _similarity(replayed, recorded)
 jaccard = _word_jaccard(replayed, recorded)
 
 
-from eval.replay import display_columns
+from eval.session_replays import display_columns
 
 display(
     Markdown(

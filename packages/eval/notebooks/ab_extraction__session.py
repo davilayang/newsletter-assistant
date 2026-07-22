@@ -16,7 +16,7 @@
 # %% [markdown] tags=["header"]
 # # Extraction-shape A/B — does enriching the Topic Card stop summary-exhaustivity confabulation?
 #
-# Same `eval.replay` substrate as `ab_prompt__session.ipynb`. Difference:
+# Same `eval.session_replays` substrate as `ab_prompt__session.ipynb`. Difference:
 # the **prompt is pinned** (default `v4` — production) and **Topic Card
 # shape varies** across variants via overrides. Hypothesis under test:
 # the "Summary Exhaustivity Bias" bug (agent treats absence from Topic
@@ -148,7 +148,7 @@ for pkg in ("core", "knowledge", "eval"):
 
 from core.prompts import get_prompt
 from core.prompts.composers import compose_policy_message, compose_topic_card_message
-from eval.replay import (
+from eval.session_replays import (
     ReplayTurn,
     SessionReplay,
     ToolCall,

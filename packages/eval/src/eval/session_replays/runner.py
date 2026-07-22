@@ -1,4 +1,4 @@
-# eval/replay/runner.py
+# eval/session_replays/runner.py
 # Cumulative-context A/B runner. Replays each user turn with the full
 # prior history (matches production's append-only ChatContext) and feeds
 # the recorded assistant response back as history for every variant so
@@ -164,7 +164,7 @@ async def run_ab(
 
     `overrides` are applied to the loaded turns in order before message
     assembly — use them to hypothesise policy / intent fixes without
-    touching production code. See `eval.replay.overrides`.
+    touching production code. See `eval.session_replays.overrides`.
 
     `include_session_context` (default True) loads recent prior-session
     summaries + session-start timestamp via `replay.session_context()` and

@@ -1,4 +1,4 @@
-# eval/replay/sub_agent_lookup.py
+# eval/session_replays/sub_agent_lookup.py
 #
 # Single-table read helper over `sessions.db.core_llm_calls`. Replaces the
 # wrapper-regex / cross-DB-join pattern that notebooks used pre-v0.33.0

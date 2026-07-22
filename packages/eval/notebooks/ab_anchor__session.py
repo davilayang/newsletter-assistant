@@ -16,7 +16,7 @@
 # %% [markdown]
 # # `anchor_mechanism` measurement — does anchor injection earn its keep?
 #
-# Sibling of `ab_policy__session.ipynb`. Same substrate (`eval.replay`),
+# Sibling of `ab_policy__session.ipynb`. Same substrate (`eval.session_replays`),
 # different question: instead of testing intent-classifier / anchor-rotation
 # *overrides* (which manipulate `ReplayTurn.policy` values that the production
 # composer now suppresses), this notebook **swaps `compose_policy_message`
@@ -107,7 +107,7 @@ from collections import Counter
 
 from core.prompts import composers, get_prompt
 from core.prompts.composers import ResponsePolicy
-from eval.replay import SessionReplay, run_ab
+from eval.session_replays import SessionReplay, run_ab
 from IPython.display import HTML, Markdown, display
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI

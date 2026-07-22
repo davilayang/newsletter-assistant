@@ -1,11 +1,11 @@
-# eval/replay/overrides.py
+# eval/session_replays/overrides.py
 # Composable transforms over a list of ReplayTurns. Each override is a
 # `list[ReplayTurn] -> list[ReplayTurn]` function; `run_ab` applies them
 # in order before assembling messages. Cross-turn awareness (e.g.,
 # rotate-when-same-anchor-repeats-N×) is why overrides act on the whole
 # list, not turn-by-turn.
 #
-# Reusable card-ablation pattern (used by `card_ablation_probe.py`):
+# Reusable card-ablation pattern:
 # `drop_topic_card` is the card-OFF arm for the Topic Card. Siblings for other
 # card experiments are cheap copies —
 #   - drop_profile_card: `replace(t, profile_card={})` for every turn. No policy

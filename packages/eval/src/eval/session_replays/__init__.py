@@ -1,4 +1,4 @@
-# eval/replay — session-replay substrate
+# eval/session_replays — session-replay substrate
 #
 # Loads a recorded voice-agent session (sessions.db + corpus.db) into a
 # faithful sequence of ReplayTurns whose Topic / Profile cards and Response

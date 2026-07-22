@@ -39,7 +39,7 @@
 # through `core.prompts.assembly.compose_per_turn_messages` +
 # `assemble_full_context` — the same orchestrator the live agent
 # (`agent.memory.context.inject_per_turn`) and
-# `eval.replay.runner.build_messages` both call. Production-faithful
+# `eval.session_replays.runner.build_messages` both call. Production-faithful
 # message shape; no replay-only Policy injection (production stopped in
 # v0.30.0).
 
@@ -179,7 +179,7 @@ display(
 
 # %% tags=["assemble"]
 # Build the full message list via the shared assembler (also used by
-# `eval.replay.runner.build_messages` and the live agent). Single turn,
+# `eval.session_replays.runner.build_messages` and the live agent). Single turn,
 # no session prefix, no cumulative history.
 
 
@@ -234,7 +234,7 @@ print(
 )
 
 # %% tags=["render"]
-from eval.replay import display_columns
+from eval.session_replays import display_columns
 
 for case, responses in zip(CASES, case_responses, strict=True):
     display(

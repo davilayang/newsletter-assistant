@@ -121,11 +121,11 @@ Practical guidance for shipping a prompt iteration:
 | "Did the v4→v5 prompt iteration fix bug X without regressing Y?" | `agent_session` (mode: llm; sweep `MAIN_AGENT_PROMPT_LABELS`) |
 | "Agent must pick `save_note` when user says X" | `llm_probe` |
 | "Response must contain a specific person's name" | `llm_probe` |
-| "Re-run **one recorded production session** through prompt variants for forensic diagnosis" | `replay` |
+| "Re-run **one recorded production session** through prompt variants for forensic diagnosis" | `session_replays` |
 | "Aggregate prompt A/B with judge scoring" | `benchmark` |
 | "Score a completed voice session after it ends" | `session_scores` |
 
-> **Naming overlap warning.** `eval.replay` (a separate sibling category)
+> **Naming overlap warning.** `eval.session_replays` (a separate sibling category)
 > handles forensic re-runs of **recorded production sessions** — source
 > data is real `sessions.db` rows. `agent_session.mode: replay` (the
 > default mode inside this category) handles **YAML-authored turn-by-turn

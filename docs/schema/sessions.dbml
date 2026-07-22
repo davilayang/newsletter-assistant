@@ -176,7 +176,7 @@ Table policy_log {
     FROZEN AS OF v0.30.0 — replay-only. The agent-side response-policy
     injection path (`inject_response_policy_for_turn`) and the intent
     classifier were deleted; no new rows are written by production. The
-    table is retained for historical replay: `packages/eval/src/eval/replay/`
+    table is retained for historical replay: `packages/eval/src/eval/session_replays/`
     and the `ab_*__session` notebooks rebuild `ResponsePolicy` from these
     rows to A/B compare anchor / no-policy variants against recorded
     transcripts. Do NOT treat empty/stale row windows as an observability

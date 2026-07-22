@@ -9,15 +9,15 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 | `eval.session_scores` | After every voice session | Deterministic, code-based scorers over transcript + tool timeline | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 | `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier offline baseline harness (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
 | `eval.merge_gates.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md) |
-| `eval.replay`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail. Includes `card_ablation_probe.py` — a reusable card-ON vs card-OFF probe measuring whether a per-turn injected card (e.g. Topic Card) changes tool-routing + faithfulness on real prod turns | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
+| `eval.session_replays`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.merge_gates.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports two per-fixture modes: `replay` (YAML hand-authors every turn — used for harness self-test + founding-corpus turn-shape docs; fully offline) and `llm` (LLM produces assistant turns against production tool schemas — used for actual bug detection and prompt iteration; needs `.env.eval`) | [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md) |
 
-> **Naming note.** `eval.replay` (forensic re-run of *recorded production
+> **Naming note.** `eval.session_replays` (forensic re-run of *recorded production
 > sessions*) is distinct from `agent_session.mode: replay` (YAML-authored
 > turn-by-turn playback inside the agent_session harness). Different
 > categories, different mechanisms — same word reused. When in doubt: if
 > the source is a real `session_id` from production, that's
-> `eval.replay`; if the source is a YAML fixture, that's
+> `eval.session_replays`; if the source is a YAML fixture, that's
 > `agent_session`.
 
 ## Consistency contract
@@ -44,7 +44,7 @@ uv run pytest tests/eval/ -v
 # benchmark — A/B a prompt against a held-out corpus
 uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limit 1 --no-anthropic
 
-# replay — open the right notebook in JupyterLab
+# session_replays — open the right notebook in JupyterLab
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
 ```
 
@@ -56,7 +56,7 @@ Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe` and `ben
 Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close the gap
 ```
 
-Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `llm_probe/` catches pre-deploy regressions; `session_scores/` catches production drift; `benchmark/` keeps prompt iterations honest; `replay/` localises forensic root cause.
+Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `llm_probe/` catches pre-deploy regressions; `session_scores/` catches production drift; `benchmark/` keeps prompt iterations honest; `session_replays/` localises forensic root cause.
 
 The structural split is load-bearing: `session_scores` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `llm_probe` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
@@ -64,12 +64,12 @@ The structural split is load-bearing: `session_scores` is **fast, side-effect-fr
 
 The eval substrate is reusable for **any** prompt iteration, not just the cycle that produced it. Same shape applies to: a new `main_agent` label, an `ask_about_content` sub-agent rewrite, a `session_summary` prompt edit, a tool-docstring tightening, a Response Policy schema change. Walk-through:
 
-1. **Name the failure** in one sentence. If you can't, you don't have a target — stop and observe production first (`replay`, datasette `frontdoor-health`). "v5 over-clarifies on explicit save cues" is a target; "v5 feels off" is not.
+1. **Name the failure** in one sentence. If you can't, you don't have a target — stop and observe production first (`session_replays`, datasette `frontdoor-health`). "v5 over-clarifies on explicit save cues" is a target; "v5 feels off" is not.
 
 2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
    - Single-turn tool selection or response text → `llm_probe/fixtures/`
    - Full multi-turn agent flow with DB writes → `agent_session/fixtures/` (positive case = name, inverse case = `_inverse_<name>`)
-   - Single-turn forensic re-run of a recorded production turn → `replay/` notebook
+   - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
    - Offline prompt A/B with judge scoring → `benchmark/fixtures/`
 
    Each surface has its own README with the YAML schema. The fixture is the test; nothing else needs editing.
@@ -163,10 +163,10 @@ from eval.merge_gates.agent_session.assertions.db_writes import (
 from eval.merge_gates.agent_session.assertions.tool_arg_shape import check_forbid_string_booleans
 
 # Replay substrate
-from eval.replay import SessionReplay, run_ab, recorded_tool_result
+from eval.session_replays import SessionReplay, run_ab, recorded_tool_result
 ```
 
-Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `benchmark` / `llm_probe` / `replay` module stays under its own subpackage and consumers import what they need.
+Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `benchmark` / `llm_probe` / `session_replays` module stays under its own subpackage and consumers import what they need.
 
 ## Folder layout
 
@@ -175,7 +175,7 @@ packages/eval/
 ├── README.md                          ← this file (cross-category index)
 ├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass)
 │   ├── README.md
-│   └── ... (replay consumers — ab_prompt, ab_policy, ab_anchor, ab_extraction, dump, etc.)
+│   └── ... (session_replays consumers — ab_prompt, ab_policy, ab_anchor, ab_extraction, dump, etc.)
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports the session_scores checks
 │   ├── session_scores/                  ← online-posted Langfuse scorers only — see session_scores/README.md
@@ -201,16 +201,16 @@ packages/eval/
 │   │   ├── fixtures/                  ← YAML fixtures (10 positive + 11 inverse)
 │   │   ├── assertions/                ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   └── isolation.py, loader.py, mock_tools.py, runner.py
-│   └── replay/                        ← session-replay substrate — see replay/README.md
+│   └── session_replays/                ← session-replay substrate — see session_replays/README.md
 │       ├── README.md
-│       └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py, card_ablation_probe.py)
+│       └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
 └── pyproject.toml
 ```
 
 **Tests live at the repo root** (not inside `packages/eval/`):
 - `tests/agent/test_llm_probes.py` — pytest shim for `llm_probe`
 - `tests/agent/test_agent_sessions.py` — pytest shim for `agent_session`
-- `tests/eval/` — module unit tests for `session_scores`, `benchmark`, `replay`, `agent_session`
+- `tests/eval/` — module unit tests for `session_scores`, `benchmark`, `session_replays`, `agent_session`
 
 ## Content-value analytics
 

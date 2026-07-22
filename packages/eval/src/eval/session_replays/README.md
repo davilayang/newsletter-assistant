@@ -1,4 +1,4 @@
-# `eval.replay` — session-replay substrate
+# `eval.session_replays` — session-replay substrate
 
 Faithfully re-run recorded voice-agent sessions through arbitrary
 prompt / policy / intent / tool-binding variants. Designed for
@@ -13,9 +13,9 @@ regression (use llm_probe) or aggregate metrics (use benchmark).
 | Catch a pre-merge regression on tool selection or response text | `llm_probe` |
 | Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` |
 | Compare prompt A vs prompt B on a held-out corpus | `benchmark` |
-| **Re-run one production turn through prompt / policy / intent / tool-binding variants** | `replay` |
+| **Re-run one production turn through prompt / policy / intent / tool-binding variants** | `session_replays` |
 
-Reach for replay when:
+Reach for session_replays when:
 
 - A production turn went wrong and you want to A/B candidate fixes
   against the exact context the live agent saw, in 10 seconds rather
@@ -28,7 +28,7 @@ Reach for replay when:
 ## Layout
 
 ```
-replay/
+session_replays/
 ├── __init__.py
 ├── session.py            SessionReplay + ReplayTurn (loaders, point-in-time cards)
 ├── runner.py             run_ab + build_messages (SDK-agnostic invoke); TurnResponse + ToolCall for tool-aware replays
@@ -36,21 +36,20 @@ replay/
 ├── render.py             column_html + display_columns (side-by-side notebook renderer; tool-call aware)
 ├── tools.py              ToolStub + recorded_tool_result (canned-result lookup from sessions.db.core_llm_calls)
 ├── sub_agent_lookup.py   get_core_llm_call + CallSource (live vs backfilled) for sessions.db.core_llm_calls reads
-├── card_ablation_probe.py  reusable single-turn card-ON vs card-OFF probe on real prod turns (escalation + judge-ready source); swap ARMS/FRAME for a new card ablation (e.g. Profile Card). Manual dev harness — needs OPENAI_API_KEY + prod-snapshot DBs
 └── README.md             this file
 ```
 
 Composers (`compose_policy_message`, `compose_topic_card_message`,
 `compose_profile_card_message`, `select_response_policy`) live in
 `packages/core/src/core/prompts/composers.py` and are imported by
-both the production agent and this substrate — that's how replay
+both the production agent and this substrate — that's how session_replays
 stays faithful.
 
 ## API in 30 lines
 
 ```python
 from pathlib import Path
-from eval.replay import SessionReplay, reclassify_intent, rotate_anchor, run_ab
+from eval.session_replays import SessionReplay, reclassify_intent, rotate_anchor, run_ab
 
 replay = SessionReplay(
     "newsletter-94b0b07bf9ec",
@@ -76,7 +75,7 @@ result = await run_ab(
 )
 
 # Tool-aware A/B — surface tool selections + args per variant
-from eval.replay import TurnResponse, recorded_tool_result
+from eval.session_replays import TurnResponse, recorded_tool_result
 
 async def invoke_with_tools(messages):
     """Notebook adapts its SDK's tool_calls into TurnResponse."""
@@ -112,48 +111,6 @@ result = await run_ab(
 #   .responses[variant_label] -> generated text (str) | TurnResponse
 #   .recorded_response        -> what production actually said
 ```
-
-## Card-ablation probe
-
-`card_ablation_probe.py` is a reusable single-turn card-ON vs card-OFF
-probe over recorded production sessions. It replays each real turn
-twice — once with a per-turn injected card (e.g. the Topic Card), once
-with the card ablated via an `overrides.py` `TurnOverride` — on the
-exact recorded history (teacher-forced via `build_messages`), invokes
-the production LLM (`gpt-4.1-mini`) with the real tool schema bound,
-and records per-arm whether verified retrieval fired plus the answer
-text and a judge-ready source excerpt to a JSON file.
-
-It is a **manual dev harness, not CI** — needs `OPENAI_API_KEY` and a
-local prod snapshot of `data/sessions.db` + `data/corpus.db` (see
-"Pulling prod data into a local replay DB" above). Run:
-`set -a; source .env; set +a; PROBE_K=3 uv run python -m eval.replay.card_ablation_probe`.
-
-**The faithfulness judge is not in the script.** The script only emits
-`results/card_ablation_probe.json` (escalation booleans + answer text +
-source per arm). Judging whether an answer is grounded, hedged, or
-ungrounded is a main-thread handoff: dispatch an Opus subagent
-(cross-family vs the gpt-4.1-mini arms) over that JSON with a rubric —
-a script cannot dispatch a harness subagent itself.
-
-**To reuse it for a new card ablation** (e.g. Profile Card instead of
-Topic Card), the module docstring documents three swap points marked
-`# SWAP`:
-
-1. **`ARMS`** — the override tuples per arm (card-on = no override,
-   card-off = the ablation override). For a Profile Card ablation,
-   write a `drop_profile_card` sibling in `overrides.py` (its docstring
-   sketches the recipe: `replace(t, profile_card={})` for every turn,
-   no policy re-selection needed — the Profile Card doesn't drive the
-   response-policy `hook_anchor`, so blanking it can't leak back
-   through the policy line).
-2. **`FRAME`** — the `(session_id, needle, ask_type, card_state)` rows
-   mined from production: sessions where the relevant card was present
-   and the user asked a question the ablation should separate on.
-   `needle` is a case-insensitive substring that locates the target
-   user turn; `card_state` is a free label for slicing.
-3. **The judge rubric** — swap per ablation when dispatching the
-   main-thread Opus subagent step above.
 
 ## Notebooks
 
@@ -274,13 +231,13 @@ purpose. Two extension shapes worth knowing:
    notebook under `packages/eval/notebooks/` named
    `<mode>_<knob>__<scope>.ipynb` (see `packages/eval/notebooks/README.md`).
    It should be ~15 lines of substrate calls — load `SessionReplay`,
-   pass variant labels into `run_ab`, render via `eval.replay.render`.
+   pass variant labels into `run_ab`, render via `eval.session_replays.render`.
    Don't fork the substrate.
 
 2. **New override predicate** (e.g. you want to rotate a *third* anchor
    slot, or reclassify under a new rule). Add a function in
    `overrides.py` that returns a `TurnOverride`; export it from
-   `__init__.py`; notebooks import it from `eval.replay`. The two
+   `__init__.py`; notebooks import it from `eval.session_replays`. The two
    reference shapes are `reclassify_intent` and `rotate_anchor`.
 
 When the same logic appears in 2+ notebooks, **promote it into the
@@ -303,7 +260,7 @@ Per advisor review during PR #320:
   (`dump__turn`, `dump_exact__turn`, `ab_prompt__session`,
   `ab_tieback__turn`) had inline copies of the same flex-column HTML
   helper. Past the "twice in a row" threshold, extracted under
-  `eval.replay.render` with `column_html` / `columns_row_html` /
+  `eval.session_replays.render` with `column_html` / `columns_row_html` /
   `display_columns` (`ab_subagent__turn` uses a different grid layout
   and stays inline by design).
 - **Promoted from deferred (2026-06-15):** `tools.py` + `tools=[...]`

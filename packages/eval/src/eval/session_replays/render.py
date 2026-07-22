@@ -1,7 +1,7 @@
-# eval/replay/render.py
+# eval/session_replays/render.py
 # Side-by-side column rendering helpers for replay notebooks.
 #
-# Status: this module was deferred in the original `eval.replay`
+# Status: this module was deferred in the original `eval.session_replays`
 # review (see README "Out (defer until a real consumer needs it)" —
 # `render.py` extraction was on that list). The deferred rule:
 # "If you find yourself reaching for one of the deferred pieces twice
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from .runner import TurnResponse
 
 # `IPython` is in the optional `notebooks` extra, not eval's core deps.
-# Import lazily inside `display_columns` so importing `eval.replay` from
+# Import lazily inside `display_columns` so importing `eval.session_replays` from
 # production or test code (which doesn't carry the notebooks extra) doesn't
 # fail. `column_html` / `columns_row_html` return strings and don't need it.
 

@@ -225,7 +225,7 @@ class LLMEventRow:
 class PolicyLogRow:
     """One row from the `policy_log` table — per-turn response-policy
     selection. Frozen as of v0.30.0 (no new writes from production);
-    historical rows replayed by `packages/eval/src/eval/replay/`."""
+    historical rows replayed by `packages/eval/src/eval/session_replays/`."""
 
     id: int = field(metadata={"description": "Auto-increment primary key."})
     session_id: str = field(

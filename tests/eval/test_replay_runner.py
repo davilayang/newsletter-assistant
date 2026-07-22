@@ -1,5 +1,5 @@
 # tests/eval/test_replay_runner.py
-# Cumulative-history contract for `eval.replay.run_ab`. Uses a fake
+# Cumulative-history contract for `eval.session_replays.run_ab`. Uses a fake
 # invoke fn so the test verifies message-assembly order without touching
 # any LLM provider.
 
@@ -24,7 +24,7 @@ def _capture_invoke() -> tuple[Callable[..., Awaitable[str]], list[list[dict]]]:
 
 @pytest.fixture
 def replay(tmp_path: Path):
-    from eval.replay import SessionReplay
+    from eval.session_replays import SessionReplay
 
     sdb, rdb = _seed(tmp_path)
     return SessionReplay(SESSION_ID, sessions_db_path=sdb, corpus_db_path=rdb)
@@ -32,7 +32,7 @@ def replay(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_build_messages_skips_topic_block_when_no_content_id(replay) -> None:
-    from eval.replay import build_messages
+    from eval.session_replays import build_messages
 
     turns = replay.turns()
     # Turn 1 (ordinal 1) has topic_content_id=None.
@@ -47,7 +47,7 @@ async def test_build_messages_skips_topic_block_when_no_content_id(replay) -> No
 
 @pytest.mark.asyncio
 async def test_run_ab_invoke_receives_cumulative_history(replay) -> None:
-    from eval.replay import run_ab
+    from eval.session_replays import run_ab
 
     invoke, captured = _capture_invoke()
     await run_ab(replay, {"A": "P"}, invoke=invoke)
@@ -63,7 +63,7 @@ async def test_run_ab_invoke_receives_cumulative_history(replay) -> None:
 async def test_run_ab_applies_overrides_before_message_assembly(replay) -> None:
     """End-to-end: an override that flips every turn's intent must
     propagate into the assembled policy-message system prompt."""
-    from eval.replay import reclassify_intent, run_ab
+    from eval.session_replays import reclassify_intent, run_ab
 
     invoke, captured = _capture_invoke()
     await run_ab(

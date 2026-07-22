@@ -95,7 +95,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — `post_session` scorers, `benchmark` A/B, `llm_probe` YAML probes, `agent_session` full-agent fixtures, `replay` session forensics |
+| `newsletter-eval` | `packages/eval` | Eval harness — `post_session` scorers, `benchmark` A/B, `llm_probe` YAML probes, `agent_session` full-agent fixtures, `session_replays` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -119,7 +119,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `session_replays` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
@@ -211,7 +211,7 @@ packages/
     benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
     llm_probe/            # LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
     agent_session/        # Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
-    replay/               # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
+    session_replays/      # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
   eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb` — see notebooks/README.md
     ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
     ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)

@@ -74,7 +74,7 @@
 # mode B requires a tool-argument-level rubric (DeepEval's
 # ArgumentCorrectnessMetric, or a custom judge that reads tool_calls).
 # Defer until either substrate gains that, or we test save_note via the
-# `eval.replay` extension with tool binding.
+# `eval.session_replays` extension with tool binding.
 
 # ─────────────────────────────────────────────────────────────────────
 # G7 — Summary Exhaustivity Bias regression panel (added 2026-06-17)

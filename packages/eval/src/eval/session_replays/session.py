@@ -1,4 +1,4 @@
-# eval/replay/session.py
+# eval/session_replays/session.py
 # Faithful loader for a recorded voice-agent session. Joins
 # sessions.db (turns + policy_log + profile_attrs) with corpus.db
 # (topic_attrs via get_topic_card) and reconstructs the per-turn

@@ -16,7 +16,7 @@
 # %% [markdown] tags=["header"]
 # # `main_agent` session A/B — production-fidelity prompt comparison
 #
-# Thin consumer of `eval.replay`. Loads a real production session,
+# Thin consumer of `eval.session_replays`. Loads a real production session,
 # rebuilds each turn's Topic Card / Profile Card / Response Policy from
 # `sessions.db` + `corpus.db`, runs every variant against the cumulative
 # history, and renders **three columns per turn**: prompt A, prompt B,
@@ -27,7 +27,7 @@
 # prod.
 #
 # **Injection stack** (matches `services/agent/src/agent/memory/context.py:build_chat_context`
-# + `inject_per_turn`), assembled in `eval.replay.build_messages`:
+# + `inject_per_turn`), assembled in `eval.session_replays.build_messages`:
 #
 # 1. system: main_agent prompt body
 # 2. assistant: recent prior-session summaries (up to 3)
@@ -81,7 +81,7 @@ for pkg in ("core", "knowledge", "eval"):
         sys.path.insert(0, str(src))
 
 from core.prompts import get_prompt
-from eval.replay import SessionReplay, run_ab
+from eval.session_replays import SessionReplay, run_ab
 from IPython.display import Markdown, display
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -176,7 +176,7 @@ print(
 
 # %% tags=["render"]
 from core.prompts.composers import compose_policy_message, compose_topic_card_message
-from eval.replay import display_columns
+from eval.session_replays import display_columns
 
 _loaded_turns = {t.id: t for t in replay.turns(limit=TURN_LIMIT)}
 
@@ -237,4 +237,4 @@ for tr in result.turns:
 #
 # To test a different knob (policy rule, intent classifier, tool bindings):
 # build a sibling notebook that reuses `SessionReplay` and `run_ab` with
-# the appropriate substitution — see `packages/eval/src/eval/replay/`.
+# the appropriate substitution — see `packages/eval/src/eval/session_replays/`.

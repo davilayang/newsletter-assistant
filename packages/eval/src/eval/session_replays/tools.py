@@ -1,4 +1,4 @@
-# eval/replay/tools.py
+# eval/session_replays/tools.py
 #
 # Tool-binding helpers for `run_ab(..., tools=[...])`. Promoted from the
 # "Out (defer until a real consumer needs it)" list in README §"Scope

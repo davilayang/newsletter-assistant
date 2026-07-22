@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Renamed `eval.replay` to `eval.session_replays`** — the eval-package category reorg's naming pass: the module's actual job (forensic re-run of *recorded production sessions*) collided with `agent_session.mode: replay` (YAML-authored turn-by-turn playback), a distinct concept that shares the word "replay." No logic changed — `git mv packages/eval/src/eval/replay/` → `packages/eval/src/eval/session_replays/`, repointed every `eval.replay` import, the module logger name (now `eval.session_replays.session`), and literal-path references across tests, `scripts/v4_multisession_retest.py`, and the eval notebooks. Deleted the spent `card_ablation_probe.py` one-off probe (its findings already shipped as the Topic Card injection verdict) and scrubbed its mentions from the package READMEs. Confirmed (via `grep -rn extract_tool_schemas packages/eval`) that `extract_tool_schemas` (`merge_gates/llm_probe/helpers.py`) has no consumer outside `merge_gates/llm_probe` now that the probe is gone — left in place rather than promoted to a shared module. (`packages/eval/src/eval/session_replays/`, `tests/eval/test_replay_*.py`, `scripts/v4_multisession_retest.py`, `packages/eval/notebooks/`, `packages/eval/README.md`, `CLAUDE.md`)
+
 ---
 
 ## [0.46.15] — 2026-07-21

@@ -1,4 +1,4 @@
-# eval/replay/grounding.py
+# eval/session_replays/grounding.py
 # LLM-judge for fabrication-class failures in replay A/B output.
 #
 # Designed for the failure mode that bit Round 2 of the entity-list
@@ -94,7 +94,7 @@ def build_judge_user_message(
 
 
 # Callable contract: takes (messages: list[dict]) -> awaitable json-string response.
-# Same shape as `eval.replay.runner.InvokeFn` so notebooks can reuse their
+# Same shape as `eval.session_replays.runner.InvokeFn` so notebooks can reuse their
 # existing openai/langchain adapter. Pass a separate, judge-specific invoke
 # (typically a cheaper model — gpt-4.1-mini is fine; no tool bindings needed).
 JudgeInvokeFn = Callable[[list[dict[str, str]]], Awaitable[str]]
