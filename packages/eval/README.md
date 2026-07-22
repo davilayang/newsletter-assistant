@@ -187,49 +187,51 @@ Rule: **`session_scores` is a flat public API; everything else is a structured l
 
 ## Folder layout
 
+Each folder carries its own `README.md` — see it for the detail; the `←` note here is just a one-line handle.
+
 ```
 packages/eval/
-├── README.md                          ← this file (cross-category index)
-├── STYLEGUIDE.md                      ← cross-surface conventions (fixtures home, subject seam, gate vocab, roles)
-├── notebooks/                         ← jupyter workbenches (offline, eyeball-pass)
+├── README.md                          ← cross-category index
+├── STYLEGUIDE.md                      ← cross-surface conventions
+├── notebooks/                         ← jupyter workbenches (offline)
 │   ├── README.md
-│   └── ... (session_replays consumers — ab_prompt, ab_policy, ab_anchor, ab_extraction, dump, etc.)
+│   └── ... (session_replays consumers)
 ├── src/eval/
-│   ├── __init__.py                    ← re-exports the session_scores checks
-│   ├── _shared/                       ← cross-category substrate (not an eval surface) — common.py (load_source + load_golden), eval_client.py (build_eval_client)
-│   ├── session_scores/                ← online-posted Langfuse scorers only (monitor) — see session_scores/README.md
+│   ├── __init__.py                    ← re-exports session_scores checks
+│   ├── _shared/                       ← cross-category substrate (not a surface)
+│   ├── session_scores/                ← monitor: online Langfuse scorers
 │   │   ├── README.md
 │   │   └── ... (7 scorer modules)
-│   ├── ab_tests/                      ← decision-race: candidate-vs-candidate comparisons
-│   │   └── extraction/                ← sub-agent extraction-prompt A/B — see extraction/README.md
+│   ├── ab_tests/                      ← decision-race: candidate vs candidate
+│   │   └── extraction/                ← extraction-prompt A/B
 │   │       ├── README.md
 │   │       ├── fixtures/extraction_golden.yaml
 │   │       └── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
-│   ├── merge_gates/                   ← regression-floor: one shipped subject vs a committed baseline
-│   │   ├── llm_probe/                 ← LLM-direct probes — see llm_probe/README.md
+│   ├── merge_gates/                   ← regression-floor vs committed baseline
+│   │   ├── llm_probe/                 ← LLM-direct probes
 │   │   │   ├── README.md
 │   │   │   ├── fixtures/              ← YAML probes (13 files)
 │   │   │   └── helpers.py, loader.py, runner.py
-│   │   ├── agent_session/             ← full-agent harness — see agent_session/README.md
+│   │   ├── agent_session/             ← full-agent harness
 │   │   │   ├── README.md
 │   │   │   ├── fixtures/              ← YAML fixtures (10 positive + 11 inverse)
 │   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
-│   │   ├── answer_faithfulness/       ← regression floor for the shipped ask_about_content answer shape — see answer_faithfulness/README.md
+│   │   ├── answer_faithfulness/       ← shipped answer-shape floor
 │   │   │   ├── README.md
 │   │   │   ├── baseline.json          ← committed floor the shim asserts against
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
-│   │   └── session_summary/           ← summariser-contract check (unit-test-run, not Langfuse-posted) — see session_summary/README.md
+│   │   └── session_summary/           ← summariser-contract check
 │   │       └── session_summary_compliance.py
-│   ├── grader_validation/             ← grader-validation: judge/jury checked against hand labels before scoring at scale
-│   │   ├── verifier/                  ← grounding-verifier lexical-check offline baseline (poe test-verifier) — no live component gates on it
+│   ├── grader_validation/             ← grader checked vs hand labels
+│   │   ├── verifier/                  ← grounding lexical-check baseline
 │   │   │   ├── fixtures/verifier_golden.yaml
 │   │   │   └── schema.py, runner.py, lexical_baseline.py, README.md
-│   │   ├── claim_faithfulness/        ← claim-level fabrication/overstatement gold — see claim_faithfulness/README.md
+│   │   ├── claim_faithfulness/        ← claim-level fabrication gold
 │   │   │   ├── fixtures/screen_gold.jsonl
 │   │   │   └── harvest.py, label_io.py, schema.py, README.md
-│   │   └── hand_verdicts.jsonl        ← shared human-labelled calibration corpus
-│   └── session_replays/               ← forensics: session-replay substrate — see session_replays/README.md
+│   │   └── hand_verdicts.jsonl        ← shared calibration corpus
+│   └── session_replays/               ← forensics: replay substrate
 │       ├── README.md
 │       └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
 └── pyproject.toml
