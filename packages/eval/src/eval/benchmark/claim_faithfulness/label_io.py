@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 
 from agent.tools.grounding import build_citable_units
+from core.grounding_format import format_numbered_source
 
 from eval.benchmark.answer_faithfulness import load_cases, load_gold
 from eval.benchmark.claim_faithfulness.schema import ClaimVerdict
@@ -61,7 +62,7 @@ def load_screen_gold() -> dict[int, ClaimVerdict]:
 
 
 def build_labeling_packet(claim: dict, question: str, units: list[str]) -> str:
-    numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
+    numbered = format_numbered_source(units)
     return (
         f"CLAIM TO LABEL:\n{claim['claim_text']}\n\n"
         f"QUESTION THE CLAIM ANSWERS:\n{question}\n\n"

@@ -5,6 +5,7 @@ from agent.tools.grounding import (
     build_citable_units,
     compose_answer_instruction,
 )
+from core.grounding_format import format_numbered_source
 from core.llm import call_structured
 
 from .._common import load_golden, load_source
@@ -63,7 +64,7 @@ async def run_one(item: VerifierItem, corpus_db: Path) -> ItemScore:
     prompt composers, so it measures exactly what production ships."""
     content_md, _ = load_source(item.content_id, corpus_db)
     units = build_citable_units(content_md)
-    numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
+    numbered = format_numbered_source(units)
     instruction = compose_answer_instruction(item.question)
     answer, _ = await call_structured(
         content=numbered,

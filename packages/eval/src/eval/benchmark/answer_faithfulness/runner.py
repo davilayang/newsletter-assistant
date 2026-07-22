@@ -11,6 +11,7 @@ from agent.tools.grounding import (
     build_citable_units,
     compose_answer_instruction,
 )
+from core.grounding_format import format_numbered_source
 from core.llm import call_structured
 
 from eval.benchmark.answer_faithfulness import load_cases, load_gold, scorers
@@ -32,7 +33,7 @@ _LOWER_IS_BETTER = {"cite_leak_rate", "leak_rate", "unscoreable_count"}
 
 def _numbered_units(case: Case) -> tuple[list[str], str]:
     units = build_citable_units(case.content_md)
-    return units, "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
+    return units, format_numbered_source(units)
 
 
 async def run_shipped(case: Case) -> ItemOutput:
