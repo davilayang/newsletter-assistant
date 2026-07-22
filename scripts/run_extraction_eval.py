@@ -53,7 +53,7 @@ DEFAULT_FIXTURE = (
     / "eval"
     / "src"
     / "eval"
-    / "benchmark"
+    / "ab_tests"
     / "extraction"
     / "fixtures"
     / "extraction_golden.yaml"
