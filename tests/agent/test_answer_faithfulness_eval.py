@@ -4,7 +4,7 @@ Runs the REAL shipped answer path (compose_answer_instruction -> call_structured
 -> ContentAnswer, claims-first) over the committed 31-item gold and asserts the
 DETERMINISTIC axes (cite-leak, index-correctness) have not regressed past
 tolerance vs baseline.json. The full `acceptable` gate needs the hand-run
-cross-family jury merged in (see packages/eval/src/eval/benchmark/answer_faithfulness/README.md)
+cross-family jury merged in (see packages/eval/src/eval/merge_gates/answer_faithfulness/README.md)
 — that stays a documented manual pass, not a headless assertion.
 
 Run:
@@ -29,7 +29,7 @@ if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
         allow_module_level=True,
     )
 
-from eval.benchmark.answer_faithfulness import (  # noqa: E402
+from eval.merge_gates.answer_faithfulness import (  # noqa: E402
     check_regression,
     report,
     run_and_score_deterministic,
@@ -43,7 +43,7 @@ _BASELINE = (
     / "eval"
     / "src"
     / "eval"
-    / "benchmark"
+    / "merge_gates"
     / "answer_faithfulness"
     / "baseline.json"
 )
@@ -54,7 +54,7 @@ async def test_deterministic_axes_have_not_regressed():
     if not _BASELINE.exists():
         pytest.skip(
             "baseline.json not recorded yet — run `uv run python -m "
-            "eval.benchmark.answer_faithfulness.runner` once against the shipped "
+            "eval.merge_gates.answer_faithfulness.runner` once against the shipped "
             "shape and commit the deterministic axes (cite_leak_rate, "
             "mean_index_correct_rate) as the floor."
         )

@@ -73,10 +73,10 @@ exists the shim skips with a record instruction.
 uv run poe test-answer-faithfulness
 
 # dump per-item outputs + jury labeling packets (runs/, gitignored)
-uv run python -m eval.benchmark.answer_faithfulness.runner
+uv run python -m eval.merge_gates.answer_faithfulness.runner
 
 # re-record the committed floor from a fresh run (writes baseline.json)
-uv run python -m eval.benchmark.answer_faithfulness.runner --record-baseline
+uv run python -m eval.merge_gates.answer_faithfulness.runner --record-baseline
 ```
 
 The jury pass is hand-run: the `python -m` dump writes `runs/packets.jsonl`;

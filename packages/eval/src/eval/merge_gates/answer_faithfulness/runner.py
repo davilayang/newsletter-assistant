@@ -14,8 +14,8 @@ from agent.tools.grounding import (
 from core.grounding_format import format_numbered_source
 from core.llm import call_structured
 
-from eval.benchmark.answer_faithfulness import load_cases, load_gold, scorers
-from eval.benchmark.answer_faithfulness.schema import (
+from eval.merge_gates.answer_faithfulness import load_cases, load_gold, scorers
+from eval.merge_gates.answer_faithfulness.schema import (
     Case,
     ItemOutput,
     NarrativeVerdict,
@@ -87,7 +87,7 @@ async def run_and_score_deterministic() -> list[dict]:
 
 
 def merge_verdicts(det_rows: list[dict], jury_verdicts: list[dict]) -> list[dict]:
-    from eval.benchmark.answer_faithfulness.jury import verdict_must_recall
+    from eval.merge_gates.answer_faithfulness.jury import verdict_must_recall
 
     jury_by_iid = {j["iid"]: j for j in jury_verdicts}
     merged = []
@@ -197,7 +197,7 @@ if __name__ == "__main__":
     # one thing the headless shim can't do. Deterministic axes are gated by the
     # pytest shim (test_answer_faithfulness_eval.py) against baseline.json;
     # --record-baseline (re)writes that committed floor from this run.
-    from eval.benchmark.answer_faithfulness.jury import build_labeling_packet
+    from eval.merge_gates.answer_faithfulness.jury import build_labeling_packet
 
     parser = argparse.ArgumentParser()
     parser.add_argument(

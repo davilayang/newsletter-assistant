@@ -6,8 +6,8 @@ from pathlib import Path
 from agent.tools.grounding import build_citable_units
 from core.grounding_format import format_numbered_source
 
-from eval.benchmark.answer_faithfulness import load_cases, load_gold
 from eval.grader_validation.claim_faithfulness.schema import ClaimVerdict
+from eval.merge_gates.answer_faithfulness import load_cases, load_gold
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

@@ -5,13 +5,11 @@ a production session ends). A benchmark suite has its own fixture format,
 runner, and scorers, and produces a comparison report (e.g. A/B win-rate,
 per-item verdicts).
 
-Suites today:
-- `answer_faithfulness` — the standing regression floor for the shipped
-  `ask_about_content` answer shape.
-
-Future siblings (no churn to existing suites when added):
-- `main_agent` — voice-agent system-prompt regression floor
-- `session_summary` — summary-prompt regression floor
+No suites live directly under this package any more — `answer_faithfulness`
+(the standing regression floor for the shipped `ask_about_content` answer
+shape) moved to `eval.merge_gates.answer_faithfulness`: it runs in CI and
+blocks the PR on a shipped-shape regression, which is a `merge_gates` job,
+not a `benchmark` one.
 
 The extraction-prompt decision race (candidate-A-vs-B before shipping) lives
 under `eval.ab_tests.extraction`, not here — it picks a winner rather than

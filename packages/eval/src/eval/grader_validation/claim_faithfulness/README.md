@@ -3,7 +3,7 @@
 Gold dataset for the **artifact axis** of the voice agent's `ask_about_content`
 tool (defined in `services/agent/src/agent/tools/grounding.py`): does a single
 emitted claim faithfully represent its source, or is it a fabrication /
-overstatement? Sibling to [`answer_faithfulness`](../answer_faithfulness/) — that
+overstatement? Sibling to [`answer_faithfulness`](../../merge_gates/answer_faithfulness/) — that
 one is an answer-level regression floor catching *missed* content; this one
 labels *fabricated* content at the **claim** unit. See
 [`../../../STYLEGUIDE.md`](../../../STYLEGUIDE.md) for the cross-surface

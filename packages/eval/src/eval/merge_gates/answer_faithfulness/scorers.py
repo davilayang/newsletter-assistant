@@ -2,7 +2,7 @@ import re
 
 from agent.tools.grounding import answer_stats
 
-from eval.benchmark.answer_faithfulness.schema import GoldItem, ItemOutput
+from eval.merge_gates.answer_faithfulness.schema import GoldItem, ItemOutput
 
 _LEAK = re.compile(r"\[\d+")
 _WS = re.compile(r"\s+")
