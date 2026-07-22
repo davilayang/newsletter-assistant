@@ -1,7 +1,7 @@
 """Unit tests for N-sample stability config + threshold semantics in llm_probe."""
 
 
-from eval.llm_probe.runner import _resolve_sample_config
+from eval.merge_gates.llm_probe.runner import _resolve_sample_config
 
 
 def test_default_is_single_sample(monkeypatch) -> None:

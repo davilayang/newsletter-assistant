@@ -59,7 +59,7 @@ card-quality axes without a documented reason.
   (claim-level fabrication/overstatement gold), both siblings under
   `eval.benchmark`, not here.
 - Tool selection or response-text regressions on other prompts — that's
-  `eval.llm_probe`.
+  `eval.merge_gates.llm_probe`.
 - DB writes, latency, or turn-shape regressions — that's
   `eval.agent_session`.
 - Live production judging of extraction quality — this suite only runs

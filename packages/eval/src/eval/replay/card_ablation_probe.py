@@ -52,7 +52,7 @@ from agent.tools import ask_about_content
 from core.prompts import get_prompt
 from openai import AsyncOpenAI
 
-from eval.llm_probe.helpers import extract_tool_schemas
+from eval.merge_gates.llm_probe.helpers import extract_tool_schemas
 from eval.replay import SessionReplay
 from eval.replay.overrides import TurnOverride, drop_topic_card
 from eval.replay.runner import ToolCall, TurnResponse, build_messages

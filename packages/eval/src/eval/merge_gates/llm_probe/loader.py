@@ -1,7 +1,7 @@
 """LLM-probe YAML loader.
 
 Probes are defined as YAML files (one or more probes per file) under
-``packages/eval/src/eval/llm_probe/fixtures/``. Each YAML entry becomes one
+``packages/eval/src/eval/merge_gates/llm_probe/fixtures/``. Each YAML entry becomes one
 parametrised test case; entries with a ``variations`` list expand into N+1
 cases (the base turns plus one per variation, replacing the last user
 message).

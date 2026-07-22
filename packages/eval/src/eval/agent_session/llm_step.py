@@ -2,7 +2,7 @@
 
 The runner accepts an `LLMClient` so unit tests can inject a stub
 returning canned responses. The production `OpenAIClient` wraps the
-same OpenAI Chat Completions surface `eval.llm_probe.helpers` uses, but
+same OpenAI Chat Completions surface `eval.merge_gates.llm_probe.helpers` uses, but
 adds wall-clock timing so the runner can persist `ttft_ms` /
 `total_ms` to `sessions.db.llm_events`.
 """

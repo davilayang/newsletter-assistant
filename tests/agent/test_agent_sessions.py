@@ -23,7 +23,7 @@ import pytest
 
 from eval.agent_session.loader import fixture_ids, load_fixtures
 from eval.agent_session.runner import collect_assertions, run_fixture
-from eval.llm_probe.helpers import extract_tool_schemas
+from eval.merge_gates.llm_probe.helpers import extract_tool_schemas
 
 _FIXTURES = load_fixtures()
 

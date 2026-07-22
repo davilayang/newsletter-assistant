@@ -26,7 +26,11 @@ from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
 
 from eval._shared.eval_client import build_eval_client
-from eval.llm_probe.helpers import ToolCall, extract_tool_schemas, run_llm_probe
+from eval.merge_gates.llm_probe.helpers import (
+    ToolCall,
+    extract_tool_schemas,
+    run_llm_probe,
+)
 
 # --- DeepEval bridging helpers ---
 

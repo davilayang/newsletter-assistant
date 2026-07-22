@@ -1,4 +1,4 @@
-# `eval.llm_probe` — LLM-direct probes
+# `eval.merge_gates.llm_probe` — LLM-direct probes
 
 YAML-driven probes that hit the LLM directly via the OpenAI Chat
 Completions API with tool schemas extracted from the agent's
@@ -68,7 +68,7 @@ never collects probes.
 ## Public surface
 
 ```python
-from eval.llm_probe import (
+from eval.merge_gates.llm_probe import (
     load_probes,           # YAML loader with variation expansion
     probe_ids,             # parametrise-id helper
     run_llm_probe,         # one-shot LLM call against tool schemas
@@ -80,7 +80,7 @@ from eval.llm_probe import (
 ```
 
 Rule: **llm_probe is a structured library, not a flat public API.**
-Import directly from `eval.llm_probe` — the root `eval.*` re-export is
+Import directly from `eval.merge_gates.llm_probe` — the root `eval.*` re-export is
 reserved for `post_session` checks only.
 
 ## YAML schema

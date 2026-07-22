@@ -9,7 +9,7 @@ instead.
 
 Public surface:
 
-    from eval.llm_probe import (
+    from eval.merge_gates.llm_probe import (
         load_probes,
         run_llm_probe,
         run_llm_probe_test,
@@ -17,17 +17,17 @@ Public surface:
     )
 
 Wired into pytest via the shim at ``tests/agent/test_llm_probes.py``. YAML
-fixtures live in ``packages/eval/src/eval/llm_probe/fixtures/``.
+fixtures live in ``packages/eval/src/eval/merge_gates/llm_probe/fixtures/``.
 """
 
-from eval.llm_probe.helpers import (
+from eval.merge_gates.llm_probe.helpers import (
     LlmProbeResponse,
     ToolCall,
     extract_tool_schemas,
     run_llm_probe,
 )
-from eval.llm_probe.loader import load_probes, probe_ids
-from eval.llm_probe.runner import run_llm_probe_test
+from eval.merge_gates.llm_probe.loader import load_probes, probe_ids
+from eval.merge_gates.llm_probe.runner import run_llm_probe_test
 
 __all__ = [
     "LlmProbeResponse",
