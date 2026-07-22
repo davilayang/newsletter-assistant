@@ -24,7 +24,7 @@ shape, session lifecycle. Those need the real agent to boot — see
 | "Sub-agent extraction fallback must complete in <Xs" | `agent_session` |
 | "Forensic replay of one production turn through prompt variants" | `replay` |
 | "Aggregate prompt A/B with judge scoring" | `benchmark` |
-| "Score a completed voice session after it ends" | `post_session` |
+| "Score a completed voice session after it ends" | `session_scores` |
 
 ## Layout
 
@@ -81,7 +81,7 @@ from eval.merge_gates.llm_probe import (
 
 Rule: **llm_probe is a structured library, not a flat public API.**
 Import directly from `eval.merge_gates.llm_probe` — the root `eval.*` re-export is
-reserved for `post_session` checks only.
+reserved for `session_scores` checks only.
 
 ## YAML schema
 

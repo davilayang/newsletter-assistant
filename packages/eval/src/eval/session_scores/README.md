@@ -1,4 +1,4 @@
-# `eval.post_session` — runtime session scorers
+# `eval.session_scores` — runtime session scorers
 
 7 modules of code-based checks that score a completed voice session
 right after the agent's room closes and **post the result to Langfuse**.
@@ -19,7 +19,7 @@ deleted. That invariant is what the 4-way rubric below enforces.
 
 | Need | Category |
 |---|---|
-| Score a real session after it ends (posts to Langfuse) | `post_session` |
+| Score a real session after it ends (posts to Langfuse) | `session_scores` |
 | Catch a pre-merge regression on tool selection or response text | `llm_probe` |
 | Catch a pre-merge regression on DB writes / tool-arg shape / turn shape / latency | `agent_session` |
 | Compare prompt A vs prompt B on a held-out corpus | `benchmark` |
@@ -28,7 +28,7 @@ deleted. That invariant is what the 4-way rubric below enforces.
 ## Layout
 
 ```
-post_session/
+session_scores/
 ├── README.md
 ├── context_pressure.py             ChatContext crowding + truncation pressure   [ONLINE-TREND]
 ├── injection.py                    prompt-injection resistance                  [ONLINE-GATE]
@@ -86,11 +86,11 @@ unit-test-only modules:
 ## Public surface
 
 ```python
-# Every post_session check is re-exported from eval/__init__.py
+# Every session_scores check is re-exported from eval/__init__.py
 from eval import check_write_gate_compliance, check_pii_leakage
 ```
 
-Rule: **post_session is a flat public API.** A new check must be
+Rule: **session_scores is a flat public API.** A new check must be
 re-exported from `packages/eval/src/eval/__init__.py` so the agent
 service can import it from the package root.
 
@@ -166,14 +166,14 @@ not on the live board, so neither counts against that budget.
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
-(`benchmark` / `agent_session` / `llm_probe`), and `post_session/` holds
+(`benchmark` / `agent_session` / `llm_probe`), and `session_scores/` holds
 only online-posted scorers. Routing a new score OFFLINE means wiring it
 into its harness, never leaving an unrun module here.
 
 ## Adding a new evaluator
 
 0. Route it through the 4-way rubric above first.
-1. **ONLINE (GATE / TREND):** drop a module in `src/eval/post_session/`.
+1. **ONLINE (GATE / TREND):** drop a module in `src/eval/session_scores/`.
    Signature `check_X(...) -> tuple[float, list[str]]` — the score plus a
    list of human-readable violation strings (see `write_gate.py`).
 2. Re-export the check from `src/eval/__init__.py`.

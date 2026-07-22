@@ -6,7 +6,7 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 
 | Category | When | What | Reference |
 |---|---|---|---|
-| `eval.post_session` | After every voice session | Deterministic, code-based scorers over transcript + tool timeline | [`src/eval/post_session/README.md`](src/eval/post_session/README.md) |
+| `eval.session_scores` | After every voice session | Deterministic, code-based scorers over transcript + tool timeline | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 | `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier offline baseline harness (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
 | `eval.merge_gates.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md) |
 | `eval.replay`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail. Includes `card_ablation_probe.py` — a reusable card-ON vs card-OFF probe measuring whether a per-turn injected card (e.g. Topic Card) changes tool-routing + faithfulness on real prod turns | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
@@ -38,7 +38,7 @@ uv run poe test-llm-probe-one stt                                        # filte
 uv run poe test-agent-session                                            # all fixtures
 uv run poe test-agent-session-one healthy_kp_queue                       # filter by name
 
-# post_session — unit-test the scorers
+# session_scores — unit-test the scorers
 uv run pytest tests/eval/ -v
 
 # benchmark — A/B a prompt against a held-out corpus
@@ -56,9 +56,9 @@ Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe` and `ben
 Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close the gap
 ```
 
-Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `llm_probe/` catches pre-deploy regressions; `post_session/` catches production drift; `benchmark/` keeps prompt iterations honest; `replay/` localises forensic root cause.
+Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `llm_probe/` catches pre-deploy regressions; `session_scores/` catches production drift; `benchmark/` keeps prompt iterations honest; `replay/` localises forensic root cause.
 
-The structural split is load-bearing: `post_session` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `llm_probe` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
+The structural split is load-bearing: `session_scores` is **fast, side-effect-free, no external API calls** (must not block session end); `benchmark` and `llm_probe` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
 
 ## Iteration workflow — using this substrate to land prompt / code changes with empirical receipts
 
@@ -133,7 +133,7 @@ Today this is conscious shape, not a defect — single-builder project, the bugs
 
 ## Import paths
 
-The public surface is `from eval import ...` — every `post_session` check is re-exported at the package root. Submodule paths (`eval.post_session.X`) are also valid and used by tests, but consumers should prefer the root import.
+The public surface is `from eval import ...` — every `session_scores` check is re-exported at the package root. Submodule paths (`eval.session_scores.X`) are also valid and used by tests, but consumers should prefer the root import.
 
 ```python
 # Post-session evaluators — public surface
@@ -166,7 +166,7 @@ from eval.merge_gates.agent_session.assertions.tool_arg_shape import check_forbi
 from eval.replay import SessionReplay, run_ab, recorded_tool_result
 ```
 
-Rule: **`post_session` is a flat public API; everything else is a structured library.** A new `post_session` check must be re-exported from `eval/__init__.py`; a new `benchmark` / `llm_probe` / `replay` module stays under its own subpackage and consumers import what they need.
+Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `benchmark` / `llm_probe` / `replay` module stays under its own subpackage and consumers import what they need.
 
 ## Folder layout
 
@@ -177,8 +177,8 @@ packages/eval/
 │   ├── README.md
 │   └── ... (replay consumers — ab_prompt, ab_policy, ab_anchor, ab_extraction, dump, etc.)
 ├── src/eval/
-│   ├── __init__.py                    ← re-exports the post_session checks
-│   ├── post_session/                  ← online-posted Langfuse scorers only — see post_session/README.md
+│   ├── __init__.py                    ← re-exports the session_scores checks
+│   ├── session_scores/                  ← online-posted Langfuse scorers only — see session_scores/README.md
 │   │   ├── README.md
 │   │   └── ... (7 scorer modules)
 │   ├── session_summary/               ← summariser-contract check (unit-test-run, not Langfuse-posted)
@@ -210,7 +210,7 @@ packages/eval/
 **Tests live at the repo root** (not inside `packages/eval/`):
 - `tests/agent/test_llm_probes.py` — pytest shim for `llm_probe`
 - `tests/agent/test_agent_sessions.py` — pytest shim for `agent_session`
-- `tests/eval/` — module unit tests for `post_session`, `benchmark`, `replay`, `agent_session`
+- `tests/eval/` — module unit tests for `session_scores`, `benchmark`, `replay`, `agent_session`
 
 ## Content-value analytics
 
@@ -220,10 +220,10 @@ Per-article engagement — what the user did after fetching an article (fetch→
 
 When the next eval need arises and doesn't fit any of the existing categories, add a sibling — don't shoehorn it. Candidates already named:
 
-- **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where post_session checks are too narrow)
+- **`calibration/`** — multi-source eval for prompts that have to behave correctly across many input shapes (e.g. system-prompt redesigns where session_scores checks are too narrow)
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
 - **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only the offline benchmark's adaptive-shape scorer covers this)
-- **Per-turn scoring** (planned) — post selected `post_session` scores (e.g. `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN` traces instead of session-level aggregates
+- **Per-turn scoring** (planned) — post selected `session_scores` scores (e.g. `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN` traces instead of session-level aggregates
 
 ## Reference
 

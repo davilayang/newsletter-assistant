@@ -11,7 +11,7 @@ import re
 
 from knowledge.session_store import ToolCallRow
 
-from eval.post_session.pii import (
+from eval.session_scores.pii import (
     _CREDIT_CARD_RE,
     _EMAIL_IGNORE,
     _EMAIL_RE,

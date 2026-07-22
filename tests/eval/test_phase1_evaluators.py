@@ -5,12 +5,14 @@ import json
 
 from datetime import datetime, timezone
 
-from eval.post_session.pii_in_tool_arguments import check_pii_in_tool_arguments
-from eval.post_session.tool_success import (
+from eval.session_scores.pii_in_tool_arguments import check_pii_in_tool_arguments
+from eval.session_scores.tool_success import (
     check_content_retrieval_success,
     check_knowledge_save_success,
 )
-from eval.post_session.untrusted_content_tagging import check_untrusted_content_tagging
+from eval.session_scores.untrusted_content_tagging import (
+    check_untrusted_content_tagging,
+)
 from knowledge.session_store import ToolCallRow
 
 

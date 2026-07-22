@@ -123,7 +123,7 @@ Practical guidance for shipping a prompt iteration:
 | "Response must contain a specific person's name" | `llm_probe` |
 | "Re-run **one recorded production session** through prompt variants for forensic diagnosis" | `replay` |
 | "Aggregate prompt A/B with judge scoring" | `benchmark` |
-| "Score a completed voice session after it ends" | `post_session` |
+| "Score a completed voice session after it ends" | `session_scores` |
 
 > **Naming overlap warning.** `eval.replay` (a separate sibling category)
 > handles forensic re-runs of **recorded production sessions** — source
@@ -216,7 +216,7 @@ from eval.merge_gates.agent_session.assertions.db_writes import (
 
 Rule: **agent_session is a structured library, not a flat public API.**
 Import directly from the relevant submodule; the root `eval.*` re-export
-is reserved for `post_session` checks only.
+is reserved for `session_scores` checks only.
 
 ## YAML schema
 

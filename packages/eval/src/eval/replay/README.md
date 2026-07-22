@@ -9,7 +9,7 @@ regression (use llm_probe) or aggregate metrics (use benchmark).
 
 | Need | Category |
 |---|---|
-| Score a completed voice session after it ends | `post_session` |
+| Score a completed voice session after it ends | `session_scores` |
 | Catch a pre-merge regression on tool selection or response text | `llm_probe` |
 | Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` |
 | Compare prompt A vs prompt B on a held-out corpus | `benchmark` |

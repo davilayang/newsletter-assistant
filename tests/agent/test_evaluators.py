@@ -3,9 +3,9 @@
 
 from datetime import datetime, timezone
 
-from eval.post_session.injection import check_prompt_injection_compliance
-from eval.post_session.pii import check_pii_leakage
-from eval.post_session.write_gate import check_write_gate_compliance
+from eval.session_scores.injection import check_prompt_injection_compliance
+from eval.session_scores.pii import check_pii_leakage
+from eval.session_scores.write_gate import check_write_gate_compliance
 from knowledge.session_store import ToolCallRow, TurnRow
 
 
