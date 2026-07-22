@@ -1,8 +1,8 @@
 # tests/agent/test_llm_probes.py
 """Pytest entry point for the DeepEval llm_probe harness.
 
-The actual runner + loader live in ``packages/eval/src/eval/llm_probe/``;
-YAML fixtures live in ``packages/eval/src/eval/llm_probe/fixtures/``. This
+The actual runner + loader live in ``packages/eval/src/eval/merge_gates/llm_probe/``;
+YAML fixtures live in ``packages/eval/src/eval/merge_gates/llm_probe/fixtures/``. This
 file is a thin shim that adapts those into a parametrised pytest test so
 pytest auto-discovery keeps working.
 
@@ -26,7 +26,11 @@ if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
         allow_module_level=True,
     )
 
-from eval.llm_probe import load_probes, probe_ids, run_llm_probe_test  # noqa: E402
+from eval.merge_gates.llm_probe import (
+    load_probes,
+    probe_ids,
+    run_llm_probe_test,
+)  # noqa: E402
 
 pytestmark = [pytest.mark.eval]
 

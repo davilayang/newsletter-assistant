@@ -4,7 +4,7 @@
 # Single source of truth for what a LiveKit ChatContext contains at any
 # point in a session. Production paths (services/agent/...) load data +
 # call these functions + write side-effects. Replay paths
-# (packages/eval/src/eval/replay/...) load data from sessions.db +
+# (packages/eval/src/eval/session_replays/...) load data from sessions.db +
 # corpus.db and call the same functions. Neither side reimplements
 # the orchestration.
 #

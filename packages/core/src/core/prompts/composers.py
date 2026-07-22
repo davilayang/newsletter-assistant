@@ -77,7 +77,7 @@ _FALLBACK_RULE = _RULES["mechanism"]
 # to a context-free "Shape this turn as: X. Next move: Y." directive.
 # `core_mechanism` is the most-populated attribute across real
 # extractions; it's the safest second-choice anchor. Public — also
-# imported by `eval.replay.overrides.rotate_anchor` to walk the same
+# imported by `eval.session_replays.overrides.rotate_anchor` to walk the same
 # priority when forcing anchor rotation.
 HOOK_ANCHOR_FALLBACKS: tuple[str, ...] = ("core_mechanism", "best_example", "title")
 

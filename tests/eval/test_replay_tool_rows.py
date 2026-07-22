@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.replay.session import SessionReplay
+from eval.session_replays.session import SessionReplay
 from knowledge.session_store import (
     _session_tables_initialised,
     create_session,

@@ -28,7 +28,7 @@ for pkg in ("core", "knowledge", "eval"):
 from core.config import Settings
 from core.prompts import composers, get_prompt
 from core.prompts.composers import ResponsePolicy
-from eval.replay import SessionReplay, run_ab
+from eval.session_replays import SessionReplay, run_ab
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 

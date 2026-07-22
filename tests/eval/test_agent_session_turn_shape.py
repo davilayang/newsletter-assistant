@@ -1,6 +1,8 @@
-"""Unit tests for `eval.agent_session.assertions.turn_shape`."""
+"""Unit tests for `eval.merge_gates.agent_session.assertions.turn_shape`."""
 
-from eval.agent_session.assertions.turn_shape import check_no_orphan_placeholder
+from eval.merge_gates.agent_session.assertions.turn_shape import (
+    check_no_orphan_placeholder,
+)
 
 
 def test_no_orphan_placeholder_red_when_assistant_is_short_let_me_look():
@@ -48,7 +50,9 @@ def test_no_orphan_placeholder_green_when_no_assistant_turns():
 
 
 def test_no_unsolicited_recap_red_when_short_ack_then_recap():
-    from eval.agent_session.assertions.turn_shape import check_no_unsolicited_recap
+    from eval.merge_gates.agent_session.assertions.turn_shape import (
+        check_no_unsolicited_recap,
+    )
 
     user_contents = ["okay"]
     assistant_contents = ["You've been exploring Thorsten Ball's core insight that"]
@@ -58,7 +62,9 @@ def test_no_unsolicited_recap_red_when_short_ack_then_recap():
 
 
 def test_no_unsolicited_recap_red_when_short_stop_then_recap():
-    from eval.agent_session.assertions.turn_shape import check_no_unsolicited_recap
+    from eval.merge_gates.agent_session.assertions.turn_shape import (
+        check_no_unsolicited_recap,
+    )
 
     user_contents = ["no, stop"]
     assistant_contents = ["You've been exploring X recently which is interesting"]
@@ -67,7 +73,9 @@ def test_no_unsolicited_recap_red_when_short_stop_then_recap():
 
 
 def test_no_unsolicited_recap_green_when_substantive_user_question():
-    from eval.agent_session.assertions.turn_shape import check_no_unsolicited_recap
+    from eval.merge_gates.agent_session.assertions.turn_shape import (
+        check_no_unsolicited_recap,
+    )
 
     user_contents = ["Can you walk through what we discussed about X earlier?"]
     assistant_contents = [
@@ -78,7 +86,9 @@ def test_no_unsolicited_recap_green_when_substantive_user_question():
 
 
 def test_no_unsolicited_recap_green_when_no_recap_opener():
-    from eval.agent_session.assertions.turn_shape import check_no_unsolicited_recap
+    from eval.merge_gates.agent_session.assertions.turn_shape import (
+        check_no_unsolicited_recap,
+    )
 
     user_contents = ["okay"]
     assistant_contents = ["Got it. Want me to fetch the next item?"]
@@ -87,7 +97,9 @@ def test_no_unsolicited_recap_green_when_no_recap_opener():
 
 
 def test_no_unsolicited_recap_green_when_no_assistant_turns():
-    from eval.agent_session.assertions.turn_shape import check_no_unsolicited_recap
+    from eval.merge_gates.agent_session.assertions.turn_shape import (
+        check_no_unsolicited_recap,
+    )
 
     result = check_no_unsolicited_recap(["okay"], [])
     assert result.passed is True

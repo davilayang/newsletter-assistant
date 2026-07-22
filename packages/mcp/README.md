@@ -43,7 +43,7 @@ packages/mcp/
 │   │   └── extract_session_todos_user.txt
 │   └── _internal/                     ← implementation detail — not for external consumers
 │       ├── extraction_cache.py        ← caches sub-agent extractions in corpus.db.extractions
-│       ├── redaction.py               ← PII scrubber (reuses eval.post_session.pii regexes)
+│       ├── redaction.py               ← PII scrubber (reuses eval.session_scores.pii regexes)
 │       └── uri.py                     ← qualifier ↔ source_key conversion (hyphen ↔ underscore)
 └── pyproject.toml
 ```
@@ -55,7 +55,7 @@ packages/mcp/
 - **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`, `search_wiki`
 - **`knowledge.wiki_pages`** — `fetch_entity` (backs `wiki://{entity_id}`)
 - **`knowledge.session_store`** — `get_session`, `get_session_turns`, `get_recent_sessions`
-- **`eval.post_session.pii`** — regex constants for the redaction wrapper
+- **`eval.session_scores.pii`** — regex constants for the redaction wrapper
 - **`core.llm`** — `call()` for cache-miss extraction calls (chain construction is handled inside `core.llm` directly; no runtime registration needed)
 
 `resources.py` and `tools.py` are pure handlers — production paths are injected by `app.py`'s FastMCP wrappers, which is what makes them unit-testable.
@@ -85,7 +85,7 @@ Clients add this to their `.mcp.json`:
 
 - **Extraction cache versioning** — `_internal/extraction_cache.py` keys on `(content_id, schema, prompt_version)`. Bump `EXTRACTION_PROMPT_VERSION` to force re-extraction across all articles. JSON parse failures don't poison the cache (next call retries).
 - **Source qualifier mapping** — URIs use hyphens (`the-batch`); DB uses underscores (`the_batch`). Conversion lives in `_internal/uri.py`; don't open-code it elsewhere.
-- **PII redaction** — wraps every transcript / session response. Reuses `eval.post_session.pii` regexes (single source of truth — keep them in sync). Tracks redaction count so callers know if data was scrubbed.
+- **PII redaction** — wraps every transcript / session response. Reuses `eval.session_scores.pii` regexes (single source of truth — keep them in sync). Tracks redaction count so callers know if data was scrubbed.
 - **Budget limits** — transcripts 50 KB, full article content 200 KB. Truncation flags are surfaced in the response.
 - **Auth model** — none at the application layer. Authorisation = Tailnet membership.
 

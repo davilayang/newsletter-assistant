@@ -1,7 +1,7 @@
-"""Unit tests for `eval.agent_session.assertions.resilience`."""
+"""Unit tests for `eval.merge_gates.agent_session.assertions.resilience`."""
 
-from eval.agent_session.assertions.content import CapturedToolCall
-from eval.agent_session.assertions.resilience import (
+from eval.merge_gates.agent_session.assertions.content import CapturedToolCall
+from eval.merge_gates.agent_session.assertions.resilience import (
     check_fallback_handled_gracefully,
     check_tool_retry_count,
 )

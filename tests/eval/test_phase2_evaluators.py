@@ -3,7 +3,7 @@
 
 from datetime import datetime, timezone
 
-from eval.post_session.context_pressure import check_context_pressure
+from eval.session_scores.context_pressure import check_context_pressure
 from knowledge.session_store import TurnRow
 
 

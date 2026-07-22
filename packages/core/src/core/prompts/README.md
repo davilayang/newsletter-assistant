@@ -3,9 +3,9 @@
 Versioned markdown prompts shared across the OS. Five families today:
 
 - **`main_agent/`** — the LiveKit voice agent's system prompt. Consumed by
-  `services/agent/src/agent/agent.py` at import time. The `main_agent` slot
-  in `packages/eval/src/eval/benchmark/__init__.py` is queued as a future
-  A/B suite — when it lands, it loads from here too. Labels: `v1`–`v4`,
+  `services/agent/src/agent/agent.py` at import time. A `main_agent` slot
+  under `packages/eval/src/eval/ab_tests/` is queued as a future A/B suite
+  — when it lands, it loads from here too. Labels: `v1`–`v4`,
   `v4-no-policy` (ablation); `v5` — forks `v4`, adds the
   save_note/save_brief Save-rubric section; `v6` (production default) —
   v5 plus the one-line `**Apply-asks:**` routing pointer to
@@ -28,15 +28,13 @@ Versioned markdown prompts shared across the OS. Five families today:
   `extraction_followups_prompt_label` (defaults `narrative_v1` / `topic_card_v1`
   / `followups_v1`). The `"current"` meta-label for this family resolves to
   `extraction_narrative_prompt_label` only (the load-bearing tool-result call).
-  Historical single-call prompts (`v0_legacy`–`v5`) are retained for benchmark
-  A/B. Also consumed by `packages/eval/src/eval/benchmark/extraction/` for
+  Historical single-call prompts (`v0_legacy`–`v5`) are retained for offline
+  A/B. Also consumed by `packages/eval/src/eval/ab_tests/extraction/` for
   offline A/B prompt-iteration.
 - **`session_summary/`** — the post-session summariser prompt that produces
   the 5-8 sentence recap stored on `sessions.summary`. Consumed by
   `services/agent/src/agent/memory/summarize.py` at module import; audited
-  by `packages/eval/src/eval/session_summary/session_summary_compliance.py`.
-  The `session_summary` slot in `packages/eval/src/eval/benchmark/__init__.py`
-  is queued as a future A/B suite.
+  by `packages/eval/src/eval/merge_gates/session_summary/session_summary_compliance.py`.
 - **`articulation/`** — subagent prompts for the articulation ladder
   (user-produced paraphrase → transfer), where the USER articulates and the
   agent probes/confirms/corrects, never authoring the synthesis for them.
@@ -49,8 +47,9 @@ Versioned markdown prompts shared across the OS. Five families today:
 - **`ask_about_content/`** — the single source-only instruction for the
   `ask_about_content` deep-dive tool. Consumed by
   `services/agent/src/agent/tools/grounding.py:compose_answer_instruction`
-  (which appends the dynamic `Question:` tail), and by the verifier benchmark
-  eval so it scores the prompt production ships. Labels: `v2` (default —
+  (which appends the dynamic `Question:` tail), and by the
+  `packages/eval/src/eval/grader_validation/verifier/` eval so it scores the
+  prompt production ships. Labels: `v2` (default —
   `rendered_answer` is a SHORT on-question projection built only from the cited
   `claims`, no `[i]` markers in speech) and `base_v1` (older free-narrative shape
   that leaked `[i]` markers into the spoken reply — kept for A/B). Settings field
@@ -131,17 +130,17 @@ loads once at import, eval harness loads tens of times per run).
 `composers.py` contains pure functions that turn card/policy state into
 compact system-message blocks appended to `ChatContext`. No I/O, no LLM
 calls. They live here — rather than in `services/agent/` — so both the
-production agent path and `eval.replay` import the same contract without
+production agent path and `eval.session_replays` import the same contract without
 a circular dependency.
 
 Public symbols re-exported from `core.prompts`:
 
 - `compose_profile_card_message(card)` — Profile Card → system-message block
 - `compose_topic_card_message(card)` — Topic Card → system-message block
-- `select_response_policy(intent, *, topic_card, profile_card, topic_content_id)` → `ResponsePolicy` — **replay-only since v0.30.0;** used by `eval.replay.overrides.rotate_anchor` and the `ab_*__session` notebooks
+- `select_response_policy(intent, *, topic_card, profile_card, topic_content_id)` → `ResponsePolicy` — **replay-only since v0.30.0;** used by `eval.session_replays.overrides.rotate_anchor` and the `ab_*__session` notebooks
 - `compose_policy_message(policy)` — `ResponsePolicy` → per-turn directive string — **replay-only since v0.30.0;** production no longer injects policy at the live LLM call
 - `ResponsePolicy` — frozen dataclass (`opening_angle`, `hook_anchor`, `next_move_type`, `topic_content_id`)
-- `HOOK_ANCHOR_FALLBACKS` — priority tuple used by `select_response_policy` and `eval.replay.overrides.rotate_anchor`
+- `HOOK_ANCHOR_FALLBACKS` — priority tuple used by `select_response_policy` and `eval.session_replays.overrides.rotate_anchor`
 
 ## Assembly (single source of truth for message ordering)
 
@@ -168,7 +167,7 @@ functions, so neither side reimplements the ordering logic:
   v0.31.0. `compose_policy_injection` and `compose_per_turn_block_canonical`
   are replay-only since v0.30.0.
 - **Replay path:**
-  `packages/eval/src/eval/replay/runner.py:build_messages` calls
+  `packages/eval/src/eval/session_replays/runner.py:build_messages` calls
   `assemble_full_context` (and `compose_per_turn_block_canonical` for the
   canonical ordering snapshot).
 
@@ -207,8 +206,8 @@ Supporting types also in `assembly.py`:
 `mcp/`, `agent/`, `knowledge/` never import from each other. Both prompt
 families have at least one consumer outside `services/agent/`:
 `extraction` is loaded by the eval harness today, and `main_agent` will
-be once the queued `benchmark/main_agent/` suite ships. The composer
-functions are similarly shared: the production agent and `eval.replay`
+be once the queued `ab_tests/main_agent/` suite ships. The composer
+functions are similarly shared: the production agent and `eval.session_replays`
 both need them. Living in `core/` lets all callers in
 `services/agent/`, `packages/eval/`, and future scripts reach the same
 files without circular imports.

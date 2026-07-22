@@ -1,4 +1,4 @@
-"""Unit tests for `eval.agent_session.assertions.db_writes`."""
+"""Unit tests for `eval.merge_gates.agent_session.assertions.db_writes`."""
 
 import sqlite3
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.agent_session.assertions.db_writes import (
+from eval.merge_gates.agent_session.assertions.db_writes import (
     check_ended_at_populated,
     check_topic_attrs_populated_for_content,
 )

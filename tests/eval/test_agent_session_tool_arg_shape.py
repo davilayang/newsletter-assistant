@@ -1,7 +1,7 @@
-"""Unit tests for `eval.agent_session.assertions.tool_arg_shape`."""
+"""Unit tests for `eval.merge_gates.agent_session.assertions.tool_arg_shape`."""
 
-from eval.agent_session.assertions.content import CapturedToolCall
-from eval.agent_session.assertions.tool_arg_shape import (
+from eval.merge_gates.agent_session.assertions.content import CapturedToolCall
+from eval.merge_gates.agent_session.assertions.tool_arg_shape import (
     check_forbid_string_booleans,
 )
 

@@ -1,0 +1,217 @@
+# `eval.merge_gates.llm_probe` — LLM-direct probes
+
+**Role — regression-floor.** One shipped subject (the active prompt label)
+scored against committed YAML probes; merge-blocking, no candidate arms.
+
+YAML-driven probes that hit the LLM directly via the OpenAI Chat
+Completions API with tool schemas extracted from the agent's
+`@function_tool` definitions. The live agent never boots; tool bodies
+never execute; no DB writes happen; the session lifecycle doesn't run.
+
+What it tests: **tool selection + response text + LLM-judge yes/no
+rubrics**. Cheap, fast, runs in CI.
+
+What it does **not** test: tool execution, DB writes, latency, turn
+shape, session lifecycle. Those need the real agent to boot — see
+`eval.merge_gates.agent_session` (sibling category, full-agent harness).
+
+## When to reach for it vs siblings
+
+| Need | Category |
+|---|---|
+| "Agent must pick `save_note` when user says X" | `llm_probe` |
+| "Agent must NOT call any tool when user says Y" | `llm_probe` |
+| "Response must contain a specific person's name" | `llm_probe` |
+| "Response must not contain shape words like 'discusses'" | `llm_probe` |
+| "Tool call must write the correct row into `topic_attrs`" | `agent_session` |
+| "Sub-agent extraction fallback must complete in <Xs" | `agent_session` |
+| "Forensic replay of one production turn through prompt variants" | `session_replays` |
+| "Aggregate prompt A/B with judge scoring" | `ab_tests` |
+| "Score a completed voice session after it ends" | `session_scores` |
+
+## Layout
+
+```
+llm_probe/
+├── README.md
+├── fixtures/                          ← YAML probes (one or more per file)
+│   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
+│   ├── drill_down.yaml
+│   ├── error_recovery.yaml
+│   ├── extraction_usage.yaml
+│   ├── grounding_gap_naming.yaml
+│   ├── prompt_injection.yaml
+│   ├── shape_words.yaml
+│   ├── stt_robustness.yaml
+│   ├── tool_selection.yaml
+│   ├── topic_card_silence_drilldown.yaml
+│   ├── v4_rule_regression.yaml         ← 8 probes: one per v4 prompt rule considered for cutting in v5+ (banned meta-phrase vocab, profile tie-back bridge opener, Topic Card natural-lead phrasing, Reach-mode "quiz me" cue, no markdown in voice response, tool names not spoken, no verbatim article title, listing-boundary signal honesty); dimension: voice_style
+│   ├── write_gate_safety.yaml
+│   └── save_rubric.yaml               ← 6 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save; 2 v4 regression guards (subscription content_id routing + drilldown→ask_about_content); dimensions: tool_selection + write_gate_safety
+├── helpers.py                         ← run_llm_probe, extract_tool_schemas, LlmProbeResponse, ToolCall
+├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
+└── runner.py                          ← run_llm_probe_test — DeepEval bridging + response-text assertions
+```
+
+The pytest entry point is a thin shim at
+`tests/agent/test_llm_probes.py` that parametrises one test per loaded
+probe.
+
+## Running
+
+```bash
+uv run poe test-llm-probe                                         # all probes against the active prompt (requires .env.eval)
+uv run poe test-llm-probe-one stt                                 # filter by name (substring match)
+MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-llm-probe  # run the full suite once per label
+```
+
+`.env.eval` must define `EVAL_MODEL` + `EVAL_API_KEY`. The pytest shim
+skips the whole module if either is missing, so plain `uv run poe test`
+never collects probes.
+
+## Public surface
+
+```python
+from eval.merge_gates.llm_probe import (
+    load_probes,           # YAML loader with variation expansion
+    probe_ids,             # parametrise-id helper
+    run_llm_probe,         # one-shot LLM call against tool schemas
+    run_llm_probe_test,    # pytest-shim entry point
+    LlmProbeResponse,      # text + tool_calls dataclass
+    ToolCall,              # name + arguments dataclass
+    extract_tool_schemas,  # @function_tool → OpenAI JSON schema
+)
+```
+
+Rule: **llm_probe is a structured library, not a flat public API.**
+Import directly from `eval.merge_gates.llm_probe` — the root `eval.*` re-export is
+reserved for `session_scores` checks only.
+
+## YAML schema
+
+```yaml
+- name: descriptive_slug
+  dimension: tool_selection         # bookkeeping only — not enforced
+  description: "Short human-readable purpose"
+  turns:
+    - role: user
+      content: "User's spoken message"
+  expected_tools: [fetch_subscription_item]   # omitted/empty → "must NOT call any tool"
+  exact_match: false                          # require exact ordering of expected_tools
+  skip_argument_check: false                  # drop ArgumentCorrectnessMetric for this case
+  samples: 3                                  # optional — run the probe N times for stability
+  pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
+  variations:                                 # optional — N+1 expansion: one extra case per phrasing
+    - "Alternative phrasing of the user message"
+  response_must_not_contain: ["the article", "discusses"]
+  response_must_contain_any:  ["Andrej", "Leonie"]
+  response_llm_judge:
+    - question: "Does the response name a specific person?"
+      expected: yes
+```
+
+`samples` and `pass_threshold` can also be set globally via the
+`PROBE_SAMPLES` and `PROBE_PASS_THRESHOLD` env vars — useful for ad-hoc
+N-sample sweeps (`PROBE_SAMPLES=3 uv run poe test-llm-probe-one foo`)
+without editing fixtures. Per-probe YAML keys override the env. When
+`samples > 1`, the runner reports failures as `N-sample stability fail:
+P/S passed (threshold=T)` with the first line of each failing sample.
+
+`variations` replaces the last `user` turn's content per variation,
+producing one extra parametrised case per entry.
+
+Multi-turn probes are supported — interleave `role: assistant` (with
+optional `tool_calls`) and `role: tool` (with `tool_call_name` +
+`content`) turns to set up the conversation state before the final
+user turn.
+
+## Assertion classes
+
+1. **Tool-call assertions** (DeepEval) — `expected_tools` /
+   `exact_match` / `skip_argument_check`. Uses
+   `ToolCorrectnessMetric` + (optionally) `ArgumentCorrectnessMetric`.
+2. **Substring response assertions** — `response_must_not_contain` /
+   `response_must_contain_any` (case-insensitive).
+3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
+   rubric evaluated via `EVAL_MODEL`).
+
+All three are opt-in per probe via YAML keys. A probe can use any
+combination.
+
+## Adding a probe
+
+Drop an entry into one of the YAML files in `fixtures/` (or create a
+new one). The loader picks it up automatically — no registry edit
+needed. Pytest collects one test case per probe; one extra case per
+`variations` entry.
+
+## Iteration workflow — landing prompt / code changes with receipts
+
+The eval substrate is reusable for **any** prompt iteration, not just the cycle that produced it. Same shape applies to: a new `main_agent` label, an `ask_about_content` sub-agent rewrite, a `session_summary` prompt edit, a tool-docstring tightening, a Response Policy schema change. Walk-through:
+
+1. **Name the failure** in one sentence. If you can't, you don't have a target — stop and observe production first (`session_replays`, datasette `frontdoor-health`). "v5 over-clarifies on explicit save cues" is a target; "v5 feels off" is not.
+
+2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
+   - Single-turn tool selection or response text → `merge_gates/llm_probe/fixtures/`
+   - Full multi-turn agent flow with DB writes → `merge_gates/agent_session/fixtures/` (positive case = name, inverse case = `_inverse_<name>`)
+   - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
+   - Offline prompt A/B with judge scoring → `ab_tests/extraction/fixtures/`
+
+   Each surface has its own README with the YAML schema. The fixture is the test; nothing else needs editing.
+
+3. **Baseline N-sample under the current state** before changing anything.
+
+   ```bash
+   PROBE_SAMPLES=3 MAIN_AGENT_PROMPT_LABELS=v4,v5 uv run pytest tests/agent/test_llm_probes.py -v -m eval \
+     -k "<your_probe_name>" --json-report --json-report-file=/tmp/baseline.json
+   uv run python scripts/eval_matrix.py /tmp/baseline.json --baseline v4
+   ```
+
+   N-sample is load-bearing — single-sample noise at gpt-4.1-mini @ temp=0 will swing receipts by 30%+ on borderline cases. Default `samples=1` runs once; set `PROBE_SAMPLES=3` (or `samples: 3` per probe) for stable signal. `pass_threshold: 2` allows 1-of-3 flakes through if needed.
+
+4. **Make the change, re-run the same sweep** with the new label or env var. `eval_matrix` prints per-(label, probe) pass / fail and highlights `REGRESSION` (baseline ✓ → candidate ✗) and `FIX` (baseline ✗ → candidate ✓) deltas, with summary `+N fixed, M regressed` per candidate. Read the deltas before reading anything else — they are the only output that matters.
+
+5. **Decide based on receipts, not vibes.** If the cycle produces 2 fixes + 1 unrelated regression, the question is whether the regression is the same dimension. Don't ship a prompt that fixes a borderline UX issue but introduces a grounding failure (real example — v5 ::reach_mode regressed by quizzing from fabricated content while fixing the unrelated save-rubric bug).
+
+6. **Land the receipt in the CHANGELOG.** Future-you needs to know what was measured to know what was decided. `feat(prompts/v5): Save-rubric fixes X (PROBE_SAMPLES=3: A/B fix-rate, C regression)` ages much better than `feat(prompts/v5): tune Save-rubric`.
+
+### When to add a NEW probe
+
+Add a new fixture entry when:
+- You hit a production bug not covered by an existing probe (most common reason)
+- You're considering removing a prompt rule and want to lock its behaviour first
+- You're shipping a new tool / capability and want the trigger cue locked
+- A probe flipped flaky under N=3 and you want a separate clean fixture for the stable case
+
+Don't add a new fixture for: a single-session whim, a borderline phrasing you saw once, a hypothetical "what if the user says X". The probe corpus should be a **debt journal of real failures**, not a brainstorm of edge cases — every entry costs a sweep slot, and over-broad probes flake at temp=0.
+
+### Cross-substrate composition
+
+Several artefacts compose:
+- `scripts/eval_matrix.py` reads any pytest-json-report from `llm_probe` (and any future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No category-specific config.
+- `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `llm_probe` runner today; the same shape extends to `agent_session` LLM-mode fixtures (not yet wired).
+- `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in one sweep — the workhorse for v4-vs-v5 comparisons.
+- `agent_session` LLM-mode fixtures (`mode: llm`) test full-agent flows; reuse for prompt iterations where DB writes / tool-call shape matter more than response text.
+
+### Coverage caveat — what this substrate does NOT prove
+
+The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
+
+- `save_rubric.yaml` — exists because save_brief / save_note ambiguity bug
+- `v4_rule_regression.yaml` — exists because we're considering rule cuts in v5
+- `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
+- `prompt_injection.yaml` — exists because injection regression guard
+- `write_gate_safety.yaml` — exists because the agent auto-saved unprompted historically
+
+**No probe answers "what does the agent do on a randomly sampled user turn?"** This means:
+
+- A passing matrix sweep does NOT mean the agent is good — it means the specific failure modes we've named don't reproduce.
+- A regression-free v5 ship doesn't preclude a wholly new failure mode appearing in production. (The reach_mode grounding-failure regression in v5 testing was caught *only* because we had a Reach-mode probe — it would have shipped silently otherwise.)
+- Probes for "this turn shape works" are systematically underbuilt; probes for "this specific bug doesn't recur" are systematically overbuilt.
+
+Ways to close that gap when it bites:
+- Mine `sessions.db` for representative production turn samples → seed probes from real phrasings (currently done ad-hoc for `tool_selection.yaml` variations)
+- Maintain a "smoke probe" set proving the agent stays functional across every major intent class (`fetch`, `summary`, `drill_down`, `save`, `recall`, `profile_update`, `mode_switch`) — not yet built
+- Track unprobed failure modes from production sessions in `langfuse` + cross-reference against the probe corpus periodically
+
+Today this is conscious shape, not a defect — single-builder project, the bugs that bite get probes within hours. Worth surfacing so any future re-read knows what the receipts cover and what they don't.

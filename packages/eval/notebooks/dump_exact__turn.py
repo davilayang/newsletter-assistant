@@ -91,7 +91,7 @@ for pkg in ("core", "knowledge", "eval"):
 
 from core.prompts import get_prompt
 from core.prompts.assembly import compose_per_turn_block_canonical
-from eval.replay import SessionReplay
+from eval.session_replays import SessionReplay
 from IPython.display import HTML, Markdown, display
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_openai import ChatOpenAI
@@ -392,7 +392,7 @@ display(HTML(_render(messages)))
 # build_messages does NOT reconstruct tool turns (sessions.db.turns has no
 # tool-role rows pre-#16), so a byte-equal comparison only holds if we
 # compare the SESSION-PREFIX slice and the FINAL per-turn block.
-from eval.replay.runner import build_messages as runner_build_messages
+from eval.session_replays.runner import build_messages as runner_build_messages
 
 target_turns = replay.turns(limit=TURN_INDEX + 1)
 runner_messages = runner_build_messages(
@@ -577,7 +577,7 @@ ratio = _similarity(replayed, recorded)
 jaccard = _word_jaccard(replayed, recorded)
 
 
-from eval.replay import display_columns
+from eval.session_replays import display_columns
 
 display(
     Markdown(

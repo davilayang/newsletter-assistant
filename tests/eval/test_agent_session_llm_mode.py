@@ -12,9 +12,11 @@ from typing import Any
 
 import pytest
 
-from eval.agent_session.assertions.content import CapturedToolCall  # noqa: F401
-from eval.agent_session.llm_step import LLMStepResponse, LLMToolCall
-from eval.agent_session.runner import RunResult, run_fixture
+from eval.merge_gates.agent_session.assertions.content import (
+    CapturedToolCall,  # noqa: F401
+)
+from eval.merge_gates.agent_session.llm_step import LLMStepResponse, LLMToolCall
+from eval.merge_gates.agent_session.runner import RunResult, run_fixture
 from knowledge import session_store
 
 

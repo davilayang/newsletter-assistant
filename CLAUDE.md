@@ -95,7 +95,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — `post_session` scorers, `benchmark` A/B, `llm_probe` YAML probes, `agent_session` full-agent fixtures, `replay` session forensics |
+| `newsletter-eval` | `packages/eval` | Eval harness — 5 workflow categories: `session_scores` runtime scorers, `ab_tests` offline A/B, `merge_gates` (`llm_probe`, `agent_session`, `answer_faithfulness`, `session_summary`) pre-merge regression floors, `grader_validation` (`verifier`, `claim_faithfulness`) grader-vs-human calibration, `session_replays` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -119,7 +119,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current eval surfaces (`post_session` runtime scorers, `benchmark` offline A/B + the `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `replay` session forensics) each have their own per-category README. Use [`packages/eval/src/eval/replay/README.md`](packages/eval/src/eval/replay/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 6 positive fixtures + 7 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `ab_tests` (offline A/B — `extraction` prompt candidates), `merge_gates` (pre-merge regression floors — `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `answer_faithfulness`, `session_summary`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `claim_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 10 positive fixtures + 11 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
@@ -192,6 +192,7 @@ packages/
     extraction/           # Pydantic schemas for the three-call extraction payload — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)
       schemas.py
     extraction_followups.py  # Legacy markdown parser for the `Likely follow-up questions` section from v3 text-based extraction; superseded by structured-output Followups schema — kept for backward compat, has TODO to remove
+    grounding_format.py   # format_numbered_source(units) — single-writer for the `[i] unit` numbered-citable-source join, shared by the ask_about_content prod path (agent/tools/content.py) and the grounding eval runners (packages/eval/src/eval/merge_gates/answer_faithfulness, grader_validation/verifier, grader_validation/claim_faithfulness) so prod and eval never drift on citation-index formatting
     prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/, articulation/, ask_about_content/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
@@ -207,16 +208,19 @@ packages/
     wiki_pages.py         # Read-only adapter over kp's synthesized entity wiki on the RO /kp-data mount — fetch_entity(entity_id) reads _index/resolve.json (entity_id→file, schema_version) + rendered .md frontmatter → WikiPage (vetted summary + related-title tie-backs; raw prose body deliberately unused). Never touches wiki.db; degrades to None (never raises) on missing/old-format/pruned/malformed input. Recall's wiki lane: search_wiki (vector) → fetch_entity (file)
 
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
-    post_session/         # Runtime scorers (23 modules): write_gate, markdown, pii, injection, latency, …
-    benchmark/extraction/ # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
-    llm_probe/            # LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
-    agent_session/        # Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
-    replay/               # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
-  eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb` — see notebooks/README.md
-    ab_prompt__session.ipynb     # Main-agent prompt A/B session workbench
-    ab_policy__session.ipynb     # Response-policy + intent-classifier A/B (anchor lock-in diagnostic)
-    dump__turn.ipynb             # Single-turn ground-truth prompt dump + faithfulness/cache check
-    dump_exact__turn.ipynb       # Exact-replay single-turn dump — walks the session's `events` timeline (legacy turn shape reconstructed via `session_store.get_session_turns`); tool returns read from the joined `tool_calls` rows (calls without a persisted provider id fall back to `corpus.db` reconstruction)
+    session_scores/       # Runtime scorers (7 modules): write_gate, pii, injection, tool_success, context_pressure, …
+    ab_tests/extraction/  # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
+    merge_gates/          # Pre-merge regression floors — one shipped subject vs a committed baseline each
+      llm_probe/          #   LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
+      agent_session/      #   Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
+      answer_faithfulness/  #   Regression floor for the shipped ask_about_content answer shape (needs .env.eval)
+      session_summary/    #   Unit-test-run compliance check for the session-summary prompt contract
+    grader_validation/    # Grader-vs-human calibration before a judge is trusted to score at scale
+      verifier/           #   Offline baseline harness for the ask_about_content grounding-verifier lexical check
+      claim_faithfulness/ #   Claim-level fabrication/overstatement gold for ask_about_content
+    session_replays/      # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
+    _shared/              # Cross-category substrate (not an eval surface) — common.py, eval_client.py
+  eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb`. Full inventory (10 notebooks) + template/jupytext/papermill conventions in packages/eval/notebooks/README.md — not enumerated here to avoid drift
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`
@@ -316,12 +320,12 @@ scripts/                  # Deployment, migration, and utility scripts — see s
 
 tests/                    # Tests (stay at root)
   agent/
-    test_llm_probes.py    # Thin pytest shim — imports from eval.llm_probe
-    test_agent_sessions.py # Thin pytest shim — imports from eval.agent_session
+    test_llm_probes.py    # Thin pytest shim — imports from eval.merge_gates.llm_probe
+    test_agent_sessions.py # Thin pytest shim — imports from eval.merge_gates.agent_session
     conftest.py           # Fixtures: system_prompt, all_tools
 
 # YAML llm_probe + agent_session fixtures and their harnesses live in packages/eval/ —
-# see packages/eval/src/eval/llm_probe/ + packages/eval/src/eval/agent_session/.
+# see packages/eval/src/eval/merge_gates/llm_probe/ + packages/eval/src/eval/merge_gates/agent_session/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (corpus, vector_store) for the UI sidebar.
@@ -335,7 +339,7 @@ TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallb
 
 **Content fetcher** (`knowledge/fetcher/orchestrator.py`): Every URL kind (article/web, arxiv, youtube, medium, pdf, facebook, podcast) dispatches to kp's standalone fetcher service via `POST {FETCHER_URL}/v1/fetch` over the shared `kos-network` Docker network. NA only owns the URL classification (`url_kinds.py`), the dispatcher (`orchestrator.py`), and one local tier — `kp_queue_cache` — which reads kp's `queue.db` directly via the `SIBLING_DATA_DIR` bind mount for the cross-repo Notion-queue subscription. Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's env, not NA's. `fetch_and_cache(url)` is the single entry point — every successful fetch is persisted to `corpus` automatically.
 
-**Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) run a three-call extraction pipeline. Call 1 (sequential): narrative — produces multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections), ~2-3K chars, returned to the main agent's ChatContext as the tool result; primes the prefix cache. Calls 2 + 3 (parallel, either may fail gracefully): topic_card — structured output against `TopicCard` pydantic schema, persisted to `corpus.topic_attrs`; followups — structured output against `Followups` pydantic schema (4–6 questions), published to the frontend as chip suggestions. All three prompts are versioned and selectable via `EXTRACTION_NARRATIVE_PROMPT_LABEL`, `EXTRACTION_TOPIC_CARD_PROMPT_LABEL`, `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`. Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups and always runs a structured call against the `ContentAnswer` schema — `agent/tools/grounding.py` numbers the source into citable units and the sub-agent returns a narrative plus claims cited against them; only the narrative is spoken to the user, and the claims/indices are traced to Langfuse as observe-only telemetry (no in-tool hedge or refuse gate). Schemas live in `core.extraction.schemas` — cross-repo contract mirrored in knowledge-pipeline.
+**Sub-agent extraction** (via `core.llm.call` from `agent/tools/_common.py:extract_content`): Article fetch tools (`fetch_subscription_item`, `fetch_user_content`) run a three-call extraction pipeline. Call 1 (sequential): narrative — produces multi-section markdown (Core idea / What's new / Named concepts / Likely follow-up questions / adaptive sections), ~2-3K chars, returned to the main agent's ChatContext as the tool result; primes the prefix cache. Calls 2 + 3 (parallel, either may fail gracefully): topic_card — structured output against `TopicCard` pydantic schema, persisted to `corpus.topic_attrs`; followups — structured output against `Followups` pydantic schema (4–6 questions), published to the frontend as chip suggestions. All three prompts are versioned and selectable via `EXTRACTION_NARRATIVE_PROMPT_LABEL`, `EXTRACTION_TOPIC_CARD_PROMPT_LABEL`, `EXTRACTION_FOLLOWUPS_PROMPT_LABEL`. Raw content never enters the main agent's ChatContext. `ask_about_content` loads full content from SQLite for deep-dive follow-ups and always runs a structured call against the `ContentAnswer` schema — `agent/tools/grounding.py:build_citable_units` chunks the source into citable units, `core.grounding_format.format_numbered_source` joins them into the `[i] unit` numbered string (same join used by the eval runners, so prod and offline eval score against identical citation indices), and the sub-agent returns a narrative plus claims cited against them; only the narrative is spoken to the user, and the claims/indices are traced to Langfuse as observe-only telemetry (no in-tool hedge or refuse gate). Schemas live in `core.extraction.schemas` — cross-repo contract mirrored in knowledge-pipeline.
 
 **Apply ramp** (consumption → code): retired the in-app research panel in favour of an **external agentic-CLI session** (Claude Code / Gemini CLI / Codex). The voice agent stages the hand-off via `save_brief`; the user opens their own CLI on their laptop, reads NA + kp data through the MCP server, and does the deeper desk work there. NA no longer hosts a CLI chat in-process.
 

@@ -1,8 +1,12 @@
 from pathlib import Path
 
 from agent.tools.grounding import Claim, ContentAnswer
-from eval.benchmark.verifier.runner import aggregate, load_verifier_golden, score_item
-from eval.benchmark.verifier.schema import ItemScore, VerifierItem
+from eval.grader_validation.verifier.runner import (
+    aggregate,
+    load_verifier_golden,
+    score_item,
+)
+from eval.grader_validation.verifier.schema import ItemScore, VerifierItem
 
 
 def _score(expect, split, outcome, over=False, miss=False) -> ItemScore:
@@ -27,7 +31,7 @@ _FIXTURE = (
     / "eval"
     / "src"
     / "eval"
-    / "benchmark"
+    / "grader_validation"
     / "verifier"
     / "fixtures"
     / "verifier_golden.yaml"

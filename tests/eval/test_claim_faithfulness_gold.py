@@ -1,5 +1,9 @@
-from eval.benchmark.claim_faithfulness import explode, label_io
-from eval.benchmark.claim_faithfulness.schema import ClaimVerdict
+import pytest
+
+from eval.grader_validation.claim_faithfulness import explode, label_io
+from eval.grader_validation.claim_faithfulness.schema import ClaimVerdict
+
+pytestmark = pytest.mark.claim_faithfulness
 
 
 def test_explode_one_harvested_claim_per_emitted_claim_with_tags():

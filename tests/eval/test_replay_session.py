@@ -1,5 +1,5 @@
 # tests/eval/test_replay_session.py
-# Faithful-loader contract for `eval.replay.SessionReplay`.
+# Faithful-loader contract for `eval.session_replays.SessionReplay`.
 
 import sqlite3
 
@@ -169,14 +169,14 @@ def _seed(tmp_path: Path) -> tuple[Path, Path]:
 
 @pytest.fixture
 def replay(tmp_path: Path):
-    from eval.replay import SessionReplay
+    from eval.session_replays import SessionReplay
 
     sdb, rdb = _seed(tmp_path)
     return SessionReplay(SESSION_ID, sessions_db_path=sdb, corpus_db_path=rdb)
 
 
 def test_metadata_missing_session_raises(tmp_path: Path) -> None:
-    from eval.replay import SessionReplay
+    from eval.session_replays import SessionReplay
 
     sdb, rdb = _seed(tmp_path)
     r = SessionReplay("does-not-exist", sessions_db_path=sdb, corpus_db_path=rdb)
@@ -245,7 +245,7 @@ def test_effective_prompt_label_defaults_to_v1_with_warning_when_null(
     """
     import logging
 
-    from eval.replay import SessionReplay
+    from eval.session_replays import SessionReplay
 
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "corpus.db"
@@ -263,7 +263,7 @@ def test_effective_prompt_label_defaults_to_v1_with_warning_when_null(
         "unlabeled-session", sessions_db_path=sdb, corpus_db_path=rdb
     )
 
-    with caplog.at_level(logging.WARNING, logger="eval.replay.session"):
+    with caplog.at_level(logging.WARNING, logger="eval.session_replays.session"):
         label = replay.effective_prompt_label()
 
     assert label == "v1"
@@ -276,7 +276,7 @@ def test_effective_prompt_label_defaults_to_v1_with_warning_when_null(
 def test_profile_card_at_reads_user_model_db_when_present(tmp_path):
     """Post-Phase-2 layout: profile_attrs lives in user_model.db; replay must
     read it from there (sessions.db no longer has the table)."""
-    from eval.replay import SessionReplay
+    from eval.session_replays import SessionReplay
 
     sdb = tmp_path / "sessions.db"
     rdb = tmp_path / "corpus.db"

@@ -10,7 +10,9 @@ The combined card-quality score must rank MANUAL_ENRICHED highest. If it does
 not, the heuristics are not capturing what we observed downstream.
 """
 
-from eval.benchmark.extraction.card_scorers import (
+import pytest
+
+from eval.ab_tests.extraction.card_scorers import (
     aggregate_hook_lengths,
     card_distinctness_score,
     card_length_compliance_score,
@@ -21,6 +23,8 @@ from eval.benchmark.extraction.card_scorers import (
     score_hook_lengths,
 )
 from knowledge.topic_vocab import TopicCard
+
+pytestmark = pytest.mark.extraction
 
 # ────────────────────────────────────────────────────────────────────────────
 # Fixtures — the three real cards from session newsletter-94b0b07bf9ec

@@ -1,10 +1,10 @@
-"""Unit tests for `eval.agent_session.isolation`."""
+"""Unit tests for `eval.merge_gates.agent_session.isolation`."""
 
 import sqlite3
 
 from pathlib import Path
 
-from eval.agent_session.isolation import isolated_data_dir
+from eval.merge_gates.agent_session.isolation import isolated_data_dir
 from knowledge import _db, session_store, store
 from knowledge.session_store import create_session
 

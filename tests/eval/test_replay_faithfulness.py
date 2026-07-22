@@ -25,8 +25,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from eval.replay.runner import build_messages
-from eval.replay.session import SessionReplay
+from eval.session_replays.runner import build_messages
+from eval.session_replays.session import SessionReplay
 
 from .fixtures.replay._materialise import materialise_fixture
 

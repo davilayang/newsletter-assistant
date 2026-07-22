@@ -1,11 +1,15 @@
 # tests/eval/test_replay_overrides.py
-# Contract for `eval.replay.overrides` — reclassify_intent + rotate_anchor.
+# Contract for `eval.session_replays.overrides` — reclassify_intent + rotate_anchor.
 
 from dataclasses import replace
 
 from core.prompts.composers import ResponsePolicy
-from eval.replay.overrides import drop_topic_card, reclassify_intent, rotate_anchor
-from eval.replay.session import ReplayTurn
+from eval.session_replays.overrides import (
+    drop_topic_card,
+    reclassify_intent,
+    rotate_anchor,
+)
+from eval.session_replays.session import ReplayTurn
 
 
 def _make_turn(

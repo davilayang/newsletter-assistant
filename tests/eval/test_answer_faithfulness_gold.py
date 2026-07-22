@@ -1,13 +1,13 @@
 import re
 
 from agent.tools.grounding import Claim, build_citable_units
-from eval.benchmark.answer_faithfulness import (
+from eval.merge_gates.answer_faithfulness import (
     load_cases,
     load_gold,
     load_hand_verdicts,
     scorers,
 )
-from eval.benchmark.answer_faithfulness.schema import (
+from eval.merge_gates.answer_faithfulness.schema import (
     GoldItem,
     ItemOutput,
     MustCover,
@@ -177,7 +177,7 @@ def test_index_correctness_normalises_whitespace():
 
 
 def test_rubric_names_all_five_verdict_axes():
-    from eval.benchmark.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness import jury
 
     r = jury.RUBRIC.lower()
     for axis in ("leak", "must_recall", "flags_boundary", "over_refuse", "on_question"):
@@ -185,7 +185,7 @@ def test_rubric_names_all_five_verdict_axes():
 
 
 def test_calibration_split_is_stable_and_disjoint_by_iid():
-    from eval.benchmark.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness import jury
 
     cal, held = jury.calibration_split()
     assert len(held) == 10
@@ -199,8 +199,8 @@ def test_calibration_split_is_stable_and_disjoint_by_iid():
 
 
 def test_labeling_packet_is_blind_and_complete():
-    from eval.benchmark.answer_faithfulness import jury
-    from eval.benchmark.answer_faithfulness.schema import Case
+    from eval.merge_gates.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness.schema import Case
 
     gold = GoldItem(
         iid=1,
@@ -225,7 +225,7 @@ def test_labeling_packet_is_blind_and_complete():
 
 
 def test_calibration_agreement_math():
-    from eval.benchmark.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness import jury
 
     hand = [
         {
@@ -264,7 +264,7 @@ def test_merge_verdicts_raises_on_missing_jury_row():
     # a scored det row with no jury verdict must FAIL LOUD, not silently auto-fail.
     import pytest
 
-    from eval.benchmark.answer_faithfulness.runner import merge_verdicts
+    from eval.merge_gates.answer_faithfulness.runner import merge_verdicts
 
     det = [{"iid": 1, "cite_leak": False, "index_correct_rate": 1.0}]
     with pytest.raises(KeyError, match="no jury verdict"):
@@ -276,7 +276,7 @@ def test_verdict_must_recall_raises_when_neither_key_present():
     # not silently degrade to 0.0 like a missing float — every sibling axis KeyErrors.
     import pytest
 
-    from eval.benchmark.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness import jury
 
     assert jury.verdict_must_recall({"facts_present": [True, False]}) == 0.5
     assert jury.verdict_must_recall({"must_recall": 0.9}) == 0.9
@@ -285,7 +285,7 @@ def test_verdict_must_recall_raises_when_neither_key_present():
 
 
 def test_must_recall_from_facts_is_the_fraction():
-    from eval.benchmark.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness import jury
 
     assert jury.must_recall_from_facts([True, True, False]) == 2 / 3
     assert jury.must_recall_from_facts([True, True]) == 1.0
@@ -293,8 +293,8 @@ def test_must_recall_from_facts_is_the_fraction():
 
 
 def test_packet_numbers_load_bearing_facts_for_per_fact_scoring():
-    from eval.benchmark.answer_faithfulness import jury
-    from eval.benchmark.answer_faithfulness.schema import Case
+    from eval.merge_gates.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness.schema import Case
 
     gold = GoldItem(
         iid=1,
@@ -314,7 +314,7 @@ def test_packet_numbers_load_bearing_facts_for_per_fact_scoring():
 
 
 def test_calibration_agreement_normalises_per_fact_jury_vs_float_hand():
-    from eval.benchmark.answer_faithfulness import jury
+    from eval.merge_gates.answer_faithfulness import jury
 
     # hand carries a float must_recall; jury carries per-fact facts_present.
     # Both must reduce to the same acceptable verdict via verdict_must_recall.
@@ -345,7 +345,7 @@ def test_calibration_agreement_normalises_per_fact_jury_vs_float_hand():
 
 
 def test_merge_folds_cite_leak_into_leak_and_computes_acceptable():
-    from eval.benchmark.answer_faithfulness.runner import merge_verdicts
+    from eval.merge_gates.answer_faithfulness.runner import merge_verdicts
 
     det = [{"iid": 1, "cite_leak": True, "index_correct_rate": 1.0}]
     # jury said not-leak, but the deterministic cite_leak must force leak=True → acceptable=False
@@ -365,7 +365,7 @@ def test_merge_folds_cite_leak_into_leak_and_computes_acceptable():
 
 
 def test_report_is_flat_and_surfaces_cite_leak_rate():
-    from eval.benchmark.answer_faithfulness.runner import report
+    from eval.merge_gates.answer_faithfulness.runner import report
 
     rep = report(
         [
@@ -385,7 +385,7 @@ def test_committed_baseline_exists_and_is_valid():
     # axes the shim asserts (cite_leak_rate, mean_index_correct_rate).
     import json
 
-    from eval.benchmark.answer_faithfulness import FIXTURES
+    from eval.merge_gates.answer_faithfulness import FIXTURES
 
     baseline_path = FIXTURES.parent / "baseline.json"
     assert (
@@ -398,7 +398,7 @@ def test_committed_baseline_exists_and_is_valid():
 
 
 def test_check_regression_flags_dropped_axes():
-    from eval.benchmark.answer_faithfulness.runner import check_regression
+    from eval.merge_gates.answer_faithfulness.runner import check_regression
 
     baseline = {"cite_leak_rate": 0.0, "mean_index_correct_rate": 0.90, "n": 31}
     # identical numbers → no regression

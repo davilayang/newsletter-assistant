@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from eval.benchmark.extraction.extract import extract
+from eval.ab_tests.extraction.extract import extract
+
+pytestmark = pytest.mark.extraction
 
 
 class _FakeCompletions:
@@ -94,7 +96,7 @@ async def test_extract_defaults_cached_tokens_when_details_missing() -> None:
 
 @pytest.mark.asyncio
 async def test_openai_judge_passes_cache_key_and_captures_cached_tokens() -> None:
-    from eval.benchmark.extraction.judges.openai_judge import JUDGE_ID, judge_pairwise
+    from eval.ab_tests.extraction.judges.openai_judge import JUDGE_ID, judge_pairwise
 
     captured: dict[str, object] = {}
 
@@ -137,7 +139,7 @@ async def test_openai_judge_passes_cache_key_and_captures_cached_tokens() -> Non
 
 @pytest.mark.asyncio
 async def test_anthropic_judge_marks_source_for_caching_and_captures_cached_tokens() -> None:
-    from eval.benchmark.extraction.judges.anthropic_judge import judge_pairwise
+    from eval.ab_tests.extraction.judges.anthropic_judge import judge_pairwise
 
     captured: dict[str, object] = {}
 

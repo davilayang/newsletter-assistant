@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from eval.benchmark.extraction.judges.base import (
+import pytest
+
+from eval.ab_tests.extraction.judges.base import (
     JUDGE_PROMPT_VERSIONS,
     build_user_message,
     get_judge_system_prompt,
@@ -10,18 +12,20 @@ from eval.benchmark.extraction.judges.base import (
     parse_failure_verdict,
     parse_judge_response,
 )
-from eval.benchmark.extraction.prompts import (
+from eval.ab_tests.extraction.prompts import (
     PROMPT_LABELS,
     get_prompt,
     strip_design_notes,
 )
-from eval.benchmark.extraction.runner import _resolve_winner_variant, _summarise_ab
-from eval.benchmark.extraction.schema import (
+from eval.ab_tests.extraction.runner import _resolve_winner_variant, _summarise_ab
+from eval.ab_tests.extraction.schema import (
     GoldenItem,
     JudgeVerdict,
     ShapeTag,
 )
-from eval.benchmark.extraction.scorers import adaptive_shape_score
+from eval.ab_tests.extraction.scorers import adaptive_shape_score
+
+pytestmark = pytest.mark.extraction
 
 
 def _golden(tags: list[ShapeTag]) -> GoldenItem:

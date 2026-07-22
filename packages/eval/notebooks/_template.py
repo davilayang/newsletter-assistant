@@ -57,7 +57,7 @@ for sub in ("packages/eval/src", "packages/core/src", "packages/knowledge/src"):
 
 # %% tags=["adapter"]
 # Bridge from raw input to the canonical assembly surface.
-# Always route through `core.prompts.assembly` (or `eval.replay.runner._per_turn_injection`)
+# Always route through `core.prompts.assembly` (or `eval.session_replays.runner._per_turn_injection`)
 # — never hand-roll a `build_messages` here, that's how composer drift creeps in.
 
 # %% tags=["fire"]

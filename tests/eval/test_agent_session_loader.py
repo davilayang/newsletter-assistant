@@ -1,10 +1,10 @@
-"""Unit tests for `eval.agent_session.loader`."""
+"""Unit tests for `eval.merge_gates.agent_session.loader`."""
 
 from pathlib import Path
 
 import pytest
 
-from eval.agent_session.loader import (
+from eval.merge_gates.agent_session.loader import (
     fixture_ids,
     load_fixtures,
     resolve_recorded_result,

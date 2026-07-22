@@ -1,5 +1,5 @@
 from agent.tools.grounding import Claim, ContentAnswer
-from eval.benchmark.verifier.lexical_baseline import (
+from eval.grader_validation.verifier.lexical_baseline import (
     GroundingResult,
     unchecked_claims,
     verify_call_stats,

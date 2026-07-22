@@ -113,7 +113,7 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 - Edit `config/models.yaml` keys (provider, model, base_url, attempt_timeout). `model_factory.py` handles dispatch.
 
 **Add a new post-session evaluator:**
-- Module goes in `packages/eval/src/eval/post_session/` (see `packages/eval/README.md`). Wire it into `services/agent/src/agent/evaluators/run.py` for Langfuse posting.
+- Module goes in `packages/eval/src/eval/session_scores/` (see `packages/eval/README.md`). Wire it into `services/agent/src/agent/evaluators/run.py` for Langfuse posting.
 
 ## Notable quirks
 

@@ -16,9 +16,9 @@
 # %% [markdown] tags=["header"]
 # # `response_policy` A/B — diagnose & fix anchor-lock symptoms
 #
-# Sibling of `ab_prompt__session.ipynb`. Same substrate (`eval.replay`),
+# Sibling of `ab_prompt__session.ipynb`. Same substrate (`eval.session_replays`),
 # different knob: instead of swapping the **prompt body**, swap the
-# **policy / intent classification** layer via `eval.replay.overrides`.
+# **policy / intent classification** layer via `eval.session_replays.overrides`.
 #
 # Designed for the lock-in bug class: production `policy_log` keeps
 # picking the same `hook_anchor` turn after turn → the LLM faithfully
@@ -95,7 +95,7 @@ for pkg in ("core", "knowledge", "eval"):
 from collections import Counter
 
 from core.prompts import get_prompt
-from eval.replay import SessionReplay, reclassify_intent, rotate_anchor, run_ab
+from eval.session_replays import SessionReplay, reclassify_intent, rotate_anchor, run_ab
 from IPython.display import Markdown, display
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI

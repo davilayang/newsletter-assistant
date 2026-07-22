@@ -198,7 +198,7 @@ T7  TTS speaks the reply
 End-of-session (on idle timeout or shutdown):
 └─ end_session_and_summarize(session_id)
    ├─ tracing.force_flush()        ← flushes batched OTel spans
-   ├─ evaluate_session             ← runs post_session evaluators
+   ├─ evaluate_session             ← runs session_scores evaluators
    ├─ post_scores_to_langfuse      ← attaches scores to the voice_session trace
    └─ spawn detached subprocess to write sessions.db.sessions.summary
 ```

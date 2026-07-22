@@ -4,6 +4,7 @@
 import asyncio
 import logging
 
+from core.grounding_format import format_numbered_source
 from core.llm import call_structured as llm_call_structured
 from knowledge import store
 from knowledge.fetcher import fetch_and_cache, tiers_for_url
@@ -260,7 +261,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
 
     instruction = compose_answer_instruction(question)
     units = build_citable_units(cached.content_md)
-    numbered = "\n".join(f"[{i}] {u}" for i, u in enumerate(units))
+    numbered = format_numbered_source(units)
     try:
         # Pass the NUMBERED source as the cacheable content message (not the uncached
         # instruction tail) so a large numbered transcript isn't re-sent full-price
