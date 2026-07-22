@@ -5,6 +5,6 @@ Each module exposes `check_<rule>(...)` functions returning an
 and asserts at fixture end.
 """
 
-from eval.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
 
 __all__ = ["AssertionResult"]

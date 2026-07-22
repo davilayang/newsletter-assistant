@@ -61,7 +61,7 @@ card-quality axes without a documented reason.
 - Tool selection or response-text regressions on other prompts — that's
   `eval.merge_gates.llm_probe`.
 - DB writes, latency, or turn-shape regressions — that's
-  `eval.agent_session`.
+  `eval.merge_gates.agent_session`.
 - Live production judging of extraction quality — this suite only runs
   against a fixed fixture corpus (`fixtures/extraction_golden.yaml`), not
   real production traffic.

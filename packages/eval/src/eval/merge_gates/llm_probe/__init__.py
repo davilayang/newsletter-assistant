@@ -4,7 +4,7 @@ tool execution, no DB writes).
 
 Tests tool SELECTION + response text + LLM-judge yes/no rubrics. For
 assertions that require the real agent to boot — tool execution, DB
-writes, latency, turn shape, session lifecycle — use ``eval.agent_session``
+writes, latency, turn shape, session lifecycle — use ``eval.merge_gates.agent_session``
 instead.
 
 Public surface:

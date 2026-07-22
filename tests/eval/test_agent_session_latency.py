@@ -1,6 +1,6 @@
-"""Unit tests for `eval.agent_session.assertions.latency`."""
+"""Unit tests for `eval.merge_gates.agent_session.assertions.latency`."""
 
-from eval.agent_session.assertions.latency import (
+from eval.merge_gates.agent_session.assertions.latency import (
     check_total_duration_under_ms,
     check_ttft_p90_under_ms,
 )

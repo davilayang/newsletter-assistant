@@ -10,7 +10,7 @@ rubrics**. Cheap, fast, runs in CI.
 
 What it does **not** test: tool execution, DB writes, latency, turn
 shape, session lifecycle. Those need the real agent to boot — see
-`eval.agent_session` (sibling category, full-agent harness).
+`eval.merge_gates.agent_session` (sibling category, full-agent harness).
 
 ## When to reach for it vs siblings
 

@@ -12,7 +12,7 @@ Failure mode #11 in the survey (latency outliers).
 
 import math
 
-from eval.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
 
 
 def _p90(values: list[float]) -> float:

@@ -9,7 +9,7 @@ Two checks:
 
 import sqlite3
 
-from eval.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
 
 
 def check_ended_at_populated(

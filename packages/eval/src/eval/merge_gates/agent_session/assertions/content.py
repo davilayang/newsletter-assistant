@@ -8,7 +8,7 @@ failures where the canned literal is empty.
 from dataclasses import dataclass
 from typing import Any
 
-from eval.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
 
 
 @dataclass

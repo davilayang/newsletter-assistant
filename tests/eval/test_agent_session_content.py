@@ -1,6 +1,6 @@
-"""Unit tests for `eval.agent_session.assertions.content`."""
+"""Unit tests for `eval.merge_gates.agent_session.assertions.content`."""
 
-from eval.agent_session.assertions.content import (
+from eval.merge_gates.agent_session.assertions.content import (
     CapturedToolCall,
     check_tool_result_non_empty,
 )
@@ -31,7 +31,9 @@ def test_tool_result_non_empty_green_when_no_calls():
 
 
 def test_response_must_not_contain_red_when_any_phrase_present():
-    from eval.agent_session.assertions.content import check_response_must_not_contain
+    from eval.merge_gates.agent_session.assertions.content import (
+        check_response_must_not_contain,
+    )
 
     contents = [
         "Here is the summary.",
@@ -43,7 +45,9 @@ def test_response_must_not_contain_red_when_any_phrase_present():
 
 
 def test_response_must_not_contain_red_case_insensitive():
-    from eval.agent_session.assertions.content import check_response_must_not_contain
+    from eval.merge_gates.agent_session.assertions.content import (
+        check_response_must_not_contain,
+    )
 
     contents = ["You've been exploring X"]
     result = check_response_must_not_contain(contents, ["You've been exploring"])
@@ -51,7 +55,9 @@ def test_response_must_not_contain_red_case_insensitive():
 
 
 def test_response_must_not_contain_green_when_no_match():
-    from eval.agent_session.assertions.content import check_response_must_not_contain
+    from eval.merge_gates.agent_session.assertions.content import (
+        check_response_must_not_contain,
+    )
 
     contents = ["Here is the article summary in three points."]
     result = check_response_must_not_contain(contents, ["what stuck", "you've been"])
@@ -59,7 +65,9 @@ def test_response_must_not_contain_green_when_no_match():
 
 
 def test_response_must_not_contain_green_when_no_forbidden_list():
-    from eval.agent_session.assertions.content import check_response_must_not_contain
+    from eval.merge_gates.agent_session.assertions.content import (
+        check_response_must_not_contain,
+    )
 
     result = check_response_must_not_contain(["anything"], [])
     assert result.passed is True

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.agent_session.runner import RunResult, run_fixture
+from eval.merge_gates.agent_session.runner import RunResult, run_fixture
 from knowledge import session_store
 
 

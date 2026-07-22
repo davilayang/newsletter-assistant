@@ -1,6 +1,6 @@
-"""Unit tests for `eval.agent_session.assertions.grounding`."""
+"""Unit tests for `eval.merge_gates.agent_session.assertions.grounding`."""
 
-from eval.agent_session.assertions.grounding import (
+from eval.merge_gates.agent_session.assertions.grounding import (
     check_relevant_to_prior_context,
     check_response_cites_sources,
 )

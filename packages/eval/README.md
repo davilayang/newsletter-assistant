@@ -10,7 +10,7 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 | `eval.benchmark`    | Offline, on demand | A/B prompt comparisons (extraction) + the verifier offline baseline harness (`poe test-verifier`) | [`src/eval/benchmark/README.md`](src/eval/benchmark/README.md) |
 | `eval.merge_gates.llm_probe`    | CI / pre-merge | DeepEval YAML probes that hit the LLM directly with tool schemas — tool SELECTION + response text + LLM-judge | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md) |
 | `eval.replay`       | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail. Includes `card_ablation_probe.py` — a reusable card-ON vs card-OFF probe measuring whether a per-turn injected card (e.g. Topic Card) changes tool-routing + faithfulness on real prod turns | [`src/eval/replay/README.md`](src/eval/replay/README.md) |
-| `eval.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports two per-fixture modes: `replay` (YAML hand-authors every turn — used for harness self-test + founding-corpus turn-shape docs; fully offline) and `llm` (LLM produces assistant turns against production tool schemas — used for actual bug detection and prompt iteration; needs `.env.eval`) | [`src/eval/agent_session/README.md`](src/eval/agent_session/README.md) |
+| `eval.merge_gates.agent_session` | CI / pre-merge | YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle. Supports two per-fixture modes: `replay` (YAML hand-authors every turn — used for harness self-test + founding-corpus turn-shape docs; fully offline) and `llm` (LLM produces assistant turns against production tool schemas — used for actual bug detection and prompt iteration; needs `.env.eval`) | [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md) |
 
 > **Naming note.** `eval.replay` (forensic re-run of *recorded production
 > sessions*) is distinct from `agent_session.mode: replay` (YAML-authored
@@ -154,13 +154,13 @@ from eval.ab_tests.extraction.schema import GoldenItem, ABVerdict
 from eval.merge_gates.llm_probe import load_probes, run_llm_probe_test, LlmProbeResponse
 
 # agent_session internals — import directly
-from eval.agent_session.loader import load_fixtures, fixture_ids, resolve_recorded_result
-from eval.agent_session.runner import run_fixture, collect_assertions, RunResult
-from eval.agent_session.assertions.content import CapturedToolCall, check_tool_result_non_empty
-from eval.agent_session.assertions.db_writes import (
+from eval.merge_gates.agent_session.loader import load_fixtures, fixture_ids, resolve_recorded_result
+from eval.merge_gates.agent_session.runner import run_fixture, collect_assertions, RunResult
+from eval.merge_gates.agent_session.assertions.content import CapturedToolCall, check_tool_result_non_empty
+from eval.merge_gates.agent_session.assertions.db_writes import (
     check_ended_at_populated, check_topic_attrs_populated_for_content,
 )
-from eval.agent_session.assertions.tool_arg_shape import check_forbid_string_booleans
+from eval.merge_gates.agent_session.assertions.tool_arg_shape import check_forbid_string_booleans
 
 # Replay substrate
 from eval.replay import SessionReplay, run_ab, recorded_tool_result

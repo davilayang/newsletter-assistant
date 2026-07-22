@@ -1,8 +1,8 @@
-"""Unit tests for `eval.agent_session.mock_tools` dispatcher."""
+"""Unit tests for `eval.merge_gates.agent_session.mock_tools` dispatcher."""
 
 import pytest
 
-from eval.agent_session.mock_tools import (
+from eval.merge_gates.agent_session.mock_tools import (
     AmbiguousMockMatch,
     MockRule,
     MockToolDispatcher,

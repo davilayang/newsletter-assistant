@@ -18,7 +18,7 @@ Two checks (substring-based; no LLM judge needed):
   that pass on length alone.
 """
 
-from eval.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
 
 _SUBSTANCE_THRESHOLD = 80
 

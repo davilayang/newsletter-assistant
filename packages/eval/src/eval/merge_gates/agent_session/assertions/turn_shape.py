@@ -13,7 +13,7 @@ real content.
 
 import re
 
-from eval.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
 
 _PLACEHOLDER_OPENERS = (
     r"^let me (look|check|see|fetch|find|grab|pull|dig)",

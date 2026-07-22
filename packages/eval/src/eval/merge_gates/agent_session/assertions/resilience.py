@@ -15,8 +15,8 @@ Two checks:
 from collections import Counter
 from typing import Any
 
-from eval.agent_session.assertions._result import AssertionResult
-from eval.agent_session.assertions.content import CapturedToolCall
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions.content import CapturedToolCall
 
 
 def check_tool_retry_count(

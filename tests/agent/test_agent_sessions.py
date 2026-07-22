@@ -1,6 +1,6 @@
 """Pytest shim — parametrises one test per `agent_session` fixture.
 
-Fixtures live in `packages/eval/src/eval/agent_session/fixtures/`. Each
+Fixtures live in `packages/eval/src/eval/merge_gates/agent_session/fixtures/`. Each
 YAML sets `mode: replay` (default) or `mode: llm` at the top level.
 
 - **replay mode** runs fully offline — the YAML authors every assistant
@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from eval.agent_session.loader import fixture_ids, load_fixtures
-from eval.agent_session.runner import collect_assertions, run_fixture
+from eval.merge_gates.agent_session.loader import fixture_ids, load_fixtures
+from eval.merge_gates.agent_session.runner import collect_assertions, run_fixture
 from eval.merge_gates.llm_probe.helpers import extract_tool_schemas
 
 _FIXTURES = load_fixtures()
@@ -40,7 +40,7 @@ async def test_agent_session_fixture(fixture: dict, tmp_path: Path, request):
             pytest.skip("LLM-mode fixture requires EVAL_MODEL + EVAL_API_KEY")
         from core.config import settings as _settings
         from core.prompts import get_prompt
-        from eval.agent_session.llm_step import OpenAIClient
+        from eval.merge_gates.agent_session.llm_step import OpenAIClient
 
         all_tools = request.getfixturevalue("all_tools")
         kwargs.update(

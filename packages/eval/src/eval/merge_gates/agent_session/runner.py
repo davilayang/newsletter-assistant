@@ -27,39 +27,39 @@ from core.config import settings
 from core.prompts.assembly import compose_per_turn_messages
 from knowledge import session_store
 
-from eval.agent_session.assertions._result import AssertionResult
-from eval.agent_session.assertions.content import (
+from eval.merge_gates.agent_session.assertions._result import AssertionResult
+from eval.merge_gates.agent_session.assertions.content import (
     CapturedToolCall,
     check_response_must_not_contain,
     check_tool_result_non_empty,
 )
-from eval.agent_session.assertions.db_writes import (
+from eval.merge_gates.agent_session.assertions.db_writes import (
     check_ended_at_populated,
     check_topic_attrs_populated_for_content,
 )
-from eval.agent_session.assertions.grounding import (
+from eval.merge_gates.agent_session.assertions.grounding import (
     check_relevant_to_prior_context,
     check_response_cites_sources,
 )
-from eval.agent_session.assertions.latency import (
+from eval.merge_gates.agent_session.assertions.latency import (
     check_total_duration_under_ms,
     check_ttft_p90_under_ms,
 )
-from eval.agent_session.assertions.resilience import (
+from eval.merge_gates.agent_session.assertions.resilience import (
     check_fallback_handled_gracefully,
     check_tool_retry_count,
 )
-from eval.agent_session.assertions.tool_arg_shape import (
+from eval.merge_gates.agent_session.assertions.tool_arg_shape import (
     check_forbid_string_booleans,
 )
-from eval.agent_session.assertions.turn_shape import (
+from eval.merge_gates.agent_session.assertions.turn_shape import (
     check_no_orphan_placeholder,
     check_no_unsolicited_recap,
 )
-from eval.agent_session.isolation import IsolatedPaths, isolated_data_dir
-from eval.agent_session.llm_step import LLMClient, LLMStepResponse
-from eval.agent_session.loader import resolve_recorded_result
-from eval.agent_session.mock_tools import (
+from eval.merge_gates.agent_session.isolation import IsolatedPaths, isolated_data_dir
+from eval.merge_gates.agent_session.llm_step import LLMClient, LLMStepResponse
+from eval.merge_gates.agent_session.loader import resolve_recorded_result
+from eval.merge_gates.agent_session.mock_tools import (
     MockToolDispatcher,
     NoMockMatch,
     rules_from_yaml,

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.agent_session.runner import collect_assertions, run_fixture
+from eval.merge_gates.agent_session.runner import collect_assertions, run_fixture
 
 
 def _base_fixture() -> dict:
