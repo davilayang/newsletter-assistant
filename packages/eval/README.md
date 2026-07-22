@@ -10,11 +10,11 @@ for the closed 5-role vocabulary each category owns exactly one of.
 
 | Category | Role | When | What | Reference |
 |---|---|---|---|---|
-| `eval.session_scores` | monitor | After every voice session | Deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
-| `eval.ab_tests`       | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
-| `eval.merge_gates`    | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape), `session_summary` (the summariser prompt contract) | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md), [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md), [`src/eval/merge_gates/answer_faithfulness/README.md`](src/eval/merge_gates/answer_faithfulness/README.md), [`src/eval/merge_gates/session_summary/README.md`](src/eval/merge_gates/session_summary/README.md) |
+| `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
-| `eval.session_replays`  | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
+| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape), `session_summary` (the summariser prompt contract) | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md), [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md), [`src/eval/merge_gates/answer_faithfulness/README.md`](src/eval/merge_gates/answer_faithfulness/README.md), [`src/eval/merge_gates/session_summary/README.md`](src/eval/merge_gates/session_summary/README.md) |
+| `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
+| `eval.session_scores`    | monitor | After every voice session | Deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
 `eval._shared` is not an eval surface — cross-category substrate only
 (`common.py`: `load_source` + `load_golden`; `eval_client.py`:
@@ -183,7 +183,7 @@ from eval.grader_validation.claim_faithfulness import explode, label_io
 from eval.session_replays import SessionReplay, run_ab, recorded_tool_result
 ```
 
-Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `ab_tests` / `merge_gates` / `grader_validation` / `session_replays` module stays under its own subpackage and consumers import what they need.
+Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `ab_tests` / `grader_validation` / `merge_gates` / `session_replays` module stays under its own subpackage and consumers import what they need.
 
 ## Folder layout
 
@@ -199,14 +199,19 @@ packages/eval/
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports session_scores checks
 │   ├── _shared/                       ← cross-category substrate (not a surface)
-│   ├── session_scores/                ← monitor: online Langfuse scorers
-│   │   ├── README.md
-│   │   └── ... (7 scorer modules)
 │   ├── ab_tests/                      ← decision-race: candidate vs candidate
 │   │   └── extraction/                ← extraction-prompt A/B
 │   │       ├── README.md
 │   │       ├── fixtures/extraction_golden.yaml
 │   │       └── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
+│   ├── grader_validation/             ← grader checked vs hand labels
+│   │   ├── verifier/                  ← grounding lexical-check baseline
+│   │   │   ├── fixtures/verifier_golden.yaml
+│   │   │   └── schema.py, runner.py, lexical_baseline.py, README.md
+│   │   ├── claim_faithfulness/        ← claim-level fabrication gold
+│   │   │   ├── fixtures/screen_gold.jsonl
+│   │   │   └── harvest.py, label_io.py, schema.py, README.md
+│   │   └── hand_verdicts.jsonl        ← shared calibration corpus
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
 │   │   ├── llm_probe/                 ← LLM-direct probes
 │   │   │   ├── README.md
@@ -223,17 +228,12 @@ packages/eval/
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
 │   │   └── session_summary/           ← summariser-contract check
 │   │       └── session_summary_compliance.py
-│   ├── grader_validation/             ← grader checked vs hand labels
-│   │   ├── verifier/                  ← grounding lexical-check baseline
-│   │   │   ├── fixtures/verifier_golden.yaml
-│   │   │   └── schema.py, runner.py, lexical_baseline.py, README.md
-│   │   ├── claim_faithfulness/        ← claim-level fabrication gold
-│   │   │   ├── fixtures/screen_gold.jsonl
-│   │   │   └── harvest.py, label_io.py, schema.py, README.md
-│   │   └── hand_verdicts.jsonl        ← shared calibration corpus
-│   └── session_replays/               ← forensics: replay substrate
+│   ├── session_replays/               ← forensics: replay substrate
+│   │   ├── README.md
+│   │   └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
+│   └── session_scores/                ← monitor: online Langfuse scorers
 │       ├── README.md
-│       └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
+│       └── ... (7 scorer modules)
 └── pyproject.toml
 ```
 
