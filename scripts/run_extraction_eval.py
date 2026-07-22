@@ -38,14 +38,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "packages" / "eval" / "src"))
 
 from eval._shared.common import load_golden  # noqa: E402
-from eval.benchmark.extraction import GoldenItem  # noqa: E402
-from eval.benchmark.extraction.card_scorers import (  # noqa: E402
+from eval.ab_tests.extraction import GoldenItem  # noqa: E402
+from eval.ab_tests.extraction.card_scorers import (  # noqa: E402
     aggregate_hook_lengths,
     extract_topic_card_dict,
 )
-from eval.benchmark.extraction.prompts import get_prompt  # noqa: E402
-from eval.benchmark.extraction.runner import run_ab_for_item  # noqa: E402
-from eval.benchmark.extraction.scorers import adaptive_shape_score  # noqa: E402
+from eval.ab_tests.extraction.prompts import get_prompt  # noqa: E402
+from eval.ab_tests.extraction.runner import run_ab_for_item  # noqa: E402
+from eval.ab_tests.extraction.scorers import adaptive_shape_score  # noqa: E402
 
 DEFAULT_FIXTURE = (
     REPO_ROOT
@@ -378,7 +378,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--judge-prompt",
         default="v1",
-        help="Judge prompt version: v1 (engine-v2-era rubric — disqualifier + 4 proxy tiebreakers, default) | v2 (F15 user-value rubric — recall/first-encounter/multi-turn questions). Files under packages/eval/src/eval/benchmark/extraction/judges/system_prompts/judge_<v>.txt",
+        help="Judge prompt version: v1 (engine-v2-era rubric — disqualifier + 4 proxy tiebreakers, default) | v2 (F15 user-value rubric — recall/first-encounter/multi-turn questions). Files under packages/eval/src/eval/ab_tests/extraction/judges/system_prompts/judge_<v>.txt",
     )
     return p.parse_args()
 

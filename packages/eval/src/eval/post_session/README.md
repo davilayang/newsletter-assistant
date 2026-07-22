@@ -64,7 +64,7 @@ scorers that used to sit here but were never posted. Their concerns are
 owned by the harness that actually runs them — one home per concern, no
 unit-test-only modules:
 
-- **extraction section-header quality** → `benchmark/extraction/scorers.py`
+- **extraction section-header quality** → `ab_tests/extraction/scorers.py`
   (its own regex table — the runtime `extraction_quality.py` copy was a
   lossy duplicate).
 - **tool-arg shape + workflow / turn ordering** →

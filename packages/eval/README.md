@@ -140,15 +140,15 @@ The public surface is `from eval import ...` — every `post_session` check is r
 from eval import check_write_gate_compliance, check_pii_leakage
 
 # Benchmark internals — import directly, no root re-export
-from eval.benchmark.extraction.scorers import adaptive_shape_score
-from eval.benchmark.extraction.card_scorers import (
+from eval.ab_tests.extraction.scorers import adaptive_shape_score
+from eval.ab_tests.extraction.card_scorers import (
     combined_card_quality_score,
     score_hook_lengths, HookLengthResult,
     aggregate_hook_lengths, HookLengthAggregate,
     extract_topic_card_dict,
 )
-from eval.benchmark.extraction.runner import run_ab_for_item
-from eval.benchmark.extraction.schema import GoldenItem, ABVerdict
+from eval.ab_tests.extraction.runner import run_ab_for_item
+from eval.ab_tests.extraction.schema import GoldenItem, ABVerdict
 
 # llm_probe internals — import directly
 from eval.llm_probe import load_probes, run_llm_probe_test, LlmProbeResponse

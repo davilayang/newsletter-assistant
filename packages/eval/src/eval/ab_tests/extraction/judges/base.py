@@ -1,7 +1,7 @@
 """Shared judge prompt loader + helpers.
 
 Judge prompts live as text files in `judges/system_prompts/<version>.txt`.
-The runner picks a version (default `v2` = engine-v2 rubric; `v3` = user-value
+The runner picks a version (default `v1` = engine-v2-era rubric; `v2` = user-value
 rubric per F15). Loading is cached so the file is read at most once per process.
 """
 

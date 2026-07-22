@@ -12,7 +12,7 @@
 # dev-iteration size — A/B win-rate is the primary signal, not statistical
 # confidence. Expand to the full N=25 before claiming a calibrated quality lift.
 #
-# Tag vocabulary (from packages/eval/src/eval/benchmark/extraction/schema.py — ShapeTag):
+# Tag vocabulary (from packages/eval/src/eval/ab_tests/extraction/schema.py — ShapeTag):
 #   has_mechanism            — source describes a method/architecture/steps
 #   has_actionable_steps     — source has things the listener could DO
 #   has_named_speakers       — multi-speaker (interview/podcast) with named speakers

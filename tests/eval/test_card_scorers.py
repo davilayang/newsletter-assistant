@@ -10,7 +10,7 @@ The combined card-quality score must rank MANUAL_ENRICHED highest. If it does
 not, the heuristics are not capturing what we observed downstream.
 """
 
-from eval.benchmark.extraction.card_scorers import (
+from eval.ab_tests.extraction.card_scorers import (
     aggregate_hook_lengths,
     card_distinctness_score,
     card_length_compliance_score,

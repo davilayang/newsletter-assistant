@@ -6,7 +6,7 @@ benchmark — see that package's `README.md` for the loader contract and the
 labelled history convention.
 
 This module exists to keep eval-side imports (`from
-eval.benchmark.extraction.prompts import get_prompt, PROMPT_LABELS`) stable
+eval.ab_tests.extraction.prompts import get_prompt, PROMPT_LABELS`) stable
 without dragging the family-name argument into every caller.
 """
 
