@@ -26,7 +26,7 @@ deleted. That invariant is what the 4-way rubric below enforces.
 | Catch a pre-merge regression on tool selection or response text | `llm_probe` |
 | Catch a pre-merge regression on DB writes / tool-arg shape / turn shape / latency | `agent_session` |
 | Compare prompt A vs prompt B on a held-out corpus | `ab_tests` |
-| Re-run one production turn through prompt / policy variants | `replay` |
+| Re-run one production turn through prompt / policy variants | `session_replays` |
 
 ## Layout
 

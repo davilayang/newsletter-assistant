@@ -25,7 +25,7 @@ shape, session lifecycle. Those need the real agent to boot — see
 | "Response must not contain shape words like 'discusses'" | `llm_probe` |
 | "Tool call must write the correct row into `topic_attrs`" | `agent_session` |
 | "Sub-agent extraction fallback must complete in <Xs" | `agent_session` |
-| "Forensic replay of one production turn through prompt variants" | `replay` |
+| "Forensic replay of one production turn through prompt variants" | `session_replays` |
 | "Aggregate prompt A/B with judge scoring" | `ab_tests` |
 | "Score a completed voice session after it ends" | `session_scores` |
 

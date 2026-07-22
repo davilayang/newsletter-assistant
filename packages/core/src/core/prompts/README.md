@@ -205,7 +205,7 @@ Supporting types also in `assembly.py`:
 `mcp/`, `agent/`, `knowledge/` never import from each other. Both prompt
 families have at least one consumer outside `services/agent/`:
 `extraction` is loaded by the eval harness today, and `main_agent` will
-be once the queued `benchmark/main_agent/` suite ships. The composer
+be once the queued `ab_tests/main_agent/` suite ships. The composer
 functions are similarly shared: the production agent and `eval.session_replays`
 both need them. Living in `core/` lets all callers in
 `services/agent/`, `packages/eval/`, and future scripts reach the same
