@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The user Profile Card is no longer injected as a per-turn `role="system"` message by default.** `inject_per_turn` now gates the profile load on a new default-off `inject_profile_card` Settings flag (env `INJECT_PROFILE_CARD`), mirroring the sibling `inject_topic_card` drop. Rationale: the profile was injected as top-authority system memory for a long time with no evidence it improved answers, and it carries the same authority-inversion risk proven for the Topic Card in the 0.46.8 card-ablation eval — a lossy system-role block structurally out-ranks the tool-role source and can suppress verified retrieval. Not a hard delete: `INJECT_PROFILE_CARD=true` restores the historical always-on injection byte-for-byte, which is the A/B baseline the personalization-revamp ablation eval measures against. Profile generation/storage (`user_model.db` → `profile_attrs`, `user_store.get_profile_card`) is untouched — only the per-turn injection is gated. The `agent_session` llm-mode runner mirrors the gate so eval fixtures feed the fixture `profile_card` only when the flag is on. **Accepted uninstrumented risk:** no merge-gate eval covers personalization / tie-back cadence (the axis the Profile Card was built for); this is deferred to the revamp ablation eval as the catch-net. (`packages/core/src/core/config.py`, `services/agent/src/agent/memory/context.py`, `packages/eval/src/eval/merge_gates/agent_session/runner.py`)
+
 ---
 
 ## [0.46.16] — 2026-07-22

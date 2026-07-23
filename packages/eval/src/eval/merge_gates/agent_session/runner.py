@@ -240,21 +240,24 @@ async def _llm_turns(
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
 
     # Per-turn hook injection, mirroring production's `inject_per_turn`:
-    # Profile Card (always) + Topic Card (only when settings.inject_topic_card
-    # is on) appended as system messages after each user turn, ephemeral (fed
-    # to the LLM, never persisted as session turns). Composed once — cards are
-    # static per fixture. Calls production's `compose_per_turn_messages` (Topic
-    # before Profile, empty slot dropped) so the harness can't drift from the
-    # live per-turn contract. The live contract is now card-off by default (a
-    # card-ablation eval found the system-role Topic Card suppresses verified
-    # retrieval), so the fixture card is fed only when the flag is on — a
-    # fixture that needs the on-path sets settings.inject_topic_card, same as
-    # the production unit tests.
+    # Topic Card (only when settings.inject_topic_card) + Profile Card (only
+    # when settings.inject_profile_card) appended as system messages after each
+    # user turn, ephemeral (fed to the LLM, never persisted as session turns).
+    # Composed once — cards are static per fixture. Calls production's
+    # `compose_per_turn_messages` (Topic before Profile, empty slot dropped) so
+    # the harness can't drift from the live per-turn contract. Both cards are
+    # off by default (system-role cards structurally out-rank the tool-role
+    # source and suppress verified retrieval — the authority-inversion finding),
+    # so each fixture card is fed only when its flag is on; a fixture that needs
+    # an on-path sets settings.inject_topic_card / settings.inject_profile_card,
+    # same as the production unit tests.
     per_turn_msgs = compose_per_turn_messages(
         topic_card=(fixture.get("topic_card") or {})
         if settings.inject_topic_card
         else {},
-        profile_card=fixture.get("profile_card") or {},
+        profile_card=(fixture.get("profile_card") or {})
+        if settings.inject_profile_card
+        else {},
     )
 
     for turn in fixture.get("turns", []):

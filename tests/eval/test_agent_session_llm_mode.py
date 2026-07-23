@@ -239,8 +239,9 @@ async def test_llm_mode_injects_profile_card_after_topic_card(
     harness must mirror that full per-turn contract — injecting Topic alone
     measures the harness, not the product. A fixture `profile_card:` block is
     composed and injected right after the Topic Card each user turn. Flag-ON
-    path — Topic Card injection is off by default in prod (0.46.7 eval)."""
+    path — both cards are off by default in prod (0.46.7 / profile-drop eval)."""
     monkeypatch.setattr("core.config.settings.inject_topic_card", True)
+    monkeypatch.setattr("core.config.settings.inject_profile_card", True)
     fixture = {
         "name": "profile_injection",
         "mode": "llm",
@@ -296,6 +297,7 @@ async def test_llm_mode_skips_topic_card_when_flag_off(
     Card still injects. Keeps the harness tracking the live per-turn contract
     (card-off) so a fixture card can't silently diverge from production."""
     monkeypatch.setattr("core.config.settings.inject_topic_card", False)
+    monkeypatch.setattr("core.config.settings.inject_profile_card", True)
     fixture = {
         "name": "card_off",
         "mode": "llm",
@@ -331,6 +333,51 @@ async def test_llm_mode_skips_topic_card_when_flag_off(
     assert [m["role"] for m in msgs] == ["system", "user", "system"]
     assert not any("Topic card:" in (m["content"] or "") for m in msgs)
     assert "User profile:" in msgs[-1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_llm_mode_skips_profile_card_when_flag_off(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Default-off flag: even with a fixture `profile_card:` block, no Profile
+    Card system message is injected — mirroring the new prod default. Guards the
+    eval mirror's off-path so the harness can't silently diverge from production
+    (which drops the profile every turn unless INJECT_PROFILE_CARD is set)."""
+    monkeypatch.setattr("core.config.settings.inject_profile_card", False)
+    fixture = {
+        "name": "profile_off",
+        "mode": "llm",
+        "profile_card": {"role": "engineer", "project": "AR headset"},
+        "turns": [{"role": "user", "content": "what does it do"}],
+    }
+    client = StubLLMClient(
+        responses=[
+            LLMStepResponse(
+                text="ok",
+                tool_calls=[],
+                ttft_ms=10.0,
+                total_ms=20.0,
+                input_tokens=5,
+                output_tokens=5,
+                model_label="stub",
+                is_fallback=False,
+            )
+        ]
+    )
+
+    await run_fixture(
+        fixture,
+        tmp_dir=tmp_path,
+        system_prompt="sys",
+        tool_schemas=[],
+        llm_client=client,
+    )
+
+    # system(prompt) → user; no Profile Card system message appended.
+    msgs = client.calls[0]["messages"]
+    assert [m["role"] for m in msgs] == ["system", "user"]
+    assert not any("User profile:" in (m["content"] or "") for m in msgs)
 
 
 @pytest.mark.asyncio

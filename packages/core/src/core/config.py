@@ -72,6 +72,17 @@ class Settings(BaseSettings):
         "Flip on only to A/B the historical behaviour.",
     )
 
+    inject_profile_card: bool = Field(
+        default=False,
+        description="Append the user Profile Card as a per-turn system message. "
+        "Default off — the profile was injected as top-authority system memory "
+        "for a long time with no evidence it helped and the same authority-"
+        "inversion risk proven for the Topic Card (a system-role block out-ranks "
+        "the tool-role source). Flip INJECT_PROFILE_CARD=true to restore the "
+        "historical always-on injection (the A/B baseline for the "
+        "personalization-revamp ablation eval).",
+    )
+
     # Content fetcher — fetching itself runs in kp's standalone service.
     # Per-tier API keys (jina, rapidapi, tavily, llamaparse, youtube proxy)
     # live in kp's env, not NA's.

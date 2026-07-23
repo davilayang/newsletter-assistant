@@ -23,8 +23,8 @@
 #   [system prompt]   ← static, caches across all sessions in window
 #   [timestamp]       ← session-static, caches across all turns
 #   [turn pairs ...]  ← appended only, caches incrementally as session grows
-#   [topic card]      ← per-turn, varies but never mutates after append
-#   [profile card]    ← per-turn, varies but never mutates after append
+#   [topic card]      ← per-turn (only when settings.inject_topic_card); appended, never mutated
+#   [profile card]    ← per-turn (only when settings.inject_profile_card); appended, never mutated
 #   [user message]    ← new content for this turn
 #
 # Across sessions: the timestamp differs, so cross-session cache hits are
@@ -168,17 +168,29 @@ def inject_per_turn(
 ) -> InjectResult:
     """Append Topic Card + Profile Card system messages for this turn.
 
+    Both cards are flag-gated and default off: the Topic Card on
+    `settings.inject_topic_card`, the Profile Card on
+    `settings.inject_profile_card`. When a flag is off the corresponding
+    card is loaded as `{}`, so no system message is appended and the
+    InjectResult reports it absent. Both default off because a system-role
+    card structurally out-ranks the tool-role source (authority inversion);
+    flip either flag on only to A/B the historical always-on behaviour.
+
     Side effects:
       - APPENDS system messages to chat_ctx (Topic Card then Profile Card,
-        either dropped when empty). Strict append — never mutates existing
-        messages, preserving the prompt-cache contract documented at the
-        top of this module.
+        either dropped when empty/flag-off). Strict append — never mutates
+        existing messages, preserving the prompt-cache contract documented
+        at the top of this module.
 
     Returns an InjectResult so the caller can mirror the same data into
     Langfuse tracing without re-deriving it.
     """
     db_path = user_store.DB_PATH
-    profile_card = user_store.get_profile_card(db_path=db_path)
+    profile_card = (
+        user_store.get_profile_card(db_path=db_path)
+        if settings.inject_profile_card
+        else {}
+    )
     topic_card: dict[str, str | list[str]] = (
         corpus.get_topic_card(content_id, db_path=corpus.DB_PATH)
         if content_id and settings.inject_topic_card
