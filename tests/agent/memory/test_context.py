@@ -8,11 +8,13 @@ def test_inject_per_turn_injects_canonical_profile_card(tmp_path, monkeypatch) -
     import knowledge.user_store as ustore
 
     from agent.memory.context import inject_per_turn
+    from core.config import settings
     from livekit.agents import ChatContext
 
     db = tmp_path / "test_card.db"
     monkeypatch.setattr(sstore, "DB_PATH", db)
     monkeypatch.setattr(ustore, "DB_PATH", db)
+    monkeypatch.setattr(settings, "inject_profile_card", True)
 
     sstore.create_session("s1", db_path=db)
 
@@ -77,6 +79,52 @@ def test_inject_per_turn_omits_profile_when_card_empty(tmp_path, monkeypatch) ->
     assert result.profile_attrs_count == 0
 
 
+def test_inject_per_turn_skips_profile_when_flag_off(tmp_path, monkeypatch) -> None:
+    """Default-off inject_profile_card: with populated profile_attrs, the
+    Profile Card block is suppressed and the InjectResult reports no profile.
+
+    Same authority-inversion reasoning as the sibling Topic Card drop — a
+    system-role profile block out-ranks the tool-role source. Gated default-off;
+    flip INJECT_PROFILE_CARD=true to restore the historical always-on injection
+    (the A/B baseline for the personalization-revamp ablation eval)."""
+    import knowledge.session_store as sstore
+    import knowledge.user_store as ustore
+
+    from agent.memory.context import inject_per_turn
+    from livekit.agents import ChatContext
+
+    db = tmp_path / "test_profile_flag_off.db"
+    monkeypatch.setattr(sstore, "DB_PATH", db)
+    monkeypatch.setattr(ustore, "DB_PATH", db)
+
+    sstore.create_session("s1", db_path=db)
+
+    from knowledge import profile_processor
+
+    monkeypatch.setattr(profile_processor, "schedule_regeneration", lambda p: None)
+
+    ustore.apply_profile_diff(
+        {"role": "data scientist focused on dbt"},
+        source_fact_ids=[1],
+        generator_version="v1.0",
+        db_path=db,
+    )
+
+    chat_ctx = ChatContext()
+    result = inject_per_turn(
+        chat_ctx,
+        user_text="how does this apply to my work?",
+        session_id="s1",
+        turn_index=0,
+    )
+
+    full = _ctx_text(chat_ctx)
+    assert "User profile" not in full
+    assert "data scientist focused on dbt" not in full
+    assert result.profile_source == "none"
+    assert result.profile_attrs_count == 0
+
+
 def test_inject_per_turn_includes_topic_card_when_present(
     tmp_path, monkeypatch
 ) -> None:
@@ -98,6 +146,7 @@ def test_inject_per_turn_includes_topic_card_when_present(
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(corpus, "DB_PATH", rdb)
     monkeypatch.setattr(settings, "inject_topic_card", True)
+    monkeypatch.setattr(settings, "inject_profile_card", True)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor
@@ -158,6 +207,7 @@ def test_inject_per_turn_skips_topic_card_when_flag_off(tmp_path, monkeypatch) -
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(corpus, "DB_PATH", rdb)
     monkeypatch.setattr(settings, "inject_topic_card", False)
+    monkeypatch.setattr(settings, "inject_profile_card", True)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor
@@ -250,6 +300,7 @@ def test_inject_per_turn_result_surfaces_topic_and_profile_counts(
     monkeypatch.setattr(ustore, "DB_PATH", sdb)
     monkeypatch.setattr(corpus, "DB_PATH", rdb)
     monkeypatch.setattr(settings, "inject_topic_card", True)
+    monkeypatch.setattr(settings, "inject_profile_card", True)
 
     sstore.create_session("s1", db_path=sdb)
     from knowledge import profile_processor

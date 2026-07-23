@@ -103,17 +103,20 @@ T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
     │     previous turn's id.
     │
     └─ inject_context_for_turn:
-         inject_per_turn → injects Profile Card, and Topic Card only when
-         `content_id` is set AND settings.inject_topic_card is on (default
-         off — flag gated after a card-ablation eval found the system-role
-         Topic Card suppressed `ask_about_content`'s retrieval via authority
-         inversion; the eval ran while `ask_about_content` still had an
-         in-tool verify/hedge/refuse gate, since removed for the always-on
+         inject_per_turn → injects Topic Card only when `content_id` is set
+         AND settings.inject_topic_card is on, and Profile Card only when
+         settings.inject_profile_card is on (both default off — flag gated
+         after a card-ablation eval found the system-role Topic Card
+         suppressed `ask_about_content`'s retrieval via authority inversion;
+         the eval ran while `ask_about_content` still had an in-tool
+         verify/hedge/refuse gate, since removed for the always-on
          observe-only shape, but the authority-inversion finding is about
-         message-role ranking and still holds). With the flag off,
-         inject_per_turn returns topic_content_id=None, topic_attrs_count=0,
-         topic_card_message="" — buffer_topic_card still runs but with an
-         empty message, so no "Topic card:" block appears in the turn trace.
+         message-role ranking and still holds, so the Profile Card was
+         gated on the same finding). With a flag off, inject_per_turn
+         returns the corresponding count fields at 0 and the composed
+         message as "" — buffer_topic_card / buffer_profile_card still run
+         but with an empty message, so no "Topic card:" / "User profile:"
+         block appears in the turn trace.
          → tracing.buffer_topic_card / buffer_profile_card
 
 T2  generate_reply / framework continues

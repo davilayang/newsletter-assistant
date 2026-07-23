@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.17] — 2026-07-23
+
+### Changed
+
+- **Per-turn Profile Card injection is now off by default.** `inject_per_turn` gates the profile `role="system"` message on a new `inject_profile_card` flag (env `INJECT_PROFILE_CARD`, default off), mirroring the `inject_topic_card` drop: the profile was injected as top-authority system memory with no evidence it improved answers, and carries the authority-inversion risk proven for the Topic Card in 0.46.8 (a lossy system-role block out-ranks the tool-role source and can suppress verified retrieval). `INJECT_PROFILE_CARD=true` restores the old always-on injection byte-for-byte — the A/B baseline for the personalization-revamp eval. Profile storage (`user_model.db` → `profile_attrs`) is untouched; the `agent_session` llm-mode runner mirrors the gate. No merge-gate eval yet covers personalization / tie-back cadence — deferred to the revamp ablation eval. (`packages/core/src/core/config.py`, `services/agent/src/agent/memory/context.py`, `packages/eval/src/eval/merge_gates/agent_session/runner.py`)
+
+---
+
 ## [0.46.16] — 2026-07-22
 
 ### Changed
