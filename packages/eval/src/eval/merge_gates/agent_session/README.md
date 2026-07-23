@@ -66,16 +66,18 @@ extension) and **`from_session:` card sourcing** for `topic_card:` /
 hand-authored ones).
 
 **Per-turn card injection is shipped.** In `mode: llm` the runner composes a
-Profile Card system message per user turn — and a Topic Card too, but only
-when `settings.inject_topic_card` is on — via production's
-`core.prompts.assembly.compose_per_turn_messages` (the same function
-`inject_per_turn` calls), so a fixture opting into `topic_card:` /
-`profile_card:` YAML sees exactly what the live agent sees (Topic before
-Profile, empty card dict dropped, both ephemeral — never persisted as turns).
-The Topic Card is **off by default** (production stopped injecting it after a
-card-ablation eval found the system-role card suppresses verified retrieval);
-a fixture needing it on-path must set `inject_topic_card` (the topic-injection
-tests do this via `monkeypatch`).
+Topic Card system message per user turn — only when `settings.inject_topic_card`
+is on — and a Profile Card system message — only when `settings.inject_profile_card`
+is on — via production's `core.prompts.assembly.compose_per_turn_messages`
+(the same function `inject_per_turn` calls), so a fixture opting into
+`topic_card:` / `profile_card:` YAML sees exactly what the live agent sees
+(Topic before Profile, empty card dict dropped, both ephemeral — never
+persisted as turns). **Both cards are off by default** (production stopped
+injecting the Topic Card after a card-ablation eval found the system-role
+card suppresses verified retrieval via authority inversion; the Profile Card
+was gated off the same finding). A fixture needing either card on-path must
+set `inject_topic_card` / `inject_profile_card` (the topic-injection tests do
+this via `monkeypatch`).
 
 Practical guidance: sanity-check an iteration with today's single-sample
 harness; before merging, escalate to N-sample so the bug *rate* is measurable;
