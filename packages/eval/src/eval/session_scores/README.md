@@ -142,9 +142,11 @@ candidates. Three things to hold:
   citation-marker-leak counter (structural) + an answer-level
   narrative-vs-claims judge. Route each separately — they land in different
   places.
-- **"No metric" is a valid outcome.** Some needs are served by an offline
-  fixture run, a Datasette query, or nothing at all. Not every question
-  earns a live number.
+- **"No metric" is a valid outcome — but state why.** Some needs are served
+  by an offline fixture run, a Datasette query, or nothing at all. Not every
+  question earns a live number. Record the reason (existing offline /
+  Datasette / native coverage, or an explicit "not measurable yet") so the
+  escape valve is a logged decision, not silence.
 - **If you cannot state "does it move on live traffic," you are still at a
   need.** Sharpen the candidate before routing it.
 
@@ -225,32 +227,38 @@ per-session**.
 
 The tree says *where*; it cannot hold the orthogonal preconditions below.
 Every score routed ONLINE-GATE / ONLINE-TREND / DRIFT-MONITOR must clear
-this checklist before it earns a live tile. Fail any → not admitted (demote
-to OFFLINE, fix, or drop).
+this checklist before it earns a live tile. **Items 1, 2, 4 are hard gates
+— a missing one blocks the tile.** Items 3, 5, 6 are declared-and-reviewed:
+stated in the PR and weighed by a reviewer, not mechanically auto-failed
+(they are judgment calls, so do not pretend a threshold exists where none
+does).
 
-1. **Action rule.** Name the trigger (threshold or trend test), the
-   baseline, the owner, and the response. A tile with no "if it hits X, do
-   Y" is a dead chart — the failure this whole rubric exists to prevent.
-2. **Reliability bar.** The measurement's own error must be smaller than the
+1. **Action rule (gate).** A named owner and a written trigger (threshold or
+   trend test, against a stated baseline) plus the response are mandatory —
+   absent either the owner or the trigger, not admitted. A tile with no "if
+   it hits X, do Y, and NAME acts" is a dead chart — the failure this whole
+   rubric exists to prevent.
+2. **Reliability bar (gate).** The measurement's own error must be smaller than the
    effect it claims to detect. A deterministic check passes trivially; a
    judge-based score must state its validated Cohen's κ + re-run flip-rate
    (against a committed gold) and show the movement it watches exceeds that
    noise.
-3. **Emission model + grain.** State whether it posts every session,
+3. **Emission model + grain (declared).** State whether it posts every session,
    conditionally (only when a given tool fired — like the `answer_*`
    scores), or sampled (1-in-N); and its reporting grain. Conditional and
    sampled scores have different dashboard-mean semantics and a different
    claim on the budget — declare it.
-4. **Pairing / anti-gaming.** If the score can be improved by degrading the
+4. **Pairing / anti-gaming (gate).** If the score can be improved by degrading the
    real objective (emit fewer or vaguer claims to drop `leak_rate`), or is
    only interpretable as a delta (DRIFT-MONITOR vs its twin), name its
    **required companion** and post them together. Never post a
    gameable-alone score as a lone tile.
-5. **Severity tier.** GATE (page same-day) or TREND (watch weekly). A dip
-   that is real but not same-day-catastrophic is TREND, not GATE — do not
-   page on medium severity.
-6. **Orthogonality.** Confirm it does not move in lockstep with a tile
-   already on the board — under the budget, a redundant tile wastes a slot.
+5. **Severity tier (declared).** GATE (page same-day) or TREND (watch
+   weekly). A dip that is real but not same-day-catastrophic is TREND, not
+   GATE — do not page on medium severity.
+6. **Orthogonality (declared).** Confirm it does not move in lockstep with a
+   tile already on the board — under the budget, a redundant tile wastes a
+   slot.
 
 **The judge-score clash.** This directory's module contract (top of file:
 code-based, no external API calls, must not block session end) **excludes**
@@ -258,7 +266,11 @@ LLM-judge scores. A judge-based faithfulness score is therefore not a
 `session_scores` module: it runs async (an offline harness or a
 post-session job) and only its aggregate is posted. The checklist's
 reliability + pairing gates are what make such a score admissible at all;
-the directory contract is what keeps it out of *this* package.
+the directory contract is what keeps it out of *this* package. More
+generally: **an ONLINE destination is a live-board placement, not a promise
+the score is computed here.** DRIFT-MONITOR and judge scores post to the
+board while running elsewhere — exactly as the `verifier` buffer scores in
+"Posted scores" already do (drained at session end, not a module here).
 
 **Budget:** the ONLINE set (GATE + TREND + DRIFT-MONITOR — the tiles on the
 live board) targets **≤ 8**. NATIVE lives on its own tab and OFFLINE is not
@@ -266,9 +278,12 @@ on the live board, so neither counts against that budget.
 
 **Re-audit + retirement.** Routing is not permanent — distributions drift,
 and a score deleted as "flat" or parked OFFLINE today can earn a live tile
-later (or vice versa). Re-route the full set on a standing cadence, and
-**retire** any tile that has gone stable-and-ignored, been superseded, or
-stopped driving a decision.
+later (or vice versa). **Cadence:** re-route the full set at each release's
+prompt-eval pass, owned by whoever runs that pass; **retire** any tile that
+has gone stable-and-ignored, been superseded, or stopped driving a decision.
+When a score changes route (added, retired, or promoted OFFLINE →
+DRIFT-MONITOR), update `config/langfuse_scores.yaml` in the **same** change —
+the config and this rubric must never drift apart.
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
