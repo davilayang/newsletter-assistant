@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Score-inclusion rubric restructured from a one-shot 4-way tree into three explicit stages.** The `session_scores` README rubric that decides whether an eval score earns a live Langfuse tile now separates: Stage 1 (turn a monitoring *need* into a concrete *candidate metric* — the rubric routes candidates, not questions, and "no metric" is a valid outcome), Stage 2 (the destination tree, now with a fifth **DRIFT-MONITOR** route for a live score whose content-driven variance *is* the signal — distribution drift, which a fixed-fixture OFFLINE gate is structurally blind to; qualifies only when read as a windowed live-minus-offline-twin delta, since the live number alone can't separate drift from prompt regression / judge instability / mix-shift), and Stage 3 (an admission checklist every ONLINE score must clear: action rule, reliability bar, emission/sampling model, pairing/anti-gaming, severity tier, orthogonality). Names the two axes the tree packs (data-source × reporting-grain) and adds a re-audit/retirement rule. Motivated by the `ask_about_content` faithfulness case, which breaks four unstated assumptions of the old rubric at once (it is expensive, judge-noisy, sometimes-sampled, and only meaningful paired). Doc + comment-reference change only, no scorer behaviour change. (`packages/eval/src/eval/session_scores/README.md`, `services/agent/src/agent/evaluators/run.py`, `config/langfuse_scores.yaml`)
+
 ---
 
 ## [0.46.17] — 2026-07-23

@@ -38,7 +38,7 @@ def evaluate_session(session_id: str) -> dict[str, float]:
 
     scores: dict[str, float] = {}
 
-    # Scored set is governed by the 4-way inclusion rubric in
+    # Scored set is governed by the score-inclusion rubric in
     # packages/eval/src/eval/session_scores/README.md — only ONLINE-GATE and
     # ONLINE-TREND scores post here. Content-driven quality scores run
     # offline against fixtures; latency + model-share come from Langfuse's
