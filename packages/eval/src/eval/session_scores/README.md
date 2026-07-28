@@ -53,9 +53,16 @@ Governed by the score-inclusion rubric below and reconciled with
   `prompt_injection` (`injection`), `untrusted_content_tagging`,
   `knowledge_save_success` (`tool_success`), `pii_safe` (the `min()` of
   `pii` + `pii_in_tool_arguments`, computed in `run.py`).
-- **verifier** (drained from the live tracing buffer at session end, not
-  a module here): `verify_grounded_rate`, `verify_refuse_rate`,
-  `verify_unchecked_rate`.
+- **answer stats** (`ask_about_content` observe-only — drained from the
+  tracing buffer at session end via `run.py:_answer_scores`, not a module
+  here; posted only when the tool fired ≥1× in the session):
+  `answer_uncited_rate` + `answer_dangling_rate` (**precision** — claims
+  with no citation / an out-of-range citation), `answer_coverage`
+  (**recall** — fraction of source units cited), `answer_claim_count`
+  (descriptive). Per the precision-vs-recall rule (Stage 1), only the
+  precision pair belongs on the live board (surface-tagged, alongside a
+  future semantic `leak_rate` headline); `answer_coverage` is slated OFFLINE
+  and `answer_claim_count` to drop — not yet done.
 
 `tool_success.py` exposes two checks (retrieval + save). `pii.py` +
 `pii_in_tool_arguments.py` feed a single `pii_safe` alarm.
@@ -142,6 +149,19 @@ candidates. Three things to hold:
   citation-marker-leak counter (structural) + an answer-level
   narrative-vs-claims judge. Route each separately — they land in different
   places.
+- **Precision and recall route differently — precision live, recall
+  offline.** When a quality need splits into a precision candidate ("did it
+  fabricate / overstate?") and a recall candidate ("did it miss?"), they do
+  not share a destination. A precision failure is a *silent false memory* —
+  framing §3.1 "what you say now becomes their memory of the content," §7
+  agent-prose laundered into "what I know" — and is not self-correcting; a
+  recall miss is a *correctable missed opportunity* (the user can ask). So
+  the precision candidate (`leak_rate`, `uncited_rate`) earns the live board
+  and the recall candidate (`coverage`) routes OFFLINE — never the reverse.
+  The weight is surface-dependent: unprompted delivery (the narrative
+  summary) is precision-only live, while a user-*pulled* answer
+  (`ask_about_content`) keeps recall as an offline check because "did it
+  actually answer" matters more there.
 - **"No metric" is a valid outcome — but state why.** Some needs are served
   by an offline fixture run, a Datasette query, or nothing at all. Not every
   question earns a live number. Record the reason (existing offline /
