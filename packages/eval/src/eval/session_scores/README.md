@@ -44,8 +44,12 @@ session_scores/
 
 ## Posted scores
 
-Governed by the score-inclusion rubric below and reconciled with
-`config/langfuse_scores.yaml`.
+Governed by the score-inclusion rubric below. The score list itself is the
+code registry `eval.session_scores.registry.SCORE_CONFIGS` (single source —
+`run.py` posts against it, `scripts/setup_langfuse_scores.py` seeds the
+Langfuse configs from it); this section is the narrative over that list.
+`ACTIVE_SCORES.md` is the plain-English reference table (what each answers +
+its rubric standing).
 
 - **ONLINE-TREND** (watch the weekly line): `content_retrieval_success`
   (`tool_success`), `context_pressure`.
@@ -302,8 +306,9 @@ later (or vice versa). **Cadence:** re-route the full set at each release's
 prompt-eval pass, owned by whoever runs that pass; **retire** any tile that
 has gone stable-and-ignored, been superseded, or stopped driving a decision.
 When a score changes route (added, retired, or promoted OFFLINE →
-DRIFT-MONITOR), update `config/langfuse_scores.yaml` in the **same** change —
-the config and this rubric must never drift apart.
+DRIFT-MONITOR), update the code registry `eval.session_scores.registry` in the
+**same** change — the registry, `run.py`, and this rubric must never drift
+apart (the registry test locks the posted-name set).
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
@@ -324,7 +329,9 @@ aggregate once its offline twin ships.
    list of human-readable violation strings (see `write_gate.py`).
 2. Re-export the check from `src/eval/__init__.py`.
 3. Wire it into `services/agent/src/agent/evaluators/run.py` so it posts
-   to Langfuse, and add its config entry to `config/langfuse_scores.yaml`.
+   to Langfuse, and add a `ScoreConfig` entry to
+   `eval.session_scores.registry` (update the frozen name set in
+   `tests/eval/test_score_registry.py` in the same change).
 4. Add a unit test in `tests/eval/`.
 
 **OFFLINE / NATIVE routes don't add a module here.** OFFLINE checks go in

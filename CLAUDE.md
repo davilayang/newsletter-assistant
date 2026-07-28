@@ -275,7 +275,6 @@ config/                   # Runtime config files (not gitignored)
   stt_rewrites.yaml         # Post-STT input rewrite regex rules (Whisper garble fixes); symmetric to speech_replacements.yaml, opposite direction
   datasette-metadata.yaml   # Datasette plugin config (dashboards, etc.)
   relations.yaml            # Relation taxonomy for the facts table (loaded by core/relations.py)
-  langfuse_scores.yaml      # Score config descriptions for Langfuse dashboard (applied via scripts/setup-langfuse.sh)
   help.yaml                 # Pre-rendered /help response read aloud by the agent (zero token cost per turn)
   stop.yaml                 # Deterministic stop-bypass triggers (whitelist, ≤3-word cap); agent skips LLM and acks immediately
   themes/                   # UI theme YAML files (e.g. doom-64.yaml) loaded by the frontend

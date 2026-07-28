@@ -86,7 +86,7 @@ services/agent/
 | `config/relations.yaml`         | Profile-fact taxonomy (valid keys for `update_profile`) |
 | `config/help.yaml`              | `/help` text + trigger phrases |
 | `config/subscriptions.yaml`     | Subscription registry (label, type, source-specific args) |
-| `config/langfuse_scores.yaml`   | Score config IDs for Langfuse posting (must match evaluator names) |
+| `eval.session_scores.registry`  | Single-source score list for Langfuse posting (run.py posts against it) |
 
 Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `OLLAMA_API_KEY`. See `packages/core/src/core/config.py` for the full set.
 
