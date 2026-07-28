@@ -77,7 +77,11 @@ def main() -> int:
         return 1
 
     auth = base64.b64encode(f"{public}:{secret}".encode()).decode()
-    existing = {c["name"] for c in _api(base_url, auth, "GET").get("data", [])}
+    try:
+        existing = {c["name"] for c in _api(base_url, auth, "GET").get("data", [])}
+    except Exception as exc:  # noqa: BLE001 - degrade like the old bash `|| true`
+        print(f"Could not list existing configs ({exc}); assuming none", file=sys.stderr)
+        existing = set()
 
     created = skipped = failed = 0
     for c in SCORE_CONFIGS:

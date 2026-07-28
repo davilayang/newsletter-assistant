@@ -8,8 +8,9 @@ Two consumers read this list and nothing else:
   2. `scripts/setup_langfuse_scores.py` — seeds each score's Langfuse config
      (data type, range, description) so the dashboard shows bounds + help text.
 
-Replaces the old `config/langfuse_scores.yaml` — the score list is code now,
-so a rename touches one file and a test catches the drift the yaml could not.
+Replaces the old `config/langfuse_scores.yaml` — the score list is code now, so
+it lives in one place. `test_score_registry.py` tripwires accidental edits to
+this list, and `run.py` warns if it ever posts a name not declared here.
 What belongs here is governed by the score-inclusion rubric in this package's
 README ("Score-inclusion rubric"): only per-session-posted scores are listed.
 """
