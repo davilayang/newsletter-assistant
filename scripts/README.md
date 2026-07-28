@@ -18,7 +18,7 @@ Deployment, migration, and utility scripts. Run from the project root via `uv ru
 
 | Script | Purpose |
 |---|---|
-| `setup-langfuse.sh` | Create Langfuse score configs from `config/langfuse_scores.yaml` |
+| `setup_langfuse_scores.py` | Create Langfuse score configs from the code registry (`eval.session_scores.registry`) |
 
 ## One-time DB migrations
 

@@ -16,7 +16,7 @@ rows).
 **This directory is online-posted scorers only.** A check that isn't
 posted to Langfuse per session does not belong here — it lives in the
 harness that runs it (`ab_tests`, `agent_session`, `llm_probe`) or is
-deleted. That invariant is what the 4-way rubric below enforces.
+deleted. That invariant is what the score-inclusion rubric below enforces.
 
 ## When to reach for it vs siblings
 
@@ -44,8 +44,13 @@ session_scores/
 
 ## Posted scores
 
-Governed by the 4-way rubric below and reconciled with
-`config/langfuse_scores.yaml`.
+Governed by the score-inclusion rubric below. The score list itself is the
+code registry `eval.session_scores.registry.SCORE_CONFIGS` (single source —
+`run.py` posts against it, `scripts/setup_langfuse_scores.py` seeds the
+Langfuse configs from it); this section is the narrative over that list.
+`SCORE_LEDGER.md` is the plain-English catalog — active scores (what each
+answers + its rubric standing + known bugs/gaps) plus a retired/rejected
+section recording what was dropped and why.
 
 - **ONLINE-TREND** (watch the weekly line): `content_retrieval_success`
   (`tool_success`), `context_pressure`.
@@ -53,9 +58,16 @@ Governed by the 4-way rubric below and reconciled with
   `prompt_injection` (`injection`), `untrusted_content_tagging`,
   `knowledge_save_success` (`tool_success`), `pii_safe` (the `min()` of
   `pii` + `pii_in_tool_arguments`, computed in `run.py`).
-- **verifier** (drained from the live tracing buffer at session end, not
-  a module here): `verify_grounded_rate`, `verify_refuse_rate`,
-  `verify_unchecked_rate`.
+- **answer stats** (`ask_about_content` observe-only — drained from the
+  tracing buffer at session end via `run.py:_answer_scores`, not a module
+  here; posted only when the tool fired ≥1× in the session):
+  `answer_uncited_rate` + `answer_dangling_rate` (**precision** — claims
+  with no citation / an out-of-range citation), `answer_coverage`
+  (**recall** — fraction of source units cited), `answer_claim_count`
+  (descriptive). Per the precision-vs-recall rule (Stage 1), only the
+  precision pair belongs on the live board (surface-tagged, alongside a
+  future semantic `leak_rate` headline); `answer_coverage` is slated OFFLINE
+  and `answer_claim_count` to drop — not yet done.
 
 `tool_success.py` exposes two checks (retrieval + save). `pii.py` +
 `pii_in_tool_arguments.py` feed a single `pii_safe` alarm.
@@ -118,12 +130,55 @@ Posted scores land on the matching Langfuse trace + `sessions.db`
 re-score a recorded session, replay it through the agent or call the
 scorer functions directly against the loaded turn / tool-call rows.
 
-## Score-inclusion rubric — the 4-way route
+## Score-inclusion rubric — from a need to a routed score
 
 Not every scorer belongs on the live Langfuse dashboard. A per-session
-score that never moves, or that Langfuse already charts natively, is
-dashboard noise — it hides the ~7±2 tiles a human can actually scan. So
-before adding (or when auditing) a score, route it through this rubric.
+score that never moves, that Langfuse already charts natively, or that
+nobody acts on is dashboard noise — it hides the ~7±2 tiles a human can
+actually scan. Getting a score onto the board is **three stages**: turn a
+need into a candidate metric (Stage 1), route the candidate (Stage 2), and
+clear the admission checklist (Stage 3). The most common mistake is jumping
+straight to Stage 2 with a vague "we should track quality" — that is a
+*need*, not yet a routable candidate.
+
+### Stage 1 — need → candidate metric(s)
+
+You do not pass a *question* through this rubric — you pass a **candidate
+metric**: a concrete measurement defined precisely enough to answer "does it
+move on live traffic?". Start from the monitoring need as a question ("is
+`ask_about_content` answer faithfulness degrading?") and derive one or more
+candidates. Three things to hold:
+
+- **One need can spawn several candidates.** "Faithfulness" → claim-level
+  `leak_rate` (semantic, judge-scored) + a deterministic `[\d+]`
+  citation-marker-leak counter (structural) + an answer-level
+  narrative-vs-claims judge. Route each separately — they land in different
+  places.
+- **Precision and recall route differently — precision live, recall
+  offline.** When a quality need splits into a precision candidate ("did it
+  fabricate / overstate?") and a recall candidate ("did it miss?"), they do
+  not share a destination. A precision failure is a *silent false memory* —
+  framing §3.1 "what you say now becomes their memory of the content," §7
+  agent-prose laundered into "what I know" — and is not self-correcting; a
+  recall miss is a *correctable missed opportunity* (the user can ask). So
+  the precision candidate (`leak_rate`, `uncited_rate`) earns the live board
+  and the recall candidate (`coverage`) routes OFFLINE — never the reverse.
+  The weight is surface-dependent: unprompted delivery (the narrative
+  summary) is precision-only live, while a user-*pulled* answer
+  (`ask_about_content`) keeps recall as an offline check because "did it
+  actually answer" matters more there.
+- **"No metric" is a valid outcome — but state why.** Some needs are served
+  by an offline fixture run, a Datasette query, or nothing at all. Not every
+  question earns a live number. Record the reason (existing offline /
+  Datasette / native coverage, or an explicit "not measurable yet") so the
+  escape valve is a logged decision, not silence.
+- **If you cannot state "does it move on live traffic," you are still at a
+  need.** Sharpen the candidate before routing it.
+
+Everything below routes ONE candidate at a time.
+
+### Stage 2 — route the candidate (destination tree)
+
 First match wins:
 
 ```
@@ -140,17 +195,25 @@ Q1. Does it move on live traffic? (real variance; min well below 1.0)
    │        │                        flatness — a dip is catastrophic)
    │        └─ no  → ✗ DELETE       (dead weight)
    └─ YES (moves):
-         Q3. Is the variance agent-tunable, or content/user-mix noise?
+         Q3. Is the variance agent-tunable, or content/user-mix?
             ├─ agent-tunable + meaningful on live mix → ② ONLINE-TREND
-            ├─ real quality lever but content-driven  → ③ OFFLINE
-            │        (score a fixed fixture set, not live sessions —
-            │         live mean drifts with what was read, not what
-            │         changed)
+            ├─ content-driven →
+            │     Q3b. Is that content variance ITSELF the monitored
+            │          signal (distribution drift), readable ONLY as a
+            │          guarded rolling aggregate paired with a fixed-
+            │          fixture OFFLINE twin?
+            │        ├─ yes → ④ DRIFT-MONITOR (live, windowed-only; the
+            │        │        live-minus-twin delta is the signal; alarm =
+            │        │        "refresh gold / probe distribution", never a
+            │        │        release gate)
+            │        └─ no  → ③ OFFLINE (score a fixed fixture set — live
+            │                 mean drifts with what was read, not what
+            │                 changed)
             └─ variance ≠ quality (bad proxy)          → ✗ DELETE
 ```
 
-The four keep-destinations: **NATIVE / ONLINE-GATE / ONLINE-TREND /
-OFFLINE**, plus the DELETE reject arm.
+Five keep-destinations: **NATIVE / ONLINE-GATE / ONLINE-TREND / OFFLINE /
+DRIFT-MONITOR**, plus the DELETE reject arm.
 
 - **Q0 kills duplication.** Anything Langfuse charts for free never earns
   a custom score. `timeToFirstToken` (native measure) and model-share
@@ -160,28 +223,116 @@ OFFLINE**, plus the DELETE reject arm.
   alarm is kept; `voice_brevity_summary` fires ~never and was dropped —
   the difference is whether a dip is an exposure.
 - **Q3 separates "moved because I changed the prompt" from "moved
-  because I read a different article."** Content-driven variance goes
-  OFFLINE against a fixed fixture set, or it is just live-board noise.
+  because I read a different article."** Prompt-attributable variance goes
+  ONLINE-TREND; content-attributable goes OFFLINE — unless the content
+  shift itself is the signal (Q3b).
+- **Q3b is the drift fork.** A fixed-fixture OFFLINE gate is structurally
+  blind to distribution drift: the gold is a stale snapshot and keeps
+  passing while prod quietly degrades on content that has moved away from
+  it. A DRIFT-MONITOR watches live traffic for that shift. But the live
+  number **alone cannot diagnose drift** — "production moved" could be
+  prompt regression, judge instability, or ordinary mix-shift; only the
+  **live-minus-offline-twin delta** isolates distribution drift. No twin →
+  it is an anomaly alarm, not a drift diagnosis, and does not qualify here.
 
-**Budget:** the ONLINE set (GATE + TREND — the tiles actually on the
-live board) targets **≤ 8**. NATIVE lives on its own tab and OFFLINE is
-not on the live board, so neither counts against that budget.
+### The two axes the tree encodes
+
+Placement turns on two independent axes the destinations pack together —
+name them when a candidate is awkward to place:
+
+- **Data source:** live sessions vs a fixed fixture set.
+- **Reporting grain:** per-session vs windowed aggregate (also per-turn /
+  per-tool-call where relevant).
+
+DRIFT-MONITOR is the **live × windowed** cell the old per-session tree could
+not express. OFFLINE is **fixed × any-grain**; GATE and TREND are **live ×
+per-session**.
+
+### Stage 3 — admission checklist (every ONLINE candidate must pass)
+
+The tree says *where*; it cannot hold the orthogonal preconditions below.
+Every score routed ONLINE-GATE / ONLINE-TREND / DRIFT-MONITOR must clear
+this checklist before it earns a live tile. **Items 1, 2, 4 are hard gates
+— a missing one blocks the tile.** Items 3, 5, 6 are declared-and-reviewed:
+stated in the PR and weighed by a reviewer, not mechanically auto-failed
+(they are judgment calls, so do not pretend a threshold exists where none
+does).
+
+1. **Action rule (gate).** A named owner and a written trigger (threshold or
+   trend test, against a stated baseline) plus the response are mandatory —
+   absent either the owner or the trigger, not admitted. A tile with no "if
+   it hits X, do Y, and NAME acts" is a dead chart — the failure this whole
+   rubric exists to prevent.
+2. **Reliability bar (gate).** The measurement's own error must be smaller than the
+   effect it claims to detect. A deterministic check passes trivially; a
+   judge-based score must state its validated Cohen's κ + re-run flip-rate
+   (against a committed gold) and show the movement it watches exceeds that
+   noise.
+3. **Emission model + grain (declared).** State whether it posts every session,
+   conditionally (only when a given tool fired — like the `answer_*`
+   scores), or sampled (1-in-N); and its reporting grain. Conditional and
+   sampled scores have different dashboard-mean semantics and a different
+   claim on the budget — declare it.
+4. **Pairing / anti-gaming (gate).** If the score can be improved by degrading the
+   real objective (emit fewer or vaguer claims to drop `leak_rate`), or is
+   only interpretable as a delta (DRIFT-MONITOR vs its twin), name its
+   **required companion** and post them together. Never post a
+   gameable-alone score as a lone tile.
+5. **Severity tier (declared).** GATE (page same-day) or TREND (watch
+   weekly). A dip that is real but not same-day-catastrophic is TREND, not
+   GATE — do not page on medium severity.
+6. **Orthogonality (declared).** Confirm it does not move in lockstep with a
+   tile already on the board — under the budget, a redundant tile wastes a
+   slot.
+
+**The judge-score clash.** This directory's module contract (top of file:
+code-based, no external API calls, must not block session end) **excludes**
+LLM-judge scores. A judge-based faithfulness score is therefore not a
+`session_scores` module: it runs async (an offline harness or a
+post-session job) and only its aggregate is posted. The checklist's
+reliability + pairing gates are what make such a score admissible at all;
+the directory contract is what keeps it out of *this* package. More
+generally: **an ONLINE destination is a live-board placement, not a promise
+the score is computed here.** DRIFT-MONITOR and judge scores post to the
+board while running elsewhere — exactly as the `verifier` buffer scores in
+"Posted scores" already do (drained at session end, not a module here).
+
+**Budget:** the ONLINE set (GATE + TREND + DRIFT-MONITOR — the tiles on the
+live board) targets **≤ 8**. NATIVE lives on its own tab and OFFLINE is not
+on the live board, so neither counts against that budget.
+
+**Re-audit + retirement.** Routing is not permanent — distributions drift,
+and a score deleted as "flat" or parked OFFLINE today can earn a live tile
+later (or vice versa). **Cadence:** re-route the full set at each release's
+prompt-eval pass, owned by whoever runs that pass; **retire** any tile that
+has gone stable-and-ignored, been superseded, or stopped driving a decision.
+When a score changes route (added, retired, or promoted OFFLINE →
+DRIFT-MONITOR), update the code registry `eval.session_scores.registry` in the
+**same** change — the registry, `run.py`, and this rubric must never drift
+apart (the registry test locks the posted-name set).
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
 (`ab_tests` / `agent_session` / `llm_probe`), and `session_scores/` holds
 only online-posted scorers. Routing a new score OFFLINE means wiring it
-into its harness, never leaving an unrun module here.
+into its harness, never leaving an unrun module here. DRIFT-MONITOR has no
+resident today — it is the route reserved for the first live faithfulness
+aggregate once its offline twin ships.
 
 ## Adding a new evaluator
 
-0. Route it through the 4-way rubric above first.
+0. Run it through the three stages above first: derive the candidate metric
+   (Stage 1), route it (Stage 2), and clear the admission checklist
+   (Stage 3). DRIFT-MONITOR candidates additionally need a committed offline
+   twin before they post.
 1. **ONLINE (GATE / TREND):** drop a module in `src/eval/session_scores/`.
    Signature `check_X(...) -> tuple[float, list[str]]` — the score plus a
    list of human-readable violation strings (see `write_gate.py`).
 2. Re-export the check from `src/eval/__init__.py`.
 3. Wire it into `services/agent/src/agent/evaluators/run.py` so it posts
-   to Langfuse, and add its config entry to `config/langfuse_scores.yaml`.
+   to Langfuse, and add a `ScoreConfig` entry to
+   `eval.session_scores.registry` (update the frozen name set in
+   `tests/eval/test_score_registry.py` in the same change).
 4. Add a unit test in `tests/eval/`.
 
 **OFFLINE / NATIVE routes don't add a module here.** OFFLINE checks go in

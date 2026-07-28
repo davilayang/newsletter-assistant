@@ -3,8 +3,9 @@
 
 Called at session end from memory.end_session_and_summarize().
 
-Score names here must match config/langfuse_scores.yaml (Langfuse Score Configs).
-Update both files when adding/renaming scores.
+Score names here must be declared in eval.session_scores.registry (the single
+source that also seeds the Langfuse score configs). post_scores_to_langfuse
+warns on any name missing from it, so a rename can't silently drift.
 """
 
 import logging
@@ -19,6 +20,7 @@ from eval import (
     check_untrusted_content_tagging,
     check_write_gate_compliance,
 )
+from eval.session_scores.registry import SCORE_NAMES
 from knowledge import session_store
 
 logger = logging.getLogger(__name__)
@@ -38,7 +40,7 @@ def evaluate_session(session_id: str) -> dict[str, float]:
 
     scores: dict[str, float] = {}
 
-    # Scored set is governed by the 4-way inclusion rubric in
+    # Scored set is governed by the score-inclusion rubric in
     # packages/eval/src/eval/session_scores/README.md — only ONLINE-GATE and
     # ONLINE-TREND scores post here. Content-driven quality scores run
     # offline against fixtures; latency + model-share come from Langfuse's
@@ -151,6 +153,12 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
     if not langfuse:
         logger.debug("Langfuse client not initialized — skipping score upload")
         return
+
+    undeclared = set(scores) - SCORE_NAMES
+    if undeclared:
+        logger.warning(
+            "Posting scores not declared in the registry: %s", sorted(undeclared)
+        )
 
     posted = 0
     for name, value in scores.items():
