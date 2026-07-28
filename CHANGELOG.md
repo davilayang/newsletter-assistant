@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.46.18] — 2026-07-28
+
 ### Changed
 
 - **Langfuse score list consolidated from `config/langfuse_scores.yaml` into a code registry — single source of truth.** The score names, ranges, and descriptions were duplicated across three surfaces (the YAML, `run.py`'s posting literals, and the README prose) with no guard, and the README copy had already drifted (it listed three dead `verify_*` scores). The list now lives once in `eval.session_scores.registry.SCORE_CONFIGS` (a frozen `ScoreConfig` dataclass per score, carrying its rubric route). `run.py` imports `SCORE_NAMES` and warns if it ever posts a name not declared there; `scripts/setup-langfuse.sh` (bash + PyYAML parse) is replaced by `scripts/setup_langfuse_scores.py`, which seeds the Langfuse configs from the same registry using stdlib `urllib` (no new dep, keeps `--dry-run` + idempotent skip-existing). A new `tests/eval/test_score_registry.py` tripwires accidental edits to the registry (an independent hand-maintained name set) and couples the `run.py`-composed `answer_*` keys back to it; `run.py` additionally warns at post time on any name the registry doesn't declare. Behaviour-preserving: the same 11 scores post with identical names/ranges/descriptions. Adds `SCORE_LEDGER.md`, a plain-English catalog: active scores (what each answers, rubric standing, and known bugs/gaps found in review — the `save_brief` write-coverage gap across `write_gate`/`knowledge_save_success`/`prompt_injection`, the `context_pressure` verbosity-vs-window mislabel, and the `untrusted_content_tagging` `[:200]` false-alarm) plus a retired/rejected section recording every dropped score and where its concern now lives. (`packages/eval/src/eval/session_scores/registry.py`, `packages/eval/src/eval/session_scores/SCORE_LEDGER.md`, `services/agent/src/agent/evaluators/run.py`, `scripts/setup_langfuse_scores.py`, `tests/eval/test_score_registry.py`, `config/langfuse_scores.yaml` + `scripts/setup-langfuse.sh` deleted)
