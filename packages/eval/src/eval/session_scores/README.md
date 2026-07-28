@@ -48,8 +48,9 @@ Governed by the score-inclusion rubric below. The score list itself is the
 code registry `eval.session_scores.registry.SCORE_CONFIGS` (single source —
 `run.py` posts against it, `scripts/setup_langfuse_scores.py` seeds the
 Langfuse configs from it); this section is the narrative over that list.
-`ACTIVE_SCORES.md` is the plain-English reference table (what each answers +
-its rubric standing).
+`SCORE_LEDGER.md` is the plain-English catalog — active scores (what each
+answers + its rubric standing + known bugs/gaps) plus a retired/rejected
+section recording what was dropped and why.
 
 - **ONLINE-TREND** (watch the weekly line): `content_retrieval_success`
   (`tool_success`), `context_pressure`.
