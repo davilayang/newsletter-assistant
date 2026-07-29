@@ -15,10 +15,11 @@ self-contained (no links to gitignored paths).
 ```
 docs/
 ├── README.md       ← you are here
-├── verification/   ← grounding the agent's spoken output (design + open questions)
-│   ├── README.md       what verification is, the ask_about_content substrate,
-│   │                   failure-mode taxonomy, live + offline scoring design
-│   └── open-questions.md  the verifier decisions still in flight
+├── verification/   ← grounding the agent's spoken output
+│   ├── README.md       problem statement + doc map + code map
+│   ├── approaches.md   failure-mode taxonomy; verify approaches (current/considered/why-not)
+│   ├── decisions.md    consolidated decisions (aggregated from the Notion Decisions DB)
+│   └── evaluations.md  the evals that validated the implemented approaches
 ├── personalisation/  ← encouraged-learning experience (placeholder; worked elsewhere)
 │   └── README.md       scope + where the current substrate lives
 └── schema/         ← SQLite ER diagrams + drift-check protocol
@@ -32,13 +33,12 @@ docs/
 
 ### [`verification/`](verification/) — grounding the agent's spoken output
 
-Design doc for the guarantee that what the voice agent *says* is grounded in the
-fetched source, not invented. Covers the `ask_about_content` drill-down tool's
-claims + citation substrate (the checkable structure), the full failure-mode
-taxonomy (code-detectable vs judge-needed), and the scoring design — a live
-deterministic groundedness watch + marker-leak gate, plus offline
-LLM-judge precision/recall gold where the semantic signal lives. Open verifier
-decisions are tracked in [`verification/open-questions.md`](verification/open-questions.md).
+Design doc set for the guarantee that what the voice agent *says* is grounded in
+the fetched source, not invented. Split into: the problem + scope + code map
+(`README.md`); the failure-mode taxonomy and the verify approaches — current,
+considered, and why-not (`approaches.md`); the consolidated locked/pending
+decisions, aggregated from the Notion Decisions DB (`decisions.md`); and the evals
+that validated each implemented approach (`evaluations.md`).
 
 ### [`personalisation/`](personalisation/) — encouraged-learning experience
 
