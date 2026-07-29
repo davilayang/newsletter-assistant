@@ -1,12 +1,12 @@
 # Approaches to verifying the agent's response
 
-What can go wrong, what we do about it today, what we considered and rejected,
-and what's still in progress. Scope is the `ask_about_content` drill-down tool
-(see [`README.md`](README.md)).
+What can go wrong, what we do today, what we **built then retired**, and what we
+considered but didn't build (with the why-not). Scope is the `ask_about_content`
+drill-down tool (see [`README.md`](README.md)). Dates are release numbers or
+finding dates; the decisions behind these are in [`decisions.md`](decisions.md),
+the evals that judged them in [`evaluations.md`](evaluations.md).
 
 ## The failure-mode taxonomy (what every approach is measured against)
-
-Every way `ask_about_content` can fail, and how each is detectable:
 
 | # | Failure | Detect by |
 |---|---|---|
@@ -20,7 +20,7 @@ Every way `ask_about_content` can fail, and how each is detectable:
 | F8 | Marker leak (`rendered_answer` contains `[i]` markers, read aloud by TTS) | **code** (regex) |
 | F9 | Speaks beyond claims (prose asserts what no claim covers) | judge |
 | F10 | Off-question (true, cited, but answers a different question) | **judge** |
-| F11 | False refuse (source has the answer; model wrongly says "I don't see that") | **judge** |
+| F11 | False refuse (source has/derives the answer; model wrongly says "I don't see that") | **judge** |
 | F12 | Answers when it should refuse (source silent, model answers anyway) | **judge** |
 | F13 | Padding / over-length for the question type | code (length) + judge (relevance) |
 | F14 | Low coverage (drew on too little of the source) | code |
@@ -28,34 +28,41 @@ Every way `ask_about_content` can fail, and how each is detectable:
 | F16 | Sub-agent exception | **code** (covered by retrieval-success scoring) |
 | F17 | Slow sub-agent call | code (covered by latency scoring) |
 
-**The load-bearing split.** The *code-detectable* failures (F1–F4, F8, F14) are
-cheap but shallow — they check that a citation is **present and in range**, never
-that it is **true**. Every failure that actually misleads the user (F5–F12 — a
-citation pointing at the wrong line, a manufactured "yes", a stripped hedge) is
-**semantic** and needs an LLM judge. Code can prove a pointer exists; only a
-judge can prove the pointer is honest. This split is why verification runs on two
-tracks: a cheap deterministic one live, and a semantic one offline.
+**The load-bearing split.** Code-detectable failures (F1–F4, F8, F14) check that a
+citation is **present and in range**, never that it is **true**. Every failure
+that actually misleads the user (F5–F12) is **semantic** and needs an LLM judge.
+Code proves a pointer exists; only a judge proves it's honest. This is why
+verification runs on two tracks — cheap deterministic live, semantic offline.
+
+**Answerability is a trichotomy, not a binary** (from the gold-construction work).
+A question is **extractive** (answer is a source span), **inferential-derivable**
+(answer follows from the source by a licensed inference — legitimate synthesis),
+or **genuinely-unanswerable** (source is silent). F11/F12 hinge on the middle
+class: a *false refuse* is refusing an inferential-derivable answer; an *over-answer*
+is treating a genuinely-unanswerable as derivable. In real usage almost nothing is
+genuinely-unanswerable (the user only asks about content they fetched), so the
+refuse/answer boundary is really "derivable vs unlicensed leap," not "present vs
+absent."
+
+**Non-ground claims split six ways** (leap taxonomy, used to label the gold):
+fabricated-specific / overgeneralization / misattribution / unlicensed-causal /
+number-distortion / negation-polarity-flip. F5–F7 are coarse buckets over these.
 
 ## Approach 1 (current, shipped) — make the answer checkable by construction
 
-The design choice that makes verification *possible* is that the tool does not
-return free prose. It returns a **structured triple** built so that every spoken
-point is tied to a source location.
+The tool does not return free prose. It returns a **structured triple** so every
+spoken point is tied to a source location.
 
-The flow:
-
-1. **Load the full source** (`content_md`) for the `content_id`. Missing → return
-   a "not found" string, no model call.
-2. **Chop into citable units** — sentence-split the body; any sentence over 500
-   characters is re-chunked into ~320-char word windows (caption-sourced
-   transcripts can be nearly punctuation-free, which would otherwise yield one
-   giant, un-localisable unit).
-3. **Number the units** — `[0] first span`, `[1] second span`, … . These indices
-   are the only legal citation handles, and the numbering function is shared with
-   the offline eval runners (no prod-vs-eval drift).
-4. **One structured LLM call.** The numbered source is the (cacheable) content
-   message; the instruction is the versioned answer prompt plus the question. The
-   model must return:
+1. **Load the full source** (`content_md`); missing → "not found", no model call.
+2. **Chop into citable units** — sentence-split; any sentence over 500 chars is
+   re-chunked into ~320-char word windows (caption transcripts are near
+   punctuation-free, which would otherwise yield one giant un-localisable unit).
+   The **citation-contract bake-off (2026-07-12)** chose this index-pointer +
+   sentence/window shape over verbatim-quote contracts (exact-match and `difflib`
+   fuzzy) — verbatim is fabrication-prone and fails on transcripts (~0 newlines).
+3. **Number the units** — `[0] … [1] …`; the numbering function is shared with the
+   offline eval runners (no prod-vs-eval drift).
+4. **One structured LLM call** returning:
 
    ```
    ContentAnswer:
@@ -63,73 +70,160 @@ The flow:
      rendered_answer: str                              ← generated SECOND
    ```
 
-5. **Speak only `rendered_answer`.** The claims are traced, never spoken.
+5. **Speak only `rendered_answer`.** Claims are traced, never spoken.
 
 **Why field order is load-bearing (the core mechanism).** Under strict schema
-decoding the model emits fields in declaration order. Declaring `claims` first
-forces it to **commit source-pointed claims before writing the spoken reply** —
-the reply is then a *projection* of already-cited claims, not a free paragraph
-that citations get bolted onto afterward. This is "grounding by construction."
-The prompt reinforces it: the spoken reply is built only from the claims, carries
-no `[i]` markers, and must say "I don't see that in the content" with empty
-`claims` when the source is silent.
+decoding the model emits fields in declaration order, so declaring `claims` first
+forces it to commit source-pointed claims **before** writing the spoken reply —
+the reply becomes a projection of already-cited claims, not a paragraph citations
+are bolted onto. "Grounding by construction."
 
-## Approach 2 (current, shipped) — cheap deterministic checks, live + observe-only
+**Two preconditions worth stating** (both currently hold, neither is free):
 
-Over the structured triple, code computes per-session structural signals and
-posts them to the observability dashboard. The tool **never blocks or hedges** in
-production — these observe, they do not gate. They catch F3 / F4 / F8 / F14 (the
-structural, not semantic, failures). The current live-score design (combine
-uncited + dangling into one groundedness watch, keep marker-leak as its own
-tripwire, demote coverage/claim-count) is detailed in `evaluations.md` and the
-tracked `SCORE_LEDGER.md`.
+- The order guarantee only exists under OpenAI **strict `json_schema`** decoding.
+  A structured-output layer can silently fall back to tool/function-calling (no
+  order guarantee) for Pydantic-V1 schemas or `gpt-3*`/`gpt-4-*` models. Our schema
+  is Pydantic V2 and the model is `gpt-4.1-mini` (prefix `gpt-4.`, not `gpt-4-`),
+  so no fallback fires — but a model/schema change could break the mechanism
+  silently.
+- The input message order is `[preamble, content, instruction]` so the numbered
+  source is a cacheable prefix (~50% input-token discount on repeat drill-ins).
+  This is *input* order for cache, distinct from the *output* field order for
+  strict-decode commitment — both "order is load-bearing," different reasons.
+
+**Known accepted holes in this shape:** the sub-agent's claims are not enforced to
+*cover* `rendered_answer` (F9 uncaught by construction); the prompt tells the model
+to cite every unit that supports *any part* of a claim (evidence-union), which
+smears support across units and means a per-unit verdict silently degrades to
+per-claim; and individually-grounded claims can still compose into a false whole
+(cross-claim composition, D-FActScore 2402.05629). These bound what "grounding by
+construction" actually guarantees.
+
+## Approach 2 (current, shipped) — cheap deterministic checks, live, observe-only
+
+Over the triple, code computes per-session structural signals (uncited / dangling
+/ coverage / claim-count) with **no LLM judge** and posts them observe-only — the
+tool never gates in production. These catch the structural failures (F3/F4/F8/F14),
+not semantic ones. The current live-score redesign (fold uncited+dangling into a
+groundedness watch, marker-leak gate, and — per the 2026-07-25 precision-first
+decision — take the live board **precision-only**: drop coverage and claim-count,
+push the semantic `leak_rate` headline offline) is detailed in `evaluations.md`
+and the tracked `SCORE_LEDGER.md`.
 
 ## Approach 3 (in progress) — semantic verification by LLM judge, offline
 
-The semantic failures (F5–F12) collapse into **two questions**, not seven tiles:
-**precision** (of what the answer asserted, how much the cited source actually
-supports) and **recall** (of what the source could answer, how much was wrongly
-refused or left uncovered). These run **offline**, not on the live path, because
-a per-session LLM judge is too costly and not yet calibrated enough to trust
-unattended.
+The offline judge is the **relocated Layer-2** of the retired in-tool verifier
+(below), not a fresh idea. Its backbone is the standard 4-stage chain
+(**Decompose → Align → Verdict → Aggregate**; roots FActScore 2305.14251, SAFE
+2403.18802). The semantic failures collapse into two questions: **precision** (of
+what was asserted, how much the source supports) and **recall** (of what the
+source could answer, how much was wrongly refused). Offline because a per-session
+judge is too costly and not yet calibrated to trust unattended.
 
-**Still being decided** (the working edge):
+The working edge (pending decisions, `decisions.md`): the **Verdict scale**
+(binary vs ground/hedge/reject — ternary already frozen for the gold), **judge
+calibration** vs human labels, and the **align paradigm**. A 2026-07-17 root-cause
+screen found that the align×verdict grid is *downstream of a single mis-calibrated
+`entail` primitive* (negation-lenient → misses contradictions; over-strict on
+bundled cores → over-refuses) — "the lever is primitive calibration, not verify
+architecture." So calibration precedes architecture.
 
-- **Alignment** — does the judge compare a claim against *only its cited units*
-  (tight, but blind to a claim that's true elsewhere and merely mis-cited) or
-  against the *whole source* (catches that, costlier + looser)?
-- **Verdict scale** — binary (grounded / not) vs a ternary separating a
-  legitimate hedge from an outright reject (ground / hedge / reject), which
-  matches how faithfulness actually degrades.
-- **Calibration** — the judge has to agree with human labels before it scores at
-  scale; that agreement pass gates trusting it.
-- **Derived claims** — a useful answer often *synthesises* two source facts into
-  a conclusion the source never states verbatim. That's legitimate, not
-  fabrication, but can't be checked by matching one cited unit. The guard is
-  against the **plausible leap**: a synthesis that sounds reasonable but the
-  source doesn't license.
+## Tried and retired — the in-tool verifier lifecycle (0.46.2 → 0.46.10)
 
-These are pending decisions, tracked in `decisions.md`; the harnesses live in
-`packages/eval/src/eval/grader_validation/`.
+This is the correction the earlier draft got wrong: an in-hot-path grounding gate
+was **built, shipped behind `ASK_ABOUT_CONTENT_VERIFY` (default off) at 0.46.2,
+iterated across 0.46.2–0.46.5, and removed at 0.46.10** when the tool collapsed to
+observe-only. It was a real implementation, not a paper rejection.
 
-## Considered and rejected (why-not)
+- **Two-layer `verify_grounding`.** Layer-1 (lexical): a claim is grounded iff all
+  its **hard tokens** (numbers + `"quoted spans"`, exact substring) *and* all its
+  **entity words** (capitalised words, matched per-word) appear in its cited units.
+  Layer-2 (semantic entailment) was scoped but **never built** — its concern is
+  exactly what migrated to the offline judge (Approach 3).
+- **Gap-named hedge.** On partial grounding the reply named the *kind* of
+  unconfirmed thing ("I can't confirm the figures / names") but never the value —
+  so hedging didn't re-plant the wrong specific. A genuinely useful pattern.
+- **`_CAP_STOP` stopword filter (empirically forced).** Sentence-initial capitals
+  ("They", "State") counted as entities and **false-rejected 43% (9/21) of true
+  conceptual claims** in the 2026-07-12 POC; a stopword denylist + dropping the
+  claim's own first word collapsed false-rejects to ~0 with no loss of adversarial
+  catch.
+- **Why it died (the concrete why-not for lexical gating).** Not "paraphrase
+  evades it" in the abstract — the real killer was **false-rejecting correct
+  answers**. On the ~90%-conceptual question distribution, only ~40% of claims
+  carry any checkable token, and a *whole-answer coarse hedge* (one ungrounded
+  sibling claim suppresses the entire reply) meant the tool spoke on only **27%**
+  of real answers (n=87 shadow-run) — unusable. Tuning over-refusal (clause-final
+  numbers, glued version strings, singular/plural drift, markdown-emphasised
+  identifiers) only moved it 17%→12%.
+- **A semantic v2 was specced and abandoned.** An `_entail`-based partial-speak
+  design (speak grounded claims + one scoped caveat) had shadow evidence of
+  **speak-rate 27%→96%, leak 25%→4.5%** — and pinpointed that the leak channel
+  *was* the lexical fast-path (which structurally can't see "described a problem ≠
+  uses the solution"). It was ready to flip when the 2026-07-20 observe-only
+  collapse killed it.
+- **Companion telemetry, also drained.** Three `verify_*` per-session scores
+  (`grounded_rate`, `refuse_rate` counting hedge as over-refusal,
+  `unchecked_rate` = claim-weighted auto-passes with no checkable token — the
+  rising-line trigger to build Layer-2) plus a ~1-in-5 shadow-dump of auto-passed
+  claims. Shipped 0.46.4, drained 0.46.10, fully dead by 0.46.18.
 
-- **Free-narrative answer + post-hoc verify.** The pre-`v2` shape let the model
-  write an unbounded paragraph decoupled from the claims. Rejected: on a
-  73-question production gold it bled `[i]` markers into speech on ~40% of answers
-  and, being ungoverned by the claims, could not be policed by any verifier at all
-  (there was nothing structured to check the prose against).
-- **3-call "recall-max" pipeline.** A multi-call design aimed at maximum source
-  coverage. Rejected: it fabricated 5–7x more than the single constrained call by
-  manufacturing a "yes" on questions the source answers with "no" — recall bought
-  at the cost of precision, the wrong trade for a trust surface.
-- **Lexical grounding gate** (the old `verify_*` scores). A substring/keyword
-  check that a claim's words appear in the source. Dropped: shallow (paraphrase
-  evades it) and it created dead dashboard tiles; superseded by the
-  structural-stats + offline-judge split.
-- **In-hot-path live grounding gate** (tool refuses/hedges when a claim looks
-  ungrounded, before speaking). Deferred: it adds latency on the voice critical
-  path and, run on an un-calibrated judge, its false positives are a *refused-but-
-  correct* answer spoken as "I don't see that" — a worse user outcome than the
-  observed miss. Revisit only after the offline judge is calibrated (see
-  `decisions.md`).
+## Considered, not built (named options, with why-not)
+
+- **Cost-cascade / selective escalation** (lexical → compact NLI → LLM-judge on
+  borderline only). Confirmed SOTA production shape — most claims clear the cheap
+  tier and never reach the judge. The concrete form of the deferred escalation.
+- **Compact purpose-built NLI models** (MiniCheck, Vectara HHEM, Patronus Lynx,
+  AlignScore, …) instead of an LLM judge — better recall per dollar. **Blocked on
+  serving:** NA prod is a CPU-only docker-compose box; the "<200 ms" figures assume
+  GPU, which "can kill the NLI tier as designed." A hosted small-NLI endpoint or a
+  lexical-only verdict may be the real v1.
+- **Embeddings-only similarity gate — explicit do-NOT-build.** Cosine similarity as
+  the final grounding arbiter lets semantically-plausible hallucinations pass
+  ("The Semantic Illusion," 2512.15068). Judge by *entailment*, not similarity.
+- **Self-consistency / SelfCheckGPT sampling — rejected for the hot path.** Sample
+  5–6× and check agreement; the multiplier is uneconomical in real time. Triage
+  tool, not a gate.
+- **Decontextualization (retrieve-with-premise / verify-against-raw).** Store each
+  unit twice (raw span + a premise with pronouns/antecedents resolved). DnDScore
+  (2412.13175) rule: retrieve *with the premise* (recall), verify *against the raw
+  span* (precision) — verifying against the premise self-grounds circularly on
+  inserted words. This is the concrete substance behind the "derived / plausible-
+  leap" pending item; runs async in kp.
+- **Two-level verify-leaf / speak-parent.** Verify at atomic leaves, speak the
+  coarse parent, aggregate by abstention. Cheapest as a *second verdict call on the
+  failure path only*, not a tree every turn. **Hard prerequisite:** the shipped
+  evidence-union prompt smears support across units ("support smearing"), so the
+  span-level verdict is dead-on-arrival until the prompt/schema stops unioning.
+- **Render-from-claims aggregate (make grounding structural, not scored).** Make
+  `claim.text` the actual spoken sentence and build `rendered_answer` server-side
+  from the grounded claims + one scoped caveat, so an ungrounded claim can be
+  surgically removed. Today `rendered_answer` and `claims` are generated
+  independently with no code-enforced link — the claims-first shape is the
+  *precursor* to this, not the finished form.
+- **Architecture C: retrieve-then-generate — argued down.** Generating only from
+  retrieved units moves retrieval recall onto the *correctness* path: a miss →
+  model fills the gap from parametric knowledge → **fails dangerous**. The
+  committed shape fails *safe* (miss → over-refuse). And retrieval doesn't even fix
+  hallucination — 47–67% of queries the generator ignores top-ranked evidence
+  anyway. Likely graduation is a long-content pre-prune feeding the verifier, not a
+  replacement.
+- **Retrieval as a live arm — demoted to diagnostic.** Of 107 real questions, **0**
+  asked for a specific value (all conceptual); retrieval's advantage cell
+  (distractor-heavy multi-section lookup) is out of regime for a conceptual-learning
+  tool, and 87/103 gold items are single-asset docs, so the gold can't decide it
+  anyway. "Verify-all" (entail each claim against every unit) is the lazy-correct
+  default for short content — structurally zero recall-miss.
+
+## Rejected on evidence (already tested, not just argued)
+
+- **Composition-license gate for derived claims** (Arm C of the 2026-07-17
+  frozen-claim race). Hypothesis: whole-claim entailment waves compositional leaps
+  through, so decompose + a separate composition gate. **Killed** — Arm A (entail
+  each claim against the raw source lines) already rejects leaps at the core-entail
+  step and won 13/15 with 0 leak / 0 over-refusal; Arm C earned nothing and added a
+  leak + instability. Arm B (entail against kp's atomic claim store) **failed on
+  extraction quality** — it over-refuses when kp's extraction dropped a supporting
+  claim. So among derived-claim strategies, verify-against-raw-source is the
+  validated one; the composition gate and the kp-claim-store variant are rejected.
+- **Lexical verifier as anything load-bearing** — see the retired lifecycle above.
