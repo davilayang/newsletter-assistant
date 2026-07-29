@@ -15,6 +15,12 @@ self-contained (no links to gitignored paths).
 ```
 docs/
 ├── README.md       ← you are here
+├── verification/   ← grounding the agent's spoken output (design + open questions)
+│   ├── README.md       what verification is, the ask_about_content substrate,
+│   │                   failure-mode taxonomy, live + offline scoring design
+│   └── open-questions.md  the verifier decisions still in flight
+├── personalisation/  ← encouraged-learning experience (placeholder; worked elsewhere)
+│   └── README.md       scope + where the current substrate lives
 └── schema/         ← SQLite ER diagrams + drift-check protocol
     ├── README.md       deep doc: edit protocol, cross-DB joins, orphan tables
     ├── sessions.dbml   voice/text session transcripts + user memory + audit
@@ -23,6 +29,23 @@ docs/
 ```
 
 ## Subsystems
+
+### [`verification/`](verification/) — grounding the agent's spoken output
+
+Design doc for the guarantee that what the voice agent *says* is grounded in the
+fetched source, not invented. Covers the `ask_about_content` drill-down tool's
+claims + citation substrate (the checkable structure), the full failure-mode
+taxonomy (code-detectable vs judge-needed), and the scoring design — a live
+deterministic groundedness watch + marker-leak gate, plus offline
+LLM-judge precision/recall gold where the semantic signal lives. Open verifier
+decisions are tracked in [`verification/open-questions.md`](verification/open-questions.md).
+
+### [`personalisation/`](personalisation/) — encouraged-learning experience
+
+Placeholder for the second critical subsystem — making the agent draw the user
+into producing their own articulation of what they read, rather than delivering a
+summary they passively receive. Active design happens in a separate work stream;
+this folder reserves the home and states the scope.
 
 ### [`schema/`](schema/) — SQLite database schemas
 

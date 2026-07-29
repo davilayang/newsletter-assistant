@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Tracked design docs for the two critical subsystems — `docs/verification/` and `docs/personalisation/`.** Design choices and considerations now live in the tracked `docs/` tree (self-contained, interview-readable), while investigations stay in the gitignored `ai-findings/` / `ai-plannings/`. `docs/verification/README.md` documents how the voice agent's spoken output is kept grounded in the fetched source: the `ask_about_content` claims + citation substrate (claims-first schema ordering = grounding-by-construction), the full failure-mode taxonomy split by code-detectable vs LLM-judge-needed, and the scoring design (live deterministic `answer_groundedness` watch + `answer_marker_leak` gate; offline judge-scored `answer_precision` / `answer_recall` gold where the semantic signal lives). `docs/verification/open-questions.md` tracks the four verifier decisions still in flight (align×verdict architecture, gold-set sufficiency, observe-only vs live gate, derived-claim/plausible-leap verification). `docs/personalisation/README.md` is a placeholder reserving the second subsystem's home (encouraged-learning / articulation loop, worked in a separate stream). (`docs/README.md`, `docs/verification/`, `docs/personalisation/`)
+
 ---
 
 ## [0.46.18] — 2026-07-28
