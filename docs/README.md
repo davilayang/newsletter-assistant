@@ -15,6 +15,13 @@ self-contained (no links to gitignored paths).
 ```
 docs/
 ├── README.md       ← you are here
+├── verification/   ← grounding the agent's spoken output
+│   ├── README.md       problem statement + doc map + code map
+│   ├── approaches.md   failure-mode taxonomy; verify approaches (current/considered/why-not)
+│   ├── decisions.md    consolidated decisions (aggregated from the Notion Decisions DB)
+│   └── evaluations.md  the evals that validated the implemented approaches
+├── personalisation/  ← encouraged-learning experience (placeholder; worked elsewhere)
+│   └── README.md       scope + where the current substrate lives
 └── schema/         ← SQLite ER diagrams + drift-check protocol
     ├── README.md       deep doc: edit protocol, cross-DB joins, orphan tables
     ├── sessions.dbml   voice/text session transcripts + user memory + audit
@@ -23,6 +30,22 @@ docs/
 ```
 
 ## Subsystems
+
+### [`verification/`](verification/) — grounding the agent's spoken output
+
+Design doc set for the guarantee that what the voice agent *says* is grounded in
+the fetched source, not invented. Split into: the problem + scope + code map
+(`README.md`); the failure-mode taxonomy and the verify approaches — current,
+considered, and why-not (`approaches.md`); the consolidated locked/pending
+decisions, aggregated from the Notion Decisions DB (`decisions.md`); and the evals
+that validated each implemented approach (`evaluations.md`).
+
+### [`personalisation/`](personalisation/) — encouraged-learning experience
+
+Placeholder for the second critical subsystem — making the agent draw the user
+into producing their own articulation of what they read, rather than delivering a
+summary they passively receive. Active design happens in a separate work stream;
+this folder reserves the home and states the scope.
 
 ### [`schema/`](schema/) — SQLite database schemas
 

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Tracked design docs for the two critical subsystems — `docs/verification/` and `docs/personalisation/`.** Design choices and considerations now live in the tracked `docs/` tree (self-contained, interview-readable), while investigations stay in the gitignored `ai-findings/` / `ai-plannings/`. `docs/verification/` — how the voice agent's spoken output is kept grounded in the fetched source — is a four-file set: `README.md` (problem statement, scope of what is/isn't verified, code map), `approaches.md` (the 17-mode failure taxonomy split by code-detectable vs LLM-judge-needed, plus the verify approaches — the claims-first checkable substrate, the live deterministic checks, the in-progress offline judge, the **tried-and-retired in-tool verifier lifecycle** (the two-layer `verify_grounding` gate shipped behind `ASK_ABOUT_CONTENT_VERIFY` at 0.46.2, iterated to 0.46.5, retired 0.46.10, with the concrete over-refusal why-not), and the considered-not-built options with why-not — NLI-on-CPU serving blocker, decontextualization, retrieve-then-generate fails-dangerous, embeddings-only rejected), `decisions.md` (the verification-relevant decisions consolidated from the Knowledge OS Notion Decisions DB, with Active/Pending/Reversed status), and `evaluations.md` (the evals that validated each approach — the founding refuse-from-source A/B, the index-pointer-vs-verbatim citation bake-off, the 73-question answer-architecture gold, claims-first, the derived-claim arm race, the primitive-calibration fix screen, and the `answer_faithfulness` decision-race-to-floor). Enriched from the local finding/planning docs, CHANGELOG, and git history; live model is `gpt-4.1-mini` (the gpt-5 upgrade is an unshipped follow-up). `docs/personalisation/README.md` is a placeholder reserving the second subsystem's home (encouraged-learning / articulation loop, worked in a separate stream). (`docs/README.md`, `docs/verification/`, `docs/personalisation/`)
+
 ---
 
 ## [0.46.18] — 2026-07-28

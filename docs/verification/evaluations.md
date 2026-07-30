@@ -1,0 +1,180 @@
+# Evaluations of the implemented approaches
+
+Each verification approach, the eval that judged it, the result, and what shipped.
+Scope is `ask_about_content` (see [`README.md`](README.md)); harnesses live under
+`packages/eval/src/eval/`; the decisions these drove are in [`decisions.md`](decisions.md).
+
+## E0 — Founding guardrail: refuse from outside the source (0.28.5, 2026-05-29)
+
+The original grounding behaviour — the sub-agent returns a verbatim "I don't see
+that in the content" for out-of-source questions. **Evidence:** an A/B caught the
+prior instruction *fabricating a NeurIPS paper with invented quotes* on questions
+the transcript never addressed. This is the empirical origin of the refusal
+behaviour claims-first still enforces, and the finding that "the refusal is the
+real verifier" (below).
+
+## E1 — Citation contract: index-pointer vs verbatim-quote (2026-07-12)
+
+**Question:** how should a claim reference the source — an index pointer into
+numbered units, or a verbatim quote matched back to the text?
+
+**Method:** an A/B/C bake-off on real prod content — (A) verbatim quote + exact
+match, (B) verbatim quote + `difflib` fuzzy, (C) index pointer.
+
+**Result:** **C (index pointer) won.** Verbatim contracts are fabrication-prone and
+fail on transcripts (~0 newlines → also drove the sentence-split + fixed-window
+chunker over line/paragraph splitting). Load-bearing side result: on the
+~90%-conceptual question distribution only **~40% of claims carry a checkable
+token**, and the lexical check added **0 extra catch over the empty-claims
+refusal** (planted-unanswerable: 5/5 refused by the refusal alone) — i.e. the
+refusal is the real verifier, lexical is opportunistic.
+
+## E2 — Answer architecture: constrained single call vs 3-call pipeline
+
+**Question:** single constrained call (claims + projected answer) or a 3-call
+"recall-max" pipeline?
+
+**Method:** an answer-quality gold of **73 real production questions**,
+cross-family jury-labelled, **leak-averse 4:1** (a fabricated "yes" penalised 4x a
+missed detail — precision over recall, correct for a trust surface).
+
+**Result:** the **single constrained call won at every model tier**; the 3-call
+pipeline **fabricated 5–7x more** by manufacturing a "yes" where the source says
+"no". Model choice dominated arm choice.
+
+**Shipped (2026-07-20, reversing the earlier ship-3-call bet):** the constrained
+single call. **The live model remains `gpt-4.1-mini`** (config/models.yaml); the
+eval *recommended* a `gpt-5`-family upgrade, but that is a **separate follow-up PR,
+not yet shipped** — do not describe gpt-5 as live.
+
+## E3 — Answer shape: claims-first vs answer-first
+
+**Result / rationale:** claims-first won — strict schema decoding generates fields
+in declaration order, so `claims` first forces source-pointed claims *before* the
+spoken reply ("grounding by construction"). The earlier free-narrative shape also
+bled `[i]` markers into speech on ~40% of E2's answers; claims-first + the
+projection prompt removes that. **Shipped 2026-07-21.**
+
+## E4 — `answer_faithfulness`: a decision race, then a floor
+
+**What it was first:** a **31-item paired-McNemar A/B** of narrative-first vs
+claims-first (shipped 0.46.13) — an active race, not a regression floor. It
+**collapsed to a single-subject regression floor at 0.46.15** once claims-first
+shipped. Retired sub-method worth noting: holistic-float `must_recall` scoring was
+**unreproducible across two cross-family jurors (agreement 0.60)** and was replaced
+by per-fact `must_cover` marking (→0.90). `must_cover` is a **floor, not a
+ceiling** — a coverage gold structurally *can't* catch fabrication, which is why a
+separate claim-faithfulness gold exists (E6).
+
+## E5 — Structural stats as the live regression signal (observe-only)
+
+Code computes uncited / dangling / coverage / claim-count per answer, no LLM
+judge, posted observe-only (the tool never gates, per the 2026-07-20 decision).
+These are the always-on tripwires for the *structural* failures (F3/F4/F8/F14) —
+they cannot see semantic faithfulness. The **2026-07-25 precision-first decision**
+sharpens this: the live board goes **precision-only** — drop `answer_coverage` (a
+length-confounded recall proxy → kp's offline eval) and `answer_claim_count`
+(informational), keep uncited/dangling, and build the semantic `leak_rate` as the
+**offline** headline. Rationale: "recall miss = missed opportunity, self-correcting;
+precision failure = false memory, silently corrupting." Live-registry state:
+`packages/eval/src/eval/session_scores/SCORE_LEDGER.md`.
+
+## E6 — Claim-level faithfulness gold (offline, semantic) — in progress
+
+The gold a semantic judge (Approach 3) must be calibrated against before it can
+score `answer_precision` at scale
+(`packages/eval/src/eval/grader_validation/claim_faithfulness/`). Design settled:
+**blind two-layer** (Layer-1 answer key authored seeing only article+question,
+never any arm's answer; Layer-2 per-arm jury); **ternary label
+(ground/hedge/reject) frozen**; staged N (pilot 12–15 → screen ~100 → power ~240);
+**judge governance** — primary judge is cross-family to the SUT (avoids same-family
+self-preference, 2410.21819), a secondary model used only for coverage/on-question
+(not faithfulness), human audit of 100% of leak + negative-polarity probes (κ=0.77).
+Standing: substrate for the **pending** verifier-method decisions in `decisions.md`.
+
+## E7 — Frozen-claim arm race: how to verify a derived claim (2026-07-17)
+
+**Question:** for inferential-derivable claims, what does the verifier entail
+against?
+
+**Method:** a 25-item derived-claim gold, three arms — (A) entail each claim
+against the raw source lines; (B) entail against kp's atomic claim store; (C)
+decompose + a composition-license gate.
+
+**Result:** **A won 13/15, 0 leak, 0 over-refusal.** **B failed on extraction
+quality** (over-refuses when kp's extraction dropped a supporting claim). **C
+earned nothing** — its motivating hypothesis (whole-claim entailment waves
+compositional leaps through) *did not hold*, because A already rejects leaps at the
+core-entail step; C added a leak + instability. Verdict: verify-against-raw-source
+is the validated derived-claim strategy; the composition gate and kp-claim-store
+variant are rejected.
+
+## E8 — 2×2 fix screen: the real lever is primitive calibration (2026-07-17)
+
+**Method:** raced binary→3-way entailment × splitter-v1→v2 on Arm A.
+
+**Result:** **neither is a clean win**; the both-fixes arm was *worst* (17/25 vs
+incumbent 20/25). Root cause: every arm sits downstream of **one uncalibrated
+`entail` primitive wrong in both directions at once** (negation-lenient → misses
+contradictions; over-strict on bundled cores → over-refuses partials). Verdict:
+**"the lever is primitive calibration, not verify architecture."** Also flagged a
+mis-built gold cell (all 5 contradiction items put the contradiction in the claim
+*core*; the subtle contradicted-*extension* case had n=1). This is why the
+align×verdict pending decision carries a primitive-calibration caveat.
+
+## E9 — Verifier replay workbench (methodology, 0.46.5)
+
+`dump_verify__session.ipynb` re-runs the production verify/classify/render logic
+over recorded `sessions.db` LLM calls — **no LLM, no API cost** — showing exactly
+which real-prod outcomes a `grounding.py` change flips, per claim. This is how
+verifier changes were validated cheaply against production, and why the
+`agent_session` fixtures were *not* used for the verifier (they mock at the
+tool-dispatch boundary, so the real verifier never executes).
+
+## E10 — Judge calibration: does a cheap cross-family judge match the gold? (2026-07-30)
+
+**Question:** can an off-the-shelf judge reproduce the 100-claim human gold's
+ternary verdicts well enough to post as a per-session trust score — and which
+model?
+
+**Method:** the single verdict primitive — `entail(claim, raw_source) →
+{ground/hedge/reject}` — run over all 100 `screen_gold` claims, **reusing the exact
+labeling packet + leak-averse rubric the gold was adjudicated under** (so
+disagreement reflects the judge, not a rubric mismatch). Scored judge-vs-gold on
+**Cohen's κ**, **leak-recall** (recall on gold-`reject` — the fabrications), and
+the full confusion matrix. Harness: `grader_validation/claim_faithfulness/`
+(`judge.py` + `calibrate.py`, cross-family Anthropic judge via `langchain-anthropic`,
+isolated from the ChatOpenAI-only `core.llm` until this gate passed).
+
+**Result:** the cheap judge **failed**, the escalated one **passed** — and it was
+the *model*, not the architecture, that moved the number (confirming E8's "lever
+is primitive calibration"):
+
+| Judge | κ | leak-recall | fabrications waved through as fact |
+|---|---|---|---|
+| Haiku | 0.38 | 0.44 (7/16) | 3 |
+| **Sonnet-5** | **0.59** | **0.94 (15/16)** | **0** |
+
+Sonnet-5's residual disagreement is almost all the *safe* direction (17→11
+true-ground claims over-flagged as hedge/reject), so the trust metric reads
+slightly pessimistic rather than falsely reassuring. The fabrication (leak) score
+is solid; the leap/hedge axis is noisier (κ dragged by ground↔hedge confusion) and
+carries wider error bars.
+
+**Decided (2026-07-30):** judge = `claude-sonnet-5`; the 4-stage chain stays
+dissolved (single primitive); delivery = a post-session score. Cheaper judges
+ruled out on evidence — see `decisions.md` (2026-07-30 judge-model row). The
+calibration harness is built and green; **production wiring** (Anthropic provider
+into `core.llm`, per-session emission from the evaluator, Langfuse posting) is the
+next step, not yet landed.
+
+## Designed but not yet run
+
+- **Decontextualization A/B/C** — pre-registered arms (raw-only / premise-only /
+  retrieve-premise+verify-raw), metrics false-neg / false-pos / recall@k, reuses
+  E9's workbench; kill signal C≈A.
+- **Offline cross-provider checker-ensemble leak-miner** — re-check already-spoken
+  prod answers with an OpenAI + an Anthropic checker, four-bucket verdict to
+  separate claim-extraction variance from grader agreement; a map-reduce over long
+  source for the "lost in the middle" case (the pilot's one real leak sat at source
+  line 72 of 232). Planned; likely superseded by grounding-by-construction.
