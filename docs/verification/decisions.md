@@ -23,6 +23,11 @@ row records the reversal), **Superseded**.
 | 2026-07-20 | **Simplify Langfuse per-session scores via an inclusion rubric.** | The framework that decides which verification signals earn a live tile vs go offline — drives the live/offline score split. Refined 2026-07-25 (plan-level, not yet a Notion row) to **precision-only live**: drop `answer_coverage` + `answer_claim_count`, keep uncited/dangling, build `leak_rate` offline. |
 | 2026-07-21 | **Retire the lexical grounding-verifier eval package.** | The lexical verifier measures a mechanism decided against (grounding-by-construction + faithfulness golds replaced it); there is no in-tool verifier left for a baseline to race. **Execution pending** — `packages/eval/src/eval/grader_validation/verifier/` is still on disk; the decision is logged but the delete hasn't landed. |
 | 2026-07-21 | **Ship the claims-first answer shape for `ask_about_content` (over answer-first).** | The load-bearing mechanism: claims committed before the spoken reply → grounding by construction. |
+| 2026-07-30 | **Semantic verification ships as a per-session post-hoc trust score, not a live gate.** | The judge runs after each session over its drill-down claims and posts an over-time trust metric (Langfuse). It never blocks/hedges a spoken answer — the in-hot-path gate is built but paused (no useful live signal). Precision-first: a false memory spoken as fact is silently corrupting; a missed recall self-corrects. |
+| 2026-07-30 | **The judge is one verdict primitive, not a 4-stage chain.** | Decompose→Align→Verdict→Aggregate collapses: decompose is free (claims already atomic), align is settled (entail vs raw source, E7), aggregate is trivial. Only `entail(claim, raw_source) → {ground/hedge/reject}` + a per-session roll-up remain. Matches the "primitive calibration is the lever, not architecture" finding (E8). |
+| 2026-07-30 | **Judge model = `claude-sonnet-5` (cross-family to the `gpt-4.1-mini` SUT).** | Cross-family avoids same-family self-preference. Cheaper judges ruled out on evidence: Ollama Cloud can't emit structured output (prose only) + capable models gated + ~39s/call; Groq has no cross-family `json_schema` model; Haiku too lenient on fabrication (leak-recall 0.44 vs gold). |
+| 2026-07-30 | **Calibration gate cleared — the score is trusted.** | Sonnet-5 vs the 100-claim human gold: leak-recall 0.94 (15/16 fabrications caught), **zero** waved through as fact, κ 0.59; residual error is the safe over-cautious direction. Haiku failed the same gate. Evidence `evaluations.md` E10. |
+| 2026-07-30 | **Emit up to three per-session scores, precision-first.** | Fabrication/leak-rate (headline, F5–F6), unlicensed-leap-rate (F7 + leap taxonomy, noisier), deterministic structural-integrity (F3/F4/F8, works pre-calibration). Recall/false-refuse excluded (self-correcting). Exact set still being fixed against the taxonomy. *Decision made; production emission not yet wired.* |
 
 ## Reversal on record
 
@@ -30,29 +35,27 @@ row records the reversal), **Superseded**.
 |---|---|---|
 | 2026-07-20 | **`ask_about_content` answer architecture — the eval overturned the 3-call pipeline.** *(Status: Reversed; Local ADR `aac-answer-arch-2026-07-20`.)* | The earlier bet (ship a 3-call recall-max pipeline) was **reversed**: the gold eval showed it fabricated 5–7x more. Current outcome = ship the **constrained single call**. The live model is **`gpt-4.1-mini`** (config/models.yaml); the eval *recommended* a `gpt-5`-family upgrade but that is a **separate, not-yet-shipped follow-up** — do not cite gpt-5 as live. See `evaluations.md` E2. |
 
+## Resolved this session (2026-07-30)
+
+Four items that were pending are now decided (rows in the Locked table above):
+**align + verdict scale** (raw-source entail, ternary — E7); **judge calibration**
+(Sonnet-5 cleared the gold gate, E10); **observe-only vs live gate** (post-session
+score, no live gate); **derived-claim strategy + calibration** (entail vs raw
+source, now calibrated). The 2026-07-17 "primitive calibration is the lever" caveat
+was discharged by escalating the *model* (Haiku→Sonnet-5), not by building a
+verify-architecture grid.
+
 ## Pending (agreed in principle, not yet enforced)
 
-These are the working-edge decisions — the verifier method is not finalised. They
-gate trusting an offline judge to score semantic faithfulness at scale.
-
-- **Verifier alignment + verdict scale.** Verdict scale (binary vs
-  ground / hedge / reject — ternary already frozen for the gold) and align paradigm.
-  **Caveat from the 2026-07-17 root-cause screen (E8):** the align×verdict grid is
-  *downstream of one uncalibrated `entail` primitive* wrong in both directions —
-  "the lever is primitive calibration, not verify architecture." Calibrate the
-  primitive before racing architectures.
-- **Gold-set sufficiency.** Whether the claim-level faithfulness gold covers the
-  adversarial cases (miscited-but-plausible, stripped hedges, manufactured "yes")
-  well enough to certify a judge — resolved by a judge-vs-human agreement pass.
-- **Observe-only vs live gate.** Whether any precision signal ever becomes a live
-  gate. Blocked on the two above — no live gate on an un-calibrated judge; if
-  added, it follows the 2026-07-13 safety-hard / quality-report split.
-- **Derived / synthesis claims — the *strategy* is settled, calibration isn't.**
-  The 2026-07-17 frozen-claim arm race (E7) resolved *what to entail against*:
-  **verify each claim against the raw source lines** (Arm A: 13/15, 0 leak, 0
-  over-refusal). The composition-license gate (Arm C) and the kp-atomic-claim-store
-  (Arm B) are **rejected**. What stays open is the primitive calibration above, not
-  the strategy.
+- **Exact set of per-session scores.** The ≤3 slate (fabrication / unlicensed-leap
+  / structural-integrity) is agreed in shape but not finalised against the
+  taxonomy — e.g. whether slot 2 is overstatement vs off-question, whether
+  marker-leak splits out. E10 showed the leap score has wider error bars than the
+  fabrication score, which the final choice must account for.
+- **Gold-set sufficiency for score 2.** The gold certified the fabrication judge
+  (leak-recall 0.94); the leap/hedge axis is noisier (κ dragged by ground↔hedge
+  confusion). Whether the gold covers the leap cases well enough to trust that
+  score at scale is open.
 - **Scope extension.** Whether to extend verification beyond `ask_about_content`
   to the other spoken paths — the **summary narrative** is the unguarded,
   most-heard surface. A 2026-07-25 cross-repo plan favours option C (per-thread

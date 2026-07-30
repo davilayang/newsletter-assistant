@@ -1,24 +1,30 @@
 # Approaches to verifying the agent's response
 
-What can go wrong, what we do today, what we **built then retired**, and what we
-considered but didn't build (with the why-not). Scope is the `ask_about_content`
-drill-down tool (see [`README.md`](README.md)). Dates are release numbers or
-finding dates; the decisions behind these are in [`decisions.md`](decisions.md),
-the evals that judged them in [`evaluations.md`](evaluations.md).
+Four questions, in order:
 
-## The failure-mode taxonomy (what every approach is measured against)
+- What can go wrong?
+- What we do today?
+- What we **built then retired**?
+- What we considered but didn't build (with the why-not).
 
-| # | Failure | Detect by |
-|---|---|---|
-| F1 | Content not found / empty body | **code** |
-| F2 | Degenerate chunking (giant or over-split units → citations can't localise) | **code** (unit-length stats) |
-| F3 | Uncited claim (no `cited_indices`) | **code** |
-| F4 | Dangling citation (index outside `[0, n_units)`) | **code** |
-| F5 | Miscited (index in range, but the cited line doesn't support the claim) | **judge** |
-| F6 | Fabrication (asserts what no source line supports) | **judge** |
-| F7 | Overstatement (source hedges "may / preliminary"; claim states it as fact) | **judge** |
-| F8 | Marker leak (`rendered_answer` contains `[i]` markers, read aloud by TTS) | **code** (regex) |
-| F9 | Speaks beyond claims (prose asserts what no claim covers) | judge |
+Current scope is the `ask_about_content` drill-down tool. Dates are release
+numbers or finding dates; the decisions behind these are in
+[`decisions.md`](decisions.md), the evals that judged them in
+[`evaluations.md`](evaluations.md).
+
+## Failure-mode taxonomy (what every approach is measured against)
+
+|  #  | Failure | Detect by |
+|-----|---|---|
+| F01 | Content not found / empty body | **code** |
+| F02 | Degenerate chunking (giant or over-split units → citations can't localise) | **code** (unit-length stats) |
+| F03 | Uncited claim (no `cited_indices`) | **code** |
+| F04 | Dangling citation (index outside `[0, n_units)`) | **code** |
+| F05 | Miscited (index in range, but the cited line doesn't support the claim) | **judge** |
+| F06 | Fabrication (asserts what no source line supports) | **judge** |
+| F07 | Overstatement (source hedges "may / preliminary"; claim states it as fact) | **judge** |
+| F08 | Marker leak (`rendered_answer` contains `[i]` markers, read aloud by TTS) | **code** (regex) |
+| F09 | Speaks beyond claims (prose asserts what no claim covers) | judge |
 | F10 | Off-question (true, cited, but answers a different question) | **judge** |
 | F11 | False refuse (source has/derives the answer; model wrongly says "I don't see that") | **judge** |
 | F12 | Answers when it should refuse (source silent, model answers anyway) | **judge** |
@@ -110,23 +116,55 @@ decision — take the live board **precision-only**: drop coverage and claim-cou
 push the semantic `leak_rate` headline offline) is detailed in `evaluations.md`
 and the tracked `SCORE_LEDGER.md`.
 
-## Approach 3 (in progress) — semantic verification by LLM judge, offline
+## Approach 3 (built + calibrated) — semantic verification by LLM judge, as a per-session score
 
-The offline judge is the **relocated Layer-2** of the retired in-tool verifier
-(below), not a fresh idea. Its backbone is the standard 4-stage chain
-(**Decompose → Align → Verdict → Aggregate**; roots FActScore 2305.14251, SAFE
-2403.18802). The semantic failures collapse into two questions: **precision** (of
-what was asserted, how much the source supports) and **recall** (of what the
-source could answer, how much was wrongly refused). Offline because a per-session
-judge is too costly and not yet calibrated to trust unattended.
+The semantic failures (F5–F12) need a judge. The design settled here:
 
-The working edge (pending decisions, `decisions.md`): the **Verdict scale**
-(binary vs ground/hedge/reject — ternary already frozen for the gold), **judge
-calibration** vs human labels, and the **align paradigm**. A 2026-07-17 root-cause
-screen found that the align×verdict grid is *downstream of a single mis-calibrated
-`entail` primitive* (negation-lenient → misses contradictions; over-strict on
-bundled cores → over-refuses) — "the lever is primitive calibration, not verify
-architecture." So calibration precedes architecture.
+**Delivery — a post-session trust score, not a live gate.** The judge runs
+*after* each session over that session's drill-down claims and posts an over-time
+trust metric to Langfuse — the same shape as the other per-session scores. It does
+**not** block or hedge a spoken answer. (An in-hot-path gate was built and shipped
+behind a flag, then retired — see "Tried and retired" below — because it produced
+no useful live signal; it stays paused, not deleted.) Precision-first: a false
+memory spoken as fact is silently corrupting, a missed recall is self-correcting.
+
+**The judge is one verdict primitive, not a 4-stage chain.** The standard shape
+(Decompose → Align → Verdict → Aggregate; roots FActScore 2305.14251, SAFE
+2403.18802) **collapses** for this surface: Decompose is free (the tool's claims
+are already atomic), Align is settled (entail each claim against the raw source
+lines — the 2026-07-17 arm race, `evaluations.md` E7), and Aggregate is a trivial
+per-session roll-up. What remains is one call — `entail(claim, raw_source) →
+{ground | hedge | reject}` (+ a leap-type tag) — plus the roll-up. This matches
+the 2026-07-17 finding that *"the lever is primitive calibration, not verify
+architecture"*: the primitive is the whole thing, so calibrate it, don't build a
+grid on top.
+
+**Judge model — `claude-sonnet-5`, cross-family to the SUT.** Cross-family
+(the agent runs `gpt-4.1-mini`) avoids same-family self-preference (2410.21819).
+Cheaper options were ruled out on evidence: **Ollama Cloud** can't do structured
+output at all (returns prose, not schema) and its capable models are
+subscription-gated + ~39 s/call; **Groq** hosts no cross-family model that
+supports `json_schema` today; **Haiku** was callable and fast but too lenient on
+fabrication (see the gate below).
+
+**Calibrated against the 100-claim human gold, and it passed** (`evaluations.md`
+E10). Haiku missed more than half the fabrications (leak-recall 0.44, 3 outright
+leaks); Sonnet-5 caught 15/16 with **zero** fabrications waved through as fact
+(leak-recall 0.94, κ 0.59). Its residual disagreement is almost all in the *safe*
+direction (over-cautious on true-ground claims), which makes the trust metric
+slightly pessimistic rather than falsely reassuring.
+
+**What it emits — up to three per-session scores** (exact set still being fixed
+against the taxonomy): a **fabrication / leak rate** (F5–F6, the headline), an
+**unlicensed-leap rate** (F7 + the leap taxonomy — noisier, wider error bars per
+E10), and a deterministic **structural-integrity** flag (F3/F4/F8 — works even
+before the judge is trusted). Recall / false-refuse is deliberately excluded
+(self-correcting).
+
+**Built to extend.** Scope is `ask_about_content` today because it's the only
+surface whose output is already claim-structured; the judge + roll-up are shaped
+so the initial fetch summary, then other spoken output, can be scored later
+without a rewrite once they emit claims.
 
 ## Tried and retired — the in-tool verifier lifecycle (0.46.2 → 0.46.10)
 

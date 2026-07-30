@@ -131,6 +131,43 @@ verifier changes were validated cheaply against production, and why the
 `agent_session` fixtures were *not* used for the verifier (they mock at the
 tool-dispatch boundary, so the real verifier never executes).
 
+## E10 — Judge calibration: does a cheap cross-family judge match the gold? (2026-07-30)
+
+**Question:** can an off-the-shelf judge reproduce the 100-claim human gold's
+ternary verdicts well enough to post as a per-session trust score — and which
+model?
+
+**Method:** the single verdict primitive — `entail(claim, raw_source) →
+{ground/hedge/reject}` — run over all 100 `screen_gold` claims, **reusing the exact
+labeling packet + leak-averse rubric the gold was adjudicated under** (so
+disagreement reflects the judge, not a rubric mismatch). Scored judge-vs-gold on
+**Cohen's κ**, **leak-recall** (recall on gold-`reject` — the fabrications), and
+the full confusion matrix. Harness: `grader_validation/claim_faithfulness/`
+(`judge.py` + `calibrate.py`, cross-family Anthropic judge via `langchain-anthropic`,
+isolated from the ChatOpenAI-only `core.llm` until this gate passed).
+
+**Result:** the cheap judge **failed**, the escalated one **passed** — and it was
+the *model*, not the architecture, that moved the number (confirming E8's "lever
+is primitive calibration"):
+
+| Judge | κ | leak-recall | fabrications waved through as fact |
+|---|---|---|---|
+| Haiku | 0.38 | 0.44 (7/16) | 3 |
+| **Sonnet-5** | **0.59** | **0.94 (15/16)** | **0** |
+
+Sonnet-5's residual disagreement is almost all the *safe* direction (17→11
+true-ground claims over-flagged as hedge/reject), so the trust metric reads
+slightly pessimistic rather than falsely reassuring. The fabrication (leak) score
+is solid; the leap/hedge axis is noisier (κ dragged by ground↔hedge confusion) and
+carries wider error bars.
+
+**Decided (2026-07-30):** judge = `claude-sonnet-5`; the 4-stage chain stays
+dissolved (single primitive); delivery = a post-session score. Cheaper judges
+ruled out on evidence — see `decisions.md` (2026-07-30 judge-model row). The
+calibration harness is built and green; **production wiring** (Anthropic provider
+into `core.llm`, per-session emission from the evaluator, Langfuse posting) is the
+next step, not yet landed.
+
 ## Designed but not yet run
 
 - **Decontextualization A/B/C** — pre-registered arms (raw-only / premise-only /

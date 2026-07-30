@@ -57,6 +57,15 @@ This structure — claims committed to source indices before the answer — is w
 makes the response checkable at all. See `approaches.md` for the mechanism and
 `evaluations.md` for why this shape was chosen over the alternatives.
 
+**How the check runs:** deterministic structural checks run live and observe-only
+(uncited / dangling / marker-leak — cheap, always-on). The semantic check — is the
+claim actually *true* against the source — is an LLM judge (`claude-sonnet-5`,
+cross-family to the agent's own model) that runs **after** each session and posts
+an over-time trust metric to Langfuse. It does **not** gate or hedge the spoken
+answer (an in-hot-path gate was built, then paused for no useful live signal). The
+judge was calibrated against a 100-claim human gold before being trusted — it
+catches 15/16 fabrications with zero waved through as fact (`evaluations.md` E10).
+
 ### Other surfaces — spoken, but not verified today (the honest boundary)
 
 These paths also speak to the user and are currently **unguarded**:
