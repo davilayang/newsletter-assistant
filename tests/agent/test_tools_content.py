@@ -271,7 +271,7 @@ async def test_fetch_user_content_cache_hit_via_subscription_no_override_falls_t
 
 @pytest.mark.asyncio
 async def test_ask_about_content_touches_cached_row() -> None:
-    from agent.tools.grounding import Claim, ContentAnswer
+    from core.grounding import Claim, ContentAnswer
 
     cached = MagicMock()
     cached.content_id = "medium::https://example.com/article"
@@ -310,7 +310,7 @@ def _verify_row() -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_ask_about_content_returns_narrative_verbatim() -> None:
-    from agent.tools.grounding import Claim, ContentAnswer
+    from core.grounding import Claim, ContentAnswer
 
     async def fake_structured(*, content, instruction, schema, caller_name):
         ans = ContentAnswer(
@@ -338,7 +338,7 @@ async def test_ask_about_content_returns_narrative_verbatim() -> None:
 @pytest.mark.asyncio
 async def test_ask_about_content_never_suppresses_uncited_claim() -> None:
     # Observe-only: an uncited/dangling claim is traced, never gated or hedged.
-    from agent.tools.grounding import Claim, ContentAnswer
+    from core.grounding import Claim, ContentAnswer
 
     async def fake_structured(*, content, instruction, schema, caller_name):
         ans = ContentAnswer(

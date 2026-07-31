@@ -158,6 +158,39 @@ _ANSWER = [
     ),
 ]
 
-SCORE_CONFIGS: list[ScoreConfig] = [*_TREND, *_GATE, *_ANSWER]
+# --- LLM-JUDGED answer verification (post-session, daemon thread) ---
+#     The Sonnet-5 judge (cross-family to the gpt-4.1-mini SUT; calibrated
+#     leak-recall 0.94 / 0 leaks vs the 100-claim human gold, evaluations E10)
+#     labels each ask_about_content claim ground/hedge/reject. These are the
+#     per-session trust line. Read from the persisted ContentAnswer JSON in
+#     core_llm_calls, posted from `run.spawn_answer_verification` on a daemon
+#     thread — NOT evaluate_session, so the async judge work runs off the sync
+#     teardown path.
+_VERIFICATION = [
+    ScoreConfig(
+        name="answer_groundedness",
+        route="online_trend",
+        description=(
+            "1 minus the fabrication rate: fraction of this session's "
+            "ask_about_content claims a cross-family LLM judge (Sonnet-5) did "
+            "NOT label a fabrication (reject). 1.0 = nothing was spoken as fact "
+            "that the source doesn't support. The precision-first trust "
+            "headline — a dip means a false memory was voiced to the user."
+        ),
+    ),
+    ScoreConfig(
+        name="answer_structural_integrity",
+        route="online_trend",
+        description=(
+            "Fraction of this session's ask_about_content claims that are "
+            "structurally clean: carry an in-range cited_indices pointer AND "
+            "their answer leaked no [i] citation marker into the spoken text. "
+            "1.0 = citation plumbing intact. Deterministic — no LLM, so it "
+            "still reports even if the judge is unavailable."
+        ),
+    ),
+]
+
+SCORE_CONFIGS: list[ScoreConfig] = [*_TREND, *_GATE, *_ANSWER, *_VERIFICATION]
 
 SCORE_NAMES: frozenset[str] = frozenset(c.name for c in SCORE_CONFIGS)

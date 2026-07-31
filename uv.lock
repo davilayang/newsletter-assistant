@@ -3020,6 +3020,7 @@ dependencies = [
     { name = "google-api-python-client" },
     { name = "google-auth" },
     { name = "google-auth-oauthlib" },
+    { name = "langchain-anthropic" },
     { name = "langchain-core" },
     { name = "langchain-openai" },
     { name = "pydantic" },
@@ -3032,6 +3033,7 @@ requires-dist = [
     { name = "google-api-python-client", specifier = "==2.188.0" },
     { name = "google-auth", specifier = "==2.47.0" },
     { name = "google-auth-oauthlib", specifier = "==1.2.4" },
+    { name = "langchain-anthropic", specifier = ">=1.5.3" },
     { name = "langchain-core", specifier = ">=1.0,<2.0" },
     { name = "langchain-openai", specifier = ">=1.0,<2.0" },
     { name = "pydantic", specifier = ">=2.12.5,<3.0.0" },
@@ -3045,7 +3047,6 @@ version = "0.46.18"
 source = { editable = "packages/eval" }
 dependencies = [
     { name = "anthropic" },
-    { name = "langchain-anthropic" },
     { name = "newsletter-knowledge" },
     { name = "openai" },
     { name = "pydantic" },
@@ -3055,7 +3056,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=0.40" },
-    { name = "langchain-anthropic", specifier = ">=1.5.3" },
     { name = "newsletter-knowledge", editable = "packages/knowledge" },
     { name = "openai", specifier = ">=2.0" },
     { name = "pydantic", specifier = ">=2" },

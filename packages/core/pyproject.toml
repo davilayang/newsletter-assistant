@@ -13,6 +13,7 @@ dependencies = [
     # Add langchain-groq if a Groq backend appears in chain configs.
     "langchain-core>=1.0,<2.0",
     "langchain-openai>=1.0,<2.0",
+    "langchain-anthropic>=1.5.3",
 ]
 
 [build-system]

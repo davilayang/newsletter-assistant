@@ -108,7 +108,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
 def buffer_answer_stats(stats: dict, answer) -> None:
     """Buffer a per-call answer_stats dict and export its claims to Langfuse.
 
-    `answer` is a `agent.tools.grounding.ContentAnswer` — its `claims` (text +
+    `answer` is a `core.grounding.ContentAnswer` — its `claims` (text +
     cited_indices) are attached as an observation on the in-flight turn trace
     so the evidence pointers are inspectable in Langfuse without ever
     entering the voice agent's ChatContext (only `rendered_answer` does).

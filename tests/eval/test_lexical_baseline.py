@@ -1,4 +1,4 @@
-from agent.tools.grounding import Claim, ContentAnswer
+from core.grounding import Claim, ContentAnswer
 from eval.grader_validation.verifier.lexical_baseline import (
     GroundingResult,
     unchecked_claims,

@@ -4,6 +4,12 @@
 import asyncio
 import logging
 
+from core.grounding import (
+    ContentAnswer,
+    answer_stats,
+    build_citable_units,
+    compose_answer_instruction,
+)
 from core.grounding_format import format_numbered_source
 from core.llm import call_structured as llm_call_structured
 from knowledge import store
@@ -20,12 +26,6 @@ from ._common import (
     persist_topic_card,
     spawn_publish_followups,
     validate_url,
-)
-from .grounding import (
-    ContentAnswer,
-    answer_stats,
-    build_citable_units,
-    compose_answer_instruction,
 )
 from .subscriptions import _FILLER_GRACE_S
 

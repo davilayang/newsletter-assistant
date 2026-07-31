@@ -9,9 +9,9 @@ import os
 from collections import Counter
 from dataclasses import dataclass
 
-from agent.tools.grounding import build_citable_units
+from core.grounding import build_citable_units
+from core.verification import judge_claim
 
-from eval.grader_validation.claim_faithfulness.judge import judge_claim
 from eval.grader_validation.claim_faithfulness.label_io import (
     build_labeling_packet,
     cohen_kappa,

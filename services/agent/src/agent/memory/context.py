@@ -142,11 +142,17 @@ def end_session_and_summarize(session_id: str) -> None:
 
     # Run session evaluators and post scores to Langfuse
     try:
-        from agent.evaluators.run import evaluate_session, post_scores_to_langfuse
+        from agent.evaluators.run import (
+            evaluate_session,
+            post_scores_to_langfuse,
+            spawn_answer_verification,
+        )
 
         scores = evaluate_session(session_id)
         if scores:
             post_scores_to_langfuse(session_id, scores)
+        # LLM judge (Sonnet-5) runs on a daemon thread, off this sync path.
+        spawn_answer_verification(session_id)
     except Exception:
         logger.warning("Session evaluation failed for %s", session_id, exc_info=True)
 

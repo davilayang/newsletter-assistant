@@ -1,6 +1,6 @@
 import re
 
-from agent.tools.grounding import Claim, build_citable_units
+from core.grounding import Claim, build_citable_units
 from eval.merge_gates.answer_faithfulness import (
     load_cases,
     load_gold,
@@ -154,7 +154,7 @@ def test_prod_content_answer_declares_claims_first():
     # under strict json_schema decoding the model commits cited claims first and
     # the spoken narrative is generated conditioned on them (grounding-by-
     # construction). This eval scores exactly that production schema.
-    from agent.tools.grounding import ContentAnswer
+    from core.grounding import ContentAnswer
 
     fields = list(ContentAnswer.model_fields)
     assert fields.index("claims") < fields.index("rendered_answer")

@@ -2,7 +2,7 @@ import json
 
 from pathlib import Path
 
-from agent.tools.grounding import build_citable_units
+from core.grounding import build_citable_units
 
 from eval.grader_validation.claim_faithfulness.schema import HarvestedClaim
 from eval.merge_gates.answer_faithfulness import FIXTURES as AQ_FIXTURES

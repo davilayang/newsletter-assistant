@@ -128,6 +128,16 @@ behind a flag, then retired — see "Tried and retired" below — because it pro
 no useful live signal; it stays paused, not deleted.) Precision-first: a false
 memory spoken as fact is silently corrupting, a missed recall is self-correcting.
 
+**Where the judge gets its input — no new storage.** The claims don't need a new
+table: every `ask_about_content` structured call already persists its full
+`ContentAnswer` output to `sessions.db` `core_llm_calls` (the `core.llm` telemetry
+chokepoint writes one row per `call_structured`), with the exact numbered source
+in the same row's `content` column. The post-session judge reads
+`session_store.get_core_llm_calls(session_id)`, filters `caller_name =
+'ask_about_content'`, parses `output` into claims, and verifies each against
+`content` — the same-row snapshot the claims were cited against. (Legacy rows
+from before the structured shape hold free prose and are skipped.)
+
 **The judge is one verdict primitive, not a 4-stage chain.** The standard shape
 (Decompose → Align → Verdict → Aggregate; roots FActScore 2305.14251, SAFE
 2403.18802) **collapses** for this surface: Decompose is free (the tool's claims

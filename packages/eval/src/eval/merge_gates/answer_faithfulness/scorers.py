@@ -1,6 +1,6 @@
 import re
 
-from agent.tools.grounding import answer_stats
+from core.grounding import answer_stats
 
 from eval.merge_gates.answer_faithfulness.schema import GoldItem, ItemOutput
 
@@ -17,7 +17,7 @@ def cite_leak(rendered_answer: str) -> bool:
 
 
 def hygiene(out: ItemOutput, units: list[str]) -> dict:
-    from agent.tools.grounding import ContentAnswer
+    from core.grounding import ContentAnswer
 
     ca = ContentAnswer(rendered_answer=out.rendered_answer, claims=out.claims)
     return answer_stats(ca, units)

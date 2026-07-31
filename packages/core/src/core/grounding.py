@@ -1,7 +1,8 @@
 import re
 
-from core.prompts import get_prompt
 from pydantic import BaseModel, Field
+
+from core.prompts import get_prompt
 
 _MAX_UNIT_CHARS = 500  # a unit longer than this won't localise a citation usefully
 

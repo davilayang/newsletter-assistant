@@ -8,7 +8,6 @@ dependencies = [
     "anthropic>=0.40",
     "pyyaml>=6",
     "pydantic>=2",
-    "langchain-anthropic>=1.5.3",
 ]
 
 [build-system]
