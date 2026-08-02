@@ -168,14 +168,28 @@ _ANSWER = [
 #     teardown path.
 _VERIFICATION = [
     ScoreConfig(
-        name="answer_groundedness",
+        name="answer_fabrication_free",
         route="online_trend",
         description=(
-            "1 minus the fabrication rate: fraction of this session's "
+            "1 minus the fabrication rate: fraction of this session's judged "
             "ask_about_content claims a cross-family LLM judge (Sonnet-5) did "
             "NOT label a fabrication (reject). 1.0 = nothing was spoken as fact "
             "that the source doesn't support. The precision-first trust "
-            "headline — a dip means a false memory was voiced to the user."
+            "headline — a dip means a false memory was voiced to the user. "
+            "Suppressed when answer_judged_coverage < 0.8 (too partial to trust); "
+            "overstatements (hedge) count as fine here — this measures fabrication "
+            "only, not over-reach."
+        ),
+    ),
+    ScoreConfig(
+        name="answer_judged_coverage",
+        route="online_trend",
+        description=(
+            "Fraction of this session's ask_about_content claims that actually "
+            "got a judge verdict. Guards answer_fabrication_free: a low value "
+            "means the judge failed/timed out on many claims, so the headline is "
+            "computed on a partial subset (and is suppressed below 0.8). A dip "
+            "here signals a judge outage or rate-limit, not an agent regression."
         ),
     ),
     ScoreConfig(
@@ -185,8 +199,8 @@ _VERIFICATION = [
             "Fraction of this session's ask_about_content claims that are "
             "structurally clean: carry an in-range cited_indices pointer AND "
             "their answer leaked no [i] citation marker into the spoken text. "
-            "1.0 = citation plumbing intact. Deterministic — no LLM, so it "
-            "still reports even if the judge is unavailable."
+            "1.0 = citation plumbing intact. Deterministic — no LLM, computed "
+            "over ALL claims, so it still reports even if the judge is unavailable."
         ),
     ),
 ]

@@ -18,13 +18,22 @@ from eval.grader_validation.claim_faithfulness.label_io import (
     load_screen_claims,
     load_screen_gold,
 )
+
+
+def _reject_vs_rest(label: str) -> str:
+    # The trust score only penalises `reject`, so calibration that matters is
+    # agreement on the reject boundary — collapse ground+hedge into one class.
+    return "reject" if label == "reject" else "ok"
+
+
 from eval.merge_gates.answer_faithfulness import load_cases
 
 
 @dataclass(frozen=True)
 class CalibrationReport:
     leak_recall: float
-    kappa: float
+    kappa: float  # ternary ground/hedge/reject agreement
+    binary_kappa: float  # reject-vs-rest agreement — the decision-relevant number
     confusion: Counter[tuple[str, str]]  # (gold, judge) -> count; missing = 0
 
 
@@ -39,6 +48,9 @@ def score_agreement(pairs: list[tuple[str, str]]) -> CalibrationReport:
     return CalibrationReport(
         leak_recall=leak_recall,
         kappa=cohen_kappa(gold, judge),
+        binary_kappa=cohen_kappa(
+            [_reject_vs_rest(g) for g in gold], [_reject_vs_rest(j) for j in judge]
+        ),
         confusion=Counter(pairs),
     )
 
@@ -74,7 +86,8 @@ def _format(report: CalibrationReport, n: int) -> str:
     ]
     return "\n".join(
         [
-            f"n={n}  kappa={report.kappa:.3f}  leak_recall={report.leak_recall:.3f}",
+            f"n={n}  kappa={report.kappa:.3f}  binary_kappa={report.binary_kappa:.3f}"
+            f"  leak_recall={report.leak_recall:.3f}",
             "",
             header,
             *rows,

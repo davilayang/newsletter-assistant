@@ -27,7 +27,8 @@ EXPECTED_NAMES = frozenset(
         "answer_uncited_rate",
         "answer_dangling_rate",
         "answer_claim_count",
-        "answer_groundedness",
+        "answer_fabrication_free",
+        "answer_judged_coverage",
         "answer_structural_integrity",
     }
 )

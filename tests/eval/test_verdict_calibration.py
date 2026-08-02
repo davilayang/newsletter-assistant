@@ -33,6 +33,22 @@ def test_kappa_known_value():
     assert score_agreement(pairs).kappa == approx(0.6)
 
 
+def test_binary_kappa_collapses_reject_vs_rest():
+    # The score only acts on `reject`, so binary kappa collapses ground+hedge
+    # into one "not-reject" class. A judge that swaps ground<->hedge (the fuzzy
+    # boundary) but never mislabels a reject is PERFECT in the binary view,
+    # even though ternary kappa is dragged below 1.0 by that swap.
+    pairs = [
+        ("reject", "reject"),
+        ("ground", "hedge"),  # ternary disagreement, binary agreement
+        ("ground", "ground"),
+        ("hedge", "hedge"),
+    ]
+    report = score_agreement(pairs)
+    assert report.binary_kappa == 1.0
+    assert report.kappa < 1.0  # ternary penalises the ground/hedge swap
+
+
 def test_confusion_counts_gold_by_judge():
     pairs = [("ground", "ground"), ("ground", "reject"), ("reject", "reject")]
     conf = score_agreement(pairs).confusion

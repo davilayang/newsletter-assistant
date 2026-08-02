@@ -88,14 +88,29 @@ this score to what it measures (`response_verbosity_creep`).
 - **Move `answer_coverage`** to kp's OFFLINE coverage eval.
 - **Surface-tag** `answer_uncited_rate` + `answer_dangling_rate` so the same
   scores later cover the fetch narrative, not just the drilldown tool.
-- **Build `leak_rate`** — the headline "what fraction of claims are actually
-  wrong/overstated vs the cited source?". Blocked until its LLM judge clears the
-  reliability gate (validated Cohen's κ + re-run flip-rate vs the committed
-  `claim_faithfulness` gold) and a pairing companion is named.
+- **`leak_rate` — SHIPPED** as the LLM-judged verification block (three scores,
+  below). The judge cleared the reliability gate (Sonnet-5 vs the 100-claim
+  `claim_faithfulness` gold: binary κ 0.716 reject-vs-rest, leak-recall 0.94, 0
+  fabrications waved through — `grader_validation` E10). Named
+  `answer_fabrication_free` rather than `leak_rate` (1.0 = good, matches the
+  `answer_*` family; "leak" historically meant wrong *or* overstated, this score
+  is fabrication-only).
+
+**LLM-judged verification block — shipped (3 scores, post-session daemon thread):**
+
+| Score | Flavor | Plain question | Standing |
+|---|---|---|---|
+| `answer_fabrication_free` | precision (headline) | What fraction of judged claims were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged claims; **suppressed below 0.8 `answer_judged_coverage`** so a partial judge outage can't inflate it. Overstatements (`hedge`) count as fine — fabrication-only. |
+| `answer_judged_coverage` | health/guardrail | What fraction of the session's claims actually got a verdict? | Shipped. Makes the headline believable; a dip = judge outage/rate-limit, not an agent regression. |
+| `answer_structural_integrity` | deterministic | What fraction of claims are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL claims (the judge cap crops judging only), so it reports even under a total judge outage. |
+
+Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
+taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 
 Net target: **10 live scores** — the 7 reliability/safety tiles (fixed), plus
-`leak_rate` + `uncited_rate` + `dangling_rate` (surface-tagged), with
-`answer_coverage` and `answer_claim_count` retired from the live board.
+`answer_fabrication_free` + `answer_judged_coverage` + `answer_structural_integrity`,
+with `answer_coverage` and `answer_claim_count` retired from the live board and
+`uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`.
 
 ---
 
