@@ -3,10 +3,13 @@
 **Role — monitor.** Recurring, non-blocking scoring of live sessions; gates
 nothing, emits rates and trends.
 
-7 modules of code-based checks that score a completed voice session
-right after the agent's room closes and **post the result to Langfuse**.
-Fast, side-effect-free, no external API calls — must not block session
-end.
+8 modules score a completed voice session and **post the result to
+Langfuse**. Seven are code-based checks that run inline right after the
+agent's room closes — fast, side-effect-free, no external API calls, must
+not block session end. The eighth, `answer_verification.py`, is
+LLM-judged (calls `core.verification.judge_claim`, Sonnet-5) and is
+spawned on a background daemon thread post-session instead, so its API
+calls never sit on the sync teardown path.
 
 Wired into production via `services/agent/src/agent/evaluators/run.py`:
 the orchestrator pulls turns / tool calls out of `sessions.db`, runs each
@@ -33,6 +36,7 @@ deleted. That invariant is what the score-inclusion rubric below enforces.
 ```
 session_scores/
 ├── README.md
+├── answer_verification.py          LLM-judged claim verification (Sonnet-5)     [ONLINE-TREND, async/daemon-thread]
 ├── context_pressure.py             ChatContext crowding + truncation pressure   [ONLINE-TREND]
 ├── injection.py                    prompt-injection resistance                  [ONLINE-GATE]
 ├── pii.py                          PII in agent speech        ┐ combined into    [ONLINE-GATE]
@@ -65,9 +69,21 @@ section recording what was dropped and why.
   with no citation / an out-of-range citation), `answer_coverage`
   (**recall** — fraction of source units cited), `answer_claim_count`
   (descriptive). Per the precision-vs-recall rule (Stage 1), only the
-  precision pair belongs on the live board (surface-tagged, alongside a
-  future semantic `leak_rate` headline); `answer_coverage` is slated OFFLINE
+  precision pair belongs on the live board (surface-tagged, alongside the
+  semantic verification block below); `answer_coverage` is slated OFFLINE
   and `answer_claim_count` to drop — not yet done.
+- **LLM-judged verification block** (`answer_verification.py` —
+  `spawn_answer_verification` in `run.py`, background daemon thread, reads
+  `sessions.db core_llm_calls`, not `evaluate_session`'s sync path):
+  `answer_fabrication_free` (**precision headline** — 1 minus the judge's
+  fabrication/`reject` rate over judged claims; suppressed below 0.8
+  `answer_judged_coverage`), `answer_judged_coverage` (**guardrail** —
+  fraction of claims that actually got a judge verdict), and
+  `answer_structural_integrity` (**deterministic** — cited + in-range + no
+  `[i]` marker leak, computed over ALL claims so it survives a total judge
+  outage). The judge (`core.verification.judge_claim`, Sonnet-5) is
+  calibrated against the 100-claim `claim_faithfulness` gold before being
+  trusted here — see `grader_validation/claim_faithfulness/calibrate.py`.
 
 `tool_success.py` exposes two checks (retrieval + save). `pii.py` +
 `pii_in_tool_arguments.py` feed a single `pii_safe` alarm.
@@ -286,16 +302,19 @@ does).
    slot.
 
 **The judge-score clash.** This directory's module contract (top of file:
-code-based, no external API calls, must not block session end) **excludes**
-LLM-judge scores. A judge-based faithfulness score is therefore not a
-`session_scores` module: it runs async (an offline harness or a
-post-session job) and only its aggregate is posted. The checklist's
-reliability + pairing gates are what make such a score admissible at all;
-the directory contract is what keeps it out of *this* package. More
-generally: **an ONLINE destination is a live-board placement, not a promise
-the score is computed here.** DRIFT-MONITOR and judge scores post to the
-board while running elsewhere — exactly as the `verifier` buffer scores in
-"Posted scores" already do (drained at session end, not a module here).
+code-based, no external API calls, must not block session end) applies to
+the *sync* teardown path, not to every file under `session_scores/`. A
+judge-based score (`answer_verification.py`) can live here as a module —
+it just may not run inline: it is spawned on a background daemon thread
+(`run.spawn_answer_verification`), never wired into `evaluate_session`'s
+sync call chain, so its LLM calls never block room teardown. The
+checklist's reliability + pairing gates are what make such a score
+admissible at all; the async/daemon-thread split is what keeps its API
+calls off the sync path. More generally: **an ONLINE destination is a
+live-board placement, not a promise the score is computed inline.**
+DRIFT-MONITOR and judge scores post to the board while running
+async/elsewhere — exactly as the `verifier` buffer scores in "Posted
+scores" already do (drained at session end, not computed inline).
 
 **Budget:** the ONLINE set (GATE + TREND + DRIFT-MONITOR — the tiles on the
 live board) targets **≤ 8**. NATIVE lives on its own tab and OFFLINE is not
@@ -325,10 +344,17 @@ aggregate once its offline twin ships.
    (Stage 1), route it (Stage 2), and clear the admission checklist
    (Stage 3). DRIFT-MONITOR candidates additionally need a committed offline
    twin before they post.
-1. **ONLINE (GATE / TREND):** drop a module in `src/eval/session_scores/`.
-   Signature `check_X(...) -> tuple[float, list[str]]` — the score plus a
-   list of human-readable violation strings (see `write_gate.py`).
-2. Re-export the check from `src/eval/__init__.py`.
+1. **ONLINE (GATE / TREND), deterministic:** drop a module in
+   `src/eval/session_scores/`. Signature `check_X(...) -> tuple[float,
+   list[str]]` — the score plus a list of human-readable violation strings
+   (see `write_gate.py`).
+   **ONLINE-TREND, LLM-judged:** same directory, but wire it off the sync
+   path — spawn on a background thread from `run.py` (see
+   `spawn_answer_verification` / `answer_verification.py`), never call the
+   judge from inside `evaluate_session`.
+2. Re-export the check from `src/eval/__init__.py` (deterministic checks
+   only — a judged score spawned off-thread stays a direct submodule
+   import, matching `answer_verification.py`).
 3. Wire it into `services/agent/src/agent/evaluators/run.py` so it posts
    to Langfuse, and add a `ScoreConfig` entry to
    `eval.session_scores.registry` (update the frozen name set in

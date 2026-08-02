@@ -13,10 +13,10 @@ for the closed 5-role vocabulary each category owns exactly one of.
 | Category | Role | When | What | Reference |
 |---|---|---|---|---|
 | `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
-| `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
+| `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-claim gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
 | `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape), `session_summary` (the summariser prompt contract) | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md), [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md), [`src/eval/merge_gates/answer_faithfulness/README.md`](src/eval/merge_gates/answer_faithfulness/README.md), [`src/eval/merge_gates/session_summary/README.md`](src/eval/merge_gates/session_summary/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
-| `eval.session_scores`    | monitor | After every voice session | Deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
+| `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; one LLM-judged score (`answer_verification.py`, Sonnet-5) runs off the sync path on a daemon thread | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
 `eval._shared` is not an eval surface — cross-category substrate only
 (`common.py`: `load_source` + `load_golden`; `eval_client.py`:
@@ -74,7 +74,7 @@ Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close 
 
 Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `merge_gates/` catches pre-deploy regressions; `session_scores/` catches production drift; `ab_tests/` keeps prompt iterations honest; `session_replays/` localises forensic root cause; `grader_validation/` keeps the judges that score the others honest.
 
-The structural split is load-bearing: `session_scores` is **fast, side-effect-free, no external API calls** (must not block session end); `merge_gates`, `ab_tests`, and `grader_validation` **call real LLMs** and are run by hand or in CI when iterating on a prompt.
+The structural split is load-bearing: `session_scores` is **fast, side-effect-free, and must not block session end** — its one LLM-judged score (`answer_verification.py`) runs off the sync path on a background thread instead of inline; `merge_gates`, `ab_tests`, and `grader_validation` **call real LLMs** on the request/CI path and are run by hand or in CI when iterating on a prompt.
 
 ## Iteration workflow — landing prompt / code changes with receipts
 
@@ -148,7 +148,7 @@ packages/eval/
 │   ├── grader_validation/             ← grader checked vs hand labels
 │   │   ├── claim_faithfulness/        ← claim-level fabrication gold
 │   │   │   ├── fixtures/screen_gold.jsonl
-│   │   │   └── harvest.py, label_io.py, schema.py, README.md
+│   │   │   └── harvest.py, label_io.py, schema.py, calibrate.py, README.md
 │   │   ├── hand_verdicts.jsonl        ← shared calibration corpus
 │   │   └── verifier/                  ← grounding lexical-check baseline
 │   │       ├── fixtures/verifier_golden.yaml
@@ -175,7 +175,7 @@ packages/eval/
 │   │   └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
 │   └── session_scores/                ← monitor: online Langfuse scorers
 │       ├── README.md
-│       └── ... (7 scorer modules)
+│       └── ... (8 scorer modules — 7 deterministic + 1 LLM-judged, daemon-thread)
 └── pyproject.toml
 ```
 
