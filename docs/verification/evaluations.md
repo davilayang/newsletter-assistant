@@ -74,9 +74,12 @@ These are the always-on tripwires for the *structural* failures (F3/F4/F8/F14) �
 they cannot see semantic faithfulness. The **2026-07-25 precision-first decision**
 sharpens this: the live board goes **precision-only** — drop `answer_coverage` (a
 length-confounded recall proxy → kp's offline eval) and `answer_claim_count`
-(informational), keep uncited/dangling, and build the semantic `leak_rate` as the
-**offline** headline. Rationale: "recall miss = missed opportunity, self-correcting;
-precision failure = false memory, silently corrupting." Live-registry state:
+(informational), keep uncited/dangling, and build the semantic `leak_rate` headline.
+Rationale: "recall miss = missed opportunity, self-correcting; precision failure =
+false memory, silently corrupting." **As shipped (E10):** uncited/dangling folded
+into one `answer_structural_integrity` score, and `leak_rate` landed as the
+**per-session** `answer_fabrication_free` (the earlier plan pencilled it offline;
+the calibrated judge made a per-session score affordable). Live-registry state:
 `packages/eval/src/eval/session_scores/SCORE_LEDGER.md`.
 
 ## E6 — Claim-level faithfulness gold (offline, semantic) — in progress

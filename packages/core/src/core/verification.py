@@ -4,8 +4,10 @@ the 2026-07-30 calibration). Uses the same `RUBRIC` the human gold was
 adjudicated under, so judge-vs-gold disagreement reflects the judge, not a
 rubric mismatch.
 
-Isolated here for the calibration harness — not yet wired into core.llm
-(whose chain factory is ChatOpenAI-only). Production wiring is the next step.
+Lives in core (not core.llm, whose chain factory is ChatOpenAI-only) so both
+the offline calibration harness and the post-session scorer
+(`eval.session_scores.answer_verification`) import the same judge. Consumed
+post-session on a daemon thread, never in the live answer path.
 """
 
 from typing import Any, Literal, cast
