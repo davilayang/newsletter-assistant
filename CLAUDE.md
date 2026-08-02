@@ -133,6 +133,8 @@ uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare m
 
 **Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`).
 
+**Long-term result storage.** Headline eval / benchmark / calibration results (a κ, a recall/precision, a decision number that picked an arm or cleared a gate) are recorded to the Notion **"Knowledge OS — Eval Runs"** database (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes` (numbers a fresh reader can interpret without the run). `results/*.json` is gitignored scratch, not the record of record. Surface the candidate rows and confirm before writing — same surface-then-confirm rule as the Decisions DB.
+
 ## Entry Points (via `poe`)
 
 ```bash

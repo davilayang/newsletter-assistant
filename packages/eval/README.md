@@ -2,6 +2,8 @@
 
 Evaluation harness for the voice-AI knowledge assistant. **This README is the cross-category index** — each category has its own README with the full reference for that surface.
 
+> **Recording results for the long term.** Headline results from any category (a κ, a recall/precision, the number that picked an arm or cleared a gate) go to the Notion **"Knowledge OS — Eval Runs"** DB (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes`. `results/*.json` here is gitignored scratch, not the record of record. Surface the rows and confirm before writing (same rule as the Decisions DB).
+
 ## Categories
 
 Five workflow categories, one router each. Category names are derived from
