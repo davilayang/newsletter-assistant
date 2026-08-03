@@ -160,7 +160,7 @@ _ANSWER = [
 
 # --- LLM-JUDGED answer verification (post-session, daemon thread) ---
 #     The Sonnet-5 judge (cross-family to the gpt-4.1-mini SUT; calibrated
-#     leak-recall 0.94 / 0 leaks vs the 100-claim human gold, evaluations E10)
+#     leak-recall 0.94 / 0 leaks vs the 100-claim human gold, docs/verification/evaluations.md E10)
 #     labels each ask_about_content claim ground/hedge/reject. These are the
 #     per-session trust line. Read from the persisted ContentAnswer JSON in
 #     core_llm_calls, posted from `run.spawn_answer_verification` on a daemon
