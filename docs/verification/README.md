@@ -11,10 +11,11 @@ agent says grounded on a given content.
 | [`approaches.md`](approaches.md) | The failure-mode taxonomy + every way to verify — current, tried-and-retired, considered-not-built, with the why-not | "What have we actually tried, and why did the alternatives lose?" |
 | [`decisions.md`](decisions.md) | The locked / pending / reversed decisions, aggregated from the Notion Decisions DB | "What's settled and who decided it?" |
 | [`evaluations.md`](evaluations.md) | The evals that judged each implemented approach + their results | "What's the evidence?" |
+| [`maturity-axes.md`](maturity-axes.md) | The map of the space verification travels through — 7 grounding-track axes, where we are on each, and why the next move is deferred | "How far does this still have to go, and what's next?" |
 
 Reading order for a cold reader: this file → `approaches.md` (what we do and why
 the alternatives lost) → `decisions.md` (the locked calls) → `evaluations.md`
-(the evidence).
+(the evidence) → `maturity-axes.md` (the road still ahead).
 
 ## Problem statement
 

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Verification maturity map — `docs/verification/maturity-axes.md`.** Locates the shipped verifier in the wider space it has to travel and names the 7 grounding-track axes (scope, timing, detection reach, remediation policy, reference type, judge-trust-per-surface, unit-of-judgment/decomposition error) plus two deliberately-separate tracks (voice-delivery quality, answer quality). Records why the next move — climbing the remediation axis to act on failures — is deferred until the measurement is fully specified (split detection from remediation, add the decomposition-error axis). Frame was adversarially reviewed the same day and reshaped from an initial 5-axis draft. (`docs/verification/maturity-axes.md`, `docs/verification/README.md`)
+
 ---
 
 ## [0.46.19] — 2026-08-02
