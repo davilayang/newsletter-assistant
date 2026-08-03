@@ -1,0 +1,166 @@
+# Maturity axes — how far verification has to travel
+
+What this doc is: the **map of the space** agent-response verification moves
+through, so any given piece of work can be located ("we're extending axis 4, not
+axis 1") and so the next move is chosen deliberately rather than by momentum.
+`approaches.md` holds *what we tried*; `decisions.md` holds *what's locked*; this
+holds *which direction is which, and how far each one still has to go*.
+
+Everything shipped today (post-session `claude-sonnet-5` judge over
+`ask_about_content` claims + three trust scores; calibrated binary κ 0.716 /
+leak-recall 0.94 vs a 100-claim human gold) sits in **one corner** of this space:
+
+```
+scope     = ask_about_content only
+timing    = offline (post-session daemon)
+detection = claim-level LLM judge + deterministic structural check
+remediation = none (observe-only)
+reference = source-faithfulness (the fetched article)
+```
+
+Maturity is not "make the judge better." It is **how much of the space the
+verification program covers** — which surfaces, judged against what truth, acted
+on how, and with what confidence the judge itself is still calibrated.
+
+## The two tracks
+
+Verification here means **faithfulness / grounding** — is what the agent said
+true against the substrate it should be true against. That is a distinct eval
+program from two neighbours that are deliberately *out of this frame*:
+
+- **Voice-delivery quality** — STT mis-transcription, TTS mispronunciation,
+  latency, barge-in handling. Shares no truth-anchor with grounding; a perfectly
+  grounded claim can still be garbled in the ear. Separate surface, separate eval.
+- **Answer quality** — helpfulness, completeness, and whether the answer actually
+  resolves the question asked. A fully-grounded, fully-cited answer can still miss
+  the point. Also separate — grounding is necessary, not sufficient, for a good
+  answer.
+
+Folding either into the grounding axes overloads them (see the axis-1 note
+below). They are named here only so the boundary is explicit.
+
+## The grounding-track axes (7)
+
+Each axis is a maturity ladder; today's position is marked **◀ here**.
+
+### 1. Scope — which agent messages get verified
+
+`ask_about_content` **◀ here** → the initial fetch narrative summary → recall
+answers (wiki / notes / briefs) → articulation prompts + tie-backs → free
+main-agent turns.
+
+Extending scope is **not "more of the same verifier."** Each message type has a
+different truth anchor (or none) — so a new scope forces a choice on axis 4 and a
+new calibration on axis 5. Scope must also stay clean of *quality dimension*:
+"which message type" (this axis) is not "which quality dimension" (the separate
+answer-quality track). Blurring the two is how this axis silently absorbs work it
+shouldn't own.
+
+### 2. Timing — when the check runs
+
+offline / post-session **◀ here** → near-real-time (between turns) → in-turn
+(before the words are spoken).
+
+Cost-coupled: a Sonnet-class judge cannot run inside a voice turn's latency
+budget. The deterministic structural check is the only verifier cheap enough to
+run live today — so "go realtime" means "which cheap signal fires in-turn,"
+not "run the same judge faster." Realtime timing is *also* useful without in-turn
+gating — for routing, tracing, adaptive logging, and next-turn repair — so this
+axis is not merely a prerequisite for axis 3b.
+
+### 3a. Detection reach — what the check can *catch*
+
+structural plumbing (cited + in-range + no marker leak) **◀ here, deterministic**
++ claim-level fabrication (`reject`) **◀ here, LLM judge** → overstatement
+(`hedge`) as a first-class signal → omission (a caveat the source carried that the
+answer dropped) → misattribution → cross-turn contradiction.
+
+This is *can we see the failure*. It is deliberately kept separate from what we do
+about it (3b) — collapsing the two is the exact confusion the project already
+lived through, where a working detector was thrown out because its *remediation*
+(hard-gating the live turn) hurt. Keep the detector's reach and the action policy
+on different axes so that lesson stays legible.
+
+### 3b. Remediation policy — what happens once a failure is caught
+
+observe (post a score) **◀ here** → alert (dashboard dip a human reviews) →
+soft-remediate (append a caveat / hedge the spoken answer) → hard-gate
+(regenerate or refuse before speaking) → **contamination control past the current
+turn** (mark the memory item untrustworthy, suppress its downstream reuse, repair
+on a later turn).
+
+The last rung matters more here than in a stateless chatbot: this OS writes
+answers into durable typed-claim memory, so a fabrication that is spoken-and-gone
+is less damaging than one persisted and later recalled as the user's own knowledge.
+Remediation therefore extends *beyond* the turn, not just within it. Hard-gating
+(the expensive end) requires realtime timing (axis 2); observe / alert / post-hoc
+memory-marking do not.
+
+### 4. Reference type — what "grounded" is measured against
+
+source-faithfulness — the fetched article **◀ here** → conversation-faithfulness
+(does the answer contradict something said earlier this session) → world-knowledge
+correctness (recall / unsourced claims — there is *no source to diff against*,
+needs a retrieval-augmented or knowledge judge) → claim-provenance (is the agent
+laundering the user's own words as source, or source as its own voice — the typed
+`source` / `user` / `derived` classes of the OS framing).
+
+Axis 1 cannot advance without picking a reference here: a recall answer graded
+against the fetched article is a category error. Conversation-faithfulness is the
+cheapest next reference — the transcript is already in hand, no new retrieval.
+
+### 5. Judge-trust per surface — the eval-of-the-eval
+
+one gold, one message type, N=100, calibrated once **◀ here** → per-surface gold +
+calibration → drift monitoring as prompts/models change → periodic re-gold.
+
+κ 0.716 / leak-recall 0.94 certifies the judge **on drill-down claims only**. A
+judge trusted there is *not* automatically trusted on recall answers or summaries.
+Every move along axis 1 owes a fresh gold + re-calibration here — this axis is the
+tax on scope expansion, and the reason scope is not free.
+
+### 6. Unit of judgment — the decomposition is part of the instrument
+
+whole answer → **claim-level, decomposition trusted as given ◀ here** →
+decomposition-error audited → adversarial-split / omission audited.
+
+Today the checker trusts the sub-agent's own split of its answer into claims
+(`ContentAnswer.claims`). But that split *is* part of the measurement instrument,
+not a neutral input: a false statement smeared across two individually-hedgeable
+fragments, or a risky claim the decomposer simply never emitted, defeats a
+perfectly calibrated claim-level judge — and the current frame would register
+nothing wrong. This is a sibling to axis 5 (trust in the instrument), distinct
+from axis 1 (which *messages*): even within the one shipped surface, the
+decomposition step has its own unaudited error.
+
+## Couplings
+
+- **1 ↔ 4 ↔ 5.** A new scope forces a new reference, which forces a new gold +
+  calibration. Scope expansion is never a solo move.
+- **3b(hard-gate) → 2.** Only the *hard-gate* rung of remediation needs realtime;
+  observe / alert / post-hoc memory-marking run fine offline.
+- **6 taxes 1 too.** Each new message type also needs its decomposition step
+  audited, not just its judge re-calibrated.
+
+## Sequencing stance — deferred, deliberately
+
+The tempting next move is to climb axis 3b (start acting — alert / soft-gate) on
+the surface we already trust: a verifier nobody acts on is just telemetry. That is
+held back on purpose. Advancing an **action policy** before the **measurement** is
+fully specified — before axis 6 (decomposition error) is on the board and axis 3a
+detection reach is separated from 3b remediation — means optimising what we *do*
+about failures on top of a detector whose blind spots aren't yet mapped. First
+finish specifying detection (split 3a/3b, add axis 6); then re-derive which action
+policy is worth building. The one exception that needs no new detection maturity is
+the post-hoc **contamination-control** rung of 3b (mark a rejected claim's memory
+item untrustworthy) — cheap, offline, and directly protective of the durable
+memory the whole OS is built on.
+
+## Provenance
+
+Frame drafted 2026-08-03 alongside the PR #471 ship. Structure revised the same
+day after an adversarial second-opinion pass (Codex, read-only): the original
+draft had five axes and collapsed detection with remediation into one; the review
+split that axis, added the unit-of-judgment axis (6), loosened the
+timing↔action coupling, and flagged voice-delivery + answer-quality as separate
+tracks rather than a sixth axis. Those changes are folded in above.
