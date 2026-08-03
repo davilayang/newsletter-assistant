@@ -118,18 +118,27 @@ async def score_answer_verification(session_id: str, db_path=None) -> dict[str, 
 
     labels = await asyncio.gather(*(_label(p) for p in judge_packets))
     verdicts = [lbl for lbl in labels if lbl is not None]
-    return aggregate_verification(verdicts, structural_clean)
+    # Coverage measures judge success over the claims actually submitted, not
+    # over every claim — hitting the cap is not a judge outage.
+    return aggregate_verification(
+        verdicts, structural_clean, n_submitted=len(judge_packets)
+    )
 
 
 _COVERAGE_FLOOR = 0.8  # below this, the fabrication headline is too partial to trust
 
 
 def aggregate_verification(
-    verdicts: list[str], structural_clean: list[bool]
+    verdicts: list[str],
+    structural_clean: list[bool],
+    n_submitted: int | None = None,
 ) -> dict[str, float]:
     """Build the trust scores. `structural_clean` = per-claim flag over ALL
-    claims (the denominator for coverage); `verdicts` = judge labels for only the
-    claims the judge actually scored. All scores are 1.0 = good.
+    claims; `verdicts` = judge labels for only the claims the judge actually
+    scored. `n_submitted` = how many claims were sent to the judge (defaults to
+    all claims); coverage is `len(verdicts) / n_submitted` so a session that hit
+    the per-session cap reads as fully-covered, not a judge outage. All scores
+    are 1.0 = good.
 
     - `answer_structural_integrity` — deterministic clean-rate over all claims;
       posts whenever claims exist (survives a total judge outage).
@@ -142,9 +151,10 @@ def aggregate_verification(
     """
     scores: dict[str, float] = {}
     n_all = len(structural_clean)  # structural covers every claim → total count
+    denom = n_submitted if n_submitted is not None else n_all
     if n_all:
         scores["answer_structural_integrity"] = sum(structural_clean) / n_all
-        coverage = len(verdicts) / n_all
+        coverage = len(verdicts) / denom if denom else 0.0
         scores["answer_judged_coverage"] = coverage
         if verdicts and coverage >= _COVERAGE_FLOOR:
             reject_rate = sum(1 for v in verdicts if v == "reject") / len(verdicts)

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Answer-verification review fixes.** `answer_judged_coverage` now divides by the number of claims actually sent to the judge (not every claim), so a session that hits the per-session claim cap reads as fully-covered instead of a false judge-outage that would suppress the `answer_fabrication_free` headline. Corrected the `docs/verification/README.md` code map (the grounding primitives live in `core/grounding.py`, not the deleted `agent/tools/grounding.py`) and hoisted a mid-file import in `calibrate.py`. (`packages/eval/src/eval/session_scores/answer_verification.py`, `docs/verification/README.md`, `packages/eval/src/eval/grader_validation/claim_faithfulness/calibrate.py`)
+
 ---
 
 ## [0.46.19] — 2026-08-02

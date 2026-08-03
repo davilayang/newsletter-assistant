@@ -98,3 +98,13 @@ def test_judge_outage_posts_structural_and_zero_coverage():
         "answer_structural_integrity": 0.5,
         "answer_judged_coverage": 0.0,
     }
+
+
+def test_cap_hit_reads_as_full_coverage_not_outage():
+    # 100 claims but only the first 60 were submitted to the judge (per-session
+    # cap), all 60 judged fine → coverage is over the 60 submitted, not 100, so
+    # a capped session reads fully-covered and keeps its fabrication headline.
+    scores = aggregate_verification(["ground"] * 60, [True] * 100, n_submitted=60)
+    assert scores["answer_judged_coverage"] == 1.0
+    assert scores["answer_fabrication_free"] == 1.0
+    assert scores["answer_structural_integrity"] == 1.0

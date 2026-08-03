@@ -18,15 +18,13 @@ from eval.grader_validation.claim_faithfulness.label_io import (
     load_screen_claims,
     load_screen_gold,
 )
+from eval.merge_gates.answer_faithfulness import load_cases
 
 
 def _reject_vs_rest(label: str) -> str:
     # The trust score only penalises `reject`, so calibration that matters is
     # agreement on the reject boundary — collapse ground+hedge into one class.
     return "reject" if label == "reject" else "ok"
-
-
-from eval.merge_gates.answer_faithfulness import load_cases
 
 
 @dataclass(frozen=True)
