@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-from agent.tools.grounding import (
+from core.grounding import (
     Claim,
     ContentAnswer,
     build_citable_units,  # noqa: F401 — re-exported

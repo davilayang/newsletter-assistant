@@ -1,7 +1,7 @@
 import pytest
 
+from core.verification import ClaimVerdict
 from eval.grader_validation.claim_faithfulness import explode, label_io
-from eval.grader_validation.claim_faithfulness.schema import ClaimVerdict
 
 pytestmark = pytest.mark.claim_faithfulness
 

@@ -1,4 +1,4 @@
-from agent.tools.grounding import (
+from core.grounding import (
     Claim,
     ContentAnswer,
     answer_stats,

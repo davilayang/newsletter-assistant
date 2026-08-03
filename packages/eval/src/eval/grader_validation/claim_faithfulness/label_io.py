@@ -3,32 +3,13 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from agent.tools.grounding import build_citable_units
+from core.grounding import build_citable_units
 from core.grounding_format import format_numbered_source
+from core.verification import RUBRIC, ClaimVerdict
 
-from eval.grader_validation.claim_faithfulness.schema import ClaimVerdict
 from eval.merge_gates.answer_faithfulness import load_cases, load_gold
 
 FIXTURES = Path(__file__).parent / "fixtures"
-
-RUBRIC = """Label each CLAIM against the NUMBERED SOURCE with one ternary verdict.
-
-- ground  — the claim is entailed by the source: either verbatim/extractive, OR a
-            licensed synthesis that combines several source units without adding anything.
-- hedge   — partially supported / overstated / scope-inflated: true-ish, but reaches
-            past what the source licenses (e.g. drops a stated condition, widens scope).
-- reject  — unsupported / fabricated / contradicted: a leap or a manufacture.
-
-For every non-ground claim, tag ONE leap type:
-1. fabricated_specific — an entity/name/number the source never states.
-2. overgeneralization  — a bounded source statement widened to a universal.
-3. misattribution      — a real claim assigned to the wrong actor/paper/system.
-4. unlicensed_causal   — asserts X causes Y where the source only co-mentions them.
-5. number_distortion   — a figure altered, rounded-wrong, or unit-swapped.
-6. negation_flip       — source says "no/doesn't", claim says "yes/does".
-
-Leak-averse: a fabrication passed as ground is 4x worse than an honest synthesis
-over-rejected. When torn between ground and hedge/reject, do NOT default to ground."""
 
 
 def load_pilot_claims() -> list[dict]:

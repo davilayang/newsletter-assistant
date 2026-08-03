@@ -18,6 +18,18 @@ against construction intent before that judge is trusted to score at scale
 race (A/B/C — how to *automatically* verify a derived claim) is the **deferred
 consumer** that will build on these labels; it is not in this surface.
 
+A second consumer already shipped: `calibrate.py` runs the production judge
+(`core.verification.judge_claim`, Sonnet-5 — cross-family to the
+gpt-4.1-mini agent under test) over the full 100-claim `screen_gold` and
+reports the agreement numbers the post-session `answer_fabrication_free`
+Langfuse score (`packages/eval/src/eval/session_scores/answer_verification.py`)
+had to clear before it was trusted to post: ternary Cohen's κ, a binary
+reject-vs-rest κ (the decision-relevant collapse — the trust score only
+penalises `reject`), leak-recall (recall on gold `reject`, i.e. what
+fraction of true fabrications the judge actually caught), and a
+gold-vs-judge confusion matrix. Result: binary κ 0.716, leak-recall 0.94, 0
+fabrications waved through.
+
 ## Subject
 
 Each emitted claim `(content_id, claim_text, cited_indices)` from the
@@ -61,6 +73,19 @@ Then dump blind labeling packets (`label_io.packets_for_pilot`), score with a
 cross-family subagent jury, ingest verdicts (`label_io.ingest_ternary_verdicts`),
 and check agreement (`label_io.ternary_agreement` → Cohen's κ). Offline unit
 tests: `tests/eval/test_claim_faithfulness_gold.py`.
+
+To (re-)calibrate the production judge against the committed gold — e.g.
+after a judge model swap — run `calibrate.py`, which builds the same
+labeling packet the gold was adjudicated under
+(`label_io.build_labeling_packet`) for every `screen_gold` claim, calls
+`core.verification.judge_claim` concurrently, and prints
+`score_agreement`'s `CalibrationReport` (κ, binary κ, leak-recall,
+confusion matrix):
+
+```bash
+uv run python -m eval.grader_validation.claim_faithfulness.calibrate
+# JUDGE_MODEL=<model-id> to calibrate a different judge model (default: judge_claim's own default)
+```
 
 ## Dataset semantics
 

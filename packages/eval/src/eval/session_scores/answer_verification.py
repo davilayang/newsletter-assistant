@@ -1,0 +1,162 @@
+"""Post-session answer-verification scores for `ask_about_content`.
+
+The judge (`core.verification.judge_claim`, Sonnet-5, calibrated leak-recall
+0.94 vs the 100-claim gold) labels each drill-down claim ground/hedge/reject;
+this module aggregates a session's verdicts + structural stats into the
+Langfuse trust scores. Precision-first: `answer_fabrication_free` (1 = no
+fabrication spoken as fact) is the headline, guarded by `answer_judged_coverage`
+so a partial judge outage can't silently inflate it.
+
+Input source: the claims are read from `sessions.db` `core_llm_calls` (the
+full `ContentAnswer` JSON persisted per `ask_about_content` call by the
+`core.llm` telemetry chokepoint) — no separate claims store. Runs post-session
+as a detached job; a judge failure on one claim is skipped, never raised, so
+it can't harm session teardown.
+"""
+
+import asyncio
+import logging
+import re
+
+from core.grounding import ContentAnswer
+from core.verification import judge_claim
+from knowledge import session_store
+
+logger = logging.getLogger(__name__)
+
+_MARKER = re.compile(r"\[\d+\]")
+_UNIT_LINE = re.compile(r"^\[(\d+)\] ", re.MULTILINE)
+_JUDGE_CONCURRENCY = 8
+_MAX_CLAIMS_PER_SESSION = 60  # cap total judge spend on a pathological session
+
+
+def _question_from_instruction(instruction: str | None) -> str:
+    # compose_answer_instruction appends exactly "\n\nQuestion: {question}" — split
+    # on that literal so a user question that itself contains "Question:" is intact.
+    if not instruction:
+        return ""
+    return instruction.rsplit("\n\nQuestion: ", 1)[-1].strip()
+
+
+def _n_units(numbered_content: str) -> int:
+    # format_numbered_source emits one "[i] unit" line, sequential from 0.
+    idxs = [int(m) for m in _UNIT_LINE.findall(numbered_content)]
+    return max(idxs) + 1 if idxs else 0
+
+
+def _packet(claim_text: str, question: str, numbered_content: str) -> str:
+    # Mirrors label_io.build_labeling_packet so the judge sees the exact packet
+    # shape it was calibrated on (numbered_content IS the persisted numbered source).
+    return (
+        f"CLAIM TO LABEL:\n{claim_text}\n\n"
+        f"QUESTION THE CLAIM ANSWERS:\n{question}\n\n"
+        f"NUMBERED SOURCE:\n{numbered_content}"
+    )
+
+
+def _claims_from_rows(rows) -> tuple[list[str], list[bool]]:
+    """(judge_packets, structural_clean) — one entry per claim, UNCAPPED.
+
+    `structural_clean` is the deterministic per-claim flag (cited + in-range +
+    no marker leak) over ALL claims. Capping for judge cost happens in the
+    caller, never here — the structural signal is free and must cover everything.
+    """
+    packets: list[str] = []
+    structural_clean: list[bool] = []
+    for row in rows:
+        try:
+            answer = ContentAnswer.model_validate_json(row.output)
+        except ValueError:
+            continue  # legacy prose / malformed row — skip
+        n_units = _n_units(row.content)
+        marker_leak = bool(_MARKER.search(answer.rendered_answer))
+        question = _question_from_instruction(row.instruction)
+        for claim in answer.claims:
+            in_range = all(0 <= i < n_units for i in claim.cited_indices)
+            structural_clean.append(
+                bool(claim.cited_indices) and in_range and not marker_leak
+            )
+            packets.append(_packet(claim.text, question, row.content))
+    return packets, structural_clean
+
+
+async def score_answer_verification(session_id: str, db_path=None) -> dict[str, float]:
+    """Read this session's ask_about_content claims from core_llm_calls, judge
+    each, and return the trust scores. Empty/legacy session → {} (post nothing).
+
+    Structural integrity is computed over ALL claims (deterministic, independent
+    of judge success). The fabrication headline is only over the claims the judge
+    labelled, and is suppressed unless judged-coverage clears the floor (see
+    `aggregate_verification`). The `_MAX_CLAIMS_PER_SESSION` cap bounds judge
+    spend on a pathological session — it caps the judge fan-out only, never the
+    structural signal.
+    """
+    rows = session_store.get_core_llm_calls(
+        session_id, caller_name="ask_about_content", db_path=db_path
+    )
+    packets, structural_clean = _claims_from_rows(rows)
+
+    judge_packets = packets[:_MAX_CLAIMS_PER_SESSION]
+    if len(packets) > _MAX_CLAIMS_PER_SESSION:
+        logger.warning(
+            "session %s: %d claims exceeds cap %d — judging first %d only "
+            "(structural still covers all)",
+            session_id,
+            len(packets),
+            _MAX_CLAIMS_PER_SESSION,
+            _MAX_CLAIMS_PER_SESSION,
+        )
+
+    sem = asyncio.Semaphore(_JUDGE_CONCURRENCY)
+
+    async def _label(packet: str) -> str | None:
+        async with sem:
+            try:
+                return (await judge_claim(packet)).label
+            except Exception:
+                return None  # one claim's judge failure must not sink the session
+
+    labels = await asyncio.gather(*(_label(p) for p in judge_packets))
+    verdicts = [lbl for lbl in labels if lbl is not None]
+    # Coverage measures judge success over the claims actually submitted, not
+    # over every claim — hitting the cap is not a judge outage.
+    return aggregate_verification(
+        verdicts, structural_clean, n_submitted=len(judge_packets)
+    )
+
+
+_COVERAGE_FLOOR = 0.8  # below this, the fabrication headline is too partial to trust
+
+
+def aggregate_verification(
+    verdicts: list[str],
+    structural_clean: list[bool],
+    n_submitted: int | None = None,
+) -> dict[str, float]:
+    """Build the trust scores. `structural_clean` = per-claim flag over ALL
+    claims; `verdicts` = judge labels for only the claims the judge actually
+    scored. `n_submitted` = how many claims were sent to the judge (defaults to
+    all claims); coverage is `len(verdicts) / n_submitted` so a session that hit
+    the per-session cap reads as fully-covered, not a judge outage. All scores
+    are 1.0 = good.
+
+    - `answer_structural_integrity` — deterministic clean-rate over all claims;
+      posts whenever claims exist (survives a total judge outage).
+    - `answer_judged_coverage` — fraction of claims that got a verdict; posts
+      whenever claims exist, so a judge outage is visible on the board.
+    - `answer_fabrication_free` — 1 − reject-rate over the judged claims;
+      SUPPRESSED below the coverage floor, because a fabrication rate computed on
+      a small partial subset would silently inflate the trend. An empty session
+      (no claims) posts nothing.
+    """
+    scores: dict[str, float] = {}
+    n_all = len(structural_clean)  # structural covers every claim → total count
+    denom = n_submitted if n_submitted is not None else n_all
+    if n_all:
+        scores["answer_structural_integrity"] = sum(structural_clean) / n_all
+        coverage = len(verdicts) / denom if denom else 0.0
+        scores["answer_judged_coverage"] = coverage
+        if verdicts and coverage >= _COVERAGE_FLOOR:
+            reject_rate = sum(1 for v in verdicts if v == "reject") / len(verdicts)
+            scores["answer_fabrication_free"] = 1.0 - reject_rate
+    return scores

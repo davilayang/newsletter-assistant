@@ -32,7 +32,7 @@
 # including the failures you're trying to fix.
 #
 # **How to test a change:** run this once (see current outcomes) → edit
-# `services/agent/src/agent/tools/grounding.py` → re-run → watch outcomes flip.
+# `packages/core/src/core/grounding.py` → re-run → watch outcomes flip.
 # `git stash` gives you the before/after. The deterministic guarantees are
 # locked in `tests/agent/test_grounding.py`; this is the eyeball-over-real-prod
 # surface that unit fixtures can't be.
@@ -87,7 +87,7 @@ for pkg in ("core", "knowledge", "eval", "agent"):
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
 
-from agent.tools.grounding import ContentAnswer
+from core.grounding import ContentAnswer
 from eval.grader_validation.verifier.lexical_baseline import (
     _entity_words,
     _hard_tokens,
@@ -263,7 +263,7 @@ display(
 # %% [markdown] tags=["act"]
 # ## Reusing this notebook
 #
-# - **Test a processing change:** edit `services/agent/src/agent/tools/grounding.py`
+# - **Test a processing change:** edit `packages/core/src/core/grounding.py`
 #   → re-run cells from `fire` down → watch outcomes flip. `git stash` toggles
 #   before/after. Testing a *prompt* change instead? Use `ab_subagent__turn.ipynb`
 #   (re-calls the sub-agent).

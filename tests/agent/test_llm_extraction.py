@@ -28,7 +28,7 @@ class TestAskAboutArticle:
     @pytest.mark.asyncio
     async def test_loads_content_and_answers_via_llm(self):
         """ask_about_content should load full content from DB and answer via the LLM."""
-        from agent.tools.grounding import Claim, ContentAnswer
+        from core.grounding import Claim, ContentAnswer
 
         mock_cached = MagicMock()
         mock_cached.content_md = "Full article about RAG chunking strategies..."

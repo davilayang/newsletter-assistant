@@ -110,11 +110,13 @@ construction" actually guarantees.
 Over the triple, code computes per-session structural signals (uncited / dangling
 / coverage / claim-count) with **no LLM judge** and posts them observe-only — the
 tool never gates in production. These catch the structural failures (F3/F4/F8/F14),
-not semantic ones. The current live-score redesign (fold uncited+dangling into a
-groundedness watch, marker-leak gate, and — per the 2026-07-25 precision-first
-decision — take the live board **precision-only**: drop coverage and claim-count,
-push the semantic `leak_rate` headline offline) is detailed in `evaluations.md`
-and the tracked `SCORE_LEDGER.md`.
+not semantic ones. As shipped, these fold into one deterministic
+**`answer_structural_integrity`** score (uncited ∨ dangling ∨ marker-leak, over
+ALL claims) — per the 2026-07-25 precision-first decision, the length-confounded
+recall proxies (`answer_coverage`, `answer_claim_count`) drop off the live board.
+The semantic headline (`answer_fabrication_free`) is **not** offline — it ships as
+a per-session score too (Approach 3), just from an LLM judge rather than code.
+Detailed in `evaluations.md` (E5, E10) and the tracked `SCORE_LEDGER.md`.
 
 ## Approach 3 (built + calibrated) — semantic verification by LLM judge, as a per-session score
 
@@ -127,6 +129,16 @@ trust metric to Langfuse — the same shape as the other per-session scores. It 
 behind a flag, then retired — see "Tried and retired" below — because it produced
 no useful live signal; it stays paused, not deleted.) Precision-first: a false
 memory spoken as fact is silently corrupting, a missed recall is self-correcting.
+
+**Where the judge gets its input — no new storage.** The claims don't need a new
+table: every `ask_about_content` structured call already persists its full
+`ContentAnswer` output to `sessions.db` `core_llm_calls` (the `core.llm` telemetry
+chokepoint writes one row per `call_structured`), with the exact numbered source
+in the same row's `content` column. The post-session judge reads
+`session_store.get_core_llm_calls(session_id)`, filters `caller_name =
+'ask_about_content'`, parses `output` into claims, and verifies each against
+`content` — the same-row snapshot the claims were cited against. (Legacy rows
+from before the structured shape hold free prose and are skipped.)
 
 **The judge is one verdict primitive, not a 4-stage chain.** The standard shape
 (Decompose → Align → Verdict → Aggregate; roots FActScore 2305.14251, SAFE

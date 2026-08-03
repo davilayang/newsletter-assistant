@@ -133,15 +133,23 @@ def _answer_scores() -> dict[str, float]:
     return _aggregate_answer_scores(tracing.drain_answer_stats())
 
 
-def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
+def post_scores_to_langfuse(
+    session_id: str,
+    scores: dict[str, float],
+    *,
+    trace_id: str | None = None,
+    langfuse=None,
+) -> None:
     """Post evaluation scores to Langfuse via SDK.
 
     Uses the Langfuse client initialized in tracing.init().
-    No-op if Langfuse is not configured.
+    No-op if Langfuse is not configured. `trace_id` / `langfuse` may be passed
+    explicitly (a backgrounded post-session job captures them at spawn time, so
+    a later session's set_session_id reset can't repoint the module globals).
     """
     from agent import tracing
 
-    trace_id = tracing.get_trace_id()
+    trace_id = trace_id or tracing.get_trace_id()
     if not trace_id:
         logger.warning(
             "No OTel trace_id captured for session %s — scores not posted",
@@ -149,7 +157,7 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
         )
         return
 
-    langfuse = tracing.get_langfuse_client()
+    langfuse = langfuse or tracing.get_langfuse_client()
     if not langfuse:
         logger.debug("Langfuse client not initialized — skipping score upload")
         return
@@ -183,3 +191,48 @@ def post_scores_to_langfuse(session_id: str, scores: dict[str, float]) -> None:
         trace_id,
         session_id,
     )
+
+
+def spawn_answer_verification(session_id: str) -> None:
+    """Run the post-session LLM judge (Sonnet-5, ~seconds of async calls) on a
+    daemon thread, off the synchronous teardown path — a judge error or timeout
+    must never harm session teardown or the summary. Captures trace_id + client
+    NOW; a later session's set_session_id would repoint the module globals.
+    No-op if no live Langfuse trace.
+
+    Best-effort: as a daemon thread it is killed if the worker process exits
+    before it posts (no drain/retry). That's acceptable because the claims are
+    persisted in `core_llm_calls`, so a lost session is re-scorable offline (see
+    `eval.session_scores.answer_verification.score_answer_verification`). A
+    survive-teardown guarantee would need a subprocess (as the summary path
+    uses) plus passing trace_id + rebuilding the Langfuse client — not worth it
+    for a re-derivable trend point.
+    """
+    import threading
+
+    from agent import tracing
+
+    trace_id = tracing.get_trace_id()
+    langfuse = tracing.get_langfuse_client()
+    if not trace_id or not langfuse:
+        return
+
+    def _run() -> None:
+        try:
+            import asyncio
+
+            from eval.session_scores.answer_verification import (
+                score_answer_verification,
+            )
+
+            scores = asyncio.run(score_answer_verification(session_id))
+            if scores:
+                post_scores_to_langfuse(
+                    session_id, scores, trace_id=trace_id, langfuse=langfuse
+                )
+        except Exception:
+            logger.warning(
+                "Answer verification failed for %s", session_id, exc_info=True
+            )
+
+    threading.Thread(target=_run, name=f"verify-{session_id[:12]}", daemon=True).start()

@@ -1,4 +1,4 @@
-from agent.tools.grounding import Claim
+from core.grounding import Claim
 from pydantic import BaseModel, Field
 
 

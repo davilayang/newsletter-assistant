@@ -82,7 +82,7 @@ Extending verification to these is future work, tracked in `decisions.md`.
 
 - **Tool + substrate:**
   - `services/agent/src/agent/tools/content.py` (`ask_about_content`)
-  - `services/agent/src/agent/tools/grounding.py` (`build_citable_units`, the
+  - `packages/core/src/core/grounding.py` (`build_citable_units`, the
     `ContentAnswer` schema, `answer_stats`)
 - **Shared source-numbering:**
   - `packages/core/src/core/grounding_format.py` (`format_numbered_source`) — the

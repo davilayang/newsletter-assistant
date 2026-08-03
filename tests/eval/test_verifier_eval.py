@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from agent.tools.grounding import Claim, ContentAnswer
+from core.grounding import Claim, ContentAnswer
 from eval.grader_validation.verifier.runner import (
     aggregate,
     load_verifier_golden,
