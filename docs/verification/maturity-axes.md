@@ -89,12 +89,27 @@ soft-remediate (append a caveat / hedge the spoken answer) → hard-gate
 turn** (mark the memory item untrustworthy, suppress its downstream reuse, repair
 on a later turn).
 
-The last rung matters more here than in a stateless chatbot: this OS writes
-answers into durable typed-claim memory, so a fabrication that is spoken-and-gone
-is less damaging than one persisted and later recalled as the user's own knowledge.
+The last rung matters more here than in a stateless chatbot *once* the OS writes
+answers into durable typed-claim memory: a fabrication that is spoken-and-gone is
+less damaging than one persisted and later recalled as the user's own knowledge.
 Remediation therefore extends *beyond* the turn, not just within it. Hard-gating
 (the expensive end) requires realtime timing (axis 2); observe / alert / post-hoc
 memory-marking do not.
+
+**But that memory-marking rung is not reachable yet — it has no target.** As of
+today `ask_about_content` writes nothing recall-visible: the spoken answer plus a
+raw `core_llm_calls` telemetry row (`session_store.append_core_llm_call`) is the
+entire durable trace, and the `recall` tool never reads that row (it reads wiki /
+briefs / notes / conversation vectors only). So there is no persisted memory item
+for a reject verdict to flag. Nor is the verdict itself durable: the post-session
+judge labels each claim ground/hedge/reject in memory, then `aggregate_verification`
+collapses them to one session-level `answer_fabrication_free` float posted to
+Langfuse — the per-claim reject labels, and any id linking one back to its
+`core_llm_calls` row, are discarded. Contamination control therefore sits
+**downstream of** two unbuilt prerequisites: (i) the typed-claim capture substrate
+that turns an answer into a recallable memory item (framing §7's `user`/`source`/
+`derived` claims), and (ii) a durable, claim-keyed verdict store. It is not the
+free parallel move an earlier draft of this doc claimed (see the sequencing note).
 
 ### 4. Reference type — what "grounded" is measured against
 
@@ -151,10 +166,26 @@ fully specified — before axis 6 (decomposition error) is on the board and axis
 detection reach is separated from 3b remediation — means optimising what we *do*
 about failures on top of a detector whose blind spots aren't yet mapped. First
 finish specifying detection (split 3a/3b, add axis 6); then re-derive which action
-policy is worth building. The one exception that needs no new detection maturity is
-the post-hoc **contamination-control** rung of 3b (mark a rejected claim's memory
-item untrustworthy) — cheap, offline, and directly protective of the durable
-memory the whole OS is built on.
+policy is worth building.
+
+An earlier draft named post-hoc **contamination control** (mark a rejected claim's
+memory item untrustworthy) as the one cheap exception that needs no new detection
+maturity. **That was wrong on the facts** — it presumed a durable, recallable
+memory item and a persisted per-claim reject verdict, and the code has neither (see
+the axis-3b note above: `ask_about_content` writes nothing recall-visible, and the
+judge's per-claim verdicts are aggregated away). Contamination control is real, but
+it is *downstream* of the typed-claim capture substrate, not a free parallel move.
+
+With that exception removed, the cheapest **genuinely-ready** next move is on
+**axis 1 → the initial fetch narrative summary**. It is the most-heard surface (a
+summary is spoken on every fetch; drill-down is comparatively rare) and currently
+unverified — a known silent-failure risk on a load-bearing surface, which the OS
+framing's reliability circuit-breaker (§9.1) says to name before building further
+depth on top of it. It grades against the **same** source-faithfulness reference as
+`ask_about_content`, so it forces **no** axis-4 move — but the summary is free prose,
+not claim-decomposed, so it does owe an axis-6 decomposition step and its own axis-5
+gold + calibration. That is the honest cost, and it is smaller than any move that
+also changes the reference type.
 
 ## Provenance
 
@@ -164,3 +195,11 @@ draft had five axes and collapsed detection with remediation into one; the revie
 split that axis, added the unit-of-judgment axis (6), loosened the
 timing↔action coupling, and flagged voice-delivery + answer-quality as separate
 tracks rather than a sixth axis. Those changes are folded in above.
+
+Revised 2026-08-05 after a code trace corrected a factual error: the original
+sequencing named post-hoc contamination control as a cheap, ready next move on the
+premise that `ask_about_content` answers land in durable recallable memory. They do
+not — the answer is spoken plus a `core_llm_calls` telemetry row nothing recalls,
+and per-claim reject verdicts are aggregated away, not persisted. Contamination
+control was therefore reclassified as downstream of typed-claim capture, and the
+narrative-summary scope move (axis 1) named as the cheapest genuinely-ready step.
