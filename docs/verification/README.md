@@ -1,21 +1,67 @@
 # `verification/` — Grounding the agent's output
 
-Hub for working documents on agent-response verification — i.e. keeping what the
-agent says grounded on a given content.
+> Synced to branch `docs/verification-maturity-axes` · 2026-08-06. Verification
+> code state: post-session `claude-sonnet-5` judge over `ask_about_content`
+> (PR #471). Update this line when the shipped surface or judge changes.
 
-## Map
+Hub for the working documents on **agent-response verification** — keeping what
+the voice agent *says* grounded in the content it was given. The initial
+implementation covers one surface (the `ask_about_content` drill-down tool); the
+goal is every voice-agent response verified and monitored.
+
+## Directory tree
+
+```bash
+docs/verification/
+  ├── README.md          # This file — orientation, charter, scope, code map
+  ├── maturity-axes.md   # The 7-axis map of how far verification still has to travel
+  ├── approaches.md      # Every way to verify — current / retired / considered, with the why
+  ├── decisions.md       # ADR-style locked / pending / reversed decisions (from the Notion Decisions DB)
+  ├── evaluations.md     # The evals that judged each approach + their results
+  └── open-problems.md   # Bug→idea bridge — verification-relevant bugs + candidate directions
+```
+
+## Program charter
+
+- **End goal:** verify every spoken agent surface — the fetch summary, the
+  drill-down answer, recall, articulation prompts, free main-agent turns — not
+  one tool.
+- **Current beachhead:** the `ask_about_content` drill-down tool only.
+- **Trusted basis today:** raw-source faithfulness (the fetched article text).
+  *Not* KP's pre-extracted claim store — that was tested (`evaluations.md` E7)
+  and over-refuses when KP's extraction dropped a supporting claim.
+
+```
+SPOKEN SURFACE             REFERENCE (truth)       STRUCTURAL    SEMANTIC JUDGE       STATUS
+                                                   (live, code)  (post-session)
+──────────────────────────────────────────────────────────────────────────────────────────────
+ask_about_content          fetched source          ✓ shipped     ✓ calibrated         VERIFIED
+  (drill-down)             (raw article text)                     κ0.716 / leak0.94
+initial fetch summary      fetched source          ✗             ✗                    UNVERIFIED ◄ next
+recall answers             different substrate      ✗             ✗                    UNVERIFIED
+  (wiki / notes / briefs)  (not the article)
+articulation prompts       user's own words         ✗             ✗                    UNVERIFIED
+  + tie-backs              (+ source)
+free main-agent turns      none / mixed             ✗             ✗                    UNVERIFIED
+──────────────────────────────────────────────────────────────────────────────────────────────
+One surface lit. The seven axes in maturity-axes.md describe how the rest get lit.
+```
+
+## The doc set
 
 | Doc | What it holds | Read it for |
 |---|---|---|
-| `README.md` (this file) | Problem statement, scope, where the code lives | The 5-minute orientation |
+| `README.md` (this file) | Charter, scope, where the code lives | The 5-minute orientation |
+| [`maturity-axes.md`](maturity-axes.md) | The map of the space verification travels — 7 grounding-track axes, where we are on each | "How far does this still have to go, and what's next?" |
 | [`approaches.md`](approaches.md) | The failure-mode taxonomy + every way to verify — current, tried-and-retired, considered-not-built, with the why-not | "What have we actually tried, and why did the alternatives lose?" |
 | [`decisions.md`](decisions.md) | The locked / pending / reversed decisions, aggregated from the Notion Decisions DB | "What's settled and who decided it?" |
 | [`evaluations.md`](evaluations.md) | The evals that judged each implemented approach + their results | "What's the evidence?" |
-| [`maturity-axes.md`](maturity-axes.md) | The map of the space verification travels through — 7 grounding-track axes, where we are on each, and why the next move is deferred | "How far does this still have to go, and what's next?" |
+| [`open-problems.md`](open-problems.md) | Bug→idea bridge — verification-relevant bugs (from the Notion Bugs DB) + candidate directions | "What's broken now, and what could we try?" |
 
 Reading order for a cold reader: this file → `approaches.md` (what we do and why
 the alternatives lost) → `decisions.md` (the locked calls) → `evaluations.md`
-(the evidence) → `maturity-axes.md` (the road still ahead).
+(the evidence) → `maturity-axes.md` (the road still ahead) → `open-problems.md`
+(open bugs + ideas).
 
 ## Problem statement
 
@@ -75,9 +121,12 @@ These paths also speak to the user and are currently **unguarded**:
   candidate for extending verification next (tracked as a pending decision).
 - **Recall from memory** — wiki / notes / briefs, which would ground against a
   *different* citable substrate, not the article text.
-- **Free voice-agent turns** — anything the main agent says outside a tool.
+- **Free voice-agent turns** — anything the main agent says outside a tool. A live
+  instance is already logged: the agent confabulates "the source doesn't mention
+  X" from the Topic Card without checking (`open-problems.md`).
 
-Extending verification to these is future work, tracked in `decisions.md`.
+Extending verification to these is future work, tracked in `decisions.md` and
+seeded in `open-problems.md`.
 
 ## Where the code lives
 
@@ -98,3 +147,17 @@ Extending verification to these is future work, tracked in `decisions.md`.
     `packages/eval/src/eval/session_scores/SCORE_LEDGER.md`.
 - **Offline gold + verifier calibration:**
   - `packages/eval/src/eval/grader_validation/`.
+
+## Conventions for this folder
+
+- **Verdict-first.** Every decision / eval / approach opens with a bold one-line
+  conclusion; the detail follows for the reader who wants the why.
+- **Self-contained.** No references to gitignored `ai-plannings/` etc.; spell out
+  failure-mode ids (`F01`…) and arm names on first use.
+- **Diagrams are ASCII** (Mermaid on request) — greppable, and they survive in a
+  plain-text diff / terminal.
+- **Graveyard segregation.** Retired and rejected approaches are kept (story bank
+  + ideation seeds) but fenced below a divider, out of the live-status read.
+- **Notion is source-of-truth** for decisions (Decisions DB), headline eval
+  numbers (Eval Runs DB), and bugs (Bugs DB); these files are curated
+  projections — surface-then-confirm before writing back.
