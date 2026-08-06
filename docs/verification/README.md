@@ -1,27 +1,17 @@
 # `verification/` — Grounding the agent's output
 
 Hub for the working documents on **agent-response verification** — keeping what
-the voice agent *says* grounded in the content it was given. The initial
-implementation covers one surface (the `ask_about_content` drill-down tool); the
-goal is every voice-agent response verified and monitored.
-
-## Directory tree
-
-```bash
-docs/verification/
-  ├── README.md          # This file — orientation, charter, scope, code map
-  ├── maturity-axes.md   # The 7-axis map of how far verification still has to travel
-  ├── approaches.md      # Every way to verify — current / retired / considered, with the why
-  ├── decisions.md       # ADR-style locked / pending / reversed decisions (from the Notion Decisions DB)
-  ├── evaluations.md     # The evals that judged each approach + their results
-  └── open-problems.md   # Bug→idea bridge — verification-relevant bugs + candidate directions
-```
+the voice agent *says* grounded in the content it was given: not invented, not
+overstated, not misattributed. LLMs hallucinate by nature, so a false sentence
+spoken aloud breaks the Knowledge OS premise that what you consume is faithfully
+retained. Voice makes it acute — the user can't see a citation footnote, can't
+skim the source, and trusts a confident spoken answer, so an ungrounded sentence
+is a silent trust leak. That is the failure this subsystem exists to prevent.
 
 ## Program charter
 
-- **End goal:** verify every spoken agent surface — the fetch summary, the
-  drill-down answer, recall, articulation prompts, free main-agent turns — not
-  one tool.
+- **End goal:** verify every spoken agent surface — fetch summary, drill-down
+  answer, recall, articulation prompts, free main-agent turns.
 - **Current beachhead:** the `ask_about_content` drill-down tool only.
 - **Trusted basis today:** raw-source faithfulness (the fetched article text).
   *Not* KP's pre-extracted claim store — that was tested (`evaluations.md` E7)
@@ -36,7 +26,8 @@ docs/verification/
 | free main-agent turns | none / mixed | ✗ | ✗ | UNVERIFIED |
 
 One surface lit. The seven axes in [`maturity-axes.md`](maturity-axes.md)
-describe how the rest get lit.
+describe how the rest get lit. Extending to the unverified surfaces is future
+work — tracked in `decisions.md`, seeded in `open-problems.md`.
 
 ## The doc set
 
@@ -54,46 +45,28 @@ the alternatives lost) → `decisions.md` (the locked calls) → `evaluations.md
 (the evidence) → `maturity-axes.md` (the road still ahead) → `open-problems.md`
 (open bugs + ideas).
 
-## Problem statement
+## How the verified surface works
 
-In a voice session the agent responds to the user either by narrating from a given
-content (an article, podcast, or video transcript) or by answering follow-up
-questions. LLMs hallucinate by nature, so those responses may or may not be true —
-and a false one spoken aloud is a serious problem for the Knowledge OS framing,
-whose whole premise is that what you consume is faithfully retained.
+`ask_about_content` is the one path with a checkable substrate. It fires when the
+user pushes past the summary for specifics (quotes, numbers, named examples,
+tradeoffs) — the moment the agent makes *fresh, specific* factual claims at answer
+time, which is where grounding can fail.
 
-**Verification is the guarantee that what the agent *says* is grounded in the
-fetched source (or other citable data)** — not invented, not overstated, not
-misattributed. Voice makes it acute: the user can't see a citation footnote,
-can't skim the source, and tends to trust a confident spoken answer. An ungrounded
-sentence spoken aloud is a silent trust leak — the failure this subsystem exists
-to prevent.
-
-## Scope — what is and isn't verified today
-
-### In scope — the `ask_about_content` drill-down tool
-
-This is the one path with a checkable substrate, and where verification lives. It
-fires when the user pushes past the summary for specifics (quotes, numbers, named
-examples, tradeoffs) — the moment the agent makes *fresh, specific* factual claims
-at answer time, which is where grounding can fail.
-
-1. **User raises a question** the narrative summary can't answer, so the voice
-   agent decides to check the raw content.
-2. **Agent invokes `ask_about_content`** — passes the `content_id` and the phrased
-   question as the tool call.
+1. **User raises a question** the narrative summary can't answer, so the agent
+   decides to check the raw content.
+2. **Agent invokes `ask_about_content`** with the `content_id` and the question.
 3. **The tool loads the full source** and chops it into small **citable units**,
    numbered `[0] … [1] …` (the only legal citation handles).
 4. **One structured LLM call** returns a `ContentAnswer` — a list of `claims`
-   (each with the source indices it cites) generated **before** the spoken reply,
-   so the reply is a projection of already-cited claims ("grounding by
-   construction"), plus the `rendered_answer` prose.
-5. **The tool speaks only `rendered_answer`.** The claims (and their citation
-   indices) are traced for verification, never spoken.
+   (each citing source indices) generated **before** the spoken reply, so the
+   reply is a projection of already-cited claims ("grounding by construction"),
+   plus the `rendered_answer` prose.
+5. **The tool speaks only `rendered_answer`.** The claims and their citation
+   indices are traced for verification, never spoken.
 
-This structure — claims committed to source indices before the answer — is what
-makes the response checkable at all. See `approaches.md` for the mechanism and
-`evaluations.md` for why this shape was chosen over the alternatives.
+Claims committed to source indices *before* the answer is what makes the response
+checkable at all. See `approaches.md` for the mechanism, `evaluations.md` for why
+this shape beat the alternatives.
 
 **How the check runs:** deterministic structural checks run live and observe-only
 (uncited / dangling / marker-leak — cheap, always-on). The semantic check — is the
@@ -101,23 +74,12 @@ claim actually *true* against the source — is an LLM judge (`claude-sonnet-5`,
 cross-family to the agent's own model) that runs **after** each session and posts
 an over-time trust metric to Langfuse. It does **not** gate or hedge the spoken
 answer (an in-hot-path gate was built, then paused for no useful live signal). The
-judge was calibrated against a 100-claim human gold before being trusted — it
-catches 15/16 fabrications with zero waved through as fact (`evaluations.md` E10).
+judge was calibrated against a 100-claim human gold — it catches 15/16
+fabrications with zero waved through as fact (`evaluations.md` E10).
 
-### Other surfaces — spoken, but not verified today (the honest boundary)
-
-These paths also speak to the user and are currently **unguarded**:
-
-- **The initial fetch's narrative summary** — the most-heard surface, and the top
-  candidate for extending verification next (tracked as a pending decision).
-- **Recall from memory** — wiki / notes / briefs, which would ground against a
-  *different* citable substrate, not the article text.
-- **Free voice-agent turns** — anything the main agent says outside a tool. A live
-  instance is already logged: the agent confabulates "the source doesn't mention
-  X" from the Topic Card without checking (`open-problems.md`).
-
-Extending verification to these is future work, tracked in `decisions.md` and
-seeded in `open-problems.md`.
+The unverified surfaces in the charter table are unguarded today. One live failure
+is already logged: on a free main-agent turn the agent confabulates "the source
+doesn't mention X" from the Topic Card without checking (`open-problems.md`).
 
 ## Where the code lives
 
