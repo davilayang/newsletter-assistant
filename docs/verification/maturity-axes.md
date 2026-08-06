@@ -18,9 +18,18 @@ remediation = none (observe-only)
 reference = source-faithfulness (the fetched article)
 ```
 
-Maturity is not "make the judge better." It is **how much of the space the
-verification program covers** — which surfaces, judged against what truth, acted
-on how, and with what confidence the judge itself is still calibrated.
+Maturity is not "make the judge better," and it is not one number. It is **how
+much _justified_ confidence we can place in a _specific_ spoken surface** — a
+calibrated fabrication check on drill-down answers says nothing about confidence
+in the summary, in recall, or in free conversation. The seven axes below are the
+knobs that buy that confidence: which surface, judged against what truth, acted
+on how, with what trust in the judge, over what unit.
+
+These are **dimensions of capability and tradeoff, not a slider board where
+"more" is always "better."** Hard-gating a live turn is not more mature than
+observe-only if the judge is noisy — it suppresses good answers. Expanding scope
+without re-calibrating judge-trust (axis 5) is overreach, not progress. Each move
+is a bet that pays off only if the instrument under it is sound.
 
 ## The two tracks
 
@@ -42,6 +51,23 @@ below). They are named here only so the boundary is explicit.
 ## The grounding-track axes (7)
 
 Each axis is a maturity ladder; today's position is marked **◀ here**.
+
+```
+Axis                      rung 0  ──────────────────────────────►  frontier
+──────────────────────────────────────────────────────────────────────────────
+1  Scope (which surface)  ask_about_content ◄ · summary · recall · articulation · free-turn
+2  Timing                 post-session/offline ◄ · near-real-time · in-turn
+3a Detection reach        structural + fabrication ◄ · overstatement · omission · misattribution · contradiction
+3b Remediation            observe ◄ · alert · soft-hedge · hard-gate · contamination-control
+4  Reference type         source-faithfulness ◄ · conversation · world-knowledge · claim-provenance
+5  Judge-trust            one gold / one surface ◄ · per-surface gold · drift-monitor · re-gold
+6  Unit of judgment       claim (decomp trusted) ◄ · decomp audited · adversarial-split
+──────────────────────────────────────────────────────────────────────────────
+◄ = current position. Everything shipped sits at or near rung 0 — one surface,
+    offline, observe-only, one reference, one gold. The real depth so far is a
+    calibrated judge (axis 5) catching fabrication (axis 3a); no axis has
+    travelled far. Maturity = moving these rightward deliberately.
+```
 
 ### 1. Scope — which agent messages get verified
 

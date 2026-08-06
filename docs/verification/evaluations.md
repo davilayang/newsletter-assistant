@@ -6,6 +6,10 @@ Scope is `ask_about_content` (see [`README.md`](README.md)); harnesses live unde
 
 ## E0 — Founding guardrail: refuse from outside the source (0.28.5, 2026-05-29)
 
+**Verdict:** the refusal *is* the real verifier — an A/B caught the prior prompt
+fabricating a NeurIPS paper with invented quotes; teaching the sub-agent to say "I
+don't see that in the content" is the origin of every later grounding guarantee.
+
 The original grounding behaviour — the sub-agent returns a verbatim "I don't see
 that in the content" for out-of-source questions. **Evidence:** an A/B caught the
 prior instruction *fabricating a NeurIPS paper with invented quotes* on questions
@@ -57,6 +61,11 @@ projection prompt removes that. **Shipped 2026-07-21.**
 
 ## E4 — `answer_faithfulness`: a decision race, then a floor
 
+**Verdict:** started as an active narrative-vs-claims-first race, collapsed to a
+single-subject regression floor once claims-first shipped; the lesson that stuck is
+per-fact `must_cover` marking (juror agreement 0.90) beat holistic-float scoring
+(0.60) — and a coverage floor structurally can't catch fabrication (why E6 exists).
+
 **What it was first:** a **31-item paired-McNemar A/B** of narrative-first vs
 claims-first (shipped 0.46.13) — an active race, not a regression floor. It
 **collapsed to a single-subject regression floor at 0.46.15** once claims-first
@@ -67,6 +76,11 @@ ceiling** — a coverage gold structurally *can't* catch fabrication, which is w
 separate claim-faithfulness gold exists (E6).
 
 ## E5 — Structural stats as the live regression signal (observe-only)
+
+**Verdict:** cheap deterministic checks are the only always-on live signal, but
+they see structure (uncited / dangling / marker-leak), never truth; the
+precision-first cut kept uncited/dangling live and pushed the length-confounded
+recall proxies offline.
 
 Code computes uncited / dangling / coverage / claim-count per answer, no LLM
 judge, posted observe-only (the tool never gates, per the 2026-07-20 decision).
@@ -83,6 +97,11 @@ the calibrated judge made a per-session score affordable). Live-registry state:
 `packages/eval/src/eval/session_scores/SCORE_LEDGER.md`.
 
 ## E6 — Claim-level faithfulness gold (offline, semantic) — in progress
+
+**Verdict:** the offline gold that must exist before any semantic judge is trusted
+— design settled (blind two-layer, frozen ternary label, staged N, cross-family
+judge governance); it's the substrate the pending verifier-method decisions depend
+on.
 
 The gold a semantic judge (Approach 3) must be calibrated against before it can
 score `answer_precision` at scale
@@ -126,6 +145,11 @@ mis-built gold cell (all 5 contradiction items put the contradiction in the clai
 align×verdict pending decision carries a primitive-calibration caveat.
 
 ## E9 — Verifier replay workbench (methodology, 0.46.5)
+
+**Verdict:** a no-LLM, no-cost replay of production `sessions.db` calls that shows
+exactly which real-prod outcomes a `grounding.py` change flips per claim — the
+cheap way verifier changes were validated against production (the `agent_session`
+fixtures can't, they mock at the tool boundary so the real verifier never runs).
 
 `dump_verify__session.ipynb` re-runs the production verify/classify/render logic
 over recorded `sessions.db` LLM calls — **no LLM, no API cost** — showing exactly
@@ -193,3 +217,15 @@ thread from `evaluators/run.py::spawn_answer_verification`; three Langfuse score
   separate claim-extraction variance from grader agreement; a map-reduce over long
   source for the "lost in the middle" case (the pilot's one real leak sat at source
   line 72 of 232). Planned; likely superseded by grounding-by-construction.
+
+## How this file is maintained
+
+Headline eval numbers (a κ, a leak-recall, a decision figure that picked an arm or
+cleared a gate) are the record-of-record in the Notion **"Knowledge OS — Eval
+Runs"** database (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) — one row per
+`(Benchmark, Metric, Value)` with N, Model, Code rev, Run date, and self-contained
+Notes. This file is a **curated narrative projection** of the evals that matter for
+the verification story, **not** a 1:1 ledger — E0–E10 mix shipped-eval writeups,
+in-progress work, and synthesis findings, and not every one has a logged Notion
+row (E10's judge-calibration run does). When a headline result lands, log it to
+the DB first (surface-then-confirm), then fold the narrative in here.

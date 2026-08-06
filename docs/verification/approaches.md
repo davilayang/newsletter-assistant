@@ -59,6 +59,36 @@ number-distortion / negation-polarity-flip. F5–F7 are coarse buckets over thes
 The tool does not return free prose. It returns a **structured triple** so every
 spoken point is tied to a source location.
 
+```
+User pushes past the summary for specifics
+        │
+        ▼
+Load full source (content_md)
+        │
+        ├──── missing ──► return "not found"  (no model call)
+        │
+      present
+        ▼
+Chop into citable units   (sentence-split; any sentence >500 chars → ~320-char windows)
+        ▼
+Number the units:  [0] … [1] … [2] …        (shared with the offline eval runners)
+        ▼
+ONE structured LLM call (strict json_schema)
+        ▼
+┌──────────────────────────────────────────────┐
+│ claims: {text, cited_indices}   ← generated  │──┐ traced, never spoken
+│                                    FIRST      │  └──► sessions.db (core_llm_calls)
+│ rendered_answer: prose          ← generated  │
+│                                    SECOND     │
+└──────────────────────────────────────────────┘
+        ▼
+Speak ONLY rendered_answer
+```
+
+Field order is load-bearing: declaring `claims` first forces source-pointed
+claims *before* the spoken reply, so the reply is a projection of already-cited
+claims ("grounding by construction"). Detail below.
+
 1. **Load the full source** (`content_md`); missing → "not found", no model call.
 2. **Chop into citable units** — sentence-split; any sentence over 500 chars is
    re-chunked into ~320-char word windows (caption transcripts are near
@@ -177,6 +207,18 @@ before the judge is trusted). Recall / false-refuse is deliberately excluded
 surface whose output is already claim-structured; the judge + roll-up are shaped
 so the initial fetch summary, then other spoken output, can be scored later
 without a rewrite once they emit claims.
+
+---
+
+# ⟨ Graveyard ⟩ — retired · considered-but-unbuilt · rejected-on-evidence
+
+*Status readers can stop above; everything below is the record of what we tried
+and why it lost — kept for the story bank and as ideation seeds, segregated from
+the live approaches. Keep two buckets distinct: **NA-local** designs (verify NA's
+own output against the raw source) vs **KP-shared-substrate** designs (reuse KP's
+upstream extraction). E7 rejected KP-as-verification-**target**; it did not clear
+KP-as-shared-**decomposition** — that's an open pending item in `decisions.md`,
+not a dead one.*
 
 ## Tried and retired — the in-tool verifier lifecycle (0.46.2 → 0.46.10)
 

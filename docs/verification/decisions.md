@@ -10,6 +10,32 @@ Status vocabulary (from the DB): **Active** (in force), **Pending** (agreed in
 principle, not yet enforced), **Reversed** (an earlier decision overturned —
 row records the reversal), **Superseded**.
 
+## Decision lineage
+
+How the load-bearing calls evolved — the reversals and retirements are the story,
+not noise. (Details in the tables below; evidence in `evaluations.md`.)
+
+```
+ANSWER ARCHITECTURE
+  3-call recall-max pipeline ──reversed: eval showed 5–7× more fabrication──► constrained single call ✓ live
+
+CITATION CONTRACT
+  verbatim-quote match ──lost bake-off: fabrication-prone, fails on transcripts──► index-pointer [i] ✓ live
+
+IN-TOOL VERIFIER (the hot-path gate)
+  lexical gate, shipped 0.46.2 ──iterated 0.46.2–0.46.5──► retired 0.46.10 ──► observe-only
+      (over-refused: spoke on only ~27% of real answers)                            │
+                                                                                    ▼
+                                                        semantic check moved OFF the hot path
+                                                                                    │
+                                                                                    ▼
+                                          post-session LLM judge (claude-sonnet-5) ✓ calibrated
+                                          (binary κ 0.716 / leak-recall 0.94)
+
+TOPIC CARD
+  per-turn system-message injection ──ablation: authority-inversion suppressed retrieval──► dropped (default off)
+```
+
 ## Locked (Active)
 
 | Decided | Decision | Why it matters for verification |
@@ -67,6 +93,15 @@ verify-architecture grid.
   retrieval stage is **not a live arm**: 0 of 107 real questions asked for a
   specific value, and the gold can't decide it (87/103 items single-asset). If ever
   built it's a long-content pre-pruner, not a replacement (see `approaches.md`).
+- **KP as single-writer of a shared source-claim _decomposition_ — distinct from
+  the already-rejected "KP claims as verification _target_."** E7 killed using
+  KP's atomic claim store as the entailment *reference* (it over-refuses whenever
+  KP's extraction dropped a supporting claim — inheriting KP's misses). It did
+  **not** settle the different question of whether KP should emit a canonical
+  source-claim *decomposition* that NA cites into — grounding-by-construction on a
+  shared upstream substrate, which is what framing §7's single-writer extraction
+  calls for. Open, and hard-gated on KP extraction quality being *proven* first;
+  it is a future architecture move, not an immediate verification dependency.
 
 ## How this table is maintained
 
