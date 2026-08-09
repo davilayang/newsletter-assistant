@@ -51,32 +51,25 @@ here live or die on cost, not cleverness.
 7. **A live check must fit the turn's latency budget.** The wall is latency, not
    "an LLM": a Sonnet-class judge can't fit a voice turn, but a small fast model (a
    cheaper OpenAI tier, or a low-latency hosted endpoint) may — *if* it also clears
-   calibration (11) and serving (8). So "go live" means "find a check fast enough
-   **and** trustworthy enough," not "no model allowed." Evidence caveat: the
-   fast/cheap options tried so far each failed one of those — Haiku was fast but too
-   lenient on fabrication (11), Groq hosted no cross-family `json_schema` model, and
-   Ollama Cloud can't do structured output at all.
-8. **A live tier must run CPU-only, or as a hosted endpoint.** NA prod is a CPU-only
-   docker-compose box; the "<200 ms" figures for compact NLI models assume GPU and
-   don't hold here. A GPU-dependent plan isn't dead — but it's dead *as a local tier*:
-   route it to a hosted endpoint or drop it. *(7 and 8 are separate walls — a
-   candidate can clear one and die on the other: a fast small model still needs GPU
-   for its speed claim. The compact-NLI option in the Graveyard died on exactly this
-   combination.)*
-9. **Voice can't show citations.** The user can't see a `[i]` marker or skim the
+   calibration (10). So "go live" means "find a check fast enough **and**
+   trustworthy enough," not "no model allowed." Evidence caveat: the fast/cheap
+   options tried so far each failed one of those — Haiku was fast but too lenient on
+   fabrication (10), Groq hosted no cross-family `json_schema` model, and Ollama
+   Cloud can't do structured output at all.
+8. **Voice can't show citations.** The user can't see a `[i]` marker or skim the
    source — markers must never reach TTS, and a hedge must name the *kind* of
    unconfirmed thing ("I can't confirm the figures"), never re-speak the wrong value.
-10. **Grounded ≠ true.** Verification checks faithfulness to the source, not the
-    truth of the source. A faithfully-relayed false claim from a wrong article passes,
-    and that's the correct scope boundary. Concretely: a candidate proposing to check
-    claims against a general knowledge base or web search, *instead of* the fetched
-    source, is out of scope here — not merely deprioritized.
-11. **Calibrate a judge before trusting it.** Any LLM judge earns trust only against a
+9. **Grounded ≠ true.** Verification checks faithfulness to the source, not the
+   truth of the source. A faithfully-relayed false claim from a wrong article passes,
+   and that's the correct scope boundary. Concretely: a candidate proposing to check
+   claims against a general knowledge base or web search, *instead of* the fetched
+   source, is out of scope here — not merely deprioritized.
+10. **Calibrate a judge before trusting it.** Any LLM judge earns trust only against a
     human gold first, and should be cross-family to the agent (avoids same-family
     self-preference, 2410.21819). Sonnet-5 passed the 100-claim gold (leak-recall
     0.94); Haiku failed it (0.44, 3 leaks) — same task, untrusted instrument.
-    *(Distinct from 12: 11 is whether the judge itself is reliable; 12 is whether prod
+    *(Distinct from 11: 10 is whether the judge itself is reliable; 11 is whether prod
     and eval score it on the same substrate — both must hold.)*
-12. **Prod and eval must score identically.** The numbered-source format is a
+11. **Prod and eval must score identically.** The numbered-source format is a
     single-writer shared by production and the offline eval runners, so scores can't
     drift. Any new verifier owes an offline eval path built on the same substrate.
