@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`ask_about_content` answer claims are now atomic (prompt `v3`, new default).** The `v2` prompt instructed "one claim per main point, not one per sentence", which in production produced ~1 claim per answer even for multi-fact answers — a single claim bundling several facts is a weak verification target, because the post-session grounding judge only has to find support for *part* of the bundle to pass the whole thing, letting a wrong sub-fact ride along inside an otherwise-grounded claim. `v3` flips the instruction to one distinct fact per claim, so each fact is judged in isolation and a wrong one fails on its own; it also tightens each claim's citation set. Verified on the same source that `v2` answered with one bundled claim: `v3` split it into four atomic claims. The deterministic `answer_faithfulness` gate (cite-leak + index-correctness vs the `v2` baseline) did not regress. Default `ASK_ABOUT_CONTENT_PROMPT_LABEL` bumped `v2` → `v3`. (`packages/core/src/core/prompts/ask_about_content/v3.md`, `packages/core/src/core/config.py`)
+
 ### Added
 
 - **Verification maturity map — `docs/verification/maturity-axes.md`.** Locates the shipped verifier in the wider space it has to travel and names the 7 grounding-track axes (scope, timing, detection reach, remediation policy, reference type, judge-trust-per-surface, unit-of-judgment/decomposition error) plus two deliberately-separate tracks (voice-delivery quality, answer quality). Records why the next move — climbing the remediation axis to act on failures — is deferred until the measurement is fully specified (split detection from remediation, add the decomposition-error axis). Frame was adversarially reviewed the same day and reshaped from an initial 5-axis draft. (`docs/verification/maturity-axes.md`, `docs/verification/README.md`)
