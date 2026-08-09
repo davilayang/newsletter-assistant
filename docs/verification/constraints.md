@@ -31,11 +31,13 @@ here live or die on cost, not cleverness.
    conservative *flagging* is safe post-session (nothing is suppressed); conservative
    *gating* — suppressing speech live — is the exact failure constraint 2 killed.
    Don't use this rule to justify a live coarse hedge.
-4. **Judge by entailment, not similarity.** Cosine / embedding similarity as the
-   grounding arbiter lets semantically-plausible hallucinations pass ("The Semantic
-   Illusion," 2512.15068). Entailment is the only valid verdict primitive. *(The one
-   rule here argued from the literature, not an in-repo failure — no NA-local A/B,
-   but the result is well-established.)*
+4. **Similarity is not a grounding verdict.** Topical proximity (cosine / embedding
+   similarity) can't distinguish an entailed claim from a contradicted-but-related
+   one, so it's invalid as the *final* grounding arbiter — plausible hallucinations
+   pass ("The Semantic Illusion," 2512.15068). The verdict must test logical
+   *support* (does the source entail the claim). Similarity is still fine — even
+   useful — as a *retrieval* step that finds units to then entail-check; the wall is
+   the verdict, not retrieval. *(Literature-earned, not an in-repo A/B.)*
 5. **Check the spoken prose, not just the claims.** A verifier that scores `claims`
    but not the `rendered_answer` that actually ships is unsound by construction: the
    tool generates the two independently, so the spoken prose can assert what no claim
