@@ -11,11 +11,9 @@ Two structural rules for this doc:
   under it. Today only the drill-down answer has approaches; new surfaces slot in
   as sibling `##` sections without disturbing this one.
 
-Each approach carries an **`Axes:`** tag against the maturity coordinate space in
-[`maturity-axes.md`](maturity-axes.md): the axes are *where you can move*, an
-approach is *one move in that space* — and one approach usually occupies several
-axes at once. The decisions behind these live in [`decisions.md`](decisions.md),
-the evals that judged them in [`evaluations.md`](evaluations.md).
+The decisions behind these live in [`decisions.md`](decisions.md), the evals that
+judged them in [`evaluations.md`](evaluations.md), and the hard rules any new
+approach must satisfy in [`constraints.md`](constraints.md).
 
 ## Failure-mode taxonomy
 
@@ -77,9 +75,9 @@ Three stack: one makes the answer checkable *by construction*, two check it.
 
 ### Approach 1 — Grounding by construction (shipped)
 
-**Axes:** unit-of-judgment (axis 6 — produces claim-level units); the
-*precondition* that makes detection (axis 3a) and judge-trust (axis 5) possible on
-this surface at all. Not itself a detector — the substrate the detectors run on.
+Not a detector — the *substrate* the detectors run on. It produces claim-level
+units, which is what makes any downstream check (Approach 2, Approach 3) possible
+on this surface at all.
 
 The tool returns a **structured triple**, not free prose — every spoken point tied
 to a source location, claims committed *before* the reply.
@@ -136,8 +134,8 @@ not a paragraph citations are bolted onto.
 
 ### Approach 2 — Structural integrity checks (shipped)
 
-**Axes:** detection-reach (axis 3a, structural rung) · timing (axis 2, live /
-in-turn) · remediation (axis 3b, observe-only). The cheap always-on floor.
+The cheap always-on floor: runs live / in-turn, observe-only, catches only
+structural failures (never truth).
 
 Over the triple, code computes per-session structural signals — **no LLM judge** —
 and posts them observe-only; the tool never gates in production. Catches the
@@ -150,9 +148,8 @@ tracked `SCORE_LEDGER.md`.
 
 ### Approach 3 — Post-session semantic judge (built + calibrated)
 
-**Axes:** detection-reach (axis 3a, fabrication) · timing (axis 2,
-offline / post-session) · judge-trust (axis 5, calibrated once, one surface) ·
-remediation (axis 3b, observe-only).
+Catches truth-level failures (fabrication), runs offline / post-session,
+observe-only, and needs a calibrated judge (unlike the deterministic Approach 2).
 
 The semantic failures (F05–F12) need a judge. The design settled here:
 
@@ -194,7 +191,7 @@ roll up → per-session trust score → Langfuse    (observe-only: no gate, no h
 - **Built to extend.** Scoped to `ask_about_content` because it's the only surface
   already claim-structured; the judge + roll-up are shaped so the fetch summary
   (then other spoken output) can be scored without a rewrite once they emit claims
-  — the axis-1 scope move in `maturity-axes.md`.
+  — the fetch-summary scope move (see `constraints.md`, "where we're headed").
 
 ---
 

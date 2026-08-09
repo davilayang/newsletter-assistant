@@ -29,9 +29,8 @@ That is the failure this subsystem exists to prevent.
 | Free agent turns | none / mixed | ✗ | ✗ | UNVERIFIED |
 | Memory recall (wiki / notes / briefs) | different substrate (not the article) | ✗ | ✗ | UNVERIFIED |
 
-One surface lit. The seven axes in [`maturity-axes.md`](maturity-axes.md)
-describe how the rest get lit. Extending to the unverified surfaces is future
-work — tracked in `decisions.md`, seeded in `open-problems.md`.
+One surface lit. Extending to the unverified surfaces is future work — bounded by
+`constraints.md`, seeded in `open-problems.md`, settled in `decisions.md`.
 
 ## The doc set
 
@@ -46,9 +45,8 @@ Ordered as a cold reader should read them:
    decisions, from the Notion Decisions DB. *What's settled and who decided it.*
 4. **[`evaluations.md`](evaluations.md)** — the evals that judged each
    implemented approach + their results. *The evidence.*
-5. **[`maturity-axes.md`](maturity-axes.md)** — the map of the space
-   verification travels: 7 grounding-track axes, where we are on each. *How far
-   this still has to go, and what's next.*
+5. **[`constraints.md`](constraints.md)** — the hard rules any verification idea
+   must clear, each earned from a real failure. *The test-bench for a new idea.*
 6. **[`open-problems.md`](open-problems.md)** — bug→idea bridge:
    verification-relevant bugs (from the Notion Bugs DB) + candidate directions.
    *What's broken now, and what we could try.*
@@ -144,9 +142,9 @@ confabulates "the source doesn't mention X" from the Topic Card without checking
 ### Memory recall — UNVERIFIED
 
 Answers pulled from memory — wiki / notes / briefs. Would ground against a
-*different* citable substrate than the article, so advancing it forces a new
-reference type (the costliest scope move). No check today; see `maturity-axes.md`
-axis 4.
+*different* citable substrate than the article (not the fetched source), so
+advancing it means picking a new reference to check against — the costliest scope
+move. No check today.
 
 ## Conventions for this folder
 
