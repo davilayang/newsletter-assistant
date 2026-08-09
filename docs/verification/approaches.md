@@ -1,212 +1,200 @@
 # Approaches to verifying the agent's response
 
-Four questions, in order:
+What can go wrong (failure modes), what we do about it (approaches), and — in the
+Graveyard (below) — what we built-then-retired or ruled out on evidence.
 
-- What can go wrong?
-- What we do today?
-- What we **built then retired**?
-- What we considered but didn't build (with the why-not).
+Two structural rules for this doc:
 
-Current scope is the `ask_about_content` drill-down tool. Dates are release
-numbers or finding dates; the decisions behind these are in
-[`decisions.md`](decisions.md), the evals that judged them in
-[`evaluations.md`](evaluations.md).
+- **Failure modes come in two shapes** — *shared* (any spoken surface can commit
+  them) and *surface-specific* (artifacts of one surface's own mechanism).
+- **Approaches are grouped per surface** (`##` heading), each approach a `###`
+  under it. Today only the drill-down answer has approaches; new surfaces slot in
+  as sibling `##` sections without disturbing this one.
 
-## Failure-mode taxonomy (what every approach is measured against)
+Each approach carries an **`Axes:`** tag against the maturity coordinate space in
+[`maturity-axes.md`](maturity-axes.md): the axes are *where you can move*, an
+approach is *one move in that space* — and one approach usually occupies several
+axes at once. The decisions behind these live in [`decisions.md`](decisions.md),
+the evals that judged them in [`evaluations.md`](evaluations.md).
 
-|  #  | Failure | Detect by |
-|-----|---|---|
-| F01 | Content not found / empty body | **code** |
-| F02 | Degenerate chunking (giant or over-split units → citations can't localise) | **code** (unit-length stats) |
-| F03 | Uncited claim (no `cited_indices`) | **code** |
-| F04 | Dangling citation (index outside `[0, n_units)`) | **code** |
-| F05 | Miscited (index in range, but the cited line doesn't support the claim) | **judge** |
-| F06 | Fabrication (asserts what no source line supports) | **judge** |
-| F07 | Overstatement (source hedges "may / preliminary"; claim states it as fact) | **judge** |
-| F08 | Marker leak (`rendered_answer` contains `[i]` markers, read aloud by TTS) | **code** (regex) |
-| F09 | Speaks beyond claims (prose asserts what no claim covers) | judge |
-| F10 | Off-question (true, cited, but answers a different question) | **judge** |
-| F11 | False refuse (source has/derives the answer; model wrongly says "I don't see that") | **judge** |
-| F12 | Answers when it should refuse (source silent, model answers anyway) | **judge** |
+## Failure-mode taxonomy
+
+### Shared — any spoken surface can commit these
+
+Semantic failures; all need a judge. These are the universal grounding failures,
+independent of how the surface is built.
+
+| # | Failure | Detect by |
+|---|---|---|
+| F06 | Fabrication (asserts what no source supports) | judge |
+| F07 | Overstatement (source hedges "may / preliminary"; claim states it as fact) | judge |
+| F05 | Misattribution (claim tied to a source point that doesn't support it) | judge |
+| F09 | Speaks beyond support (prose asserts what no claim / reference covers) | judge |
+| F10 | Off-question (true + grounded, but answers a different question) | judge |
+| F11 | False refuse (source has / derives the answer; model says "I don't see that") | judge |
+| F12 | Over-answer (source silent; model answers anyway) | judge |
 | F13 | Padding / over-length for the question type | code (length) + judge (relevance) |
+
+### Surface-specific — drill-down answer (mechanism artifacts)
+
+Mostly code-detectable. These exist *because* the drill-down uses claims +
+numbered citable units + a tool lookup; a differently-built surface has a
+different set.
+
+| # | Failure | Detect by |
+|---|---|---|
+| F01 | Content not found / empty body | code |
+| F02 | Degenerate chunking (giant or over-split units → citations can't localise) | code (unit-length stats) |
+| F03 | Uncited claim (no `cited_indices`) | code |
+| F04 | Dangling citation (index outside `[0, n_units)`) | code |
+| F08 | Marker leak (`rendered_answer` contains `[i]`, read aloud by TTS) | code (regex) |
 | F14 | Low coverage (drew on too little of the source) | code |
 | F15 | Redundant repeated calls (same question re-asked) | code |
-| F16 | Sub-agent exception | **code** (covered by retrieval-success scoring) |
-| F17 | Slow sub-agent call | code (covered by latency scoring) |
+| F16 | Sub-agent exception | code (retrieval-success scoring) |
+| F17 | Slow sub-agent call | code (latency scoring) |
 
-**The load-bearing split.** Code-detectable failures (F1–F4, F8, F14) check that a
-citation is **present and in range**, never that it is **true**. Every failure
-that actually misleads the user (F5–F12) is **semantic** and needs an LLM judge.
-Code proves a pointer exists; only a judge proves it's honest. This is why
-verification runs on two tracks — cheap deterministic live, semantic offline.
+**The load-bearing split.** Code proves a citation is *present and in range*
+(F01–F04, F08, F14); only a judge proves it is *true* (F05–F12). Cheap
+deterministic checks run live; semantic checks run offline.
 
 **Answerability is a trichotomy, not a binary** (from the gold-construction work).
 A question is **extractive** (answer is a source span), **inferential-derivable**
-(answer follows from the source by a licensed inference — legitimate synthesis),
-or **genuinely-unanswerable** (source is silent). F11/F12 hinge on the middle
-class: a *false refuse* is refusing an inferential-derivable answer; an *over-answer*
-is treating a genuinely-unanswerable as derivable. In real usage almost nothing is
-genuinely-unanswerable (the user only asks about content they fetched), so the
-refuse/answer boundary is really "derivable vs unlicensed leap," not "present vs
-absent."
+(follows from the source by a licensed inference — legitimate synthesis), or
+**genuinely-unanswerable** (source is silent). F11/F12 hinge on the middle class: a
+false refuse rejects a derivable answer; an over-answer treats an unanswerable as
+derivable. In real use almost nothing is genuinely-unanswerable (the user only asks
+about content they fetched), so the boundary is "derivable vs unlicensed leap," not
+"present vs absent."
 
 **Non-ground claims split six ways** (leap taxonomy, used to label the gold):
 fabricated-specific / overgeneralization / misattribution / unlicensed-causal /
-number-distortion / negation-polarity-flip. F5–F7 are coarse buckets over these.
+number-distortion / negation-polarity-flip. F05–F07 are coarse buckets over these.
 
-## Approach 1 (current, shipped) — make the answer checkable by construction
+## Drill-down answer (`ask_about_content`)
 
-The tool does not return free prose. It returns a **structured triple** so every
-spoken point is tied to a source location.
+The only surface with a checkable substrate today, so the only one with approaches.
+Three stack: one makes the answer checkable *by construction*, two check it.
+
+### Approach 1 — Grounding by construction (shipped)
+
+**Axes:** unit-of-judgment (axis 6 — produces claim-level units); the
+*precondition* that makes detection (axis 3a) and judge-trust (axis 5) possible on
+this surface at all. Not itself a detector — the substrate the detectors run on.
+
+The tool returns a **structured triple**, not free prose — every spoken point tied
+to a source location, claims committed *before* the reply.
 
 ```
 User pushes past the summary for specifics
         │
         ▼
-Load full source (content_md)
-        │
-        ├──── missing ──► return "not found"  (no model call)
-        │
-      present
+Load full source (content_md) ──── missing ──► "not found"  (no model call)
+        │ present
         ▼
-Chop into citable units   (sentence-split; any sentence >500 chars → ~320-char windows)
-        ▼
-Number the units:  [0] … [1] … [2] …        (shared with the offline eval runners)
+Chop into citable units    sentence-split; any sentence >500 chars → ~320-char windows
+        ▼                  (transcripts are ~punctuation-free → one giant unit otherwise)
+Number them  [0] [1] [2]…  (same numbering fn as the offline eval runners → no drift)
         ▼
 ONE structured LLM call (strict json_schema)
         ▼
-┌──────────────────────────────────────────────┐
-│ claims: {text, cited_indices}   ← generated  │──┐ traced, never spoken
-│                                    FIRST      │  └──► sessions.db (core_llm_calls)
-│ rendered_answer: prose          ← generated  │
-│                                    SECOND     │
-└──────────────────────────────────────────────┘
+┌─────────────────────────────────────────────┐
+│ claims: {text, cited_indices}   ← FIRST      │──► traced to sessions.db, never spoken
+│ rendered_answer: prose          ← SECOND     │
+└─────────────────────────────────────────────┘
         ▼
 Speak ONLY rendered_answer
 ```
 
-Field order is load-bearing: declaring `claims` first forces source-pointed
-claims *before* the spoken reply, so the reply is a projection of already-cited
-claims ("grounding by construction"). Detail below.
+**Why the order is the mechanism.** Under strict `json_schema` decoding the model
+emits fields in declaration order — declaring `claims` first forces source-pointed
+claims *before* the reply, so the reply is a projection of already-cited claims,
+not a paragraph citations are bolted onto.
 
-1. **Load the full source** (`content_md`); missing → "not found", no model call.
-2. **Chop into citable units** — sentence-split; any sentence over 500 chars is
-   re-chunked into ~320-char word windows (caption transcripts are near
-   punctuation-free, which would otherwise yield one giant un-localisable unit).
-   The **citation-contract bake-off (2026-07-12)** chose this index-pointer +
-   sentence/window shape over verbatim-quote contracts (exact-match and `difflib`
-   fuzzy) — verbatim is fabrication-prone and fails on transcripts (~0 newlines).
-3. **Number the units** — `[0] … [1] …`; the numbering function is shared with the
-   offline eval runners (no prod-vs-eval drift).
-4. **One structured LLM call** returning:
+**Two preconditions (hold today, neither free):**
 
-   ```
-   ContentAnswer:
-     claims: list of { text, cited_indices: [int] }   ← generated FIRST
-     rendered_answer: str                              ← generated SECOND
-   ```
+- The order guarantee exists *only* under OpenAI strict `json_schema`. A
+  structured-output layer can silently fall back to tool/function-calling (no order
+  guarantee) for Pydantic-V1 schemas or `gpt-3*`/`gpt-4-*` models. Ours is Pydantic
+  V2 + `gpt-4.1-mini` (prefix `gpt-4.`, not `gpt-4-`) → no fallback fires — but a
+  model/schema swap could break the mechanism silently.
+- Input message order is `[preamble, content, instruction]` so the numbered source
+  is a cacheable prefix (~50% input-token discount on repeat drill-ins). This is
+  *input* order for cache, distinct from the *output* field order for strict-decode
+  commitment — both "order is load-bearing," different reasons.
 
-5. **Speak only `rendered_answer`.** Claims are traced, never spoken.
+**Known gaps (these bound what "by construction" actually guarantees):**
 
-**Why field order is load-bearing (the core mechanism).** Under strict schema
-decoding the model emits fields in declaration order, so declaring `claims` first
-forces it to commit source-pointed claims **before** writing the spoken reply —
-the reply becomes a projection of already-cited claims, not a paragraph citations
-are bolted onto. "Grounding by construction."
+- **F09 uncaught by construction** — the claims are not enforced to *cover*
+  `rendered_answer`, so the spoken prose can assert what no claim covers and escape
+  claim-level checking entirely.
+- **Support smearing** — the prompt tells the model to cite every unit that
+  supports *any part* of a claim (evidence-union), which smears support across
+  units, so a per-unit verdict silently degrades to per-claim and blocks any
+  span-level verify.
+- **Cross-claim composition** — individually-grounded claims can still compose into
+  a false whole (D-FActScore, 2402.05629).
 
-**Two preconditions worth stating** (both currently hold, neither is free):
+### Approach 2 — Structural integrity checks (shipped)
 
-- The order guarantee only exists under OpenAI **strict `json_schema`** decoding.
-  A structured-output layer can silently fall back to tool/function-calling (no
-  order guarantee) for Pydantic-V1 schemas or `gpt-3*`/`gpt-4-*` models. Our schema
-  is Pydantic V2 and the model is `gpt-4.1-mini` (prefix `gpt-4.`, not `gpt-4-`),
-  so no fallback fires — but a model/schema change could break the mechanism
-  silently.
-- The input message order is `[preamble, content, instruction]` so the numbered
-  source is a cacheable prefix (~50% input-token discount on repeat drill-ins).
-  This is *input* order for cache, distinct from the *output* field order for
-  strict-decode commitment — both "order is load-bearing," different reasons.
+**Axes:** detection-reach (axis 3a, structural rung) · timing (axis 2, live /
+in-turn) · remediation (axis 3b, observe-only). The cheap always-on floor.
 
-**Known accepted holes in this shape:** the sub-agent's claims are not enforced to
-*cover* `rendered_answer` (F9 uncaught by construction); the prompt tells the model
-to cite every unit that supports *any part* of a claim (evidence-union), which
-smears support across units and means a per-unit verdict silently degrades to
-per-claim; and individually-grounded claims can still compose into a false whole
-(cross-claim composition, D-FActScore 2402.05629). These bound what "grounding by
-construction" actually guarantees.
+Over the triple, code computes per-session structural signals — **no LLM judge** —
+and posts them observe-only; the tool never gates in production. Catches the
+structural failures (F03/F04/F08/F14), never semantic ones. As shipped these fold
+into one deterministic **`answer_structural_integrity`** score (uncited ∨ dangling
+∨ marker-leak, over all claims); the length-confounded recall proxies
+(`answer_coverage`, `answer_claim_count`) dropped off the live board per the
+2026-07-25 precision-first decision. Detail in `evaluations.md` (E5, E10) and the
+tracked `SCORE_LEDGER.md`.
 
-## Approach 2 (current, shipped) — cheap deterministic checks, live, observe-only
+### Approach 3 — Post-session semantic judge (built + calibrated)
 
-Over the triple, code computes per-session structural signals (uncited / dangling
-/ coverage / claim-count) with **no LLM judge** and posts them observe-only — the
-tool never gates in production. These catch the structural failures (F3/F4/F8/F14),
-not semantic ones. As shipped, these fold into one deterministic
-**`answer_structural_integrity`** score (uncited ∨ dangling ∨ marker-leak, over
-ALL claims) — per the 2026-07-25 precision-first decision, the length-confounded
-recall proxies (`answer_coverage`, `answer_claim_count`) drop off the live board.
-The semantic headline (`answer_fabrication_free`) is **not** offline — it ships as
-a per-session score too (Approach 3), just from an LLM judge rather than code.
-Detailed in `evaluations.md` (E5, E10) and the tracked `SCORE_LEDGER.md`.
+**Axes:** detection-reach (axis 3a, fabrication) · timing (axis 2,
+offline / post-session) · judge-trust (axis 5, calibrated once, one surface) ·
+remediation (axis 3b, observe-only).
 
-## Approach 3 (built + calibrated) — semantic verification by LLM judge, as a per-session score
+The semantic failures (F05–F12) need a judge. The design settled here:
 
-The semantic failures (F5–F12) need a judge. The design settled here:
+```
+session ends
+     ▼
+read core_llm_calls where caller = 'ask_about_content'   no new storage: the
+     ▼                                                    ContentAnswer + the exact
+parse claims; take the SAME-ROW numbered source           numbered source it cited
+     ▼                                                     are already persisted
+entail(claim, raw_source) → {ground | hedge | reject} + leap-tag    ← ONE call
+     ▼
+roll up → per-session trust score → Langfuse    (observe-only: no gate, no hedge)
+```
 
-**Delivery — a post-session trust score, not a live gate.** The judge runs
-*after* each session over that session's drill-down claims and posts an over-time
-trust metric to Langfuse — the same shape as the other per-session scores. It does
-**not** block or hedge a spoken answer. (An in-hot-path gate was built and shipped
-behind a flag, then retired — see "Tried and retired" below — because it produced
-no useful live signal; it stays paused, not deleted.) Precision-first: a false
-memory spoken as fact is silently corrupting, a missed recall is self-correcting.
-
-**Where the judge gets its input — no new storage.** The claims don't need a new
-table: every `ask_about_content` structured call already persists its full
-`ContentAnswer` output to `sessions.db` `core_llm_calls` (the `core.llm` telemetry
-chokepoint writes one row per `call_structured`), with the exact numbered source
-in the same row's `content` column. The post-session judge reads
-`session_store.get_core_llm_calls(session_id)`, filters `caller_name =
-'ask_about_content'`, parses `output` into claims, and verifies each against
-`content` — the same-row snapshot the claims were cited against. (Legacy rows
-from before the structured shape hold free prose and are skipped.)
-
-**The judge is one verdict primitive, not a 4-stage chain.** The standard shape
-(Decompose → Align → Verdict → Aggregate; roots FActScore 2305.14251, SAFE
-2403.18802) **collapses** for this surface: Decompose is free (the tool's claims
-are already atomic), Align is settled (entail each claim against the raw source
-lines — the 2026-07-17 arm race, `evaluations.md` E7), and Aggregate is a trivial
-per-session roll-up. What remains is one call — `entail(claim, raw_source) →
-{ground | hedge | reject}` (+ a leap-type tag) — plus the roll-up. This matches
-the 2026-07-17 finding that *"the lever is primitive calibration, not verify
-architecture"*: the primitive is the whole thing, so calibrate it, don't build a
-grid on top.
-
-**Judge model — `claude-sonnet-5`, cross-family to the SUT.** Cross-family
-(the agent runs `gpt-4.1-mini`) avoids same-family self-preference (2410.21819).
-Cheaper options were ruled out on evidence: **Ollama Cloud** can't do structured
-output at all (returns prose, not schema) and its capable models are
-subscription-gated + ~39 s/call; **Groq** hosts no cross-family model that
-supports `json_schema` today; **Haiku** was callable and fast but too lenient on
-fabrication (see the gate below).
-
-**Calibrated against the 100-claim human gold, and it passed** (`evaluations.md`
-E10). Haiku missed more than half the fabrications (leak-recall 0.44, 3 outright
-leaks); Sonnet-5 caught 15/16 with **zero** fabrications waved through as fact
-(leak-recall 0.94, κ 0.59). Its residual disagreement is almost all in the *safe*
-direction (over-cautious on true-ground claims), which makes the trust metric
-slightly pessimistic rather than falsely reassuring.
-
-**What it emits — up to three per-session scores** (exact set still being fixed
-against the taxonomy): a **fabrication / leak rate** (F5–F6, the headline), an
-**unlicensed-leap rate** (F7 + the leap taxonomy — noisier, wider error bars per
-E10), and a deterministic **structural-integrity** flag (F3/F4/F8 — works even
-before the judge is trusted). Recall / false-refuse is deliberately excluded
-(self-correcting).
-
-**Built to extend.** Scope is `ask_about_content` today because it's the only
-surface whose output is already claim-structured; the judge + roll-up are shaped
-so the initial fetch summary, then other spoken output, can be scored later
-without a rewrite once they emit claims.
+- **Post-session score, not a live gate.** Precision-first: a false memory spoken
+  as fact is silently corrupting; a missed recall is self-correcting. (An
+  in-hot-path gate *was* built behind a flag, then retired — see Graveyard.)
+- **One verdict primitive, not a 4-stage chain.** The standard Decompose → Align →
+  Verdict → Aggregate (FActScore 2305.14251, SAFE 2403.18802) collapses here:
+  Decompose is free (the tool's claims are already atomic), Align is settled (entail
+  each claim against the raw source lines — the 2026-07-17 arm race,
+  `evaluations.md` E7), Aggregate is a trivial roll-up. What remains is the one
+  entail call. "The lever is primitive calibration, not verify architecture."
+- **Judge = `claude-sonnet-5`, cross-family to the agent** (`gpt-4.1-mini`) — avoids
+  same-family self-preference (2410.21819). Ruled out on evidence: Ollama Cloud (no
+  structured output), Groq (no cross-family `json_schema` model), Haiku (callable
+  but too lenient on fabrication).
+- **Calibrated on the 100-claim human gold, and it passed** (`evaluations.md` E10):
+  Sonnet-5 caught 15/16 fabrications with **zero** waved through as fact (leak-recall
+  0.94, κ 0.59); Haiku missed more than half (0.44, 3 outright leaks). Residual
+  error is over-cautious (the *safe* direction) → the trust metric reads slightly
+  pessimistic, not falsely reassuring.
+- **Emits up to three per-session scores:** a fabrication / leak rate (F05–F06, the
+  headline), an unlicensed-leap rate (F07 + leap taxonomy, noisier, wider error
+  bars), and a deterministic structural-integrity flag (F03/F04/F08, works before
+  the judge is trusted). Recall / false-refuse deliberately excluded
+  (self-correcting).
+- **Built to extend.** Scoped to `ask_about_content` because it's the only surface
+  already claim-structured; the judge + roll-up are shaped so the fetch summary
+  (then other spoken output) can be scored without a rewrite once they emit claims
+  — the axis-1 scope move in `maturity-axes.md`.
 
 ---
 
