@@ -4,14 +4,32 @@ Each verification approach, the eval that judged it, the result, and what shippe
 Scope is `ask_about_content` (see [`README.md`](README.md)); harnesses live under
 `packages/eval/src/eval/`; the decisions these drove are in [`decisions.md`](decisions.md).
 
+The arc — how the evals build on each other:
+
+```
+E0 refuse from outside the source        the founding verifier
+      ▼
+E1 citation contract (index, not quote)  what a claim points at
+      ▼
+E2 answer architecture ─ E3 answer shape (claims-first)   ⇒ grounding by construction
+      ▼
+E6 faithfulness gold ─ E7 derived-claim entail (vs raw source) ─ E8 lever = primitive calibration
+      ▼
+E10 judge calibration (sonnet-5: κ 0.716 / leak-recall 0.94)   ⇒ SHIPPED post-session score
+
+supporting methodology:  E4 faithfulness floor · E5 structural live signal · E9 replay workbench
+```
+
 ## E0 — Founding guardrail: refuse from outside the source (0.28.5, 2026-05-29)
 
-The original grounding behaviour — the sub-agent returns a verbatim "I don't see
-that in the content" for out-of-source questions. **Evidence:** an A/B caught the
-prior instruction *fabricating a NeurIPS paper with invented quotes* on questions
-the transcript never addressed. This is the empirical origin of the refusal
-behaviour claims-first still enforces, and the finding that "the refusal is the
-real verifier" (below).
+**Verdict:** the refusal *is* the real verifier — an A/B caught the prior prompt
+fabricating a NeurIPS paper with invented quotes; teaching the sub-agent to say "I
+don't see that in the content" is the origin of every later grounding guarantee.
+
+The behaviour: the sub-agent returns a verbatim "I don't see that in the content"
+for out-of-source questions — the refusal claims-first still enforces today. (The
+fabricated NeurIPS paper the prior prompt produced was on questions the transcript
+never addressed.)
 
 ## E1 — Citation contract: index-pointer vs verbatim-quote (2026-07-12)
 
@@ -57,32 +75,41 @@ projection prompt removes that. **Shipped 2026-07-21.**
 
 ## E4 — `answer_faithfulness`: a decision race, then a floor
 
-**What it was first:** a **31-item paired-McNemar A/B** of narrative-first vs
-claims-first (shipped 0.46.13) — an active race, not a regression floor. It
-**collapsed to a single-subject regression floor at 0.46.15** once claims-first
-shipped. Retired sub-method worth noting: holistic-float `must_recall` scoring was
-**unreproducible across two cross-family jurors (agreement 0.60)** and was replaced
-by per-fact `must_cover` marking (→0.90). `must_cover` is a **floor, not a
-ceiling** — a coverage gold structurally *can't* catch fabrication, which is why a
-separate claim-faithfulness gold exists (E6).
+**Verdict:** started as an active narrative-vs-claims-first race, collapsed to a
+single-subject regression floor once claims-first shipped; the lesson that stuck is
+per-fact `must_cover` marking (juror agreement 0.90) beat holistic-float scoring
+(0.60) — and a coverage floor structurally can't catch fabrication (why E6 exists).
+
+**Specifics:** a 31-item paired-McNemar A/B (narrative-first vs claims-first,
+shipped 0.46.13) that collapsed to a single-subject regression floor at 0.46.15
+once claims-first shipped. The retired holistic-float `must_recall` scoring was
+unreproducible across two cross-family jurors (0.60); per-fact `must_cover` marking
+replaced it (0.90).
 
 ## E5 — Structural stats as the live regression signal (observe-only)
 
-Code computes uncited / dangling / coverage / claim-count per answer, no LLM
-judge, posted observe-only (the tool never gates, per the 2026-07-20 decision).
-These are the always-on tripwires for the *structural* failures (F3/F4/F8/F14) —
-they cannot see semantic faithfulness. The **2026-07-25 precision-first decision**
-sharpens this: the live board goes **precision-only** — drop `answer_coverage` (a
-length-confounded recall proxy → kp's offline eval) and `answer_claim_count`
-(informational), keep uncited/dangling, and build the semantic `leak_rate` headline.
-Rationale: "recall miss = missed opportunity, self-correcting; precision failure =
-false memory, silently corrupting." **As shipped (E10):** uncited/dangling folded
-into one `answer_structural_integrity` score, and `leak_rate` landed as the
-**per-session** `answer_fabrication_free` (the earlier plan pencilled it offline;
-the calibrated judge made a per-session score affordable). Live-registry state:
+**Verdict:** cheap deterministic checks are the only always-on live signal, but
+they see structure (uncited / dangling / marker-leak), never truth; the
+precision-first cut kept uncited/dangling live and pushed the length-confounded
+recall proxies offline.
+
+Structural tripwires cover F3/F4/F8/F14. The **2026-07-25 precision-first
+decision** sharpens the live board to **precision-only**: drop `answer_coverage`
+(a length-confounded recall proxy → kp's offline eval) and `answer_claim_count`
+(informational), keep uncited/dangling. Rationale: "recall miss = missed
+opportunity, self-correcting; precision failure = false memory, silently
+corrupting." **As shipped (E10):** uncited/dangling folded into one
+`answer_structural_integrity` score, and the semantic `leak_rate` landed as the
+**per-session** `answer_fabrication_free` — the earlier plan pencilled it offline;
+the calibrated judge made a per-session score affordable. Live registry:
 `packages/eval/src/eval/session_scores/SCORE_LEDGER.md`.
 
 ## E6 — Claim-level faithfulness gold (offline, semantic) — in progress
+
+**Verdict:** the offline gold that must exist before any semantic judge is trusted
+— design settled (blind two-layer, frozen ternary label, staged N, cross-family
+judge governance); it's the substrate the pending verifier-method decisions depend
+on.
 
 The gold a semantic judge (Approach 3) must be calibrated against before it can
 score `answer_precision` at scale
@@ -127,12 +154,14 @@ align×verdict pending decision carries a primitive-calibration caveat.
 
 ## E9 — Verifier replay workbench (methodology, 0.46.5)
 
-`dump_verify__session.ipynb` re-runs the production verify/classify/render logic
-over recorded `sessions.db` LLM calls — **no LLM, no API cost** — showing exactly
-which real-prod outcomes a `grounding.py` change flips, per claim. This is how
-verifier changes were validated cheaply against production, and why the
-`agent_session` fixtures were *not* used for the verifier (they mock at the
-tool-dispatch boundary, so the real verifier never executes).
+**Verdict:** a no-LLM, no-cost replay of production `sessions.db` calls that shows
+exactly which real-prod outcomes a `grounding.py` change flips per claim — the
+cheap way verifier changes were validated against production (the `agent_session`
+fixtures can't, they mock at the tool boundary so the real verifier never runs).
+
+The notebook `dump_verify__session.ipynb` re-runs the production
+verify/classify/render logic over recorded `sessions.db` LLM calls to produce the
+per-claim flip report.
 
 ## E10 — Judge calibration: does a cheap cross-family judge match the gold? (2026-07-30)
 
@@ -172,8 +201,11 @@ The 2026-08-02 confusion matrix (gold\\judge): `ground`=[51,12,5], `hedge`=[5,8,
 not waved through), and the 5 `ground→reject` cells are over-rejection in the
 *safe* direction, so the metric reads slightly pessimistic rather than falsely
 reassuring. Calibration harness: `grader_validation/claim_faithfulness/calibrate.py`
-(now also emits binary κ). Full run logged to the Notion "Knowledge OS — Eval Runs"
-DB.
+(now also emits binary κ). Full run logged to the Notion **Knowledge OS — Eval
+Runs** DB (`answer-verification`, 2026-07-30):
+[judge-agreement 0.716](https://app.notion.com/3b1d130d613181a79250cff80a1d465c) ·
+[leak-recall 0.94](https://app.notion.com/3b1d130d613181e4b926e7bc638e6e73) ·
+[fabrication_rate 0](https://app.notion.com/3b1d130d61318110b48ee846a9606f30).
 
 **Decided (2026-07-30, confirmed 2026-08-02):** judge = `claude-sonnet-5`; the
 4-stage chain stays dissolved (single primitive); delivery = a post-session score.
@@ -193,3 +225,15 @@ thread from `evaluators/run.py::spawn_answer_verification`; three Langfuse score
   separate claim-extraction variance from grader agreement; a map-reduce over long
   source for the "lost in the middle" case (the pilot's one real leak sat at source
   line 72 of 232). Planned; likely superseded by grounding-by-construction.
+
+## How this file is maintained
+
+Headline eval numbers (a κ, a leak-recall, a decision figure that picked an arm or
+cleared a gate) are the record-of-record in the Notion **"Knowledge OS — Eval
+Runs"** database (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) — one row per
+`(Benchmark, Metric, Value)` with N, Model, Code rev, Run date, and self-contained
+Notes. This file is a **curated narrative projection** of the evals that matter for
+the verification story, **not** a 1:1 ledger — E0–E10 mix shipped-eval writeups,
+in-progress work, and synthesis findings, and not every one has a logged Notion
+row (E10's judge-calibration run does). When a headline result lands, log it to
+the DB first (surface-then-confirm), then fold the narrative in here.
