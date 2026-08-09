@@ -138,3 +138,57 @@ class TestMutationContract:
         if rewritten != raw:
             msg.content = [rewritten]
         assert msg.text_content == "knowledge queue"
+
+
+class TestSaveNoteGarble:
+    """Whisper renders "save a note" as "safer note" — observed in the
+    `stt_save_note_misrecognition` eval fixture. Left to the model, recovery
+    depends on the model: gpt-4.1-mini fired `save_note` anyway, gpt-5.6-luna
+    asked "do you mean save a note?" instead, costing a turn. Rewriting it
+    deterministically removes the model dependence.
+    """
+
+    def test_safer_note_rewrites_to_save_a_note(self):
+        assert normalize_stt_input("safer note") == "save a note"
+
+    def test_safer_note_rewrites_mid_sentence(self):
+        assert (
+            normalize_stt_input("safer note about the RAG article")
+            == "save a note about the RAG article"
+        )
+
+    def test_safer_alone_is_untouched(self):
+        assert normalize_stt_input("is this safer than the alternative?") == (
+            "is this safer than the alternative?"
+        )
+
+
+class TestGarbleRewritesFromEvalCorpus:
+    """Garbles catalogued in the `stt_robustness` eval fixtures (all real
+    Whisper output from production sessions) that are safe to repair
+    deterministically — the token is a non-word, so there is no phrase it
+    could collide with. Garbles whose surface IS a real word ("Median" for
+    "Medium", "news data" for "newsletter") stay with the model; see the
+    dropped-candidates audit in `config/stt_rewrites.yaml`.
+    """
+
+    def test_safe_and_note_rewrites_to_save_a_note(self):
+        assert normalize_stt_input("safe and note") == "save a note"
+
+    def test_fajon_rewrites_to_fetch(self):
+        assert normalize_stt_input("Fajon the first article.") == (
+            "fetch the first article."
+        )
+
+    def test_telder_rewrites_to_tldr(self):
+        assert normalize_stt_input("show me the telder newsletter") == (
+            "show me the tldr newsletter"
+        )
+
+    def test_da_batch_rewrites_to_the_batch(self):
+        assert normalize_stt_input("read me da batch") == "read me the batch"
+
+    def test_median_is_left_alone_for_the_model(self):
+        """ "Median" is Whisper's top "Medium" error but also a real stats term
+        this user says in earnest — deliberately not rewritten."""
+        assert normalize_stt_input("Median, please.") == "Median, please."

@@ -20,11 +20,13 @@ import os
 
 from typing import Any
 
+from core.llm.params import model_quirk_kwargs
 from deepeval import assert_test  # type: ignore[attr-defined]
 from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
 from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
 
+from eval._shared.common import fold_for_match
 from eval._shared.eval_client import build_eval_client
 from eval.merge_gates.llm_probe.helpers import (
     ToolCall,
@@ -84,16 +86,16 @@ def _build_tool_descriptions(tools: list) -> dict[str, str]:
 
 
 def _assert_must_not_contain(text: str, forbidden: list[str]) -> None:
-    lower = (text or "").lower()
-    hits = [phrase for phrase in forbidden if phrase.lower() in lower]
+    folded = fold_for_match(text)
+    hits = [phrase for phrase in forbidden if fold_for_match(phrase) in folded]
     assert (
         not hits
     ), f"Response contained forbidden phrase(s) {hits!r}. Full response: {text!r}"
 
 
 def _assert_must_contain_any(text: str, required: list[str]) -> None:
-    lower = (text or "").lower()
-    hits = [phrase for phrase in required if phrase.lower() in lower]
+    folded = fold_for_match(text)
+    hits = [phrase for phrase in required if fold_for_match(phrase) in folded]
     assert (
         hits
     ), f"Response did not contain any of {required!r}. Full response: {text!r}"
@@ -123,6 +125,7 @@ async def _judge_yes_no(question: str, response_text: str) -> str:
             {"role": "user", "content": judge_user},
         ],
         temperature=0,
+        **model_quirk_kwargs(model),
     )
     answer = (resp.choices[0].message.content or "").strip().lower()
     # Normalise — first word only

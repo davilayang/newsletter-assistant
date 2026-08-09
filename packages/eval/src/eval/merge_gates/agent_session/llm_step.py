@@ -13,6 +13,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from core.llm.params import model_quirk_kwargs
+
 
 @dataclass
 class LLMToolCall:
@@ -85,6 +87,7 @@ class OpenAIClient:
             model=self.model,
             messages=messages,
             tools=tool_schemas if tool_schemas else None,
+            **model_quirk_kwargs(self.model),
         )
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature

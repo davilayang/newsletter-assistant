@@ -9,6 +9,7 @@ import os
 
 from dataclasses import dataclass, field
 
+from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import ToolContext
 
 from eval._shared.eval_client import build_eval_client
@@ -91,6 +92,7 @@ async def run_llm_probe(
         model=model,
         messages=messages,
         tools=tool_schemas if tool_schemas else None,
+        **model_quirk_kwargs(model),
     )
     if temperature is not None:
         kwargs["temperature"] = temperature

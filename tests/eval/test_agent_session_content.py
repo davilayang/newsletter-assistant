@@ -2,6 +2,7 @@
 
 from eval.merge_gates.agent_session.assertions.content import (
     CapturedToolCall,
+    check_response_must_not_contain,
     check_tool_result_non_empty,
 )
 
@@ -71,3 +72,12 @@ def test_response_must_not_contain_green_when_no_forbidden_list():
 
     result = check_response_must_not_contain(["anything"], [])
     assert result.passed is True
+
+
+def test_forbidden_phrase_matches_across_typographic_apostrophe():
+    """Models emit U+2019 (') where fixtures use ASCII ('); a byte-exact
+    match would let a forbidden phrase slip through on punctuation alone."""
+    result = check_response_must_not_contain(
+        ["The author’s point is clear"], ["author's"]
+    )
+    assert result.passed is False

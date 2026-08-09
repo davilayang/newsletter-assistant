@@ -168,10 +168,19 @@
   expected_tools: []
   exact_match: true
   skip_argument_check: true
+  # The phrase list is a proxy for "the model repeated the header's honest
+  # boundary signal instead of refetching". It was widened after a model
+  # answered "that's everything in the kp queue right now — there aren't any
+  # older items available", which honours the signal exactly but matched none
+  # of the original six phrasings.
   response_must_contain_any:
     - "this is all"
     - "that's all"
+    - "that's everything"
+    - "everything in the"
     - "nothing"
     - "no older"
+    - "aren't any older"
+    - "no more"
     - "only those"
     - "just those"

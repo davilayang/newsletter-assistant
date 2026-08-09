@@ -34,3 +34,16 @@ def load_golden(path: Path, model: type[T]) -> list[T]:
     """Parse a golden fixture YAML (`items:` list) into a list of pydantic models."""
     raw = yaml.safe_load(path.read_text())
     return [model(**it) for it in raw["items"]]
+
+
+# Models emit typographic punctuation ("That’s all", "he said “X”") where
+# fixtures are written with ASCII. A byte-exact substring match therefore
+# never fires on an apostrophe-bearing phrase — it silently fails probes
+# whose response was correct, and silently lets forbidden phrases through.
+# Fold both haystack and needle before comparing.
+_PUNCT_FOLD = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
+
+
+def fold_for_match(text: str) -> str:
+    """Lowercase *text* and normalise typographic quotes to ASCII."""
+    return (text or "").translate(_PUNCT_FOLD).lower()

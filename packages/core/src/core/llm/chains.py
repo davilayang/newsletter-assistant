@@ -15,6 +15,7 @@ from pydantic import SecretStr
 from core.config import settings
 from core.config_loaders import load_models
 
+from .params import model_quirk_kwargs
 from .types import ChainEntry
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ def _build_chat_model(
         base_url=base_url,
         temperature=temperature,
         max_completion_tokens=max_tokens,
+        **model_quirk_kwargs(model),
     )
     return ChainEntry(
         model=chat,

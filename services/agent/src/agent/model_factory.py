@@ -10,6 +10,7 @@ import httpx
 
 from core.config import settings
 from core.config_loaders import load_models
+from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
@@ -47,7 +48,7 @@ def _build_llm(
     if provider == "groq":
         llm = groq.LLM(model=model, api_key=api_key, **kwargs)
     else:
-        extra: dict[str, Any] = {}
+        extra: dict[str, Any] = dict(model_quirk_kwargs(model))
         if base_url:
             extra["base_url"] = base_url
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)

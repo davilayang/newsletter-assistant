@@ -121,3 +121,22 @@ def test_build_agent_tts_uses_env_override_for_health_probe(
     with patch("agent.model_factory._local_tts_alive", return_value=True) as probe:
         model_factory.build_agent_tts()
     assert probe.call_args.args[0] == "http://envoverride:9999/v1"
+
+
+# ── _build_llm reasoning_effort ──────────────────────────────────────────────
+# GPT-5.x on /v1/chat/completions rejects `tools` (every voice turn sends
+# them) and our non-default temperature unless `reasoning_effort="none"` is
+# sent. The LiveKit OpenAI plugin is Chat-Completions-only, so `none` is the
+# only path — verified live against gpt-5.6-luna.
+
+
+def test_build_llm_sends_reasoning_effort_none_for_gpt5() -> None:
+    with patch("agent.model_factory.openai.LLM") as mock_llm:
+        model_factory._build_llm({"provider": "openai", "model": "gpt-5.6-luna"})
+    assert mock_llm.call_args.kwargs["reasoning_effort"] == "none"
+
+
+def test_build_llm_omits_reasoning_effort_for_non_gpt5() -> None:
+    with patch("agent.model_factory.openai.LLM") as mock_llm:
+        model_factory._build_llm({"provider": "ollama", "model": "gemma4:31b"})
+    assert "reasoning_effort" not in mock_llm.call_args.kwargs
