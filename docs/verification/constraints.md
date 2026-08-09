@@ -3,15 +3,16 @@
 Use this while developing or evaluating a verification idea (a new one, or one
 lifted from something you read). Run the candidate down the list: most bad options
 hit a wall here in seconds, and the survivors are the ones worth exploring in
-`open-problems.md`. Each rule was *earned* from a real failure — the evidence is
-inline, so nothing here is opinion.
+`open-problems.md`. Most rules were *earned* from a real failure in this repo
+(evidence inline); a couple are established results from the literature, flagged as
+such — so this is close to fact, not opinion.
 
 ## Where we're headed
 
 Structural checks (is a citation present + in range) already run **live**, per turn,
 observe-only. The semantic check (is the claim *true*) runs **offline**, after the
 session. The open direction is getting semantic verification to fire **per voice
-turn** — and the wall in the way is latency (constraint 5), which is why most ideas
+turn** — and the wall in the way is latency (constraint 7), which is why most ideas
 here live or die on cost, not cleverness.
 
 ## The constraints
@@ -21,31 +22,56 @@ here live or die on cost, not cleverness.
    reverse failure — a retrieval miss → the model fills from parametric knowledge →
    fails dangerous.
 2. **Don't false-reject correct answers.** Over-refusal, not evasion, is what kills
-   grounding gates: the lexical in-tool gate spoke on only **27%** of real answers
-   (n=87 shadow-run) and was retired. A check that suppresses good answers is worse
-   than no check.
+   *live* grounding gates: the lexical in-tool gate spoke on only **27%** of real
+   answers (n=87 shadow-run) and was retired. A check that suppresses good answers is
+   worse than no check.
 3. **Precision over recall.** A false fact spoken as truth is silently corrupting; a
    missed catch is self-correcting (the user asks again). This is why the in-hot-path
-   gate was paused and the judge ships observe-only — flag conservatively.
+   gate was paused and the judge ships observe-only — flag conservatively. *Caveat:*
+   conservative *flagging* is safe post-session (nothing is suppressed); conservative
+   *gating* — suppressing speech live — is the exact failure constraint 2 killed.
+   Don't use this rule to justify a live coarse hedge.
 4. **Judge by entailment, not similarity.** Cosine / embedding similarity as the
    grounding arbiter lets semantically-plausible hallucinations pass ("The Semantic
-   Illusion," 2512.15068). Entailment is the only valid verdict primitive.
-5. **No LLM judge in the live turn.** A Sonnet-class call doesn't fit a voice turn's
+   Illusion," 2512.15068). Entailment is the only valid verdict primitive. *(The one
+   rule here argued from the literature, not an in-repo failure — no NA-local A/B,
+   but the result is well-established.)*
+5. **Check the spoken prose, not just the claims.** A verifier that scores `claims`
+   but not the `rendered_answer` that actually ships is unsound by construction: the
+   tool generates the two independently, so the spoken prose can assert what no claim
+   covers and escape claim-level checking entirely (`approaches.md`, failure F09). A
+   candidate that verifies claims and *assumes* the spoken text is covered fails here.
+6. **Per-claim grounding is not whole-answer grounding.** Individually-grounded
+   claims can compose into a false whole (cross-claim composition, D-FActScore
+   2402.05629). A composition-license gate was built to catch this and **killed** —
+   it added a leak + instability for nothing (`approaches.md` Graveyard, Arm C). So
+   the wall is "don't *assume* per-claim entailment is sufficient," not "bolt on a
+   composition gate." A candidate that verifies claims independently and calls it done
+   fails here.
+7. **No LLM judge in the live turn.** A Sonnet-class call doesn't fit a voice turn's
    latency budget — so "run it online" means "find a cheap-enough check (deterministic
    or a compact model)," never "run the same judge faster."
-6. **CPU-only production.** NA prod is a CPU-only docker-compose box; the "<200 ms"
-   figures for compact NLI models assume GPU and don't hold here. Any live-tier plan
-   that needs a GPU is dead unless it's a hosted endpoint.
-7. **Voice can't show citations.** The user can't see a `[i]` marker or skim the
+8. **A live tier must run CPU-only, or as a hosted endpoint.** NA prod is a CPU-only
+   docker-compose box; the "<200 ms" figures for compact NLI models assume GPU and
+   don't hold here. A GPU-dependent plan isn't dead — but it's dead *as a local tier*:
+   route it to a hosted endpoint or drop it. *(7 and 8 are separate walls — a
+   candidate can clear one and die on the other: a fast small model still needs GPU
+   for its speed claim. The compact-NLI option in the Graveyard died on exactly this
+   combination.)*
+9. **Voice can't show citations.** The user can't see a `[i]` marker or skim the
    source — markers must never reach TTS, and a hedge must name the *kind* of
    unconfirmed thing ("I can't confirm the figures"), never re-speak the wrong value.
-8. **Grounded ≠ true.** Verification checks faithfulness to the source, not the
-   truth of the source. A faithfully-relayed false claim from a wrong article passes,
-   and that's the correct scope boundary — truth-of-source is out of frame.
-9. **Calibrate a judge before trusting it.** Any LLM judge earns trust only against a
-   human gold first, and should be cross-family to the agent (avoids same-family
-   self-preference, 2410.21819). Sonnet-5 passed the 100-claim gold (leak-recall
-   0.94); Haiku failed it (0.44, 3 leaks) — same task, untrusted instrument.
-10. **Prod and eval must score identically.** The numbered-source format is a
+10. **Grounded ≠ true.** Verification checks faithfulness to the source, not the
+    truth of the source. A faithfully-relayed false claim from a wrong article passes,
+    and that's the correct scope boundary. Concretely: a candidate proposing to check
+    claims against a general knowledge base or web search, *instead of* the fetched
+    source, is out of scope here — not merely deprioritized.
+11. **Calibrate a judge before trusting it.** Any LLM judge earns trust only against a
+    human gold first, and should be cross-family to the agent (avoids same-family
+    self-preference, 2410.21819). Sonnet-5 passed the 100-claim gold (leak-recall
+    0.94); Haiku failed it (0.44, 3 leaks) — same task, untrusted instrument.
+    *(Distinct from 12: 11 is whether the judge itself is reliable; 12 is whether prod
+    and eval score it on the same substrate — both must hold.)*
+12. **Prod and eval must score identically.** The numbered-source format is a
     single-writer shared by production and the offline eval runners, so scores can't
     drift. Any new verifier owes an offline eval path built on the same substrate.
