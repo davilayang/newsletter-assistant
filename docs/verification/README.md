@@ -2,28 +2,32 @@
 
 Hub for the working documents on **agent-response verification** — keeping what
 the voice agent *says* grounded in the content it was given: not invented, not
-overstated, not misattributed. LLMs hallucinate by nature, so a false sentence
-spoken aloud breaks the Knowledge OS premise that what you consume is faithfully
-retained. Voice makes it acute — the user can't see a citation footnote, can't
-skim the source, and trusts a confident spoken answer, so an ungrounded sentence
-is a silent trust leak. That is the failure this subsystem exists to prevent.
+overstated, not misattributed. 
 
-## Program charter
+LLMs hallucinate by nature, so a false sentence spoken aloud breaks the Knowledge 
+OS premise that what you consume is faithfully retained. Voice makes it acute — 
+the user can't see a citation footnote, can't skim the source, and trusts a 
+confident spoken answer, so an ungrounded sentence is a silent trust leak. 
+That is the failure this subsystem exists to prevent.
 
-- **End goal:** verify every spoken agent surface — fetch summary, drill-down
-  answer, recall, articulation prompts, free main-agent turns.
-- **Current beachhead:** the `ask_about_content` drill-down tool only.
-- **Trusted basis today:** raw-source faithfulness (the fetched article text).
-  *Not* KP's pre-extracted claim store — that was tested (`evaluations.md` E7)
-  and over-refuses when KP's extraction dropped a supporting claim.
+## Program Charter
+
+- **End Goal:** verify every spoken agent surface
+  - Coaching probes
+  - Drill-down answer (WIP)
+  - Fetch summary
+  - Free agent turns
+  - Memory recall
+- **Trusted Basis**: raw-source faithfulness (the fetched article text).
+  - Note that the content in the source may be falsy, so 'grounded' not necessary equals 'truth'
 
 | Spoken surface | Reference (truth) | Structural check (live, code) | Semantic judge (post-session) | Status |
 |---|---|---|---|---|
-| `ask_about_content` (drill-down) | fetched source (raw article text) | ✓ shipped | ✓ calibrated (κ 0.716 / leak 0.94) | **VERIFIED** |
-| initial fetch summary | fetched source | ✗ | ✗ | UNVERIFIED ◄ next |
-| recall answers (wiki / notes / briefs) | different substrate (not the article) | ✗ | ✗ | UNVERIFIED |
-| articulation prompts + tie-backs | user's own words (+ source) | ✗ | ✗ | UNVERIFIED |
-| free main-agent turns | none / mixed | ✗ | ✗ | UNVERIFIED |
+| Drill-down answer (`ask_about_content`) | fetched source (raw article text) | ✓ shipped | ✓ calibrated (κ 0.716 / leak 0.94) | **VERIFIED** |
+| Fetch summary | fetched source | ✗ | ✗ | UNVERIFIED ◄ next |
+| Memory recall (wiki / notes / briefs) | different substrate (not the article) | ✗ | ✗ | UNVERIFIED |
+| Coaching probes (+ tie-backs) | user's own words (+ source) | ✗ | ✗ | UNVERIFIED |
+| Free agent turns | none / mixed | ✗ | ✗ | UNVERIFIED |
 
 One surface lit. The seven axes in [`maturity-axes.md`](maturity-axes.md)
 describe how the rest get lit. Extending to the unverified surfaces is future
