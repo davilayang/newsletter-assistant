@@ -48,9 +48,14 @@ here live or die on cost, not cleverness.
    the wall is "don't *assume* per-claim entailment is sufficient," not "bolt on a
    composition gate." A candidate that verifies claims independently and calls it done
    fails here.
-7. **No LLM judge in the live turn.** A Sonnet-class call doesn't fit a voice turn's
-   latency budget — so "run it online" means "find a cheap-enough check (deterministic
-   or a compact model)," never "run the same judge faster."
+7. **A live check must fit the turn's latency budget.** The wall is latency, not
+   "an LLM": a Sonnet-class judge can't fit a voice turn, but a small fast model (a
+   cheaper OpenAI tier, or a low-latency hosted endpoint) may — *if* it also clears
+   calibration (11) and serving (8). So "go live" means "find a check fast enough
+   **and** trustworthy enough," not "no model allowed." Evidence caveat: the
+   fast/cheap options tried so far each failed one of those — Haiku was fast but too
+   lenient on fabrication (11), Groq hosted no cross-family `json_schema` model, and
+   Ollama Cloud can't do structured output at all.
 8. **A live tier must run CPU-only, or as a hosted endpoint.** NA prod is a CPU-only
    docker-compose box; the "<200 ms" figures for compact NLI models assume GPU and
    don't hold here. A GPU-dependent plan isn't dead — but it's dead *as a local tier*:
