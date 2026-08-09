@@ -213,6 +213,17 @@ not claim-decomposed, so it does owe an axis-6 decomposition step and its own ax
 gold + calibration. That is the honest cost, and it is smaller than any move that
 also changes the reference type.
 
+**Build it grounded-by-construction, not judge-on-prose.** The cheaper route is to
+restructure summary *generation* the way the drill-down works — emit claims each
+cited to a numbered source unit first, then speak only prose that projects them — so
+there is less to verify, rather than bolting a post-hoc judge onto free prose. Two
+external priors point the same way: a code-verification prior-art talk (Sonar,
+"constraints at generation beat afterthought review"), and KP's own extraction-
+fidelity baseline (~93% claim-level grounding, residual failures being fact-slot
+hallucinations from training-data priors) which already names an un-built citation-
+in-schema mitigation. This still owes the axis-5 gold + axis-6 decomposition above;
+it changes *how* the summary is produced, not whether it needs calibrating.
+
 ## Provenance
 
 Frame drafted 2026-08-03 alongside the PR #471 ship. Structure revised the same

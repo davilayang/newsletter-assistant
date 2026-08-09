@@ -23,11 +23,11 @@ That is the failure this subsystem exists to prevent.
 
 | Spoken surface | Reference (truth) | Structural check (live, code) | Semantic judge (post-session) | Status |
 |---|---|---|---|---|
+| Coaching probes (+ tie-backs) | user's own words (+ source) | ✗ | ✗ | UNVERIFIED |
 | Drill-down answer (`ask_about_content`) | fetched source (raw article text) | ✓ shipped | ✓ calibrated (κ 0.716 / leak 0.94) | **VERIFIED** |
 | Fetch summary | fetched source | ✗ | ✗ | UNVERIFIED ◄ next |
-| Memory recall (wiki / notes / briefs) | different substrate (not the article) | ✗ | ✗ | UNVERIFIED |
-| Coaching probes (+ tie-backs) | user's own words (+ source) | ✗ | ✗ | UNVERIFIED |
 | Free agent turns | none / mixed | ✗ | ✗ | UNVERIFIED |
+| Memory recall (wiki / notes / briefs) | different substrate (not the article) | ✗ | ✗ | UNVERIFIED |
 
 One surface lit. The seven axes in [`maturity-axes.md`](maturity-axes.md)
 describe how the rest get lit. Extending to the unverified surfaces is future
@@ -35,21 +35,41 @@ work — tracked in `decisions.md`, seeded in `open-problems.md`.
 
 ## The doc set
 
-| Doc | What it holds | Read it for |
-|---|---|---|
-| `README.md` (this file) | Charter, scope, where the code lives | The 5-minute orientation |
-| [`maturity-axes.md`](maturity-axes.md) | The map of the space verification travels — 7 grounding-track axes, where we are on each | "How far does this still have to go, and what's next?" |
-| [`approaches.md`](approaches.md) | The failure-mode taxonomy + every way to verify — current, tried-and-retired, considered-not-built, with the why-not | "What have we actually tried, and why did the alternatives lose?" |
-| [`decisions.md`](decisions.md) | The locked / pending / reversed decisions, aggregated from the Notion Decisions DB | "What's settled and who decided it?" |
-| [`evaluations.md`](evaluations.md) | The evals that judged each implemented approach + their results | "What's the evidence?" |
-| [`open-problems.md`](open-problems.md) | Bug→idea bridge — verification-relevant bugs (from the Notion Bugs DB) + candidate directions | "What's broken now, and what could we try?" |
+Ordered as a cold reader should read them:
 
-Reading order for a cold reader: this file → `approaches.md` (what we do and why
-the alternatives lost) → `decisions.md` (the locked calls) → `evaluations.md`
-(the evidence) → `maturity-axes.md` (the road still ahead) → `open-problems.md`
-(open bugs + ideas).
+1. **`README.md`** (this file) — charter, scope, where the code lives. The
+   5-minute orientation.
+2. **[`approaches.md`](approaches.md)** — the failure-mode taxonomy + every way
+   to verify (current, tried-and-retired, considered-not-built, with the why-not).
+   *What we do, and why the alternatives lost.*
+3. **[`decisions.md`](decisions.md)** — the locked / pending / reversed
+   decisions, from the Notion Decisions DB. *What's settled and who decided it.*
+4. **[`evaluations.md`](evaluations.md)** — the evals that judged each
+   implemented approach + their results. *The evidence.*
+5. **[`maturity-axes.md`](maturity-axes.md)** — the map of the space
+   verification travels: 7 grounding-track axes, where we are on each. *How far
+   this still has to go, and what's next.*
+6. **[`open-problems.md`](open-problems.md)** — bug→idea bridge:
+   verification-relevant bugs (from the Notion Bugs DB) + candidate directions.
+   *What's broken now, and what we could try.*
 
-## How the verified surface works
+
+## Surface Overview
+
+One subsection per spoken surface (charter-table order). Only the drill-down
+answer is verified today; each other surface states what it is, why it's
+unverified, and the candidate direction.
+
+### Coaching probes — UNVERIFIED
+
+The agent probes the user to restate or apply the content, and ties it back to
+the user's own work. Truth anchor is unusual: the *user's own words* (plus the
+source). The grounding risk is the **tie-back** — the agent inventing a bridge to
+the user's project that isn't real. No check today. Direction: a
+provenance-class check (is the tie-back grounded or invented?); see
+`open-problems.md`.
+
+### Drill-down answer — VERIFIED
 
 `ask_about_content` is the one path with a checkable substrate. It fires when the
 user pushes past the summary for specifics (quotes, numbers, named examples,
@@ -81,11 +101,7 @@ answer (an in-hot-path gate was built, then paused for no useful live signal). T
 judge was calibrated against a 100-claim human gold — it catches 15/16
 fabrications with zero waved through as fact (`evaluations.md` E10).
 
-The unverified surfaces in the charter table are unguarded today. One live failure
-is already logged: on a free main-agent turn the agent confabulates "the source
-doesn't mention X" from the Topic Card without checking (`open-problems.md`).
-
-## Where the code lives
+**Where the code lives:**
 
 - **Tool + substrate:**
   - `services/agent/src/agent/tools/content.py` (`ask_about_content`)
@@ -104,6 +120,33 @@ doesn't mention X" from the Topic Card without checking (`open-problems.md`).
     `packages/eval/src/eval/session_scores/SCORE_LEDGER.md`.
 - **Offline gold + verifier calibration:**
   - `packages/eval/src/eval/grader_validation/`.
+
+### Fetch summary — UNVERIFIED (next)
+
+The narrative spoken right after a fetch — the most-heard surface (a summary
+plays on every fetch; drill-down is comparatively rare), and the top candidate
+for extending verification. Grades against the **same** source-faithfulness
+reference as the drill-down, so it forces no new reference type. Today it is
+free-prose with no claim-to-source traceability. The cheap path is **not** to
+bolt a judge onto it but to make it **grounded-by-construction** like the
+drill-down (claims-first, cite-before-speak), so there's less to verify. The
+upstream KP extractor already carries this gap: ~93% claim-level grounding at
+baseline with fact-slot hallucinations from training-data priors, and a written
+but un-built "citation-in-schema" mitigation (`open-problems.md`).
+
+### Free agent turns — UNVERIFIED
+
+Anything the main agent says outside a tool. No fixed truth-anchor (none / mixed),
+so the hardest surface to verify. One live failure is already logged: the agent
+confabulates "the source doesn't mention X" from the Topic Card without checking
+(`open-problems.md`).
+
+### Memory recall — UNVERIFIED
+
+Answers pulled from memory — wiki / notes / briefs. Would ground against a
+*different* citable substrate than the article, so advancing it forces a new
+reference type (the costliest scope move). No check today; see `maturity-axes.md`
+axis 4.
 
 ## Conventions for this folder
 
