@@ -97,6 +97,11 @@
     - "Save a node for all the key points."
 
 - name: stt_fetch_misrecognition
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    'Can you factually the full article?' is a garbled VERB, not a name, so the closed-set resoluti
+    on rule cannot reach it. Under current policy the intended behaviour is arguably a clarifying q
+    uestion rather than the fetch this asserts. Pending the same decision as the other STT garbles.
   dimension: tool_selection
   description: "Real STT misrecognitions of 'fetch' still trigger fetch commands"
   skip_argument_check: true

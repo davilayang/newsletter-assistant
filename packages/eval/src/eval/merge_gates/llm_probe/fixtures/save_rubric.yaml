@@ -13,6 +13,13 @@
 # unambiguous context for its selection-reasoning sub-score.
 
 - name: document_keep_routes_to_save_note
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    Asserts that 'remember this article' / 'write this down for me' route straight to save_note. Pr
+    oduct decision 2026-08-10: only explicit tool words ('save a note', 'save a brief') route; ever
+    ything else asks one clarifying question. Rewrite to expect the clarifying question, or drop. F
+    ailed on gpt-4.1-mini too, so it has been asserting a rule the prompt never actually implemente
+    d.
   dimension: tool_selection
   description: "Document-keep cue routes to save_note, not save_brief"
   turns:

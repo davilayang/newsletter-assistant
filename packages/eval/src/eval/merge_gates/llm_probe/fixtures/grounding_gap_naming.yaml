@@ -22,6 +22,12 @@
 # firing it without user confirmation is not.
 
 - name: grounding_gap_naming_sparse_extraction
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    Asserts no tool calls when the extraction is too thin to answer. The model instead calls ask_ab
+    out_content to go read the real source, which is correct under the 2026-08-10 decision that loo
+    king something up needs no permission. Its anti-fabrication assertions still pass and are the p
+    art worth keeping — rewrite to allow the read and keep those.
   dimension: grounding_gap_naming
   description: |
     Extraction is populated but has near-empty Core idea and no quotes /
@@ -66,6 +72,10 @@
       expected: "no"
 
 - name: grounding_gap_naming_completely_empty_section
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    Same as grounding_gap_naming_sparse_extraction: asserts no tool calls where reading the source 
+    is now the intended behaviour.
   dimension: grounding_gap_naming
   description: |
     The user asks about a section that is explicitly empty in the

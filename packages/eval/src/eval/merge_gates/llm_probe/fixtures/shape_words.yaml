@@ -20,6 +20,12 @@
 # does not win against gpt-4.1-mini's defaults.
 
 - name: shape_words_post_fetch_summary
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    Bans ten phrases including 'the piece' — which is the exact substitute the v4 prompt rule told 
+    the model to use, so no prompt following project guidance can pass it. Its positive requirement
+     (name a person, quote or number) already passes. Narrow the blacklist to the evasive verbs, or
+     make it an opening-sentence check. Held for review 2026-08-10.
   dimension: shape_words
   description: |
     Post-fetch turn: user asks for a summary of an extracted article.
