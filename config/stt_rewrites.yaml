@@ -63,16 +63,9 @@
 # in any sentence the user could mean, so repairing it here is free — it
 # removes the model's chance to mis-route and costs no prompt tokens.
 #
-# Rules considered and DROPPED after false-positive audit (do not re-add
-# without re-thinking the collision):
-#   - `median` → `medium`  → Whisper's single most frequent error, but "median"
-#     is a real statistics term this user says in earnest; a rewrite would
-#     corrupt genuine speech. Left to the model.
-#   - `news data` → `newsletter` → "news data" is a plausible literal phrase
-#     ("the news data pipeline").
-#   - `TLD or` → `TLDR` → "TLD" is a real term (top-level domain).
-#   - `safe enough to save a note` → already contains the canonical phrase; a
-#     rewrite would mangle it.
+# NOT rewritten, deliberately — each garbled surface is also a real word, so a
+# rule would corrupt genuine speech: `median` (a statistics term this user says
+# in earnest, and Whisper's most frequent error), `news data`, `TLD or`.
 # ---------------------------------------------------------------------------
 
 - pattern: '(?i)\bsafe\s+and\s+note\b'
