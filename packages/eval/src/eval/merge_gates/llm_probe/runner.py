@@ -20,6 +20,8 @@ import os
 
 from typing import Any
 
+import pytest
+
 from core.llm.params import model_quirk_kwargs
 from deepeval import assert_test  # type: ignore[attr-defined]
 from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
@@ -61,6 +63,31 @@ def _tool_calls_to_deepeval(
             )
         )
     return result
+
+
+def is_rate_limited(exc: BaseException) -> bool:
+    """True when *exc* means the probe never reached the model.
+
+    The guard sits at the outermost probe boundary rather than around the
+    model call, because the 429 can surface from any API call the probe makes
+    — including DeepEval's own judge inside `assert_test`, which is where 69
+    of them landed on one run.
+
+    A rate-limited probe measured nothing, so counting it as a failure
+    inflates the red count and makes runs incomparable — three consecutive
+    full-suite runs scored 23 / 45 / 79 red while the model was unchanged,
+    because runs two and three carried 24 and 60 HTTP 429s. Such probes are
+    skipped instead, keeping them out of both the numerator and denominator.
+
+    Matches the OpenAI SDK's RateLimitError directly, plus the text form it
+    takes once the eval client's tenacity retries wrap it in a RetryError.
+    """
+    from openai import RateLimitError
+
+    if isinstance(exc, RateLimitError):
+        return True
+    text = str(exc)
+    return "RateLimitError" in text or "Error code: 429" in text
 
 
 def _build_tool_descriptions(tools: list) -> dict[str, str]:
@@ -335,7 +362,12 @@ async def run_llm_probe_test(
     """
     samples, threshold = _resolve_sample_config(probe)
     if samples == 1:
-        await _run_llm_probe_single(probe, system_prompt, all_tools)
+        try:
+            await _run_llm_probe_single(probe, system_prompt, all_tools)
+        except Exception as exc:  # noqa: BLE001 — re-raised unless it is a 429
+            if is_rate_limited(exc):
+                pytest.skip(f"rate limited, nothing was measured: {exc}")
+            raise
         return
 
     failures: list[tuple[int, str]] = []

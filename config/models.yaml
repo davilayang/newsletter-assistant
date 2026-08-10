@@ -27,7 +27,15 @@ fallback:
   base_url: https://ollama.com/v1
   provider: ollama
 
-attempt_timeout: 5.0      # seconds before falling to next backend
+# Seconds before the FallbackAdapter abandons a backend mid-flight and retries
+# on the next one. Raised 5.0 -> 8.0 when the primary moved to a reasoning
+# model: measured TTFT over 12 live turns is median 1.74s / p90 4.51s / max
+# 6.78s, so a 5s cap threw away good turns. The slow case is a save cue — for
+# a tool call, first-token means the entire arguments JSON is generated, and
+# save_note's contract asks for a 150-word body (3.39s even with reasoning
+# off). A breach is not an error, it demotes the turn to the Ollama fallback,
+# so the cost of cutting too early is a worse answer, not a failed one.
+attempt_timeout: 8.0
 
 # ---------------------------------------------------------------------------
 # Sub-agent LLM chain (article extraction, ask_about_content, profile_processor).

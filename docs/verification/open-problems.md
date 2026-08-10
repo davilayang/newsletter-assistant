@@ -42,6 +42,55 @@ Projection of the "Knowledge OS — Bugs" DB; regenerate on change.
 |---|---|---|
 | **100-turn session saturates `context_pressure=1.00`** — agent repeats already-said material with cosmetic rephrasing, no fresh substrate to ground in (Med) | Grounding quality decays over a long session; amplified by the "not found" cascade above and the absence of intra-session compaction. | Fix the content-unavailability cause first; add turn-history compaction when pressure crosses a threshold. |
 
+### The verified surface has an unverified link — `prose → claims` (elected next step)
+
+`ask_about_content` is marked VERIFIED, but that verification is **`claims → source`
+only** — the semantic judge checks whether each committed claim is grounded in the
+article. The link the user actually *hears* — the spoken `rendered_answer` vs the claims
+it is supposed to project — is **assumed by construction, never checked**. The chain is
+three links, not two:
+
+```
+rendered_answer (what user HEARS)  →  claims (committed pointers)  →  source units (truth)
+        └──────── prose→claims ────────┘      └──── claims→source ────┘
+             ASSUMED (grounding-by-construction)   CHECKED (the κ-0.716 judge)
+```
+
+"Grounding-by-construction" (declare claims first, generate prose conditioned on them)
+makes the prose *likely* faithful, but "conditioned on" is a soft prior, not a hard
+constraint: the prose step can still add an unsupported connective, turn a hedge into an
+assertion, or overstate a claim's strength. On a **spoken** surface this assumed link IS
+the trust boundary — the user never hears the claims. So grounded claims + drifted prose
+= a spoken hallucination the source-judge scores clean. **Verifying the evidence is not
+verifying the utterance.** This is broader than failure F09 (below): F09 covers only the
+*coverage* direction (prose asserts something no claim covers); the *faithfulness*
+direction (prose distorts a claim it does cover) is not logged anywhere else.
+
+**Elected direction (decided 2026-08-10): a `prose → claims` entailment check, focused
+first on `ask_about_content`, as a post-session monitor — not a live gate.** Rationale:
+
+- **A second judge call, claims as premise + `rendered_answer` sentences as hypotheses**
+  — coverage (no orphan prose) + faithfulness (no distortion of a covered claim).
+  Cheaper than the source judge (no source reload; claims are small).
+- **Post-session, observe-only, not live.** prose→claims drift is a property of *model ×
+  prompt adherence*, not of the content — so the move is to *measure the rate*, not gate
+  every turn. Grounding-by-construction is currently an unmeasured assumption; the first
+  job is to find out whether it holds. If drift ≈ 0, assumption confirmed, no gate ever
+  needed; if non-trivial, the lever is prompt-hardening (or model choice), with a live
+  gate only as last resort (the in-hot-path gate was already built then paused for no
+  useful live signal — measure before gating).
+- **Doubles as a prompt/model-adherence regression signal.** Because the score moves
+  when the prompt or model changes, it is exactly what should be watched across a
+  prompt-change merge or a model swap (e.g. the gpt-5.6-luna migration).
+- **Needs its own small calibration.** Entailment-against-claims is a different task than
+  grounding-against-source; do not assume the claims→source judge's κ 0.716 transfers.
+  Cheap gold (claim + prose pairs, human ground / distort / orphan labels) before
+  trusting the number at scale.
+
+Same three-link gap applies to the fetch-summary surface once it becomes
+grounded-by-construction — and *worse* there, because a whole-article recap is more
+prose-heavy and more compressive than a pointed drill-down answer.
+
 ## Standing problems not yet in the Bugs DB
 
 Known holes already recorded in the story-bank docs — candidate ideation seeds
