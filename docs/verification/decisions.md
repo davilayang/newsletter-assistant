@@ -136,11 +136,15 @@ not mechanical) + the judged-coverage guardrail (collapsed ⇒ judge outage, not
 regression); **(3) what changed when** — correlate onset against the trace `release` /
 prompt-label / model tags (`spoken_faithful` is a model×prompt-adherence signal, so a dip
 right after a model swap like `gpt-5.6-luna` points at the rephrase step); **(4) the exact
-failing unit** — per-claim verdicts + numbered source are traced to Langfuse *and*
-persisted to `sessions.db core_llm_calls`, and `spoken_faithful` keeps the judge's
+failing unit** — the drill-down claims + numbered source are persisted to `sessions.db
+core_llm_calls`, so any flagged answer is re-derivable offline. The judge's own verdicts
+are **not** retained by either stage as of the v1 `spoken_faithful` build: the
 per-sentence `orphan` (ungrounded addition) vs `distorted` (overstated a real claim)
-labels in the trace even though the posted score collapses them, because they are
-different bugs with different fixes. **What the live holder cannot tell you:
+split is computed, collapsed into the posted rate, and discarded, so this layer of the
+drill path is a design intent rather than a shipped capability (see `open-problems.md`,
+"known holes in the v1 `spoken_faithful` build"). Retaining verdicts needs no new table —
+`core_llm_calls` already stores an arbitrary caller's full input/output payload, and the
+judge is just another caller. **What the live holder cannot tell you:
 agent-regression vs content-mix drift** — a pooled live rate drops the same either way;
 only a fixed-fixture offline twin scored by the same judge isolates it (`live − twin` =
 distribution drift). That twin is unbuilt; `spoken_faithful`'s calibration gold doubles

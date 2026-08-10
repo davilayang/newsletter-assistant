@@ -91,6 +91,64 @@ Same three-link gap applies to the fetch-summary surface once it becomes
 grounded-by-construction — and *worse* there, because a whole-article recap is more
 prose-heavy and more compressive than a pointed drill-down answer.
 
+### Known holes in the v1 `spoken_faithful` build (shipped 2026-08-10, observe-only)
+
+The elected direction above shipped as one post-session score, `spoken_faithful` =
+`entailed / n_sentences`: a Sonnet-5 judge segments the spoken turn into
+assertion-bearing sentences and labels each `entailed` / `orphan` / `distorted` against
+that turn's drill-down claims plus the fetch summary for the same content. It was
+deliberately merged **before** its calibration gold, so the number is a plumbing
+demonstration, not a measurement. Four holes were identified during the build and left
+open on purpose — recorded here so the calibration work does not re-derive them, and so
+nobody reads the live number as if they were closed. All four change *which sentences get
+flagged*, so closing them AFTER a human gold is labelled would invalidate that gold: the
+fix belongs before calibration, not after.
+
+1. **The premise is narrower than constraint 12 requires.** The judge sees only the
+   claims of the single `ask_about_content` call it is scoring. Constraint 12 says the
+   reference set is assembled per-`content_id` from *all* source-derived context for that
+   article. So when a session asks three questions about one article, a spoken sentence
+   carrying forward what an earlier answer established is grounded in fact but `orphan`
+   by construction. A false-positive class that grows with session depth — exactly the
+   multi-turn discussion the product is trying to encourage. Fix: union the claims across
+   every drill-down on the same `content_id`.
+
+2. **The judge owns its own denominator.** One call both segments the turn and labels the
+   segments, so a sentence the judge silently omits does not reduce the numerator — it
+   shrinks `n` and *raises* the score. The failure is invisible by construction: an
+   omitted sentence and a correctly-skipped question (glue, a question back to the user)
+   are indistinguishable in the output. Fix: split the turn deterministically outside the
+   judge, pass the fixed segment list in, and require an explicit non-assertion label for
+   anything it declines to judge — so declining becomes visible rather than silent.
+
+3. **Claim-grounded and summary-grounded sentences score identically.** The fetch summary
+   sits in the premise so that summary-blended prose is not mis-flagged (without it the
+   `orphan` axis measures noise), but the summary is itself unverified — its own check is
+   a later phase. A sentence backed only by the summary therefore counts exactly as clean
+   as one backed by a source-checked claim. Consequence: the agent drifting from verified
+   claims toward unverified summary text is a real degradation the score cannot see. Fix:
+   a distinct label for summary-only support, which keeps the posted score single while
+   making the substitution visible in the labels.
+
+4. **The judge's verdicts are discarded.** Only the collapsed scalar is posted; the
+   per-sentence labels exist for the duration of one daemon thread and are then dropped
+   (`post_scores_to_langfuse` writes a value and no comment, and the judge is a direct
+   Anthropic call, outside both LiveKit's span instrumentation and the `core.llm`
+   telemetry chokepoint). So a dip is visible but not diagnosable without re-running the
+   judge. This does **not** block the calibration gold — its raw material is the
+   *inputs* (claims in `core_llm_calls`, fetch summary in `tool_calls.result`, spoken turn
+   in `events`), all already persisted and reconstructable offline. Fix needs no new
+   table: `core_llm_calls` already stores any caller's full input/output payload, and the
+   judge is just another caller.
+
+A fifth issue was found and **fixed** during the same build rather than deferred: the
+judge labelled a question the agent asked the user (*"What part of this use case stands
+out to you?"*) as `orphan`. A question asserts nothing, so it can be neither grounded nor
+ungrounded — and penalising one taxes the articulation-prompting behaviour the product
+wants more of. The rubric now names questions explicitly and omits them from the output.
+Noted because the same trap applies to any future prose verifier on a conversational
+surface: **the unit of judgment must be assertions, not sentences.**
+
 ## Standing problems not yet in the Bugs DB
 
 Known holes already recorded in the story-bank docs — candidate ideation seeds
