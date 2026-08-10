@@ -69,6 +69,12 @@ MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-llm-probe  # run the ful
 skips the whole module if either is missing, so plain `uv run poe test`
 never collects probes.
 
+Optional: `EVAL_REASONING_EFFORT` (mirrors the `reasoning_effort` key a
+backend declares in `config/models.yaml`) routes the probe call through
+the OpenAI Responses API instead of Chat Completions, matching how a
+reasoning-effort backend runs in production. Fixtures stay authored in
+the Chat Completions message shape; the runner converts them.
+
 ## Public surface
 
 ```python
@@ -108,6 +114,14 @@ reserved for `session_scores` checks only.
   response_llm_judge:
     - question: "Does the response name a specific person?"
       expected: yes
+  forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
+                                              # (distinct from expected_tools: [], which demands
+                                              # no tool calls at all); using it skips the "no tool
+                                              # calls" assertion and DeepEval's tool metrics, so
+                                              # pair it with response assertions
+  quarantine: "Non-empty reason the probe is skipped rather than run"   # optional — a bare
+                                              # `quarantine: true` raises ValueError; the scenario
+                                              # stays in the corpus, just not executed
 ```
 
 `samples` and `pass_threshold` can also be set globally via the
@@ -134,9 +148,21 @@ user turn.
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
    rubric evaluated via `EVAL_MODEL`).
+4. **Forbidden-tool assertions** — `forbidden_tools` (named tools must
+   NOT have been called; unlike `expected_tools: []`, other tools may
+   fire).
 
-All three are opt-in per probe via YAML keys. A probe can use any
+All four are opt-in per probe via YAML keys. A probe can use any
 combination.
+
+A probe that fails because the API rate-limited the call (not because
+the model answered wrong) is skipped, not counted as a failure — the
+runner walks the exception chain looking for a rate-limit signal before
+treating a call error as a genuine assertion failure.
+
+A probe carrying `quarantine: <reason>` is skipped outright — used when
+a probe's assertion no longer matches intended agent behaviour but the
+scenario is worth keeping on record rather than deleting.
 
 ## Adding a probe
 

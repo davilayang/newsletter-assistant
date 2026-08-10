@@ -131,7 +131,7 @@ uv run poe test-answer-faithfulness               # Regression floor for the shi
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
-**Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`).
+**Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`). Optional `EVAL_REASONING_EFFORT` mirrors the `reasoning_effort` key on the production backend so probes drive the same API surface production does.
 
 **Long-term result storage.** Headline eval / benchmark / calibration results (a κ, a recall/precision, a decision number that picked an arm or cleared a gate) are recorded to the Notion **"Knowledge OS — Eval Runs"** database (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes` (numbers a fresh reader can interpret without the run). `results/*.json` is gitignored scratch, not the record of record. Surface the candidate rows and confirm before writing — same surface-then-confirm rule as the Decisions DB.
 
@@ -267,7 +267,10 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
       AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
 
 config/                   # Runtime config files (not gitignored)
-  models.yaml             # LLM primary/fallback chain + TTS voice config; coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted
+  models.yaml             # LLM primary/fallback chain + TTS voice config; a backend declaring
+                          #   `reasoning_effort` (low/medium/high) uses the OpenAI Responses API — the only
+                          #   surface where a reasoning model can call tools, and where `temperature` is rejected;
+                          #   backends without the key stay on Chat Completions (the Ollama fallback); coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted
   subscriptions.yaml      # Subscription registry: name → Gmail query / feed_url / playlist_url; type ∈ {email_listing, email_content, rss_podcast, youtube_playlist, kp_queue}
                           #   youtube_playlist: preferred over rss_podcast when the show has a YouTube channel (captions are cheaper than Whisper)
                           #   kp_queue: knowledge-pipeline Notion Queue DB as a subscription (Status=Ready listing); drilldown reuses kp's local queue.db extraction via the `kp_queue_cache` fetcher tier
