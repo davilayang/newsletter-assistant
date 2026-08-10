@@ -140,3 +140,37 @@ def test_build_llm_omits_reasoning_effort_for_non_gpt5() -> None:
     with patch("agent.model_factory.openai.LLM") as mock_llm:
         model_factory._build_llm({"provider": "ollama", "model": "gemma4:31b"})
     assert "reasoning_effort" not in mock_llm.call_args.kwargs
+
+
+# ── Responses API backends ───────────────────────────────────────────────────
+# LiveKit's own docs: "For direct OpenAI platform usage, use
+# `openai.responses.LLM()` instead of `openai.LLM()`" — the Responses API is
+# the recommended mode. It is also the only surface where a reasoning model can
+# call tools: Chat Completions rejects a `tools` payload unless reasoning is
+# switched off entirely. A backend opts in by declaring `reasoning_effort` in
+# config/models.yaml.
+
+
+def test_reasoning_effort_backend_uses_responses_class() -> None:
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    assert mock_resp.call_args.kwargs["reasoning"].effort == "low"
+
+
+def test_reasoning_effort_backend_sends_no_temperature() -> None:
+    """The Responses API rejects `temperature` at any effort above "none"
+    (verified live: 400 `Unsupported parameter: 'temperature' is not supported
+    with this model`), so the voice loop's default must not be passed."""
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    assert "temperature" not in mock_resp.call_args.kwargs
+
+
+def test_backend_without_reasoning_effort_stays_on_chat_completions() -> None:
+    with patch("agent.model_factory.openai.LLM") as mock_chat:
+        model_factory._build_llm({"provider": "openai", "model": "gpt-4.1-mini"})
+    assert mock_chat.called

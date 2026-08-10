@@ -15,6 +15,7 @@ from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
+from openai.types.shared import Reasoning
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ _API_KEYS: dict[str, str] = {
 
 def _build_llm(
     cfg: dict[str, Any], extra_kwargs: dict[str, Any] | None = None
-) -> openai.LLM | groq.LLM:
+) -> LLM[Any]:
     """Build a single LLM backend from a config dict."""
     provider = cfg["provider"]
     model = cfg["model"]
@@ -44,11 +45,29 @@ def _build_llm(
     api_key = _API_KEYS.get(provider, "")
     kwargs = extra_kwargs or _COMMON_KWARGS
 
-    llm: openai.LLM | groq.LLM
+    llm: LLM[Any]
     if provider == "groq":
         llm = groq.LLM(model=model, api_key=api_key, **kwargs)
+    elif effort := cfg.get("reasoning_effort"):
+        # Responses API — LiveKit's recommended mode, and the only surface
+        # where a reasoning model can call tools at all (Chat Completions
+        # rejects a `tools` payload unless reasoning is off entirely). It also
+        # forbids `temperature` at any effort above "none", so the voice
+        # loop's default is dropped here rather than passed through.
+        # `store` keeps the response server-side so the plugin can chain
+        # `previous_response_id` and carry reasoning across tool hops; without
+        # it the model re-derives its plan on every hop.
+        extra = {"base_url": base_url} if base_url else {}
+        llm = openai.responses.LLM(
+            model=model,
+            api_key=api_key,
+            reasoning=Reasoning(effort=effort),
+            store=cfg.get("store", True),
+            **extra,
+            **{k: v for k, v in kwargs.items() if k != "temperature"},
+        )
     else:
-        extra: dict[str, Any] = dict(model_quirk_kwargs(model))
+        extra = dict(model_quirk_kwargs(model))
         if base_url:
             extra["base_url"] = base_url
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)

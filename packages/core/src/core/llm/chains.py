@@ -53,14 +53,31 @@ def _build_chat_model(
     base_url = cfg.get("base_url") or None
     api_key = _resolve_api_key(provider)
 
-    chat = ChatOpenAI(
-        model=model,
-        api_key=SecretStr(api_key) if api_key else None,
-        base_url=base_url,
-        temperature=temperature,
-        max_completion_tokens=max_tokens,
-        **model_quirk_kwargs(model),
-    )
+    # Declaring `reasoning_effort` in config/models.yaml opts a backend into
+    # the Responses API — the same key the voice loop uses. Reasoning models
+    # reject `temperature` at any effort above "none", so it is dropped there;
+    # `model_quirk_kwargs` covers the other direction (GPT-5.x on Chat
+    # Completions needs an explicit effort of "none" before it will accept the
+    # tool payload that `with_structured_output` sends).
+    effort = cfg.get("reasoning_effort")
+    if effort:
+        chat = ChatOpenAI(
+            model=model,
+            api_key=SecretStr(api_key) if api_key else None,
+            base_url=base_url,
+            max_completion_tokens=max_tokens,
+            use_responses_api=True,
+            reasoning_effort=effort,
+        )
+    else:
+        chat = ChatOpenAI(
+            model=model,
+            api_key=SecretStr(api_key) if api_key else None,
+            base_url=base_url,
+            temperature=temperature,
+            max_completion_tokens=max_tokens,
+            **model_quirk_kwargs(model),
+        )
     return ChainEntry(
         model=chat,
         label=f"{provider}/{model}",

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import ToolContext
 
+from eval._shared.common import to_responses_input, to_responses_tools
 from eval._shared.eval_client import build_eval_client
 
 
@@ -87,6 +88,29 @@ async def run_llm_probe(
 
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(turns)
+
+    # EVAL_REASONING_EFFORT mirrors the `reasoning_effort` key a backend
+    # declares in config/models.yaml. When set, probes run through the
+    # Responses API exactly as production does — otherwise they would measure
+    # the Chat Completions path the voice loop no longer takes. The API
+    # rejects `temperature` at any effort above "none", so the determinism pin
+    # is dropped on that path.
+    effort = os.getenv("EVAL_REASONING_EFFORT")
+    if effort:
+        response = await client.responses.create(
+            model=model,
+            instructions=system_prompt,
+            input=to_responses_input(messages),
+            tools=to_responses_tools(tool_schemas),
+            reasoning={"effort": effort},
+        )
+        result = LlmProbeResponse(text=response.output_text or None)
+        for item in response.output:
+            if item.type == "function_call":
+                result.tool_calls.append(
+                    ToolCall(name=item.name, arguments=item.arguments)
+                )
+        return result
 
     kwargs: dict = dict(
         model=model,

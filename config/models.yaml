@@ -12,6 +12,15 @@ primary:
   model: gpt-5.6-luna
   base_url: ""             # empty = use provider default
   provider: openai
+  # Declaring `reasoning_effort` switches this backend to the Responses API
+  # (LiveKit's recommended mode, and the only surface where a reasoning model
+  # can call tools — Chat Completions rejects a `tools` payload unless
+  # reasoning is off entirely). Measured on 36 tool-routing probes at 3 runs
+  # each: no reasoning 21/36, "low" 25/36, "medium" 26/36 — the whole
+  # topic-card-silence family (agent must check the source before claiming it
+  # is silent) goes 0/3 -> 3/3. Costs ~0.8s median latency, so "low" over
+  # "medium" until the voice path is measured against `attempt_timeout`.
+  reasoning_effort: low
 
 fallback:
   model: gemma4:31b
