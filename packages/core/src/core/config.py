@@ -155,11 +155,15 @@ class Settings(BaseSettings):
         ),
     )
     main_agent_prompt_label: str = Field(
-        default="v6",
+        default="v7",
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
-            "requires process restart."
+            "requires process restart. Default moved v6 -> v7: v7 resolves "
+            "misheard subscription names against the registry rather than "
+            "guessing or refusing ('Median, please.' RRR -> gggg over 4 runs), "
+            "and scores 81 passed / 7 failed / 18 quarantined on llm_probe "
+            "against v6's 80/8/18."
         ),
     )
     session_summary_prompt_label: str = Field(

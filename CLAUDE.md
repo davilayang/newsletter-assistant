@@ -390,7 +390,7 @@ The server exposes:
    - `FETCHER_URL` *(optional — default `http://kp-fetcher:8000`; kp fetcher service base URL. Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's `.env`, not NA's.)*
    - `NOTION_INTEGRATION_TOKEN`, `NOTION_QUEUE_DB_ID`, `NOTION_QUEUE_DATA_SOURCE_ID` *(optional — required together to enable the `kp_queue` subscription; reused from kp's `.env`; partial-set is rejected at boot)*
    - `SIBLING_DATA_DIR` *(optional — host path to a sibling repo's `data/` directory, currently kp's; when set, registers the `kp_queue_cache` fetcher tier (reads `<SIBLING_DATA_DIR>/queue.db`) AND is RO-mounted into NA's datasette under the `tools` compose profile. `queue.db` must exist inside it.)*
-   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v6`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking)*
+   - `MAIN_AGENT_PROMPT_LABEL` *(optional — default `v7`; selects which versioned prompt under `packages/core/src/core/prompts/main_agent/` the agent loads; recorded per-session for A/B tracking. `v7` resolves misheard subscription names against the registry instead of guessing or refusing; set `v6` to A/B the previous behaviour.)*
    - `EXTRACTION_NARRATIVE_PROMPT_LABEL` *(optional — default `narrative_v1`; narrative call of the three-call extraction shape, produces the markdown tool result)*
    - `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` *(optional — default `topic_card_v1`; Topic Card call, structured output persisted to `topic_attrs`)*
    - `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` *(optional — default `followups_v1`; Follow-up questions call, 4–6 chips published to the frontend)*
