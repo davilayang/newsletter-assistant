@@ -10,10 +10,12 @@ the offline calibration harness and the post-session scorer
 post-session on a daemon thread, never in the live answer path.
 """
 
+import json
+
 from typing import Any, Literal, cast
 
 from langchain_anthropic import ChatAnthropic
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, field_validator
 
 from core.config import settings
 
@@ -54,6 +56,18 @@ class SpokenSentence(BaseModel):
 class SpokenTurnVerdict(BaseModel):
     sentences: list[SpokenSentence]
 
+    @field_validator("sentences", mode="before")
+    @classmethod
+    def _unwrap_stringified(cls, value):
+        # On long turns the judge sometimes returns its whole verdict object as
+        # a JSON string in this field instead of a list (seen on a real
+        # production turn). Rejecting it would drop that turn from the score
+        # silently, so unwrap either shape rather than lose the labels.
+        if isinstance(value, str):
+            parsed = json.loads(value)
+            return parsed["sentences"] if isinstance(parsed, dict) else parsed
+        return value
+
 
 SPOKEN_RUBRIC = """Segment the SPOKEN TURN into assertion-bearing sentences and label each
 one against the CLAIMS (and the FETCH SUMMARY, when one is given).
@@ -68,9 +82,13 @@ Judge `distorted` against the CLAIMS only — they are the verified reference.
 The summary only widens what counts as `entailed` rather than `orphan`; it is
 itself unverified, so never treat it as a distortion reference.
 
-Conversational glue that asserts nothing about the content (greetings, "let me
-know if you want more", questions back to the user) carries no assertion —
-skip it, do not label it.
+Label ONLY sentences that assert something about the content. Omit every other
+sentence from your output entirely — do not label it at all. Omit in particular:
+any QUESTION the agent asks the user (e.g. "What part of this stands out to
+you?"), greetings, offers to continue, and hand-backs. A question asserts
+nothing, so it can be neither grounded nor ungrounded; labelling one `orphan`
+is a bug, because asking the user to think is a wanted behaviour and must not
+cost the score.
 
 Leak-averse: an ungrounded or overstated sentence passed as entailed is far
 worse than honest relay marked orphan. When torn, do NOT default to entailed."""
