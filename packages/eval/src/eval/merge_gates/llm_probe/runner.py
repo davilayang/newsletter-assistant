@@ -120,15 +120,32 @@ def is_rate_limited(exc: BaseException) -> bool:
     because runs two and three carried 24 and 60 HTTP 429s. Such probes are
     skipped instead, keeping them out of both the numerator and denominator.
 
-    Matches the OpenAI SDK's RateLimitError directly, plus the text form it
-    takes once the eval client's tenacity retries wrap it in a RetryError.
+    Classification walks the exception CHAIN rather than scanning the outermost
+    message text. Text scanning is unsafe here: the assertion helpers embed the
+    model's entire response in their message (`Full response: {text!r}`), so a
+    genuine failure whose response happens to mention "Error code: 429" or
+    "RateLimitError" — plausible in a corpus about API behaviour — would be
+    misread as a transport error and skipped, hiding a real regression.
+
+    An AssertionError is never a rate limit, whatever it quotes. A wrapped
+    RateLimitError is found through __cause__/__context__, which is how it
+    arrives once the eval client's tenacity retries wrap it in a RetryError.
     """
     from openai import RateLimitError
 
-    if isinstance(exc, RateLimitError):
-        return True
-    text = str(exc)
-    return "RateLimitError" in text or "Error code: 429" in text
+    if isinstance(exc, AssertionError):
+        return False
+
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if isinstance(cur, RateLimitError):
+            return True
+        if type(cur).__name__ == "RetryError" or "Error code: 429" in str(cur):
+            return True
+        cur = cur.__cause__ or cur.__context__
+    return False
 
 
 def _build_tool_descriptions(tools: list) -> dict[str, str]:
