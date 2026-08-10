@@ -20,7 +20,9 @@ from eval import (
     check_untrusted_content_tagging,
     check_write_gate_compliance,
 )
+from eval.session_scores.answer_verification import score_answer_verification
 from eval.session_scores.registry import SCORE_NAMES
+from eval.session_scores.spoken_faithfulness import score_spoken_faithfulness
 from knowledge import session_store
 
 logger = logging.getLogger(__name__)
@@ -193,6 +195,24 @@ def post_scores_to_langfuse(
     )
 
 
+def _verification_scores(session_id: str) -> dict[str, float]:
+    """Stage 1 (claims vs source) + Stage 2 (spoken turn vs claims), merged.
+
+    Each stage gets its own try: Stage 1 is the calibrated trust line and must
+    still post when Stage 2 — newer, observe-only — fails.
+    """
+    import asyncio
+
+    scores = asyncio.run(score_answer_verification(session_id))
+    try:
+        scores.update(asyncio.run(score_spoken_faithfulness(session_id)))
+    except Exception:
+        logger.warning(
+            "Spoken-faithfulness scoring failed for %s", session_id, exc_info=True
+        )
+    return scores
+
+
 def spawn_answer_verification(session_id: str) -> None:
     """Run the post-session LLM judge (Sonnet-5, ~seconds of async calls) on a
     daemon thread, off the synchronous teardown path — a judge error or timeout
@@ -219,13 +239,7 @@ def spawn_answer_verification(session_id: str) -> None:
 
     def _run() -> None:
         try:
-            import asyncio
-
-            from eval.session_scores.answer_verification import (
-                score_answer_verification,
-            )
-
-            scores = asyncio.run(score_answer_verification(session_id))
+            scores = _verification_scores(session_id)
             if scores:
                 post_scores_to_langfuse(
                     session_id, scores, trace_id=trace_id, langfuse=langfuse

@@ -1,0 +1,149 @@
+"""Stage-2 post-session score for `ask_about_content`: is the turn the user
+actually HEARD a faithful projection of the claims the sub-agent committed?
+
+Stage 1 (`answer_verification`) checks sub-agent claims against the source.
+This module checks the next hop — the main agent rephrases the tool result
+before TTS, and that rephrasing can add ungrounded material (orphan) or
+overstate a covered claim (distorted). Posts one observe-only score,
+`spoken_faithful` = entailed / n_sentences, pooled over every drill-down turn
+in the session; 1.0 = every spoken assertion cleanly backed.
+
+There is no FK between a claims row (`core_llm_calls`) and the spoken turn
+(`events`), so the join is made at score time on the `rendered_answer` string,
+which is stored verbatim on both sides (`core_llm_calls.output` and
+`tool_calls.result`).
+"""
+
+import logging
+
+from core.grounding import ContentAnswer
+from core.verification import judge_spoken_turn
+from knowledge import session_store
+
+logger = logging.getLogger(__name__)
+
+# `ask_about_content` speaks this filler before the sub-agent runs
+# (`agent/tools/content.py`). It is recorded as an assistant_msg whose seq can
+# land either side of the tool_result (LiveKit records it async), and a user
+# interruption can truncate it — so it is skipped by prefix, not by position.
+_FILLER_PREFIX = "Let me look that up in the"
+
+
+def aggregate_spoken(labels: list[str]) -> dict[str, float]:
+    """Pool per-sentence labels across ALL drill-down turns in the session into
+    the single `spoken_faithful` rate (mirrors Stage 1 pooling every claim,
+    rather than macro-averaging per call). 1.0 = good.
+
+    `entailed / n` collapses coverage and faithfulness into one number: an
+    orphan (asserts what neither the claims nor the fetch summary cover) and a
+    distortion (overstates a covered claim) both cost the same. The
+    orphan-vs-distorted split is not posted — it stays in the per-sentence
+    trace, read on a dip to tell the two bugs apart. No assertion-bearing
+    sentences → post nothing, so a silent session can't dilute the trend.
+    """
+    if not labels:
+        return {}
+    return {"spoken_faithful": labels.count("entailed") / len(labels)}
+
+
+def spoken_turn_for_call(row, tool_calls, events) -> str | None:
+    """The spoken text that delivered this `ask_about_content` answer, or None.
+
+    Joins the claims row to its tool call on the `rendered_answer` string (a
+    whole answer paragraph is near-unique, and it is stored verbatim on both
+    sides), then takes the first non-filler `assistant_msg` after that call's
+    `tool_result` event. None when the answer was never spoken (fully
+    interrupted turn) — such a call is skipped, not scored.
+    """
+    try:
+        answer = ContentAnswer.model_validate_json(row.output)
+    except ValueError:
+        return None  # legacy prose / malformed row
+    call = _matching_call(answer.rendered_answer, tool_calls)
+    if call is None:
+        return None
+    result_event = next(
+        (e for e in events if e.type == "tool_result" and e.tool_call_ref == call.id),
+        None,
+    )
+    if result_event is None:
+        return None
+    for event in sorted(events, key=lambda e: e.seq):
+        if (
+            event.seq > result_event.seq
+            and event.type == "assistant_msg"
+            and not (event.content or "").startswith(_FILLER_PREFIX)
+        ):
+            return event.content
+    return None
+
+
+def _matching_call(rendered_answer: str, tool_calls):
+    return next(
+        (
+            t
+            for t in tool_calls
+            if t.tool_name == "ask_about_content" and t.result == rendered_answer
+        ),
+        None,
+    )
+
+
+def _fetch_summary(content_id: str | None, tool_calls) -> str | None:
+    """The summary the agent already had for this content: the result of the
+    `fetch_*` tool call that opened the same `content_id`.
+
+    Widens the judge's premise beyond the drill-down claims, because a spoken
+    sentence grounded in the fetch summary is not a hallucination — judging
+    against claims alone would mark it `orphan` and make the score read noise.
+    None when the content was never fetched in this session (claims-only
+    premise; the score then reads lower for summary-grounded sentences).
+    """
+    if not content_id:
+        return None
+    return next(
+        (
+            t.result
+            for t in tool_calls
+            if t.tool_name.startswith("fetch_") and t.content_id == content_id
+        ),
+        None,
+    )
+
+
+async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, float]:
+    """Judge every `ask_about_content` answer's spoken delivery in this session
+    and pool the per-sentence labels into `spoken_faithful`.
+
+    Answers that were never spoken (interrupted) are skipped, and a judge
+    failure on one turn drops that turn rather than the session — this runs
+    post-session off the teardown path and must never raise. Empty/legacy
+    session → {} (post nothing).
+    """
+    rows = session_store.get_core_llm_calls(
+        session_id, caller_name="ask_about_content", db_path=db_path
+    )
+    if not rows:
+        return {}
+    tool_calls = session_store.get_tool_calls(session_id, db_path=db_path)
+    events = session_store.get_events(session_id, db_path=db_path)
+
+    labels: list[str] = []
+    for row in rows:
+        spoken = spoken_turn_for_call(row, tool_calls, events)
+        if not spoken:
+            continue
+        answer = ContentAnswer.model_validate_json(row.output)
+        call = _matching_call(answer.rendered_answer, tool_calls)
+        summary = _fetch_summary(call.content_id if call else None, tool_calls)
+        try:
+            verdict = await judge_spoken_turn(
+                [c.text for c in answer.claims], summary, spoken
+            )
+        except Exception:
+            logger.warning(
+                "spoken-turn judge failed for session %s", session_id, exc_info=True
+            )
+            continue
+        labels.extend(s.label for s in verdict.sentences)
+    return aggregate_spoken(labels)

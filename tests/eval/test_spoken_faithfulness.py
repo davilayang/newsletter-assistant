@@ -1,0 +1,272 @@
+"""Stage-2 spoken-faithfulness scorer: the join, the aggregation, the scorer.
+
+Stage 1 checks the sub-agent's claims against the source; Stage 2 checks the
+turn the user actually HEARD against those claims — catching drift the main
+agent introduces when it rephrases the tool result before TTS. These cover the
+deterministic parts (joining a claims row to its spoken turn, the score math,
+the end-to-end scorer with a stubbed judge); the judge LLM call is exercised
+separately.
+"""
+
+import asyncio
+
+from types import SimpleNamespace
+
+from eval.session_scores.spoken_faithfulness import (
+    aggregate_spoken,
+    spoken_turn_for_call,
+)
+
+
+def _call_row(rendered: str):
+    # Fake a core_llm_calls row for an ask_about_content call: output is the
+    # ContentAnswer JSON whose rendered_answer is the join key.
+    import json
+
+    return SimpleNamespace(
+        output=json.dumps({"claims": [], "rendered_answer": rendered}),
+        content="[0] unit0",
+        instruction="ctx\n\nQuestion: q",
+    )
+
+
+def _tool_call(id_: int, result: str, tool_name: str = "ask_about_content"):
+    return SimpleNamespace(id=id_, tool_name=tool_name, result=result, content_id="c1")
+
+
+def _event(seq: int, type_: str, content: str | None = None, ref: int | None = None):
+    return SimpleNamespace(seq=seq, type=type_, content=content, tool_call_ref=ref)
+
+
+def test_spoken_turn_is_the_assistant_msg_after_the_tool_result():
+    # Filler-before-tool_result shape (observed in prod): the spoken turn is the
+    # assistant message that follows the tool_result, not the filler ahead of it.
+    row = _call_row("rendered A")
+    events = [
+        _event(1, "assistant_msg", "Let me look that up in the content."),
+        _event(2, "tool_call", ref=7),
+        _event(3, "tool_result", ref=7),
+        _event(4, "assistant_msg", "The real answer."),
+    ]
+    assert (
+        spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events)
+        == "The real answer."
+    )
+
+
+def test_truncated_filler_after_the_tool_result_is_skipped():
+    # The harder prod shape: the filler's event lands AFTER the tool_result
+    # (LiveKit records it async), truncated mid-sentence by a user interruption,
+    # with a user turn interleaved before the real answer. Position can't
+    # identify it — the prefix can.
+    row = _call_row("rendered A")
+    events = [
+        _event(1, "tool_call", ref=7),
+        _event(2, "tool_result", ref=7),
+        _event(3, "assistant_msg", "Let me look that up in the"),
+        _event(4, "user_msg", "wait, actually —"),
+        _event(5, "assistant_msg", "The real answer."),
+    ]
+    assert (
+        spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events)
+        == "The real answer."
+    )
+
+
+def test_answer_never_spoken_yields_no_turn():
+    # User interrupted before the answer was delivered: nothing was heard, so
+    # there is nothing to verify — the call is skipped rather than scored 0.
+    row = _call_row("rendered A")
+    events = [
+        _event(1, "tool_call", ref=7),
+        _event(2, "tool_result", ref=7),
+        _event(3, "assistant_msg", "Let me look that up in the content."),
+    ]
+    assert spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events) is None
+
+
+def test_each_call_joins_to_its_own_turn():
+    # Two drill-downs in one session: the rendered_answer string is what tells
+    # them apart, so each claims row must reach the turn that delivered IT.
+    events = [
+        _event(1, "tool_call", ref=7),
+        _event(2, "tool_result", ref=7),
+        _event(3, "assistant_msg", "First answer spoken."),
+        _event(4, "tool_call", ref=8),
+        _event(5, "tool_result", ref=8),
+        _event(6, "assistant_msg", "Second answer spoken."),
+    ]
+    tool_calls = [_tool_call(7, "rendered A"), _tool_call(8, "rendered B")]
+    assert (
+        spoken_turn_for_call(_call_row("rendered B"), tool_calls, events)
+        == "Second answer spoken."
+    )
+
+
+def test_spoken_faithful_is_the_entailed_fraction():
+    # One score, two failure modes: an orphan (ungrounded addition) and a
+    # distortion (overstated claim) both pull it down, so 2 clean of 4 = 0.5.
+    labels = ["entailed", "entailed", "distorted", "orphan"]
+    assert aggregate_spoken(labels) == {"spoken_faithful": 0.5}
+
+
+def test_no_assertion_bearing_sentences_posts_nothing():
+    # A session of pure conversational glue emits no labels; posting a fake 1.0
+    # would inflate the dashboard mean with a turn nobody verified.
+    assert aggregate_spoken([]) == {}
+
+
+def test_all_orphan_scores_zero_not_suppressed():
+    # Every spoken sentence ungrounded is the worst real result, not a missing
+    # measurement — it must post as 0.0, the loudest signal the score can give.
+    assert aggregate_spoken(["orphan", "orphan"]) == {"spoken_faithful": 0.0}
+
+
+def test_labels_pool_across_turns():
+    # Session-pooled, not macro-averaged per call: a 1-sentence perfect turn
+    # does not offset a 3-sentence bad one 50/50 — every sentence weighs equally.
+    turn_a = ["entailed"]
+    turn_b = ["orphan", "orphan", "distorted"]
+    assert aggregate_spoken(turn_a + turn_b) == {"spoken_faithful": 0.25}
+
+
+def _fixture_session(db_path, *, rendered="Rendered answer.", spoken="Spoken answer."):
+    """One drill-down turn written through the public store API: a fetch that
+    produced the summary, then an ask_about_content call whose answer was spoken.
+    """
+    import json
+
+    from knowledge.session_store import (
+        append_core_llm_call,
+        create_session,
+        record_message,
+        record_tool_call,
+    )
+
+    create_session("s-spoken", db_path=db_path)
+    record_tool_call(
+        "s-spoken",
+        tool_name="fetch_subscription_item",
+        arguments=json.dumps({"content_id": "kp_queue::abc"}),
+        result="Salient threads: the fetch summary.",
+        db_path=db_path,
+    )
+    record_tool_call(
+        "s-spoken",
+        tool_name="ask_about_content",
+        arguments=json.dumps({"content_id": "kp_queue::abc", "question": "q?"}),
+        result=rendered,
+        db_path=db_path,
+    )
+    record_message("s-spoken", "assistant", spoken, db_path=db_path)
+    append_core_llm_call(
+        session_id="s-spoken",
+        caller_name="ask_about_content",
+        instruction="ctx\n\nQuestion: q?",
+        content="[0] unit0",
+        output=json.dumps(
+            {
+                "claims": [{"text": "A claim.", "cited_indices": [0]}],
+                "rendered_answer": rendered,
+            }
+        ),
+        model_label="openai/gpt-4.1-mini",
+        db_path=db_path,
+    )
+
+
+def test_scorer_pools_the_judged_turn_into_one_score(tmp_path, monkeypatch):
+    # End-to-end over a real fixture DB with a stubbed judge: the scorer must
+    # find the spoken turn for the claims row, get it labelled, and pool the
+    # labels into the single posted score (3 of 4 sentences clean → 0.75).
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+
+    db = tmp_path / "sessions.db"
+    _fixture_session(db)
+
+    async def fake_judge(claims, summary, spoken, **kw):
+        return SpokenTurnVerdict(
+            sentences=[
+                SpokenSentence(sentence="a", label="entailed"),
+                SpokenSentence(sentence="b", label="entailed"),
+                SpokenSentence(sentence="c", label="entailed"),
+                SpokenSentence(sentence="d", label="orphan"),
+            ]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
+    scores = asyncio.run(mod.score_spoken_faithfulness("s-spoken", db_path=db))
+    assert scores == {"spoken_faithful": 0.75}
+
+
+def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
+    """Score the session with a judge stub that records what premise it saw."""
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+
+    seen = {}
+
+    async def fake_judge(claims, summary, spoken, **kw):
+        seen.update(claims=claims, summary=summary, spoken=spoken)
+        return SpokenTurnVerdict(
+            sentences=[SpokenSentence(sentence="a", label="entailed")]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
+    scores = asyncio.run(mod.score_spoken_faithfulness(session, db_path=db))
+    return seen, scores
+
+
+def test_judge_premise_includes_the_fetch_summary(tmp_path, monkeypatch):
+    # The claims alone are too narrow a premise: a sentence the agent took from
+    # the fetch summary is grounded, not invented. Without the summary in the
+    # premise it would be labelled orphan and the score would measure noise.
+    db = tmp_path / "sessions.db"
+    _fixture_session(db)
+    seen, _ = _run_with_captured_judge(db, monkeypatch)
+    assert seen["summary"] == "Salient threads: the fetch summary."
+
+
+def test_scores_without_a_fetch_summary(tmp_path, monkeypatch):
+    # Content never fetched in this session (resumed discussion, direct ask):
+    # summary retrieval finds nothing, and the turn is still judged claims-only
+    # rather than dropped.
+    import json
+
+    from knowledge.session_store import (
+        append_core_llm_call,
+        create_session,
+        record_message,
+        record_tool_call,
+    )
+
+    db = tmp_path / "sessions.db"
+    create_session("s-nosum", db_path=db)
+    record_tool_call(
+        "s-nosum",
+        tool_name="ask_about_content",
+        arguments=json.dumps({"content_id": "kp_queue::xyz", "question": "q?"}),
+        result="Rendered answer.",
+        db_path=db,
+    )
+    record_message("s-nosum", "assistant", "Spoken answer.", db_path=db)
+    append_core_llm_call(
+        session_id="s-nosum",
+        caller_name="ask_about_content",
+        instruction="ctx\n\nQuestion: q?",
+        content="[0] unit0",
+        output=json.dumps(
+            {
+                "claims": [{"text": "A claim.", "cited_indices": [0]}],
+                "rendered_answer": "Rendered answer.",
+            }
+        ),
+        model_label="openai/gpt-4.1-mini",
+        db_path=db,
+    )
+    seen, scores = _run_with_captured_judge(db, monkeypatch, session="s-nosum")
+    assert seen["summary"] is None
+    assert scores == {"spoken_faithful": 1.0}

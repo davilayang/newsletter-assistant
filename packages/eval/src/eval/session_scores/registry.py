@@ -203,6 +203,22 @@ _VERIFICATION = [
             "over ALL claims, so it still reports even if the judge is unavailable."
         ),
     ),
+    ScoreConfig(
+        name="spoken_faithful",
+        route="observe",
+        description=(
+            "Fraction of the assertion-bearing sentences the user actually HEARD "
+            "that a cross-family LLM judge (Sonnet-5) found backed by the "
+            "ask_about_content claims or the fetch summary for the same content. "
+            "Catches drift the main agent adds when it rephrases the tool result "
+            "before TTS: both an orphan (asserts what neither covers) and a "
+            "distortion (overstates a covered claim) pull it down. 1.0 = every "
+            "spoken assertion cleanly backed. Pooled over every drill-down turn "
+            "in the session. Observe-only until its calibration gold clears — "
+            "the judge's per-label recall is not yet measured, so read the trend, "
+            "not the absolute level."
+        ),
+    ),
 ]
 
 SCORE_CONFIGS: list[ScoreConfig] = [*_TREND, *_GATE, *_ANSWER, *_VERIFICATION]
