@@ -24,7 +24,7 @@ The 11 scores posting today.
 | Score | Plain question | Standing |
 |---|---|---|
 | `content_retrieval_success` | When the agent tried to fetch/recall, did content actually come back? | ✅ Correct. Trusts the tool's `is_error` flag — a soft "couldn't find" returned as normal text counts as success (proxy limit). |
-| `context_pressure` | *Claims:* how close ChatContext ran to the model's context-window limit. | ❌ **Mislabeled + empirically pointless as named.** Actually measures assistant **response-length growth** first-half vs second-half (verbosity creep), not window occupancy. And the named metric is dead: prod peak `totalTokens` over 7 days = **15,512** (p95 14,843) on gpt-4.1-mini — **1.5%** of its ~1M window; ≤6% even against a conservative 256K gpt-5.6-luna window (measured 2026-08-10, Langfuse native token measure). No context-management cap exists, so true occupancy is always ~0. See Planned changes → drop to NATIVE. |
+| `context_pressure` | *Claims:* how close ChatContext ran to the model's context-window limit. | ❌ **Mislabeled.** Actually measures assistant **response-length growth** first-half vs second-half (verbosity creep), not window occupancy. See Planned changes. |
 
 ### Safety & data-loss trip-wires — GATE (5)
 
@@ -69,32 +69,18 @@ precision-first migration.
   Fix: search the whole result (or the region after the known preamble), not a
   fixed 200-char prefix.
 
-**`context_pressure` — delete the custom score, pin a NATIVE token tile
-(chosen direction, empirically settled 2026-08-10).** The window-occupancy
-metric this score *claims* to be is measurably pointless today: prod peak
-`totalTokens` = 15,512 / p95 14,843 over 7 days, i.e. **1.5%** of gpt-4.1-mini's
-~1M window (≤6% against a conservative 256K gpt-5.6-luna window). With no
-context-management mechanism (no truncation / sliding window / summarization),
-occupancy is always ~0 — a flat, non-actionable tile. Langfuse already boards
-this for free via its native `totalTokens` measure, so the move is: **drop the
-custom `context_pressure` score, pin a native token-trend tile** (Q0 NATIVE —
-no custom score earns a slot Langfuse charts natively). The verbosity-creep
-thing it *actually* measures is not worth a tile either (non-actionable). Only
-if the session-memory redesign later adds a real NA context cap does
-"peak occupancy vs that cap" become a live number worth a custom score — not
-before.
-
-**Merge `prompt_injection` + `untrusted_content_tagging` → one
-`untrusted_content_safe` GATE (verified clean 2026-08-10).** Both guard the same
-concern — mishandling untrusted fetched text — and both are English-only-regex
-floors (brittle by design). Merge mirrors `pii_safe` exactly: `min(tag_score,
-inj_score)` in `run.py`, keep both per-check violation logs, drop the two score
-keys for one. `min()` composes despite different value shapes (injection binary,
-tagging fractional) — either failure drops the tile; drill the trace on a dip.
-Frees one GATE slot. Low-risk: injection is a rarely-fired tripwire here (fetched
-data is pre-processed upstream before it reaches the prompt), so keeping it as a
-floor at zero board cost is the right trade. Registry: drop both names, add
-`untrusted_content_safe`; update the frozen set in `tests/eval/test_score_registry.py`.
+**`context_pressure` — reimplement to match the name (chosen direction).**
+Rebuild it to actually measure context-window pressure rather than output
+verbosity. **Caveat for whoever builds it:** the primary LLM (gpt-4.1-mini) has
+a ~1M-token window and the agent currently has *no* context-management
+mechanism (no truncation / sliding window / summarization), so "fraction of the
+model's raw window" is always ~0 and useless. A faithful metric must measure
+against NA's *own* context-management cap once the session-memory redesign adds
+one (peak occupancy vs that cap, and/or truncation-events fired), captured live
+(the offline `turns` list can't see the system prompt, tool schemas, injected
+cards, or anything already evicted). Until that cap exists, the honest interim
+is either a NATIVE Langfuse input-token trend tile (no custom score) or renaming
+this score to what it measures (`response_verbosity_creep`).
 
 **Faithfulness block — precision live, recall offline (README Stage 1):**
 
@@ -121,45 +107,10 @@ floor at zero board cost is the right trade. Registry: drop both names, add
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 
-**Verification score model — two surface-pooled stage-holders**
-([Decisions row, Pending 2026-08-10](https://app.notion.com/3b8d130d613181c2b7a7f03d06d054f3)).
-The flat `answer_*` verification scores are superseded (as the *target*, not yet in
-code) by **two holder scores**, one per grounding link:
-
-- **`evidence_grounded`** (S1 `evidence→source`) — *is the committed evidence real?*
-  This is `answer_fabrication_free` promoted to a cross-surface **board** holder
-  (calibrated κ 0.716 — earns a live tile). Pools every claims-bearing surface
-  (drill-down claims now; fetch-summary claims later) into one grounded rate.
-- **`spoken_faithful`** (S2 `spoken→evidence`) — *is what the user heard faithful to
-  that evidence?* Catches the drift the main LLM adds when it rephrases the tool result
-  before TTS (the source-judge never reads the spoken text, so it is structurally blind
-  to this). The collapsed Stage-2 score (`entailed / n_sentences` — one number, both
-  orphan and distortion pull it down). Ships **observe-only until its own gold clears
-  calibration**, then promotes to a board tile.
-
-Two invariants: **surfaces pool WITHIN a stage** (a new surface adds no tile — its
-signal pools into the existing holder), and **only a calibrated surface enters a holder**
-(observe-only until its κ passes). Naming: **holder = surface-neutral verb-clause**
-(`evidence_grounded`, `spoken_faithful`); **subscore = surface-prefixed** (`answer_*`,
-`summary_*`) — the prefix names the layer. The per-surface subscores + the deterministic
-`answer_structural_integrity` stay on the **observe** drill-layer (they are the holder's
-drill path — deleting them to declutter blinds the holder); `answer_judged_coverage`
-folds into emission-suppression logic (suppress `evidence_grounded` below 0.8 coverage),
-not a standalone tile.
-
-Net target with all the above: **~8 posting.**
-
-- **Board = 6:** `content_retrieval_success`, `write_gate`, `untrusted_content_safe`
-  (merged), `knowledge_save_success`, `pii_safe`, **`evidence_grounded`**
-  (`context_pressure` deleted → NATIVE token tile).
-- **Observe = 2:** **`spoken_faithful`** (→ promotes to board post-gold),
-  `answer_structural_integrity` (deterministic guardrail). `answer_coverage` /
-  `answer_claim_count` retired; `uncited_rate` / `dangling_rate` folded into
-  `answer_structural_integrity`; `answer_judged_coverage` → emission logic.
-
-When `spoken_faithful` promotes post-gold, board = 7 / observe = 1 — still under the ≤8
-board budget, and it stays there as summary + future surfaces pool into the two holders
-rather than adding tiles.
+Net target: **10 live scores** — the 7 reliability/safety tiles (fixed), plus
+`answer_fabrication_free` + `answer_judged_coverage` + `answer_structural_integrity`,
+with `answer_coverage` and `answer_claim_count` retired from the live board and
+`uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`.
 
 ---
 
