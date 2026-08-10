@@ -174,3 +174,16 @@ def test_backend_without_reasoning_effort_stays_on_chat_completions() -> None:
     with patch("agent.model_factory.openai.LLM") as mock_chat:
         model_factory._build_llm({"provider": "openai", "model": "gpt-4.1-mini"})
     assert mock_chat.called
+
+
+def test_responses_backend_disables_the_websocket_transport() -> None:
+    """The plugin defaults to a websocket transport that fails against
+    api.openai.com — every call raised `APIConnectionError: failed to generate
+    LLM completion after 4 attempts`, while the same request over HTTP returned
+    200 with a normal text/event-stream. Voice turns cannot afford four silent
+    retries, so the HTTP path is pinned."""
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    assert mock_resp.call_args.kwargs["use_websocket"] is False

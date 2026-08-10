@@ -63,6 +63,12 @@ def _build_llm(
             api_key=api_key,
             reasoning=Reasoning(effort=effort),
             store=cfg.get("store", True),
+            # The plugin's default websocket transport fails against
+            # api.openai.com — every call raised `APIConnectionError: failed to
+            # generate LLM completion after 4 attempts`, while the identical
+            # request over HTTP returned 200 with a normal text/event-stream.
+            # Four silent retries is not survivable on a voice turn.
+            use_websocket=False,
             **extra,
             **{k: v for k, v in kwargs.items() if k != "temperature"},
         )
