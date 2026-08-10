@@ -49,13 +49,16 @@ Versioned markdown prompts shared across the OS. Five families today:
   `services/agent/src/agent/tools/grounding.py:compose_answer_instruction`
   (which appends the dynamic `Question:` tail), and by the
   `packages/eval/src/eval/grader_validation/verifier/` eval so it scores the
-  prompt production ships. Labels: `v2` (default —
+  prompt production ships. Labels: `v3` (default —
   `rendered_answer` is a SHORT on-question projection built only from the cited
-  `claims`, no `[i]` markers in speech) and `base_v1` (older free-narrative shape
-  that leaked `[i]` markers into the spoken reply — kept for A/B). Settings field
+  `claims` with no `[i]` markers in speech, and each claim is ONE atomic fact so
+  the grounding judge scores facts in isolation), `v2` (same projection but
+  bundles claims "one per main point" — kept for A/B), and `base_v1` (older
+  free-narrative shape that leaked `[i]` markers into the spoken reply — kept for
+  A/B). Settings field
   `ask_about_content_prompt_label`. The body carries both the source-only
   answering guidance AND the structured-emission tail (numbered `[i]` lines,
-  fill `rendered_answer`, list SHORT cited `claims`) — the tool always returns
+  fill `rendered_answer`, list atomic cited `claims`) — the tool always returns
   that structured `ContentAnswer`; the voice agent speaks only `rendered_answer`
   while claims/indices go to Langfuse tracing.
 

@@ -121,17 +121,45 @@ floor at zero board cost is the right trade. Registry: drop both names, add
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 
-Net target with the consolidations above: **~8 posting** — board (GATE/TREND)
-drops to **5** (`context_pressure` deleted → NATIVE; `prompt_injection` +
-`untrusted_content_tagging` merged → `untrusted_content_safe`), leaving
-`content_retrieval_success`, `write_gate`, `untrusted_content_safe`,
-`knowledge_save_success`, `pii_safe`. Observe block = **3**:
-`answer_fabrication_free` + `answer_structural_integrity` (with
-`answer_coverage` / `answer_claim_count` retired and `uncited_rate` /
-`dangling_rate` folded into `answer_structural_integrity`), plus room for the
-one collapsed Stage-2 spoken-faithfulness score. Well under the ≤8 board budget.
-`answer_judged_coverage` is a further trim candidate — fold its <0.8 suppression
-into emission logic rather than posting it as its own tile.
+**Verification score model — two surface-pooled stage-holders**
+([Decisions row, Pending 2026-08-10](https://app.notion.com/3b8d130d613181c2b7a7f03d06d054f3)).
+The flat `answer_*` verification scores are superseded (as the *target*, not yet in
+code) by **two holder scores**, one per grounding link:
+
+- **`evidence_grounded`** (S1 `evidence→source`) — *is the committed evidence real?*
+  This is `answer_fabrication_free` promoted to a cross-surface **board** holder
+  (calibrated κ 0.716 — earns a live tile). Pools every claims-bearing surface
+  (drill-down claims now; fetch-summary claims later) into one grounded rate.
+- **`spoken_faithful`** (S2 `spoken→evidence`) — *is what the user heard faithful to
+  that evidence?* Catches the drift the main LLM adds when it rephrases the tool result
+  before TTS (the source-judge never reads the spoken text, so it is structurally blind
+  to this). The collapsed Stage-2 score (`entailed / n_sentences` — one number, both
+  orphan and distortion pull it down). Ships **observe-only until its own gold clears
+  calibration**, then promotes to a board tile.
+
+Two invariants: **surfaces pool WITHIN a stage** (a new surface adds no tile — its
+signal pools into the existing holder), and **only a calibrated surface enters a holder**
+(observe-only until its κ passes). Naming: **holder = surface-neutral verb-clause**
+(`evidence_grounded`, `spoken_faithful`); **subscore = surface-prefixed** (`answer_*`,
+`summary_*`) — the prefix names the layer. The per-surface subscores + the deterministic
+`answer_structural_integrity` stay on the **observe** drill-layer (they are the holder's
+drill path — deleting them to declutter blinds the holder); `answer_judged_coverage`
+folds into emission-suppression logic (suppress `evidence_grounded` below 0.8 coverage),
+not a standalone tile.
+
+Net target with all the above: **~8 posting.**
+
+- **Board = 6:** `content_retrieval_success`, `write_gate`, `untrusted_content_safe`
+  (merged), `knowledge_save_success`, `pii_safe`, **`evidence_grounded`**
+  (`context_pressure` deleted → NATIVE token tile).
+- **Observe = 2:** **`spoken_faithful`** (→ promotes to board post-gold),
+  `answer_structural_integrity` (deterministic guardrail). `answer_coverage` /
+  `answer_claim_count` retired; `uncited_rate` / `dangling_rate` folded into
+  `answer_structural_integrity`; `answer_judged_coverage` → emission logic.
+
+When `spoken_faithful` promotes post-gold, board = 7 / observe = 1 — still under the ≤8
+board budget, and it stays there as summary + future surfaces pool into the two holders
+rather than adding tiles.
 
 ---
 
