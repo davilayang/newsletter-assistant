@@ -58,6 +58,14 @@ def _build_llm(
         # `previous_response_id` and carry reasoning across tool hops; without
         # it the model re-derives its plan on every hop.
         extra = {"base_url": base_url} if base_url else {}
+        # The Responses class names this `max_output_tokens`; Chat Completions
+        # calls it `max_completion_tokens`. Forwarding the latter here raised
+        # `TypeError: unexpected keyword argument` inside the job process and
+        # crashed every session on connect — invisible to tests that patch the
+        # plugin with a mock, since a mock accepts any kwarg.
+        shared = {k: v for k, v in kwargs.items() if k != "temperature"}
+        if "max_completion_tokens" in shared:
+            shared["max_output_tokens"] = shared.pop("max_completion_tokens")
         llm = openai.responses.LLM(
             model=model,
             api_key=api_key,
@@ -70,7 +78,7 @@ def _build_llm(
             # Four silent retries is not survivable on a voice turn.
             use_websocket=False,
             **extra,
-            **{k: v for k, v in kwargs.items() if k != "temperature"},
+            **shared,
         )
     else:
         extra = dict(model_quirk_kwargs(model))

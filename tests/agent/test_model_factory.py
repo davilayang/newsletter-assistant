@@ -187,3 +187,37 @@ def test_responses_backend_disables_the_websocket_transport() -> None:
             {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
         )
     assert mock_resp.call_args.kwargs["use_websocket"] is False
+
+
+def test_responses_backend_kwargs_bind_to_the_real_plugin_signature() -> None:
+    """Patching the plugin with a MagicMock accepts ANY kwarg, so the other
+    tests here cannot catch a name that the real class rejects. This binds the
+    captured kwargs against the genuine `openai.responses.LLM.__init__`
+    signature instead.
+
+    Caught a crash-on-every-session bug: `max_completion_tokens` is the Chat
+    Completions name; the Responses class takes `max_output_tokens`, and the
+    factory was forwarding the former to both.
+    """
+    import inspect
+
+    from livekit.plugins import openai as lk_openai
+
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    sig = inspect.signature(lk_openai.responses.LLM.__init__)
+    # raises TypeError if any captured kwarg is not a real parameter
+    sig.bind_partial(None, **mock_resp.call_args.kwargs)
+
+
+def test_chat_completions_backend_kwargs_bind_to_the_real_plugin_signature() -> None:
+    import inspect
+
+    from livekit.plugins import openai as lk_openai
+
+    with patch("agent.model_factory.openai.LLM") as mock_chat:
+        model_factory._build_llm({"provider": "openai", "model": "gpt-4.1-mini"})
+    sig = inspect.signature(lk_openai.LLM.__init__)
+    sig.bind_partial(None, **mock_chat.call_args.kwargs)
