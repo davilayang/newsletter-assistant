@@ -43,6 +43,16 @@ def extract_tool_schemas(tools: list) -> list[dict]:
     return tool_ctx.parse_function_tools("openai", strict=False)
 
 
+# Aggregate prompt-cache accounting across a suite run; read by the pytest
+# shim's teardown so a run reports how much of its input was billed at the
+# cached rate.
+_CACHE_STATS: dict[str, int] = {"input": 0, "cached": 0}
+
+
+def cache_stats() -> dict[str, int]:
+    return dict(_CACHE_STATS)
+
+
 async def run_llm_probe(
     system_prompt: str,
     tools: list,
@@ -97,13 +107,27 @@ async def run_llm_probe(
     # is dropped on that path.
     effort = os.getenv("EVAL_REASONING_EFFORT")
     if effort:
+        # Every probe shares the same ~3.6k-token prefix (system prompt + tool
+        # schemas) ahead of its fixture turns, so prompt caching applies at a
+        # 90% input discount. Cache lookups are per-machine; a stable
+        # `prompt_cache_key` groups the suite's requests so they route to where
+        # the cached prefix lives. `_CACHE_STATS` records what actually hit, so
+        # a prefix change that silently kills caching is visible rather than
+        # just expensive.
         response = await client.responses.create(
             model=model,
             instructions=system_prompt,
             input=to_responses_input(messages),
             tools=to_responses_tools(tool_schemas),
             reasoning={"effort": effort},
+            prompt_cache_key="llm_probe",
         )
+        if usage := getattr(response, "usage", None):
+            _CACHE_STATS["input"] += getattr(usage, "input_tokens", 0)
+            details = getattr(usage, "input_tokens_details", None)
+            _CACHE_STATS["cached"] += (
+                getattr(details, "cached_tokens", 0) if details else 0
+            )
         result = LlmProbeResponse(text=response.output_text or None)
         for item in response.output:
             if item.type == "function_call":
