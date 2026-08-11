@@ -82,6 +82,23 @@ class OpenAIClient:
         # previously assembled its own request, which is why a wrong kwarg name
         # and a dead websocket transport both crashed every real session while
         # this suite stayed green.
+        # KNOWN DIVERGENCE — probes omit production's session prefix.
+        # At session start production injects 1-2 assistant messages ahead of the
+        # conversation (`core.prompts.assembly.build_session_prefix`): the current
+        # date and time, and prior-session summaries when any exist. Probes send the
+        # system prompt straight into the fixture turns, so the model here does not
+        # know the date and has no prior-session memory. Pre-dates the move to
+        # production's LLM objects; harmless for most probes, wrong for anything
+        # date-relative ("the latest from ...") or resume-shaped.
+        #
+        # To close it: prepend `build_session_prefix(summaries=[], timestamp_dt=...)`
+        # to `messages` below. Freeze the timestamp rather than passing `now()`, or
+        # probe outcomes stop reproducing across days; take summaries from an opt-in
+        # fixture key so the resume path becomes testable. Note that
+        # `assemble_full_context` is NOT usable here — it models history as strict
+        # user/assistant alternation with no slot for tool calls, which probe
+        # fixtures carry. Expect red counts and the prompt-cache ratio to shift when
+        # this lands, since every probe gains two leading messages.
         import eval._shared.prod_llm as prod_llm
 
         # One LLM for the whole session, as production holds: the Responses

@@ -55,6 +55,23 @@ async def run_llm_probe(
     Returns:
         LlmProbeResponse with text and tool_calls from the LLM.
     """
+    # KNOWN DIVERGENCE — probes omit production's session prefix.
+    # At session start production injects 1-2 assistant messages ahead of the
+    # conversation (`core.prompts.assembly.build_session_prefix`): the current
+    # date and time, and prior-session summaries when any exist. Probes send the
+    # system prompt straight into the fixture turns, so the model here does not
+    # know the date and has no prior-session memory. Pre-dates the move to
+    # production's LLM objects; harmless for most probes, wrong for anything
+    # date-relative ("the latest from ...") or resume-shaped.
+    #
+    # To close it: prepend `build_session_prefix(summaries=[], timestamp_dt=...)`
+    # to `messages` below. Freeze the timestamp rather than passing `now()`, or
+    # probe outcomes stop reproducing across days; take summaries from an opt-in
+    # fixture key so the resume path becomes testable. Note that
+    # `assemble_full_context` is NOT usable here — it models history as strict
+    # user/assistant alternation with no slot for tool calls, which probe
+    # fixtures carry. Expect red counts and the prompt-cache ratio to shift when
+    # this lands, since every probe gains two leading messages.
     # Drive production's own LLM object rather than assembling a request here.
     # The model, API surface, transport, reasoning effort and kwargs all come
     # from `config/models.yaml` via the agent factory — so when a backend moves
