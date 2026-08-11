@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 from eval.session_scores.spoken_faithfulness import (
     aggregate_spoken,
+    pair_rows_to_calls,
     spoken_turn_for_call,
 )
 
@@ -50,7 +51,6 @@ def _event(
 def test_spoken_turn_is_the_assistant_msg_after_the_tool_result():
     # Filler-before-tool_result shape (observed in prod): the spoken turn is the
     # assistant message that follows the tool_result, not the filler ahead of it.
-    row = _call_row("rendered A")
     events = [
         _event(1, "assistant_msg", "Let me look that up in the content."),
         _event(2, "tool_call", ref=7),
@@ -58,8 +58,7 @@ def test_spoken_turn_is_the_assistant_msg_after_the_tool_result():
         _event(4, "assistant_msg", "The real answer."),
     ]
     assert (
-        spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events)
-        == "The real answer."
+        spoken_turn_for_call(_tool_call(7, "rendered A"), events) == "The real answer."
     )
 
 
@@ -68,7 +67,6 @@ def test_truncated_filler_after_the_tool_result_is_skipped():
     # (LiveKit records it async), truncated mid-sentence by a user interruption,
     # with a user turn interleaved before the real answer. Position can't
     # identify it — the prefix can.
-    row = _call_row("rendered A")
     events = [
         _event(1, "tool_call", ref=7),
         _event(2, "tool_result", ref=7),
@@ -77,21 +75,19 @@ def test_truncated_filler_after_the_tool_result_is_skipped():
         _event(5, "assistant_msg", "The real answer."),
     ]
     assert (
-        spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events)
-        == "The real answer."
+        spoken_turn_for_call(_tool_call(7, "rendered A"), events) == "The real answer."
     )
 
 
 def test_answer_never_spoken_yields_no_turn():
     # User interrupted before the answer was delivered: nothing was heard, so
     # there is nothing to verify — the call is skipped rather than scored 0.
-    row = _call_row("rendered A")
     events = [
         _event(1, "tool_call", ref=7),
         _event(2, "tool_result", ref=7),
         _event(3, "assistant_msg", "Let me look that up in the content."),
     ]
-    assert spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events) is None
+    assert spoken_turn_for_call(_tool_call(7, "rendered A"), events) is None
 
 
 def test_each_call_joins_to_its_own_turn():
@@ -106,10 +102,12 @@ def test_each_call_joins_to_its_own_turn():
         _event(6, "assistant_msg", "Second answer spoken."),
     ]
     tool_calls = [_tool_call(7, "rendered A"), _tool_call(8, "rendered B")]
-    assert (
-        spoken_turn_for_call(_call_row("rendered B"), tool_calls, events)
-        == "Second answer spoken."
-    )
+    rows = [_call_row("rendered A"), _call_row("rendered B")]
+    pairs = pair_rows_to_calls(rows, tool_calls)
+    assert [spoken_turn_for_call(c, events) for _, c in pairs] == [
+        "First answer spoken.",
+        "Second answer spoken.",
+    ]
 
 
 def test_spoken_faithful_is_the_entailed_fraction():
@@ -281,13 +279,68 @@ def test_scores_without_a_fetch_summary(tmp_path, monkeypatch):
     assert scores == {"spoken_faithful": 1.0}
 
 
+def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
+    # A repeated question can return byte-identical answer text twice. The join
+    # is on that text, so without consuming each tool call once both claims rows
+    # bind to the FIRST call: the second delivery is never checked and the first
+    # is counted twice. Each row must reach its own spoken turn.
+    import json
+
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+    from knowledge.session_store import (
+        append_core_llm_call,
+        create_session,
+        record_message,
+        record_tool_call,
+    )
+
+    db = tmp_path / "sessions.db"
+    create_session("s-dup", db_path=db)
+    for spoken in ("First delivery.", "Second delivery."):
+        record_tool_call(
+            "s-dup",
+            tool_name="ask_about_content",
+            arguments=json.dumps({"content_id": "kp_queue::abc", "question": "q?"}),
+            result="Same rendered answer.",
+            db_path=db,
+        )
+        record_message("s-dup", "assistant", spoken, db_path=db)
+        append_core_llm_call(
+            session_id="s-dup",
+            caller_name="ask_about_content",
+            instruction="ctx\n\nQuestion: q?",
+            content="[0] unit0",
+            output=json.dumps(
+                {
+                    "claims": [{"text": "A claim.", "cited_indices": [0]}],
+                    "rendered_answer": "Same rendered answer.",
+                }
+            ),
+            model_label="openai/gpt-4.1-mini",
+            db_path=db,
+        )
+
+    judged: list[str] = []
+
+    async def fake_judge(claims, summary, spoken, **kw):
+        judged.append(spoken)
+        return SpokenTurnVerdict(
+            sentences=[SpokenSentence(sentence="a", label="entailed")]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
+    asyncio.run(mod.score_spoken_faithfulness("s-dup", db_path=db))
+    assert judged == ["First delivery.", "Second delivery."]
+
+
 def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
     # The apply-coaching sub-agent speaks in the same session and its messages
     # land in the same timeline (tagged `agent="coach"`). If the drill-down
     # answer was interrupted, the next assistant message may be the coach's —
     # judging that text against this call's claims would score the wrong
     # utterance entirely.
-    row = _call_row("rendered A")
     events = [
         _event(1, "tool_call", ref=7),
         _event(2, "tool_result", ref=7),
@@ -295,6 +348,5 @@ def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
         _event(4, "assistant_msg", "The real answer."),
     ]
     assert (
-        spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events)
-        == "The real answer."
+        spoken_turn_for_call(_tool_call(7, "rendered A"), events) == "The real answer."
     )

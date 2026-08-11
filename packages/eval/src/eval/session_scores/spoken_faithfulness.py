@@ -46,20 +46,40 @@ def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     return {"spoken_faithful": labels.count("entailed") / len(labels)}
 
 
-def spoken_turn_for_call(row, tool_calls, events) -> str | None:
-    """The spoken text that delivered this `ask_about_content` answer, or None.
+def pair_rows_to_calls(rows, tool_calls) -> list[tuple[ContentAnswer, object | None]]:
+    """Bind each claims row to the tool call that returned it, consuming each
+    call at most once.
 
-    Joins the claims row to its tool call on the `rendered_answer` string (a
-    whole answer paragraph is near-unique, and it is stored verbatim on both
-    sides), then takes the first non-filler `assistant_msg` after that call's
-    `tool_result` event. None when the answer was never spoken (fully
-    interrupted turn) — such a call is skipped, not scored.
+    The join key is the `rendered_answer` string (stored verbatim on both
+    sides), and two calls in one session CAN return byte-identical text — a
+    repeated question, or a terse answer that collapses to the same wording.
+    Matching by text alone would then bind both rows to the first call, so the
+    second delivery is never checked and the first is counted twice. Rows and
+    calls are both in insertion order, so consuming each call once pairs them in
+    the order they happened. `None` = no surviving call for this row (legacy or
+    malformed); the caller skips it.
     """
-    try:
-        answer = ContentAnswer.model_validate_json(row.output)
-    except ValueError:
-        return None  # legacy prose / malformed row
-    call = _matching_call(answer.rendered_answer, tool_calls)
+    used: set[int] = set()
+    pairs: list[tuple[ContentAnswer, object | None]] = []
+    for row in rows:
+        try:
+            answer = ContentAnswer.model_validate_json(row.output)
+        except ValueError:
+            continue  # legacy prose / malformed row
+        call = _matching_call(answer.rendered_answer, tool_calls, used)
+        if call is not None:
+            used.add(call.id)
+        pairs.append((answer, call))
+    return pairs
+
+
+def spoken_turn_for_call(call, events) -> str | None:
+    """The spoken text that delivered this `ask_about_content` call's answer.
+
+    Takes the first non-filler `assistant_msg` after the call's `tool_result`
+    event. None when the answer was never spoken (fully interrupted turn) —
+    such a call is skipped, not scored.
+    """
     if call is None:
         return None
     result_event = next(
@@ -82,12 +102,14 @@ def spoken_turn_for_call(row, tool_calls, events) -> str | None:
     return None
 
 
-def _matching_call(rendered_answer: str, tool_calls):
+def _matching_call(rendered_answer: str, tool_calls, used: set[int]):
     return next(
         (
             t
             for t in tool_calls
-            if t.tool_name == "ask_about_content" and t.result == rendered_answer
+            if t.tool_name == "ask_about_content"
+            and t.result == rendered_answer
+            and t.id not in used
         ),
         None,
     )
@@ -133,12 +155,10 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
     events = session_store.get_events(session_id, db_path=db_path)
 
     labels: list[str] = []
-    for row in rows:
-        spoken = spoken_turn_for_call(row, tool_calls, events)
+    for answer, call in pair_rows_to_calls(rows, tool_calls):
+        spoken = spoken_turn_for_call(call, events)
         if not spoken:
             continue
-        answer = ContentAnswer.model_validate_json(row.output)
-        call = _matching_call(answer.rendered_answer, tool_calls)
         summary = _fetch_summary(call.content_id if call else None, tool_calls)
         try:
             verdict = await judge_spoken_turn(
