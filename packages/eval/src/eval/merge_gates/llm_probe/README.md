@@ -3,10 +3,13 @@
 **Role — regression-floor.** One shipped subject (the active prompt label)
 scored against committed YAML probes; merge-blocking, no candidate arms.
 
-YAML-driven probes that hit the LLM directly via the OpenAI Chat
-Completions API with tool schemas extracted from the agent's
-`@function_tool` definitions. The live agent never boots; tool bodies
-never execute; no DB writes happen; the session lifecycle doesn't run.
+YAML-driven probes that build a LiveKit `ChatContext` from the fixture
+turns and stream it through the same LLM object production builds from
+`config/models.yaml` (`agent.model_factory`) — real `@function_tool`
+objects go in, the plugin derives the wire schema itself, matching
+whichever API surface (Chat Completions or Responses) that backend
+uses. The live agent never boots; tool bodies never execute; no DB
+writes happen; the session lifecycle doesn't run.
 
 What it tests: **tool selection + response text + LLM-judge yes/no
 rubrics**. Cheap, fast, runs in CI.
@@ -67,13 +70,14 @@ MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-llm-probe  # run the ful
 
 `.env.eval` must define `EVAL_MODEL` + `EVAL_API_KEY`. The pytest shim
 skips the whole module if either is missing, so plain `uv run poe test`
-never collects probes.
+never collects probes. `EVAL_MODEL` names the **judge** model used by
+`response_llm_judge` rubric checks — it does not choose the model that
+answers the probe turn; `config/models.yaml` does.
 
-Optional: `EVAL_REASONING_EFFORT` (mirrors the `reasoning_effort` key a
-backend declares in `config/models.yaml`) routes the probe call through
-the OpenAI Responses API instead of Chat Completions, matching how a
-reasoning-effort backend runs in production. Fixtures stay authored in
-the Chat Completions message shape; the runner converts them.
+Probes drive the agent's own LLM object, built from `config/models.yaml`
+by `agent.model_factory` — so the model, API surface (Chat Completions or
+Responses), reasoning effort and kwargs are production's. A backend that
+moves surface moves the probes with it; nothing here needs editing.
 
 ## Public surface
 

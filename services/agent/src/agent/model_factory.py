@@ -99,6 +99,18 @@ def _build_llm(
 _CHAIN_KEYS = ("primary", "secondary", "fallback")
 
 
+def build_llm_for(key: str = "primary") -> LLM[Any]:
+    """Build one configured backend by its `config/models.yaml` key.
+
+    Exists so the eval harness can exercise the same construction path
+    production uses — same API surface, transport and kwargs — instead of
+    assembling its own request. Evals want a single backend rather than
+    `build_agent_llm`'s fallback chain, so a primary-backend failure surfaces
+    as a failure instead of being silently answered by Ollama.
+    """
+    return _build_llm(model_config[key])
+
+
 def build_agent_llm() -> LLMFallbackAdapter:
     """Build a FallbackAdapter from configured LLM chain (primary -> ... -> fallback)."""
     llm_list: list[LLM[Any]] = [

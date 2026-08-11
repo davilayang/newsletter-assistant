@@ -131,7 +131,7 @@ uv run poe test-answer-faithfulness               # Regression floor for the shi
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
-**Requires:** `.env.eval` with `EVAL_MODEL` and `EVAL_API_KEY` (see `.env.eval.example`). Optional `EVAL_REASONING_EFFORT` mirrors the `reasoning_effort` key on the production backend so probes drive the same API surface production does.
+**Requires:** `.env.eval` with `EVAL_API_KEY` (see `.env.eval.example`) — used by the LLM-judge path. The model, API surface and reasoning effort the probes run against come from `config/models.yaml`, the same file production reads, so a backend change moves the evals with it.
 
 **Long-term result storage.** Headline eval / benchmark / calibration results (a κ, a recall/precision, a decision number that picked an arm or cleared a gate) are recorded to the Notion **"Knowledge OS — Eval Runs"** database (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes` (numbers a fresh reader can interpret without the run). `results/*.json` is gitignored scratch, not the record of record. Surface the candidate rows and confirm before writing — same surface-then-confirm rule as the Decisions DB.
 
@@ -221,7 +221,11 @@ packages/
       verifier/           #   Offline baseline harness for the ask_about_content grounding-verifier lexical check
       claim_faithfulness/ #   Claim-level fabrication/overstatement gold for ask_about_content
     session_replays/      # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
-    _shared/              # Cross-category substrate (not an eval surface) — common.py, eval_client.py
+    _shared/              # Cross-category substrate (not an eval surface) — common.py, eval_client.py,
+                          #   prod_chat_ctx.py + prod_llm.py (fixture turns → the LiveKit ChatContext
+                          #   production sends, streamed through the LLM built from config/models.yaml,
+                          #   so evals exercise production's API surface/transport/kwargs rather than a
+                          #   request assembled in the eval package)
   eval/notebooks/         # JupyterLab workbenches (launched via `poe jupyter`); naming `<mode>_<knob>__<scope>.ipynb`. Full inventory (10 notebooks) + template/jupytext/papermill conventions in packages/eval/notebooks/README.md — not enumerated here to avoid drift
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout

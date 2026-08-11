@@ -81,7 +81,9 @@ async def run_fixture(
     tmp_dir: Path,
     session_id: str | None = None,
     system_prompt: str | None = None,
-    tool_schemas: list[dict[str, Any]] | None = None,
+    # Real @function_tool objects; production's LLM derives the wire
+    # schema itself, so the harness never builds one.
+    tool_schemas: list[Any] | None = None,
     llm_client: LLMClient | None = None,
     max_tool_hops: int = 10,
     main_agent_prompt_label: str | None = None,
@@ -232,7 +234,7 @@ async def _llm_turns(
     dispatcher: MockToolDispatcher,
     captured: list[CapturedToolCall],
     system_prompt: str,
-    tool_schemas: list[dict[str, Any]],
+    tool_schemas: list[Any],
     llm_client: LLMClient,
     max_tool_hops: int,
     prompt_label: str,

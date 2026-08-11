@@ -89,3 +89,13 @@ def pytest_configure(config):
         print(f"    base_url: {base_url}")
         print(f"    api_key:  {key_hint}")
         print()
+
+
+# Evals drive production's own LLM objects, but the eval package must not import
+# the agent package (`newsletter-agent` already depends on `newsletter-eval`, so
+# that edge would be a cycle). The test layer may import both, so it registers
+# the factory here — one place, at collection time.
+from agent.model_factory import build_llm_for  # noqa: E402
+from eval._shared.prod_llm import register_llm_provider  # noqa: E402
+
+register_llm_provider(build_llm_for)

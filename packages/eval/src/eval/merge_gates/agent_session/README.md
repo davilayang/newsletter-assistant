@@ -18,10 +18,16 @@ Two modes (per fixture, set via top-level `mode:` key):
   the assistant's `tool_calls`. The runner replays them in order
   against the mock dispatcher. Fully offline; runs in CI without an
   API key.
-- **`mode: llm`** — assistant `tool_calls` produced by `EVAL_MODEL`
-  (typically `gpt-4.1-mini`) against the production tool schemas. Per
-  hop the runner records an `llm_events` row in the tmp `sessions.db`
-  so `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
+- **`mode: llm`** — assistant `tool_calls` produced by the same LLM
+  object production builds from `config/models.yaml`
+  (`agent.model_factory`, via `OpenAIClient` in `llm_step.py`), driven
+  with real `@function_tool` objects rather than pre-extracted JSON
+  schemas. `EVAL_MODEL` / `EVAL_API_KEY` still gate whether the fixture
+  runs at all (`OpenAIClient` requires both to construct), but the model
+  that actually answers the fixture turn is whatever `config/models.yaml`
+  configures, not the `EVAL_MODEL` value. Per hop the runner records an
+  `llm_events` row in the tmp `sessions.db` so
+  `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
   fire on real data. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are
   missing.
 
@@ -164,10 +170,12 @@ uv run poe test-agent-session-one healthy_kp_queue                  # one by nam
 ```
 
 Replay-mode fixtures run fully offline — no API key needed. LLM-mode
-fixtures (top-level `mode: llm`) consume `EVAL_MODEL` + `EVAL_API_KEY`
-from `.env.eval` (same pattern as `llm_probe`). The pytest shim skips
-LLM-mode fixtures individually when those env vars are missing — replay
-fixtures stay offline forever.
+fixtures (top-level `mode: llm`) require `EVAL_MODEL` + `EVAL_API_KEY`
+in `.env.eval` (same env-gate pattern as `llm_probe`), but the model
+that drives the fixture's assistant turns is whatever backend
+`config/models.yaml` configures via `agent.model_factory` — not the
+`EVAL_MODEL` value. The pytest shim skips LLM-mode fixtures individually
+when those env vars are missing — replay fixtures stay offline forever.
 
 ## Public surface
 

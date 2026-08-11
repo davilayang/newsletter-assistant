@@ -36,6 +36,12 @@ pytestmark = [pytest.mark.eval]
 
 _ALL_PROBES = load_probes()
 
+# Counters are module-level, so zero them at collection or a reported ratio
+# would cover everything since the process started.
+from eval._shared.prod_llm import reset_cache_stats  # noqa: E402
+
+reset_cache_stats()
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("probe", _ALL_PROBES, ids=probe_ids(_ALL_PROBES))
@@ -56,7 +62,7 @@ def teardown_module(module):  # noqa: ARG001
 
     from pathlib import Path
 
-    from eval.merge_gates.llm_probe.helpers import cache_stats
+    from eval._shared.prod_llm import cache_stats
 
     s = cache_stats()
     if s["input"]:
