@@ -231,15 +231,19 @@ _VERIFICATION = [
         route="observe",
         description=(
             "Fraction of the assertion-bearing sentences the user actually HEARD "
-            "that a cross-family LLM judge (Sonnet-5) found backed by the "
-            "ask_about_content claims or the fetch summary for the same content. "
-            "Catches drift the main agent adds when it rephrases the tool result "
-            "before TTS: both an orphan (asserts what neither covers) and a "
-            "distortion (overstates a covered claim) pull it down. 1.0 = every "
+            "that a cross-family LLM judge (Sonnet-5) found backed by the claims "
+            "established about that article so far in the session, or by its "
+            "fetch summary. Catches drift the main agent adds when it rephrases "
+            "the tool result before TTS: both an orphan (asserts what neither "
+            "covers) and a distortion (overstates a covered claim) pull it down. "
+            "Questions back to the user are labelled not_assertion and leave the "
+            "denominator, so probing the user never costs the score. 1.0 = every "
             "spoken assertion cleanly backed. Pooled over every drill-down turn "
-            "in the session. Observe-only until its calibration gold clears — "
-            "the judge's per-label recall is not yet measured, so read the trend, "
-            "not the absolute level."
+            "in the session, and suppressed entirely unless every eligible turn "
+            "was judged — a judge outage posts nothing rather than a flattering "
+            "fraction of the survivors. Observe-only until its calibration gold "
+            "clears — the judge's per-label recall is not yet measured, so read "
+            "the trend, not the absolute level."
         ),
     ),
 ]

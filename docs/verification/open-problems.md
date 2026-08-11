@@ -104,6 +104,10 @@ nobody reads the live number as if they were closed. The first four, and the six
 flagged*, so closing them AFTER a human gold is labelled would invalidate that gold: the
 fix belongs before calibration, not after.
 
+**All six are now closed (2026-08-11)** — see the summary of what actually shipped after
+the list. The list below is kept as the statement of each problem; read it with that
+summary, not as current behaviour.
+
 1. **The premise is narrower than constraint 12 requires.** The judge sees only the
    claims of the single `ask_about_content` call it is scoring. Constraint 12 says the
    reference set is assembled per-`content_id` from *all* source-derived context for that
@@ -201,9 +205,52 @@ A further issue was found and **fixed** during the same build rather than deferr
 judge labelled a question the agent asked the user (*"What part of this use case stands
 out to you?"*) as `orphan`. A question asserts nothing, so it can be neither grounded nor
 ungrounded — and penalising one taxes the articulation-prompting behaviour the product
-wants more of. The rubric now names questions explicitly and omits them from the output.
-Noted because the same trap applies to any future prose verifier on a conversational
-surface: **the unit of judgment must be assertions, not sentences.**
+wants more of. Noted because the same trap applies to any future prose verifier on a
+conversational surface: **the unit of judgment must be assertions, not sentences.**
+
+### All six closed (2026-08-11) — before the calibration gold, as planned
+
+Every one of the six changed which sentences get judged or what counts as clean, so they
+were closed first and the gold will be labelled against the current behaviour rather than
+being invalidated by these fixes. What shipped, and where it differs from the sketch
+above:
+
+1. **Premise unions the article's claims** — but *causally*: the claims of every earlier
+   drill-down on the same `content_id` up to and including the turn being judged, not the
+   whole session's. A later answer cannot have grounded an earlier utterance, and
+   including it could only mask real orphans. Still never crosses `content_id`, so a
+   cross-article confusion stays visible.
+2. **Segmentation moved out of the judge**, reusing `core.grounding.build_citable_units`
+   (the sentence splitter with a word-window fallback already used to chunk source
+   content) rather than a second splitter. The judge labels a fixed numbered list, and a
+   reply that doesn't return exactly one label per segment fails the turn — a silent
+   omission can no longer shrink `n` and raise the score. Declining is explicit: the
+   question case above now gets a `not_assertion` label (which leaves the denominator)
+   instead of being omitted from the output, so "the judge skipped it" and "the judge
+   judged it a non-assertion" stopped being indistinguishable.
+3. **`entailed_by_summary`** separates summary-only support from claim support. The
+   posted number is deliberately unchanged — summary-backed sentences already counted
+   clean, so re-scoring them would break the trend for a reason nobody reading the
+   dashboard could see. Only the verdicts got sharper. A live judge check confirms the
+   model splits the two rather than collapsing both to `entailed`.
+4. **Verdicts persist** as `core_llm_calls` rows under `caller_name='spoken_turn_judge'` —
+   premise in (claims, summary, segments), labels out. Written directly rather than
+   through the `core.llm` chokepoint, because the judge deliberately bypasses that
+   ChatOpenAI-only chain. A failed write logs and moves on: bookkeeping must never lose a
+   turn that was successfully judged.
+5. **Coverage floor = every eligible turn.** Not copied from `claims→source`'s 0.8: that
+   check counts claims (dozens per session, so 0.8 tolerates several losses) while this
+   counts spoken turns, typically 1–3, where any loss is a material fraction. Below the
+   floor the session posts nothing and logs at error with the judged/eligible counts.
+   Turns whose answer was never spoken are not eligible — nothing was heard, so there was
+   nothing to verify.
+6. **Each tool call is consumed once**, so a second byte-identical answer binds to the
+   second call rather than re-taking the first.
+
+Still open after this pass, and unchanged by it: a total scorer failure is still only
+log-visible, not board-visible (§5's residual gap), and the fetch summary in the premise
+is still itself unverified — `entailed_by_summary` makes the reliance measurable but does
+not check it.
 
 ## Standing problems not yet in the Bugs DB
 

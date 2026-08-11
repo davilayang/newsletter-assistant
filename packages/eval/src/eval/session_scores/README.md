@@ -94,10 +94,24 @@ section recording what was dropped and why.
   daemon thread, as an independent check so a failure in one can't strand
   the other): fraction of the assertion-bearing sentences in the spoken
   turn that a Sonnet-5 judge (`core.verification.judge_spoken_turn`) finds
-  entailed by the `ask_about_content` claims or the fetch summary, catching
-  drift the main agent adds when it rephrases the tool result before TTS.
-  `route="observe"` in the registry — not yet calibrated, so it is not part
-  of the trust line above and does not gate anything.
+  backed by the `ask_about_content` claims established about that article so
+  far in the session, or by its fetch summary — catching drift the main agent
+  adds when it rephrases the tool result before TTS. The scorer segments the
+  turn itself (so the judge cannot pick its own denominator) and the judge
+  must return exactly one label per segment, echoing each segment's text back
+  so the caller can check the labels line up; a count mismatch or a
+  misaligned echo drops the whole turn. A segment backed only by the fetch
+  summary (no claim covers it) is labelled `entailed_by_summary` rather than
+  `entailed` — still counted clean in the posted fraction, but visible
+  separately in the persisted verdict since the summary itself is unverified.
+  `not_assertion` segments (questions back to the user, greetings, hand-backs)
+  leave the denominator entirely, and the session posts nothing at all unless
+  every eligible turn came back judged — a judge outage is a measurement
+  failure, not an agent failure. Each verdict is persisted as a
+  `core_llm_calls` row (`caller_name='spoken_turn_judge'`) so a dip names the
+  segment that caused it. `route="observe"` in the registry — not yet
+  calibrated, so it is not part of the trust line above and does not gate
+  anything.
 
 `tool_success.py` exposes two checks (retrieval + save). `pii.py` +
 `pii_in_tool_arguments.py` feed a single `pii_safe` alarm.

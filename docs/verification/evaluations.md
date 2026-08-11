@@ -217,6 +217,12 @@ thread from `evaluators/run.py::spawn_answer_verification`; three Langfuse score
 
 ## Designed but not yet run
 
+- **`spoken_faithful` calibration gold** — the `prose → claims` check (the main
+  agent's spoken rephrasing vs the `ask_about_content` claims + fetch summary it
+  drew on) shipped 2026-08-10 as an observe-only score with **no human gold and
+  no calibration run yet** — E10's methodology (blind gold, cross-family judge,
+  κ + leak-recall) has not been repeated for this judge. Read `spoken_faithful`
+  as a trend, not a trust number, until this lands. Not yet started.
 - **Decontextualization A/B/C** — pre-registered arms (raw-only / premise-only /
   retrieve-premise+verify-raw), metrics false-neg / false-pos / recall@k, reuses
   E9's workbench; kill signal C≈A.

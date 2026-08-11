@@ -137,20 +137,38 @@ regression); **(3) what changed when** — correlate onset against the trace `re
 prompt-label / model tags (`spoken_faithful` is a model×prompt-adherence signal, so a dip
 right after a model swap like `gpt-5.6-luna` points at the rephrase step); **(4) the exact
 failing unit** — the drill-down claims + numbered source are persisted to `sessions.db
-core_llm_calls`, so any flagged answer is re-derivable offline. The judge's own verdicts
-are **not** retained by either stage as of the v1 `spoken_faithful` build: the
-per-sentence `orphan` (ungrounded addition) vs `distorted` (overstated a real claim)
-split is computed, collapsed into the posted rate, and discarded, so this layer of the
-drill path is a design intent rather than a shipped capability (see `open-problems.md`,
-"known holes in the v1 `spoken_faithful` build"). Retaining verdicts needs no new table —
-`core_llm_calls` already stores an arbitrary caller's full input/output payload, and the
-judge is just another caller. **What the live holder cannot tell you:
+core_llm_calls`, so any flagged answer is re-derivable offline. As of the v1
+`spoken_faithful` build (shipped 2026-08-10, its known holes closed 2026-08-11), the
+`spoken_faithful` judge's own verdicts are **also retained**: each judged turn is written
+as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — claims, fetch
+summary, the fixed segment list — labels out), through the same no-new-table path this
+paragraph originally proposed. So a dip on this holder now names the exact segment and its
+`orphan` (ungrounded addition) / `distorted` (overstated a real claim) /
+`entailed_by_summary` (support came only from the unverified fetch summary) label, not
+just the rate. **What the live holder cannot tell you:
 agent-regression vs content-mix drift** — a pooled live rate drops the same either way;
 only a fixed-fixture offline twin scored by the same judge isolates it (`live − twin` =
 distribution drift). That twin is unbuilt; `spoken_faithful`'s calibration gold doubles
 as it. **Structural consequence: the holder is diagnostic only because the layers under
 it are kept** — a future "declutter the observe scores" pass that deletes the subscores or
 per-unit traces blinds the holder.
+
+**Settled: how any verification check handles a judge outage (decided 2026-08-11).**
+One policy, applied to every check on this surface: **exclude the failed unit, measure
+coverage, suppress the score below a floor, log the failure at error level with enough
+identity to find it.** Rejected alternative: counting a failed judge call as a *failed*
+unit, which folds a measurement failure (provider flakiness, a rate limit) into the
+agent's trend and biases it only downward — a dip after that would implicate the prompt
+or model when the real cause is judge availability. This is a **trend** rule, not a gate
+rule: a gate asks "may this proceed," where unknown must answer no (fail-closed); a trend
+asks "how is the agent doing," where unknown must answer "don't know," not "badly." If
+either of these scores is ever promoted to a gate, its outage handling flips with it. The
+floor value is picked per check, not shared: `answer_judged_coverage` (the `claims→source`
+check) suppresses `answer_fabrication_free` below **0.8** judged-coverage because it counts
+claims — dozens per session, so losing a fifth still leaves a real sample. `spoken_faithful`
+(the `prose→claims` check) counts spoken turns instead — typically 1–3 per session — so its
+floor is **every eligible turn**: any loss suppresses the session's score entirely rather
+than posting a fraction computed from one or two survivors.
 
 ### 6. Front-door guardrails — *does prepared context corrupt grounding?*
 
