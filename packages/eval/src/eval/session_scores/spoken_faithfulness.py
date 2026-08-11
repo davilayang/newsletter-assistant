@@ -14,10 +14,11 @@ which is stored verbatim on both sides (`core_llm_calls.output` and
 `tool_calls.result`).
 """
 
+import json
 import logging
 
 from core.grounding import ContentAnswer, build_citable_units
-from core.verification import judge_spoken_turn
+from core.verification import DEFAULT_JUDGE, SPOKEN_RUBRIC, judge_spoken_turn
 from knowledge import session_store
 
 logger = logging.getLogger(__name__)
@@ -172,6 +173,42 @@ def _fetch_summary(content_id: str | None, tool_calls) -> str | None:
     )
 
 
+def _persist_verdict(session_id, claims, summary, segments, verdict, db_path) -> None:
+    """Store one judged turn — premise in, labels out — as a `core_llm_calls`
+    row so a dip is diagnosable without re-running the judge.
+
+    The posted score is a single scalar, so without this the per-segment labels
+    live only for the duration of the daemon thread that computed them: you can
+    see the number fall and not which sentence caused it. Written directly
+    rather than through the `core.llm` telemetry chokepoint because the judge is
+    a hard-wired cross-family Anthropic call that deliberately bypasses that
+    chain, and because this scorer's `db_path` (a fixture DB under test) must be
+    the one written to.
+
+    Never raises: a failed bookkeeping write must not lose a turn that was
+    successfully judged.
+    """
+    try:
+        session_store.append_core_llm_call(
+            session_id=session_id,
+            caller_name="spoken_turn_judge",
+            instruction=SPOKEN_RUBRIC,
+            content=json.dumps(
+                {"claims": claims, "summary": summary, "segments": segments}
+            ),
+            output=verdict.model_dump_json(),
+            model_label=f"anthropic/{DEFAULT_JUDGE}",
+            schema_name="SpokenTurnVerdict",
+            db_path=db_path,
+        )
+    except Exception:
+        logger.warning(
+            "failed to persist spoken-turn verdict for session %s",
+            session_id,
+            exc_info=True,
+        )
+
+
 async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, float]:
     """Judge every `ask_about_content` answer's spoken delivery in this session
     and pool the per-sentence labels into `spoken_faithful`.
@@ -203,10 +240,9 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
         content_id = call.content_id if call else None
         summary = _fetch_summary(content_id, tool_calls)
         segments = build_citable_units(spoken)
+        claims = _claims_so_far(pairs[: i + 1], content_id)
         try:
-            verdict = await judge_spoken_turn(
-                _claims_so_far(pairs[: i + 1], content_id), summary, segments
-            )
+            verdict = await judge_spoken_turn(claims, summary, segments)
             if len(verdict.sentences) != len(segments):
                 # The judge did not label every segment. Scoring the partial
                 # reply would shrink the denominator and RAISE the score, so the
@@ -221,6 +257,7 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
             )
             continue
         judged += 1
+        _persist_verdict(session_id, claims, summary, segments, verdict, db_path)
         labels.extend(s.label for s in verdict.sentences)
 
     if judged < eligible:

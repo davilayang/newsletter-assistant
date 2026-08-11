@@ -539,6 +539,37 @@ def test_a_judge_outage_suppresses_the_score_rather_than_posting_a_survivor(
     assert "s-outage" in caplog.text
 
 
+def test_the_verdict_is_readable_back_after_the_run(tmp_path, monkeypatch):
+    # Only the collapsed scalar used to survive: the per-segment labels lived
+    # for the duration of one daemon thread and were dropped, so a dip was
+    # visible but not diagnosable without re-running the judge. The verdict is
+    # persisted alongside its premise, so anyone can ask WHICH sentence failed.
+    import json
+
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+    from knowledge.session_store import get_core_llm_calls
+
+    db = tmp_path / "sessions.db"
+    _fixture_session(db, spoken="Grounded one. Invented two.")
+
+    async def fake_judge(claims, summary, segments, **kw):
+        return SpokenTurnVerdict(
+            sentences=[
+                SpokenSentence(sentence="Grounded one.", label="entailed"),
+                SpokenSentence(sentence="Invented two.", label="orphan"),
+            ]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
+    asyncio.run(mod.score_spoken_faithfulness("s-spoken", db_path=db))
+
+    rows = get_core_llm_calls("s-spoken", caller_name="spoken_turn_judge", db_path=db)
+    labels = [s["label"] for s in json.loads(rows[0].output)["sentences"]]
+    assert labels == ["entailed", "orphan"]
+
+
 def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
     # The apply-coaching sub-agent speaks in the same session and its messages
     # land in the same timeline (tagged `agent="coach"`). If the drill-down
