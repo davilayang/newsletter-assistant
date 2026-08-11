@@ -56,10 +56,13 @@ class TestFalsePositiveGuards:
         # "Q.E.D." (proof shorthand) must not chomp into "queueD."
         assert normalize_stt_input("knowledge Q.E.D. proof") == "knowledge Q.E.D. proof"
 
-    def test_knowledge_cube_unchanged(self):
-        # Possibly a real product / metaphor; not rewriting is safer.
-        assert normalize_stt_input("the knowledge cube product") == (
-            "the knowledge cube product"
+    # `knowledge cube` USED to be guarded here on the theory that it might be a
+    # real product or metaphor. It is now rewritten — see TestKnowledgeCubeGarble
+    # below. What still needs guarding is "cube" in its genuine senses, which the
+    # two-word rule does not touch.
+    def test_data_cube_unchanged(self):
+        assert normalize_stt_input("the data cube refresh failed") == (
+            "the data cube refresh failed"
         )
 
     def test_knowledge_q1_quarterly_unchanged(self):
@@ -192,3 +195,31 @@ class TestGarbleRewritesFromEvalCorpus:
         """ "Median" is Whisper's top "Medium" error but also a real stats term
         this user says in earnest — deliberately not rewritten."""
         assert normalize_stt_input("Median, please.") == "Median, please."
+
+
+class TestKnowledgeCubeGarble:
+    """Whisper renders "knowledge queue" as "knowledge cube". Originally on
+    this file's dropped list as "possibly a real product / metaphor in the
+    domain" — re-added after hitting it in practice. The collision is weaker
+    than the audit assumed: the rule fires on the two-word sequence, and while
+    "data cube" and "OLAP cube" are real terms, "knowledge cube" is not a
+    standard one. "cube" alone is untouched.
+    """
+
+    def test_knowledge_cube_rewrites_to_knowledge_queue(self):
+        assert normalize_stt_input("what's in the knowledge cube") == (
+            "what's in the knowledge queue"
+        )
+
+    def test_case_insensitive(self):
+        assert normalize_stt_input("Knowledge Cube please") == "knowledge queue please"
+
+    def test_cube_alone_is_untouched(self):
+        assert normalize_stt_input("build an OLAP cube from the data") == (
+            "build an OLAP cube from the data"
+        )
+
+    def test_data_cube_is_untouched(self):
+        assert normalize_stt_input("the data cube refresh failed") == (
+            "the data cube refresh failed"
+        )

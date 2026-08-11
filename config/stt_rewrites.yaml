@@ -24,13 +24,20 @@
 #   - `knowledge QA`    → collides with legitimate "knowledge Q&A" / quality-assurance
 #   - `knowledge Q.E.`  → collides with "knowledge Q.E.D." (proof shorthand) and the
 #     pattern had no trailing anchor, so it would chomp into "...Q.E.D" too
-#   - `knowledge cube`  → possibly a real product / metaphor in the domain
 #   - `knowledge KPQA`  → false positive risk too high relative to garble frequency
 #   - `noledge queue`   → swallowed-k variants too varied to pattern reliably
 #   - `KP queue` / `KP Q` → unlikely to be the user's actual phrasing; the canonical
 #     "knowledge queue" is what speakers reach for in practice
 
 - pattern: '(?i)\bknowledge\s+kill\b'
+  replacement: 'knowledge queue'
+
+# Was on the dropped list above as "possibly a real product / metaphor in the
+# domain"; re-added after hitting it in practice. The collision is weaker than
+# that audit assumed — the rule fires on the two-word sequence, and while "data
+# cube" and "OLAP cube" are real terms here, "knowledge cube" is not a standard
+# one. "cube" on its own is untouched.
+- pattern: '(?i)\bknowledge\s+cube\b'
   replacement: 'knowledge queue'
 
 - pattern: '(?i)\bknowledge\s+QE\b'
