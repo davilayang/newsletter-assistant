@@ -7,7 +7,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 | Subsystem | Role |
 |---|---|
 | `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn context injection, STT→LLM→TTS pipeline |
-| `model_factory.py` | Builds LLM/TTS fallback chains from `config/models.yaml` |
+| `model_factory.py` | Builds LLM/TTS fallback chains from `config/models.yaml`. A backend declaring `reasoning_effort` uses the OpenAI Responses API (reasoning models cannot call tools on Chat Completions); others stay on Chat Completions, so the chain is mixed. |
 | `articulation.py` | `ArticulationCoachTask` — multi-turn apply-coaching `AgentTask`; coach turn attribution (`resolve_event_agent`) |
 | `memory/` | Session context, post-session summary generation; card composers live in `core.prompts.composers` |
 | `subscriptions/` | Per-source-type fetchers (email, RSS, YouTube) |
@@ -24,7 +24,7 @@ Configured via `config/models.yaml`; each step has a fallback chain.
 
 ```
 STT:  Groq Whisper (whisper-large-v3-turbo)        — hardcoded in agent.py
-LLM:  OpenAI gpt-4.1-mini (5s attempt)  → Ollama qwen3.5:cloud
+LLM:  OpenAI gpt-5.6-luna (8s attempt) → Ollama gemma4:31b
 TTS:  Kokoro (via Kokoros server at localhost:3000) → OpenAI gpt-4o-mini-tts
 VAD:  silero (prewarmed at process startup)
 ```

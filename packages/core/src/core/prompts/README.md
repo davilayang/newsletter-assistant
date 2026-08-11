@@ -7,15 +7,19 @@ Versioned markdown prompts shared across the OS. Five families today:
   under `packages/eval/src/eval/ab_tests/` is queued as a future A/B suite
   — when it lands, it loads from here too. Labels: `v1`–`v4`,
   `v4-no-policy` (ablation); `v5` — forks `v4`, adds the
-  save_note/save_brief Save-rubric section; `v6` (production default) —
-  v5 plus the one-line `**Apply-asks:**` routing pointer to
-  `start_apply_coaching` (the line is load-bearing: docstring-only routing
-  measured 11/13 → 2/13 without it; v5 stays line-free as the A/B
-  baseline); `v7` — placeholder label, body verbatim `v6`, parks a planned
-  fix for `llm_probe`'s `follow_up_uses_extraction_not_refetch` gap
-  (answer in-context follow-ups from the extraction before escalating to
-  `ask_about_content`) for a later session; production default stays `v6`.
-  Override via `MAIN_AGENT_PROMPT_LABEL`.
+  save_note/save_brief Save-rubric section; `v6` — v5 plus the one-line
+  `**Apply-asks:**` routing pointer to `start_apply_coaching` (the line is
+  load-bearing: docstring-only routing measured 11/13 → 2/13 without it;
+  v5 stays line-free as the A/B baseline); `v7` (production default) —
+  forks `v6` and resolves misheard subscription names against the
+  registry, since the prompt's only prior garble guidance ("match the
+  user's intent even if STT garbled words") was unbounded and the model
+  failed both ways at once, refusing to guess on "Median, please." while
+  over-reaching elsewhere. v7 also replaced the tool-call discipline block
+  with an acting-vs-asking principle stating costs, which did NOT work —
+  two of three `follow_up_uses_extraction_not_refetch` variants still
+  reopen a source for detail already in context. Override via
+  `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
   `narrative_v1.md` produces the markdown sections returned to the voice agent
