@@ -179,7 +179,7 @@ class Settings(BaseSettings):
         ),
     )
     ask_about_content_prompt_label: str = Field(
-        default="v2",
+        default="v3",
         description=(
             "Picks which file in "
             "`packages/core/src/core/prompts/ask_about_content/` the "
