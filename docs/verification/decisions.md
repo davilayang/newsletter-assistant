@@ -231,6 +231,10 @@ Source-of-truth rows, newest first. Status + `Decided` date mirror the Notion DB
 
 | Decided | Decision (→ Notion) | Status | Theme |
 |---|---|---|---|
+| 2026-08-11 | [Judged-coverage is a suppression input, not a board score](https://app.notion.com/3b9d130d613181448158c55201491226) | Active | 5 |
+| 2026-08-11 | [Holder scores are surface-neutral — accept the Langfuse history break](https://app.notion.com/3b9d130d6131815480aef4d79b3532cd) | Active | 5 |
+| 2026-08-11 | [prose→claims suppresses below full coverage; claims→source keeps 0.8](https://app.notion.com/3b9d130d613181cb8ff7c7598f3fc128) | Pending | 5 |
+| 2026-08-11 | [Spoken-turn segmentation moved out of the judge; echo-back alignment](https://app.notion.com/3b9d130d6131815b8b01ff21f36f76cc) | Pending | 5 |
 | 2026-08-10 | [Verification scores = two surface-pooled stage-holders](https://app.notion.com/3b8d130d613181c2b7a7f03d06d054f3) | Active | 5, 7 |
 | 2026-07-30 | [Post-session judge + 3 trust scores](https://app.notion.com/3b1d130d613181debd8df08271cca553) | Active | 3, 4, 5 |
 | 2026-07-23 | [Drop per-turn Profile Card injection](https://app.notion.com/3a6d130d6131819eb3a4dd74c12bb4b5) | Active | 6 |
