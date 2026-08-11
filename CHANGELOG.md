@@ -17,6 +17,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **The verification board now carries one score per link instead of three `answer_*` tiles.** The `claims→source` headline is renamed `answer_fabrication_free` → **`evidence_grounded`** — surface-neutral, because the same score will also pool the fetch-summary surface later, and an `answer_` prefix would have made that a lie. `answer_judged_coverage` stops posting: it was only ever the input to the 0.8 suppression floor, and an outage now announces itself as an error-level log naming the session and the shortfall (`judged 3 of 10 claims`), the same handling the sibling `prose→claims` check already used — neither check invents its own outage surface now. `answer_structural_integrity` keeps posting but moves to the observe drill layer, where it works as the deterministic control: clean-while-the-holder-drops means the regression is semantic, not citation plumbing. **The rename breaks Langfuse score history** for the headline; only 3 rows existed (all written in one backfill on 2026-08-09), so the discontinuity was taken rather than backfilled. (`packages/eval/src/eval/session_scores/answer_verification.py`, `packages/eval/src/eval/session_scores/registry.py`, `docs/verification/decisions.md`)
+
 - **Post-session verification now runs as two independent checks instead of one.** `claims→source` (are the sub-agent's claims grounded in the source) and `prose→claims` (is the spoken turn faithful to those claims) each post their own scores on the daemon thread, so a failure in one can no longer strand the other's already-computed result. (`services/agent/src/agent/evaluators/run.py`)
 
 ---

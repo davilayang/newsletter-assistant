@@ -80,13 +80,13 @@ section recording what was dropped and why.
 - **LLM-judged verification block** (`answer_verification.py` —
   `spawn_answer_verification` in `run.py`, background daemon thread, reads
   `sessions.db core_llm_calls`, not `evaluate_session`'s sync path):
-  `answer_fabrication_free` (**precision headline** — 1 minus the judge's
-  fabrication/`reject` rate over judged claims; suppressed below 0.8
-  `answer_judged_coverage`), `answer_judged_coverage` (**guardrail** —
-  fraction of claims that actually got a judge verdict), and
-  `answer_structural_integrity` (**deterministic** — cited + in-range + no
-  `[i]` marker leak, computed over ALL claims so it survives a total judge
-  outage). The judge (`core.verification.judge_claim`, Sonnet-5) is
+  `evidence_grounded` (**the `claims→source` holder** — 1 minus the judge's
+  fabrication/`reject` rate over judged claims; suppressed, and logged at
+  error, when under 80% of the claims sent to the judge came back with a
+  verdict) and `answer_structural_integrity` (**deterministic drill-layer
+  subscore** — cited + in-range + no `[i]` marker leak, computed over ALL
+  claims so it survives a total judge outage). Judged-coverage is computed but
+  not posted: it is the suppression input, not a tile of its own. The judge (`core.verification.judge_claim`, Sonnet-5) is
   calibrated against the 100-claim `claim_faithfulness` gold before being
   trusted here — see `grader_validation/claim_faithfulness/calibrate.py`.
 - **`spoken_faithful`** (`spoken_faithfulness.py` — posted alongside

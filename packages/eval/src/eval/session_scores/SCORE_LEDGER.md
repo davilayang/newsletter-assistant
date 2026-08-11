@@ -92,25 +92,28 @@ this score to what it measures (`response_verbosity_creep`).
   below). The judge cleared the reliability gate (Sonnet-5 vs the 100-claim
   `claim_faithfulness` gold: binary κ 0.716 reject-vs-rest, leak-recall 0.94, 0
   fabrications waved through — `grader_validation` E10). Named
-  `answer_fabrication_free` rather than `leak_rate` (1.0 = good, matches the
-  `answer_*` family; "leak" historically meant wrong *or* overstated, this score
-  is fabrication-only).
+  `evidence_grounded` rather than `leak_rate` (1.0 = good; "leak" historically
+  meant wrong *or* overstated, this score is fabrication-only). It shipped as
+  `answer_fabrication_free` and was renamed on 2026-08-11 when the holder model
+  landed — holders are surface-neutral, so the `answer_` surface prefix was wrong
+  for a score that will also pool the fetch-summary surface. The rename breaks
+  Langfuse score history at that date; only 3 rows existed, so no backfill.
 
-**LLM-judged verification block — shipped (3 scores, post-session daemon thread):**
+**LLM-judged verification block — shipped (post-session daemon thread):**
 
 | Score | Flavor | Plain question | Standing |
 |---|---|---|---|
-| `answer_fabrication_free` | precision (headline) | What fraction of judged claims were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged claims; **suppressed below 0.8 `answer_judged_coverage`** so a partial judge outage can't inflate it. Overstatements (`hedge`) count as fine — fabrication-only. |
-| `answer_judged_coverage` | health/guardrail | What fraction of the session's claims actually got a verdict? | Shipped. Makes the headline believable; a dip = judge outage/rate-limit, not an agent regression. |
-| `answer_structural_integrity` | deterministic | What fraction of claims are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL claims (the judge cap crops judging only), so it reports even under a total judge outage. |
+| `evidence_grounded` | holder — `claims→source` | What fraction of judged claims were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged claims; **suppressed when under 80% of the claims sent to the judge came back with a verdict**, so a partial judge outage can't inflate it — the shortfall is logged at error level instead of posted as its own score. Overstatements (`hedge`) count as fine — fabrication-only. |
+| `answer_structural_integrity` | deterministic (observe drill layer) | What fraction of claims are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL claims (the judge cap crops judging only), so it reports even under a total judge outage. Not a board tile — it is the control that separates semantic drift from broken citation plumbing when the holder dips. |
 
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 
-Net target: **10 live scores** — the 7 reliability/safety tiles (fixed), plus
-`answer_fabrication_free` + `answer_judged_coverage` + `answer_structural_integrity`,
-with `answer_coverage` and `answer_claim_count` retired from the live board and
-`uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`.
+Net target: **9 live scores** — the 7 reliability/safety tiles (fixed), plus the
+`evidence_grounded` holder and the `answer_structural_integrity` drill-layer control,
+with `answer_coverage` and `answer_claim_count` retired from the live board,
+`uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`, and
+judged-coverage folded into the holder's suppression rule rather than posted.
 
 ---
 

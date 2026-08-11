@@ -21,7 +21,7 @@ consumer** that will build on these labels; it is not in this surface.
 A second consumer already shipped: `calibrate.py` runs the production judge
 (`core.verification.judge_claim`, Sonnet-5 — cross-family to the
 gpt-4.1-mini agent under test) over the full 100-claim `screen_gold` and
-reports the agreement numbers the post-session `answer_fabrication_free`
+reports the agreement numbers the post-session `evidence_grounded`
 Langfuse score (`packages/eval/src/eval/session_scores/answer_verification.py`)
 had to clear before it was trusted to post: ternary Cohen's κ, a binary
 reject-vs-rest κ (the decision-relevant collapse — the trust score only

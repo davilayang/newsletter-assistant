@@ -149,9 +149,11 @@ summary, not as current behaviour.
    scorer skips a turn whose judge call failed and carries on, so if the judge dies on
    two of three turns the score still posts, computed from the one survivor, reading like
    a full measurement. This is exactly the failure the `claims→source` check guards with
-   `answer_judged_coverage` (an outage posts a visible 0.0) plus a floor that suppresses
-   its headline below 0.8 — the pooling was copied from that check without the guard that
-   makes pooling safe. Fix: track judged-vs-eligible turns and suppress emission below a
+   a judged-coverage measure plus a floor that suppresses its headline below 0.8 — the
+   pooling was copied from that check without the guard that makes pooling safe. (At the
+   time, that check also posted coverage as its own `answer_judged_coverage` score, so an
+   outage showed up as a visible 0.0; the holder-model migration on 2026-08-11 folded it
+   into suppression + an error log, matching what this hole's fix does here.) Fix: track judged-vs-eligible turns and suppress emission below a
    floor, so a partially-judged session posts nothing rather than a flattering fraction.
    Related but separate: a total failure now logs at error level and the score is simply
    absent, and absence on a dashboard reads as "no sessions ran" rather than "the scorer

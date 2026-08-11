@@ -38,10 +38,10 @@ def test_prose_claims_still_posts_when_claims_source_fails(monkeypatch):
 
 def test_claims_source_still_posts_when_prose_claims_fails(monkeypatch):
     async def claims_source(session_id, *a, **kw):
-        return {"answer_fabrication_free": 1.0}
+        return {"evidence_grounded": 1.0}
 
     posted = _capture(monkeypatch)
     monkeypatch.setattr(run, "score_answer_verification", claims_source)
     monkeypatch.setattr(run, "score_spoken_faithfulness", _boom)
     run._post_verification_scores("s1", trace_id="t", langfuse=object())
-    assert posted == {"answer_fabrication_free": 1.0}
+    assert posted == {"evidence_grounded": 1.0}

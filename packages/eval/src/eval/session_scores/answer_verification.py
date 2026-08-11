@@ -3,9 +3,9 @@
 The judge (`core.verification.judge_claim`, Sonnet-5, calibrated leak-recall
 0.94 vs the 100-claim gold) labels each drill-down claim ground/hedge/reject;
 this module aggregates a session's verdicts + structural stats into the
-Langfuse trust scores. Precision-first: `answer_fabrication_free` (1 = no
-fabrication spoken as fact) is the headline, guarded by `answer_judged_coverage`
-so a partial judge outage can't silently inflate it.
+Langfuse trust scores. Precision-first: `evidence_grounded` (1 = no fabrication
+spoken as fact) is the holder score for this link, guarded by an internal
+judged-coverage floor so a partial judge outage can't silently inflate it.
 
 Input source: the claims are read from `sessions.db` `core_llm_calls` (the
 full `ContentAnswer` JSON persisted per `ask_about_content` call by the
@@ -121,7 +121,10 @@ async def score_answer_verification(session_id: str, db_path=None) -> dict[str, 
     # Coverage measures judge success over the claims actually submitted, not
     # over every claim — hitting the cap is not a judge outage.
     return aggregate_verification(
-        verdicts, structural_clean, n_submitted=len(judge_packets)
+        verdicts,
+        structural_clean,
+        n_submitted=len(judge_packets),
+        session_id=session_id,
     )
 
 
@@ -132,6 +135,7 @@ def aggregate_verification(
     verdicts: list[str],
     structural_clean: list[bool],
     n_submitted: int | None = None,
+    session_id: str = "?",
 ) -> dict[str, float]:
     """Build the trust scores. `structural_clean` = per-claim flag over ALL
     claims; `verdicts` = judge labels for only the claims the judge actually
@@ -142,12 +146,15 @@ def aggregate_verification(
 
     - `answer_structural_integrity` — deterministic clean-rate over all claims;
       posts whenever claims exist (survives a total judge outage).
-    - `answer_judged_coverage` — fraction of claims that got a verdict; posts
-      whenever claims exist, so a judge outage is visible on the board.
-    - `answer_fabrication_free` — 1 − reject-rate over the judged claims;
-      SUPPRESSED below the coverage floor, because a fabrication rate computed on
-      a small partial subset would silently inflate the trend. An empty session
-      (no claims) posts nothing.
+    - `evidence_grounded` — 1 − reject-rate over the judged claims; the
+      `claims→source` holder. SUPPRESSED below the coverage floor, because a
+      fabrication rate computed on a small partial subset would silently inflate
+      the trend. An empty session (no claims) posts nothing.
+
+    Judged-coverage is computed but NOT posted: it is the suppression input, not
+    a score of its own. An outage is announced by an error-level log naming the
+    shortfall — the same handling the sibling `prose→claims` check uses, so
+    neither check invents its own outage surface.
     """
     scores: dict[str, float] = {}
     n_all = len(structural_clean)  # structural covers every claim → total count
@@ -155,8 +162,16 @@ def aggregate_verification(
     if n_all:
         scores["answer_structural_integrity"] = sum(structural_clean) / n_all
         coverage = len(verdicts) / denom if denom else 0.0
-        scores["answer_judged_coverage"] = coverage
         if verdicts and coverage >= _COVERAGE_FLOOR:
             reject_rate = sum(1 for v in verdicts if v == "reject") / len(verdicts)
-            scores["answer_fabrication_free"] = 1.0 - reject_rate
+            scores["evidence_grounded"] = 1.0 - reject_rate
+        else:
+            logger.error(
+                "evidence_grounded suppressed for session %s: judged %d of %d "
+                "claims, below the %.0f%% coverage floor",
+                session_id,
+                len(verdicts),
+                denom,
+                _COVERAGE_FLOOR * 100,
+            )
     return scores

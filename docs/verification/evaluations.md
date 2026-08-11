@@ -100,7 +100,7 @@ decision** sharpens the live board to **precision-only**: drop `answer_coverage`
 opportunity, self-correcting; precision failure = false memory, silently
 corrupting." **As shipped (E10):** uncited/dangling folded into one
 `answer_structural_integrity` score, and the semantic `leak_rate` landed as the
-**per-session** `answer_fabrication_free` — the earlier plan pencilled it offline;
+**per-session** trust headline (`evidence_grounded`) — the earlier plan pencilled it offline;
 the calibrated judge made a per-session score affordable. Live registry:
 `packages/eval/src/eval/session_scores/SCORE_LEDGER.md`.
 
@@ -212,8 +212,10 @@ Runs** DB (`answer-verification`, 2026-07-30):
 κ 0.59/0.526 ternary accepted **because binary κ (0.716) + leak-recall (0.94) are
 what matter for a precision-first trust signal** — not gate-moving. **Production
 wiring landed** (judge in `core.verification`; per-session emission on a daemon
-thread from `evaluators/run.py::spawn_answer_verification`; three Langfuse scores
-`answer_fabrication_free` / `answer_judged_coverage` / `answer_structural_integrity`).
+thread from `evaluators/run.py::spawn_answer_verification`). It first posted three flat
+`answer_*` scores; from 2026-08-11 it posts the `evidence_grounded` holder plus the
+observe-layer `answer_structural_integrity`, with judged-coverage demoted from a score to
+the suppression input behind the holder.
 
 ## Designed but not yet run
 
