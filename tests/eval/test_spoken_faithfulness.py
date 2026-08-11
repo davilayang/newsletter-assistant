@@ -335,6 +335,124 @@ def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
     assert judged == ["First delivery.", "Second delivery."]
 
 
+def _drilldown(db, session, *, content_id, claim, rendered, spoken):
+    """One ask_about_content turn on `content_id`, written through the store."""
+    import json
+
+    from knowledge.session_store import (
+        append_core_llm_call,
+        record_message,
+        record_tool_call,
+    )
+
+    record_tool_call(
+        session,
+        tool_name="ask_about_content",
+        arguments=json.dumps({"content_id": content_id, "question": "q?"}),
+        result=rendered,
+        db_path=db,
+    )
+    record_message(session, "assistant", spoken, db_path=db)
+    append_core_llm_call(
+        session_id=session,
+        caller_name="ask_about_content",
+        instruction="ctx\n\nQuestion: q?",
+        content="[0] unit0",
+        output=json.dumps(
+            {
+                "claims": [{"text": claim, "cited_indices": [0]}],
+                "rendered_answer": rendered,
+            }
+        ),
+        model_label="openai/gpt-4.1-mini",
+        db_path=db,
+    )
+
+
+def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatch):
+    # Ask three questions about one article and the later answers keep referring
+    # back to what the earlier ones established. Judged against only its own
+    # call's claims, that carried-forward sentence is `orphan` by construction —
+    # a false-positive class that grows with exactly the multi-turn discussion
+    # the product wants. The premise is the union over the same content_id.
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+    from knowledge.session_store import create_session
+
+    db = tmp_path / "sessions.db"
+    create_session("s-union", db_path=db)
+    _drilldown(
+        db,
+        "s-union",
+        content_id="kp_queue::abc",
+        claim="Retrieval is chunk-based.",
+        rendered="Answer one.",
+        spoken="First delivery.",
+    )
+    _drilldown(
+        db,
+        "s-union",
+        content_id="kp_queue::abc",
+        claim="Chunk size is 320 words.",
+        rendered="Answer two.",
+        spoken="Second delivery.",
+    )
+
+    premises: list[list[str]] = []
+
+    async def fake_judge(claims, summary, spoken, **kw):
+        premises.append(claims)
+        return SpokenTurnVerdict(
+            sentences=[SpokenSentence(sentence="a", label="entailed")]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
+    asyncio.run(mod.score_spoken_faithfulness("s-union", db_path=db))
+    assert premises[1] == ["Retrieval is chunk-based.", "Chunk size is 320 words."]
+
+
+def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
+    # The union is per-content_id, not per-session: claims from a DIFFERENT
+    # article must not ground this turn, or the score stops being able to see a
+    # cross-article confusion at all.
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+    from knowledge.session_store import create_session
+
+    db = tmp_path / "sessions.db"
+    create_session("s-two", db_path=db)
+    _drilldown(
+        db,
+        "s-two",
+        content_id="kp_queue::aaa",
+        claim="Article A says X.",
+        rendered="Answer A.",
+        spoken="Delivery A.",
+    )
+    _drilldown(
+        db,
+        "s-two",
+        content_id="kp_queue::bbb",
+        claim="Article B says Y.",
+        rendered="Answer B.",
+        spoken="Delivery B.",
+    )
+
+    premises: list[list[str]] = []
+
+    async def fake_judge(claims, summary, spoken, **kw):
+        premises.append(claims)
+        return SpokenTurnVerdict(
+            sentences=[SpokenSentence(sentence="a", label="entailed")]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
+    asyncio.run(mod.score_spoken_faithfulness("s-two", db_path=db))
+    assert premises[1] == ["Article B says Y."]
+
+
 def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
     # The apply-coaching sub-agent speaks in the same session and its messages
     # land in the same timeline (tagged `agent="coach"`). If the drill-down

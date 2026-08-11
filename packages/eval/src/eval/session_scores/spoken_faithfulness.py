@@ -115,6 +115,27 @@ def _matching_call(rendered_answer: str, tool_calls, used: set[int]):
     )
 
 
+def _claims_so_far(pairs, content_id: str | None) -> list[str]:
+    """Every claim established about this article so far in the session — the
+    claims of `pairs`' last entry plus those of all earlier drill-downs on the
+    same `content_id`.
+
+    A later answer routinely carries forward what an earlier one established, so
+    judging a turn against only its own call's claims marks that sentence
+    `orphan` by construction — a false-positive class that grows with session
+    depth. The union stops at the turn being judged (a later answer cannot have
+    grounded an earlier utterance, and including it would only mask real
+    orphans) and never crosses `content_id`, so a cross-article confusion stays
+    visible.
+    """
+    return [
+        c.text
+        for answer, call in pairs
+        if call is not None and call.content_id == content_id
+        for c in answer.claims
+    ]
+
+
 def _fetch_summary(content_id: str | None, tool_calls) -> str | None:
     """The summary the agent already had for this content: the result of the
     `fetch_*` tool call that opened the same `content_id`.
@@ -155,14 +176,16 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
     events = session_store.get_events(session_id, db_path=db_path)
 
     labels: list[str] = []
-    for answer, call in pair_rows_to_calls(rows, tool_calls):
+    pairs = pair_rows_to_calls(rows, tool_calls)
+    for i, (answer, call) in enumerate(pairs):
         spoken = spoken_turn_for_call(call, events)
         if not spoken:
             continue
-        summary = _fetch_summary(call.content_id if call else None, tool_calls)
+        content_id = call.content_id if call else None
+        summary = _fetch_summary(content_id, tool_calls)
         try:
             verdict = await judge_spoken_turn(
-                [c.text for c in answer.claims], summary, spoken
+                _claims_so_far(pairs[: i + 1], content_id), summary, spoken
             )
         except Exception:
             logger.warning(
