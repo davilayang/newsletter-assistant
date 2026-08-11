@@ -117,6 +117,15 @@ def test_spoken_faithful_is_the_entailed_fraction():
     assert aggregate_spoken(labels) == {"spoken_faithful": 0.5}
 
 
+def test_non_assertions_leave_the_denominator():
+    # Questions, greetings and hand-backs assert nothing, so they can be neither
+    # grounded nor ungrounded. Counting them would make asking the user to think
+    # — the wanted behaviour — cost the score: 1 clean of 2 assertions is 0.5,
+    # not 1 of 4.
+    labels = ["entailed", "orphan", "not_assertion", "not_assertion"]
+    assert aggregate_spoken(labels) == {"spoken_faithful": 0.5}
+
+
 def test_no_assertion_bearing_sentences_posts_nothing():
     # A session of pure conversational glue emits no labels; posting a fake 1.0
     # would inflate the dashboard mean with a turn nobody verified.

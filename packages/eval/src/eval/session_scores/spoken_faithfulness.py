@@ -38,12 +38,18 @@ def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     orphan (asserts what neither the claims nor the fetch summary cover) and a
     distortion (overstates a covered claim) both cost the same. The
     orphan-vs-distorted split is not posted — it stays in the per-sentence
-    trace, read on a dip to tell the two bugs apart. No assertion-bearing
-    sentences → post nothing, so a silent session can't dilute the trend.
+    verdict, read on a dip to tell the two bugs apart.
+
+    `not_assertion` segments (questions back to the user, greetings, hand-backs)
+    leave the denominator entirely: they assert nothing, so they can be neither
+    grounded nor ungrounded, and counting them would make asking the user to
+    think — the wanted behaviour — cost the score. No assertion-bearing segments
+    at all → post nothing, so a silent session can't dilute the trend.
     """
-    if not labels:
+    assertions = [label for label in labels if label != "not_assertion"]
+    if not assertions:
         return {}
-    return {"spoken_faithful": labels.count("entailed") / len(labels)}
+    return {"spoken_faithful": assertions.count("entailed") / len(assertions)}
 
 
 def pair_rows_to_calls(rows, tool_calls) -> list[tuple[ContentAnswer, object | None]]:
