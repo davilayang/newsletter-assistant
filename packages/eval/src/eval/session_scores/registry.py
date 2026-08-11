@@ -158,14 +158,37 @@ _ANSWER = [
     ),
 ]
 
-# --- LLM-JUDGED answer verification (post-session, daemon thread) ---
-#     The Sonnet-5 judge (cross-family to the gpt-4.1-mini SUT; calibrated
-#     leak-recall 0.94 / 0 leaks vs the 100-claim human gold, docs/verification/evaluations.md E10)
-#     labels each ask_about_content claim ground/hedge/reject. These are the
-#     per-session trust line. Read from the persisted ContentAnswer JSON in
-#     core_llm_calls, posted from `run.spawn_answer_verification` on a daemon
-#     thread — NOT evaluate_session, so the async judge work runs off the sync
-#     teardown path.
+# --- LLM-JUDGED verification (post-session, daemon thread) ---
+#     TWO checks live here, named for the link each one verifies. Both read the
+#     persisted ContentAnswer JSON in core_llm_calls and post from
+#     `run.spawn_answer_verification` on a daemon thread — NOT evaluate_session,
+#     so the async judge work runs off the sync teardown path. Each check posts
+#     its own scores, so neither can strand the other's finished work.
+#
+#     `claims→source` — are the sub-agent's committed claims grounded in the
+#       fetched article? A Sonnet-5 judge (cross-family to the gpt-4.1-mini SUT;
+#       calibrated leak-recall 0.94 / 0 leaks vs the 100-claim human gold,
+#       docs/verification/evaluations.md E10) labels each ask_about_content claim
+#       ground/hedge/reject. Calibrated, so this is the per-session trust line:
+#       answer_fabrication_free / answer_judged_coverage /
+#       answer_structural_integrity.
+#     `prose→claims` — is the turn the user actually HEARD faithful to those
+#       claims? A separate judge labels each spoken sentence
+#       entailed/orphan/distorted. NOT calibrated yet, so `spoken_faithful` is
+#       explicitly not part of the trust line — observe-only until its gold clears.
+#
+#     PRE-MIGRATION: the agreed target is the holder model in
+#     docs/verification/decisions.md ("Score model — two stage-holders,
+#     surface-pooled") — one surface-neutral holder per link, with per-surface
+#     subscores demoted to a drill layer. The entries below are the shape that
+#     ships TODAY, not that target; the Notion decision is still Pending, so the
+#     registry deliberately does not front-run it. When it lands:
+#     answer_fabrication_free becomes the `evidence_grounded` holder (a rename
+#     that breaks Langfuse score history, so it needs a deliberate cutover),
+#     answer_structural_integrity moves to the observe drill layer, and
+#     answer_judged_coverage folds into emission-suppression instead of being its
+#     own tile. `spoken_faithful` is already in its target state and promotes from
+#     observe to a board tile once calibrated.
 _VERIFICATION = [
     ScoreConfig(
         name="answer_fabrication_free",
