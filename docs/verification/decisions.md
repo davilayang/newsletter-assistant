@@ -195,7 +195,7 @@ Verification is scoped to the drill-down today; the open moves:
 
   | Surface | S1 `evidence_grounded` | S2 `spoken_faithful` |
   |---|---|---|
-  | Drill-down (`ask_about_content` claims) | ✅ shipped | 🔨 building, observe-only |
+  | Drill-down (`ask_about_content` claims) | ✅ shipped | ✅ shipped, observe-only |
   | Fetch-summary (summary claims) | Phase B | Phase B |
   | Free main-agent turn (no claims) | ✗ no artefact to ground | ✗ nothing to project against |
 
