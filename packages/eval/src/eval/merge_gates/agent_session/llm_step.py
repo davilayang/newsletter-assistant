@@ -13,6 +13,10 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from core.llm.params import model_quirk_kwargs
+
+from eval._shared.common import to_responses_input, to_responses_tools
+
 
 @dataclass
 class LLMToolCall:
@@ -81,10 +85,48 @@ class OpenAIClient:
 
         client = build_eval_client(api_key=self.api_key, base_url=self.base_url)
 
+        # EVAL_REASONING_EFFORT mirrors the `reasoning_effort` key a backend
+        # declares in config/models.yaml — with it set, fixtures drive the
+        # Responses API the way production does. The system prompt moves to
+        # `instructions`, and `temperature` is dropped because the API rejects
+        # it at any effort above "none".
+        effort = os.getenv("EVAL_REASONING_EFFORT")
+        if effort:
+            system = next(
+                (m["content"] for m in messages if m.get("role") == "system"), ""
+            )
+            t0 = time.monotonic()
+            response = await client.responses.create(
+                model=self.model,
+                instructions=system,
+                input=to_responses_input(messages),
+                tools=to_responses_tools(tool_schemas) if tool_schemas else [],
+                reasoning={"effort": effort},
+            )
+            t1 = time.monotonic()
+            total_ms = (t1 - t0) * 1000.0
+            reasoning_calls = [
+                LLMToolCall(id=i.call_id, name=i.name, arguments=i.arguments)
+                for i in response.output
+                if i.type == "function_call"
+            ]
+            usage = response.usage
+            return LLMStepResponse(
+                text=response.output_text or None,
+                tool_calls=reasoning_calls,
+                ttft_ms=total_ms,  # coarse proxy until streaming is wired
+                total_ms=total_ms,
+                input_tokens=getattr(usage, "input_tokens", 0) if usage else 0,
+                output_tokens=getattr(usage, "output_tokens", 0) if usage else 0,
+                model_label=self.model,
+                is_fallback=False,
+            )
+
         kwargs: dict[str, Any] = dict(
             model=self.model,
             messages=messages,
             tools=tool_schemas if tool_schemas else None,
+            **model_quirk_kwargs(self.model),
         )
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature

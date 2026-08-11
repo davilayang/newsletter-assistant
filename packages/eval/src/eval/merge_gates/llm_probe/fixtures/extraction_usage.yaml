@@ -21,6 +21,16 @@
 # rejected.
 
 - name: extraction_usage_leads_with_whats_new
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    Its closing assertion requires two follow-up options drawn from the extraction's 'Likely follow
+    -up questions' section. Production no longer puts that section in front of the agent: the three
+    -call extraction split moved follow-ups to a separate structured call published to the frontend
+     as chips, and narrative_v1.md states outright 'No follow-up questions section (moved to follow
+    ups_v1.md)'. The fixture still contains one, so the probe tests a shape that cannot occur. Its 
+    OTHER judge question — does the opening lead with genuinely new material rather than the generi
+    c core idea — is still valid and passing; rewrite to keep that half and drop the closing half, 
+    or re-point the closing at what narrative_v1 actually emits.
   dimension: extraction_usage
   description: |
     When `What's new or non-obvious` has substantive content, the response

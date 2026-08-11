@@ -10,10 +10,12 @@ import httpx
 
 from core.config import settings
 from core.config_loaders import load_models
+from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
+from openai.types.shared import Reasoning
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +37,7 @@ _API_KEYS: dict[str, str] = {
 
 def _build_llm(
     cfg: dict[str, Any], extra_kwargs: dict[str, Any] | None = None
-) -> openai.LLM | groq.LLM:
+) -> LLM[Any]:
     """Build a single LLM backend from a config dict."""
     provider = cfg["provider"]
     model = cfg["model"]
@@ -43,11 +45,43 @@ def _build_llm(
     api_key = _API_KEYS.get(provider, "")
     kwargs = extra_kwargs or _COMMON_KWARGS
 
-    llm: openai.LLM | groq.LLM
+    llm: LLM[Any]
     if provider == "groq":
         llm = groq.LLM(model=model, api_key=api_key, **kwargs)
+    elif effort := cfg.get("reasoning_effort"):
+        # Responses API — LiveKit's recommended mode, and the only surface
+        # where a reasoning model can call tools at all (Chat Completions
+        # rejects a `tools` payload unless reasoning is off entirely). It also
+        # forbids `temperature` at any effort above "none", so the voice
+        # loop's default is dropped here rather than passed through.
+        # `store` keeps the response server-side so the plugin can chain
+        # `previous_response_id` and carry reasoning across tool hops; without
+        # it the model re-derives its plan on every hop.
+        extra = {"base_url": base_url} if base_url else {}
+        # The Responses class names this `max_output_tokens`; Chat Completions
+        # calls it `max_completion_tokens`. Forwarding the latter here raised
+        # `TypeError: unexpected keyword argument` inside the job process and
+        # crashed every session on connect — invisible to tests that patch the
+        # plugin with a mock, since a mock accepts any kwarg.
+        shared = {k: v for k, v in kwargs.items() if k != "temperature"}
+        if "max_completion_tokens" in shared:
+            shared["max_output_tokens"] = shared.pop("max_completion_tokens")
+        llm = openai.responses.LLM(
+            model=model,
+            api_key=api_key,
+            reasoning=Reasoning(effort=effort),
+            store=cfg.get("store", True),
+            # The plugin's default websocket transport fails against
+            # api.openai.com — every call raised `APIConnectionError: failed to
+            # generate LLM completion after 4 attempts`, while the identical
+            # request over HTTP returned 200 with a normal text/event-stream.
+            # Four silent retries is not survivable on a voice turn.
+            use_websocket=False,
+            **extra,
+            **shared,
+        )
     else:
-        extra: dict[str, Any] = {}
+        extra = dict(model_quirk_kwargs(model))
         if base_url:
             extra["base_url"] = base_url
         llm = openai.LLM(model=model, api_key=api_key, **extra, **kwargs)

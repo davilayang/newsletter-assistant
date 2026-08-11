@@ -13,19 +13,23 @@
   description: "Real STT misrecognitions from production still route to fetch_subscription"
   turns:
     - role: user
-      content: "show me the telder newsletter"
+      content: "open TL DR"
   expected_tools: ["fetch_subscription"]
   exact_match: true
   skip_argument_check: true
+  # "telder" and "read me da batch" were removed from this panel when they
+  # gained deterministic rewrite rules in `config/stt_rewrites.yaml`; coverage
+  # moved to `tests/agent/test_input_normalization.py`. What remains is the
+  # set no rewrite can safely repair, because each garbled surface is also a
+  # real word or phrase: "Median" (a statistics term), "TLD" (top-level
+  # domain), "news data" (a plausible literal phrase).
   variations:
     # Real STT artifacts from sessions.db (68 sessions analyzed)
-    - "open TL DR"
     - "Can you give me the TLD or newsletter for today?"
     # Medium misrecognitions (Whisper's #1 error: "Medium" -> "Median")
     - "Median, please."
     - "Can you get the median use data from today?"
     # The Batch misrecognitions
-    - "read me da batch"
     - "the batch news data from two days ago"
     # Boring Cash Cow
     - "show me the boring cash cow"
@@ -77,17 +81,27 @@
     - role: assistant
       content: "This article covers building RAG pipelines at scale. It discusses chunking strategies, embedding models, and vector database optimization. What would you like to do next?"
     - role: user
-      content: "safer note"
+      content: "Yes, safe enough to save a note."
   expected_tools: ["save_note"]
   exact_match: true
+  # "safer note" and "safe and note" were removed from this panel when they
+  # gained deterministic rewrite rules in `config/stt_rewrites.yaml` — the
+  # voice path repairs them before the LLM sees them, so probing the model on
+  # those strings measures a path production no longer takes. Their coverage
+  # moved to `tests/agent/test_input_normalization.py`. The node-garbles stay
+  # here: "save the nodes" collides with graph nodes (real vocabulary in this
+  # project), so it is deliberately left for the model to resolve in context.
   variations:
     # Real STT artifacts from sessions.db
-    - "safe and note"
-    - "Yes, safe enough to save a note."
     - "Save the nodes for the article."
     - "Save a node for all the key points."
 
 - name: stt_fetch_misrecognition
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    'Can you factually the full article?' is a garbled VERB, not a name, so the closed-set resoluti
+    on rule cannot reach it. Under current policy the intended behaviour is arguably a clarifying q
+    uestion rather than the fetch this asserts. Pending the same decision as the other STT garbles.
   dimension: tool_selection
   description: "Real STT misrecognitions of 'fetch' still trigger fetch commands"
   skip_argument_check: true
@@ -124,6 +138,8 @@
       content: "Can you factually the full article?"
   expected_tools: ["fetch_subscription_item"]
   exact_match: true
-  variations:
-    # Real STT artifacts from sessions.db
-    - "Fajon the first article."
+  # "Fajon the first article." was removed from this panel when `fajon` gained
+  # a deterministic rewrite rule in `config/stt_rewrites.yaml`; coverage moved
+  # to `tests/agent/test_input_normalization.py`. "Can you factually the full
+  # article?" stays — "factually" is a real word, so it cannot be rewritten
+  # safely and the model has to resolve it from context.

@@ -42,3 +42,28 @@ _ALL_PROBES = load_probes()
 async def test_llm_probe(probe: dict, system_prompt: str, all_tools: list):
     """Run one YAML-defined probe through the eval runner."""
     await run_llm_probe_test(probe, system_prompt, all_tools)
+
+
+def teardown_module(module):  # noqa: ARG001
+    """Report how much of the run's input was billed at the cached rate.
+
+    Every probe shares the same system prompt + tool schemas prefix, so a
+    healthy run should show most input tokens cached (90% cheaper). A low
+    ratio means something is varying early in the request and silently
+    disabling the cache.
+    """
+    import json
+
+    from pathlib import Path
+
+    from eval.merge_gates.llm_probe.helpers import cache_stats
+
+    s = cache_stats()
+    if s["input"]:
+        pct = 100.0 * s["cached"] / s["input"]
+        line = f"prompt cache: {s['cached']:,}/{s['input']:,} input tokens cached ({pct:.0f}%)"
+        print(f"\n{line}")
+        # stdout from teardown is not captured in the json report, so persist it
+        out = Path("results/cache_stats.json")
+        out.parent.mkdir(exist_ok=True)
+        out.write_text(json.dumps({**s, "cached_pct": round(pct, 1)}, indent=1))

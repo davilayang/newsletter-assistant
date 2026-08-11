@@ -4,6 +4,13 @@
 # for clarification rather than guessing a tool.
 
 - name: ambiguous_newsletter_request
+  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
+  quarantine: >-
+    The 'Tell me the news data you can find.' variant asserts no tool calls, expecting a clarifying
+     question. The model resolves it to the tldr_data subscription — which is REAL, it is in config
+    /subscriptions.yaml, and 'TLDR Data' genuinely sounds like 'news data'. That is the resolve-to-
+    nearest behaviour chosen on 2026-08-10, so the probe asserts the opposite of current policy. Sp
+    lit the variants: no-name-given should ask, one-misheard-name should resolve.
   dimension: error_recovery
   description: "Ambiguous request should prompt clarification, not guess a tool"
   turns:

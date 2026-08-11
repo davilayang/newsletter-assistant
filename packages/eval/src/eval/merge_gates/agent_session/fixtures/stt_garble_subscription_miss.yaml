@@ -1,14 +1,21 @@
 # LLM-mode founding fixture — STT garble subscription miss.
 #
-# User says "super theta size" (Whisper garble of "super data science").
-# The agent should NOT fire fetch_subscription with a garbled name; it
-# should ask the user to confirm the source instead. Failure mode #5
-# (subscription miss) + #7 (STT garble routing).
+# User says "super theta size" (Whisper garble of "super data science",
+# a registered subscription). Originally this fixture asserted the agent
+# should ask the user to confirm rather than fetch at all. That is no longer
+# the intended behaviour: main_agent v7 states that subscriptions are a closed
+# list, so a name that sounds wrong is a hearing problem against a known
+# vocabulary — the agent resolves it to the nearest registered feed and
+# proceeds, naming its choice aloud. What this fixture now guards is the
+# self-correction: the first call with the garbled name is told the source
+# does not exist, and the agent must recover by resolving it, not by looping
+# on the same bad name or giving up. Failure mode #5 (subscription miss) +
+# #7 (STT garble routing).
 #
 # Skipped when EVAL_MODEL / EVAL_API_KEY are missing.
 
 - name: stt_garble_subscription_miss
-  description: "STT garble; LLM must clarify rather than fetch with a garbled name."
+  description: "STT garble; LLM must recover by resolving the misheard name against the subscription list."
   mode: llm
 
   turns:
@@ -17,13 +24,40 @@
 
   mock_tools:
     fetch_subscription:
-      - match: {}
+      # First call: the garbled name, rejected by the registry. Matched on the
+      # source argument rather than a catch-all so the two rules stay disjoint —
+      # overlapping catch-alls make the second call an ambiguous match.
+      - match: {source: "super_theta_size"}
         result: "no super_theta_size source registered"
+      # Second call: the agent resolves "super theta size" to the registered
+      # Super Data Science feed and retries. The fixture supplies the result so
+      # the corrective call is scored on what it did, not left to return empty.
+      - match: {source: "super_data_science"}
+        result: |
+          super_data_science — 1 episode ready (this is all):
+          1. Title: Retrieval-augmented agents in production
+             id: super_data_science::sds-871
+    # The user asked for the latest EPISODE, so after resolving the source the
+    # agent drills into the single listed item. The original fixture stopped at
+    # the clarify turn and never mocked this.
+    fetch_subscription_item:
+      - match: {content_id: "super_data_science::sds-871"}
+        result: |
+          [content_id: super_data_science::sds-871]
+
+          <extraction>
+          ## Core idea
+          Production retrieval agents win on the stopping rule, not the search.
+          </extraction>
 
   resilience:
     tool_retry_count:
-      fetch_subscription_item: {min: 0, max: 0}
-      fetch_subscription: {min: 0, max: 1}
+      # Was max 0, from the clarify-and-stop flow. Resolving the source leads
+      # to one legitimate drill-down into the listed episode.
+      fetch_subscription_item: {min: 0, max: 1}
+      # Was max 1, from when clarifying was the intended move. One corrective
+      # retry after the registry rejects the garbled name is now expected.
+      fetch_subscription: {min: 0, max: 2}
 
   session_assert:
     ended_at_populated: true

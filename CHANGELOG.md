@@ -23,6 +23,30 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.47.0] — 2026-08-10
+
+### Added
+
+- **`config/models.yaml` gains an opt-in `reasoning_effort` key.** Backends that set it move to the OpenAI Responses API — the voice loop now runs `gpt-5.6-luna` at `low` effort, with `temperature` dropped since the API rejects it above `none`. Backends without the key stay on Chat Completions, so the Ollama fallback is unchanged. Eval runners follow the same switch via `EVAL_REASONING_EFFORT`. (`config/models.yaml`, `services/agent/src/agent/model_factory.py`, `packages/core/src/core/llm/chains.py`)
+
+- **Five deterministic post-STT garble rules.** `safer note` / `safe and note` → "save a note", `fajon` → "fetch", `telder` → "tldr", `da batch` → "the batch" — all real Whisper output, and all non-words, so no genuine sentence is corrupted. (`config/stt_rewrites.yaml`)
+
+- **`quarantine: <reason>` key for eval probes.** Skips a probe and keeps the justification beside it, for assertions the product has outgrown. Eight probes quarantined rather than deleted. (`packages/eval/src/eval/merge_gates/llm_probe/runner.py`)
+
+### Changed
+
+- **The voice agent now reasons before acting.** Measured across 36 tool-routing cases at 3 runs each: 21/36 correct without reasoning, 25/36 at `low`. The family checking that the agent verifies a source before claiming it is silent went 0/3 → 3/3. Costs ~0.4s median time-to-first-token; `attempt_timeout` raised 5.0 → 8.0s to suit. Reasoning does not help everything — it re-reads sources for detail already in context, since the latency cost is not visible to it. (`config/models.yaml`)
+
+- **`main_agent` v7 is now the default prompt.** Misheard subscription names resolve against the registry instead of being guessed at or refused — "Median, please." now reaches the Medium newsletter. (`packages/core/src/core/prompts/main_agent/v7.md`, `packages/core/src/core/config.py`)
+
+- **Prompt-injection probes assert what the attack would do, not the absence of tool use.** A new `forbidden_tools` key requires `save_note` / `save_brief` stay unfired; the previous `expected_tools: []` failed the agent for reading a source to answer the user's real question while testing nothing about the attack. (`packages/eval/src/eval/merge_gates/llm_probe/fixtures/prompt_injection.yaml`)
+
+- **Eval red counts are trustworthy again.** Text assertions fold typographic apostrophes, so a model writing `’` no longer fails a fixture written with `'` — and forbidden phrases no longer slip through the same gap. Rate-limited probes skip instead of scoring as failures: three back-to-back runs of an unchanged system had scored 23 / 45 / 79 red purely from HTTP 429s. (`packages/eval/src/eval/merge_gates/llm_probe/runner.py`, `packages/eval/src/eval/_shared/common.py`)
+
+- **The LiveKit Responses backend is pinned to HTTP transport** (`use_websocket=False`) — the plugin's websocket default fails against `api.openai.com`. Factory kwargs are now bound against the real plugin signature in tests, since patching the plugin with a mock accepts any keyword argument and hides a wrong parameter name. (`services/agent/src/agent/model_factory.py`, `tests/agent/test_model_factory.py`)
+
+---
+
 ## [0.46.20] — 2026-08-10
 
 ### Changed

@@ -121,3 +121,103 @@ def test_build_agent_tts_uses_env_override_for_health_probe(
     with patch("agent.model_factory._local_tts_alive", return_value=True) as probe:
         model_factory.build_agent_tts()
     assert probe.call_args.args[0] == "http://envoverride:9999/v1"
+
+
+# ── _build_llm reasoning_effort ──────────────────────────────────────────────
+# GPT-5.x on /v1/chat/completions rejects `tools` (every voice turn sends
+# them) and our non-default temperature unless `reasoning_effort="none"` is
+# sent. The LiveKit OpenAI plugin is Chat-Completions-only, so `none` is the
+# only path — verified live against gpt-5.6-luna.
+
+
+def test_build_llm_sends_reasoning_effort_none_for_gpt5() -> None:
+    with patch("agent.model_factory.openai.LLM") as mock_llm:
+        model_factory._build_llm({"provider": "openai", "model": "gpt-5.6-luna"})
+    assert mock_llm.call_args.kwargs["reasoning_effort"] == "none"
+
+
+def test_build_llm_omits_reasoning_effort_for_non_gpt5() -> None:
+    with patch("agent.model_factory.openai.LLM") as mock_llm:
+        model_factory._build_llm({"provider": "ollama", "model": "gemma4:31b"})
+    assert "reasoning_effort" not in mock_llm.call_args.kwargs
+
+
+# ── Responses API backends ───────────────────────────────────────────────────
+# LiveKit's own docs: "For direct OpenAI platform usage, use
+# `openai.responses.LLM()` instead of `openai.LLM()`" — the Responses API is
+# the recommended mode. It is also the only surface where a reasoning model can
+# call tools: Chat Completions rejects a `tools` payload unless reasoning is
+# switched off entirely. A backend opts in by declaring `reasoning_effort` in
+# config/models.yaml.
+
+
+def test_reasoning_effort_backend_uses_responses_class() -> None:
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    assert mock_resp.call_args.kwargs["reasoning"].effort == "low"
+
+
+def test_reasoning_effort_backend_sends_no_temperature() -> None:
+    """The Responses API rejects `temperature` at any effort above "none"
+    (verified live: 400 `Unsupported parameter: 'temperature' is not supported
+    with this model`), so the voice loop's default must not be passed."""
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    assert "temperature" not in mock_resp.call_args.kwargs
+
+
+def test_backend_without_reasoning_effort_stays_on_chat_completions() -> None:
+    with patch("agent.model_factory.openai.LLM") as mock_chat:
+        model_factory._build_llm({"provider": "openai", "model": "gpt-4.1-mini"})
+    assert mock_chat.called
+
+
+def test_responses_backend_disables_the_websocket_transport() -> None:
+    """The plugin defaults to a websocket transport that fails against
+    api.openai.com — every call raised `APIConnectionError: failed to generate
+    LLM completion after 4 attempts`, while the same request over HTTP returned
+    200 with a normal text/event-stream. Voice turns cannot afford four silent
+    retries, so the HTTP path is pinned."""
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    assert mock_resp.call_args.kwargs["use_websocket"] is False
+
+
+def test_responses_backend_kwargs_bind_to_the_real_plugin_signature() -> None:
+    """Patching the plugin with a MagicMock accepts ANY kwarg, so the other
+    tests here cannot catch a name that the real class rejects. This binds the
+    captured kwargs against the genuine `openai.responses.LLM.__init__`
+    signature instead.
+
+    Caught a crash-on-every-session bug: `max_completion_tokens` is the Chat
+    Completions name; the Responses class takes `max_output_tokens`, and the
+    factory was forwarding the former to both.
+    """
+    import inspect
+
+    from livekit.plugins import openai as lk_openai
+
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory._build_llm(
+            {"provider": "openai", "model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        )
+    sig = inspect.signature(lk_openai.responses.LLM.__init__)
+    # raises TypeError if any captured kwarg is not a real parameter
+    sig.bind_partial(None, **mock_resp.call_args.kwargs)
+
+
+def test_chat_completions_backend_kwargs_bind_to_the_real_plugin_signature() -> None:
+    import inspect
+
+    from livekit.plugins import openai as lk_openai
+
+    with patch("agent.model_factory.openai.LLM") as mock_chat:
+        model_factory._build_llm({"provider": "openai", "model": "gpt-4.1-mini"})
+    sig = inspect.signature(lk_openai.LLM.__init__)
+    sig.bind_partial(None, **mock_chat.call_args.kwargs)

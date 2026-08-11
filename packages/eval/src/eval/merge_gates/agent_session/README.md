@@ -114,7 +114,8 @@ agent_session/
 ├── fixtures/                          ← YAML fixtures
 │   ├── healthy_kp_queue.yaml                    replay — content + tool_arg_shape + db_writes
 │   ├── multi_turn_ask_placeholder.yaml          replay — turn_shape + grounding green path
-│   ├── stt_garble_subscription_miss.yaml        llm — STT garble positive
+│   ├── stt_garble_subscription_miss.yaml        llm — STT garble recovery: registry rejects the
+│   │                                                  garbled name, agent resolves and retries
 │   ├── extraction_fallback.yaml                 replay — sub-agent fallback completes
 │   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
 │   ├── profile_update_intent.yaml               replay — update_profile dispatch

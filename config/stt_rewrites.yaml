@@ -39,3 +39,44 @@
 # Single-letter `Q` / `Q.` only at sentence end (lookahead blocks Q1/Q2/QED/etc.)
 - pattern: '(?i)\bknowledge\s+Q\.?(?=\s|$)'
   replacement: 'knowledge queue'
+
+# ---------------------------------------------------------------------------
+# "save a note" variants. Whisper collapses the three words into one
+# ("safer note"), which strips the save intent entirely — the agent either
+# guesses or spends a turn asking what was meant. Canonical surface:
+# "save a note", the phrasing the save-rubric keys on to pick `save_note`
+# over `save_brief`.
+#
+# Rules considered and DROPPED after false-positive audit (do not re-add
+# without re-thinking the collision):
+#   - `save the nodes` / `save a node` → collides with graph nodes, which are
+#     real vocabulary in this project (Neo4j is a configured backend), so a
+#     literal "save the nodes" is a sentence the user could genuinely say
+# ---------------------------------------------------------------------------
+
+- pattern: '(?i)\bsafer\s+note\b'
+  replacement: 'save a note'
+
+# ---------------------------------------------------------------------------
+# Non-word garbles catalogued in the `stt_robustness` eval fixtures (all real
+# Whisper output from production sessions). Each surface below is not a word
+# in any sentence the user could mean, so repairing it here is free — it
+# removes the model's chance to mis-route and costs no prompt tokens.
+#
+# NOT rewritten, deliberately — each garbled surface is also a real word, so a
+# rule would corrupt genuine speech: `median` (a statistics term this user says
+# in earnest, and Whisper's most frequent error), `news data`, `TLD or`.
+# ---------------------------------------------------------------------------
+
+- pattern: '(?i)\bsafe\s+and\s+note\b'
+  replacement: 'save a note'
+
+# "Fajon the first article" — Whisper's rendering of "fetch on/fetch the".
+- pattern: '(?i)\bfajon\b'
+  replacement: 'fetch'
+
+- pattern: '(?i)\btelder\b'
+  replacement: 'tldr'
+
+- pattern: '(?i)\bda\s+batch\b'
+  replacement: 'the batch'

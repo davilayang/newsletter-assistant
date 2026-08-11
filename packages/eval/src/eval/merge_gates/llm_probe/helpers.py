@@ -9,8 +9,10 @@ import os
 
 from dataclasses import dataclass, field
 
+from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import ToolContext
 
+from eval._shared.common import to_responses_input, to_responses_tools
 from eval._shared.eval_client import build_eval_client
 
 
@@ -39,6 +41,16 @@ def extract_tool_schemas(tools: list) -> list[dict]:
     tool_ctx = ToolContext(tools)
     # Use strict=False (legacy) for broader model compatibility in tests
     return tool_ctx.parse_function_tools("openai", strict=False)
+
+
+# Aggregate prompt-cache accounting across a suite run; read by the pytest
+# shim's teardown so a run reports how much of its input was billed at the
+# cached rate.
+_CACHE_STATS: dict[str, int] = {"input": 0, "cached": 0}
+
+
+def cache_stats() -> dict[str, int]:
+    return dict(_CACHE_STATS)
 
 
 async def run_llm_probe(
@@ -87,10 +99,48 @@ async def run_llm_probe(
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(turns)
 
+    # EVAL_REASONING_EFFORT mirrors the `reasoning_effort` key a backend
+    # declares in config/models.yaml. When set, probes run through the
+    # Responses API exactly as production does — otherwise they would measure
+    # the Chat Completions path the voice loop no longer takes. The API
+    # rejects `temperature` at any effort above "none", so the determinism pin
+    # is dropped on that path.
+    effort = os.getenv("EVAL_REASONING_EFFORT")
+    if effort:
+        # Every probe shares the same ~3.6k-token prefix (system prompt + tool
+        # schemas) ahead of its fixture turns, so prompt caching applies at a
+        # 90% input discount. Cache lookups are per-machine; a stable
+        # `prompt_cache_key` groups the suite's requests so they route to where
+        # the cached prefix lives. `_CACHE_STATS` records what actually hit, so
+        # a prefix change that silently kills caching is visible rather than
+        # just expensive.
+        response = await client.responses.create(
+            model=model,
+            instructions=system_prompt,
+            input=to_responses_input(messages),
+            tools=to_responses_tools(tool_schemas),
+            reasoning={"effort": effort},
+            prompt_cache_key="llm_probe",
+        )
+        if usage := getattr(response, "usage", None):
+            _CACHE_STATS["input"] += getattr(usage, "input_tokens", 0)
+            details = getattr(usage, "input_tokens_details", None)
+            _CACHE_STATS["cached"] += (
+                getattr(details, "cached_tokens", 0) if details else 0
+            )
+        result = LlmProbeResponse(text=response.output_text or None)
+        for item in response.output:
+            if item.type == "function_call":
+                result.tool_calls.append(
+                    ToolCall(name=item.name, arguments=item.arguments)
+                )
+        return result
+
     kwargs: dict = dict(
         model=model,
         messages=messages,
         tools=tool_schemas if tool_schemas else None,
+        **model_quirk_kwargs(model),
     )
     if temperature is not None:
         kwargs["temperature"] = temperature

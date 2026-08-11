@@ -8,6 +8,7 @@ failures where the canned literal is empty.
 from dataclasses import dataclass
 from typing import Any
 
+from eval._shared.common import fold_for_match
 from eval.merge_gates.agent_session.assertions._result import AssertionResult
 
 
@@ -29,9 +30,9 @@ def check_response_must_not_contain(
         )
     hits: list[tuple[str, str]] = []
     for content in assistant_contents:
-        lowered = (content or "").lower()
+        lowered = fold_for_match(content)
         for phrase in forbidden_phrases:
-            if phrase.lower() in lowered:
+            if fold_for_match(phrase) in lowered:
                 hits.append((phrase, content[:80]))
     if hits:
         return AssertionResult(
