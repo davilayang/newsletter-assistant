@@ -86,6 +86,37 @@ def test_a_partial_outage_logs_at_error_instead_of_posting_a_coverage_score(capl
     assert "newsletter-abc123" in caplog.text
 
 
+def test_a_shortfall_that_does_not_suppress_still_logs_at_warning(caplog):
+    # 10 claims, 9 judged → 0.9 coverage: over the 0.8 floor, so the holder
+    # posts as normal. Nothing suppressed means the error path never fires, so
+    # without this warning a claim silently lost its verdict and NO surface
+    # anywhere records it — the band between the floor and full coverage was
+    # the one thing the retired answer_judged_coverage score still saw.
+    with caplog.at_level(logging.WARNING):
+        scores = aggregate_verification(
+            ["ground"] * 9, [True] * 10, session_id="newsletter-abc123"
+        )
+    assert scores["evidence_grounded"] == 1.0
+    assert "9 of 10" in caplog.text
+    assert "newsletter-abc123" in caplog.text
+
+
+def test_full_coverage_logs_nothing():
+    # The warning must fire on a shortfall, not on every healthy session.
+    import logging as _logging
+
+    logger = _logging.getLogger("eval.session_scores.answer_verification")
+    records = []
+    handler = _logging.Handler()
+    handler.emit = records.append
+    logger.addHandler(handler)
+    try:
+        aggregate_verification(["ground"] * 4, [True] * 4)
+    finally:
+        logger.removeHandler(handler)
+    assert records == []
+
+
 def test_structural_integrity_is_clean_rate():
     # 4 claims, 1 with a structural flaw (uncited/dangling/marker-leak) → 3/4.
     scores = aggregate_verification(["ground"] * 4, [True, True, False, True])

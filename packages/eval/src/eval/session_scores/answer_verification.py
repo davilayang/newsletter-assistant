@@ -152,9 +152,15 @@ def aggregate_verification(
       the trend. An empty session (no claims) posts nothing.
 
     Judged-coverage is computed but NOT posted: it is the suppression input, not
-    a score of its own. An outage is announced by an error-level log naming the
-    shortfall — the same handling the sibling `prose→claims` check uses, so
-    neither check invents its own outage surface.
+    a score of its own. Two logs replace it. A shortfall that CROSSES the floor
+    logs at error (the holder is gone from the board that session). A shortfall
+    that does not — coverage in [floor, 1.0) — logs at warning, because the
+    holder still posts and nothing else would record that a claim lost its
+    verdict. Without that second log the band just under full coverage is
+    completely silent, which is where a judge degrading gradually would first
+    show. A suppression itself stays visible on the board without any log:
+    `answer_structural_integrity` posts whenever claims exist, so structural
+    present + holder absent means exactly "suppressed".
     """
     scores: dict[str, float] = {}
     n_all = len(structural_clean)  # structural covers every claim → total count
@@ -165,6 +171,15 @@ def aggregate_verification(
         if verdicts and coverage >= _COVERAGE_FLOOR:
             reject_rate = sum(1 for v in verdicts if v == "reject") / len(verdicts)
             scores["evidence_grounded"] = 1.0 - reject_rate
+            if coverage < 1.0:
+                logger.warning(
+                    "evidence_grounded for session %s computed on %d of %d "
+                    "claims — above the %.0f%% floor, so still posted",
+                    session_id,
+                    len(verdicts),
+                    denom,
+                    _COVERAGE_FLOOR * 100,
+                )
         else:
             logger.error(
                 "evidence_grounded suppressed for session %s: judged %d of %d "
