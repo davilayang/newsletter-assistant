@@ -105,15 +105,19 @@ this score to what it measures (`response_verbosity_creep`).
 |---|---|---|---|
 | `evidence_grounded` | holder — `claims→source` | What fraction of judged claims were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged claims; **suppressed when under 80% of the claims sent to the judge came back with a verdict**, so a partial judge outage can't inflate it — the shortfall is logged at error level instead of posted as its own score. Overstatements (`hedge`) count as fine — fabrication-only. |
 | `answer_structural_integrity` | deterministic (observe drill layer) | What fraction of claims are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL claims (the judge cap crops judging only), so it reports even under a total judge outage. Not a board tile — it is the control that separates semantic drift from broken citation plumbing when the holder dips. |
+| `spoken_faithful` | holder — `prose→claims` | Of the sentences the user actually HEARD, what fraction were backed by the claims (or the fetch summary) established for that article? | Shipped **observe-only**. Catches drift the main agent adds when it rephrases the tool result before TTS — both an orphan (asserts what neither covers) and a distortion (overstates a covered claim) pull it down; questions back to the user are labelled `not_assertion` and leave the denominator, so probing never costs the score. Pooled over every drill-down turn, and **suppressed unless every eligible turn was judged** (a stricter floor than the holder above, because a session carries only 1–3 spoken turns — a fraction of the survivors would be noise, not a rate). Stays off the board until its calibration gold measures per-label recall; read the trend, not the level. |
 
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 
-Net target: **9 live scores** — the 7 reliability/safety tiles (fixed), plus the
-`evidence_grounded` holder and the `answer_structural_integrity` drill-layer control,
+Net target: **10 live scores** — the 7 reliability/safety tiles (fixed), plus the
+`evidence_grounded` holder, the `answer_structural_integrity` drill-layer control,
+and the `spoken_faithful` holder (posting but observe-only until calibrated),
 with `answer_coverage` and `answer_claim_count` retired from the live board,
 `uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`, and
 judged-coverage folded into the holder's suppression rule rather than posted.
+Only **two** of those reach the verification board once `spoken_faithful`
+promotes — one holder per link, never one per surface.
 
 ---
 
