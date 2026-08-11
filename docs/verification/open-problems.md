@@ -42,6 +42,169 @@ Projection of the "Knowledge OS — Bugs" DB; regenerate on change.
 |---|---|---|
 | **100-turn session saturates `context_pressure=1.00`** — agent repeats already-said material with cosmetic rephrasing, no fresh substrate to ground in (Med) | Grounding quality decays over a long session; amplified by the "not found" cascade above and the absence of intra-session compaction. | Fix the content-unavailability cause first; add turn-history compaction when pressure crosses a threshold. |
 
+### The verified surface has an unverified link — `prose → claims` (elected next step)
+
+`ask_about_content` is marked VERIFIED, but that verification is **`claims → source`
+only** — the semantic judge checks whether each committed claim is grounded in the
+article. The link the user actually *hears* — the spoken `rendered_answer` vs the claims
+it is supposed to project — is **assumed by construction, never checked**. The chain is
+three links, not two:
+
+```
+rendered_answer (what user HEARS)  →  claims (committed pointers)  →  source units (truth)
+        └──────── prose→claims ────────┘      └──── claims→source ────┘
+             ASSUMED (grounding-by-construction)   CHECKED (the κ-0.716 judge)
+```
+
+"Grounding-by-construction" (declare claims first, generate prose conditioned on them)
+makes the prose *likely* faithful, but "conditioned on" is a soft prior, not a hard
+constraint: the prose step can still add an unsupported connective, turn a hedge into an
+assertion, or overstate a claim's strength. On a **spoken** surface this assumed link IS
+the trust boundary — the user never hears the claims. So grounded claims + drifted prose
+= a spoken hallucination the source-judge scores clean. **Verifying the evidence is not
+verifying the utterance.** This is broader than failure F09 (below): F09 covers only the
+*coverage* direction (prose asserts something no claim covers); the *faithfulness*
+direction (prose distorts a claim it does cover) is not logged anywhere else.
+
+**Elected direction (decided 2026-08-10): a `prose → claims` entailment check, focused
+first on `ask_about_content`, as a post-session monitor — not a live gate.** Rationale:
+
+- **A second judge call, claims as premise + `rendered_answer` sentences as hypotheses**
+  — coverage (no orphan prose) + faithfulness (no distortion of a covered claim).
+  Cheaper than the source judge (no source reload; claims are small).
+- **Post-session, observe-only, not live.** prose→claims drift is a property of *model ×
+  prompt adherence*, not of the content — so the move is to *measure the rate*, not gate
+  every turn. Grounding-by-construction is currently an unmeasured assumption; the first
+  job is to find out whether it holds. If drift ≈ 0, assumption confirmed, no gate ever
+  needed; if non-trivial, the lever is prompt-hardening (or model choice), with a live
+  gate only as last resort (the in-hot-path gate was already built then paused for no
+  useful live signal — measure before gating).
+- **Doubles as a prompt/model-adherence regression signal.** Because the score moves
+  when the prompt or model changes, it is exactly what should be watched across a
+  prompt-change merge or a model swap (e.g. the gpt-5.6-luna migration).
+- **Needs its own small calibration.** Entailment-against-claims is a different task than
+  grounding-against-source; do not assume the claims→source judge's κ 0.716 transfers.
+  Cheap gold (claim + prose pairs, human ground / distort / orphan labels) before
+  trusting the number at scale.
+
+Same three-link gap applies to the fetch-summary surface once it becomes
+grounded-by-construction — and *worse* there, because a whole-article recap is more
+prose-heavy and more compressive than a pointed drill-down answer.
+
+### Known holes in the v1 `spoken_faithful` build (shipped 2026-08-10, observe-only)
+
+The elected direction above shipped as one post-session score, `spoken_faithful` =
+`entailed / n_sentences`: a Sonnet-5 judge segments the spoken turn into
+assertion-bearing sentences and labels each `entailed` / `orphan` / `distorted` against
+that turn's drill-down claims plus the fetch summary for the same content. It was
+deliberately merged **before** its calibration gold, so the number is a plumbing
+demonstration, not a measurement. Six holes were identified during the build and review and left
+open on purpose — recorded here so the calibration work does not re-derive them, and so
+nobody reads the live number as if they were closed. The first four, and the sixth, change *which sentences get
+flagged*, so closing them AFTER a human gold is labelled would invalidate that gold: the
+fix belongs before calibration, not after.
+
+1. **The premise is narrower than constraint 12 requires.** The judge sees only the
+   claims of the single `ask_about_content` call it is scoring. Constraint 12 says the
+   reference set is assembled per-`content_id` from *all* source-derived context for that
+   article. So when a session asks three questions about one article, a spoken sentence
+   carrying forward what an earlier answer established is grounded in fact but `orphan`
+   by construction. A false-positive class that grows with session depth — exactly the
+   multi-turn discussion the product is trying to encourage. Fix: union the claims across
+   every drill-down on the same `content_id`.
+
+2. **The judge owns its own denominator.** One call both segments the turn and labels the
+   segments, so a sentence the judge silently omits does not reduce the numerator — it
+   shrinks `n` and *raises* the score. The failure is invisible by construction: an
+   omitted sentence and a correctly-skipped question (glue, a question back to the user)
+   are indistinguishable in the output. Fix: split the turn deterministically outside the
+   judge, pass the fixed segment list in, and require an explicit non-assertion label for
+   anything it declines to judge — so declining becomes visible rather than silent.
+
+3. **Claim-grounded and summary-grounded sentences score identically.** The fetch summary
+   sits in the premise so that summary-blended prose is not mis-flagged (without it the
+   `orphan` axis measures noise), but the summary is itself unverified — its own check is
+   a later phase. A sentence backed only by the summary therefore counts exactly as clean
+   as one backed by a source-checked claim. Consequence: the agent drifting from verified
+   claims toward unverified summary text is a real degradation the score cannot see. Fix:
+   a distinct label for summary-only support, which keeps the posted score single while
+   making the substitution visible in the labels.
+
+4. **The judge's verdicts are discarded.** Only the collapsed scalar is posted; the
+   per-sentence labels exist for the duration of one daemon thread and are then dropped
+   (`post_scores_to_langfuse` writes a value and no comment, and the judge is a direct
+   Anthropic call, outside both LiveKit's span instrumentation and the `core.llm`
+   telemetry chokepoint). So a dip is visible but not diagnosable without re-running the
+   judge. This does **not** block the calibration gold — its raw material is the
+   *inputs* (claims in `core_llm_calls`, fetch summary in `tool_calls.result`, spoken turn
+   in `events`), all already persisted and reconstructable offline. Fix needs no new
+   table: `core_llm_calls` already stores any caller's full input/output payload, and the
+   judge is just another caller.
+
+5. **No coverage guard — partial judging is indistinguishable from complete.** The
+   scorer skips a turn whose judge call failed and carries on, so if the judge dies on
+   two of three turns the score still posts, computed from the one survivor, reading like
+   a full measurement. This is exactly the failure the `claims→source` check guards with
+   `answer_judged_coverage` (an outage posts a visible 0.0) plus a floor that suppresses
+   its headline below 0.8 — the pooling was copied from that check without the guard that
+   makes pooling safe. Fix: track judged-vs-eligible turns and suppress emission below a
+   floor, so a partially-judged session posts nothing rather than a flattering fraction.
+   Related but separate: a total failure now logs at error level and the score is simply
+   absent, and absence on a dashboard reads as "no sessions ran" rather than "the scorer
+   broke" — worth a visible signal once anyone reads this trend.
+
+   **Settled: how a verification check handles a judge outage** (decided 2026-08-11 —
+   recorded so it is not relitigated). Every verification check follows one policy:
+   **exclude the failed unit, measure coverage, suppress the score below a floor, log the
+   failure at error level with enough identity to find it.** The rejected alternative was
+   to count a failed judge call as a *failed* unit, dragging the score down. It is
+   rejected because a judge failure is a **measurement** failure, not an agent failure,
+   and folding it in attributes our infrastructure problem to the agent's behaviour: a
+   rate-limited judge would post a low score that reads as drift, the bias is directional
+   (outages only ever pull down, never up, so flakiness is indistinguishable from
+   regression and always in the alarming direction), and it would destroy the score's
+   stated purpose as a *model × prompt-adherence* signal — a dip after a prompt merge no
+   longer implicates the prompt if provider reliability moves the same number.
+   Suppression says the honest thing instead: *no reading for this session.* **The
+   exception is a gate.** A gate asks "may this proceed?", where unknown must answer no,
+   so fail-closed (unverified counts as failed) is correct there; a trend asks "how is the
+   agent doing?", where unknown must answer "don't know", not "badly". If any of these
+   scores is ever promoted from observe/trend to a gate, its outage handling flips with
+   it.
+
+   Two things stay per-check rather than shared. **The floor value is picked from that
+   check's own data, never copied** — `claims→source` counts claims (dozens per session,
+   so a 0.8 floor tolerates several losses) while `prose→claims` counts turns (often 1–3,
+   where 0.8 tolerates none), so the same number means very different tolerance. And
+   **coverage does not get its own tile on the new checks**: the holder model folds
+   coverage into emission-suppression rather than a standalone score, so a new check's
+   outage is log-visible but not board-visible — the residual gap noted above. Build the
+   policy inline in each check first; only extract a shared helper if the two land
+   identical, since a helper parameterised by unit, floor, and emission rule is longer
+   than the duplication it removes.
+
+6. **Two calls with identical answer text bind to the same spoken turn.** The claims row
+   is joined to its tool call by matching the `rendered_answer` string, first match wins
+   (`_matching_call`). If two `ask_about_content` calls in one session return
+   byte-identical text — a repeated question, or a terse answer that collapses to the
+   same wording — both claims rows bind to the *first* call, so the second turn's actual
+   delivery is never checked while the first turn's sentences are counted twice in the
+   pooled rate. Silent: no error, no skipped turn, just a wrong pairing. Not yet observed
+   — a check of production `sessions.db` found no same-session duplicate
+   `rendered_answer` (the two duplicate strings that exist are cross-session, and the
+   join is scoped per session, so they cannot collide) — but nothing detects it if it
+   happens, and the odds rise with session depth. Fix: consume each tool call at most
+   once when walking a session's rows in order, so a second identical answer takes the
+   second call rather than re-taking the first.
+
+A further issue was found and **fixed** during the same build rather than deferred: the
+judge labelled a question the agent asked the user (*"What part of this use case stands
+out to you?"*) as `orphan`. A question asserts nothing, so it can be neither grounded nor
+ungrounded — and penalising one taxes the articulation-prompting behaviour the product
+wants more of. The rubric now names questions explicitly and omits them from the output.
+Noted because the same trap applies to any future prose verifier on a conversational
+surface: **the unit of judgment must be assertions, not sentences.**
+
 ## Standing problems not yet in the Bugs DB
 
 Known holes already recorded in the story-bank docs — candidate ideation seeds

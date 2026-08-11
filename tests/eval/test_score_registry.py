@@ -30,6 +30,7 @@ EXPECTED_NAMES = frozenset(
         "answer_fabrication_free",
         "answer_judged_coverage",
         "answer_structural_integrity",
+        "spoken_faithful",
     }
 )
 

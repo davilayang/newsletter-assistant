@@ -7,6 +7,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`spoken_faithful` — an observe-only post-session score for what the user actually HEARD, not just what the sub-agent committed.** Existing answer-verification scores check the `ask_about_content` sub-agent's claims against the fetched source but never read the spoken text, so drift the main agent introduces while rephrasing the tool result before TTS was invisible. A cross-family judge now scores each assertion-bearing spoken sentence against that turn's claims plus the fetch summary, posting `entailed / n_sentences` pooled over the session; confirmed on a real prod session where a drill-down turn appended a qualification present in no claim. Per-sentence `orphan`/`distorted` labels are computed but not retained in v1, so a dip is visible but not yet diagnosable, and the judge is uncalibrated — read the trend, not the level. Six known holes are recorded in `docs/verification/open-problems.md`. (`packages/core/src/core/verification.py`, `packages/eval/src/eval/session_scores/spoken_faithfulness.py`, `packages/eval/src/eval/session_scores/registry.py`)
+
+- **`session_store.get_events` reader plus `content_id`/`agent` fields on session rows** — exposes the raw per-session event timeline (ordered by `seq`, tool calls linked via `tool_call_ref`) and tags which sub-agent produced each row, so a coach hand-back is no longer mistaken for the agent's spoken answer when scoring faithfulness. (`packages/knowledge/src/knowledge/session_store.py`)
+
+- **Verification design docs record the target score model and known gaps.** `decisions.md` adds the two-stage-holder model (`evidence_grounded` = are the committed claims real; `spoken_faithful` = is what the user heard faithful to them) plus the drill path for diagnosing a dip; `constraints.md` adds the rule that a spoken answer is checked against its full source-derived context, not one call's claims; `open-problems.md` documents the six v1 holes and settles how a verification check handles a judge outage (exclude the failed unit and suppress, never score it as a failure — a judge outage is a measurement failure, not an agent failure). (`docs/verification/`)
+
+### Changed
+
+- **Post-session verification now runs as two independent checks instead of one.** `claims→source` (are the sub-agent's claims grounded in the source) and `prose→claims` (is the spoken turn faithful to those claims) each post their own scores on the daemon thread, so a failure in one can no longer strand the other's already-computed result. (`services/agent/src/agent/evaluators/run.py`)
+
 ---
 
 ## [0.46.20] — 2026-08-10

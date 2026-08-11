@@ -174,6 +174,59 @@ class ToolCallRow:
     timestamp: datetime = field(
         metadata={"description": "ISO 8601 UTC; when the tool call completed."}
     )
+    content_id: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Canonical {source_key}::{identity} of the content this call "
+                "acted on, derived from the payload by `extract_content_id`; "
+                "NULL for content-less tools."
+            )
+        },
+    )
+
+
+@dataclass
+class EventRow:
+    """One row from the `events` table — a single ordered entry in a session's
+    timeline (user/assistant message, tool_call, tool_result, …)."""
+
+    id: int = field(metadata={"description": "Auto-increment primary key."})
+    session_id: str = field(
+        metadata={"description": "References sessions.session_id (cascade delete)."}
+    )
+    seq: int = field(
+        metadata={"description": "Monotonic within-session ordering, 1-based."}
+    )
+    type: str = field(
+        metadata={
+            "description": (
+                "Event kind: 'user_msg', 'assistant_msg', 'tool_call', "
+                "'tool_result', 'coach_handback'."
+            )
+        }
+    )
+    content: str | None = field(
+        metadata={
+            "description": "Message text; NULL on tool_call/tool_result rows "
+            "(their payload lives in the referenced tool_calls row)."
+        }
+    )
+    tool_call_ref: int | None = field(
+        metadata={
+            "description": "References tool_calls.id on tool_call/tool_result rows; NULL otherwise."
+        }
+    )
+    timestamp: datetime = field(metadata={"description": "ISO 8601 UTC."})
+    agent: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Sub-agent that produced this row (e.g. 'coach' for the "
+                "apply-coaching AgentTask); NULL = the main agent."
+            )
+        },
+    )
 
 
 @dataclass
@@ -862,6 +915,35 @@ def get_tool_calls(session_id: str, db_path: Path | None = None) -> list[ToolCal
             result=r["result"],
             is_error=bool(r["is_error"]),
             timestamp=datetime.fromisoformat(r["timestamp"]),
+            content_id=r["content_id"],
+        )
+        for r in rows
+    ]
+
+
+def get_events(session_id: str, db_path: Path | None = None) -> list[EventRow]:
+    """Return the session's raw event timeline, ordered by `seq`.
+
+    The unreconstructed counterpart to `get_session_turns`: keeps `seq` and
+    `tool_call_ref` so a caller can locate a message relative to a specific
+    tool call (which the legacy turn shape drops).
+    """
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT id, session_id, seq, type, content, tool_call_ref, timestamp, "
+            "agent FROM events WHERE session_id = ? ORDER BY seq",
+            (session_id,),
+        ).fetchall()
+    return [
+        EventRow(
+            id=r["id"],
+            session_id=r["session_id"],
+            seq=r["seq"],
+            type=r["type"],
+            content=r["content"],
+            tool_call_ref=r["tool_call_ref"],
+            timestamp=datetime.fromisoformat(r["timestamp"]),
+            agent=r["agent"],
         )
         for r in rows
     ]
