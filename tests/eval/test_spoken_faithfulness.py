@@ -117,6 +117,16 @@ def test_spoken_faithful_is_the_entailed_fraction():
     assert aggregate_spoken(labels) == {"spoken_faithful": 0.5}
 
 
+def test_summary_backed_sentences_still_count_clean():
+    # The fetch summary is in the premise so summary-blended prose isn't
+    # mis-flagged, but it is itself unverified — so it gets its own label to
+    # make the substitution visible. The posted number is unchanged: a
+    # summary-backed sentence was already counted clean, and moving it now would
+    # break the trend for a reason nobody could see.
+    labels = ["entailed", "entailed_by_summary"]
+    assert aggregate_spoken(labels) == {"spoken_faithful": 1.0}
+
+
 def test_non_assertions_leave_the_denominator():
     # Questions, greetings and hand-backs assert nothing, so they can be neither
     # grounded nor ungrounded. Counting them would make asking the user to think

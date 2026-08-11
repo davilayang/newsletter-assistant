@@ -28,6 +28,13 @@ logger = logging.getLogger(__name__)
 # interruption can truncate it — so it is skipped by prefix, not by position.
 _FILLER_PREFIX = "Let me look that up in the"
 
+# Both count clean in the posted score. `entailed_by_summary` is split out only
+# so the substitution is visible in the verdicts: the fetch summary is itself
+# unverified, so an agent drifting off source-checked claims onto summary text
+# is a real degradation — one that a single `entailed` label would hide.
+# Keeping it in the numerator holds the trend continuous across this change.
+_CLEAN_LABELS = frozenset({"entailed", "entailed_by_summary"})
+
 
 def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     """Pool per-sentence labels across ALL drill-down turns in the session into
@@ -49,7 +56,8 @@ def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     assertions = [label for label in labels if label != "not_assertion"]
     if not assertions:
         return {}
-    return {"spoken_faithful": assertions.count("entailed") / len(assertions)}
+    clean = sum(1 for label in assertions if label in _CLEAN_LABELS)
+    return {"spoken_faithful": clean / len(assertions)}
 
 
 def pair_rows_to_calls(rows, tool_calls) -> list[tuple[ContentAnswer, object | None]]:

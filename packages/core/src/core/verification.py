@@ -50,7 +50,9 @@ over-rejected. When torn between ground and hedge/reject, do NOT default to grou
 
 class SpokenSentence(BaseModel):
     sentence: str
-    label: Literal["entailed", "orphan", "distorted", "not_assertion"]
+    label: Literal[
+        "entailed", "entailed_by_summary", "orphan", "distorted", "not_assertion"
+    ]
 
 
 class SpokenTurnVerdict(BaseModel):
@@ -72,7 +74,11 @@ class SpokenTurnVerdict(BaseModel):
 SPOKEN_RUBRIC = """Label each numbered SEGMENT of the spoken turn against the CLAIMS
 (and the FETCH SUMMARY, when one is given).
 
-- entailed      — supported by at least one claim, OR by the fetch summary.
+- entailed      — supported by at least one CLAIM.
+- entailed_by_summary — supported by the FETCH SUMMARY but by no claim. Use
+                  this whenever the support comes only from the summary, even
+                  if the segment reads perfectly reasonable: the summary is
+                  unverified, so which of the two carried a segment matters.
 - orphan        — asserts something NEITHER the claims NOR the summary cover
                   (parametric knowledge, an earlier turn, or a fabrication).
 - distorted     — the underlying claim IS covered, but the segment overstates
@@ -86,7 +92,7 @@ SPOKEN_RUBRIC = """Label each numbered SEGMENT of the spoken turn against the CL
                   score.
 
 Judge `distorted` against the CLAIMS only — they are the verified reference.
-The summary only widens what counts as `entailed` rather than `orphan`; it is
+The summary only widens what counts as supported rather than `orphan`; it is
 itself unverified, so never treat it as a distortion reference.
 
 Return EXACTLY one entry per numbered segment, in the same order, and copy the

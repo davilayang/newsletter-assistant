@@ -31,6 +31,22 @@ async def test_ungrounded_sentence_is_labelled_orphan():
 
 
 @pytest.mark.asyncio
+async def test_summary_only_support_is_labelled_apart_from_claim_support():
+    # The fetch summary is unverified, so a segment only it can back is not the
+    # same result as one a source-checked claim backs — the agent drifting from
+    # claims onto summary text is a real degradation, and a single `entailed`
+    # label would hide it.
+    claims = ["The model was trained on 12 billion tokens."]
+    summary = "The team also open-sourced the tokenizer under Apache 2.0."
+    segments = [
+        "The model was trained on 12 billion tokens.",
+        "They open-sourced the tokenizer under Apache 2.0.",
+    ]
+    verdict = await judge_spoken_turn(claims, summary, segments)
+    assert [s.label for s in verdict.sentences] == ["entailed", "entailed_by_summary"]
+
+
+@pytest.mark.asyncio
 async def test_every_segment_gets_exactly_one_label():
     # Segmentation is the caller's, not the judge's: a reply that skips a
     # segment would shrink the denominator and raise the score, so the contract
