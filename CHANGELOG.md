@@ -47,6 +47,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.46.21] — 2026-08-11
+
+### Changed
+
+- **"knowledge cube" now routes to the Knowledge Queue.** Whisper renders "knowledge queue" as "knowledge cube", and the agent had no way to resolve it. Rewritten deterministically before the LLM sees the turn, landing on `knowledge queue` — a registered speech alias for the `kp_queue` subscription, so routing works end to end. This surface was previously on the file's dropped list as "possibly a real product / metaphor in the domain"; re-added after hitting it in practice, since the rule fires on the two-word sequence and "knowledge cube" is not a standard term, while "data cube" / "OLAP cube" stay untouched. (`config/stt_rewrites.yaml`)
+
+---
+
 ## [0.46.20] — 2026-08-10
 
 ### Changed
