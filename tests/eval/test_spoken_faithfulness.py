@@ -191,9 +191,9 @@ def test_scorer_pools_the_judged_turn_into_one_score(tmp_path, monkeypatch):
     from core.verification import SpokenSentence, SpokenTurnVerdict
 
     db = tmp_path / "sessions.db"
-    _fixture_session(db)
+    _fixture_session(db, spoken="One. Two. Three. Four.")
 
-    async def fake_judge(claims, summary, spoken, **kw):
+    async def fake_judge(claims, summary, segments, **kw):
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence="a", label="entailed"),
@@ -216,8 +216,8 @@ def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
 
     seen = {}
 
-    async def fake_judge(claims, summary, spoken, **kw):
-        seen.update(claims=claims, summary=summary, spoken=spoken)
+    async def fake_judge(claims, summary, segments, **kw):
+        seen.update(claims=claims, summary=summary, segments=segments)
         return SpokenTurnVerdict(
             sentences=[SpokenSentence(sentence="a", label="entailed")]
         )
@@ -324,8 +324,8 @@ def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
 
     judged: list[str] = []
 
-    async def fake_judge(claims, summary, spoken, **kw):
-        judged.append(spoken)
+    async def fake_judge(claims, summary, segments, **kw):
+        judged.append(" ".join(segments))
         return SpokenTurnVerdict(
             sentences=[SpokenSentence(sentence="a", label="entailed")]
         )
@@ -401,7 +401,7 @@ def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatc
 
     premises: list[list[str]] = []
 
-    async def fake_judge(claims, summary, spoken, **kw):
+    async def fake_judge(claims, summary, segments, **kw):
         premises.append(claims)
         return SpokenTurnVerdict(
             sentences=[SpokenSentence(sentence="a", label="entailed")]
@@ -442,7 +442,7 @@ def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
 
     premises: list[list[str]] = []
 
-    async def fake_judge(claims, summary, spoken, **kw):
+    async def fake_judge(claims, summary, segments, **kw):
         premises.append(claims)
         return SpokenTurnVerdict(
             sentences=[SpokenSentence(sentence="a", label="entailed")]
@@ -451,6 +451,28 @@ def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
     asyncio.run(mod.score_spoken_faithfulness("s-two", db_path=db))
     assert premises[1] == ["Article B says Y."]
+
+
+def test_judge_omitting_a_sentence_cannot_raise_the_score(tmp_path, monkeypatch):
+    # The judge used to both segment the turn and label the segments, so a
+    # sentence it silently dropped never entered the numerator — it shrank the
+    # denominator and RAISED the score. Segmentation is ours now: a reply that
+    # doesn't label every segment is a failed judge call, and the turn is
+    # dropped rather than scored on a shrunken n.
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+
+    db = tmp_path / "sessions.db"
+    _fixture_session(db, spoken="Grounded one. Grounded two. Invented three.")
+
+    async def lazy_judge(claims, summary, segments, **kw):
+        return SpokenTurnVerdict(
+            sentences=[SpokenSentence(sentence="Grounded one.", label="entailed")]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", lazy_judge)
+    assert asyncio.run(mod.score_spoken_faithfulness("s-spoken", db_path=db)) == {}
 
 
 def test_coach_turn_is_not_mistaken_for_the_spoken_answer():

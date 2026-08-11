@@ -22,11 +22,25 @@ async def test_ungrounded_sentence_is_labelled_orphan():
     # something neither the claims nor the summary mention — the main-agent
     # drift this check exists to catch.
     claims = ["The model was trained on 12 billion tokens."]
-    spoken = (
-        "The model was trained on 12 billion tokens. "
-        "It also beat GPT-4 on every benchmark they ran."
-    )
-    verdict = await judge_spoken_turn(claims, None, spoken)
-    labels = {s.sentence: s.label for s in verdict.sentences}
-    added = next(s for s in labels if "GPT-4" in s)
-    assert labels[added] == "orphan"
+    segments = [
+        "The model was trained on 12 billion tokens.",
+        "It also beat GPT-4 on every benchmark they ran.",
+    ]
+    verdict = await judge_spoken_turn(claims, None, segments)
+    assert [s.label for s in verdict.sentences] == ["entailed", "orphan"]
+
+
+@pytest.mark.asyncio
+async def test_every_segment_gets_exactly_one_label():
+    # Segmentation is the caller's, not the judge's: a reply that skips a
+    # segment would shrink the denominator and raise the score, so the contract
+    # is one label per segment, in order — including for the question, which
+    # gets `not_assertion` rather than being dropped.
+    claims = ["Retrieval is chunk-based."]
+    segments = [
+        "Retrieval is chunk-based.",
+        "What part of that stands out to you?",
+    ]
+    verdict = await judge_spoken_turn(claims, None, segments)
+    assert len(verdict.sentences) == 2
+    assert verdict.sentences[1].label == "not_assertion"

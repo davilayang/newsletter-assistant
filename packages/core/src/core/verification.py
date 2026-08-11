@@ -50,7 +50,7 @@ over-rejected. When torn between ground and hedge/reject, do NOT default to grou
 
 class SpokenSentence(BaseModel):
     sentence: str
-    label: Literal["entailed", "orphan", "distorted"]
+    label: Literal["entailed", "orphan", "distorted", "not_assertion"]
 
 
 class SpokenTurnVerdict(BaseModel):
@@ -69,45 +69,51 @@ class SpokenTurnVerdict(BaseModel):
         return value
 
 
-SPOKEN_RUBRIC = """Segment the SPOKEN TURN into assertion-bearing sentences and label each
-one against the CLAIMS (and the FETCH SUMMARY, when one is given).
+SPOKEN_RUBRIC = """Label each numbered SEGMENT of the spoken turn against the CLAIMS
+(and the FETCH SUMMARY, when one is given).
 
-- entailed  — supported by at least one claim, OR by the fetch summary.
-- orphan    — asserts something NEITHER the claims NOR the summary cover
-              (parametric knowledge, an earlier turn, or a fabrication).
-- distorted — the underlying claim IS covered, but the sentence overstates it,
-              contradicts it, widens its scope, or drops a stated condition.
+- entailed      — supported by at least one claim, OR by the fetch summary.
+- orphan        — asserts something NEITHER the claims NOR the summary cover
+                  (parametric knowledge, an earlier turn, or a fabrication).
+- distorted     — the underlying claim IS covered, but the segment overstates
+                  it, contradicts it, widens its scope, or drops a stated
+                  condition.
+- not_assertion — asserts nothing about the content, so it can be neither
+                  grounded nor ungrounded. Use for any QUESTION the agent asks
+                  the user (e.g. "What part of this stands out to you?"),
+                  greetings, offers to continue, and hand-backs. Asking the
+                  user to think is a wanted behaviour and must not cost the
+                  score.
 
 Judge `distorted` against the CLAIMS only — they are the verified reference.
 The summary only widens what counts as `entailed` rather than `orphan`; it is
 itself unverified, so never treat it as a distortion reference.
 
-Label ONLY sentences that assert something about the content. Omit every other
-sentence from your output entirely — do not label it at all. Omit in particular:
-any QUESTION the agent asks the user (e.g. "What part of this stands out to
-you?"), greetings, offers to continue, and hand-backs. A question asserts
-nothing, so it can be neither grounded nor ungrounded; labelling one `orphan`
-is a bug, because asking the user to think is a wanted behaviour and must not
-cost the score.
+Return EXACTLY one entry per numbered segment, in the same order, and copy the
+segment text into `sentence` unchanged. Never merge, split, skip, or reorder
+segments: a missing entry makes the whole turn unscoreable rather than
+silently shrinking what gets counted.
 
-Leak-averse: an ungrounded or overstated sentence passed as entailed is far
+Leak-averse: an ungrounded or overstated segment passed as entailed is far
 worse than honest relay marked orphan. When torn, do NOT default to entailed."""
 
 
 async def judge_spoken_turn(
     claims: list[str],
     summary: str | None,
-    spoken: str,
+    segments: list[str],
     *,
     model: str = DEFAULT_JUDGE,
 ) -> SpokenTurnVerdict:
-    """Label each assertion-bearing sentence of the turn the user actually heard.
+    """Label each segment of the turn the user actually heard.
 
     Premise = the sub-agent's `claims` ∪ the fetch `summary` for the same
     content (both source-derived; `summary` may be None, in which case
     summary-grounded sentences count `orphan` and the pooled score reads
-    lower). Hypothesis = `spoken`. One call returns the whole per-sentence list
-    — decomposition in one call, not multi-call FActScore.
+    lower). Hypothesis = `segments`, split by the caller so the judge cannot
+    quietly choose its own denominator — it labels a fixed list, and the caller
+    checks it returned one entry per segment. One call returns the whole list —
+    decomposition in one call, not multi-call FActScore.
     """
     extra: dict[str, Any] = {"temperature": 0.0} if "haiku" in model else {}
     chat = ChatAnthropic(  # type: ignore[call-arg]  # model/max_tokens are pydantic populate-by-name aliases mypy doesn't resolve
@@ -118,10 +124,11 @@ async def judge_spoken_turn(
         **extra,
     )
     claims_block = "\n".join(f"- {c}" for c in claims) or "(none)"
+    segments_block = "\n".join(f"{i}. {s}" for i, s in enumerate(segments))
     packet = (
         f"CLAIMS:\n{claims_block}\n\n"
         f"FETCH SUMMARY:\n{summary or '(none available)'}\n\n"
-        f"SPOKEN TURN:\n{spoken}"
+        f"SPOKEN TURN SEGMENTS ({len(segments)}):\n{segments_block}"
     )
     verdict = await chat.with_structured_output(SpokenTurnVerdict).ainvoke(
         f"{SPOKEN_RUBRIC}\n\n{packet}"

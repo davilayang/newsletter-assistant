@@ -16,7 +16,7 @@ which is stored verbatim on both sides (`core_llm_calls.output` and
 
 import logging
 
-from core.grounding import ContentAnswer
+from core.grounding import ContentAnswer, build_citable_units
 from core.verification import judge_spoken_turn
 from knowledge import session_store
 
@@ -183,10 +183,19 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
             continue
         content_id = call.content_id if call else None
         summary = _fetch_summary(content_id, tool_calls)
+        segments = build_citable_units(spoken)
         try:
             verdict = await judge_spoken_turn(
-                _claims_so_far(pairs[: i + 1], content_id), summary, spoken
+                _claims_so_far(pairs[: i + 1], content_id), summary, segments
             )
+            if len(verdict.sentences) != len(segments):
+                # The judge did not label every segment. Scoring the partial
+                # reply would shrink the denominator and RAISE the score, so the
+                # turn is unscoreable, not passing.
+                raise ValueError(
+                    f"judge returned {len(verdict.sentences)} labels for "
+                    f"{len(segments)} segments"
+                )
         except Exception:
             logger.warning(
                 "spoken-turn judge failed for session %s", session_id, exc_info=True
