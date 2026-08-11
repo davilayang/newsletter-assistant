@@ -3047,6 +3047,7 @@ version = "0.47.0"
 source = { editable = "packages/eval" }
 dependencies = [
     { name = "anthropic" },
+    { name = "livekit-agents" },
     { name = "newsletter-knowledge" },
     { name = "openai" },
     { name = "pydantic" },
@@ -3056,6 +3057,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=0.40" },
+    { name = "livekit-agents", specifier = ">=1.0" },
     { name = "newsletter-knowledge", editable = "packages/knowledge" },
     { name = "openai", specifier = ">=2.0" },
     { name = "pydantic", specifier = ">=2" },

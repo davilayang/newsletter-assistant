@@ -20,7 +20,13 @@ for the closed 5-role vocabulary each category owns exactly one of.
 
 `eval._shared` is not an eval surface — cross-category substrate only
 (`common.py`: `load_source` + `load_golden`; `eval_client.py`:
-`build_eval_client`). No category-specific logic belongs there.
+`build_eval_client` for the LLM-judge/model-mode paths that still call the
+OpenAI SDK directly; `prod_chat_ctx.py`: `build_chat_ctx` — fixture turns to
+the LiveKit `ChatContext` production sends the model; `prod_llm.py`:
+`build_llm` / `run_turn` — drives the LLM object `agent.model_factory` builds
+from `config/models.yaml`, so `llm_probe` and `agent_session` (LLM mode)
+exercise production's own model/API-surface/kwargs instead of a
+harness-built request). No category-specific logic belongs there.
 
 > **Naming note.** `eval.session_replays` (forensic re-run of *recorded production
 > sessions*) is distinct from `agent_session.mode: replay` (YAML-authored
@@ -64,7 +70,7 @@ uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limi
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
 ```
 
-Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe`, `agent_session` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`).
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe`, `agent_session` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`) — both vars still gate test collection (and `EVAL_MODEL` still picks the model for `llm_probe`'s `response_llm_judge` rubric checks), but for `llm_probe` and `agent_session` (LLM mode) `EVAL_MODEL` no longer selects the model that answers the probe/fixture turn itself — that model, and its API surface, come from `config/models.yaml` via `agent.model_factory`.
 
 ## Improvement flywheel
 
@@ -140,6 +146,10 @@ packages/eval/
 ├── src/eval/
 │   ├── __init__.py                    ← re-exports session_scores checks
 │   ├── _shared/                       ← cross-category substrate (not a surface)
+│   │   ├── common.py                  ← load_source, load_golden
+│   │   ├── eval_client.py             ← build_eval_client (LLM-judge / model-mode SDK calls)
+│   │   ├── prod_chat_ctx.py           ← build_chat_ctx — fixture turns → LiveKit ChatContext
+│   │   └── prod_llm.py                ← build_llm, run_turn — drives production's LLM object
 │   ├── ab_tests/                      ← decision-race: candidate vs candidate
 │   │   └── extraction/                ← extraction-prompt A/B
 │   │       ├── README.md
