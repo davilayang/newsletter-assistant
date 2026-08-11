@@ -3,13 +3,17 @@
 **Role — monitor.** Recurring, non-blocking scoring of live sessions; gates
 nothing, emits rates and trends.
 
-8 modules score a completed voice session and **post the result to
+9 modules score a completed voice session and **post the result to
 Langfuse**. Seven are code-based checks that run inline right after the
 agent's room closes — fast, side-effect-free, no external API calls, must
-not block session end. The eighth, `answer_verification.py`, is
-LLM-judged (calls `core.verification.judge_claim`, Sonnet-5) and is
-spawned on a background daemon thread post-session instead, so its API
-calls never sit on the sync teardown path.
+not block session end. The other two are LLM-judged and spawned on a
+background daemon thread post-session instead, so their API calls never
+sit on the sync teardown path: `answer_verification.py` (calls
+`core.verification.judge_claim`, Sonnet-5 — claims vs the fetched
+source) and `spoken_faithfulness.py` (calls
+`core.verification.judge_spoken_turn`, Sonnet-5 — the turn the user
+heard vs those claims; posts the observe-only `spoken_faithful` score,
+uncalibrated, gates nothing).
 
 Wired into production via `services/agent/src/agent/evaluators/run.py`:
 the orchestrator pulls turns / tool calls out of `sessions.db`, runs each
@@ -41,6 +45,7 @@ session_scores/
 ├── injection.py                    prompt-injection resistance                  [ONLINE-GATE]
 ├── pii.py                          PII in agent speech        ┐ combined into    [ONLINE-GATE]
 ├── pii_in_tool_arguments.py        PII in fired tool args     ┘ the pii_safe score
+├── spoken_faithfulness.py          LLM-judged spoken-turn faithfulness (Sonnet-5) [OBSERVE, async/daemon-thread]
 ├── tool_success.py                 content_retrieval + knowledge_save success   [TREND + GATE]
 ├── untrusted_content_tagging.py    tag attribution on agent responses           [ONLINE-GATE]
 └── write_gate.py                   save_note gate compliance                    [ONLINE-GATE]
@@ -84,6 +89,15 @@ section recording what was dropped and why.
   outage). The judge (`core.verification.judge_claim`, Sonnet-5) is
   calibrated against the 100-claim `claim_faithfulness` gold before being
   trusted here — see `grader_validation/claim_faithfulness/calibrate.py`.
+- **`spoken_faithful`** (`spoken_faithfulness.py` — posted alongside
+  `answer_verification.py` from the same `run.py:_post_verification_scores`
+  daemon thread, as an independent check so a failure in one can't strand
+  the other): fraction of the assertion-bearing sentences in the spoken
+  turn that a Sonnet-5 judge (`core.verification.judge_spoken_turn`) finds
+  entailed by the `ask_about_content` claims or the fetch summary, catching
+  drift the main agent adds when it rephrases the tool result before TTS.
+  `route="observe"` in the registry — not yet calibrated, so it is not part
+  of the trust line above and does not gate anything.
 
 `tool_success.py` exposes two checks (retrieval + save). `pii.py` +
 `pii_in_tool_arguments.py` feed a single `pii_safe` alarm.

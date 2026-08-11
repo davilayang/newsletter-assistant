@@ -210,7 +210,7 @@ packages/
     wiki_pages.py         # Read-only adapter over kp's synthesized entity wiki on the RO /kp-data mount — fetch_entity(entity_id) reads _index/resolve.json (entity_id→file, schema_version) + rendered .md frontmatter → WikiPage (vetted summary + related-title tie-backs; raw prose body deliberately unused). Never touches wiki.db; degrades to None (never raises) on missing/old-format/pruned/malformed input. Recall's wiki lane: search_wiki (vector) → fetch_entity (file)
 
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
-    session_scores/       # Runtime scorers (7 modules): write_gate, pii, injection, tool_success, context_pressure, …
+    session_scores/       # Runtime scorers (9 modules): write_gate, pii, pii_in_tool_arguments, injection, tool_success, context_pressure, untrusted_content_tagging, answer_verification, spoken_faithfulness
     ab_tests/extraction/  # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
     merge_gates/          # Pre-merge regression floors — one shipped subject vs a committed baseline each
       llm_probe/          #   LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)

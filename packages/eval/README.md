@@ -16,7 +16,7 @@ for the closed 5-role vocabulary each category owns exactly one of.
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-claim gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
 | `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape), `session_summary` (the summariser prompt contract) | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md), [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md), [`src/eval/merge_gates/answer_faithfulness/README.md`](src/eval/merge_gates/answer_faithfulness/README.md), [`src/eval/merge_gates/session_summary/README.md`](src/eval/merge_gates/session_summary/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
-| `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; one LLM-judged score (`answer_verification.py`, Sonnet-5) runs off the sync path on a daemon thread | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
+| `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
 `eval._shared` is not an eval surface — cross-category substrate only
 (`common.py`: `load_source` + `load_golden`; `eval_client.py`:
@@ -74,7 +74,7 @@ Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close 
 
 Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `merge_gates/` catches pre-deploy regressions; `session_scores/` catches production drift; `ab_tests/` keeps prompt iterations honest; `session_replays/` localises forensic root cause; `grader_validation/` keeps the judges that score the others honest.
 
-The structural split is load-bearing: `session_scores` is **fast, side-effect-free, and must not block session end** — its one LLM-judged score (`answer_verification.py`) runs off the sync path on a background thread instead of inline; `merge_gates`, `ab_tests`, and `grader_validation` **call real LLMs** on the request/CI path and are run by hand or in CI when iterating on a prompt.
+The structural split is load-bearing: `session_scores` is **fast, side-effect-free, and must not block session end** — its two LLM-judged scores (`answer_verification.py`, `spoken_faithfulness.py`) run off the sync path on background threads instead of inline; `merge_gates`, `ab_tests`, and `grader_validation` **call real LLMs** on the request/CI path and are run by hand or in CI when iterating on a prompt.
 
 ## Iteration workflow — landing prompt / code changes with receipts
 
@@ -175,7 +175,7 @@ packages/eval/
 │   │   └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
 │   └── session_scores/                ← monitor: online Langfuse scorers
 │       ├── README.md
-│       └── ... (8 scorer modules — 7 deterministic + 1 LLM-judged, daemon-thread)
+│       └── ... (9 scorer modules — 7 deterministic + 2 LLM-judged, daemon-thread)
 └── pyproject.toml
 ```
 
