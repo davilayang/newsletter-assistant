@@ -185,6 +185,36 @@ def _fetch_summary(content_id: str | None, tool_calls) -> str | None:
     )
 
 
+def _check_alignment(verdict, segments: list[str]) -> None:
+    """Raise unless the verdict labels exactly these segments, in this order.
+
+    The scorer segments the turn and the judge is asked to echo each segment
+    back beside its label, so both halves of that contract are checkable. A
+    missing label would shrink the denominator and RAISE the score; a full set
+    of labels attached to the wrong segments scores a plausible-looking number
+    off a wrong alignment. Neither is a passing turn — the caller drops it, and
+    the coverage floor then suppresses the session.
+
+    Compared on collapsed whitespace and case, since a model echoing text back
+    routinely re-spaces or re-cases it without changing which segment it meant.
+    """
+    if len(verdict.sentences) != len(segments):
+        raise ValueError(
+            f"judge returned {len(verdict.sentences)} labels for "
+            f"{len(segments)} segments"
+        )
+    for i, (labelled, segment) in enumerate(zip(verdict.sentences, segments)):
+        if _normalise(labelled.sentence) != _normalise(segment):
+            raise ValueError(
+                f"judge label {i} echoes {labelled.sentence!r}, "
+                f"not its segment {segment!r}"
+            )
+
+
+def _normalise(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
 def _persist_verdict(session_id, claims, summary, segments, verdict, db_path) -> None:
     """Store one judged turn — premise in, labels out — as a `core_llm_calls`
     row so a dip is diagnosable without re-running the judge.
@@ -255,14 +285,7 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
         claims = _claims_so_far(pairs[: i + 1], content_id)
         try:
             verdict = await judge_spoken_turn(claims, summary, segments)
-            if len(verdict.sentences) != len(segments):
-                # The judge did not label every segment. Scoring the partial
-                # reply would shrink the denominator and RAISE the score, so the
-                # turn is unscoreable, not passing.
-                raise ValueError(
-                    f"judge returned {len(verdict.sentences)} labels for "
-                    f"{len(segments)} segments"
-                )
+            _check_alignment(verdict, segments)
         except Exception:
             logger.warning(
                 "spoken-turn judge failed for session %s", session_id, exc_info=True

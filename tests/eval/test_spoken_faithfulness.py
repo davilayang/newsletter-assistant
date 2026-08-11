@@ -213,12 +213,11 @@ def test_scorer_pools_the_judged_turn_into_one_score(tmp_path, monkeypatch):
     _fixture_session(db, spoken="One. Two. Three. Four.")
 
     async def fake_judge(claims, summary, segments, **kw):
+        labels = ["entailed", "entailed", "entailed", "orphan"]
         return SpokenTurnVerdict(
             sentences=[
-                SpokenSentence(sentence="a", label="entailed"),
-                SpokenSentence(sentence="b", label="entailed"),
-                SpokenSentence(sentence="c", label="entailed"),
-                SpokenSentence(sentence="d", label="orphan"),
+                SpokenSentence(sentence=seg, label=label)
+                for seg, label in zip(segments, labels)
             ]
         )
 
@@ -238,7 +237,9 @@ def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
     async def fake_judge(claims, summary, segments, **kw):
         seen.update(claims=claims, summary=summary, segments=segments)
         return SpokenTurnVerdict(
-            sentences=[SpokenSentence(sentence="a", label="entailed")]
+            sentences=[
+                SpokenSentence(sentence=seg, label="entailed") for seg in segments
+            ]
         )
 
     monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
@@ -346,7 +347,9 @@ def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
     async def fake_judge(claims, summary, segments, **kw):
         judged.append(" ".join(segments))
         return SpokenTurnVerdict(
-            sentences=[SpokenSentence(sentence="a", label="entailed")]
+            sentences=[
+                SpokenSentence(sentence=seg, label="entailed") for seg in segments
+            ]
         )
 
     monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
@@ -423,7 +426,9 @@ def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatc
     async def fake_judge(claims, summary, segments, **kw):
         premises.append(claims)
         return SpokenTurnVerdict(
-            sentences=[SpokenSentence(sentence="a", label="entailed")]
+            sentences=[
+                SpokenSentence(sentence=seg, label="entailed") for seg in segments
+            ]
         )
 
     monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
@@ -464,7 +469,9 @@ def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
     async def fake_judge(claims, summary, segments, **kw):
         premises.append(claims)
         return SpokenTurnVerdict(
-            sentences=[SpokenSentence(sentence="a", label="entailed")]
+            sentences=[
+                SpokenSentence(sentence=seg, label="entailed") for seg in segments
+            ]
         )
 
     monkeypatch.setattr(mod, "judge_spoken_turn", fake_judge)
@@ -529,7 +536,9 @@ def test_a_judge_outage_suppresses_the_score_rather_than_posting_a_survivor(
         if calls["n"] == 2:
             raise RuntimeError("529 overloaded")
         return SpokenTurnVerdict(
-            sentences=[SpokenSentence(sentence="a", label="entailed")]
+            sentences=[
+                SpokenSentence(sentence=seg, label="entailed") for seg in segments
+            ]
         )
 
     monkeypatch.setattr(mod, "judge_spoken_turn", flaky_judge)
@@ -568,6 +577,32 @@ def test_the_verdict_is_readable_back_after_the_run(tmp_path, monkeypatch):
     rows = get_core_llm_calls("s-spoken", caller_name="spoken_turn_judge", db_path=db)
     labels = [s["label"] for s in json.loads(rows[0].output)["sentences"]]
     assert labels == ["entailed", "orphan"]
+
+
+def test_labels_attached_to_the_wrong_segments_fail_the_turn(tmp_path, monkeypatch):
+    # Checking only that the judge returned the RIGHT NUMBER of labels closes
+    # half the hole: a reply with the right count but the labels attached to the
+    # wrong segments scores a plausible-looking number off a wrong alignment,
+    # silently. The judge is asked to echo each segment back, so a returned
+    # sentence that doesn't match its segment means the alignment is not
+    # trustworthy and the turn is unscoreable.
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+
+    db = tmp_path / "sessions.db"
+    _fixture_session(db, spoken="Grounded one. Invented two.")
+
+    async def misaligned_judge(claims, summary, segments, **kw):
+        return SpokenTurnVerdict(
+            sentences=[
+                SpokenSentence(sentence="Invented two.", label="entailed"),
+                SpokenSentence(sentence="Grounded one.", label="orphan"),
+            ]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", misaligned_judge)
+    assert asyncio.run(mod.score_spoken_faithfulness("s-spoken", db_path=db)) == {}
 
 
 def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
