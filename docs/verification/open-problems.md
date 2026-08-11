@@ -149,9 +149,11 @@ summary, not as current behaviour.
    scorer skips a turn whose judge call failed and carries on, so if the judge dies on
    two of three turns the score still posts, computed from the one survivor, reading like
    a full measurement. This is exactly the failure the `claims→source` check guards with
-   `answer_judged_coverage` (an outage posts a visible 0.0) plus a floor that suppresses
-   its headline below 0.8 — the pooling was copied from that check without the guard that
-   makes pooling safe. Fix: track judged-vs-eligible turns and suppress emission below a
+   a judged-coverage measure plus a floor that suppresses its headline below 0.8 — the
+   pooling was copied from that check without the guard that makes pooling safe. (At the
+   time, that check also posted coverage as its own `answer_judged_coverage` score, so an
+   outage showed up as a visible 0.0; the holder-model migration on 2026-08-11 folded it
+   into suppression + an error log, matching what this hole's fix does here.) Fix: track judged-vs-eligible turns and suppress emission below a
    floor, so a partially-judged session posts nothing rather than a flattering fraction.
    Related but separate: a total failure now logs at error level and the score is simply
    absent, and absence on a dashboard reads as "no sessions ran" rather than "the scorer
@@ -251,6 +253,34 @@ Still open after this pass, and unchanged by it: a total scorer failure is still
 log-visible, not board-visible (§5's residual gap), and the fetch summary in the premise
 is still itself unverified — `entailed_by_summary` makes the reliance measurable but does
 not check it.
+
+### Accepted tradeoff — judge health is no longer a board tile (2026-08-11)
+
+The holder-model migration stopped posting `answer_judged_coverage`, the score that
+carried the fraction of a session's claims that came back with a judge verdict. What
+that costs, stated rather than argued away:
+
+- **A suppression is still board-visible, no log needed.** `answer_structural_integrity`
+  posts whenever the session had claims, and `evidence_grounded` posts only when coverage
+  clears 0.8 — so *structural present + holder absent* means exactly "suppressed", and it
+  is queryable in Langfuse without reading a line of log output.
+- **The magnitude is not.** Coverage 0.3 and coverage 0.79 both read as "holder absent".
+  The counts survive only in the error log.
+- **The band just under full coverage was the real hole, and is now logged.** A shortfall
+  that clears the floor (say 9 of 10 claims judged) still posts the holder and never
+  trips the error path, so before this it produced no signal anywhere at all. That case
+  now logs at warning. This was the one thing the retired score still genuinely saw, and
+  it is where a judge degrading gradually would show up first.
+- **Residual, accepted:** nothing alerts on either log. Container logs are read by hand,
+  so a warning nobody greps is only marginally better than silence. The upgrade, if the
+  signal ever earns it, is an alert on the log line — not a second board tile, since a
+  measurement-health metric on the board is the clutter the holder model exists to stop.
+
+Scale note for anyone re-opening this: coverage can only land in the silent `[0.8, 1.0)`
+band once a session carries **≥5 claims** (with 3 claims the only possible values are 0,
+0.33, 0.67, 1.0). Across all of prod to date the deepest session carried 3 claims, so the
+band was empty when this was decided — the warning is there for when sessions get deeper,
+which is the direction the work is going.
 
 ## Standing problems not yet in the Bugs DB
 

@@ -27,9 +27,8 @@ EXPECTED_NAMES = frozenset(
         "answer_uncited_rate",
         "answer_dangling_rate",
         "answer_claim_count",
-        "answer_fabrication_free",
-        "answer_judged_coverage",
         "answer_structural_integrity",
+        "evidence_grounded",
         "spoken_faithful",
     }
 )
@@ -37,6 +36,22 @@ EXPECTED_NAMES = frozenset(
 
 def test_registry_matches_posted_scores():
     assert SCORE_NAMES == EXPECTED_NAMES
+
+
+def test_the_board_carries_exactly_the_two_stage_holders():
+    # The holder model puts ONE surface-neutral score on the board per
+    # verification link: evidence_grounded (claims->source, calibrated) and
+    # spoken_faithful (prose->claims, observe-only until its gold clears). Every
+    # per-surface subscore, including the deterministic structural one, sits on
+    # the observe drill layer — a new answer_* tile on online_trend means the
+    # board grew a second headline for the same link.
+    trend = {
+        c.name
+        for c in SCORE_CONFIGS
+        if c.name.startswith(("answer_", "evidence_", "spoken_"))
+        and c.route == "online_trend"
+    }
+    assert trend == {"evidence_grounded"}
 
 
 def test_names_unique():
