@@ -5,8 +5,17 @@ The sibling `claims→source` check (`answer_verification`) asks whether those
 claims are grounded in the fetched article. This module checks the next link — the main agent rephrases the tool result
 before TTS, and that rephrasing can add ungrounded material (orphan) or
 overstate a covered claim (distorted). Posts one observe-only score,
-`spoken_faithful` = entailed / n_sentences, pooled over every drill-down turn
-in the session; 1.0 = every spoken assertion cleanly backed.
+`spoken_faithful` = backed / assertion-bearing segments, pooled over every
+drill-down turn in the session; 1.0 = every spoken assertion cleanly backed.
+
+The shape, end to end: each `ask_about_content` claims row is bound to the tool
+call that returned it (consuming each call once), the turn it was spoken in is
+found in the event timeline, that turn is split into segments HERE — not by the
+judge, which would otherwise own its own denominator — and judged against every
+claim established about the same article so far in the session, plus the fetch
+summary. Every eligible turn must come back judged or the session posts nothing:
+a judge outage is a measurement failure, not an agent failure. Each verdict is
+persisted so a dip names the sentence that caused it.
 
 There is no FK between a claims row (`core_llm_calls`) and the spoken turn
 (`events`), so the join is made at score time on the `rendered_answer` string,
@@ -20,6 +29,7 @@ import logging
 from core.grounding import ContentAnswer, build_citable_units
 from core.verification import DEFAULT_JUDGE, SPOKEN_RUBRIC, judge_spoken_turn
 from knowledge import session_store
+from knowledge.session_store import ToolCallRow
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +71,9 @@ def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     return {"spoken_faithful": clean / len(assertions)}
 
 
-def pair_rows_to_calls(rows, tool_calls) -> list[tuple[ContentAnswer, object | None]]:
+def pair_rows_to_calls(
+    rows, tool_calls
+) -> list[tuple[ContentAnswer, ToolCallRow | None]]:
     """Bind each claims row to the tool call that returned it, consuming each
     call at most once.
 
@@ -75,7 +87,7 @@ def pair_rows_to_calls(rows, tool_calls) -> list[tuple[ContentAnswer, object | N
     malformed); the caller skips it.
     """
     used: set[int] = set()
-    pairs: list[tuple[ContentAnswer, object | None]] = []
+    pairs: list[tuple[ContentAnswer, ToolCallRow | None]] = []
     for row in rows:
         try:
             answer = ContentAnswer.model_validate_json(row.output)
