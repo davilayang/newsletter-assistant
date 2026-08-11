@@ -98,9 +98,9 @@ The elected direction above shipped as one post-session score, `spoken_faithful`
 assertion-bearing sentences and labels each `entailed` / `orphan` / `distorted` against
 that turn's drill-down claims plus the fetch summary for the same content. It was
 deliberately merged **before** its calibration gold, so the number is a plumbing
-demonstration, not a measurement. Four holes were identified during the build and left
+demonstration, not a measurement. Five holes were identified during the build and left
 open on purpose — recorded here so the calibration work does not re-derive them, and so
-nobody reads the live number as if they were closed. All four change *which sentences get
+nobody reads the live number as if they were closed. The first four change *which sentences get
 flagged*, so closing them AFTER a human gold is labelled would invalidate that gold: the
 fix belongs before calibration, not after.
 
@@ -141,7 +141,19 @@ fix belongs before calibration, not after.
    table: `core_llm_calls` already stores any caller's full input/output payload, and the
    judge is just another caller.
 
-A fifth issue was found and **fixed** during the same build rather than deferred: the
+5. **No coverage guard — partial judging is indistinguishable from complete.** The
+   scorer skips a turn whose judge call failed and carries on, so if the judge dies on
+   two of three turns the score still posts, computed from the one survivor, reading like
+   a full measurement. This is exactly the failure the `claims→source` check guards with
+   `answer_judged_coverage` (an outage posts a visible 0.0) plus a floor that suppresses
+   its headline below 0.8 — the pooling was copied from that check without the guard that
+   makes pooling safe. Fix: track judged-vs-eligible turns and suppress emission below a
+   floor, so a partially-judged session posts nothing rather than a flattering fraction.
+   Related but separate: a total failure now logs at error level and the score is simply
+   absent, and absence on a dashboard reads as "no sessions ran" rather than "the scorer
+   broke" — worth a visible signal once anyone reads this trend.
+
+A further issue was found and **fixed** during the same build rather than deferred: the
 judge labelled a question the agent asked the user (*"What part of this use case stands
 out to you?"*) as `orphan`. A question asserts nothing, so it can be neither grounded nor
 ungrounded — and penalising one taxes the articulation-prompting behaviour the product

@@ -1,8 +1,8 @@
-"""Stage-2 post-session score for `ask_about_content`: is the turn the user
+"""The `prose→claims` check for `ask_about_content`: is the turn the user
 actually HEARD a faithful projection of the claims the sub-agent committed?
 
-Stage 1 (`answer_verification`) checks sub-agent claims against the source.
-This module checks the next hop — the main agent rephrases the tool result
+The sibling `claims→source` check (`answer_verification`) asks whether those
+claims are grounded in the fetched article. This module checks the next link — the main agent rephrases the tool result
 before TTS, and that rephrasing can add ungrounded material (orphan) or
 overstate a covered claim (distorted). Posts one observe-only score,
 `spoken_faithful` = entailed / n_sentences, pooled over every drill-down turn
@@ -31,7 +31,7 @@ _FILLER_PREFIX = "Let me look that up in the"
 
 def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     """Pool per-sentence labels across ALL drill-down turns in the session into
-    the single `spoken_faithful` rate (mirrors Stage 1 pooling every claim,
+    the single `spoken_faithful` rate (mirrors the claims→source check pooling every claim,
     rather than macro-averaging per call). 1.0 = good.
 
     `entailed / n` collapses coverage and faithfulness into one number: an

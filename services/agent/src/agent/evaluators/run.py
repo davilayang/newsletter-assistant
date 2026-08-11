@@ -195,22 +195,37 @@ def post_scores_to_langfuse(
     )
 
 
-def _verification_scores(session_id: str) -> dict[str, float]:
-    """Stage 1 (claims vs source) + Stage 2 (spoken turn vs claims), merged.
+def _post_verification_scores(session_id: str, *, trace_id, langfuse) -> None:
+    """Run each post-session verification check and post its scores.
 
-    Each stage gets its own try: Stage 1 is the calibrated trust line and must
-    still post when Stage 2 — newer, observe-only — fails.
+    Two independent checks, named for the link each one verifies:
+    `claims→source` (are the sub-agent's committed claims grounded in the
+    fetched article?) and `prose→claims` (is the turn the user heard faithful
+    to those claims?). They share nothing but the session id, so each computes
+    and posts on its own — composing them into one dict would couple them, and
+    a failure in either would strand the other's finished work. A failure is an
+    error, not a warning: it means this session has no trust reading at all.
     """
     import asyncio
 
-    scores = asyncio.run(score_answer_verification(session_id))
-    try:
-        scores.update(asyncio.run(score_spoken_faithfulness(session_id)))
-    except Exception:
-        logger.warning(
-            "Spoken-faithfulness scoring failed for %s", session_id, exc_info=True
-        )
-    return scores
+    checks = (
+        ("claims→source", score_answer_verification),
+        ("prose→claims", score_spoken_faithfulness),
+    )
+    for link, check in checks:
+        try:
+            scores = asyncio.run(check(session_id))
+            if scores:
+                post_scores_to_langfuse(
+                    session_id, scores, trace_id=trace_id, langfuse=langfuse
+                )
+        except Exception:
+            logger.error(
+                "%s verification failed for session %s",
+                link,
+                session_id,
+                exc_info=True,
+            )
 
 
 def spawn_answer_verification(session_id: str) -> None:
@@ -238,15 +253,6 @@ def spawn_answer_verification(session_id: str) -> None:
         return
 
     def _run() -> None:
-        try:
-            scores = _verification_scores(session_id)
-            if scores:
-                post_scores_to_langfuse(
-                    session_id, scores, trace_id=trace_id, langfuse=langfuse
-                )
-        except Exception:
-            logger.warning(
-                "Answer verification failed for %s", session_id, exc_info=True
-            )
+        _post_verification_scores(session_id, trace_id=trace_id, langfuse=langfuse)
 
     threading.Thread(target=_run, name=f"verify-{session_id[:12]}", daemon=True).start()

@@ -1,4 +1,4 @@
-"""Stage-2 judge: does `judge_spoken_turn` label a spoken turn's sentences
+"""The prose→claims judge: does `judge_spoken_turn` label a spoken turn's sentences
 against the sub-agent's claims + the fetch summary?
 
 Live Anthropic call (same hard-wired ChatAnthropic + `settings.anthropic_api_key`
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 async def test_ungrounded_sentence_is_labelled_orphan():
     # The spoken turn relays one covered claim, then adds a sentence about
     # something neither the claims nor the summary mention — the main-agent
-    # drift Stage 2 exists to catch.
+    # drift this check exists to catch.
     claims = ["The model was trained on 12 billion tokens."]
     spoken = (
         "The model was trained on 12 billion tokens. "

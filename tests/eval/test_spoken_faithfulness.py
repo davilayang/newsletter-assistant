@@ -1,7 +1,8 @@
-"""Stage-2 spoken-faithfulness scorer: the join, the aggregation, the scorer.
+"""The prose→claims scorer: the join, the aggregation, the scorer.
 
-Stage 1 checks the sub-agent's claims against the source; Stage 2 checks the
-turn the user actually HEARD against those claims — catching drift the main
+The sibling claims→source check asks whether the sub-agent's claims are
+grounded in the article; this one checks the turn the user actually HEARD
+against those claims — catching drift the main
 agent introduces when it rephrases the tool result before TTS. These cover the
 deterministic parts (joining a claims row to its spoken turn, the score math,
 the end-to-end scorer with a stubbed judge); the judge LLM call is exercised
