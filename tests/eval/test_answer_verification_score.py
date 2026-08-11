@@ -8,6 +8,7 @@ the pure row→claims extraction.
 """
 
 import json
+import logging
 
 from types import SimpleNamespace
 
@@ -59,22 +60,61 @@ def test_packet_matches_calibration_builder():
     )
 
 
-def test_fabrication_free_is_one_minus_reject_rate():
-    # 4 claims all judged, 1 `reject` (fabrication) → headline 3/4; full coverage.
+def test_the_headline_posts_as_the_evidence_grounded_holder():
+    # 4 claims all judged, 1 `reject` (fabrication) → 3/4, posted under the
+    # surface-neutral holder name rather than the old answer_-prefixed one.
     verdicts = ["ground", "ground", "hedge", "reject"]
     scores = aggregate_verification(verdicts, structural_clean=[True] * 4)
-    assert scores["answer_fabrication_free"] == 0.75
-    assert scores["answer_judged_coverage"] == 1.0
+    assert scores["evidence_grounded"] == 0.75
 
 
-def test_headline_suppressed_below_coverage_floor():
-    # 10 claims but only 3 got a judge verdict (partial outage) → coverage 0.3.
-    # Post coverage so the outage is visible, but NOT the fabrication headline —
-    # a "fraction not fabricated" over 30% of claims would mislead the trend.
-    scores = aggregate_verification(["ground", "ground", "reject"], [True] * 10)
-    assert scores["answer_judged_coverage"] == 0.3
-    assert "answer_fabrication_free" not in scores
+def test_a_partial_outage_logs_at_error_instead_of_posting_a_coverage_score(caplog):
+    # 10 claims but only 3 got a judge verdict → 0.3 coverage, under the 0.8
+    # floor. Coverage is no longer its own Langfuse tile (the holder model puts
+    # outage handling in suppression, not on the board), so the ONLY remaining
+    # signal that measurement failed is an error-level log naming the shortfall.
+    with caplog.at_level(logging.ERROR):
+        scores = aggregate_verification(
+            ["ground", "ground", "reject"], [True] * 10, session_id="newsletter-abc123"
+        )
+    assert "evidence_grounded" not in scores
+    assert "answer_judged_coverage" not in scores
     assert scores["answer_structural_integrity"] == 1.0
+    assert "3 of 10" in caplog.text
+    # Identity, so the log finds the session — the outage policy requires it and
+    # nothing else records which session lost its holder.
+    assert "newsletter-abc123" in caplog.text
+
+
+def test_a_shortfall_that_does_not_suppress_still_logs_at_warning(caplog):
+    # 10 claims, 9 judged → 0.9 coverage: over the 0.8 floor, so the holder
+    # posts as normal. Nothing suppressed means the error path never fires, so
+    # without this warning a claim silently lost its verdict and NO surface
+    # anywhere records it — the band between the floor and full coverage was
+    # the one thing the retired answer_judged_coverage score still saw.
+    with caplog.at_level(logging.WARNING):
+        scores = aggregate_verification(
+            ["ground"] * 9, [True] * 10, session_id="newsletter-abc123"
+        )
+    assert scores["evidence_grounded"] == 1.0
+    assert "9 of 10" in caplog.text
+    assert "newsletter-abc123" in caplog.text
+
+
+def test_full_coverage_logs_nothing():
+    # The warning must fire on a shortfall, not on every healthy session.
+    import logging as _logging
+
+    logger = _logging.getLogger("eval.session_scores.answer_verification")
+    records = []
+    handler = _logging.Handler()
+    handler.emit = records.append
+    logger.addHandler(handler)
+    try:
+        aggregate_verification(["ground"] * 4, [True] * 4)
+    finally:
+        logger.removeHandler(handler)
+    assert records == []
 
 
 def test_structural_integrity_is_clean_rate():
@@ -89,15 +129,12 @@ def test_empty_session_posts_nothing():
     assert aggregate_verification([], structural_clean=[]) == {}
 
 
-def test_judge_outage_posts_structural_and_zero_coverage():
+def test_a_total_outage_still_posts_the_deterministic_score():
     # 2 claims exist but every judge call failed (verdicts empty): the
-    # deterministic structural score still posts, coverage is 0, and the
-    # fabrication headline is omitted (never faked from an empty verdict set).
+    # deterministic structural score still posts — it needs no judge — while the
+    # holder is omitted rather than faked from an empty verdict set.
     scores = aggregate_verification([], structural_clean=[True, False])
-    assert scores == {
-        "answer_structural_integrity": 0.5,
-        "answer_judged_coverage": 0.0,
-    }
+    assert scores == {"answer_structural_integrity": 0.5}
 
 
 def test_cap_hit_reads_as_full_coverage_not_outage():
@@ -105,6 +142,5 @@ def test_cap_hit_reads_as_full_coverage_not_outage():
     # cap), all 60 judged fine → coverage is over the 60 submitted, not 100, so
     # a capped session reads fully-covered and keeps its fabrication headline.
     scores = aggregate_verification(["ground"] * 60, [True] * 100, n_submitted=60)
-    assert scores["answer_judged_coverage"] == 1.0
-    assert scores["answer_fabrication_free"] == 1.0
+    assert scores["evidence_grounded"] == 1.0
     assert scores["answer_structural_integrity"] == 1.0

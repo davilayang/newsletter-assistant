@@ -93,13 +93,84 @@ verifier's eval package is slated for deletion — its mechanism was decided aga
 
 An **inclusion rubric** decides which signals earn a live Langfuse tile vs go
 offline ([4-way score rubric](https://app.notion.com/3a3d130d6131818f9672e7aa17f51b57),
-2026-07-20), refined to **precision-first**. The shipped set (part of the 2026-07-30
-judge decision): **`answer_fabrication_free`** (headline, suppressed below 0.8
-judged-coverage), **`answer_judged_coverage`** (the guardrail — makes a partial
-judge outage visible so it can't inflate the headline), **`answer_structural_integrity`**
-(deterministic, works pre-calibration). The overstatement / leap signal is
-**deferred** — E10 showed it noisier than the fabrication score. *(Scores originate
-in the theme-3 judge row.)*
+2026-07-20), refined to **precision-first**. The first shipped set (part of the
+2026-07-30 judge decision) was three flat `answer_*` scores: a fabrication headline,
+a judged-coverage guardrail beside it, and a deterministic structural score. The
+overstatement / leap signal is **deferred** — E10 showed it noisier than the
+fabrication score. *(Scores originate in the theme-3 judge row.)* That flat shape was
+**superseded on 2026-08-11** by the holder model below: the headline is now
+**`evidence_grounded`**, judged-coverage became a suppression input rather than a
+tile, and the structural score moved to the observe drill layer.
+
+**Score model — two stage-holders, surface-pooled** *([decided
+2026-08-10](https://app.notion.com/3b8d130d613181c2b7a7f03d06d054f3), **shipped
+2026-08-11**; supersedes the flat `answer_*` shape above).* Verification is a chain of two link-types, and each is one **holder**
+score, surface-neutral:
+
+- **`evidence_grounded`** — *is the committed evidence real?* The committed
+  evidence (drill-down claims today; fetch-summary claims once theme-7 lands) grounded
+  in the fetched source — 1 minus the judge's fabrication rate. Board tile (calibrated
+  — κ 0.716).
+- **`spoken_faithful`** — *is what the user heard faithful to that evidence?* The
+  spoken turn, which the main LLM rephrases from the tool result before TTS, projected
+  against the evidence. A drift the source-judge structurally cannot see (it never reads
+  the spoken text). Ships **observe-only until its own gold clears calibration**, then
+  promotes to a board tile.
+
+Two rules keep it clean: **(a) surfaces pool *within* a stage, not into new tiles** —
+the summary surface's evidence→source signal pools into `evidence_grounded`, its
+spoken→evidence signal into `spoken_faithful`, so the board stays at two verification
+tiles no matter how many surfaces exist. **(b) Only a calibrated surface enters a
+holder** — an uncalibrated judge would pollute the pooled rate, so a new surface ships
+observe-only first and pools in after its κ passes. Naming convention that falls out:
+**holder = surface-neutral verb-clause (`evidence_grounded`, `spoken_faithful`);
+subscore = surface-prefixed (`answer_*`, `summary_*`)** — the prefix names the layer.
+The per-surface subscores + the deterministic `answer_structural_integrity` stay on the
+**observe** drill-layer; judged-coverage folds into the emission-suppression logic
+rather than a standalone tile.
+
+**A holder dip is an alarm, not a diagnosis — the drill path is what earns it a board
+slot.** When a holder drops, four layers say what broke: **(1) which surface** — split
+by subscore prefix (`answer_*` vs `summary_*`); **(2) real drift vs broken judge** —
+`answer_structural_integrity` (deterministic control on the observe layer:
+fine-while-holder-drops ⇒ semantic, not mechanical) + the suppression log (the holder
+absent with an error-level "suppressed: judged N of M" line ⇒ judge outage, not an agent
+regression); **(3) what changed when** — correlate onset against the trace `release` /
+prompt-label / model tags (`spoken_faithful` is a model×prompt-adherence signal, so a dip
+right after a model swap like `gpt-5.6-luna` points at the rephrase step); **(4) the exact
+failing unit** — the drill-down claims + numbered source are persisted to `sessions.db
+core_llm_calls`, so any flagged answer is re-derivable offline. As of the v1
+`spoken_faithful` build (shipped 2026-08-10, its known holes closed 2026-08-11), the
+`spoken_faithful` judge's own verdicts are **also retained**: each judged turn is written
+as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — claims, fetch
+summary, the fixed segment list — labels out), through the same no-new-table path this
+paragraph originally proposed. So a dip on this holder now names the exact segment and its
+`orphan` (ungrounded addition) / `distorted` (overstated a real claim) /
+`entailed_by_summary` (support came only from the unverified fetch summary) label, not
+just the rate. **What the live holder cannot tell you:
+agent-regression vs content-mix drift** — a pooled live rate drops the same either way;
+only a fixed-fixture offline twin scored by the same judge isolates it (`live − twin` =
+distribution drift). That twin is unbuilt; `spoken_faithful`'s calibration gold doubles
+as it. **Structural consequence: the holder is diagnostic only because the layers under
+it are kept** — a future "declutter the observe scores" pass that deletes the subscores or
+per-unit traces blinds the holder.
+
+**Settled: how any verification check handles a judge outage (decided 2026-08-11).**
+One policy, applied to every check on this surface: **exclude the failed unit, measure
+coverage, suppress the score below a floor, log the failure at error level with enough
+identity to find it.** Rejected alternative: counting a failed judge call as a *failed*
+unit, which folds a measurement failure (provider flakiness, a rate limit) into the
+agent's trend and biases it only downward — a dip after that would implicate the prompt
+or model when the real cause is judge availability. This is a **trend** rule, not a gate
+rule: a gate asks "may this proceed," where unknown must answer no (fail-closed); a trend
+asks "how is the agent doing," where unknown must answer "don't know," not "badly." If
+either of these scores is ever promoted to a gate, its outage handling flips with it. The
+floor value is picked per check, not shared: the `claims→source` check suppresses
+`evidence_grounded` below **0.8** judged-coverage because it counts
+claims — dozens per session, so losing a fifth still leaves a real sample. `spoken_faithful`
+(the `prose→claims` check) counts spoken turns instead — typically 1–3 per session — so its
+floor is **every eligible turn**: any loss suppresses the session's score entirely rather
+than posting a fraction computed from one or two survivors.
 
 ### 6. Front-door guardrails — *does prepared context corrupt grounding?*
 
@@ -117,13 +188,31 @@ inversion) → **drop the per-turn Topic Card injection**
 
 Verification is scoped to the drill-down today; the open moves:
 
-- **Extend to the summary narrative** — the unguarded, most-heard surface. Favoured:
-  per-thread `cited_indices` on the threads-first summary (a *lightweight*
-  grounding-by-construction), over a claims-twin (verifies the wrong thing) or a full
-  claims-structure mirror of the drill-down (heaviest — gates first-audio). A
-  fidelity grader already exists ([faithful / distorted / absent narrative
-  grading](https://app.notion.com/3a6d130d613181d89b9ef1a92653ec2d), 2026-07-23).
-  Hard dependency: a shared cross-repo citable-unit chunker. *(Pending.)*
+- **The surface × stage grid — the frame the extensions plug into** *(2026-08-10).*
+  A "stage" is a link-type (S1 `evidence→source`, S2 `spoken→evidence`); a "surface" is
+  the artefact (drill-down claims, summary claims, a future free turn). The two are
+  orthogonal, so the map is a grid, and each **claims-bearing** surface contributes a row:
+
+  | Surface | S1 `evidence_grounded` | S2 `spoken_faithful` |
+  |---|---|---|
+  | Drill-down (`ask_about_content` claims) | ✅ shipped | ✅ shipped, observe-only |
+  | Fetch-summary (summary claims) | Phase B | Phase B |
+  | Free main-agent turn (no claims) | ✗ no artefact to ground | ✗ nothing to project against |
+
+  Each surface **pools into the existing stage holder**, it does not add tiles. The
+  decisive split: a surface with a committed-claims layer (drill-down; summary once it is
+  grounded-by-construction) fits both stages directly; a surface **without** one (the free
+  turn — the [confabulated-coverage-denial bug](open-problems.md) is exactly this) is not
+  a smaller version of the same problem, it is *blocked on building a claims layer first* —
+  no S1 check exists until the agent commits checkable claims. So "extend verification to
+  the free turn" is a build-a-claims-layer task, not a new verification method.
+- **Extend to the summary narrative** — the unguarded, most-heard surface; the
+  fetch-summary row above. Favoured: per-thread `cited_indices` on the threads-first
+  summary (a *lightweight* grounding-by-construction), over a claims-twin (verifies the
+  wrong thing) or a full claims-structure mirror of the drill-down (heaviest — gates
+  first-audio). A fidelity grader already exists ([faithful / distorted / absent narrative
+  grading](https://app.notion.com/3a6d130d613181d89b9ef1a92653ec2d), 2026-07-23). Hard
+  dependency: a shared cross-repo citable-unit chunker. *(Pending.)*
 - **Typed-claim provenance** — source / user / derived classes + a lineage edge
   ([ADR-018](https://app.notion.com/396d130d613181e79c84d7cb9c578954), 2026-07-07):
   the substrate for capturing the user's *own* claims, not just the source's.
@@ -142,6 +231,11 @@ Source-of-truth rows, newest first. Status + `Decided` date mirror the Notion DB
 
 | Decided | Decision (→ Notion) | Status | Theme |
 |---|---|---|---|
+| 2026-08-11 | [Judged-coverage is a suppression input, not a board score](https://app.notion.com/3b9d130d613181448158c55201491226) | Active | 5 |
+| 2026-08-11 | [Holder scores are surface-neutral — accept the Langfuse history break](https://app.notion.com/3b9d130d6131815480aef4d79b3532cd) | Active | 5 |
+| 2026-08-11 | [prose→claims suppresses below full coverage; claims→source keeps 0.8](https://app.notion.com/3b9d130d613181cb8ff7c7598f3fc128) | Pending | 5 |
+| 2026-08-11 | [Spoken-turn segmentation moved out of the judge; echo-back alignment](https://app.notion.com/3b9d130d6131815b8b01ff21f36f76cc) | Pending | 5 |
+| 2026-08-10 | [Verification scores = two surface-pooled stage-holders](https://app.notion.com/3b8d130d613181c2b7a7f03d06d054f3) | Active | 5, 7 |
 | 2026-07-30 | [Post-session judge + 3 trust scores](https://app.notion.com/3b1d130d613181debd8df08271cca553) | Active | 3, 4, 5 |
 | 2026-07-23 | [Drop per-turn Profile Card injection](https://app.notion.com/3a6d130d6131819eb3a4dd74c12bb4b5) | Active | 6 |
 | 2026-07-23 | [Narrative-fidelity grading (faithful/distorted/absent)](https://app.notion.com/3a6d130d613181d89b9ef1a92653ec2d) | Active | 7 |

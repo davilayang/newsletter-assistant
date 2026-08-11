@@ -158,49 +158,84 @@ _ANSWER = [
     ),
 ]
 
-# --- LLM-JUDGED answer verification (post-session, daemon thread) ---
-#     The Sonnet-5 judge (cross-family to the gpt-4.1-mini SUT; calibrated
-#     leak-recall 0.94 / 0 leaks vs the 100-claim human gold, docs/verification/evaluations.md E10)
-#     labels each ask_about_content claim ground/hedge/reject. These are the
-#     per-session trust line. Read from the persisted ContentAnswer JSON in
-#     core_llm_calls, posted from `run.spawn_answer_verification` on a daemon
-#     thread — NOT evaluate_session, so the async judge work runs off the sync
-#     teardown path.
+# --- LLM-JUDGED verification (post-session, daemon thread) ---
+#     TWO checks live here, named for the link each one verifies. Both read the
+#     persisted ContentAnswer JSON in core_llm_calls and post from
+#     `run.spawn_answer_verification` on a daemon thread — NOT evaluate_session,
+#     so the async judge work runs off the sync teardown path. Each check posts
+#     its own scores, so neither can strand the other's finished work.
+#
+#     ONE holder score per link, surface-neutral, is what reaches the board —
+#     the "two stage-holders, surface-pooled" model in
+#     docs/verification/decisions.md. A holder pools every surface that measures
+#     its link (drill-down claims today, fetch-summary claims later), so the board
+#     stays at two verification tiles no matter how many surfaces exist. Naming
+#     convention: holder = surface-neutral verb-clause (evidence_grounded,
+#     spoken_faithful); subscore = surface-prefixed (answer_*), and subscores live
+#     on the observe drill layer, never the board.
+#
+#     `claims→source` → `evidence_grounded` — are the sub-agent's committed claims
+#       grounded in the fetched article? A Sonnet-5 judge (cross-family to the
+#       gpt-4.1-mini SUT; calibrated leak-recall 0.94 / 0 leaks vs the 100-claim
+#       human gold, docs/verification/evaluations.md E10) labels each claim
+#       ground/hedge/reject. Calibrated, so this is the per-session trust line.
+#     `prose→claims` → `spoken_faithful` — is the turn the user actually HEARD
+#       faithful to those claims? A separate judge labels each spoken segment
+#       entailed/orphan/distorted. NOT calibrated yet, so it ships observe-only
+#       and promotes to a board tile once its gold clears.
+#
+#     Judged-coverage is deliberately NOT a score here: it is the suppression
+#     input for evidence_grounded (floor 0.8), and an outage announces itself by
+#     an error-level log, matching how the prose→claims check handles the same
+#     failure. answer_structural_integrity keeps posting on the drill layer as the
+#     deterministic control — clean-while-the-holder-drops means the regression is
+#     semantic, not citation plumbing.
 _VERIFICATION = [
     ScoreConfig(
-        name="answer_fabrication_free",
+        name="evidence_grounded",
         route="online_trend",
         description=(
-            "1 minus the fabrication rate: fraction of this session's judged "
-            "ask_about_content claims a cross-family LLM judge (Sonnet-5) did "
-            "NOT label a fabrication (reject). 1.0 = nothing was spoken as fact "
-            "that the source doesn't support. The precision-first trust "
-            "headline — a dip means a false memory was voiced to the user. "
-            "Suppressed when answer_judged_coverage < 0.8 (too partial to trust); "
-            "overstatements (hedge) count as fine here — this measures fabrication "
-            "only, not over-reach."
-        ),
-    ),
-    ScoreConfig(
-        name="answer_judged_coverage",
-        route="online_trend",
-        description=(
-            "Fraction of this session's ask_about_content claims that actually "
-            "got a judge verdict. Guards answer_fabrication_free: a low value "
-            "means the judge failed/timed out on many claims, so the headline is "
-            "computed on a partial subset (and is suppressed below 0.8). A dip "
-            "here signals a judge outage or rate-limit, not an agent regression."
+            "Is the evidence the agent committed to real? 1 minus the fabrication "
+            "rate: fraction of this session's judged ask_about_content claims a "
+            "cross-family LLM judge (Sonnet-5) did NOT label a fabrication "
+            "(reject). 1.0 = nothing was spoken as fact that the source doesn't "
+            "support. The precision-first trust headline for the claims-to-source "
+            "link — a dip means a false memory was voiced to the user. Suppressed "
+            "(and logged at error) when under 80% of the claims sent to the judge "
+            "came back with a verdict, since a rate computed on a partial subset "
+            "would mislead the trend. Overstatements (hedge) count as fine here — "
+            "this measures fabrication only, not over-reach."
         ),
     ),
     ScoreConfig(
         name="answer_structural_integrity",
-        route="online_trend",
+        route="observe",
         description=(
             "Fraction of this session's ask_about_content claims that are "
             "structurally clean: carry an in-range cited_indices pointer AND "
             "their answer leaked no [i] citation marker into the spoken text. "
             "1.0 = citation plumbing intact. Deterministic — no LLM, computed "
             "over ALL claims, so it still reports even if the judge is unavailable."
+        ),
+    ),
+    ScoreConfig(
+        name="spoken_faithful",
+        route="observe",
+        description=(
+            "Fraction of the assertion-bearing sentences the user actually HEARD "
+            "that a cross-family LLM judge (Sonnet-5) found backed by the claims "
+            "established about that article so far in the session, or by its "
+            "fetch summary. Catches drift the main agent adds when it rephrases "
+            "the tool result before TTS: both an orphan (asserts what neither "
+            "covers) and a distortion (overstates a covered claim) pull it down. "
+            "Questions back to the user are labelled not_assertion and leave the "
+            "denominator, so probing the user never costs the score. 1.0 = every "
+            "spoken assertion cleanly backed. Pooled over every drill-down turn "
+            "in the session, and suppressed entirely unless every eligible turn "
+            "was judged — a judge outage posts nothing rather than a flattering "
+            "fraction of the survivors. Observe-only until its calibration gold "
+            "clears — the judge's per-label recall is not yet measured, so read "
+            "the trend, not the absolute level."
         ),
     ),
 ]

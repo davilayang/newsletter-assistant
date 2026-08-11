@@ -193,6 +193,43 @@ roll up → per-session trust score → Langfuse    (observe-only: no gate, no h
   (then other spoken output) can be scored without a rewrite once they emit claims
   — the fetch-summary scope move (see `constraints.md`, "where we're headed").
 
+### Approach 4 — Spoken-turn faithfulness judge (`prose → claims`, shipped observe-only)
+
+Approach 3 checks `claims → source` — whether the tool's committed claims are
+true. It never reads `rendered_answer`, the prose the user actually hears, so a
+claim can be perfectly grounded while the spoken rephrasing adds something no
+claim covers or overstates one. Approach 4 is the second link: judge the spoken
+turn against the claims (and the fetch summary for the same content) rather
+than against the source.
+
+**The load-bearing move is moving segmentation out of the judge.** An earlier
+build let one call both split the turn into sentences and label them — which
+meant a silently-omitted sentence shrank the denominator and *raised* the
+score, indistinguishable from a correctly-skipped question. The shipped shape
+splits the turn deterministically first (`core.grounding.build_citable_units`,
+the same sentence-splitter the drill-down uses to chunk source content), passes
+the judge a fixed numbered list, and requires the judge to echo each segment's
+text back beside its label. The caller then checks two things: the label count
+matches the segment count, and each echoed segment matches the one it was
+asked to label (compared on collapsed whitespace/case, since a model
+re-spacing text back is not a misalignment). Either mismatch fails the whole
+turn rather than posting a partial, plausible-looking score — declining to
+label something is no longer indistinguishable from silently dropping it.
+
+Other shape decisions: a `not_assertion` label lets the judge explicitly
+decline questions/greetings/hand-backs (asserting nothing, so neither grounded
+nor ungrounded) instead of omitting them; an `entailed_by_summary` label keeps
+summary-only support visible in the persisted verdict without moving the
+posted score (the fetch summary is itself unverified); the claims premise
+unions every earlier drill-down on the same `content_id` up to and including
+the turn being judged, not just the one call's claims, so a later sentence
+carrying forward an earlier answer isn't marked `orphan` by construction.
+
+Ships **observe-only, uncalibrated** — no human gold has judged
+`spoken_faithful` yet (unlike Approach 3's 100-claim gold), so the number is a
+trend signal today, not a trust score. Detail: `open-problems.md`, "known holes
+in the v1 `spoken_faithful` build" (all six closed 2026-08-11).
+
 ---
 
 # ⟨ Graveyard ⟩ — retired · considered-but-unbuilt · rejected-on-evidence

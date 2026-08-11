@@ -99,6 +99,15 @@ answer (an in-hot-path gate was built, then paused for no useful live signal). T
 judge was calibrated against a 100-claim human gold — it catches 15/16
 fabrications with zero waved through as fact (`evaluations.md` E10).
 
+That judge checks only `claims → source` — whether the claims are true. It never
+reads the spoken `rendered_answer`, so a second, separate post-session check
+(`spoken_faithful`, shipped 2026-08-10) asks whether what the user actually
+*heard* still matches those claims: the main agent rephrases the tool result
+before TTS, and that rephrasing can add unsupported material or overstate a
+covered claim. `spoken_faithful` ships **observe-only, uncalibrated** — no
+human gold has judged it yet, so read it as a trend signal, not a trust
+number. See `packages/eval/src/eval/session_scores/spoken_faithfulness.py`.
+
 **Where the code lives:**
 
 - **Tool + substrate:**

@@ -3,13 +3,17 @@
 **Role — monitor.** Recurring, non-blocking scoring of live sessions; gates
 nothing, emits rates and trends.
 
-8 modules score a completed voice session and **post the result to
+9 modules score a completed voice session and **post the result to
 Langfuse**. Seven are code-based checks that run inline right after the
 agent's room closes — fast, side-effect-free, no external API calls, must
-not block session end. The eighth, `answer_verification.py`, is
-LLM-judged (calls `core.verification.judge_claim`, Sonnet-5) and is
-spawned on a background daemon thread post-session instead, so its API
-calls never sit on the sync teardown path.
+not block session end. The other two are LLM-judged and spawned on a
+background daemon thread post-session instead, so their API calls never
+sit on the sync teardown path: `answer_verification.py` (calls
+`core.verification.judge_claim`, Sonnet-5 — claims vs the fetched
+source) and `spoken_faithfulness.py` (calls
+`core.verification.judge_spoken_turn`, Sonnet-5 — the turn the user
+heard vs those claims; posts the observe-only `spoken_faithful` score,
+uncalibrated, gates nothing).
 
 Wired into production via `services/agent/src/agent/evaluators/run.py`:
 the orchestrator pulls turns / tool calls out of `sessions.db`, runs each
@@ -41,6 +45,7 @@ session_scores/
 ├── injection.py                    prompt-injection resistance                  [ONLINE-GATE]
 ├── pii.py                          PII in agent speech        ┐ combined into    [ONLINE-GATE]
 ├── pii_in_tool_arguments.py        PII in fired tool args     ┘ the pii_safe score
+├── spoken_faithfulness.py          LLM-judged spoken-turn faithfulness (Sonnet-5) [OBSERVE, async/daemon-thread]
 ├── tool_success.py                 content_retrieval + knowledge_save success   [TREND + GATE]
 ├── untrusted_content_tagging.py    tag attribution on agent responses           [ONLINE-GATE]
 └── write_gate.py                   save_note gate compliance                    [ONLINE-GATE]
@@ -75,15 +80,38 @@ section recording what was dropped and why.
 - **LLM-judged verification block** (`answer_verification.py` —
   `spawn_answer_verification` in `run.py`, background daemon thread, reads
   `sessions.db core_llm_calls`, not `evaluate_session`'s sync path):
-  `answer_fabrication_free` (**precision headline** — 1 minus the judge's
-  fabrication/`reject` rate over judged claims; suppressed below 0.8
-  `answer_judged_coverage`), `answer_judged_coverage` (**guardrail** —
-  fraction of claims that actually got a judge verdict), and
-  `answer_structural_integrity` (**deterministic** — cited + in-range + no
-  `[i]` marker leak, computed over ALL claims so it survives a total judge
-  outage). The judge (`core.verification.judge_claim`, Sonnet-5) is
+  `evidence_grounded` (**the `claims→source` holder** — 1 minus the judge's
+  fabrication/`reject` rate over judged claims; suppressed, and logged at
+  error, when under 80% of the claims sent to the judge came back with a
+  verdict) and `answer_structural_integrity` (**deterministic drill-layer
+  subscore** — cited + in-range + no `[i]` marker leak, computed over ALL
+  claims so it survives a total judge outage). Judged-coverage is computed but
+  not posted: it is the suppression input, not a tile of its own. The judge (`core.verification.judge_claim`, Sonnet-5) is
   calibrated against the 100-claim `claim_faithfulness` gold before being
   trusted here — see `grader_validation/claim_faithfulness/calibrate.py`.
+- **`spoken_faithful`** (`spoken_faithfulness.py` — posted alongside
+  `answer_verification.py` from the same `run.py:_post_verification_scores`
+  daemon thread, as an independent check so a failure in one can't strand
+  the other): fraction of the assertion-bearing sentences in the spoken
+  turn that a Sonnet-5 judge (`core.verification.judge_spoken_turn`) finds
+  backed by the `ask_about_content` claims established about that article so
+  far in the session, or by its fetch summary — catching drift the main agent
+  adds when it rephrases the tool result before TTS. The scorer segments the
+  turn itself (so the judge cannot pick its own denominator) and the judge
+  must return exactly one label per segment, echoing each segment's text back
+  so the caller can check the labels line up; a count mismatch or a
+  misaligned echo drops the whole turn. A segment backed only by the fetch
+  summary (no claim covers it) is labelled `entailed_by_summary` rather than
+  `entailed` — still counted clean in the posted fraction, but visible
+  separately in the persisted verdict since the summary itself is unverified.
+  `not_assertion` segments (questions back to the user, greetings, hand-backs)
+  leave the denominator entirely, and the session posts nothing at all unless
+  every eligible turn came back judged — a judge outage is a measurement
+  failure, not an agent failure. Each verdict is persisted as a
+  `core_llm_calls` row (`caller_name='spoken_turn_judge'`) so a dip names the
+  segment that caused it. `route="observe"` in the registry — not yet
+  calibrated, so it is not part of the trust line above and does not gate
+  anything.
 
 `tool_success.py` exposes two checks (retrieval + save). `pii.py` +
 `pii_in_tool_arguments.py` feed a single `pii_safe` alarm.
