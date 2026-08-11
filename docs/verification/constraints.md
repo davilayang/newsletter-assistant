@@ -89,3 +89,13 @@ here live or die on cost, not cleverness.
     summary is a source-proxy, not a general knowledge base). Caveat: the fetch-summary is
     itself unverified (its own check is a later phase), so a spoken-vs-summary pass inherits
     the summary's fidelity — sound for an observe-only monitor, not a hard gate.
+
+    **Shipped narrower than "per-`content_id`": causal, not total** (`spoken_faithful`,
+    2026-08-10). The premise for a judged turn is every claim from every earlier drill-down
+    on the same `content_id` *up to and including the turn being judged* — not the whole
+    session's claims on that `content_id`. This still clears the constraint: the rule above
+    is about widening the reference set enough to stop false-`orphan`s on legitimately
+    carried-forward context, and a later turn's claims cannot have grounded an earlier
+    one, so including them could only mask real orphans, never prevent a real
+    false-`orphan`. It still never crosses `content_id`, so a cross-article confusion stays
+    visible, satisfying the source-boundary half of this constraint too.
