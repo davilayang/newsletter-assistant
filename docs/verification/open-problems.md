@@ -98,9 +98,9 @@ The elected direction above shipped as one post-session score, `spoken_faithful`
 assertion-bearing sentences and labels each `entailed` / `orphan` / `distorted` against
 that turn's drill-down claims plus the fetch summary for the same content. It was
 deliberately merged **before** its calibration gold, so the number is a plumbing
-demonstration, not a measurement. Five holes were identified during the build and left
+demonstration, not a measurement. Six holes were identified during the build and review and left
 open on purpose — recorded here so the calibration work does not re-derive them, and so
-nobody reads the live number as if they were closed. The first four change *which sentences get
+nobody reads the live number as if they were closed. The first four, and the sixth, change *which sentences get
 flagged*, so closing them AFTER a human gold is labelled would invalidate that gold: the
 fix belongs before calibration, not after.
 
@@ -182,6 +182,20 @@ fix belongs before calibration, not after.
    policy inline in each check first; only extract a shared helper if the two land
    identical, since a helper parameterised by unit, floor, and emission rule is longer
    than the duplication it removes.
+
+6. **Two calls with identical answer text bind to the same spoken turn.** The claims row
+   is joined to its tool call by matching the `rendered_answer` string, first match wins
+   (`_matching_call`). If two `ask_about_content` calls in one session return
+   byte-identical text — a repeated question, or a terse answer that collapses to the
+   same wording — both claims rows bind to the *first* call, so the second turn's actual
+   delivery is never checked while the first turn's sentences are counted twice in the
+   pooled rate. Silent: no error, no skipped turn, just a wrong pairing. Not yet observed
+   — a check of production `sessions.db` found no same-session duplicate
+   `rendered_answer` (the two duplicate strings that exist are cross-session, and the
+   join is scoped per session, so they cannot collide) — but nothing detects it if it
+   happens, and the odds rise with session depth. Fix: consume each tool call at most
+   once when walking a session's rows in order, so a second identical answer takes the
+   second call rather than re-taking the first.
 
 A further issue was found and **fixed** during the same build rather than deferred: the
 judge labelled a question the agent asked the user (*"What part of this use case stands
