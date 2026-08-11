@@ -4,6 +4,11 @@ version = "0.47.0"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-knowledge",
+    # Evals drive the agent's own LLM objects rather than rebuilding the
+    # request, so the harness exercises production's API surface, transport and
+    # kwargs. `livekit-agents` was already imported here without being declared.
+    "newsletter-agent",
+    "livekit-agents>=1.0",
     "openai>=2.0",
     "anthropic>=0.40",
     "pyyaml>=6",

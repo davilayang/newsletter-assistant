@@ -69,11 +69,10 @@ MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-llm-probe  # run the ful
 skips the whole module if either is missing, so plain `uv run poe test`
 never collects probes.
 
-Optional: `EVAL_REASONING_EFFORT` (mirrors the `reasoning_effort` key a
-backend declares in `config/models.yaml`) routes the probe call through
-the OpenAI Responses API instead of Chat Completions, matching how a
-reasoning-effort backend runs in production. Fixtures stay authored in
-the Chat Completions message shape; the runner converts them.
+Probes drive the agent's own LLM object, built from `config/models.yaml`
+by `agent.model_factory` — so the model, API surface (Chat Completions or
+Responses), reasoning effort and kwargs are production's. A backend that
+moves surface moves the probes with it; nothing here needs editing.
 
 ## Public surface
 

@@ -425,24 +425,34 @@ async def test_llm_mode_caps_tool_loop_to_hop_limit(tmp_path: Path):
     assert len(result.captured) <= 5
 
 
-# GPT-5.x on /v1/chat/completions rejects the `tools` payload every
-# agent_session step sends, plus our `temperature=0` determinism pin,
-# unless `reasoning_effort="none"` rides along — verified live against
-# gpt-5.6-luna. Without this the whole llm-mode corpus 400s on a
-# gpt-5-family EVAL_MODEL.
+# The step drives production's own LLM object, so the model, API surface,
+# reasoning effort and kwargs come from config/models.yaml rather than being
+# assembled here. Previously the harness built its own Chat Completions request
+# and had to mirror production's settings by hand — which is how a wrong kwarg
+# name and a dead transport both crashed every real session while this suite
+# stayed green.
 @pytest.mark.asyncio
-async def test_openai_client_sends_reasoning_effort_none_for_gpt5(monkeypatch):
-    from unittest.mock import AsyncMock, MagicMock, patch
-
+async def test_step_drives_the_production_llm(monkeypatch):
     from eval.merge_gates.agent_session.llm_step import OpenAIClient
 
-    response = MagicMock()
-    response.choices = [MagicMock(message=MagicMock(content="hi", tool_calls=None))]
-    client = MagicMock()
-    client.chat.completions.create = AsyncMock(return_value=response)
+    captured = {}
 
-    with patch("eval._shared.eval_client.build_eval_client", return_value=client):
-        await OpenAIClient(model="gpt-5.6-luna", api_key="k").step(
-            messages=[{"role": "user", "content": "hi"}], tool_schemas=[]
+    async def fake_run_turn(messages, *, tools, **kw):
+        from eval._shared.prod_llm import ProdToolCall, ProdTurnResult
+
+        captured["messages"] = messages
+        captured["tools"] = tools
+        return ProdTurnResult(
+            text=None,
+            tool_calls=[ProdToolCall(name="recall", arguments="{}", call_id="c1")],
+            ttft_ms=12.0,
+            total_ms=34.0,
         )
-    assert client.chat.completions.create.call_args.kwargs["reasoning_effort"] == "none"
+
+    monkeypatch.setattr("eval._shared.prod_llm.run_turn", fake_run_turn)
+
+    step = await OpenAIClient(model="gpt-5.6-luna", api_key="k").step(
+        messages=[{"role": "user", "content": "what have I saved?"}], tool_schemas=[]
+    )
+    assert [t.name for t in step.tool_calls] == ["recall"]
+    assert captured["messages"][-1]["content"] == "what have I saved?"

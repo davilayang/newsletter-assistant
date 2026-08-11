@@ -3,7 +3,7 @@
 import sqlite3
 
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TypeVar
 
 import yaml
 
@@ -47,59 +47,3 @@ _PUNCT_FOLD = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
 def fold_for_match(text: str) -> str:
     """Lowercase *text* and normalise typographic quotes to ASCII."""
     return (text or "").translate(_PUNCT_FOLD).lower()
-
-
-def to_responses_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Convert Chat-Completions-shaped messages to a Responses API `input` list.
-
-    Eval fixtures are authored in the Chat Completions shape (system / user /
-    assistant-with-tool_calls / tool). The Responses API takes a flat item list
-    instead: the system prompt travels as the top-level `instructions`
-    parameter and is dropped here, assistant `tool_calls` become
-    `function_call` items, and `tool` rows become `function_call_output` items
-    matched back by `call_id`. An assistant turn carrying only tool calls emits
-    no message item, since the API rejects empty content.
-    """
-    items: list[dict[str, Any]] = []
-    for m in messages:
-        role = m.get("role")
-        if role == "system":
-            continue
-        if role == "assistant" and m.get("tool_calls"):
-            for tc in m["tool_calls"]:
-                items.append(
-                    {
-                        "type": "function_call",
-                        "call_id": tc["id"],
-                        "name": tc["function"]["name"],
-                        "arguments": tc["function"]["arguments"],
-                    }
-                )
-            if m.get("content"):
-                items.append({"role": "assistant", "content": m["content"]})
-        elif role == "tool":
-            items.append(
-                {
-                    "type": "function_call_output",
-                    "call_id": m.get("tool_call_id", ""),
-                    "output": m.get("content", ""),
-                }
-            )
-        elif m.get("content"):
-            items.append({"role": role, "content": m["content"]})
-    return items
-
-
-def to_responses_tools(chat_schemas: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Convert Chat Completions tool schemas to the Responses API's flatter
-    shape — the function's name/description/parameters sit at the top level of
-    the tool object rather than nested under a `function` key."""
-    return [
-        {
-            "type": "function",
-            "name": s["function"]["name"],
-            "description": s["function"].get("description", ""),
-            "parameters": s["function"]["parameters"],
-        }
-        for s in chat_schemas
-    ]

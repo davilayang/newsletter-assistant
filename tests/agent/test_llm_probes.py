@@ -56,7 +56,7 @@ def teardown_module(module):  # noqa: ARG001
 
     from pathlib import Path
 
-    from eval.merge_gates.llm_probe.helpers import cache_stats
+    from eval._shared.prod_llm import cache_stats
 
     s = cache_stats()
     if s["input"]:

@@ -5,15 +5,12 @@ from @function_tool decorated functions. Tests tool SELECTION, not tool
 EXECUTION — we verify the model picks the right tool with the right arguments.
 """
 
-import os
 
 from dataclasses import dataclass, field
 
-from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import ToolContext
 
-from eval._shared.common import to_responses_input, to_responses_tools
-from eval._shared.eval_client import build_eval_client
+from eval._shared.prod_llm import run_turn
 
 
 @dataclass
@@ -43,16 +40,6 @@ def extract_tool_schemas(tools: list) -> list[dict]:
     return tool_ctx.parse_function_tools("openai", strict=False)
 
 
-# Aggregate prompt-cache accounting across a suite run; read by the pytest
-# shim's teardown so a run reports how much of its input was billed at the
-# cached rate.
-_CACHE_STATS: dict[str, int] = {"input": 0, "cached": 0}
-
-
-def cache_stats() -> dict[str, int]:
-    return dict(_CACHE_STATS)
-
-
 async def run_llm_probe(
     system_prompt: str,
     tools: list,
@@ -76,86 +63,21 @@ async def run_llm_probe(
     Returns:
         LlmProbeResponse with text and tool_calls from the LLM.
     """
-    model = model or os.getenv("EVAL_MODEL")
-    if not model:
-        raise ValueError(
-            "EVAL_MODEL not set. Configure it in .env.eval " "(see .env.eval.example)."
-        )
-    base_url = base_url or os.getenv("EVAL_BASE_URL") or None
-    api_key = api_key or os.getenv("EVAL_API_KEY")
-    if not api_key:
-        raise ValueError(
-            "EVAL_API_KEY not set. Configure it in .env.eval "
-            "(see .env.eval.example)."
-        )
-
-    # Uses OpenAI SDK — works with any OpenAI-compatible endpoint
-    # (OpenAI, Ollama, vLLM, Together, etc.). For non-OpenAI providers
-    # (Anthropic, Gemini), use a proxy like LiteLLM or swap the client.
-    client = build_eval_client(api_key=api_key, base_url=base_url)
-
-    tool_schemas = extract_tool_schemas(tools)
-
+    # Drive production's own LLM object rather than assembling a request here.
+    # The model, API surface, transport, reasoning effort and kwargs all come
+    # from `config/models.yaml` via the agent factory — so when a backend moves
+    # surface, the probes follow with no edit, and a plugin-level break (a bad
+    # kwarg, a dead transport) fails the suite instead of hiding from it.
+    #
+    # `model` / `base_url` / `api_key` / `temperature` are accepted for
+    # backwards compatibility and ignored: they described a request this
+    # function no longer builds.
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(turns)
 
-    # EVAL_REASONING_EFFORT mirrors the `reasoning_effort` key a backend
-    # declares in config/models.yaml. When set, probes run through the
-    # Responses API exactly as production does — otherwise they would measure
-    # the Chat Completions path the voice loop no longer takes. The API
-    # rejects `temperature` at any effort above "none", so the determinism pin
-    # is dropped on that path.
-    effort = os.getenv("EVAL_REASONING_EFFORT")
-    if effort:
-        # Every probe shares the same ~3.6k-token prefix (system prompt + tool
-        # schemas) ahead of its fixture turns, so prompt caching applies at a
-        # 90% input discount. Cache lookups are per-machine; a stable
-        # `prompt_cache_key` groups the suite's requests so they route to where
-        # the cached prefix lives. `_CACHE_STATS` records what actually hit, so
-        # a prefix change that silently kills caching is visible rather than
-        # just expensive.
-        response = await client.responses.create(
-            model=model,
-            instructions=system_prompt,
-            input=to_responses_input(messages),
-            tools=to_responses_tools(tool_schemas),
-            reasoning={"effort": effort},
-            prompt_cache_key="llm_probe",
-        )
-        if usage := getattr(response, "usage", None):
-            _CACHE_STATS["input"] += getattr(usage, "input_tokens", 0)
-            details = getattr(usage, "input_tokens_details", None)
-            _CACHE_STATS["cached"] += (
-                getattr(details, "cached_tokens", 0) if details else 0
-            )
-        result = LlmProbeResponse(text=response.output_text or None)
-        for item in response.output:
-            if item.type == "function_call":
-                result.tool_calls.append(
-                    ToolCall(name=item.name, arguments=item.arguments)
-                )
-        return result
+    turn = await run_turn(messages, tools=tools)
 
-    kwargs: dict = dict(
-        model=model,
-        messages=messages,
-        tools=tool_schemas if tool_schemas else None,
-        **model_quirk_kwargs(model),
-    )
-    if temperature is not None:
-        kwargs["temperature"] = temperature
-
-    response = await client.chat.completions.create(**kwargs)
-
-    choice = response.choices[0]
-    message = choice.message
-
-    result = LlmProbeResponse(text=message.content)
-
-    if message.tool_calls:
-        for tc in message.tool_calls:
-            result.tool_calls.append(
-                ToolCall(name=tc.function.name, arguments=tc.function.arguments)
-            )
-
+    result = LlmProbeResponse(text=turn.text)
+    for tc in turn.tool_calls:
+        result.tool_calls.append(ToolCall(name=tc.name, arguments=tc.arguments))
     return result

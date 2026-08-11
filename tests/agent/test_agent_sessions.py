@@ -23,7 +23,6 @@ import pytest
 
 from eval.merge_gates.agent_session.loader import fixture_ids, load_fixtures
 from eval.merge_gates.agent_session.runner import collect_assertions, run_fixture
-from eval.merge_gates.llm_probe.helpers import extract_tool_schemas
 
 _FIXTURES = load_fixtures()
 
@@ -45,7 +44,11 @@ async def test_agent_session_fixture(fixture: dict, tmp_path: Path, request):
         all_tools = request.getfixturevalue("all_tools")
         kwargs.update(
             system_prompt=get_prompt("main_agent", _settings.main_agent_prompt_label),
-            tool_schemas=extract_tool_schemas(all_tools),
+            # The runner drives production's LLM, which takes the real
+            # @function_tool objects and derives schemas itself — the same
+            # path production uses. Passing pre-extracted JSON schemas here
+            # would re-introduce a harness-built request.
+            tool_schemas=all_tools,
             llm_client=OpenAIClient(),
         )
 

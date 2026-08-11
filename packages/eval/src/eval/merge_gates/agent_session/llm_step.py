@@ -8,14 +8,9 @@ adds wall-clock timing so the runner can persist `ttft_ms` /
 """
 
 import os
-import time
 
 from dataclasses import dataclass
 from typing import Any, Protocol
-
-from core.llm.params import model_quirk_kwargs
-
-from eval._shared.common import to_responses_input, to_responses_tools
 
 
 @dataclass
@@ -42,7 +37,7 @@ class LLMClient(Protocol):
         self,
         *,
         messages: list[dict[str, Any]],
-        tool_schemas: list[dict[str, Any]],
+        tool_schemas: list[Any],
     ) -> LLMStepResponse:
         ...
 
@@ -79,88 +74,26 @@ class OpenAIClient:
         self,
         *,
         messages: list[dict[str, Any]],
-        tool_schemas: list[dict[str, Any]],
+        tool_schemas: list[Any],
     ) -> LLMStepResponse:
-        from eval._shared.eval_client import build_eval_client
+        # Drive production's own LLM object — same API surface, transport,
+        # reasoning effort and kwargs, all from config/models.yaml. The harness
+        # previously assembled its own request, which is why a wrong kwarg name
+        # and a dead websocket transport both crashed every real session while
+        # this suite stayed green.
+        from eval._shared.prod_llm import run_turn
 
-        client = build_eval_client(api_key=self.api_key, base_url=self.base_url)
-
-        # EVAL_REASONING_EFFORT mirrors the `reasoning_effort` key a backend
-        # declares in config/models.yaml — with it set, fixtures drive the
-        # Responses API the way production does. The system prompt moves to
-        # `instructions`, and `temperature` is dropped because the API rejects
-        # it at any effort above "none".
-        effort = os.getenv("EVAL_REASONING_EFFORT")
-        if effort:
-            system = next(
-                (m["content"] for m in messages if m.get("role") == "system"), ""
-            )
-            t0 = time.monotonic()
-            response = await client.responses.create(
-                model=self.model,
-                instructions=system,
-                input=to_responses_input(messages),
-                tools=to_responses_tools(tool_schemas) if tool_schemas else [],
-                reasoning={"effort": effort},
-            )
-            t1 = time.monotonic()
-            total_ms = (t1 - t0) * 1000.0
-            reasoning_calls = [
-                LLMToolCall(id=i.call_id, name=i.name, arguments=i.arguments)
-                for i in response.output
-                if i.type == "function_call"
-            ]
-            usage = response.usage
-            return LLMStepResponse(
-                text=response.output_text or None,
-                tool_calls=reasoning_calls,
-                ttft_ms=total_ms,  # coarse proxy until streaming is wired
-                total_ms=total_ms,
-                input_tokens=getattr(usage, "input_tokens", 0) if usage else 0,
-                output_tokens=getattr(usage, "output_tokens", 0) if usage else 0,
-                model_label=self.model,
-                is_fallback=False,
-            )
-
-        kwargs: dict[str, Any] = dict(
-            model=self.model,
-            messages=messages,
-            tools=tool_schemas if tool_schemas else None,
-            **model_quirk_kwargs(self.model),
-        )
-        if self.temperature is not None:
-            kwargs["temperature"] = self.temperature
-
-        t0 = time.monotonic()
-        response = await client.chat.completions.create(**kwargs)
-        t1 = time.monotonic()
-        total_ms = (t1 - t0) * 1000.0
-
-        choice = response.choices[0]
-        message = choice.message
-
-        tool_calls: list[LLMToolCall] = []
-        if message.tool_calls:
-            for tc in message.tool_calls:
-                tool_calls.append(
-                    LLMToolCall(
-                        id=tc.id,
-                        name=tc.function.name,
-                        arguments=tc.function.arguments,
-                    )
-                )
-
-        usage = getattr(response, "usage", None)
-        input_tokens = getattr(usage, "prompt_tokens", 0) if usage else 0
-        output_tokens = getattr(usage, "completion_tokens", 0) if usage else 0
-
+        turn = await run_turn(messages, tools=tool_schemas)
         return LLMStepResponse(
-            text=message.content,
-            tool_calls=tool_calls,
-            ttft_ms=total_ms,  # coarse proxy until streaming is wired
-            total_ms=total_ms,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
+            text=turn.text,
+            tool_calls=[
+                LLMToolCall(id=tc.call_id, name=tc.name, arguments=tc.arguments)
+                for tc in turn.tool_calls
+            ],
+            ttft_ms=turn.ttft_ms,
+            total_ms=turn.total_ms,
+            input_tokens=turn.prompt_tokens,
+            output_tokens=0,
             model_label=self.model,
             is_fallback=False,
         )
