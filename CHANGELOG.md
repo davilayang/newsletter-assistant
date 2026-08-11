@@ -17,8 +17,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- **"knowledge cube" now routes to the Knowledge Queue.** Whisper renders "knowledge queue" as "knowledge cube", and the agent had no way to resolve it. Rewritten deterministically before the LLM sees the turn, landing on `knowledge queue` — a registered speech alias for the `kp_queue` subscription, so routing works end to end. This surface was previously on the file's dropped list as "possibly a real product / metaphor in the domain"; re-added after hitting it in practice, since the rule fires on the two-word sequence and "knowledge cube" is not a standard term, while "data cube" / "OLAP cube" stay untouched. (`config/stt_rewrites.yaml`)
-
 - **The verification board now carries one score per link instead of three `answer_*` tiles.** The `claims→source` headline is renamed `answer_fabrication_free` → **`evidence_grounded`** — surface-neutral, because the same score will also pool the fetch-summary surface later, and an `answer_` prefix would have made that a lie. `answer_judged_coverage` stops posting: it was only ever the input to the 0.8 suppression floor, and an outage now announces itself as an error-level log naming the session and the shortfall (`judged 3 of 10 claims`), the same handling the sibling `prose→claims` check already used — neither check invents its own outage surface now. `answer_structural_integrity` keeps posting but moves to the observe drill layer, where it works as the deterministic control: clean-while-the-holder-drops means the regression is semantic, not citation plumbing. A suppression stays visible on the board without reading logs at all — the structural score posts whenever the session had claims, so *structural present + holder absent* means exactly "suppressed" — and a shortfall that clears the floor (say 9 of 10 claims judged, holder still posted) now logs at warning, closing a band that previously produced no signal on any surface. **The rename breaks Langfuse score history** for the headline; only 3 rows existed (all written in one backfill on 2026-08-09), so the discontinuity was taken rather than backfilled. (`packages/eval/src/eval/session_scores/answer_verification.py`, `packages/eval/src/eval/session_scores/registry.py`, `docs/verification/decisions.md`)
 
 - **Post-session verification now runs as two independent checks instead of one.** `claims→source` (are the sub-agent's claims grounded in the source) and `prose→claims` (is the spoken turn faithful to those claims) each post their own scores on the daemon thread, so a failure in one can no longer strand the other's already-computed result. (`services/agent/src/agent/evaluators/run.py`)
@@ -46,6 +44,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **Eval red counts are trustworthy again.** Text assertions fold typographic apostrophes, so a model writing `’` no longer fails a fixture written with `'` — and forbidden phrases no longer slip through the same gap. Rate-limited probes skip instead of scoring as failures: three back-to-back runs of an unchanged system had scored 23 / 45 / 79 red purely from HTTP 429s. (`packages/eval/src/eval/merge_gates/llm_probe/runner.py`, `packages/eval/src/eval/_shared/common.py`)
 
 - **The LiveKit Responses backend is pinned to HTTP transport** (`use_websocket=False`) — the plugin's websocket default fails against `api.openai.com`. Factory kwargs are now bound against the real plugin signature in tests, since patching the plugin with a mock accepts any keyword argument and hides a wrong parameter name. (`services/agent/src/agent/model_factory.py`, `tests/agent/test_model_factory.py`)
+
+---
+
+## [0.46.21] — 2026-08-11
+
+### Changed
+
+- **"knowledge cube" now routes to the Knowledge Queue.** Whisper renders "knowledge queue" as "knowledge cube", and the agent had no way to resolve it. Rewritten deterministically before the LLM sees the turn, landing on `knowledge queue` — a registered speech alias for the `kp_queue` subscription, so routing works end to end. This surface was previously on the file's dropped list as "possibly a real product / metaphor in the domain"; re-added after hitting it in practice, since the rule fires on the two-word sequence and "knowledge cube" is not a standard term, while "data cube" / "OLAP cube" stay untouched. (`config/stt_rewrites.yaml`)
 
 ---
 
