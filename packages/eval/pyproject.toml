@@ -4,10 +4,11 @@ version = "0.47.0"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-knowledge",
-    # Evals drive the agent's own LLM objects rather than rebuilding the
-    # request, so the harness exercises production's API surface, transport and
-    # kwargs. `livekit-agents` was already imported here without being declared.
-    "newsletter-agent",
+    # Evals build the same ChatContext production sends and stream through the
+    # LLM the test layer registers (see `_shared.prod_llm.register_llm_provider`).
+    # The agent package is deliberately NOT a dependency — it already depends on
+    # newsletter-eval, so the reverse edge would be a cycle. `livekit-agents` was
+    # already imported here without being declared.
     "livekit-agents>=1.0",
     "openai>=2.0",
     "anthropic>=0.40",

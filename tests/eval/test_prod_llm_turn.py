@@ -97,3 +97,43 @@ async def test_hands_the_llm_a_production_shaped_context():
     await run_turn(MESSAGES, tools=[], llm=llm)
     items, _ = llm.chat_ctx.to_provider_format(format="openai.responses")
     assert items[0] == {"role": "system", "content": "S"}
+
+
+class TestLLMProviderRegistration:
+    """eval must not import the agent package: `newsletter-agent` already
+    depends on `newsletter-eval`, so an eval -> agent edge is a dependency
+    cycle. The test layer (which may import both) registers a provider
+    instead."""
+
+    def test_unregistered_provider_raises_a_pointed_error(self, monkeypatch):
+        import eval._shared.prod_llm as mod
+
+        monkeypatch.setattr(mod, "_llm_provider", None)
+        with pytest.raises(RuntimeError, match="register_llm_provider"):
+            mod.build_llm("primary")
+
+    def test_registered_provider_is_used(self, monkeypatch):
+        import eval._shared.prod_llm as mod
+
+        sentinel = object()
+        monkeypatch.setattr(mod, "_llm_provider", None)
+        mod.register_llm_provider(lambda key: sentinel)
+        try:
+            assert mod.build_llm("primary") is sentinel
+        finally:
+            mod.register_llm_provider(None)
+
+    def test_eval_package_does_not_import_the_agent_package(self):
+        """A grep-level guard: the import would work in the dev workspace and
+        fail as a cycle when the packages are built."""
+        import pathlib
+        import re
+
+        src = pathlib.Path("packages/eval/src")
+        offenders = [
+            f"{p}:{i}"
+            for p in src.rglob("*.py")
+            for i, line in enumerate(p.read_text().splitlines(), 1)
+            if re.match(r"\s*(from agent[\. ]|import agent\b)", line)
+        ]
+        assert not offenders, f"eval imports the agent package: {offenders}"

@@ -437,7 +437,7 @@ async def test_step_drives_the_production_llm(monkeypatch):
 
     captured = {}
 
-    async def fake_run_turn(messages, *, tools, **kw):
+    async def fake_run_turn(messages, *, tools, llm=None, **kw):
         from eval._shared.prod_llm import ProdToolCall, ProdTurnResult
 
         captured["messages"] = messages
@@ -449,10 +449,79 @@ async def test_step_drives_the_production_llm(monkeypatch):
             total_ms=34.0,
         )
 
-    monkeypatch.setattr("eval._shared.prod_llm.run_turn", fake_run_turn)
+    import eval._shared.prod_llm as mod
+
+    monkeypatch.setattr(mod, "_llm_provider", lambda key: object())
+    monkeypatch.setattr(mod, "run_turn", fake_run_turn)
 
     step = await OpenAIClient(model="gpt-5.6-luna", api_key="k").step(
         messages=[{"role": "user", "content": "what have I saved?"}], tool_schemas=[]
     )
     assert [t.name for t in step.tool_calls] == ["recall"]
     assert captured["messages"][-1]["content"] == "what have I saved?"
+
+
+@pytest.mark.asyncio
+async def test_step_reuses_one_llm_across_hops(monkeypatch):
+    """Production holds ONE LLM instance for a session, which is what lets the
+    Responses backend chain `previous_response_id` and send only new items on
+    later hops. Building a fresh LLM per hop would measure a first-turn request
+    shape on every turn."""
+    from eval.merge_gates.agent_session.llm_step import OpenAIClient
+
+    built = []
+
+    def fake_provider(key):
+        obj = object()
+        built.append(obj)
+        return obj
+
+    seen = []
+
+    async def fake_run_turn(messages, *, tools, llm=None, **kw):
+        from eval._shared.prod_llm import ProdTurnResult
+
+        seen.append(llm)
+        return ProdTurnResult(text="ok", tool_calls=[], prompt_tokens=7)
+
+    import eval._shared.prod_llm as mod
+
+    monkeypatch.setattr(mod, "_llm_provider", fake_provider)
+    monkeypatch.setattr(mod, "run_turn", fake_run_turn)
+
+    client = OpenAIClient(model="gpt-5.6-luna", api_key="k")
+    await client.step(messages=[{"role": "user", "content": "a"}], tool_schemas=[])
+    await client.step(messages=[{"role": "user", "content": "b"}], tool_schemas=[])
+
+    assert len(built) == 1, "a new LLM was built per hop"
+    assert seen[0] is seen[1]
+
+
+@pytest.mark.asyncio
+async def test_step_reports_the_backend_that_actually_ran(monkeypatch):
+    """model_label and token counts must come from the turn, not from
+    constructor defaults — the backend is chosen inside run_turn from
+    config/models.yaml, so reporting `self.model` can misattribute the run."""
+    from eval.merge_gates.agent_session.llm_step import OpenAIClient
+
+    async def fake_run_turn(messages, *, tools, llm=None, **kw):
+        from eval._shared.prod_llm import ProdTurnResult
+
+        return ProdTurnResult(
+            text="ok",
+            tool_calls=[],
+            prompt_tokens=11,
+            completion_tokens=5,
+            model_label="openai/gpt-5.6-luna",
+        )
+
+    import eval._shared.prod_llm as mod
+
+    monkeypatch.setattr(mod, "_llm_provider", lambda key: object())
+    monkeypatch.setattr(mod, "run_turn", fake_run_turn)
+
+    step = await OpenAIClient(model="ignored-constructor-value", api_key="k").step(
+        messages=[{"role": "user", "content": "a"}], tool_schemas=[]
+    )
+    assert step.model_label == "openai/gpt-5.6-luna"
+    assert step.output_tokens == 5

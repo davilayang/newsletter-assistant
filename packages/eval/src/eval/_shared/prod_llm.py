@@ -37,7 +37,11 @@ class ProdTurnResult:
     ttft_ms: float = 0.0
     total_ms: float = 0.0
     prompt_tokens: int = 0
+    completion_tokens: int = 0
     cached_tokens: int = 0
+    # The backend that answered, read off the LLM object rather than assumed —
+    # which backend runs is decided by config/models.yaml, not by the caller.
+    model_label: str = ""
 
 
 # Every probe shares the same system prompt + tool schemas prefix, so a healthy
@@ -50,11 +54,35 @@ def cache_stats() -> dict[str, int]:
     return dict(_CACHE_STATS)
 
 
+def reset_cache_stats() -> None:
+    """Zero the counters so a reported ratio covers one suite run, not
+    everything since the process started."""
+    _CACHE_STATS["input"] = 0
+    _CACHE_STATS["cached"] = 0
+
+
+# eval must not import the agent package: `newsletter-agent` already depends on
+# `newsletter-eval`, so an eval -> agent import is a dependency cycle that only
+# survives because the dev workspace installs everything editable. The test
+# layer, which may import both, registers the factory instead.
+_llm_provider: Any = None
+
+
+def register_llm_provider(fn: Any) -> None:
+    """Register the callable that builds a production LLM for a models.yaml key."""
+    global _llm_provider
+    _llm_provider = fn
+
+
 def build_llm(key: str = "primary"):
     """The production backend for `key` in `config/models.yaml`."""
-    from agent.model_factory import build_llm_for
-
-    return build_llm_for(key)
+    if _llm_provider is None:
+        raise RuntimeError(
+            "no LLM provider registered — call register_llm_provider() from the "
+            "test layer (see tests/agent/conftest.py) so evals drive the same "
+            "LLM production builds"
+        )
+    return _llm_provider(key)
 
 
 async def run_turn(
@@ -77,7 +105,7 @@ async def run_turn(
 
     t0 = time.monotonic()
     ttft: float | None = None
-    prompt_tokens = cached_tokens = 0
+    prompt_tokens = completion_tokens = cached_tokens = 0
     stream = llm.chat(chat_ctx=ctx, tools=tools)
     try:
         async for chunk in stream:
@@ -85,6 +113,7 @@ async def run_turn(
                 ttft = (time.monotonic() - t0) * 1000.0
             if usage := getattr(chunk, "usage", None):
                 prompt_tokens = usage.prompt_tokens
+                completion_tokens = usage.completion_tokens
                 cached_tokens = usage.prompt_cached_tokens
             delta = getattr(chunk, "delta", None)
             if delta is None:
@@ -109,5 +138,7 @@ async def run_turn(
         ttft_ms=ttft or 0.0,
         total_ms=(time.monotonic() - t0) * 1000.0,
         prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
         cached_tokens=cached_tokens,
+        model_label=getattr(llm, "_label", "") or getattr(llm, "model", ""),
     )

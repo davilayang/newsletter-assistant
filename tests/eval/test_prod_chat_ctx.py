@@ -99,3 +99,62 @@ class TestChatCompletionsShapeToo:
         items, _ = ctx.to_provider_format(format="openai")
         assert items[0]["role"] == "system"
         assert items[-1]["role"] == "user"
+
+
+class TestParallelToolCalls:
+    """A turn with two tool calls must serialise as one group — LiveKit groups
+    an assistant message with its calls by the message's item id (or the
+    calls' shared `group_id`), then emits message, calls, outputs in order.
+    Ungrouped calls serialise differently from a real production turn."""
+
+    _TURNS = [
+        {"role": "user", "content": "check both"},
+        {
+            "role": "assistant",
+            "content": "Checking both.",
+            "tool_calls": [
+                {
+                    "id": "c1",
+                    "type": "function",
+                    "function": {
+                        "name": "fetch_subscription",
+                        "arguments": '{"source": "medium"}',
+                    },
+                },
+                {
+                    "id": "c2",
+                    "type": "function",
+                    "function": {"name": "recall", "arguments": '{"query": "rag"}'},
+                },
+            ],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": "one"},
+        {"role": "tool", "tool_call_id": "c2", "content": "two"},
+    ]
+
+    def test_both_calls_share_the_assistant_turns_group(self):
+        from eval._shared.prod_chat_ctx import build_chat_ctx
+
+        ctx = build_chat_ctx(self._TURNS)
+        calls = [i for i in ctx.items if getattr(i, "type", "") == "function_call"]
+        assert len(calls) == 2
+        groups = {c.group_id for c in calls}
+        assert (
+            len(groups) == 1 and None not in groups
+        ), f"parallel calls are not grouped: {groups}"
+
+    def test_emitted_order_is_message_then_both_calls_then_both_outputs(self):
+        from eval._shared.prod_chat_ctx import build_chat_ctx
+
+        items, _ = build_chat_ctx(self._TURNS).to_provider_format(
+            format="openai.responses"
+        )
+        kinds = [i.get("type") or i.get("role") for i in items]
+        assert kinds == [
+            "user",
+            "assistant",
+            "function_call",
+            "function_call",
+            "function_call_output",
+            "function_call_output",
+        ]

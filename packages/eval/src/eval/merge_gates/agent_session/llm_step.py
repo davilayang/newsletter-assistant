@@ -69,6 +69,7 @@ class OpenAIClient:
         self.api_key: str = resolved_api_key
         self.base_url = base_url or os.getenv("EVAL_BASE_URL") or None
         self.temperature = temperature
+        self._llm: Any = None
 
     async def step(
         self,
@@ -81,9 +82,14 @@ class OpenAIClient:
         # previously assembled its own request, which is why a wrong kwarg name
         # and a dead websocket transport both crashed every real session while
         # this suite stayed green.
-        from eval._shared.prod_llm import run_turn
+        import eval._shared.prod_llm as prod_llm
 
-        turn = await run_turn(messages, tools=tool_schemas)
+        # One LLM for the whole session, as production holds: the Responses
+        # backend chains `previous_response_id` off the instance, so a fresh
+        # object per hop would measure a first-turn request shape every time.
+        if self._llm is None:
+            self._llm = prod_llm.build_llm()
+        turn = await prod_llm.run_turn(messages, tools=tool_schemas, llm=self._llm)
         return LLMStepResponse(
             text=turn.text,
             tool_calls=[
@@ -93,7 +99,7 @@ class OpenAIClient:
             ttft_ms=turn.ttft_ms,
             total_ms=turn.total_ms,
             input_tokens=turn.prompt_tokens,
-            output_tokens=0,
-            model_label=self.model,
+            output_tokens=turn.completion_tokens,
+            model_label=turn.model_label or self.model,
             is_fallback=False,
         )

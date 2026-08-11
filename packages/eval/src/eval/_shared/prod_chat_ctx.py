@@ -48,12 +48,18 @@ def build_chat_ctx(messages: list[dict[str, Any]]) -> ChatContext:
             )
             continue
 
+        msg = None
         if content:
-            ctx.add_message(
+            msg = ctx.add_message(
                 role=cast(Literal["developer", "system", "user", "assistant"], role),
                 content=content,
             )
 
+        # Calls from one assistant turn must share a group so the plugin emits
+        # them as production does — message, then every call, then every output.
+        # LiveKit groups by the assistant message's item id, falling back to the
+        # calls' own `group_id` when the turn had no text.
+        group_id = msg.id if msg is not None else f"grp_{len(ctx.items)}"
         for tc in m.get("tool_calls") or []:
             fn = tc["function"]
             ctx.insert(
@@ -61,6 +67,7 @@ def build_chat_ctx(messages: list[dict[str, Any]]) -> ChatContext:
                     call_id=tc["id"],
                     name=fn["name"],
                     arguments=fn["arguments"],
+                    group_id=group_id,
                 )
             )
     return ctx

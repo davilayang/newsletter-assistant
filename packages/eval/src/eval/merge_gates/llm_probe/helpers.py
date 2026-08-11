@@ -44,10 +44,6 @@ async def run_llm_probe(
     system_prompt: str,
     tools: list,
     turns: list[dict],
-    model: str | None = None,
-    base_url: str | None = None,
-    api_key: str | None = None,
-    temperature: float | None = None,
 ) -> LlmProbeResponse:
     """Call LLM directly with tool definitions and return the response.
 
@@ -55,10 +51,6 @@ async def run_llm_probe(
         system_prompt: The agent system prompt.
         tools: List of @function_tool decorated functions.
         turns: Conversation turns, each a dict with "role" and "content".
-        model: Model name. Defaults to EVAL_MODEL env var or "gpt-4.1-mini".
-        base_url: API base URL. Defaults to EVAL_BASE_URL env var.
-        api_key: API key. Defaults to EVAL_API_KEY or OPENAI_API_KEY env var.
-        temperature: Sampling temperature. Default 0 for deterministic output. None to omit (for models that reject it).
 
     Returns:
         LlmProbeResponse with text and tool_calls from the LLM.
@@ -68,10 +60,6 @@ async def run_llm_probe(
     # from `config/models.yaml` via the agent factory — so when a backend moves
     # surface, the probes follow with no edit, and a plugin-level break (a bad
     # kwarg, a dead transport) fails the suite instead of hiding from it.
-    #
-    # `model` / `base_url` / `api_key` / `temperature` are accepted for
-    # backwards compatibility and ignored: they described a request this
-    # function no longer builds.
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(turns)
 
