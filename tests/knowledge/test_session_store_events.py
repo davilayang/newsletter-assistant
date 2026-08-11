@@ -13,6 +13,8 @@ from knowledge.session_store import (
     _session_tables_initialised,
     append_event,
     create_session,
+    get_events,
+    record_message,
     record_tool_call,
 )
 
@@ -349,3 +351,20 @@ def test_record_tool_call_carries_agent_to_events(db: Path) -> None:
             "SELECT type, agent FROM events WHERE session_id='s1' ORDER BY seq"
         ).fetchall()
     assert rows == [("tool_call", "coach"), ("tool_result", "coach")]
+
+
+def test_get_events_reports_which_agent_produced_a_message(tmp_path: Path):
+    # `events.agent` is what separates a coach sub-agent's turns from the main
+    # agent's in one timeline. A reader that drops it hands every consumer a row
+    # it cannot attribute — so the column travels with the row, not just the
+    # writer's signature.
+    db = tmp_path / "sessions.db"
+    create_session("s-agent", db_path=db)
+    record_message("s-agent", "assistant", "main agent", db_path=db)
+    record_message("s-agent", "assistant", "coach speaking", agent="coach", db_path=db)
+
+    events = get_events("s-agent", db_path=db)
+    assert [(e.content, e.agent) for e in events] == [
+        ("main agent", None),
+        ("coach speaking", "coach"),
+    ]

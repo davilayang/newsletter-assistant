@@ -35,8 +35,16 @@ def _tool_call(id_: int, result: str, tool_name: str = "ask_about_content"):
     return SimpleNamespace(id=id_, tool_name=tool_name, result=result, content_id="c1")
 
 
-def _event(seq: int, type_: str, content: str | None = None, ref: int | None = None):
-    return SimpleNamespace(seq=seq, type=type_, content=content, tool_call_ref=ref)
+def _event(
+    seq: int,
+    type_: str,
+    content: str | None = None,
+    ref: int | None = None,
+    agent: str | None = None,
+):
+    return SimpleNamespace(
+        seq=seq, type=type_, content=content, tool_call_ref=ref, agent=agent
+    )
 
 
 def test_spoken_turn_is_the_assistant_msg_after_the_tool_result():
@@ -271,3 +279,22 @@ def test_scores_without_a_fetch_summary(tmp_path, monkeypatch):
     seen, scores = _run_with_captured_judge(db, monkeypatch, session="s-nosum")
     assert seen["summary"] is None
     assert scores == {"spoken_faithful": 1.0}
+
+
+def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
+    # The apply-coaching sub-agent speaks in the same session and its messages
+    # land in the same timeline (tagged `agent="coach"`). If the drill-down
+    # answer was interrupted, the next assistant message may be the coach's —
+    # judging that text against this call's claims would score the wrong
+    # utterance entirely.
+    row = _call_row("rendered A")
+    events = [
+        _event(1, "tool_call", ref=7),
+        _event(2, "tool_result", ref=7),
+        _event(3, "assistant_msg", "So how would you apply that?", agent="coach"),
+        _event(4, "assistant_msg", "The real answer."),
+    ]
+    assert (
+        spoken_turn_for_call(row, [_tool_call(7, "rendered A")], events)
+        == "The real answer."
+    )

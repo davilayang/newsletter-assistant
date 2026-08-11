@@ -218,6 +218,15 @@ class EventRow:
         }
     )
     timestamp: datetime = field(metadata={"description": "ISO 8601 UTC."})
+    agent: str | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Sub-agent that produced this row (e.g. 'coach' for the "
+                "apply-coaching AgentTask); NULL = the main agent."
+            )
+        },
+    )
 
 
 @dataclass
@@ -921,8 +930,8 @@ def get_events(session_id: str, db_path: Path | None = None) -> list[EventRow]:
     """
     with _connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT id, session_id, seq, type, content, tool_call_ref, timestamp "
-            "FROM events WHERE session_id = ? ORDER BY seq",
+            "SELECT id, session_id, seq, type, content, tool_call_ref, timestamp, "
+            "agent FROM events WHERE session_id = ? ORDER BY seq",
             (session_id,),
         ).fetchall()
     return [
@@ -934,6 +943,7 @@ def get_events(session_id: str, db_path: Path | None = None) -> list[EventRow]:
             content=r["content"],
             tool_call_ref=r["tool_call_ref"],
             timestamp=datetime.fromisoformat(r["timestamp"]),
+            agent=r["agent"],
         )
         for r in rows
     ]

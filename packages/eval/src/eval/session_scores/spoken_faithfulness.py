@@ -72,6 +72,10 @@ def spoken_turn_for_call(row, tool_calls, events) -> str | None:
         if (
             event.seq > result_event.seq
             and event.type == "assistant_msg"
+            # Sub-agent turns (agent="coach") share this timeline but are not
+            # the answer this call produced — judging one against these claims
+            # would score the wrong utterance.
+            and event.agent is None
             and not (event.content or "").startswith(_FILLER_PREFIX)
         ):
             return event.content
