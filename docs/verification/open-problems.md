@@ -153,6 +153,36 @@ fix belongs before calibration, not after.
    absent, and absence on a dashboard reads as "no sessions ran" rather than "the scorer
    broke" — worth a visible signal once anyone reads this trend.
 
+   **Settled: how a verification check handles a judge outage** (decided 2026-08-11 —
+   recorded so it is not relitigated). Every verification check follows one policy:
+   **exclude the failed unit, measure coverage, suppress the score below a floor, log the
+   failure at error level with enough identity to find it.** The rejected alternative was
+   to count a failed judge call as a *failed* unit, dragging the score down. It is
+   rejected because a judge failure is a **measurement** failure, not an agent failure,
+   and folding it in attributes our infrastructure problem to the agent's behaviour: a
+   rate-limited judge would post a low score that reads as drift, the bias is directional
+   (outages only ever pull down, never up, so flakiness is indistinguishable from
+   regression and always in the alarming direction), and it would destroy the score's
+   stated purpose as a *model × prompt-adherence* signal — a dip after a prompt merge no
+   longer implicates the prompt if provider reliability moves the same number.
+   Suppression says the honest thing instead: *no reading for this session.* **The
+   exception is a gate.** A gate asks "may this proceed?", where unknown must answer no,
+   so fail-closed (unverified counts as failed) is correct there; a trend asks "how is the
+   agent doing?", where unknown must answer "don't know", not "badly". If any of these
+   scores is ever promoted from observe/trend to a gate, its outage handling flips with
+   it.
+
+   Two things stay per-check rather than shared. **The floor value is picked from that
+   check's own data, never copied** — `claims→source` counts claims (dozens per session,
+   so a 0.8 floor tolerates several losses) while `prose→claims` counts turns (often 1–3,
+   where 0.8 tolerates none), so the same number means very different tolerance. And
+   **coverage does not get its own tile on the new checks**: the holder model folds
+   coverage into emission-suppression rather than a standalone score, so a new check's
+   outage is log-visible but not board-visible — the residual gap noted above. Build the
+   policy inline in each check first; only extract a shared helper if the two land
+   identical, since a helper parameterised by unit, floor, and emission rule is longer
+   than the duplication it removes.
+
 A further issue was found and **fixed** during the same build rather than deferred: the
 judge labelled a question the agent asked the user (*"What part of this use case stands
 out to you?"*) as `orphan`. A question asserts nothing, so it can be neither grounded nor
