@@ -176,10 +176,13 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
     """Judge every `ask_about_content` answer's spoken delivery in this session
     and pool the per-sentence labels into `spoken_faithful`.
 
-    Answers that were never spoken (interrupted) are skipped, and a judge
-    failure on one turn drops that turn rather than the session — this runs
-    post-session off the teardown path and must never raise. Empty/legacy
-    session → {} (post nothing).
+    Answers that were never spoken (interrupted) are not eligible — nothing was
+    heard, so there is nothing to verify. Of the eligible turns, EVERY one must
+    be judged for the score to post: a judge outage is a measurement failure,
+    not an agent failure, and pooling the survivors would attribute our
+    infrastructure problem to the agent. Below the floor the session posts
+    nothing and logs at error. This runs post-session off the teardown path and
+    must never raise. Empty/legacy session → {} (post nothing).
     """
     rows = session_store.get_core_llm_calls(
         session_id, caller_name="ask_about_content", db_path=db_path
@@ -190,11 +193,13 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
     events = session_store.get_events(session_id, db_path=db_path)
 
     labels: list[str] = []
+    eligible = judged = 0
     pairs = pair_rows_to_calls(rows, tool_calls)
     for i, (answer, call) in enumerate(pairs):
         spoken = spoken_turn_for_call(call, events)
         if not spoken:
             continue
+        eligible += 1
         content_id = call.content_id if call else None
         summary = _fetch_summary(content_id, tool_calls)
         segments = build_citable_units(spoken)
@@ -215,5 +220,16 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
                 "spoken-turn judge failed for session %s", session_id, exc_info=True
             )
             continue
+        judged += 1
         labels.extend(s.label for s in verdict.sentences)
+
+    if judged < eligible:
+        logger.error(
+            "spoken_faithful suppressed for session %s: judged %d of %d spoken "
+            "turns, below the all-turns floor",
+            session_id,
+            judged,
+            eligible,
+        )
+        return {}
     return aggregate_spoken(labels)

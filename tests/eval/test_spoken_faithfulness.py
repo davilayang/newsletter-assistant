@@ -494,6 +494,51 @@ def test_judge_omitting_a_sentence_cannot_raise_the_score(tmp_path, monkeypatch)
     assert asyncio.run(mod.score_spoken_faithfulness("s-spoken", db_path=db)) == {}
 
 
+def test_a_judge_outage_suppresses_the_score_rather_than_posting_a_survivor(
+    tmp_path, monkeypatch, caplog
+):
+    # The scorer used to skip a turn whose judge call failed and carry on, so a
+    # judge dying on one of two turns still posted — computed from the survivor,
+    # reading like a full measurement. Turn counts here are 1–3, so any loss is
+    # a material fraction: the honest floor is "every eligible turn judged".
+    # Suppress and log loudly instead of attributing an infrastructure failure
+    # to the agent's behaviour.
+    import logging
+
+    import eval.session_scores.spoken_faithfulness as mod
+
+    from core.verification import SpokenSentence, SpokenTurnVerdict
+    from knowledge.session_store import create_session
+
+    db = tmp_path / "sessions.db"
+    create_session("s-outage", db_path=db)
+    for n in ("one", "two"):
+        _drilldown(
+            db,
+            "s-outage",
+            content_id="kp_queue::abc",
+            claim=f"Claim {n}.",
+            rendered=f"Answer {n}.",
+            spoken=f"Delivery {n}.",
+        )
+
+    calls = {"n": 0}
+
+    async def flaky_judge(claims, summary, segments, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("529 overloaded")
+        return SpokenTurnVerdict(
+            sentences=[SpokenSentence(sentence="a", label="entailed")]
+        )
+
+    monkeypatch.setattr(mod, "judge_spoken_turn", flaky_judge)
+    with caplog.at_level(logging.ERROR):
+        scores = asyncio.run(mod.score_spoken_faithfulness("s-outage", db_path=db))
+    assert scores == {}
+    assert "s-outage" in caplog.text
+
+
 def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
     # The apply-coaching sub-agent speaks in the same session and its messages
     # land in the same timeline (tagged `agent="coach"`). If the drill-down
