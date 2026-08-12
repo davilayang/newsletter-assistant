@@ -25,6 +25,15 @@ takes a summary string (as produced by the live prompt, or a hand-written
 fixture standing in for one) plus the session's turn count, and returns
 `(score, violations)`.
 
+**Blind spot, stated plainly.** The subject under test is the *checker*, run
+over hand-written strings — not the shipped prompt and not any summary the
+prompt produced. So this gate proves the constraints are still enforced as
+written; it cannot prove the live summariser satisfies them. A prompt edit that
+starts producing banned openers keeps this green, because no prompt output ever
+reaches the check. Closing that needs a fixture of real generated summaries
+scored by the same function; until then, treat a green result as "the contract
+is intact", not "the summariser complies".
+
 ## Axes
 
 Five binary checks against a fixed summary string, `score = checks_passed / 5`:

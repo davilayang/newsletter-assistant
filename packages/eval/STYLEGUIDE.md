@@ -96,6 +96,72 @@ Surface-specific implementation rules (e.g. `agent_session`'s fetcher-boundary
 mock) live in that category's README, not here — this guide stays
 cross-surface.
 
+## Standing invariants
+
+Four rules that hold on every surface. Each is written here because its
+absence caused a real failure, and each is cheap to violate by accident:
+
+- **An eval drives production's own objects — never a request it assembled
+  itself.** Two crash-on-every-session bugs shipped invisibly behind a harness
+  that built its own request: a websocket transport that failed every call, and
+  a kwarg named `max_completion_tokens` where the Responses API class wants
+  `max_output_tokens`. Neither is reachable by a suite that never instantiates
+  the plugin. This is the executable half of the subject-seam rule above:
+  the seam rule says don't fork the prompt, this says don't fork the request.
+- **A case's `variations:` are alternate *phrasings* of one situation, never
+  alternate situations.** If two phrasings could correctly produce different
+  outcomes, they are two cases. Violating this produces an item that flips
+  between runs while nothing changed, because no single expected outcome is
+  right for all its variations — and no sampling threshold can repair it.
+- **Counts and inventories are derived, never typed.** Any number in a README
+  that a loader could compute will eventually be wrong. State the command that
+  computes it instead. Every typed count audited so far in this package was
+  wrong by the time it was read.
+- **A stochastic assertion carries a stability policy.** A single sample
+  against a sampling model is a coin flip with a merge gate attached. Either
+  set a sample count and pass threshold, or record in the case why 1-of-1 is
+  safe for it.
+
+## Non-vacuity — a pass must mean something ran
+
+A check that cannot fail is worse than a missing check, because it reports
+green. Every surface must be able to distinguish, in its own results, **hard
+failure / soft regression / skipped / quarantined / not-run** — and only the
+first two of those five are results. The rest are absences wearing a result's
+colour.
+
+Concrete traps already present in this package: rate-limited items are skipped,
+so a fully green run can mean nothing was measured; a latency axis with no
+recorded samples passes by default; a compliance check over a missing output
+scores as compliant. A surface that cannot report how many items actually
+executed has not reported a result.
+
+## Quarantine lifecycle
+
+Parking a failing case is legitimate — the spec beneath it moves more often
+than the case is wrong. It is not legitimate to park one indefinitely, or
+without saying what changed.
+
+A quarantined case carries:
+
+- **reason** — non-empty, self-contained prose. Enforced today: the loader
+  raises on an empty one, which is why this is the one field that has never
+  drifted.
+- **the decision it references** — the shipped behaviour that moved and made
+  the old expectation wrong. A case that can't name one isn't stale, it's
+  failing.
+- **an expiry date** — after which the suite fails rather than skips. Without
+  it "parked for two weeks" and "dead for a year" are indistinguishable, and
+  the second is the common case.
+
+Two policies that sound alike and are not: **may never be quarantined** and
+**must never be silently disabled**. The first is unenforceable — a security
+expectation can genuinely go stale when the product contract changes, and
+banning quarantine there just converts parking into deletion, which is less
+auditable. The second is the one worth holding: for safety-bearing axes
+(prompt injection, exfiltration, write gates), parking, weakening, or deleting
+a case requires an explicit review marker naming the replacement.
+
 ## Verdict vocabulary — claim vs answer are different units
 
 `ground` (claim verdict, ≈ "grounded") and `reject` (claim verdict, ≈
@@ -120,6 +186,30 @@ two loses that extra structure on the claim side.
 
 Dataset semantics (the per-item field codebook) can live in this README or in a
 `fixtures/README.md` — one of the two, not split across both.
+
+## Adding a case — the five questions
+
+Ask these before adding an item to any surface. The first one catches the
+failure mode the others don't:
+
+1. **Is the assertion the property, or a proxy for it?** A proxy passes the
+   wrong thing. A probe asserting *that no tool was called*, as a stand-in for
+   *the answer stayed inside what the summary supports*, scores green for a
+   model that skips the tool and then invents detail — the exact failure it
+   exists to catch.
+2. **Which shipped decision does it encode, and is that decision still
+   current?** An item that can't name one is encoding a model's habit rather
+   than a specification, and will be indistinguishable from a real regression
+   when the model changes.
+3. **Which production surface does it exercise, and is that surface still
+   shipped?** Retired surfaces leave live assertions behind — the in-app
+   research panel, per-turn Topic Card injection, and the extraction's
+   follow-up-questions section were each removed while items still asserted
+   against them.
+4. **Does it block, and may it ever be parked?** See the gate vocabulary and
+   quarantine lifecycle above.
+5. **Would a behaviour-preserving refactor break it?** Then it tests *how*,
+   not *what*.
 
 ## Building the golden set
 
