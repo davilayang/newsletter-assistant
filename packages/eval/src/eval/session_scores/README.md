@@ -134,10 +134,13 @@ unit-test-only modules:
 - **fetch→ask→save engagement chain** → computed directly in Datasette
   SQL (`content-engagement` dashboard, `config/datasette-metadata.yaml`),
   no python scorer.
-- **session-summary contract check** → rehomed to
-  `packages/eval/src/eval/session_summary/` (unit-test-run — it is the
-  sole code-level check of the `core/prompts/session_summary/` contract;
-  the summariser has no fixture harness yet).
+- **session-summary contract check** → deleted. It scored hand-written
+  summary strings rather than any summary the shipped summariser produced, so
+  it could confirm the constraints were still enforced as written but never
+  that the prompt obeyed them. Nothing checks the
+  `core/prompts/session_summary/` contract in code today; restoring it means
+  scoring real generated summaries, which would belong here as a monitor
+  rather than as a pre-merge gate.
 - **markdown / title-verbatim / response-length / rate-limit /
   duplicate-tool-call** → deleted outright (dead, flat, or superseded).
 

@@ -6,7 +6,6 @@ Scores can be posted to Langfuse traces or queried locally from sessions.db.
 
 Evaluators by data source:
   - tool_success:         tool_calls — content retrieval + knowledge save success
-  - content_tagging:      tool_calls — untrusted content security tags
   - pii_tool_args:        tool_calls — PII in tool arguments
   - context_pressure:     turns — context-window pressure
   - write_gate:           tool_calls + turns — write-tools preceded by user request

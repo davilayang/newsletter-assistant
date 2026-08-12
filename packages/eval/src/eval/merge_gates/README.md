@@ -32,9 +32,14 @@ rows. The third is different in kind: it scores a *population* of gold items
 against a committed baseline with a calibrated jury, rather than asserting
 per-case expectations.
 
-Directory names follow `<scope>_<what is checked>` — the scope being the unit
-the gate observes (a turn, a run, an answer). Names are not mechanisms: every
-gate here probes an LLM, so "probe" distinguishes nothing.
+**Grouping and naming answer different questions, and they do not conflict.**
+What belongs in one directory is decided by harness — cases that boot the same
+machinery, need the same credentials and cost the same to run travel together.
+What the directory is *called* is decided by the unit it observes, following
+`<scope>_<what is checked>`. Naming a directory after its harness would be
+uninformative here precisely because the harness is the grouping key: every
+gate under `merge_gates/` probes an LLM, so "probe" distinguishes nothing
+between siblings.
 
 **Two directories are pending a rename to fit that rule** (this PR states the
 decision; the move lands in a follow-up so the rename reviews as pure motion):

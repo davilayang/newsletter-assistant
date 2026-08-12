@@ -37,8 +37,10 @@ Versioned markdown prompts shared across the OS. Five families today:
   offline A/B prompt-iteration.
 - **`session_summary/`** — the post-session summariser prompt that produces
   the 5-8 sentence recap stored on `sessions.summary`. Consumed by
-  `services/agent/src/agent/memory/summarize.py` at module import; audited
-  by `packages/eval/src/eval/merge_gates/session_summary/session_summary_compliance.py`.
+  `services/agent/src/agent/memory/summarize.py` at module import. No
+  automated check covers its constraints — the compliance checker that used
+  to was deleted for scoring hand-written strings rather than any summary the
+  prompt produced.
 - **`articulation/`** — subagent prompts for the articulation ladder
   (user-produced paraphrase → transfer), where the USER articulates and the
   agent probes/confirms/corrects, never authoring the synthesis for them.
