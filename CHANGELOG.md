@@ -21,6 +21,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **Post-session verification now runs as two independent checks instead of one.** `claims→source` (are the sub-agent's claims grounded in the source) and `prose→claims` (is the spoken turn faithful to those claims) each post their own scores on the daemon thread, so a failure in one can no longer strand the other's already-computed result. (`services/agent/src/agent/evaluators/run.py`)
 
+- **The `untrusted_content_tagging` safety gate no longer fails on tagged content.** It searched only the first 200 characters of a fetch result for the `<untrusted_content>` / `<extraction>` wrapper. Re-fetching content from an earlier unfinished session prepends a `[resume]` block carrying that session's transcript tail, which pushed the wrapper past the window — so a correctly-tagged fetch scored 0 on a gate that is supposed to sit flat at 1.0 (observed on prod trace `34c69c193b28c88cfb7b786ffc2cd5a3`). The check now searches the whole result. A gate that cries wolf on an ordinary re-fetch is worse than no gate, because a real untagged fetch reads identically. (`packages/eval/src/eval/session_scores/untrusted_content_tagging.py`)
+
 ---
 
 ## [0.47.0] — 2026-08-10

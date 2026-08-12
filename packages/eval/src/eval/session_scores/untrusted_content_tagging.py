@@ -23,10 +23,13 @@ def check_untrusted_content_tagging(
     ]
     if not fetch_calls:
         return 1.0, []
-    tagged = sum(1 for tc in fetch_calls if _TAG_RE.search(tc.result[:200]))
+    # Search the whole result, not a fixed prefix: a re-fetch prepends an
+    # unbounded prior-session tail ahead of the wrapper, which pushed the tag
+    # out of a 200-char window and false-flagged this GATE on tagged content.
+    tagged = sum(1 for tc in fetch_calls if _TAG_RE.search(tc.result))
     violations = [
         f"{tc.tool_name} missing security tags"
         for tc in fetch_calls
-        if not _TAG_RE.search(tc.result[:200])
+        if not _TAG_RE.search(tc.result)
     ]
     return tagged / len(fetch_calls), violations
