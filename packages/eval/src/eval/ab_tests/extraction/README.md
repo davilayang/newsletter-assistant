@@ -60,9 +60,9 @@ card-quality axes without a documented reason.
   fabrication/overstatement gold, a **grader-validation** surface) —
   different roles, different categories, neither lives here.
 - Tool selection or response-text regressions on other prompts — that's
-  `eval.merge_gates.llm_probe`.
+  `eval.merge_gates.turn_decisions`.
 - DB writes, latency, or turn-shape regressions — that's
-  `eval.merge_gates.agent_session`.
+  `eval.merge_gates.run_effects`.
 - Live production judging of extraction quality — this suite only runs
   against a fixed fixture corpus (`fixtures/extraction_golden.yaml`), not
   real production traffic.

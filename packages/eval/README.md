@@ -14,7 +14,7 @@ for the closed 5-role vocabulary each category owns exactly one of.
 |---|---|---|---|---|
 | `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-claim gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
-| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
+| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
@@ -24,17 +24,17 @@ for the closed 5-role vocabulary each category owns exactly one of.
 OpenAI SDK directly; `prod_chat_ctx.py`: `build_chat_ctx` — fixture turns to
 the LiveKit `ChatContext` production sends the model; `prod_llm.py`:
 `build_llm` / `run_turn` — drives the LLM object `agent.model_factory` builds
-from `config/models.yaml`, so `llm_probe` and `agent_session` (LLM mode)
+from `config/models.yaml`, so `turn_decisions` and `run_effects` (LLM mode)
 exercise production's own model/API-surface/kwargs instead of a
 harness-built request). No category-specific logic belongs there.
 
 > **Naming note.** `eval.session_replays` (forensic re-run of *recorded production
-> sessions*) is distinct from `agent_session.mode: replay` (YAML-authored
-> turn-by-turn playback inside the `agent_session` harness). Different
+> sessions*) is distinct from `run_effects.mode: replay` (YAML-authored
+> turn-by-turn playback inside the `run_effects` harness). Different
 > categories, different mechanisms — same word reused. When in doubt: if
 > the source is a real `session_id` from production, that's
 > `eval.session_replays`; if the source is a YAML fixture, that's
-> `agent_session`.
+> `run_effects`.
 
 ## Consistency contract
 
@@ -46,13 +46,13 @@ the right surface (or building a new one) doesn't have to ask. The rules live in
 ## Quick start
 
 ```bash
-# llm_probe — pre-merge probes
-uv run poe test-llm-probe                                                # all probes (requires .env.eval)
-uv run poe test-llm-probe-one stt                                        # filter by name
+# turn_decisions — pre-merge probes
+uv run poe test-turn-decisions                                                # all probes (requires .env.eval)
+uv run poe test-turn-decisions-one stt                                        # filter by name
 
-# agent_session — pre-merge harness (replay-mode fixtures need no API key)
-uv run poe test-agent-session                                            # all fixtures
-uv run poe test-agent-session-one healthy_kp_queue                       # filter by name
+# run_effects — pre-merge harness (replay-mode fixtures need no API key)
+uv run poe test-run-effects                                            # all fixtures
+uv run poe test-run-effects-one healthy_kp_queue                       # filter by name
 
 # answer_faithfulness — regression floor for the shipped ask_about_content answer shape
 uv run poe test-answer-faithfulness
@@ -70,7 +70,7 @@ uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limi
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
 ```
 
-Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `llm_probe`, `agent_session` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`) — both vars still gate test collection (and `EVAL_MODEL` still picks the model for `llm_probe`'s `response_llm_judge` rubric checks), but for `llm_probe` and `agent_session` (LLM mode) `EVAL_MODEL` no longer selects the model that answers the probe/fixture turn itself — that model, and its API surface, come from `config/models.yaml` via `agent.model_factory`.
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `run_effects` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`) — both vars still gate test collection (and `EVAL_MODEL` still picks the model for `turn_decisions`'s `response_llm_judge` rubric checks), but for `turn_decisions` and `run_effects` (LLM mode) `EVAL_MODEL` no longer selects the model that answers the probe/fixture turn itself — that model, and its API surface, come from `config/models.yaml` via `agent.model_factory`.
 
 ## Improvement flywheel
 
@@ -90,7 +90,7 @@ N-sample baseline → change → re-run → decide on deltas → land the
 receipt in the CHANGELOG), plus the `eval_matrix` / `PROBE_SAMPLES` /
 `MAIN_AGENT_PROMPT_LABELS` mechanics, when to add a new probe, and the
 probe-corpus coverage caveat, lives with its primary surface:
-[`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md).
+[`src/eval/merge_gates/turn_decisions/README.md`](src/eval/merge_gates/turn_decisions/README.md).
 
 ## Import paths
 
@@ -112,14 +112,14 @@ from eval.ab_tests.extraction.runner import run_ab_for_item
 from eval.ab_tests.extraction.schema import GoldenItem, ABVerdict
 
 # merge_gates internals — import directly
-from eval.merge_gates.llm_probe import load_probes, run_llm_probe_test, LlmProbeResponse
-from eval.merge_gates.agent_session.loader import load_fixtures, fixture_ids, resolve_recorded_result
-from eval.merge_gates.agent_session.runner import run_fixture, collect_assertions, RunResult
-from eval.merge_gates.agent_session.assertions.content import CapturedToolCall, check_tool_result_non_empty
-from eval.merge_gates.agent_session.assertions.db_writes import (
+from eval.merge_gates.turn_decisions import load_probes, run_turn_decisions_test, LlmProbeResponse
+from eval.merge_gates.run_effects.loader import load_fixtures, fixture_ids, resolve_recorded_result
+from eval.merge_gates.run_effects.runner import run_fixture, collect_assertions, RunResult
+from eval.merge_gates.run_effects.assertions.content import CapturedToolCall, check_tool_result_non_empty
+from eval.merge_gates.run_effects.assertions.db_writes import (
     check_ended_at_populated, check_topic_attrs_populated_for_content,
 )
-from eval.merge_gates.agent_session.assertions.tool_arg_shape import check_forbid_string_booleans
+from eval.merge_gates.run_effects.assertions.tool_arg_shape import check_forbid_string_booleans
 from eval.merge_gates.answer_faithfulness.runner import check_regression
 
 # grader_validation internals — import directly
@@ -164,7 +164,7 @@ packages/eval/
 │   │       ├── fixtures/verifier_golden.yaml
 │   │       └── schema.py, runner.py, lexical_baseline.py, README.md
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
-│   │   ├── agent_session/             ← full-agent harness
+│   │   ├── run_effects/             ← full-agent harness
 │   │   │   ├── README.md
 │   │   │   ├── fixtures/              ← YAML fixtures (10 positive + 11 inverse)
 │   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
@@ -173,7 +173,7 @@ packages/eval/
 │   │   │   ├── README.md
 │   │   │   ├── baseline.json          ← committed floor the shim asserts against
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
-│   │   ├── llm_probe/                 ← LLM-direct probes
+│   │   ├── turn_decisions/                 ← LLM-direct probes
 │   │   │   ├── README.md
 │   │   │   ├── fixtures/              ← YAML probes (13 files)
 │   │   │   └── helpers.py, loader.py, runner.py
@@ -187,8 +187,8 @@ packages/eval/
 ```
 
 **Tests live at the repo root** (not inside `packages/eval/`):
-- `tests/agent/test_llm_probes.py` — pytest shim for `merge_gates.llm_probe`
-- `tests/agent/test_agent_sessions.py` — pytest shim for `merge_gates.agent_session`
+- `tests/agent/test_turn_decisions.py` — pytest shim for `merge_gates.turn_decisions`
+- `tests/agent/test_run_effects.py` — pytest shim for `merge_gates.run_effects`
 - `tests/agent/test_verifier_eval.py` — pytest shim for `grader_validation.verifier`
 - `tests/agent/test_answer_faithfulness_eval.py` — pytest shim for `merge_gates.answer_faithfulness`
 - `tests/eval/` — module unit tests for `session_scores`, `ab_tests`, `merge_gates`, `grader_validation`, `session_replays`

@@ -6,7 +6,7 @@
 # carried none. The model had not changed.
 
 
-from eval.merge_gates.llm_probe.runner import is_rate_limited
+from eval.merge_gates.turn_decisions.runner import is_rate_limited
 
 
 class TestIsRateLimited:

@@ -41,22 +41,22 @@ uninformative here precisely because the harness is the grouping key: every
 gate under `merge_gates/` probes an LLM, so "probe" distinguishes nothing
 between siblings.
 
-**Two directories are pending a rename to fit that rule** (this PR states the
-decision; the move lands in a follow-up so the rename reviews as pure motion):
+Two directories were renamed under that rule, so older commits and changelog
+entries use the previous names:
 
-| today | becomes | why |
+| was | is now | why it moved |
 |---|---|---|
-| `llm_probe/` | `turn_decisions/` | names the instrument, not the unit observed. Every gate here probes an LLM. |
-| `agent_session/` | `run_effects/` | collides with production's own `AgentSession` (`services/agent/src/agent/agent.py`, and a span name in `tracing.py`), with the sibling `session_replays` category, and with its own `mode: replay`. |
+| `llm_probe/` | `turn_decisions/` | named the instrument, not the unit observed — every gate here probes an LLM. |
+| `agent_session/` | `run_effects/` | collided with production's own `AgentSession` (instantiated in `services/agent/src/agent/agent.py`, and a span name in `tracing.py`), with the sibling `session_replays` category, and with its own `mode: replay`. |
 | `answer_faithfulness/` | unchanged | already `<scope>_<property>`, and "faithfulness" names the scored property more precisely than a bucket word like "quality" would. |
 
 | Gate | Subject | Offline? | Run |
 |---|---|---|---|
-| [`llm_probe`](llm_probe/README.md) | the active `main_agent` prompt label | no — needs `.env.eval` | `uv run poe test-llm-probe` |
-| [`agent_session`](agent_session/README.md) | the full agent: tool dispatch, DB writes, session lifecycle | replay yes; `mode: llm` needs `.env.eval` | `uv run poe test-agent-session` |
+| [`turn_decisions`](turn_decisions/README.md) | the active `main_agent` prompt label | no — needs `.env.eval` | `uv run poe test-turn-decisions` |
+| [`run_effects`](run_effects/README.md) | the full agent: tool dispatch, DB writes, session lifecycle | replay yes; `mode: llm` needs `.env.eval` | `uv run poe test-run-effects` |
 | [`answer_faithfulness`](answer_faithfulness/README.md) | the shipped `ask_about_content` answer shape | no — needs `.env.eval` | `uv run poe test-answer-faithfulness` |
 
-All three skip themselves when `.env.eval` is absent (`agent_session` only for
+All three skip themselves when `.env.eval` is absent (`run_effects` only for
 its `mode: llm` fixtures). A skipped gate is not a passing gate — see the
 non-vacuity rule in the style guide.
 
