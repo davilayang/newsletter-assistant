@@ -1,8 +1,11 @@
-# Synthesized — facts churn = 0 in the founding-corpus survey, so we
-# need a fixture that locks in "user-states-preference → update_profile
-# tool call fires exactly once with the right arg shape". Asserts tool
-# dispatch + retry envelope; `facts` row assertion requires user_store
-# schema mirroring in the tmp DB (not yet wired).
+# Synthesized — no session in the founding-corpus survey wrote a profile
+# fact, so this fixture locks in "user states a preference → update_profile
+# fires exactly once".
+#
+# Scope warning: it asserts the retry envelope only. The `facts` row the
+# tool is supposed to write is NOT asserted — that needs user_store schema
+# mirroring in the tmp DB, which is unwired. So this fixture proves the
+# tool was called, not that the profile changed.
 
 - name: profile_update_intent
   description: "User states an explanation preference; update_profile fires exactly once."

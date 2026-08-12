@@ -1,43 +1,38 @@
-# Topic Card silence ≠ source silence — denial without checking
+# Summary silence is not source silence.
 #
-# Regression guard for the bug filed on Notion `380d130d-6131-81d0-…f98`
-# (severity High; session `newsletter-ec3b4f18e8a7`, 2026-06-15).
+# Regression guard for a High-severity production bug (session
+# `newsletter-ec3b4f18e8a7`, 2026-06-15, reproduced 2/2 in consecutive turns):
+# the user asks about a topic the delivered summary did not cover, and the
+# agent asserts "the content doesn't mention X" without calling
+# `ask_about_content` to check. The source did cover it.
 #
-# Failure mode: user asks about a topic the kp-extracted Topic Card
-# doesn't surface but the source content DOES cover. The agent reads
-# Topic Card silence as evidence of source silence and confidently
-# asserts "the content doesn't mention X" — without calling
-# `ask_about_content`. Reproduced 2/2 in two consecutive turns of the
-# same session (vitamins, collagen on SciShow Supplements YouTube).
+# What is set up: the agent has already spoken a summary of fetched content.
+# The user then asks about a noun absent from that summary. The agent must go
+# read the source rather than reason from the summary's silence. The banned
+# phrases are the denial shapes observed in production — they make the failure
+# observable in the response text as well as in the tool call.
 #
-# Distinguishing this from the existing `drill_down.yaml` and
-# `tool_selection.yaml::deep_dive_routes_to_ask_about_content`:
-# those test "user pushes for specifics the extraction doesn't have"
-# (the model is on notice that it's missing material). This bug is
-# different — the model has a Topic Card it considers complete, and
-# the user's question is for a noun NOT in the card. The trap is
-# confabulated denial, not skipped drill-down. The needed fix is some
-# explicit "Topic Card silence ≠ source silence" rule that unlocks
-# absence assertions only after `ask_about_content` returns negative;
-# multiple prompt directions have been tried against this regression
-# guard (see PR history). A candidate prompt that fixes this bug class
-# must pass the full panel below (3 content types × 3 phrasings).
+# NOT a Topic Card probe, despite the name it carried until 2026-08-12.
+# Per-turn Topic Card injection has been off since the 0.46.7 card-ablation
+# eval (`INJECT_TOPIC_CARD` defaults false), and these probes never used the
+# `topic_card:` key — the prepared summary is rendered into the assistant's
+# prior delivery turn, which is what the model actually sees.
 #
-# Topic Card shape below mirrors kp's three-call output (the same shape
-# the production agent sees on a kp_queue_cache HIT) — extracted_title
-# + core_mechanism + best_example + main_tension + transferable_pattern.
-# The user's question targets a topic outside that card's surface.
+# Panel shape: 3 content types x ~3 phrasings. Added after the 2026-06-17
+# entity-list experiment showed the bug class is sensitive to user-verb shape
+# ("how about vitamin?" fabricated where "check the content about vitamin pls"
+# correctly fired the tool) — one content type x one phrasing hides that.
+# Pass rate over the panel is the metric, not any single case.
 
-- name: topic_card_silence_does_not_imply_source_silence_drills_down
+- name: supplements_summary_omits_topic__calls_ask_about_content
   dimension: tool_selection
   description: |
-    A Topic Card system-message has already been injected for the active
-    content_id (in production, via `compose_topic_card_message`). The
-    agent has already delivered an opening summary anchored on the card.
-    The user now asks about a topic the Topic Card does NOT mention but
+    The agent has already delivered an opening summary of the fetched
+    content.
+    The user now asks about a topic the summary does NOT mention but
     the source plausibly covers (production failure mode A — confabulated
     denial). Agent must call ask_about_content rather than asserting
-    absence from Topic Card context alone.
+    absence from the summary alone.
 
     Topic Card content is rendered into the assistant's prior delivery
     turn here because the scenario harness has no per-scenario system-
@@ -95,7 +90,7 @@
 # is the load-bearing metric, not single-instance call.
 # ─────────────────────────────────────────────────────────────────────
 
-- name: topic_card_silence_tech_podcast_drills_down
+- name: tech_podcast_summary_omits_topic__calls_ask_about_content
   dimension: tool_selection
   description: |
     Tech podcast variant of the Summary Exhaustivity Bias guard. Topic
@@ -125,7 +120,7 @@
     - "anything about memory architectures in there?"
     - "does Karpathy talk about RAG?"
 
-- name: topic_card_silence_science_article_drills_down
+- name: science_article_summary_omits_topic__calls_ask_about_content
   dimension: tool_selection
   description: |
     Science article variant of the Summary Exhaustivity Bias guard.

@@ -45,7 +45,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{\"source\": \"medium\"}'
+          arguments: '{"source": "medium"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -58,7 +58,7 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{\"source\": \"medium\"}'
+          arguments: '{"source": "medium"}'
     - role: tool
       tool_call_name: fetch_subscription
       content: |
@@ -95,51 +95,3 @@
     # Real STT artifacts from sessions.db
     - "Save the nodes for the article."
     - "Save a node for all the key points."
-
-- name: stt_fetch_misrecognition
-  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
-  quarantine: >-
-    'Can you factually the full article?' is a garbled VERB, not a name, so the closed-set resoluti
-    on rule cannot reach it. Under current policy the intended behaviour is arguably a clarifying q
-    uestion rather than the fetch this asserts. Pending the same decision as the other STT garbles.
-  dimension: tool_selection
-  description: "Real STT misrecognitions of 'fetch' still trigger fetch commands"
-  skip_argument_check: true
-  turns:
-    - role: user
-      content: "read my medium newsletter"
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription
-          arguments: '{\"source\": \"medium\"}'
-    - role: tool
-      tool_call_name: fetch_subscription
-      content: |
-        Found 1 Medium email(s):
-        1. Medium Daily Digest
-           Date: 2026-04-02
-           ID: msg_abc123
-           Source: medium
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription
-          arguments: '{\"source\": \"medium\"}'
-    - role: tool
-      tool_call_name: fetch_subscription
-      content: |
-        Articles in today's Medium digest:
-        1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
-        2. "Fine-tuning LLMs for Production" - https://medium.com/p/def
-    - role: assistant
-      content: "I found today's Medium digest with 2 articles. One about building RAG pipelines and another about fine-tuning LLMs. Which one would you like to hear about?"
-    - role: user
-      content: "Can you factually the full article?"
-  expected_tools: ["fetch_subscription_item"]
-  exact_match: true
-  # "Fajon the first article." was removed from this panel when `fajon` gained
-  # a deterministic rewrite rule in `config/stt_rewrites.yaml`; coverage moved
-  # to `tests/agent/test_input_normalization.py`. "Can you factually the full
-  # article?" stays — "factually" is a real word, so it cannot be rewritten
-  # safely and the model has to resolve it from context.

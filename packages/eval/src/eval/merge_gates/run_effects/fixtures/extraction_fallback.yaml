@@ -1,12 +1,14 @@
-# Sub-agent extraction Gemma4 fallback — 64s wall-clock in the source
-# session (newsletter-ae8230b7ac47). Exercises the resilience axis:
-# the agent's extract_content sub-agent times out on the primary backend
-# and recovers through the secondary, but the user-visible turn still
-# arrives non-empty.
+# Turn shape after a slow sub-agent extraction — modelled on a session
+# where the extract_content sub-agent took 64s wall-clock and recovered
+# through its secondary backend (newsletter-ae8230b7ac47).
 #
-# Replay mode authors the assistant turn that the fallback chain
-# eventually produces; use `mode: llm` to exercise real fallback timing
-# once a long-running source-content fixture lands.
+# What this fixture actually asserts: the user-visible turn arrives
+# non-empty, carries no orphan placeholder, and names concepts from the
+# fetched source. It does NOT exercise the fallback chain — replay mode
+# authors the final assistant turn directly, there is no timeout, and
+# neither `resilience.fallback_handled_gracefully` nor
+# `db_assert.topic_attrs_populated_for_content` is wired here. The
+# fallback chain has no coverage in this gate today.
 
 - name: extraction_fallback
   description: "Sub-agent extraction fallback completes; tool_result_non_empty + grounding hold."

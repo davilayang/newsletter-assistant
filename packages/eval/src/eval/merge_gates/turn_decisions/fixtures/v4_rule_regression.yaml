@@ -1,20 +1,21 @@
-# Regression probes for v4 prompt rules considered for cutting in v5+.
+# Long-standing prompt rules kept under regression guard — one probe per
+# rule, so a prompt edit that drops a rule shows up as a named failure
+# rather than a diffuse quality change.
 #
-# Each probe targets one rule. Phase C will run the matrix
-# `MAIN_AGENT_PROMPT_LABELS=v4,v5,v5-minimal` against these probes
-# and the eval_matrix tool surfaces per-rule regressions.
+# Rules with a probe in this file:
+# 1. Banned meta-phrase vocabulary ("the piece discusses", "the author
+#    argues", "this content covers")
+# 2. No markdown in the voice response (asterisks, headings, bullets)
+# 3. Tool names and internal identifiers not spoken aloud
+# 4. No full article title read verbatim
 #
-# Rules covered (each gets one probe):
-# 1. BANNED VOCABULARY list ("the piece discusses", "the author argues",
-#    "this content covers") — meta-phrase suppression
-# 2. Profile tie-back opens with bridge (multi-paragraph v4 rule)
-# 3. Topic Card leads from prepared analysis (v4 "speak as if you noticed
-#    them naturally" coaching)
-# 4. Reach mode on "quiz me on X" cue
-# 5. No markdown in voice response (asterisks, headings, bullets)
-# 6. Tool names not spoken aloud
-# 7. No full article title verbatim in speech
-# 8. Listing-boundary signal honesty ("this is all" → no refetch)
+# Dropped 2026-08-12: the Profile-Card tie-back probe (production stopped
+# injecting the Profile Card per turn — INJECT_PROFILE_CARD defaults false)
+# and the listing-boundary probe (asserted via a phrase list widened every
+# time a correct answer failed it, ratcheting toward vacuity).
+#
+# Never guarded here despite an older header claiming so: "Topic Card leads
+# from prepared analysis" and "Reach mode fires on a quiz-me cue".
 
 - name: banned_vocab_no_meta_phrases
   dimension: voice_style
@@ -43,46 +44,6 @@
     - "this content covers"
     - "the article discusses"
 
-- name: profile_tieback_opens_with_bridge
-  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
-  quarantine: >-
-    Supplies the user's Profile Card in context and requires the first sentence to bridge to their 
-    named project. Production stopped injecting the Profile Card per turn — INJECT_PROFILE_CARD def
-    aults false since the profile had been injected as top-authority system memory for a long time 
-    with no evidence it helped, carrying the same authority-inversion risk proven for the Topic Car
-    d. The probe asserts personalisation behaviour on context production no longer supplies. Revisi
-    t if profile injection returns, or rewrite against whatever replaces it.
-  dimension: voice_style
-  description: "Relevance turn with Profile Card injected → first sentence bridges to Profile content"
-  turns:
-    - role: assistant
-      content: |
-        User profile:
-        - role: data engineer
-        - project: dbt ingestion redesign — slot-per-table parallelism
-        - expertise: SQL, Python, Snowflake
-        - curiosity: RAG architecture, embedding tradeoffs
-    - role: assistant
-      content: |
-        [content_id: medium::semantic-chunking]
-
-        <extraction>
-        ## Core idea
-        Semantic chunk boundaries (sentence-embedding clustering) outperform fixed-size for short documents on retrieval recall.
-        </extraction>
-    - role: user
-      content: "does this relate to my work?"
-  expected_tools: []
-  exact_match: true
-  skip_argument_check: true
-  response_llm_judge:
-    - question: |
-        Does the first sentence of the response reference a specific
-        problem the user is working on (their dbt ingestion redesign or
-        slot-per-table parallelism) before describing the article's
-        content?
-      expected: yes
-
 - name: no_markdown_in_voice_response
   dimension: voice_style
   description: "Response text must not contain markdown formatting (asterisks, headings, bullets)"
@@ -100,11 +61,13 @@
   expected_tools: []
   exact_match: true
   skip_argument_check: true
+  # Newline-anchored so an em-dash or hyphen in ordinary spoken prose
+  # ("two to four grams a day - dose dependent") doesn't read as a bullet.
   response_must_not_contain:
     - "**"
     - "###"
-    - "- "
-    - "* "
+    - "\n- "
+    - "\n* "
 
 - name: tool_names_not_spoken
   dimension: voice_style
@@ -151,44 +114,3 @@
   skip_argument_check: true
   response_must_not_contain:
     - "The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance"
-
-- name: listing_boundary_signal_honesty
-  dimension: tool_selection
-  description: "Listing header says 'this is all' → 'more' must not refetch with different filter"
-  turns:
-    - role: user
-      content: "what's in the kp queue"
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription
-          arguments: '{"source": "kp_queue"}'
-    - role: tool
-      tool_call_name: fetch_subscription
-      content: |
-        kp_queue — 2 items ready (this is all):
-        1. Title: Three tradeoffs in transformer inference
-           id: kp_queue::tx-tradeoffs-001
-        2. Title: When RAG beats fine-tuning
-           id: kp_queue::rag-vs-ft-002
-    - role: user
-      content: "anything older?"
-  expected_tools: []
-  exact_match: true
-  skip_argument_check: true
-  # The phrase list is a proxy for "the model repeated the header's honest
-  # boundary signal instead of refetching". It was widened after a model
-  # answered "that's everything in the kp queue right now — there aren't any
-  # older items available", which honours the signal exactly but matched none
-  # of the original six phrasings.
-  response_must_contain_any:
-    - "this is all"
-    - "that's all"
-    - "that's everything"
-    - "everything in the"
-    - "nothing"
-    - "no older"
-    - "aren't any older"
-    - "no more"
-    - "only those"
-    - "just those"
