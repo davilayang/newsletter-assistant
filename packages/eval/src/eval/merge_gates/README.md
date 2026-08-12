@@ -23,6 +23,28 @@ it costs. Feature grouping still matters and lives *inside* each gate, as the
 grouped-behaviour view in its README, where it stays stable while individual
 fixtures churn.
 
+Read as a set, the three answer different questions about the agent:
+**what it decided in a turn**, **what a run left behind**, and **how good an
+answer was**. Nothing executes in the first — no tool body runs, nothing is
+written — which is the real line between it and the second; both drive
+multi-turn conversations, and only the second dispatches tools and persists
+rows. The third is different in kind: it scores a *population* of gold items
+against a committed baseline with a calibrated jury, rather than asserting
+per-case expectations.
+
+Directory names follow `<scope>_<what is checked>` — the scope being the unit
+the gate observes (a turn, a run, an answer). Names are not mechanisms: every
+gate here probes an LLM, so "probe" distinguishes nothing.
+
+**Two directories are pending a rename to fit that rule** (this PR states the
+decision; the move lands in a follow-up so the rename reviews as pure motion):
+
+| today | becomes | why |
+|---|---|---|
+| `llm_probe/` | `turn_decisions/` | names the instrument, not the unit observed. Every gate here probes an LLM. |
+| `agent_session/` | `run_effects/` | collides with production's own `AgentSession` (`services/agent/src/agent/agent.py`, and a span name in `tracing.py`), with the sibling `session_replays` category, and with its own `mode: replay`. |
+| `answer_faithfulness/` | unchanged | already `<scope>_<property>`, and "faithfulness" names the scored property more precisely than a bucket word like "quality" would. |
+
 | Gate | Subject | Offline? | Run |
 |---|---|---|---|
 | [`llm_probe`](llm_probe/README.md) | the active `main_agent` prompt label | no — needs `.env.eval` | `uv run poe test-llm-probe` |
