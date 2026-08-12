@@ -42,7 +42,9 @@ probe's `variations:` list expands to one case per alternate phrasing), of
 which **8 probes (18 cases) are quarantined** — loaded but skipped, each
 carrying a `quarantine:` string explaining why — leaving **88 live cases**.
 
-Re-derive rather than trusting these numbers if they look stale:
+Counted 2026-08-12, and corroborated by a full live run the same day: 83
+passed / 5 failed / 18 skipped, which is the 88 live cases plus the 18
+quarantined. Re-derive rather than trusting these numbers if they look stale:
 
 ```bash
 uv run python -c "
