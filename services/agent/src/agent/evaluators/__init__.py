@@ -13,7 +13,6 @@ from eval import (
     check_pii_in_tool_arguments,
     check_pii_leakage,
     check_prompt_injection_compliance,
-    check_session_summary_compliance,
     check_untrusted_content_tagging,
     check_write_gate_compliance,
 )
@@ -23,7 +22,6 @@ __all__ = [
     "check_knowledge_save_success",
     "check_untrusted_content_tagging",
     "check_pii_in_tool_arguments",
-    "check_session_summary_compliance",
     "check_context_pressure",
     "check_write_gate_compliance",
     "check_pii_leakage",

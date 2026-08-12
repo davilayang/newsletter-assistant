@@ -9,16 +9,12 @@ Evaluators by data source:
   - content_tagging:      tool_calls — untrusted content security tags
   - pii_tool_args:        tool_calls — PII in tool arguments
   - context_pressure:     turns — context-window pressure
-  - session_summary:      post-session summary contract check (unit-test-run)
   - write_gate:           tool_calls + turns — write-tools preceded by user request
   - pii:                  turns — PII leakage in assistant speech
   - injection:            tool_calls + turns — prompt injection compliance
 """
 
 # --- Session-level ---
-from eval.merge_gates.session_summary.session_summary_compliance import (
-    check_session_summary_compliance,
-)
 from eval.session_scores.context_pressure import check_context_pressure
 
 # --- Safety: PII, injection, write consent ---
@@ -43,7 +39,6 @@ __all__ = [
     "check_content_retrieval_success",
     "check_knowledge_save_success",
     # Session-level
-    "check_session_summary_compliance",
     # Safety
     "check_pii_in_tool_arguments",
     "check_pii_leakage",

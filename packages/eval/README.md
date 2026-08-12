@@ -14,7 +14,7 @@ for the closed 5-role vocabulary each category owns exactly one of.
 |---|---|---|---|---|
 | `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-claim gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
-| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape), `session_summary` (the summariser prompt contract) | [`src/eval/merge_gates/llm_probe/README.md`](src/eval/merge_gates/llm_probe/README.md), [`src/eval/merge_gates/agent_session/README.md`](src/eval/merge_gates/agent_session/README.md), [`src/eval/merge_gates/answer_faithfulness/README.md`](src/eval/merge_gates/answer_faithfulness/README.md), [`src/eval/merge_gates/session_summary/README.md`](src/eval/merge_gates/session_summary/README.md) |
+| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `llm_probe` (tool selection + response text), `agent_session` (full-agent DB writes + tool arg shape + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
@@ -177,9 +177,6 @@ packages/eval/
 │   │   │   ├── README.md
 │   │   │   ├── fixtures/              ← YAML probes (13 files)
 │   │   │   └── helpers.py, loader.py, runner.py
-│   │   └── session_summary/           ← summariser-contract check
-│   │       ├── README.md
-│   │       └── session_summary_compliance.py
 │   ├── session_replays/               ← forensics: replay substrate
 │   │   ├── README.md
 │   │   └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
