@@ -185,7 +185,7 @@ packages/eval/
 │   │   └── ... (session.py, runner.py, overrides.py, grounding.py, tools.py, render.py, sub_agent_lookup.py)
 │   └── session_scores/                ← monitor: online Langfuse scorers
 │       ├── README.md
-│       └── ... (9 scorer modules — 7 deterministic + 2 LLM-judged, daemon-thread)
+│       └── ... (8 scorer modules — 6 deterministic + 2 LLM-judged, daemon-thread)
 └── pyproject.toml
 ```
 

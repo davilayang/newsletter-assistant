@@ -20,7 +20,6 @@ EXPECTED_NAMES = frozenset(
         "context_pressure",
         "write_gate",
         "prompt_injection",
-        "untrusted_content_tagging",
         "knowledge_save_success",
         "pii_safe",
         "answer_coverage",

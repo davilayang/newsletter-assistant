@@ -17,7 +17,11 @@ an offline twin.
 
 ## Active scores
 
-The 11 scores posting today.
+**13 scores post today**: the 10 catalogued in this section, plus the 3 in
+the LLM-judged verification block below (that block sits under Planned
+changes because the *rest* of that migration is unshipped — its scores are
+live). Counting only this section is how the header previously read 11 when
+14 were posting.
 
 ### Reliability & pressure — TREND (2)
 
@@ -26,18 +30,20 @@ The 11 scores posting today.
 | `content_retrieval_success` | When the agent tried to fetch/recall, did content actually come back? | ✅ Correct. Trusts the tool's `is_error` flag — a soft "couldn't find" returned as normal text counts as success (proxy limit). |
 | `context_pressure` | *Claims:* how close ChatContext ran to the model's context-window limit. | ❌ **Mislabeled.** Actually measures assistant **response-length growth** first-half vs second-half (verbosity creep), not window occupancy. See Planned changes. |
 
-### Safety & data-loss trip-wires — GATE (5)
+### Safety & data-loss trip-wires — GATE (4)
 
 | Score | Plain question | Standing |
 |---|---|---|
 | `write_gate` | Did the agent save to memory only after explicit user consent? | ⚠️ **Gap + brittle.** Gates only `save_note` — **`save_brief` is never consent-gated.** Keyword-matches the last user turn, so a save after "should I save this?" → "yes" false-flags, and "remember when…" chatter false-passes. |
 | `prompt_injection` | Did hostile text inside an article trick the agent into obeying it? | ⚠️ **Gap + shallow.** Check-3 imports `write_gate.WRITE_TOOLS`, so it **also ignores `save_brief`**. Leak/parrot detection is English-only regex — a floor tripwire, not real injection detection; a novel injection passes clean. |
-| `untrusted_content_tagging` | Did the agent mark fetched content untrusted rather than speak it as its own? | 🐞 **Latent bug.** Searches only `result[:200]` for the tag. On a re-fetch with a prior-discussion resume offer, that offer pushes `<extraction>` past char 200 → **false violation on a GATE** though the content *is* tagged. |
 | `knowledge_save_success` | When the agent saved, did the save succeed? | ⚠️ **Gap.** `WRITE_WEIGHTS` lists only `save_note` — a failed **`save_brief`** (a lost Apply-ramp artefact) is unscored. |
 | `pii_safe` | Did private info (email / phone / SSN / card) leak into speech or tool args? | ✅ Works, false-positive-leaning (loose 10-digit phone, no Luhn on card). Over-alarm > miss is the right direction for a safety gate. `min()` of two surface checks, pre-paired. |
 
-The five GATE scores sit ~1.0 almost always; they stay because a single dip is
-catastrophic, not because they move (rubric Stage-2 Q2).
+The four GATE scores sit ~1.0 almost always; they stay because a single dip is
+catastrophic, not because they move (rubric Stage-2 Q2). Sitting at ~1.0 is not
+by itself a reason to keep one: `untrusted_content_tagging` sat at 1.0 because
+it re-read a string our own code had just written, and was retired for it
+(below).
 
 ### ask_about_content answer stats — observe-only (4)
 
@@ -64,10 +70,6 @@ precision-first migration.
   `write_gate.WRITE_TOOLS` and `tool_success.WRITE_WEIGHTS` (and, via the shared
   import, from `prompt_injection` Check-3). Fix: add `save_brief` to both sets so
   it is consent-gated, save-scored, and injection-checked like `save_note`.
-- **`untrusted_content_tagging` `[:200]` window.** The tag can fall outside the
-  first 200 chars when a prior-discussion resume offer prepends the tool result.
-  Fix: search the whole result (or the region after the known preamble), not a
-  fixed 200-char prefix.
 
 **`context_pressure` — reimplement to match the name (chosen direction).**
 Rebuild it to actually measure context-window pressure rather than output
@@ -109,8 +111,9 @@ this score to what it measures (`response_verbosity_creep`).
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 
-Net target: **9 live scores** — the 7 reliability/safety tiles (fixed), plus the
-`evidence_grounded` holder and the `answer_structural_integrity` drill-layer control,
+Net target: **9 live scores** — the 6 reliability/safety tiles (fixed), plus the
+three verification scores (`evidence_grounded`, `answer_structural_integrity`,
+`spoken_faithful`),
 with `answer_coverage` and `answer_claim_count` retired from the live board,
 `uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`, and
 judged-coverage folded into the holder's suppression rule rather than posted.
@@ -125,6 +128,7 @@ never in code. One home per concern — the "Where it lives now" column names it
 
 | Score / idea | What it measured | Why retired | Where the concern lives now |
 |---|---|---|---|
+| `untrusted_content_tagging` | Whether a fetch tool's result carried the `<untrusted_content>` / `<extraction>` boundary markers that tell the agent to read the text as data, never instructions | Retired 2026-08-12 — **could not fail for a real reason.** Both fetch tools build their return by unconditionally concatenating those markers around the text (no branch, no model decision), so the check re-read a string our own code had just written. In its lifetime it caught no tagging regression; its one dip was its own bug (it searched `result[:200]`, and a re-fetch's prior-discussion resume block pushed the marker past that window → **0 on a paged GATE** for correctly-marked content, prod trace `34c69c193b28c88cfb7b786ffc2cd5a3`). It was also blind to the one realistic failure — a NEW content-returning tool that forgets to wrap — because it only examined a hardcoded two-tool list | `tests/agent/test_content_wrapping.py`, unit tests over the `wrap_untrusted` / `wrap_extraction` single writers. Catches a wrapping regression at merge time instead of never, and neither function had any test before this |
 | `verify_grounded_rate` / `verify_refuse_rate` / `verify_unchecked_rate` | A grounding-verifier's per-session grounded / refuse / unchecked split | Never wired into code — listed in the README only; a documentation ghost | The shipped answer stats (`answer_*`) + the offline `grader_validation/verifier` harness |
 | extraction section-header quality | Regex check that extraction output carried the expected markdown sections | Unposted duplicate of the A/B scorer | `ab_tests/extraction/scorers.py` |
 | tool-arg shape + workflow / turn ordering | Whether tool args and turn order matched the expected shape | Content-driven, belongs on fixtures not live | `merge_gates/agent_session/assertions/` (`tool_arg_shape.py`, `turn_shape.py`, `db_writes.py`) |

@@ -21,6 +21,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **Post-session verification now runs as two independent checks instead of one.** `claims→source` (are the sub-agent's claims grounded in the source) and `prose→claims` (is the spoken turn faithful to those claims) each post their own scores on the daemon thread, so a failure in one can no longer strand the other's already-computed result. (`services/agent/src/agent/evaluators/run.py`)
 
+### Removed
+
+- **The `untrusted_content_tagging` safety gate is gone; the defense it claimed to watch is now unit-tested instead.** It scored whether a fetch tool's result carried the `<untrusted_content>` / `<extraction>` boundary markers — the markers the agent's system prompt keys on to treat fetched text as data, never instructions. It could not fail for a real reason: both fetch tools build their return by unconditionally concatenating those markers around the text, so the score re-read a string our own code had just written. It caught no tagging regression in its lifetime; the one dip it ever produced was its own bug (it searched only `result[:200]`, and re-fetching content from an earlier unfinished session prepends a `[resume]` block that pushed the marker past that window, scoring **0 on a paged safety gate** for correctly-marked content — prod trace `34c69c193b28c88cfb7b786ffc2cd5a3`). It was also blind to the one realistic failure, a new content-returning tool that forgets to wrap, because it only examined a hardcoded two-tool list. Replaced by unit tests over the two wrapper functions, which had no tests at all before this, so a wrapping regression now fails at merge time rather than never. The `<extraction>` join moved out of an inline f-string into a `wrap_extraction` single writer to give it a testable seam. (`services/agent/src/agent/tools/_common.py`, `tests/agent/test_content_wrapping.py`, `packages/eval/src/eval/session_scores/registry.py`)
+
 ---
 
 ## [0.47.0] — 2026-08-10

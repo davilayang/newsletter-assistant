@@ -37,16 +37,26 @@ data-*.tar.gz
 logs/
 NOTES/
 
-# Environment variables
-.env
-.env.deploy
-.env.eval
-.env*.backup
-results/
+# Secrets — deny by shape, allow only the committed templates. A named
+# allowlist (.env / .env.deploy / .env.eval / .env*.backup) let a real key
+# file through once: an untracked .env.eval.gpt41mini.bak matched none of
+# them and was committed by a `git add -A`. Deny-first is the only rule that
+# survives someone inventing a new filename.
+.env*
+*.env
+!*.example
+!*.template
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+token.json
+service-account*.json
+*secret*.yaml
+*secret*.yml
 
-# Kubernetes secrets with real values
-k8s/secret.yaml
-k8s/secret.env
+results/
 
 # Git worktrees
 .worktrees/
