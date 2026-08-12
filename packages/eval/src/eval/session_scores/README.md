@@ -3,8 +3,8 @@
 **Role — monitor.** Recurring, non-blocking scoring of live sessions; gates
 nothing, emits rates and trends.
 
-9 modules score a completed voice session and **post the result to
-Langfuse**. Seven are code-based checks that run inline right after the
+8 modules score a completed voice session and **post the result to
+Langfuse**. Six are code-based checks that run inline right after the
 agent's room closes — fast, side-effect-free, no external API calls, must
 not block session end. The other two are LLM-judged and spawned on a
 background daemon thread post-session instead, so their API calls never
