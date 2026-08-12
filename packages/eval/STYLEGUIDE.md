@@ -85,6 +85,7 @@ Three distinct actors get confused if not pinned down:
 | **Fixtures** | If a category has fixtures, they live in `src/eval/<category>/fixtures/`. One fixture home per category — no `tests/eval/fixtures/`, no top-level `scenarios/`. |
 | **Docs** | Every load-bearing category has `src/eval/<category>/README.md` (minimum contract below). The top-level `README.md` is the index — link out, don't duplicate. This style guide is the one shared doc; conventions live here, not copied per category. |
 | **Tests** | Harness-shim entry points live in `tests/agent/` (one shim per category, e.g. `test_llm_probes.py`). Module unit tests live in `tests/eval/`. |
+| **Directory naming** | A surface directory is named `<scope>_<what is checked>` — the scope being the unit it observes (a turn, a run, an answer), not the machinery it uses. Mechanism names distinguish nothing when every sibling shares the mechanism: inside `merge_gates/`, every gate probes an LLM, so "probe" carries no information. Test the name by reading the path aloud: `merge_gates/turn_decisions` reads as "the turn-decisions gate" and survives; a bare aspect (`decisions/`, `effects/`) does not. Avoid names that collide with production symbols — an eval directory called `agent_session` shadows LiveKit's own `AgentSession`. |
 | **Naming** | Soft default module names — `schema.py` (golden-item + score + report), `runner.py`, `scorers.py`, `loader.py`. Match them unless there's a reason not to. No mandated runner call-shape. |
 | **Subject seam** | Score the *real* production seam — import the shipped composer/function (`agent.tools.grounding.compose_answer_instruction`, `core.prompts.composers`). Local per-item assembly (slotting the question into a shared instruction) is fine; **forking the prompt body into the eval is not**. The test: if prod's prompt changes, does the eval follow automatically? If not, you've made a silent copy that will drift. This extends to helpers: an eval helper used by more than one category belongs in `_shared/`, not copy-pasted per category. If the helper encodes a prod invariant the eval must not fork (e.g. how a grounding citation is formatted), the single writer for that logic lives in `core` (e.g. `core.grounding_format`) and the eval imports it — it never re-derives the format itself. |
 | **Determinism** | Deterministic scorers are **pure — no network**. Isolate every API call in one clearly-named function (e.g. `run_one`, `run_and_score_deterministic`) and keep scoring / merge / aggregate / report pure so they unit-test offline. This is the anti-spaghetti rule. |
@@ -95,6 +96,85 @@ Three distinct actors get confused if not pinned down:
 Surface-specific implementation rules (e.g. `agent_session`'s fetcher-boundary
 mock) live in that category's README, not here — this guide stays
 cross-surface.
+
+## Standing invariants
+
+Four rules that hold on every surface. Each is written here because its
+absence caused a real failure, and each is cheap to violate by accident:
+
+- **An eval drives production's own objects — never a request it assembled
+  itself.** Two crash-on-every-session bugs shipped invisibly behind a harness
+  that built its own request: a websocket transport that failed every call, and
+  a kwarg named `max_completion_tokens` where the Responses API class wants
+  `max_output_tokens`. Neither is reachable by a suite that never instantiates
+  the plugin. This is the executable half of the subject-seam rule above:
+  the seam rule says don't fork the prompt, this says don't fork the request.
+- **A case's `variations:` are alternate *phrasings* of one situation, never
+  alternate situations.** If two phrasings could correctly produce different
+  outcomes, they are two cases. Violating this produces an item that flips
+  between runs while nothing changed, because no single expected outcome is
+  right for all its variations — and no sampling threshold can repair it.
+- **A count in prose carries the command that recomputes it.** Any number a
+  loader could compute drifts silently: `llm_probe`'s README claimed 8 probes
+  in a file holding 6 and named two that no longer existed, and a careful
+  hand-audit of the same corpus still landed on 43 distinct probe names when
+  the loader says 42. Typed counts are allowed — they are useful at a glance —
+  but only next to the command that regenerates them and the date they were
+  taken, so a reader can tell staleness from truth in one step.
+- **A stochastic assertion carries a stability policy.** A single sample
+  against a sampling model is a coin flip with a merge gate attached. Either
+  set a sample count and pass threshold, or record in the case why 1-of-1 is
+  safe for it.
+
+## Non-vacuity — a pass must mean something ran
+
+A check that cannot fail is worse than a missing check, because it reports
+green. Every surface must be able to distinguish, in its own results, **hard
+failure / soft regression / skipped / quarantined / not-run** — and only the
+first two of those five are results. The rest are absences wearing a result's
+colour.
+
+Traps this package has actually hit. A rate-limited item is skipped, so a fully
+green run can mean nothing was measured. A latency axis with no recorded
+samples passes by default. `merge_gates` fixtures skip themselves when
+`.env.eval` is missing a variable — on 2026-08-12 the whole LLM-driven half of
+one gate reported green while silently skipping, because `EVAL_MODEL` was
+unset; forcing it on revealed a revoked API key that had been invisible behind
+the skips. And the deleted `session_summary` gate scored a checker over
+hand-written strings, so it could not fail for a reason originating in the
+thing it named.
+
+A surface that cannot report how many items actually executed has not reported
+a result.
+
+## Quarantine lifecycle
+
+Parking a failing case is legitimate — the spec beneath it moves more often
+than the case is wrong. It is not legitimate to park one indefinitely, or
+without saying what changed.
+
+A quarantined case carries three things. Only the first is enforced in code
+today; the other two are review-enforced until the checks are written, and
+saying so here is the point — a rule that reads as automatic when it isn't is
+worse than one honestly marked manual.
+
+- **reason** — non-empty, self-contained prose. **Enforced:** the loader raises
+  on an empty one, which is why this is the one field that has never drifted.
+- **the decision it references** — the shipped behaviour that moved and made
+  the old expectation wrong. A case that can't name one isn't stale, it's
+  failing. *Review-enforced.*
+- **an expiry date** — after which the suite should fail rather than skip.
+  Without it "parked for two weeks" and "dead for a year" are
+  indistinguishable, and the second is the common case. *Review-enforced; no
+  quarantine in the repo carries one yet.*
+
+Two policies that sound alike and are not: **may never be quarantined** and
+**must never be silently disabled**. The first is unenforceable — a security
+expectation can genuinely go stale when the product contract changes, and
+banning quarantine there just converts parking into deletion, which is less
+auditable. The second is the one worth holding: for safety-bearing axes
+(prompt injection, exfiltration, write gates), parking, weakening, or deleting
+a case requires an explicit review marker naming the replacement.
 
 ## Verdict vocabulary — claim vs answer are different units
 
@@ -120,6 +200,30 @@ two loses that extra structure on the claim side.
 
 Dataset semantics (the per-item field codebook) can live in this README or in a
 `fixtures/README.md` — one of the two, not split across both.
+
+## Adding a case — the five questions
+
+Ask these before adding an item to any surface. The first one catches the
+failure mode the others don't:
+
+1. **Is the assertion the property, or a proxy for it?** A proxy passes the
+   wrong thing. A probe asserting *that no tool was called*, as a stand-in for
+   *the answer stayed inside what the summary supports*, scores green for a
+   model that skips the tool and then invents detail — the exact failure it
+   exists to catch.
+2. **Which shipped decision does it encode, and is that decision still
+   current?** An item that can't name one is encoding a model's habit rather
+   than a specification, and will be indistinguishable from a real regression
+   when the model changes.
+3. **Which production surface does it exercise, and is that surface still
+   shipped?** Retired surfaces leave live assertions behind — the in-app
+   research panel, per-turn Topic Card injection, and the extraction's
+   follow-up-questions section were each removed while items still asserted
+   against them.
+4. **Does it block, and may it ever be parked?** See the gate vocabulary and
+   quarantine lifecycle above.
+5. **Would a behaviour-preserving refactor break it?** Then it tests *how*,
+   not *what*.
 
 ## Building the golden set
 

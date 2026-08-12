@@ -134,7 +134,7 @@ never in code. One home per concern — the "Where it lives now" column names it
 | tool-arg shape + workflow / turn ordering | Whether tool args and turn order matched the expected shape | Content-driven, belongs on fixtures not live | `merge_gates/agent_session/assertions/` (`tool_arg_shape.py`, `turn_shape.py`, `db_writes.py`) |
 | latency / TTFT | Time-to-first-token per session | Langfuse boards it natively (NATIVE) | Langfuse `timeToFirstToken` measure + Datasette ttft tile; `agent_session/assertions/latency.py` for fixtures |
 | fetch→ask→save engagement chain | Whether a fetched item was then asked-about and saved | Better expressed as a SQL rollup than a python scorer | Datasette `content-engagement` dashboard (`config/datasette-metadata.yaml`) |
-| session-summary contract check | That the post-session summary obeyed its prompt contract | Not a live per-session signal; a unit-test-run instead | `merge_gates/session_summary/` |
+| session-summary contract check | That the post-session summary obeyed its prompt contract | Dropped — the checker scored hand-written strings, not generated summaries, so it could not fail for a real reason | no code check today |
 | `summary_conciseness` | Summary length / verbosity | Dead / flat / superseded | — (deleted) |
 | `speech_fluency` | TTS-facing fluency heuristic | Dead / flat | — (deleted) |
 | `voice_brevity_summary` | Whether spoken replies stayed brief | Fired ~never and a dip was no exposure (Stage-2 DELETE) | — (deleted) |

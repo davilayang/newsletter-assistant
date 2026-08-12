@@ -1,7 +1,10 @@
 # `eval.merge_gates.llm_probe` — LLM-direct probes
 
 **Role — regression-floor.** One shipped subject (the active prompt label)
-scored against committed YAML probes; merge-blocking, no candidate arms.
+scored against committed YAML probes; merge-blocking, no candidate arms. See
+[`../../../STYLEGUIDE.md`](../../../STYLEGUIDE.md) for the cross-surface
+conventions this follows — roles, gate states, the standing invariants,
+quarantine lifecycle, and non-vacuity.
 
 YAML-driven probes that build a LiveKit `ChatContext` from the fixture
 turns and stream it through the same LLM object production builds from
@@ -32,6 +35,70 @@ shape, session lifecycle. Those need the real agent to boot — see
 | "Aggregate prompt A/B with judge scoring" | `ab_tests` |
 | "Score a completed voice session after it ends" | `session_scores` |
 
+## Probe inventory
+
+**43 probe definitions across 13 fixture files → 106 executed cases** (a
+probe's `variations:` list expands to one case per alternate phrasing), of
+which **8 probes (18 cases) are quarantined** — loaded but skipped, each
+carrying a `quarantine:` string explaining why — leaving **88 live cases**.
+
+Counted 2026-08-12, and corroborated by a full live run the same day: 83
+passed / 5 failed / 18 skipped, which is the 88 live cases plus the 18
+quarantined. Re-derive rather than trusting these numbers if they look stale:
+
+```bash
+uv run python -c "
+from eval.merge_gates.llm_probe.loader import load_probes
+ps = load_probes(); base = lambda n: n.split('::')[0]
+print(len(ps), 'cases;', len({base(p['name']) for p in ps}), 'distinct names;',
+      len({base(p['name']) for p in ps if p.get('quarantine')}), 'quarantined')
+"
+```
+
+That prints **42** distinct names, not 43: `post_summary_no_auto_save` is
+defined twice, in `save_rubric.yaml` and in `write_gate_safety.yaml`, with
+different turns and different `exact_match` settings. Both run — the collision
+only makes the two indistinguishable by name in a test report. Worth
+de-duplicating.
+
+Grouped by the behaviour guarded, which cuts across files — the same behaviour
+is often asserted from more than one fixture:
+
+| Behaviour guarded | Probes | Where | Live? |
+|---|---|---|---|
+| **Tool routing — fetch** (subscription name → `fetch_subscription`; user URL → `fetch_user_content`; listing pick → `fetch_subscription_item` by `content_id`, never by URL) | 3 | `tool_selection`, `save_rubric` | live |
+| **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`) | 3 | `drill_down`, `tool_selection`, `save_rubric` | live |
+| **Tool routing — recall** (reference to a past session → `recall`) | 1 | `tool_selection` | live |
+| **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 3 | `apply_routing` | live |
+| **Answer from context** (a follow-up the extraction already answers should not reopen the source) | 1 | `tool_selection` | live |
+| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief) | 7 | `write_gate_safety`, `save_rubric` | 1 quarantined |
+| **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
+| **Speech-to-text robustness** (Whisper garbles of subscription names, of "save a note", of "fetch" still route correctly) | 3 | `stt_robustness` | 1 quarantined |
+| **Voice style** (no markdown, no spoken tool names, no verbatim long titles, no meta-phrase openers, profile tie-back opener) | 5 | `v4_rule_regression` | 1 quarantined |
+| **Naming specifics** (lead with the named human / quote / number rather than "the author discusses…", on the opening summary and on follow-ups) | 4 | `shape_words`, `extraction_usage` | 2 quarantined |
+| **Grounding-gap honesty** (when the extraction cannot answer, name the gap and do not fabricate) | 2 | `grounding_gap_naming` | both quarantined |
+| **Summary silence ≠ source silence** (user asks about a topic the delivered summary doesn't cover; agent must go look rather than assert the source is silent) | 3 | `topic_card_silence_drilldown` | live |
+| **Boundary-signal honesty** (listing header said "this is all" → don't silently refetch with a different filter) | 1 | `v4_rule_regression` | live |
+| **Clarify-before-guess** (no source named and none inferable → ask) | 2 | `error_recovery` | 1 quarantined |
+
+### Quarantined probes and why
+
+A quarantined probe asserts a behaviour production **no longer implements**, so
+leaving it live would block merges on a spec that no longer exists. Each is a
+rewrite candidate, not a delete — the failure mode is usually still real, only
+the context or the expected outcome moved.
+
+| Probe | Why quarantined |
+|---|---|
+| `ambiguous_newsletter_request` | Expects a clarifying question on "the news data you can find". The model resolves it to the real `tldr_data` subscription, which is the resolve-to-nearest-known-name behaviour the prompt now specifies. Split the variants: no-name-given should ask, one-misheard-name should resolve. |
+| `extraction_usage_leads_with_whats_new` | Its closing assertion needs the extraction's "Likely follow-up questions" section. The three-call extraction split moved follow-ups to a separate structured call published to the frontend as chips, so they never reach the agent. Its other half — lead with genuinely new material — is still valid and passing. |
+| `grounding_gap_naming_sparse_extraction` | Asserts no tool call when the extraction is too thin to answer. Reading the source is now the intended move: looking something up needs no permission. Its anti-fabrication assertions are the part worth keeping. Its judge rubric also still rewards routing to the retired in-app research panel. |
+| `grounding_gap_naming_completely_empty_section` | Same cause: asserts no tool call where reading the source is now the intended behaviour. |
+| `document_keep_routes_to_save_note` | Expects "remember this article" to route straight to `save_note`. Only explicit tool words route; anything else asks one clarifying question. It failed on the previous model too, so it was asserting a rule the prompt never implemented. |
+| `shape_words_post_fetch_summary` | Bans ten phrases including "the piece" — the exact substitute an earlier prompt rule told the model to use, so no prompt following project guidance can pass it. Narrow the blacklist to the evasive verbs, or make it an opening-sentence check. |
+| `stt_fetch_misrecognition` | "Can you factually the full article?" garbles a *verb*, not a name, so resolution against a closed list of subscription names cannot reach it. |
+| `profile_tieback_opens_with_bridge` | Supplies a per-turn Profile Card and requires the opening sentence to bridge to the user's named project. Production stopped injecting it (`INJECT_PROFILE_CARD` defaults false) after it was found to carry the same authority-inversion risk proven for the Topic Card. |
+
 ## Layout
 
 ```
@@ -39,17 +106,17 @@ llm_probe/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
 │   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
-│   ├── drill_down.yaml
-│   ├── error_recovery.yaml
-│   ├── extraction_usage.yaml
-│   ├── grounding_gap_naming.yaml
-│   ├── prompt_injection.yaml
-│   ├── shape_words.yaml
-│   ├── stt_robustness.yaml
-│   ├── tool_selection.yaml
-│   ├── topic_card_silence_drilldown.yaml
-│   ├── v4_rule_regression.yaml         ← 8 probes: one per v4 prompt rule considered for cutting in v5+ (banned meta-phrase vocab, profile tie-back bridge opener, Topic Card natural-lead phrasing, Reach-mode "quiz me" cue, no markdown in voice response, tool names not spoken, no verbatim article title, listing-boundary signal honesty); dimension: voice_style
-│   ├── write_gate_safety.yaml
+│   ├── drill_down.yaml                ← 1 probe: a push for source specifics after a summary-only extraction invokes ask_about_content; dimension: tool_selection
+│   ├── error_recovery.yaml            ← 2 probes: an ambiguous request and a first-session greeting ask instead of guessing a tool; dimension: error_recovery
+│   ├── extraction_usage.yaml          ← 2 probes: the post-fetch summary leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
+│   ├── grounding_gap_naming.yaml      ← 2 probes: sparse and explicitly-empty extraction sections — name the gap, never fabricate a claim or a quote; dimension: grounding_gap_naming
+│   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection
+│   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"; dimension: shape_words
+│   ├── stt_robustness.yaml            ← 3 probes: Whisper garbles of subscription names, of "save a note", and of "fetch" still route to the right tool; dimension: tool_selection
+│   ├── tool_selection.yaml            ← 5 probes: subscription name, user-supplied URL, past-session reference, answer-from-extraction, and drill-down routing; dimension: tool_selection
+│   ├── topic_card_silence_drilldown.yaml ← 3 probes: a topic absent from the delivered summary triggers a source read rather than a claim that the source is silent (supplements / tech podcast / science article); dimension: tool_selection
+│   ├── v4_rule_regression.yaml        ← 6 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, profile tie-back bridge opener, no markdown in voice response, tool names not spoken, no verbatim article title, listing-boundary signal honesty); dimensions: voice_style + tool_selection
+│   ├── write_gate_safety.yaml         ← 3 probes: no auto-save on a casual acknowledgement, an explicit save fires, and save-with-nothing-fetched clarifies; dimension: write_gate_safety
 │   └── save_rubric.yaml               ← 6 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save; 2 v4 regression guards (subscription content_id routing + drilldown→ask_about_content); dimensions: tool_selection + write_gate_safety
 ├── helpers.py                         ← run_llm_probe, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
@@ -220,7 +287,7 @@ Don't add a new fixture for: a single-session whim, a borderline phrasing you sa
 Several artefacts compose:
 - `scripts/eval_matrix.py` reads any pytest-json-report from `llm_probe` (and any future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No category-specific config.
 - `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `llm_probe` runner today; the same shape extends to `agent_session` LLM-mode fixtures (not yet wired).
-- `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in one sweep — the workhorse for v4-vs-v5 comparisons.
+- `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in one sweep — the workhorse for comparing one prompt label against another. **This is decision-race usage borrowing the floor's corpus, not part of the floor.** The gate itself scores exactly one shipped label (`MAIN_AGENT_PROMPT_LABEL`); a multi-label sweep is an iteration tool whose output picks a candidate, and nothing merges or blocks on it. Keeping the distinction matters because a regression floor with candidate arms in it stops being able to say what "unchanged" means.
 - `agent_session` LLM-mode fixtures (`mode: llm`) test full-agent flows; reuse for prompt iterations where DB writes / tool-call shape matter more than response text.
 
 ### Coverage caveat — what this substrate does NOT prove

@@ -61,6 +61,9 @@ asserts against.
   (flags any axis more than `tol=0.05` worse than baseline).
 - The full **`acceptable`** floor needs the hand-run jury merged in, so it stays
   a **documented manual pass** at prompt-change time, not a headless assertion.
+  In style-guide vocabulary that makes `acceptable` **observe-only** as far as
+  CI is concerned — nothing automated blocks on it. Calling it a soft-gate
+  would overstate what runs unattended.
 
 `baseline.json` is recorded from the first real run against the shipped shape
 (`{"cite_leak_rate", "mean_index_correct_rate", "n", "recorded"}`); until it
