@@ -1,9 +1,9 @@
 """Render a per-(prompt-label, probe) matrix from pytest-json-report output.
 
 Built for the MAIN_AGENT_PROMPT_LABELS=v4,v5,... sweep workflow on the
-llm_probe and agent_session harnesses. Test IDs come parametrised as
-`test_llm_probe[prompt=<label>-<probe>[::<variation>]]` (llm_probe) or
-`test_agent_session_fixture[<fixture>]` (agent_session, single-label
+turn_decisions and run_effects harnesses. Test IDs come parametrised as
+`test_turn_decisions[prompt=<label>-<probe>[::<variation>]]` (turn_decisions) or
+`test_run_effects_fixture[<fixture>]` (run_effects, single-label
 per run). The tool groups by (label, probe-with-variation) and prints a
 table with regression / fix highlighting against a chosen baseline.
 
@@ -35,9 +35,9 @@ def _parse_nodeid(
 ) -> tuple[str | None, str]:
     """Return (label, probe_id) from a pytest nodeid.
 
-    - `test_llm_probes.py::test_llm_probe[prompt=v4-document_keep::write_this_down]`
+    - `test_turn_decisions.py::test_turn_decisions[prompt=v4-document_keep::write_this_down]`
       → ('v4', 'document_keep::write_this_down')
-    - `test_agent_sessions.py::test_agent_session_fixture[save_brief_lands_on]`
+    - `test_run_effects.py::test_run_effects_fixture[save_brief_lands_on]`
       → (None, 'save_brief_lands_on')
 
     When `known_labels` is provided, prefer the longest-matching prefix —

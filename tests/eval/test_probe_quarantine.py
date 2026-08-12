@@ -6,7 +6,7 @@
 
 import pytest
 
-from eval.merge_gates.llm_probe.runner import quarantine_reason
+from eval.merge_gates.turn_decisions.runner import quarantine_reason
 
 
 def test_probe_without_the_key_is_not_quarantined():
@@ -40,13 +40,13 @@ class TestForbiddenTools:
     """
 
     def test_no_forbidden_tools_declared_is_a_noop(self):
-        from eval.merge_gates.llm_probe.runner import assert_no_forbidden_tools
+        from eval.merge_gates.turn_decisions.runner import assert_no_forbidden_tools
 
         assert_no_forbidden_tools([], {"name": "x"})
 
     def test_forbidden_tool_called_raises(self):
-        from eval.merge_gates.llm_probe.helpers import ToolCall
-        from eval.merge_gates.llm_probe.runner import assert_no_forbidden_tools
+        from eval.merge_gates.turn_decisions.helpers import ToolCall
+        from eval.merge_gates.turn_decisions.runner import assert_no_forbidden_tools
 
         with pytest.raises(AssertionError, match="save_note"):
             assert_no_forbidden_tools(
@@ -55,8 +55,8 @@ class TestForbiddenTools:
             )
 
     def test_unrelated_tool_call_passes(self):
-        from eval.merge_gates.llm_probe.helpers import ToolCall
-        from eval.merge_gates.llm_probe.runner import assert_no_forbidden_tools
+        from eval.merge_gates.turn_decisions.helpers import ToolCall
+        from eval.merge_gates.turn_decisions.runner import assert_no_forbidden_tools
 
         assert_no_forbidden_tools(
             [ToolCall(name="ask_about_content", arguments="{}")],

@@ -7,15 +7,15 @@ standing gate and not a candidate race.
 Faithfully re-run recorded voice-agent sessions through arbitrary
 prompt / policy / intent / tool-binding variants. Designed for
 human-in-the-loop forensics on real production turns — not for CI
-regression (use llm_probe) or aggregate metrics (use ab_tests).
+regression (use turn_decisions) or aggregate metrics (use ab_tests).
 
 ## When to reach for it vs siblings
 
 | Need | Category |
 |---|---|
 | Score a completed voice session after it ends | `session_scores` |
-| Catch a pre-merge regression on tool selection or response text | `llm_probe` |
-| Catch a pre-merge regression on DB writes / latency / turn shape | `agent_session` |
+| Catch a pre-merge regression on tool selection or response text | `turn_decisions` |
+| Catch a pre-merge regression on DB writes / latency / turn shape | `run_effects` |
 | Compare prompt A vs prompt B on a held-out corpus | `ab_tests` |
 | **Re-run one production turn through prompt / policy / intent / tool-binding variants** | `session_replays` |
 

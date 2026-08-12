@@ -201,7 +201,7 @@ help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed serve
 ## Code QA ##
 
 [tool.poe.tasks.test]
-cmd = "pytest -m 'not eval and not agent_session and not verifier' -n auto"
+cmd = "pytest -m 'not eval and not run_effects and not verifier' -n auto"
 help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n0 to debug)"
 
 # session_scores, ab_tests (extraction unit tests), and claim_faithfulness are
@@ -223,22 +223,22 @@ cmd = "pytest tests/agent/test_answer_faithfulness_eval.py -v -m answer_faithful
 envfile = ".env.eval"
 help = "Regression floor for the ask_about_content answer shape — asserts the deterministic axes (cite-leak, index-correctness) vs baseline.json; the full acceptable gate needs the hand-run jury pass (see the package README). Needs .env.eval."
 
-[tool.poe.tasks.test-agent-session]
-cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session"
+[tool.poe.tasks.test-run-effects]
+cmd = "pytest tests/agent/test_run_effects.py -v -m run_effects"
 envfile = ".env.eval"
-help = "Run agent_session fixtures (full-agent harness; replay mode is offline, LLM-driven mode loads .env.eval automatically)"
+help = "Run run_effects fixtures (full-agent harness; replay mode is offline, LLM-driven mode loads .env.eval automatically)"
 
-[tool.poe.tasks.test-agent-session-one]
-cmd = "pytest tests/agent/test_agent_sessions.py -v -m agent_session -k ${name}"
+[tool.poe.tasks.test-run-effects-one]
+cmd = "pytest tests/agent/test_run_effects.py -v -m run_effects -k ${name}"
 envfile = ".env.eval"
-help = "Run a single agent_session fixture by name (e.g. uv run poe test-agent-session-one healthy_kp_queue)"
+help = "Run a single run_effects fixture by name (e.g. uv run poe test-run-effects-one healthy_kp_queue)"
 
-  [[tool.poe.tasks.test-agent-session-one.args]]
+  [[tool.poe.tasks.test-run-effects-one.args]]
   name = "name"
   positional = true
   required = true
 
-[tool.poe.tasks.test-llm-probe]
+[tool.poe.tasks.test-turn-decisions]
 shell = """
   model="${EVAL_MODEL:-unknown}"
   safe_model=$(echo "$model" | tr ':/' '-')
@@ -252,12 +252,12 @@ shell = """
 envfile = ".env.eval"
 help = "Run LLM-probe evals, save results to results/eval_<model>_<timestamp>.json"
 
-[tool.poe.tasks.test-llm-probe-one]
-cmd = "pytest tests/agent/test_llm_probes.py -v -m eval -k ${name}"
+[tool.poe.tasks.test-turn-decisions-one]
+cmd = "pytest tests/agent/test_turn_decisions.py -v -m eval -k ${name}"
 envfile = ".env.eval"
-help = "Run a single llm_probe by name (e.g. uv run poe test-llm-probe-one newsletter_name)"
+help = "Run a single turn_decisions by name (e.g. uv run poe test-turn-decisions-one newsletter_name)"
 
-  [[tool.poe.tasks.test-llm-probe-one.args]]
+  [[tool.poe.tasks.test-turn-decisions-one.args]]
   name = "name"
   positional = true
   required = true
@@ -313,7 +313,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 markers = [
     "eval: LLM evaluation scenarios (require API keys, slow)",
-    "agent_session: full-agent harness fixtures (boots NewsletterAssistant, mocks at fetcher boundary)",
+    "run_effects: full-agent harness fixtures (boots NewsletterAssistant, mocks at fetcher boundary)",
     "verifier: offline lexical-baseline harness for the ask_about_content grounding verifier (real sub-agent on real content; needs .env.eval)",
     "answer_faithfulness_eval: regression floor for the shipped ask_about_content answer shape (real sub-agent over the committed gold; asserts deterministic axes vs baseline.json; needs .env.eval)",
     "claim_faithfulness: grader_validation gold for claim-level fabrication/overstatement (offline unit tests, no API calls, collected by plain `poe test`)",

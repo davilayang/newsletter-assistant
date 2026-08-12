@@ -78,7 +78,7 @@ Main branch is **protected**. All changes must go through feature branches and p
 
 ### Prompt-change merge gate
 
-Any PR that changes an agent-facing prompt — `packages/core/src/core/prompts/main_agent/*`, `extraction/*`, `ask_about_content/*`, `articulation/*`, `session_summary/*` — must run the full offline eval suite (`uv run poe test-llm-probe` + `uv run poe test-agent-session`) and **must not merge on a red result the change caused**. A prompt edit that regresses a probe, or fails a probe guarding the behaviour it touches, is merge-blocking; fix the prompt or, if the probe itself is stale/wrong for the new behaviour, fix the probe in the same PR and say why. This is enforced by review discipline today, not CI — the baseline is not yet fully green (see the open `follow_up_uses_extraction_not_refetch` gap parked in `main_agent/v7.md`), so "all pass" is a forward goal; until then the bar is **no new red from your change**. Wiring this into CI (run the suite on PRs touching prompt paths, block on regression) is the real-enforcement upgrade once the baseline goes green and `.env.eval` secrets are available to the runner.
+Any PR that changes an agent-facing prompt — `packages/core/src/core/prompts/main_agent/*`, `extraction/*`, `ask_about_content/*`, `articulation/*`, `session_summary/*` — must run the full offline eval suite (`uv run poe test-turn-decisions` + `uv run poe test-run-effects`) and **must not merge on a red result the change caused**. A prompt edit that regresses a probe, or fails a probe guarding the behaviour it touches, is merge-blocking; fix the prompt or, if the probe itself is stale/wrong for the new behaviour, fix the probe in the same PR and say why. This is enforced by review discipline today, not CI — the baseline is not yet fully green (see the open `follow_up_uses_extraction_not_refetch` gap parked in `main_agent/v7.md`), so "all pass" is a forward goal; until then the bar is **no new red from your change**. Wiring this into CI (run the suite on PRs touching prompt paths, block on regression) is the real-enforcement upgrade once the baseline goes green and `.env.eval` secrets are available to the runner.
 
 ## Package Manager
 
@@ -95,7 +95,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — 5 workflow categories: `session_scores` runtime scorers, `ab_tests` offline A/B, `merge_gates` (`llm_probe`, `agent_session`, `answer_faithfulness`) pre-merge regression floors, `grader_validation` (`verifier`, `claim_faithfulness`) grader-vs-human calibration, `session_replays` session forensics |
+| `newsletter-eval` | `packages/eval` | Eval harness — 5 workflow categories: `session_scores` runtime scorers, `ab_tests` offline A/B, `merge_gates` (`turn_decisions`, `run_effects`, `answer_faithfulness`) pre-merge regression floors, `grader_validation` (`verifier`, `claim_faithfulness`) grader-vs-human calibration, `session_replays` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -119,13 +119,13 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `ab_tests` (offline A/B — `extraction` prompt candidates), `merge_gates` (pre-merge regression floors — `llm_probe` declarative LLM-direct probes, `agent_session` full-agent fixtures with fetcher-boundary mock, `answer_faithfulness`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `claim_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `agent_session` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 10 positive fixtures + 11 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the five current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `ab_tests` (offline A/B — `extraction` prompt candidates), `merge_gates` (pre-merge regression floors — `turn_decisions` declarative LLM-direct probes, `run_effects` full-agent fixtures with fetcher-boundary mock, `answer_faithfulness`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `claim_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `run_effects` supports replay mode (offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`); the founding corpus covers 10 positive fixtures + 11 inverse fixtures across content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding assertion classes.
 
 Quick start:
 ```bash
-uv run poe test-llm-probe                         # Run all llm_probe evals
-uv run poe test-llm-probe-one stt                 # Run by name (substring match)
-uv run poe test-agent-session                     # Run all agent_session fixtures (replay mode needs no API key)
+uv run poe test-turn-decisions                         # Run all turn_decisions evals
+uv run poe test-turn-decisions-one stt                 # Run by name (substring match)
+uv run poe test-run-effects                     # Run all run_effects fixtures (replay mode needs no API key)
 uv run poe test-verifier                          # Offline baseline harness for the ask_about_content grounding-verifier lexical check — reports precision/recall, no live gate (ask_about_content is observe-only; needs .env.eval + a corpus.db with the fixture content_ids)
 uv run poe test-answer-faithfulness               # Regression floor for the shipped ask_about_content answer shape — asserts deterministic axes (cite-leak, index-correctness) vs baseline.json; full acceptable gate is a hand-run jury pass (needs .env.eval)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
@@ -213,8 +213,8 @@ packages/
     session_scores/       # Runtime scorers (8 modules): write_gate, pii, pii_in_tool_arguments, injection, tool_success, context_pressure, answer_verification, spoken_faithfulness
     ab_tests/extraction/  # Offline A/B prompt-iteration harness (extract → score → LLM-judge → aggregate)
     merge_gates/          # Pre-merge regression floors — one shipped subject vs a committed baseline each
-      llm_probe/          #   LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
-      agent_session/      #   Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
+      turn_decisions/          #   LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
+      run_effects/      #   Full-agent YAML fixtures dispatched through a mock-tool dispatcher at the fetcher boundary; asserts on DB writes + tool arg shape + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
       answer_faithfulness/  #   Regression floor for the shipped ask_about_content answer shape (needs .env.eval)
     grader_validation/    # Grader-vs-human calibration before a judge is trusted to score at scale
       verifier/           #   Offline baseline harness for the ask_about_content grounding-verifier lexical check
@@ -321,18 +321,18 @@ k8s/                      # Kubernetes deployment manifests (K3s)
 docs/                     # Tracked reference docs — see docs/README.md
   schema/                 # SQLite DBML source-of-truth + dbdiagram.io render links
 
-results/                  # Eval JSON output (gitignored) — written by `uv run poe test-llm-probe`
+results/                  # Eval JSON output (gitignored) — written by `uv run poe test-turn-decisions`
 
 scripts/                  # Deployment, migration, and utility scripts — see scripts/README.md
 
 tests/                    # Tests (stay at root)
   agent/
-    test_llm_probes.py    # Thin pytest shim — imports from eval.merge_gates.llm_probe
-    test_agent_sessions.py # Thin pytest shim — imports from eval.merge_gates.agent_session
+    test_turn_decisions.py    # Thin pytest shim — imports from eval.merge_gates.turn_decisions
+    test_run_effects.py # Thin pytest shim — imports from eval.merge_gates.run_effects
     conftest.py           # Fixtures: system_prompt, all_tools
 
-# YAML llm_probe + agent_session fixtures and their harnesses live in packages/eval/ —
-# see packages/eval/src/eval/merge_gates/llm_probe/ + packages/eval/src/eval/merge_gates/agent_session/.
+# YAML turn_decisions + run_effects fixtures and their harnesses live in packages/eval/ —
+# see packages/eval/src/eval/merge_gates/turn_decisions/ + packages/eval/src/eval/merge_gates/run_effects/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (corpus, vector_store) for the UI sidebar.

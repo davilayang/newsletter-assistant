@@ -22,7 +22,7 @@ rows).
 
 **This directory is online-posted scorers only.** A check that isn't
 posted to Langfuse per session does not belong here — it lives in the
-harness that runs it (`ab_tests`, `agent_session`, `llm_probe`) or is
+harness that runs it (`ab_tests`, `run_effects`, `turn_decisions`) or is
 deleted. That invariant is what the score-inclusion rubric below enforces.
 
 ## When to reach for it vs siblings
@@ -30,8 +30,8 @@ deleted. That invariant is what the score-inclusion rubric below enforces.
 | Need | Category |
 |---|---|
 | Score a real session after it ends (posts to Langfuse) | `session_scores` |
-| Catch a pre-merge regression on tool selection or response text | `llm_probe` |
-| Catch a pre-merge regression on DB writes / tool-arg shape / turn shape / latency | `agent_session` |
+| Catch a pre-merge regression on tool selection or response text | `turn_decisions` |
+| Catch a pre-merge regression on DB writes / tool-arg shape / turn shape / latency | `run_effects` |
 | Compare prompt A vs prompt B on a held-out corpus | `ab_tests` |
 | Re-run one production turn through prompt / policy variants | `session_replays` |
 
@@ -126,10 +126,10 @@ unit-test-only modules:
   (its own regex table — the runtime `extraction_quality.py` copy was a
   lossy duplicate).
 - **tool-arg shape + workflow / turn ordering** →
-  `agent_session/assertions/` (`tool_arg_shape.py`, `turn_shape.py`,
+  `run_effects/assertions/` (`tool_arg_shape.py`, `turn_shape.py`,
   `db_writes.py`).
 - **latency (TTFT)** → Langfuse native `timeToFirstToken` + the Datasette
-  ttft tile (raw `ttft_ms` column); `agent_session/assertions/latency.py`
+  ttft tile (raw `ttft_ms` column); `run_effects/assertions/latency.py`
   for fixtures.
 - **fetch→ask→save engagement chain** → computed directly in Datasette
   SQL (`content-engagement` dashboard, `config/datasette-metadata.yaml`),
@@ -362,7 +362,7 @@ apart (the registry test locks the posted-name set).
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
-(`ab_tests` / `agent_session` / `llm_probe`), and `session_scores/` holds
+(`ab_tests` / `run_effects` / `turn_decisions`), and `session_scores/` holds
 only online-posted scorers. Routing a new score OFFLINE means wiring it
 into its harness, never leaving an unrun module here. DRIFT-MONITOR has no
 resident today — it is the route reserved for the first live faithfulness
@@ -392,8 +392,8 @@ aggregate once its offline twin ships.
 4. Add a unit test in `tests/eval/`.
 
 **OFFLINE / NATIVE routes don't add a module here.** OFFLINE checks go in
-their harness (`ab_tests` / `agent_session` / `llm_probe`); NATIVE ones
+their harness (`ab_tests` / `run_effects` / `turn_decisions`); NATIVE ones
 are a Langfuse dashboard tile, no code.
 
 Look at `write_gate.py` as the reference shape — it's the most-cited
-evaluator in `llm_probe` tests.
+evaluator in `turn_decisions` tests.

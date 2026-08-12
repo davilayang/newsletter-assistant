@@ -30,19 +30,19 @@ def test_renders_pass_fail_grid_with_regression_and_fix(tmp_path: Path) -> None:
         report,
         [
             {
-                "nodeid": "tests/agent/test_llm_probes.py::test_llm_probe[prompt=v4-probe_a]",
+                "nodeid": "tests/agent/test_turn_decisions.py::test_turn_decisions[prompt=v4-probe_a]",
                 "outcome": "passed",
             },
             {
-                "nodeid": "tests/agent/test_llm_probes.py::test_llm_probe[prompt=v4-probe_b]",
+                "nodeid": "tests/agent/test_turn_decisions.py::test_turn_decisions[prompt=v4-probe_b]",
                 "outcome": "failed",
             },
             {
-                "nodeid": "tests/agent/test_llm_probes.py::test_llm_probe[prompt=v5-probe_a]",
+                "nodeid": "tests/agent/test_turn_decisions.py::test_turn_decisions[prompt=v5-probe_a]",
                 "outcome": "passed",
             },
             {
-                "nodeid": "tests/agent/test_llm_probes.py::test_llm_probe[prompt=v5-probe_b]",
+                "nodeid": "tests/agent/test_turn_decisions.py::test_turn_decisions[prompt=v5-probe_b]",
                 "outcome": "passed",
             },
         ],
@@ -62,11 +62,11 @@ def test_detects_regression_when_candidate_fails_baseline_pass(tmp_path: Path) -
         report,
         [
             {
-                "nodeid": "x::test_llm_probe[prompt=v4-probe_c]",
+                "nodeid": "x::test_turn_decisions[prompt=v4-probe_c]",
                 "outcome": "passed",
             },
             {
-                "nodeid": "x::test_llm_probe[prompt=v5-probe_c]",
+                "nodeid": "x::test_turn_decisions[prompt=v5-probe_c]",
                 "outcome": "failed",
             },
         ],
@@ -85,11 +85,11 @@ def test_hyphenated_labels_with_known_list(tmp_path: Path) -> None:
         report,
         [
             {
-                "nodeid": "x::test_llm_probe[prompt=v5-probe_a]",
+                "nodeid": "x::test_turn_decisions[prompt=v5-probe_a]",
                 "outcome": "passed",
             },
             {
-                "nodeid": "x::test_llm_probe[prompt=v5-heavy-probe_a]",
+                "nodeid": "x::test_turn_decisions[prompt=v5-heavy-probe_a]",
                 "outcome": "failed",
             },
         ],
@@ -111,11 +111,11 @@ def test_handles_variation_suffix_in_probe_id(tmp_path: Path) -> None:
         report,
         [
             {
-                "nodeid": "x::test_llm_probe[prompt=v4-doc_keep::write_this_down]",
+                "nodeid": "x::test_turn_decisions[prompt=v4-doc_keep::write_this_down]",
                 "outcome": "passed",
             },
             {
-                "nodeid": "x::test_llm_probe[prompt=v5-doc_keep::write_this_down]",
+                "nodeid": "x::test_turn_decisions[prompt=v5-doc_keep::write_this_down]",
                 "outcome": "passed",
             },
         ],
