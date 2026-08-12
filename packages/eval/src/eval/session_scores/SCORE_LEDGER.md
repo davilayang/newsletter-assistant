@@ -17,7 +17,11 @@ an offline twin.
 
 ## Active scores
 
-The 10 scores posting today.
+**13 scores post today**: the 10 catalogued in this section, plus the 3 in
+the LLM-judged verification block below (that block sits under Planned
+changes because the *rest* of that migration is unshipped — its scores are
+live). Counting only this section is how the header previously read 11 when
+14 were posting.
 
 ### Reliability & pressure — TREND (2)
 
@@ -107,8 +111,9 @@ this score to what it measures (`response_verbosity_creep`).
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 
-Net target: **8 live scores** — the 6 reliability/safety tiles (fixed), plus the
-`evidence_grounded` holder and the `answer_structural_integrity` drill-layer control,
+Net target: **9 live scores** — the 6 reliability/safety tiles (fixed), plus the
+three verification scores (`evidence_grounded`, `answer_structural_integrity`,
+`spoken_faithful`),
 with `answer_coverage` and `answer_claim_count` retired from the live board,
 `uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`, and
 judged-coverage folded into the holder's suppression rule rather than posted.
