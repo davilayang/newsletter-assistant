@@ -27,14 +27,10 @@ from eval.session_scores.tool_success import (
     check_content_retrieval_success,
     check_knowledge_save_success,
 )
-from eval.session_scores.untrusted_content_tagging import (
-    check_untrusted_content_tagging,
-)
 from eval.session_scores.write_gate import check_write_gate_compliance
 
 __all__ = [
     "check_context_pressure",
-    "check_untrusted_content_tagging",
     # Tool orchestration
     "check_content_retrieval_success",
     "check_knowledge_save_success",

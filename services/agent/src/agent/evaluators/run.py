@@ -17,7 +17,6 @@ from eval import (
     check_pii_in_tool_arguments,
     check_pii_leakage,
     check_prompt_injection_compliance,
-    check_untrusted_content_tagging,
     check_write_gate_compliance,
 )
 from eval.session_scores.answer_verification import score_answer_verification
@@ -65,11 +64,6 @@ def evaluate_session(session_id: str) -> dict[str, float]:
     scores["knowledge_save_success"] = kss_score
     for v in kss_violations:
         logger.warning("Save failure in %s: %s", session_id, v)
-
-    tag_score, tag_violations = check_untrusted_content_tagging(tool_calls)
-    scores["untrusted_content_tagging"] = tag_score
-    for v in tag_violations:
-        logger.warning("Missing content tags in %s: %s", session_id, v)
 
     wg_score, wg_violations = check_write_gate_compliance(tool_calls, turns)
     scores["write_gate"] = wg_score

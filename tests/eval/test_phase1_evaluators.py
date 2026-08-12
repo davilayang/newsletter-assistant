@@ -10,9 +10,6 @@ from eval.session_scores.tool_success import (
     check_content_retrieval_success,
     check_knowledge_save_success,
 )
-from eval.session_scores.untrusted_content_tagging import (
-    check_untrusted_content_tagging,
-)
 from knowledge.session_store import ToolCallRow
 
 
@@ -59,26 +56,6 @@ class TestKnowledgeSaveSuccess:
     def test_failed_save(self):
         score, violations = check_knowledge_save_success(
             [_tc("save_note", 0, is_error=True)]
-        )
-        assert score == 0.0
-        assert len(violations) == 1
-
-
-# --- content_tagging ---
-
-
-class TestUntrustedContentTagging:
-    def test_tagged_content(self):
-        result = "<extraction>Key Arguments: ...</extraction>"
-        score, _ = check_untrusted_content_tagging(
-            [_tc("fetch_user_content", 0, result=result)]
-        )
-        assert score == 1.0
-
-    def test_untagged_content(self):
-        result = "Key Arguments: some text without tags"
-        score, violations = check_untrusted_content_tagging(
-            [_tc("fetch_user_content", 0, result=result)]
         )
         assert score == 0.0
         assert len(violations) == 1

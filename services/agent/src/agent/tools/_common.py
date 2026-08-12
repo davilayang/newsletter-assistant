@@ -99,6 +99,16 @@ def wrap_untrusted(content: str) -> str:
     return f"<untrusted_content>\n{content}\n</untrusted_content>"
 
 
+def wrap_extraction(narrative: str) -> str:
+    """Wrap an extraction narrative in the same untrusted-boundary markers.
+
+    The narrative is model-generated from outside text, so it inherits the
+    article's untrusted status. Single writer for the `<extraction>` join, so
+    the boundary is testable in one place rather than inline in a return.
+    """
+    return f"<extraction>\n{narrative}\n</extraction>"
+
+
 def validate_url(url: str) -> None:
     """Validate that a URL uses an allowed scheme. Raises ToolError if not."""
     parsed = urlparse(url)
@@ -239,7 +249,7 @@ async def extract_content(
         len(narrative_result.text),
         len(content),
     )
-    return offer + f"{prefix}\n\n<extraction>\n{narrative_result.text}\n</extraction>"
+    return offer + f"{prefix}\n\n{wrap_extraction(narrative_result.text)}"
 
 
 def persist_topic_card(content_id: str, card: TopicCard) -> None:
