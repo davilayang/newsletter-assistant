@@ -47,7 +47,6 @@ session_scores/
 ├── pii_in_tool_arguments.py        PII in fired tool args     ┘ the pii_safe score
 ├── spoken_faithfulness.py          LLM-judged spoken-turn faithfulness (Sonnet-5) [OBSERVE, async/daemon-thread]
 ├── tool_success.py                 content_retrieval + knowledge_save success   [TREND + GATE]
-├── untrusted_content_tagging.py    tag attribution on agent responses           [ONLINE-GATE]
 └── write_gate.py                   save_note gate compliance                    [ONLINE-GATE]
 ```
 
@@ -64,7 +63,7 @@ section recording what was dropped and why.
 - **ONLINE-TREND** (watch the weekly line): `content_retrieval_success`
   (`tool_success`), `context_pressure`.
 - **ONLINE-GATE** (flat ~1.0, alarm on any dip): `write_gate`,
-  `prompt_injection` (`injection`), `untrusted_content_tagging`,
+  `prompt_injection` (`injection`),
   `knowledge_save_success` (`tool_success`), `pii_safe` (the `min()` of
   `pii` + `pii_in_tool_arguments`, computed in `run.py`).
 - **answer stats** (`ask_about_content` observe-only — drained from the

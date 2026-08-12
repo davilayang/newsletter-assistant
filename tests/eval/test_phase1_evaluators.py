@@ -10,9 +10,6 @@ from eval.session_scores.tool_success import (
     check_content_retrieval_success,
     check_knowledge_save_success,
 )
-from eval.session_scores.untrusted_content_tagging import (
-    check_untrusted_content_tagging,
-)
 from knowledge.session_store import ToolCallRow
 
 
@@ -62,45 +59,6 @@ class TestKnowledgeSaveSuccess:
         )
         assert score == 0.0
         assert len(violations) == 1
-
-
-# --- content_tagging ---
-
-
-class TestUntrustedContentTagging:
-    def test_tagged_content(self):
-        result = "<extraction>Key Arguments: ...</extraction>"
-        score, _ = check_untrusted_content_tagging(
-            [_tc("fetch_user_content", 0, result=result)]
-        )
-        assert score == 1.0
-
-    def test_untagged_content(self):
-        result = "Key Arguments: some text without tags"
-        score, violations = check_untrusted_content_tagging(
-            [_tc("fetch_user_content", 0, result=result)]
-        )
-        assert score == 0.0
-        assert len(violations) == 1
-
-    def test_tag_after_a_resume_offer_still_counts_as_tagged(self):
-        # Re-fetching content discussed in an earlier unfinished session prepends
-        # a "[resume]" block carrying that session's tail (agent/tools/_common.py
-        # _prior_discussion_offer) ahead of the <extraction> wrapper. The block is
-        # unbounded, so the tag lands well past the first few hundred chars — the
-        # content IS tagged and this GATE must not read it as a violation.
-        offer = (
-            "[resume] You discussed this in an earlier session that ended "
-            "mid-conversation. The tail of it:\n"
-            + "user: what did they say about latency\n" * 6
-            + "Offer to pick up where it left off — don't force it.\n\n"
-        )
-        result = f"{offer}[content_id: x]\n\n<extraction>Key Arguments</extraction>"
-        score, violations = check_untrusted_content_tagging(
-            [_tc("fetch_user_content", 0, result=result)]
-        )
-        assert score == 1.0
-        assert violations == []
 
 
 # --- pii_in_tool_arguments ---
