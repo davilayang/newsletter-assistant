@@ -252,7 +252,7 @@ def test_build_agent_stt_preserves_the_identity_livekit_reports() -> None:
         {"groq": "test-key-not-used", "openai": "test-key-not-used"},
     ):
         stt = model_factory.build_agent_stt()
-    assert stt.model == "gpt-4o-mini-transcribe"
+    assert stt.model == "gpt-transcribe"
     assert stt.provider == "api.openai.com"
 
 

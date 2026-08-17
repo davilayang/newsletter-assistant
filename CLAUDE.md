@@ -339,7 +339,7 @@ tests/                    # Tests (stay at root)
 
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
-STT:  OpenAI gpt-4o-mini-transcribe
+STT:  OpenAI gpt-transcribe
 LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama gemma4:31b (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
