@@ -26,7 +26,7 @@ from livekit.agents import (
     StopResponse,
     room_io,
 )
-from livekit.plugins import groq, silero
+from livekit.plugins import silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 from livekit.rtc import AudioFrame
 
@@ -34,7 +34,12 @@ from . import tracing
 from .help import is_help_request, load_help
 from .input import normalize_stt_input
 from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
-from .model_factory import build_agent_llm, build_agent_tts, model_config
+from .model_factory import (
+    build_agent_llm,
+    build_agent_stt,
+    build_agent_tts,
+    model_config,
+)
 from .speech import buffered_normalize_stream
 
 logger = logging.getLogger(__name__)
@@ -443,7 +448,7 @@ async def session(ctx: JobContext):
     turn_detector = MultilingualModel()
 
     agent_session: AgentSession = AgentSession(
-        stt=groq.STT(model="whisper-large-v3-turbo"),
+        stt=build_agent_stt(),
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]

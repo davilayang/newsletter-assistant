@@ -41,6 +41,7 @@ _environment: str = "development"  # Langfuse environment, set in init()
 _turn_counter: int = 0
 _pending_user_message: str | None = None
 _pending_transcript_confidence: float | None = None  # Buffered from user ChatMessage
+_pending_stt_metrics: dict | None = None  # STT latency, from user ChatMessage
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
 # Per-turn metadata buffers for the Topic Card + Profile Card injection
 # layers. Set by `inject_context_for_turn`, merged into the assistant
@@ -84,7 +85,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     """
     global _session_id, _trace_id, _turn_counter
     global _pending_user_message, _pending_transcript_confidence
-    global _pending_llm_metrics
+    global _pending_stt_metrics, _pending_llm_metrics
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
@@ -94,6 +95,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _turn_counter = initial_turn_count
     _pending_user_message = None
     _pending_transcript_confidence = None
+    _pending_stt_metrics = None
     _pending_llm_metrics = None
     _pending_topic_meta = None
     _pending_profile_meta = None
@@ -278,6 +280,8 @@ def _build_turn_payload(
     `_format_metrics(metrics)` was the seed dict).
     """
     metadata: dict = dict(extra_metadata) if extra_metadata else {}
+    if _pending_stt_metrics:
+        metadata.update(_pending_stt_metrics)
     if _pending_llm_metrics:
         metadata.update(_pending_llm_metrics)
     if _pending_topic_meta:
@@ -341,7 +345,7 @@ def emit_turn_trace(
             Lands as trace metadata so apply threads are filterable.
     """
     global _turn_counter, _pending_user_message, _pending_llm_metrics
-    global _pending_transcript_confidence
+    global _pending_transcript_confidence, _pending_stt_metrics
     if not _langfuse_client or not _session_id:
         return
 
@@ -365,6 +369,16 @@ def emit_turn_trace(
         # Buffer STT confidence — attached to the next assistant turn
         if transcript_confidence is not None:
             _pending_transcript_confidence = transcript_confidence
+        # Same for STT latency: livekit populates transcription_delay and
+        # end_of_turn_delay on the user ChatMessage only, but a turn's trace
+        # is emitted when the assistant replies. Last write wins when the user
+        # speaks twice before a reply — both utterances collapse into one turn
+        # trace, so the delay reported is the one from the utterance that
+        # ended the turn (matching `transcript_confidence` above).
+        if metrics:
+            stt_latency = _format_stt_metrics(metrics)
+            if stt_latency:
+                _pending_stt_metrics = stt_latency
         return
 
     if role == "tool_call" and tool_name:
@@ -379,6 +393,7 @@ def emit_turn_trace(
             _emit_turn(input_val=input_val, output_val=None, metadata=metadata)
             _pending_user_message = None
             _pending_transcript_confidence = None
+            _pending_stt_metrics = None
             _pending_llm_metrics = None
         _add_observation_to_last_turn(
             name=f"tool:{tool_name}",
@@ -406,6 +421,7 @@ def emit_turn_trace(
         # worse than losing it from one Langfuse trace.
         _pending_user_message = None
         _pending_transcript_confidence = None
+        _pending_stt_metrics = None
         _pending_llm_metrics = None
         _pending_topic_meta = None
         _pending_profile_meta = None
@@ -477,7 +493,8 @@ def flush_pending() -> None:
     leak into a subsequent session that reuses this worker.
     """
     global _turn_counter, _pending_user_message
-    global _pending_transcript_confidence, _pending_llm_metrics
+    global _pending_transcript_confidence, _pending_stt_metrics
+    global _pending_llm_metrics
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     if not _langfuse_client or not _session_id:
@@ -490,6 +507,7 @@ def flush_pending() -> None:
     _emit_turn(input_val=input_val, output_val=None, metadata=metadata)
     _pending_user_message = None
     _pending_transcript_confidence = None
+    _pending_stt_metrics = None
     _pending_llm_metrics = None
     _pending_topic_meta = None
     _pending_profile_meta = None
@@ -497,23 +515,37 @@ def flush_pending() -> None:
     _pending_profile_card_message = None
 
 
-def _format_metrics(metrics: dict) -> dict:
-    """Format LiveKit ChatMessage.metrics for Langfuse metadata.
-
-    Rounds float values to milliseconds for readability.
-    """
+def _to_ms(metrics: dict, keys: tuple[str, ...]) -> dict:
+    """Pick `keys` out of a LiveKit metrics dict, in ms, skipping absent ones."""
     formatted = {}
-    for key in (
-        "e2e_latency",
-        "llm_node_ttft",
-        "tts_node_ttfb",
-        "transcription_delay",
-        "end_of_turn_delay",
-    ):
+    for key in keys:
         val = metrics.get(key)
         if val is not None:
             formatted[f"{key}_ms"] = round(val * 1000)
     return formatted
+
+
+def _format_metrics(metrics: dict) -> dict:
+    """Format an assistant ChatMessage's metrics for Langfuse metadata."""
+    return _to_ms(metrics, ("e2e_latency", "llm_node_ttft", "tts_node_ttfb"))
+
+
+def _format_stt_metrics(metrics: dict) -> dict:
+    """Format a user ChatMessage's STT latency for Langfuse metadata.
+
+    Split from `_format_metrics` because livekit documents both fields as
+    user-ChatMessage-only (`MetricsReport`), so reading them off the
+    assistant message — where the turn trace is emitted — always yielded
+    nothing.
+
+    transcription_delay is `last_final_transcript_time - last_speaking_time`:
+    end of detected speech until a final transcript exists. For a
+    non-streaming STT that spans the VAD/StreamAdapter buffering plus the
+    recognition round-trip, so it is the user-visible delay, not a pure
+    provider-API timing. end_of_turn_delay is end of speech until the turn is
+    declared over (the endpointing cost).
+    """
+    return _to_ms(metrics, ("transcription_delay", "end_of_turn_delay"))
 
 
 def _run_ingestion(batch: list) -> None:
@@ -665,9 +697,8 @@ _EXPORT_SPAN_NAMES = frozenset(
         "function_tool",
         "llm_node",
         "llm_request",
-        "stt_node",
-        "stt_request",
         "tts_node",
+        "user_turn",
     }
 )
 
@@ -681,8 +712,13 @@ def _should_export_span(span) -> bool:
       function_tool   → tool calls (save_note, fetch, etc.)
       llm_node        → LLM turn wrapper
       llm_request     → LLM generation (tokens, model, TTFT, latency)
-      stt_node/req    → speech-to-text
       tts_node        → TTS wrapper (keeps one span per synthesis, not per chunk)
+      user_turn       → one per user utterance; the only span carrying the STT
+        model/provider (livekit sets them from the object passed as
+        `AgentSession(stt=...)`), and its duration is the
+        speech-start → turn-committed window. Livekit emitted this as
+        `stt_node` / `stt_request` until it consolidated STT tracing here;
+        matching on the old names silently exported nothing.
 
     Dropped (debug plumbing that burns quota):
       tts_request, tts_request_run, tts_stream_adapter, tts_fallback_adapter
