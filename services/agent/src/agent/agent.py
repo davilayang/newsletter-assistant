@@ -24,9 +24,10 @@ from livekit.agents import (
     JobProcess,
     ModelSettings,
     StopResponse,
+    inference,
     room_io,
 )
-from livekit.plugins import silero
+from livekit.agents.voice.turn import TurnHandlingOptions
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 from livekit.rtc import AudioFrame
 
@@ -344,16 +345,35 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
         return "no request_id provided for TTS" not in record.getMessage()
 
 
-# Prewarm VAD once at process startup so the first session has no load lag.
-# MultilingualModel CANNOT be prewarmed — its __init__ calls
-# get_job_context().inference_executor (turn_detector/base.py:211), which only
-# resolves inside an entrypoint. The Dockerfile pre-downloads the HF files so
-# inline construction in session() is cheap.
+def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
+    """Turn-handling knobs, in one place so tests can assert them.
+
+    Replaces the deprecated `turn_detection=` / `max_endpointing_delay=`
+    kwargs. Every value is pinned because LiveKit infers unset ones from
+    things invisible here — `interruption.mode` in particular comes from
+    process launch mode, so leaving it unset makes dev and prod disagree.
+
+    4.0s covers this user's dominant 2-3s mid-sentence pauses (3.0s default
+    cut them off). The detector is required: VAD silence alone fragments one
+    thought into several turns.
+    """
+    return TurnHandlingOptions(
+        turn_detection=turn_detector,  # type: ignore[typeddict-item]
+        endpointing={"max_delay": 4.0},
+        interruption={"mode": "vad"},
+    )
+
+
+# VAD is prewarmed so the first session pays no load lag. MultilingualModel
+# CANNOT be — its __init__ needs a JobContext (turn_detector/base.py:211); the
+# Dockerfile pre-downloads its HF files so inline construction is cheap.
 # Gmail auth is NOT validated here — a dead token must not kill the worker for
-# non-Gmail sources. It fails soft at call time instead (from_email.py).
+# non-Gmail sources; it fails soft at call time instead (from_email.py).
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
-    proc.userdata["vad"] = silero.VAD.load()
+    # 0.55 is the old livekit-plugins-silero default; the bundled VAD defaults
+    # to 0.25, which would cut speech-end 300ms early and refragment turns.
+    proc.userdata["vad"] = inference.VAD(model="silero", min_silence_duration=0.55)
     tracing.init()
 
 
@@ -452,10 +472,7 @@ async def session(ctx: JobContext):
         llm=llm,
         tts=build_agent_tts(),
         vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
-        turn_detection=turn_detector,
-        # 4.0s ceiling for the EOU wait; covers the dominant 2-3s mid-sentence
-        # pause cluster in production speech (default 3.0s was at the edge).
-        max_endpointing_delay=4.0,
+        turn_handling=build_turn_handling(turn_detector),
     )
 
     # Log the first transcript's language per session and warn if the turn
