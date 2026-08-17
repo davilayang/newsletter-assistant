@@ -85,19 +85,12 @@ def test_make_lazy_connect_concurrent_first_call_is_lock_guarded(
 def test_connect_survives_contended_wal_switch_on_a_new_db(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Opening a brand-new DB must not fail just because someone holds a lock.
+    """Opening a brand-new DB must not fail because someone holds a lock.
 
-    `_connect` runs `PRAGMA journal_mode=WAL` on every connection. Switching a
-    fresh file to WAL needs an exclusive lock, and SQLite refuses that with an
-    immediate SQLITE_BUSY *without* consulting the busy handler — so the 5s
-    busy_timeout does not help and the loser fails in milliseconds. Reproduced
-    in production shape by concurrent first-touch of a new DB (several threads
-    opening it at once); reproduced deterministically here by holding the lock.
-
-    The contended connection does NOT end up in WAL — it runs in the file's
-    existing rollback-journal mode, which is the accepted degradation, and it
-    warns so a DB stuck that way is diagnosable. WAL arrives once an
-    uncontended connection can take the lock.
+    SQLite refuses a contended journal_mode change with an immediate
+    SQLITE_BUSY, ignoring busy_timeout — so this used to raise in
+    milliseconds. The contended connection does NOT reach WAL; that is the
+    accepted degradation, and it warns so a stuck DB is diagnosable.
     """
     db = tmp_path / "contended.db"
     holder = sqlite3.connect(db)

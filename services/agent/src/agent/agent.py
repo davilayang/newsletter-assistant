@@ -346,32 +346,16 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
 
 
 def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
-    """Turn-handling knobs for the voice session, in one place so they can be
-    asserted (see tests/agent/test_turn_handling.py).
+    """Turn-handling knobs, in one place so tests can assert them.
 
-    Uses `turn_handling=` rather than the `turn_detection=` and
-    `max_endpointing_delay=` kwargs, both of which are deprecated on
-    AgentSession. Those two values carry over unchanged; `interruption.mode` is
-    genuinely new — the deprecated kwargs never set it, so this pins something
-    LiveKit previously chose for us (see below for why that is the point).
+    Replaces the deprecated `turn_detection=` / `max_endpointing_delay=`
+    kwargs. Every value is pinned because LiveKit infers unset ones from
+    things invisible here — `interruption.mode` in particular comes from
+    process launch mode, so leaving it unset makes dev and prod disagree.
 
-    Every value here is pinned deliberately, because LiveKit's defaults are
-    inferred from things that are not visible at this call site:
-
-    - `interruption.mode` unset lets LiveKit enable a *hosted* ML interruption
-      classifier, but only when the STT streams AND reports word-aligned
-      transcripts AND the process is in dev/console mode or on LiveKit Cloud
-      (agent_activity.py:4006-4047). Unset therefore means local testing and
-      production disagree about how interruptions are detected. "adaptive" is
-      worth evaluating on purpose — it suppresses backchannels like "mm-hmm",
-      which may suit a thinking-partner loop — but not worth acquiring from a
-      launch flag.
-    - `endpointing.max_delay` of 4.0s covers the dominant 2-3s mid-sentence
-      pause cluster in this user's speech; LiveKit's 3.0s default sat at the
-      edge of it and cut people off mid-thought.
-    - `turn_detection` must carry the semantic end-of-utterance model. Without
-      it, VAD acoustic silence (~0.55s) alone fires per-turn callbacks
-      mid-utterance and fragments one user thought into several turns.
+    4.0s covers this user's dominant 2-3s mid-sentence pauses (3.0s default
+    cut them off). The detector is required: VAD silence alone fragments one
+    thought into several turns.
     """
     return TurnHandlingOptions(
         turn_detection=turn_detector,  # type: ignore[typeddict-item]
@@ -380,24 +364,15 @@ def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
     )
 
 
-# VAD moved off the deprecated livekit-plugins-silero (removed in livekit v2.0)
-# onto the bundled `inference.VAD(model="silero")`, which runs locally via
-# livekit-local-inference — same model, one less dependency. It is still
-# prewarmed here so the first session pays no load lag.
-#
-# `min_silence_duration` MUST be passed: the old plugin defaulted to 0.55s, the
-# bundled VAD defaults to 0.25s. Taking the new default would cut speech-end
-# detection 300ms earlier than the ~0.55s window this pipeline was tuned
-# around — more mid-utterance fragmentation, not less, which is the failure the
-# semantic turn detector below exists to prevent.
-# MultilingualModel CANNOT be prewarmed either — its __init__ calls
-# get_job_context().inference_executor (turn_detector/base.py:211), which only
-# resolves inside an entrypoint. The Dockerfile pre-downloads the HF files so
-# inline construction in session() is cheap.
+# VAD is prewarmed so the first session pays no load lag. MultilingualModel
+# CANNOT be — its __init__ needs a JobContext (turn_detector/base.py:211); the
+# Dockerfile pre-downloads its HF files so inline construction is cheap.
 # Gmail auth is NOT validated here — a dead token must not kill the worker for
-# non-Gmail sources. It fails soft at call time instead (from_email.py).
+# non-Gmail sources; it fails soft at call time instead (from_email.py).
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
+    # 0.55 is the old livekit-plugins-silero default; the bundled VAD defaults
+    # to 0.25, which would cut speech-end 300ms early and refragment turns.
     proc.userdata["vad"] = inference.VAD(model="silero", min_silence_duration=0.55)
     tracing.init()
 

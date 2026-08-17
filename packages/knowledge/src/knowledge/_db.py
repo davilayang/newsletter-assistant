@@ -28,48 +28,22 @@ def load_schema(name: str) -> str:
 
 
 def _ensure_wal(conn: sqlite3.Connection) -> None:
-    """Put the connection's database into WAL mode, tolerating contention.
+    """Switch to WAL, tolerating a lock held by a concurrent first-touch.
 
-    Switching journal mode needs an exclusive lock, and SQLite answers a
-    failure to get it with an immediate SQLITE_BUSY *without* consulting the
-    busy handler — so `busy_timeout` gives no protection and the losing caller
-    raises `database is locked` in milliseconds. That only bites on a
-    brand-new file (an existing DB is already WAL, and re-declaring it is a
-    no-op that takes no exclusive lock), but "several callers open a new DB at
-    once" is a real path: first deploy, a fresh volume, a newly added DB, and
-    concurrent tests.
-
-    Failing to switch is preferable to crashing: this connection then runs in
-    whatever mode the file already has — correct, but if that is
-    rollback-journal it serialises readers against writers, losing the
-    concurrent-reader property `_connect`'s callers assume. That is why this
-    logs at warning rather than swallowing quietly. It is also transient:
-    journal mode is persistent, so the next uncontended connection sets WAL for
-    everyone.
-
-    The mode is deliberately NOT read back to confirm — reading it needs the
-    same lock that just refused us, so the check would raise the very error
-    being handled.
-
-    Matches on SQLite's error *code*, not on message text: `sqlite_errorcode`
-    is stable, message wording is not.
+    SQLite refuses a contended journal_mode change with an immediate
+    SQLITE_BUSY, ignoring busy_timeout. Losing is harmless and transient: the
+    next uncontended connection sets WAL. The mode is not read back to confirm
+    — that read needs the same lock that just refused.
     """
     try:
         conn.execute("PRAGMA journal_mode=WAL;")
     except sqlite3.OperationalError as exc:
-        # getattr: the attribute exists on errors sqlite3 itself raises, but an
-        # OperationalError constructed anywhere else has no code to inspect.
-        if getattr(exc, "sqlite_errorcode", None) not in (
-            _SQLITE_BUSY,
-            _SQLITE_LOCKED,
-        ):
+        # getattr: an OperationalError raised outside sqlite3 carries no code.
+        if getattr(exc, "sqlite_errorcode", None) not in (_SQLITE_BUSY, _SQLITE_LOCKED):
             raise
         logger.warning(
-            "journal_mode=WAL contended (%s); continuing in the file's existing "
-            "mode. If this DB is new it stays rollback-journal until an "
-            "uncontended connection switches it, and readers will serialise "
-            "against writers until then.",
-            getattr(exc, "sqlite_errorname", "SQLITE_BUSY"),
+            "journal_mode=WAL contended; continuing in the file's existing mode "
+            "(readers serialise against writers until a connection can switch it)"
         )
 
 
