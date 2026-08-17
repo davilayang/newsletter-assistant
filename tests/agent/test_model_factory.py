@@ -247,13 +247,13 @@ def test_build_agent_stt_preserves_the_identity_livekit_reports() -> None:
     """
     # Dummy key so this runs on a checkout with no GROQ_API_KEY: the plugin
     # raises at construction when it can resolve no key at all.
-    with patch.dict(model_factory._API_KEYS, {"groq": "test-key-not-used"}):
+    with patch.dict(
+        model_factory._API_KEYS,
+        {"groq": "test-key-not-used", "openai": "test-key-not-used"},
+    ):
         stt = model_factory.build_agent_stt()
-    assert stt.model == "whisper-large-v3-turbo"
-    # The groq plugin reports its API host rather than the short provider
-    # name; this is the literal string that reaches Langfuse as
-    # gen_ai.provider.name.
-    assert stt.provider == "api.groq.com"
+    assert stt.model == "gpt-4o-mini-transcribe"
+    assert stt.provider == "api.openai.com"
 
 
 def test_build_agent_stt_kwargs_bind_to_the_real_plugin_signature() -> None:
@@ -264,8 +264,12 @@ def test_build_agent_stt_kwargs_bind_to_the_real_plugin_signature() -> None:
 
     from livekit.plugins import groq as lk_groq
 
-    with patch("agent.model_factory.groq.STT") as mock_stt:
-        model_factory.build_agent_stt()
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "groq", "model": "whisper-large-v3-turbo"}},
+    ):
+        with patch("agent.model_factory.groq.STT") as mock_stt:
+            model_factory.build_agent_stt()
     sig = inspect.signature(lk_groq.STT.__init__)
     sig.bind_partial(None, **mock_stt.call_args.kwargs)
 
@@ -276,3 +280,69 @@ def test_build_agent_stt_rejects_an_unknown_provider() -> None:
     ):
         with pytest.raises(ValueError, match="groq"):
             model_factory.build_agent_stt()
+
+
+# ── build_agent_stt: openai provider ─────────────────────────────────────────
+
+
+def test_build_agent_stt_builds_the_configured_openai_model() -> None:
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "openai", "model": "gpt-4o-mini-transcribe"}},
+    ):
+        with patch("agent.model_factory.openai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert mock_stt.call_args.kwargs["model"] == "gpt-4o-mini-transcribe"
+
+
+def test_build_agent_stt_turns_keyterms_into_an_openai_prompt() -> None:
+    """openai.STT has no keyterm list; the equivalent lever is a free-text
+    `prompt`. Measured: without it "knowledge queue" comes back as "knowledge
+    cube"."""
+    with patch.dict(
+        model_factory.model_config,
+        {
+            "stt": {
+                "provider": "openai",
+                "model": "gpt-4o-mini-transcribe",
+                "keyterms": ["knowledge queue", "kp_queue"],
+            }
+        },
+    ):
+        with patch("agent.model_factory.openai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert (
+        mock_stt.call_args.kwargs["prompt"] == "Vocabulary: knowledge queue, kp_queue."
+    )
+
+
+def test_build_agent_stt_omits_the_prompt_when_no_keyterms() -> None:
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "openai", "model": "gpt-4o-mini-transcribe"}},
+    ):
+        with patch("agent.model_factory.openai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert "prompt" not in mock_stt.call_args.kwargs
+
+
+def test_build_agent_stt_openai_kwargs_bind_to_the_real_plugin_signature() -> None:
+    """A MagicMock accepts any kwarg; the real class does not."""
+    import inspect
+
+    from livekit.plugins import openai as lk_openai
+
+    with patch.dict(
+        model_factory.model_config,
+        {
+            "stt": {
+                "provider": "openai",
+                "model": "gpt-4o-mini-transcribe",
+                "keyterms": ["kp_queue"],
+            }
+        },
+    ):
+        with patch("agent.model_factory.openai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    sig = inspect.signature(lk_openai.STT.__init__)
+    sig.bind_partial(None, **mock_stt.call_args.kwargs)

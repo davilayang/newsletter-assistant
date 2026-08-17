@@ -99,6 +99,9 @@ def _build_llm(
 
 _CHAIN_KEYS = ("primary", "secondary", "fallback")
 
+# STT providers build_agent_stt can construct.
+_STT_PROVIDERS = frozenset({"groq", "openai"})
+
 
 def build_llm_for(key: str = "primary") -> LLM[Any]:
     """Build one configured backend by its `config/models.yaml` key.
@@ -141,18 +144,24 @@ def build_agent_stt() -> STT:
     """
     cfg = model_config["stt"]
     provider = cfg["provider"]
-    if provider != "groq":
-        raise ValueError(f"Unsupported STT provider {provider!r}; supported: groq")
-    # Forward api_key only when one is configured. The groq plugin resolves
-    # `key if is_given(key) else os.environ.get("GROQ_API_KEY")` and raises
-    # ValueError when that lands empty; `is_given` only rejects its NOT_GIVEN
-    # sentinel, so an explicit "" (the Settings default when the var is unset)
-    # counts as given and suppresses the plugin's own env lookup — turning a
-    # deployment that only exports the env var into a construction error.
-    api_key = _API_KEYS[provider]
-    if api_key:
-        return groq.STT(model=cfg["model"], api_key=api_key)
-    return groq.STT(model=cfg["model"])
+    if provider not in _STT_PROVIDERS:
+        raise ValueError(
+            f"Unsupported STT provider {provider!r}; "
+            f"supported: {', '.join(sorted(_STT_PROVIDERS))}"
+        )
+    kwargs: dict[str, Any] = {"model": cfg["model"]}
+    # Forward api_key only when configured. Both plugins treat an explicit ""
+    # as given and skip their own env lookup, so passing the unset Settings
+    # default would break a deployment that only exports the variable.
+    if api_key := _API_KEYS[provider]:
+        kwargs["api_key"] = api_key
+    if provider == "openai":
+        # Vocabulary hint. Without it "knowledge queue" transcribes as
+        # "knowledge cube"; with it, correctly.
+        if vocabulary := cfg.get("keyterms"):
+            kwargs["prompt"] = "Vocabulary: " + ", ".join(vocabulary) + "."
+        return openai.STT(**kwargs)
+    return groq.STT(**kwargs)
 
 
 # `build_sub_agent_chain` used to live here. It moved into
