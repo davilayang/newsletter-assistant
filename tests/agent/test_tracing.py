@@ -880,3 +880,89 @@ class TestAnswerStatsBuffer:
             {"text": "the article says X", "cited_indices": [3]}
         ]
         assert claim_obs[0]["metadata"]["claim_count"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Span export filter — which LiveKit OTel spans reach Langfuse
+# ---------------------------------------------------------------------------
+
+
+def _span_named(name: str) -> MagicMock:
+    span = MagicMock()
+    span.name = name
+    return span
+
+
+class TestSpanExportFilter:
+    def test_user_turn_span_is_exported(self):
+        """`user_turn` carries the STT model/provider attributes and the
+        speech-start -> turn-committed window; without it STT is untraced."""
+        assert tracing._should_export_span(_span_named("user_turn")) is True
+
+    def test_debug_plumbing_span_is_dropped(self):
+        """Guards against 'fixing' a missing span by allowing everything."""
+        assert tracing._should_export_span(_span_named("tts_stream_adapter")) is False
+
+
+# ---------------------------------------------------------------------------
+# STT latency — livekit reports transcription_delay / end_of_turn_delay on the
+# USER ChatMessage only, so they must be read off the user turn and carried to
+# the paired assistant trace.
+# ---------------------------------------------------------------------------
+
+
+class TestSttMetrics:
+    def test_user_stt_latency_lands_on_the_turn_trace(self, _setup_tracing):
+        tracing.emit_turn_trace(
+            role="user",
+            content="what does it say?",
+            metrics={"transcription_delay": 0.83, "end_of_turn_delay": 1.24},
+        )
+        tracing.emit_turn_trace(role="assistant", content="It says X.")
+
+        traces = _get_batch_calls(_setup_tracing)
+        assert traces[-1]["metadata"]["transcription_delay_ms"] == 830
+        assert traces[-1]["metadata"]["end_of_turn_delay_ms"] == 1240
+
+    def test_assistant_latency_metrics_still_land(self, _setup_tracing):
+        """Guards the split of _format_metrics: assistant-side fields keep
+        flowing from the assistant ChatMessage."""
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(
+            role="assistant",
+            content="hello",
+            metrics={"e2e_latency": 2.5, "llm_node_ttft": 0.4, "tts_node_ttfb": 0.9},
+        )
+
+        meta = _get_batch_calls(_setup_tracing)[-1]["metadata"]
+        assert meta["e2e_latency_ms"] == 2500
+        assert meta["llm_node_ttft_ms"] == 400
+        assert meta["tts_node_ttfb_ms"] == 900
+
+    def test_stt_latency_does_not_leak_to_the_next_turn(self, _setup_tracing):
+        tracing.emit_turn_trace(
+            role="user", content="hi", metrics={"transcription_delay": 0.5}
+        )
+        tracing.emit_turn_trace(role="assistant", content="first")
+        tracing.emit_turn_trace(role="assistant", content="second")
+
+        second = _get_batch_calls(_setup_tracing)[-1]["metadata"] or {}
+        assert "transcription_delay_ms" not in second
+
+    def test_stt_latency_does_not_leak_across_sessions(self, _setup_tracing):
+        tracing.emit_turn_trace(
+            role="user", content="hi", metrics={"transcription_delay": 0.5}
+        )
+        tracing.set_session_id("test-session-002")
+        tracing.emit_turn_trace(role="assistant", content="new session")
+
+        meta = _get_batch_calls(_setup_tracing)[-1]["metadata"] or {}
+        assert "transcription_delay_ms" not in meta
+
+    def test_absent_stt_metrics_are_not_fabricated(self, _setup_tracing):
+        tracing.emit_turn_trace(role="user", content="hi", metrics=None)
+        tracing.emit_turn_trace(role="assistant", content="hello")
+
+        meta = _get_batch_calls(_setup_tracing)[-1]["metadata"] or {}
+        assert "transcription_delay_ms" not in meta
+        assert "end_of_turn_delay_ms" not in meta

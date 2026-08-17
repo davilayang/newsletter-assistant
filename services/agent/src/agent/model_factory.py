@@ -13,6 +13,7 @@ from core.config_loaders import load_models
 from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
+from livekit.agents.stt import STT
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
 from openai.types.shared import Reasoning
@@ -121,6 +122,28 @@ def build_agent_llm() -> LLMFallbackAdapter:
         attempt_timeout=model_config.get("attempt_timeout", 10.0),
         max_retry_per_llm=1,
     )
+
+
+def build_agent_stt() -> STT:
+    """Build the configured STT backend from the `stt` block in models.yaml.
+
+    Returns the provider's STT directly instead of wrapping it in
+    `stt.FallbackAdapter`. The adapter hardcodes `model` -> "FallbackAdapter"
+    and `provider` -> "livekit", and LiveKit reads exactly those two
+    properties off whatever is passed as `AgentSession(stt=...)` to attribute
+    the per-utterance `user_turn` span — so wrapping a lone backend trades
+    away the only record of which STT actually ran. Add a chain when there is
+    a real second backend, give it a `vad` (the adapter raises without one for
+    a non-streaming STT), and re-check span attribution at the same time.
+
+    No VAD needed here: LiveKit's default `Agent.stt_node` already wraps a
+    non-streaming STT with the session's VAD.
+    """
+    cfg = model_config["stt"]
+    provider = cfg["provider"]
+    if provider != "groq":
+        raise ValueError(f"Unsupported STT provider {provider!r}; supported: groq")
+    return groq.STT(model=cfg["model"], api_key=_API_KEYS[provider])
 
 
 # `build_sub_agent_chain` used to live here. It moved into

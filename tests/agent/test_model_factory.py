@@ -221,3 +221,48 @@ def test_chat_completions_backend_kwargs_bind_to_the_real_plugin_signature() -> 
         model_factory._build_llm({"provider": "openai", "model": "gpt-4.1-mini"})
     sig = inspect.signature(lk_openai.LLM.__init__)
     sig.bind_partial(None, **mock_chat.call_args.kwargs)
+
+
+# ── build_agent_stt ──────────────────────────────────────────────────────────
+
+
+def test_build_agent_stt_reads_the_configured_model() -> None:
+    with patch("agent.model_factory.groq.STT") as mock_stt:
+        model_factory.build_agent_stt()
+    assert mock_stt.call_args.kwargs["model"] == "whisper-large-v3-turbo"
+
+
+def test_build_agent_stt_preserves_the_identity_livekit_reports() -> None:
+    """LiveKit attributes the per-utterance `user_turn` span from the STT
+    object's public `.model` / `.provider`. Wrapping the backend in
+    stt.FallbackAdapter replaces them with "FallbackAdapter" / "livekit",
+    which silently destroys the record of which STT ran. Real plugin, no mock.
+    """
+    stt = model_factory.build_agent_stt()
+    assert stt.model == "whisper-large-v3-turbo"
+    # The groq plugin reports its API host rather than the short provider
+    # name; this is the literal string that reaches Langfuse as
+    # gen_ai.provider.name.
+    assert stt.provider == "api.groq.com"
+
+
+def test_build_agent_stt_kwargs_bind_to_the_real_plugin_signature() -> None:
+    """A MagicMock-patched plugin accepts any kwarg; the real signature does
+    not. Same guard as the LLM backends — a rejected kwarg would crash every
+    session on connect, not fail a test."""
+    import inspect
+
+    from livekit.plugins import groq as lk_groq
+
+    with patch("agent.model_factory.groq.STT") as mock_stt:
+        model_factory.build_agent_stt()
+    sig = inspect.signature(lk_groq.STT.__init__)
+    sig.bind_partial(None, **mock_stt.call_args.kwargs)
+
+
+def test_build_agent_stt_rejects_an_unknown_provider() -> None:
+    with patch.dict(
+        model_factory.model_config, {"stt": {"provider": "bogus", "model": "x"}}
+    ):
+        with pytest.raises(ValueError, match="groq"):
+            model_factory.build_agent_stt()
