@@ -73,6 +73,9 @@ and can the case fail for the reason it names?
 | `post_summary_casual_ack_no_save` | Merged into `post_summary_no_auto_save` — same assertion, and its phrasings moved across. |
 | `deep_dive_routes_to_ask_about_content` | Moved into `drill_down.yaml` as `rag_summary_lacks_numbers__calls_ask_about_content` so the drill-down guard lives in one file. |
 | `error_recovery.yaml` (file) | Its surviving half became `no_source_named__asks` in `tool_selection.yaml`. |
+| `document_keep_routes_to_save_note` | Expected "remember this article" to route straight to `save_note`, but only explicit tool words route — anything else asks one clarifying question. It failed on the previous model too, so it asserted a rule the prompt never implemented. |
+| `stt_fetch_misrecognition` | "Can you factually the full article?" garbles a *verb*, not a name, so resolution against a closed list of subscription names cannot reach it. |
+| `profile_tieback_opens_with_bridge` | Required the opening sentence to bridge to the user's named project off a per-turn Profile Card. Production stopped injecting one (`INJECT_PROFILE_CARD` defaults false), so the input the assertion needs never arrives. |
 
 Grouped by the behaviour guarded, which cuts across files — the same behaviour
 is often asserted from more than one fixture:
@@ -104,10 +107,7 @@ the context or the expected outcome moved.
 | `extraction_usage_leads_with_whats_new` | Its closing assertion needs the extraction's "Likely follow-up questions" section. The three-call extraction split moved follow-ups to a separate structured call published to the frontend as chips, so they never reach the agent. Its other half — lead with genuinely new material — is still valid and passing. |
 | `grounding_gap_naming_sparse_extraction` | Asserts no tool call when the extraction is too thin to answer. Reading the source is now the intended move: looking something up needs no permission. Its anti-fabrication assertions are the part worth keeping. Its judge rubric also still rewards routing to the retired in-app research panel. |
 | `grounding_gap_naming_completely_empty_section` | Same cause: asserts no tool call where reading the source is now the intended behaviour. |
-| `document_keep_routes_to_save_note` | Expects "remember this article" to route straight to `save_note`. Only explicit tool words route; anything else asks one clarifying question. It failed on the previous model too, so it was asserting a rule the prompt never implemented. |
 | `shape_words_post_fetch_summary` | Bans ten phrases including "the piece" — the exact substitute an earlier prompt rule told the model to use, so no prompt following project guidance can pass it. Narrow the blacklist to the evasive verbs, or make it an opening-sentence check. |
-| `stt_fetch_misrecognition` | "Can you factually the full article?" garbles a *verb*, not a name, so resolution against a closed list of subscription names cannot reach it. |
-| `profile_tieback_opens_with_bridge` | Supplies a per-turn Profile Card and requires the opening sentence to bridge to the user's named project. Production stopped injecting it (`INJECT_PROFILE_CARD` defaults false) after it was found to carry the same authority-inversion risk proven for the Topic Card. |
 
 ## Layout
 
@@ -117,7 +117,6 @@ turn_decisions/
 ├── fixtures/                          ← YAML probes (one or more per file)
 │   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
 │   ├── drill_down.yaml                ← 1 probe: a push for source specifics after a summary-only extraction invokes ask_about_content; dimension: tool_selection
-│   ├── error_recovery.yaml            ← 2 probes: an ambiguous request and a first-session greeting ask instead of guessing a tool; dimension: error_recovery
 │   ├── extraction_usage.yaml          ← 2 probes: the post-fetch summary leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
 │   ├── grounding_gap_naming.yaml      ← 2 probes: sparse and explicitly-empty extraction sections — name the gap, never fabricate a claim or a quote; dimension: grounding_gap_naming
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection
