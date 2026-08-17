@@ -2344,6 +2344,18 @@ wheels = [
 ]
 
 [[package]]
+name = "livekit-plugins-assemblyai"
+version = "1.6.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6c/78/361481fe2f1d8b3bf89ceaec75bbe485037a2410a82e2e96145a7a75ee6f/livekit_plugins_assemblyai-1.6.4.tar.gz", hash = "sha256:caad6c3805019e66e68873a881948b1cd99a46d4bc83a78c88f8d8111073dd4b", size = 12071, upload-time = "2026-06-24T20:49:23.487Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/60/dd172af5a6c4b153042da51f074eae8e99c662fabbb9e154bd69d634475e/livekit_plugins_assemblyai-1.6.4-py3-none-any.whl", hash = "sha256:127cb9efd3603198aae7d0b46d7031fc0681ea307308ab68a6dd0c067898a7a0", size = 12204, upload-time = "2026-06-24T20:49:22.487Z" },
+]
+
+[[package]]
 name = "livekit-plugins-cartesia"
 version = "1.6.4"
 source = { registry = "https://pypi.org/simple" }
@@ -2901,6 +2913,7 @@ source = { editable = "services/agent" }
 dependencies = [
     { name = "langfuse" },
     { name = "livekit-agents", extra = ["silero", "turn-detector"] },
+    { name = "livekit-plugins-assemblyai" },
     { name = "livekit-plugins-cartesia" },
     { name = "livekit-plugins-groq" },
     { name = "livekit-plugins-openai" },
@@ -2915,6 +2928,7 @@ dependencies = [
 requires-dist = [
     { name = "langfuse", specifier = "~=4.0" },
     { name = "livekit-agents", extras = ["silero", "turn-detector"], specifier = "~=1.6" },
+    { name = "livekit-plugins-assemblyai", specifier = "~=1.0" },
     { name = "livekit-plugins-cartesia", specifier = "~=1.0" },
     { name = "livekit-plugins-groq", specifier = "~=1.0" },
     { name = "livekit-plugins-openai", specifier = "~=1.0" },

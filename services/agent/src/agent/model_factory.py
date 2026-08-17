@@ -15,7 +15,7 @@ from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.stt import STT
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
-from livekit.plugins import groq, openai
+from livekit.plugins import assemblyai, groq, openai
 from openai.types.shared import Reasoning
 
 logger = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ _API_KEYS: dict[str, str] = {
     "ollama": settings.ollama_api_key,
     "groq": settings.groq_api_key,
     "openai": settings.openai_api_key,
+    "assemblyai": settings.assemblyai_api_key,
 }
 
 
@@ -99,6 +100,10 @@ def _build_llm(
 
 _CHAIN_KEYS = ("primary", "secondary", "fallback")
 
+# STT providers `build_agent_stt` can construct. Groq stays supported so the
+# previous backend is a one-line revert in config/models.yaml.
+_STT_PROVIDERS = frozenset({"groq", "assemblyai"})
+
 
 def build_llm_for(key: str = "primary") -> LLM[Any]:
     """Build one configured backend by its `config/models.yaml` key.
@@ -141,8 +146,11 @@ def build_agent_stt() -> STT:
     """
     cfg = model_config["stt"]
     provider = cfg["provider"]
-    if provider != "groq":
-        raise ValueError(f"Unsupported STT provider {provider!r}; supported: groq")
+    if provider not in _STT_PROVIDERS:
+        raise ValueError(
+            f"Unsupported STT provider {provider!r}; "
+            f"supported: {', '.join(sorted(_STT_PROVIDERS))}"
+        )
     # Forward api_key only when one is configured. The groq plugin resolves
     # `key if is_given(key) else os.environ.get("GROQ_API_KEY")` and raises
     # ValueError when that lands empty; `is_given` only rejects its NOT_GIVEN
@@ -150,9 +158,17 @@ def build_agent_stt() -> STT:
     # counts as given and suppresses the plugin's own env lookup — turning a
     # deployment that only exports the env var into a construction error.
     api_key = _API_KEYS[provider]
+    kwargs: dict[str, Any] = {"model": cfg["model"]}
     if api_key:
-        return groq.STT(model=cfg["model"], api_key=api_key)
-    return groq.STT(model=cfg["model"])
+        kwargs["api_key"] = api_key
+    if provider == "assemblyai":
+        # Terms the transcriber is told to expect. Fixing a garbled
+        # subscription name at the STT layer beats correcting it afterwards
+        # with a regex in config/stt_rewrites.yaml.
+        if keyterms := cfg.get("keyterms"):
+            kwargs["keyterms_prompt"] = list(keyterms)
+        return assemblyai.STT(**kwargs)
+    return groq.STT(**kwargs)
 
 
 # `build_sub_agent_chain` used to live here. It moved into

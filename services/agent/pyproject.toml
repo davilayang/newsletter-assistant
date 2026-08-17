@@ -13,6 +13,7 @@ dependencies = [
     "pyyaml>=6.0.3",
     "langfuse~=4.0",
     "notion-client>=2.4.0",
+    "livekit-plugins-assemblyai~=1.0",
 ]
 
 [build-system]

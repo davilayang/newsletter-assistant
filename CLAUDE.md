@@ -339,7 +339,7 @@ tests/                    # Tests (stay at root)
 
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
-STT:  Groq Whisper (whisper-large-v3-turbo)
+STT:  AssemblyAI Universal-Streaming (universal-streaming-english)
 LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama gemma4:31b (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
@@ -389,7 +389,8 @@ The server exposes:
 1. GCP OAuth 2.0 credentials at `creds/gmail/credentials.json` (Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs)
 2. `.env` file at project root — required keys (see `packages/core/src/core/config.py`):
    - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
-   - `GROQ_API_KEY` *(STT — Groq Whisper)*
+   - `ASSEMBLYAI_API_KEY` *(STT — AssemblyAI Universal-Streaming, the configured voice-loop backend)*
+   - `GROQ_API_KEY` *(optional — Whisper STT; only needed to take the documented `config/models.yaml` revert back to Groq)*
    - `OPENAI_API_KEY` *(LLM/TTS fallback)*
    - `STORAGE_SECRET` *(signs NiceGUI browser session cookies — generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`)*
    - `OLLAMA_API_KEY` *(optional — if Ollama instance requires auth)*

@@ -23,7 +23,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 Configured via `config/models.yaml`; each step has a fallback chain.
 
 ```
-STT:  Groq Whisper (whisper-large-v3-turbo)        — from config/models.yaml
+STT:  AssemblyAI Universal-Streaming (English)     — from config/models.yaml
 LLM:  OpenAI gpt-5.6-luna (8s attempt) → Ollama gemma4:31b
 TTS:  Kokoro (via Kokoros server at localhost:3000) → OpenAI gpt-4o-mini-tts
 VAD:  silero (prewarmed at process startup)
@@ -88,7 +88,7 @@ services/agent/
 | `config/subscriptions.yaml`     | Subscription registry (label, type, source-specific args) |
 | `eval.session_scores.registry`  | Single-source score list for Langfuse posting (run.py posts against it) |
 
-Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `OLLAMA_API_KEY`. See `packages/core/src/core/config.py` for the full set.
+Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `ASSEMBLYAI_API_KEY`, `OPENAI_API_KEY`, `OLLAMA_API_KEY`. See `packages/core/src/core/config.py` for the full set.
 
 ## Cross-package dependencies
 

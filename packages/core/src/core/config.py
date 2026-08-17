@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     # STT / TTS (Groq)
     groq_api_key: str = ""
 
+    # STT (AssemblyAI) — the configured voice-loop backend. Groq stays
+    # available as a one-line revert in config/models.yaml, so both keys
+    # matter until that revert path is dropped.
+    assemblyai_api_key: str = ""
+
     # LLM
     openai_api_key: str = ""
     anthropic_api_key: str = ""

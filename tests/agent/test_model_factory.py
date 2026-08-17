@@ -245,15 +245,19 @@ def test_build_agent_stt_preserves_the_identity_livekit_reports() -> None:
     stt.FallbackAdapter replaces them with "FallbackAdapter" / "livekit",
     which silently destroys the record of which STT ran. Real plugin, no mock.
     """
-    # Dummy key so this runs on a checkout with no GROQ_API_KEY: the plugin
-    # raises at construction when it can resolve no key at all.
-    with patch.dict(model_factory._API_KEYS, {"groq": "test-key-not-used"}):
+    # Dummy key so this runs on a checkout with no API key set: the plugins
+    # raise at construction when they can resolve no key at all.
+    with patch.dict(
+        model_factory._API_KEYS,
+        {"groq": "test-key-not-used", "assemblyai": "test-key-not-used"},
+    ):
         stt = model_factory.build_agent_stt()
-    assert stt.model == "whisper-large-v3-turbo"
-    # The groq plugin reports its API host rather than the short provider
-    # name; this is the literal string that reaches Langfuse as
-    # gen_ai.provider.name.
-    assert stt.provider == "api.groq.com"
+    # Tracks the SHIPPING config in config/models.yaml, so flipping the
+    # backend must update this assertion — that is the point: these are the
+    # literal strings LiveKit stamps on the `user_turn` span as
+    # gen_ai.request.model / gen_ai.provider.name.
+    assert stt.model == "universal-streaming-english"
+    assert stt.provider == "AssemblyAI"
 
 
 def test_build_agent_stt_kwargs_bind_to_the_real_plugin_signature() -> None:
@@ -264,8 +268,12 @@ def test_build_agent_stt_kwargs_bind_to_the_real_plugin_signature() -> None:
 
     from livekit.plugins import groq as lk_groq
 
-    with patch("agent.model_factory.groq.STT") as mock_stt:
-        model_factory.build_agent_stt()
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "groq", "model": "whisper-large-v3-turbo"}},
+    ):
+        with patch("agent.model_factory.groq.STT") as mock_stt:
+            model_factory.build_agent_stt()
     sig = inspect.signature(lk_groq.STT.__init__)
     sig.bind_partial(None, **mock_stt.call_args.kwargs)
 
@@ -276,3 +284,89 @@ def test_build_agent_stt_rejects_an_unknown_provider() -> None:
     ):
         with pytest.raises(ValueError, match="groq"):
             model_factory.build_agent_stt()
+
+
+# ── build_agent_stt: assemblyai provider ─────────────────────────────────────
+
+
+def test_build_agent_stt_builds_the_configured_assemblyai_model() -> None:
+    with patch.dict(
+        model_factory.model_config,
+        {
+            "stt": {
+                "provider": "assemblyai",
+                "model": "universal-streaming-multilingual",
+            }
+        },
+    ):
+        with patch("agent.model_factory.assemblyai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert mock_stt.call_args.kwargs["model"] == "universal-streaming-multilingual"
+
+
+def test_build_agent_stt_forwards_configured_keyterms() -> None:
+    """Subscription names the transcriber should expect — the STT-layer fix for
+    garbles otherwise patched by regex in config/stt_rewrites.yaml."""
+    with patch.dict(
+        model_factory.model_config,
+        {
+            "stt": {
+                "provider": "assemblyai",
+                "model": "universal-streaming-english",
+                "keyterms": ["knowledge queue", "The Batch"],
+            }
+        },
+    ):
+        with patch("agent.model_factory.assemblyai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert mock_stt.call_args.kwargs["keyterms_prompt"] == [
+        "knowledge queue",
+        "The Batch",
+    ]
+
+
+def test_build_agent_stt_omits_keyterms_when_not_configured() -> None:
+    """An empty or absent list must not send an empty keyterms_prompt."""
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "assemblyai", "model": "universal-streaming-english"}},
+    ):
+        with patch("agent.model_factory.assemblyai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert "keyterms_prompt" not in mock_stt.call_args.kwargs
+
+
+def test_build_agent_stt_assemblyai_kwargs_bind_to_the_real_plugin_signature() -> None:
+    """A MagicMock accepts any kwarg; the real class does not. Guards the
+    crash-every-session-on-connect class of bug."""
+    import inspect
+
+    from livekit.plugins import assemblyai as lk_assemblyai
+
+    with patch.dict(
+        model_factory.model_config,
+        {
+            "stt": {
+                "provider": "assemblyai",
+                "model": "universal-streaming-english",
+                "keyterms": ["kp_queue"],
+            }
+        },
+    ):
+        with patch("agent.model_factory.assemblyai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    sig = inspect.signature(lk_assemblyai.STT.__init__)
+    sig.bind_partial(None, **mock_stt.call_args.kwargs)
+
+
+def test_build_agent_stt_groq_revert_path_still_builds() -> None:
+    """config/models.yaml documents the previous Groq backend as the revert
+    target, so that path must keep constructing a real object."""
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "groq", "model": "whisper-large-v3-turbo"}},
+    ):
+        with patch.dict(model_factory._API_KEYS, {"groq": "test-key-not-used"}):
+            stt = model_factory.build_agent_stt()
+    assert stt.model == "whisper-large-v3-turbo"
+    assert stt.provider == "api.groq.com"

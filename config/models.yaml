@@ -74,8 +74,24 @@ sub_agent_fallback:
 # read `build_agent_stt` before adding a fallback chain here.
 # ---------------------------------------------------------------------------
 stt:
-  provider: groq
-  model: whisper-large-v3-turbo
+  provider: assemblyai
+  model: universal-streaming-english
+  # Terms the transcriber is told to expect, so a subscription name is
+  # recognised rather than corrected afterwards by a regex in
+  # config/stt_rewrites.yaml. AssemblyAI bills these at +$0.04/hr on the
+  # English tier.
+  keyterms:
+    - knowledge queue
+    - kp_queue
+    - The Batch
+    - Medium Daily Digest
+    - Boring Cash Cow
+# Previous backend, kept as the revert target: Whisper is non-streaming, so
+# LiveKit buffers to end-of-speech before one recognition round-trip, and it
+# fabricates its training prior on silence — 36 phantom "Thank you." user
+# turns in the 30 days to 2026-08-17.
+#   provider: groq
+#   model: whisper-large-v3-turbo
 
 # ---------------------------------------------------------------------------
 # TTS — text-to-speech (Kokoros, Rust)
