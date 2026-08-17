@@ -76,9 +76,8 @@ sub_agent_fallback:
 stt:
   provider: openai
   model: gpt-transcribe
-# Previous backend, kept as the revert target. Whisper emits its training prior
-# on non-speech: benched over 7 kinds of silence/room noise it fabricated 14/14
-# ("Thank you." on digital silence), against 0/14 for the model above.
+# Revert target. Whisper invents text on silence — 14/14 non-speech clips vs
+# 0/14 above ("Thank you." was 18.7% of production user turns).
 #   provider: groq
 #   model: whisper-large-v3-turbo
 

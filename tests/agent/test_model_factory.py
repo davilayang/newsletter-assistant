@@ -296,11 +296,8 @@ def test_build_agent_stt_builds_the_configured_openai_model() -> None:
 
 
 def test_build_agent_stt_sends_no_prompt_to_openai() -> None:
-    """A vocabulary `prompt` makes the model echo the prompt back as a
-    transcript when nobody spoke. Benched over 7 kinds of silence and room
-    noise, two runs each: no prompt fabricated 0/14, "Vocabulary: <terms>."
-    10/14, a bare term list 14/14. Domain garbles are corrected downstream in
-    config/stt_rewrites.yaml instead."""
+    """A vocabulary prompt gets echoed back as a transcript on silence —
+    10/14 non-speech clips with one, 0/14 without."""
     with patch.dict(
         model_factory.model_config,
         {
