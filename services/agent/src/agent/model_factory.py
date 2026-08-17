@@ -144,10 +144,11 @@ def build_agent_stt() -> STT:
     if provider != "groq":
         raise ValueError(f"Unsupported STT provider {provider!r}; supported: groq")
     # Forward api_key only when one is configured. The groq plugin resolves
-    # `key if is_given(key) else os.environ["GROQ_API_KEY"]`, so an explicit
-    # "" (the Settings default when the var is unset) counts as given and
-    # suppresses its own env lookup — turning a deployment that only exports
-    # the env var into a construction error.
+    # `key if is_given(key) else os.environ.get("GROQ_API_KEY")` and raises
+    # ValueError when that lands empty; `is_given` only rejects its NOT_GIVEN
+    # sentinel, so an explicit "" (the Settings default when the var is unset)
+    # counts as given and suppresses the plugin's own env lookup — turning a
+    # deployment that only exports the env var into a construction error.
     api_key = _API_KEYS[provider]
     if api_key:
         return groq.STT(model=cfg["model"], api_key=api_key)
