@@ -28,6 +28,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.47.3] — 2026-08-17
+
+### Changed
+
+- **The voice agent transcribes with OpenAI `gpt-transcribe` instead of Groq Whisper, so background noise no longer arrives as user turns.** Whisper emits its training prior on non-speech rather than nothing: production logged 54 phantom turns in the 31 days to 2026-08-17 — **18.7% of all user turns** — and 48% of them drew a full LLM turn plus text-to-speech. Across seven kinds of non-speech (digital silence at 2s and 5s, hiss at -60/-45/-33 dBFS, 80 Hz rumble, clicks over near-silence) Whisper fabricated on 14/14 recognitions, `gpt-transcribe` on none in 14. It also returns `knowledge queue` where `gpt-4o-mini-transcribe` returns `knowledge cube` (5/5 vs 0/5 on repeated runs of the same clip). (`config/models.yaml`, `services/agent/src/agent/model_factory.py`)
+
+- **Nothing else about the voice pipeline moves with it.** The new backend is non-streaming and reports no word-aligned transcripts — the same capability flags Groq Whisper had — so audio is still buffered per utterance rather than streamed over an open socket (billing follows speech, not session length), and LiveKit's hosted adaptive interruption detector still cannot switch itself on. Endpointing and interruption behaviour are unchanged, Groq stays a supported provider, and reverting is a one-line `config/models.yaml` edit. Costs about $0.15-0.50/month at current volume.
+
+---
+
 ## [0.47.2] — 2026-08-17
 
 ### Changed
