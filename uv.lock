@@ -2281,9 +2281,6 @@ images = [
 openai = [
     { name = "livekit-plugins-openai" },
 ]
-silero = [
-    { name = "livekit-plugins-silero" },
-]
 turn-detector = [
     { name = "livekit-plugins-turn-detector" },
 ]
@@ -2380,20 +2377,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/e9/63/d27b63ccf068c2a0cbfdede4e2173e3295ae8b795b36c150baf35c7ca97c/livekit_plugins_openai-1.6.4.tar.gz", hash = "sha256:d9e3f537f38e61fa36a44061d87fc4c7ad3e2a89cf2c7bb9d1d7fed0042bb068", size = 45310, upload-time = "2026-06-24T20:50:48.173Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/db/a0/2ac8471ee3a09d297a34fb2a7cb10581bfdb1454f84020be16634193f91c/livekit_plugins_openai-1.6.4-py3-none-any.whl", hash = "sha256:5667a52e5158e9594c3b71a7da37961a0daf5bd2648f0055854bc1837372a47b", size = 52120, upload-time = "2026-06-24T20:50:46.93Z" },
-]
-
-[[package]]
-name = "livekit-plugins-silero"
-version = "1.6.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "livekit-agents" },
-    { name = "numpy" },
-    { name = "onnxruntime" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/fa/85/ae6e73640ade39968d64bf0737235a5ffe11e78948a061ddf7b7f4dbf894/livekit_plugins_silero-1.6.4.tar.gz", hash = "sha256:4a9bdf6d3ccb1c0433fd9c39ae7174f7275d4de183acb59a60ff8edb62fcaef0", size = 1956517, upload-time = "2026-06-24T20:51:20.554Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e3/00/3f53f00632fc07767d4c367815096c3cf80e4c3af28da8a1e29866b6843c/livekit_plugins_silero-1.6.4-py3-none-any.whl", hash = "sha256:b613f93c5aa4c7635ea12691795446ca2bdff6499417b42c7de8b14cc1df7a6f", size = 3904448, upload-time = "2026-06-24T20:51:18.615Z" },
 ]
 
 [[package]]
@@ -2900,7 +2883,7 @@ version = "0.47.1"
 source = { editable = "services/agent" }
 dependencies = [
     { name = "langfuse" },
-    { name = "livekit-agents", extra = ["silero", "turn-detector"] },
+    { name = "livekit-agents", extra = ["turn-detector"] },
     { name = "livekit-plugins-cartesia" },
     { name = "livekit-plugins-groq" },
     { name = "livekit-plugins-openai" },
@@ -2914,7 +2897,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "langfuse", specifier = "~=4.0" },
-    { name = "livekit-agents", extras = ["silero", "turn-detector"], specifier = "~=1.6" },
+    { name = "livekit-agents", extras = ["turn-detector"], specifier = "~=1.6" },
     { name = "livekit-plugins-cartesia", specifier = "~=1.0" },
     { name = "livekit-plugins-groq", specifier = "~=1.0" },
     { name = "livekit-plugins-openai", specifier = "~=1.0" },

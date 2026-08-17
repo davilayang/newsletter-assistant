@@ -1,6 +1,7 @@
 # tests/knowledge/test_db_factory.py
 """knowledge._db.make_lazy_connect — factory behaviour regression suite."""
 
+import sqlite3
 import threading
 
 from datetime import date
@@ -72,3 +73,33 @@ def test_make_lazy_connect_concurrent_first_call_is_lock_guarded(
     for t in threads:
         t.join()
     assert errors == []
+
+
+def test_connect_survives_contended_wal_switch_on_a_new_db(tmp_path: Path) -> None:
+    """Opening a brand-new DB must not fail just because someone else holds a
+    lock on it.
+
+    `_connect` runs `PRAGMA journal_mode=WAL` on every connection. Switching a
+    fresh file to WAL needs an exclusive lock, and SQLite refuses that with an
+    immediate SQLITE_BUSY *without* consulting the busy handler — so the 5s
+    busy_timeout does not help and the loser fails in milliseconds. Reproduced
+    in production shape by concurrent first-touch of a new DB (several threads
+    opening it at once); reproduced deterministically here by holding the lock.
+    """
+    db = tmp_path / "contended.db"
+    holder = sqlite3.connect(db)
+    holder.execute("BEGIN EXCLUSIVE")
+    try:
+        # Opening must succeed even while the lock is held. Reading is NOT
+        # asserted here — SQLite legitimately blocks readers under an exclusive
+        # lock, and that is `busy_timeout`'s job, not this function's.
+        with _connect(db) as conn:
+            holder.rollback()  # release, then confirm the connection is usable
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+    finally:
+        holder.close()
+
+    # Journal mode is persistent, so the next uncontended connection sees WAL
+    # regardless of who won the race.
+    with _connect(db) as conn:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"

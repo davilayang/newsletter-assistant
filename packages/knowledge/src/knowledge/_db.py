@@ -1,4 +1,5 @@
 import json
+import logging
 import sqlite3
 import threading
 
@@ -12,12 +13,40 @@ from core.config import settings
 
 DB_PATH: Path = settings.paths.sessions_db
 
+logger = logging.getLogger(__name__)
+
 _SCHEMA_DIR = Path(__file__).parent / "schema"
 
 
 def load_schema(name: str) -> str:
     """DDL text of `knowledge/schema/<name>.sql` — the tracked schema source of truth."""
     return (_SCHEMA_DIR / f"{name}.sql").read_text(encoding="utf-8")
+
+
+def _ensure_wal(conn: sqlite3.Connection) -> None:
+    """Put the connection's database into WAL mode, tolerating contention.
+
+    Switching journal mode needs an exclusive lock, and SQLite answers a
+    failure to get it with an immediate SQLITE_BUSY *without* consulting the
+    busy handler — so `busy_timeout` gives no protection and the losing caller
+    raises `database is locked` in milliseconds. That only bites on a
+    brand-new file (an existing DB is already WAL, and re-declaring it is a
+    no-op that takes no exclusive lock), but "several callers open a new DB at
+    once" is a real path: first deploy, a fresh volume, a newly added DB, and
+    concurrent tests.
+
+    Losing the race is harmless — whoever holds the lock is either setting WAL
+    right now or already has — so swallow the busy error. Journal mode is
+    persistent, so a later connection sees the winner's result. Anything other
+    than a lock failure still raises: a genuinely unwritable database should
+    not be papered over here.
+    """
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+    except sqlite3.OperationalError as exc:
+        if "locked" not in str(exc) and "busy" not in str(exc).lower():
+            raise
+        logger.debug("journal_mode=WAL contended; another connection is setting it")
 
 
 @contextmanager
@@ -38,7 +67,7 @@ def _connect(
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
+    _ensure_wal(conn)
     conn.execute("PRAGMA foreign_keys=ON;")
     try:
         with conn:  # commits on success, rolls back on exception

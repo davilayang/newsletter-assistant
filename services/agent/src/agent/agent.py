@@ -26,7 +26,7 @@ from livekit.agents import (
     StopResponse,
     room_io,
 )
-from livekit.plugins import silero
+from livekit.agents.voice.turn import TurnHandlingOptions
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 from livekit.rtc import AudioFrame
 
@@ -344,8 +344,45 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
         return "no request_id provided for TTS" not in record.getMessage()
 
 
-# Prewarm VAD once at process startup so the first session has no load lag.
-# MultilingualModel CANNOT be prewarmed — its __init__ calls
+def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
+    """Turn-handling knobs for the voice session, in one place so they can be
+    asserted (see tests/agent/test_turn_handling.py).
+
+    Uses `turn_handling=` rather than the `turn_detection=` and
+    `max_endpointing_delay=` kwargs, both of which are deprecated on
+    AgentSession. Values are unchanged from those kwargs — this is the same
+    behaviour expressed on the supported API.
+
+    Every value here is pinned deliberately, because LiveKit's defaults are
+    inferred from things that are not visible at this call site:
+
+    - `interruption.mode` unset lets LiveKit enable a *hosted* ML interruption
+      classifier, but only when the STT streams AND reports word-aligned
+      transcripts AND the process is in dev/console mode or on LiveKit Cloud
+      (agent_activity.py:4006-4047). Unset therefore means local testing and
+      production disagree about how interruptions are detected. "adaptive" is
+      worth evaluating on purpose — it suppresses backchannels like "mm-hmm",
+      which may suit a thinking-partner loop — but not worth acquiring from a
+      launch flag.
+    - `endpointing.max_delay` of 4.0s covers the dominant 2-3s mid-sentence
+      pause cluster in this user's speech; LiveKit's 3.0s default sat at the
+      edge of it and cut people off mid-thought.
+    - `turn_detection` must carry the semantic end-of-utterance model. Without
+      it, VAD acoustic silence (~0.55s) alone fires per-turn callbacks
+      mid-utterance and fragments one user thought into several turns.
+    """
+    return TurnHandlingOptions(
+        turn_detection=turn_detector,  # type: ignore[typeddict-item]
+        endpointing={"max_delay": 4.0},
+        interruption={"mode": "vad"},
+    )
+
+
+# VAD is no longer prewarmed here: omitting `vad=` makes AgentSession construct
+# its bundled `inference.VAD(model="silero")` instead (agent_session.py:413-416),
+# which runs locally via livekit-local-inference — same model, one less
+# deprecated dependency (livekit-plugins-silero is removed in livekit v2.0).
+# MultilingualModel CANNOT be prewarmed either — its __init__ calls
 # get_job_context().inference_executor (turn_detector/base.py:211), which only
 # resolves inside an entrypoint. The Dockerfile pre-downloads the HF files so
 # inline construction in session() is cheap.
@@ -353,7 +390,6 @@ class _SuppressTTSRequestIdFilter(logging.Filter):
 # non-Gmail sources. It fails soft at call time instead (from_email.py).
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
-    proc.userdata["vad"] = silero.VAD.load()
     tracing.init()
 
 
@@ -451,11 +487,8 @@ async def session(ctx: JobContext):
         stt=build_agent_stt(),
         llm=llm,
         tts=build_agent_tts(),
-        vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
-        turn_detection=turn_detector,
-        # 4.0s ceiling for the EOU wait; covers the dominant 2-3s mid-sentence
-        # pause cluster in production speech (default 3.0s was at the edge).
-        max_endpointing_delay=4.0,
+        # `vad=` omitted on purpose — see prewarm() above.
+        turn_handling=build_turn_handling(turn_detector),
     )
 
     # Log the first transcript's language per session and warn if the turn
