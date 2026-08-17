@@ -149,8 +149,8 @@ def build_agent_stt() -> STT:
     if api_key := _API_KEYS[provider]:
         kwargs["api_key"] = api_key
     if provider == "openai":
-        # No `prompt`: a vocabulary hint gets echoed back as a transcript on
-        # silence (10/14 non-speech clips vs 0/14 without).
+        # No `prompt` — a vocabulary hint gets echoed back as a transcript on
+        # silence; see test_build_agent_stt_sends_no_prompt_to_openai.
         return openai.STT(**kwargs)
     return groq.STT(**kwargs)
 
