@@ -12,7 +12,7 @@ Both write to the same Langfuse session (grouped by `session.id` = LiveKit room 
 
 | System | What it covers | Code | Path to Langfuse |
 |---|---|---|---|
-| **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `agent_turn`, `stt_node`, `stt_request`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id` | Langfuse SDK v4 registers as an OTel span exporter; `_should_export_span` allow-lists the names worth keeping (`_EXPORT_SPAN_NAMES`) |
+| **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `agent_turn`, `user_turn`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id` | Langfuse SDK v4 registers as an OTel span exporter; `_should_export_span` allow-lists the names worth keeping (`_EXPORT_SPAN_NAMES`) |
 | **Langfuse SDK (custom)** | Per-turn traces (`session_turn_NNN`) and observations nested under them: `tool:<name>`, `llm:<caller>` | Hand-rolled in `tracing.py` — `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation` | Direct `_langfuse_client.api.ingestion.batch(...)` via `_run_ingestion` (off-thread to avoid blocking the asyncio loop) |
 
 The reason for two systems: the OTel side gives us LiveKit's pipeline view essentially for free, but it groups everything under ONE parent trace per voice session — not friendly for per-turn analysis. The custom side emits one trace per user-assistant pair, which is what the Langfuse UI's session view organises around.
@@ -27,7 +27,9 @@ session = pr-review-XXXXXXXX  (or newsletter-<short-id> for the frontend)
 ├─ "voice_session" trace (OTel side, ONE per voice session)
 │  │
 │  ├─ agent_session                       ← top-level wrapper
-│  │  ├─ stt_node / stt_request           ← per user utterance
+│  │  ├─ user_turn                        ← per user utterance; carries the
+│  │  │                                     STT model/provider, spans
+│  │  │                                     speech-start → turn-committed
 │  │  ├─ llm_node                         ← per LLM call wrapper
 │  │  │  └─ llm_request (GENERATION)      ← THE model call.
 │  │  │                                     `.input` = full chronological message stack.
@@ -87,8 +89,10 @@ The two `_pending_*_message` buffers carry the literal text that was appended to
 
 ```
 T0  User speaks (voice) or types (text)
-    └─ STT processes → OTel: stt_node span on voice_session trace
-                       (auto, LiveKit-managed)
+    └─ STT processes → OTel: user_turn span on voice_session trace
+                       (auto, LiveKit-managed). One span for the whole
+                       user turn — endpointing wait plus recognition, not
+                       one span per recognition request.
 
 T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
     OR _safe_text_input_cb(sess, ev)                      ← text path
@@ -384,6 +388,8 @@ _EXPORT_SPAN_NAMES = frozenset({
 ```
 
 Or use a name-prefix match by adding it to the special-case in `_should_export_span` (currently `"gen_ai" in name` catches Anthropic / OpenAI auto-traces).
+
+**This allow-list fails closed and silently when upstream renames a span.** It matches literal names from someone else's instrumentation, so a livekit-agents upgrade that renames a span drops that signal with no error and no log line. This has already happened once: the list carried `stt_node` / `stt_request`, correct in livekit-agents 1.4.3; a later version consolidated STT tracing onto a `user_turn` span, and STT tracing sat at zero spans for an extended period while LLM / TTS / turn spans kept reporting normally. After a livekit-agents bump, verify the names still exist rather than assuming a quiet board means a quiet system — grep the installed package for `start_span(` and compare, or log-and-drop unknown names for one session and diff against this list.
 
 Then in your code, wrap the work in the span:
 

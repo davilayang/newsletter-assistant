@@ -136,14 +136,22 @@ def build_agent_stt() -> STT:
     a real second backend, give it a `vad` (the adapter raises without one for
     a non-streaming STT), and re-check span attribution at the same time.
 
-    No VAD needed here: LiveKit's default `Agent.stt_node` already wraps a
-    non-streaming STT with the session's VAD.
+    No VAD needed here: LiveKit's default `Agent.stt_node` method (not a span
+    name) already wraps a non-streaming STT with the session's VAD.
     """
     cfg = model_config["stt"]
     provider = cfg["provider"]
     if provider != "groq":
         raise ValueError(f"Unsupported STT provider {provider!r}; supported: groq")
-    return groq.STT(model=cfg["model"], api_key=_API_KEYS[provider])
+    # Forward api_key only when one is configured. The groq plugin resolves
+    # `key if is_given(key) else os.environ["GROQ_API_KEY"]`, so an explicit
+    # "" (the Settings default when the var is unset) counts as given and
+    # suppresses its own env lookup — turning a deployment that only exports
+    # the env var into a construction error.
+    api_key = _API_KEYS[provider]
+    if api_key:
+        return groq.STT(model=cfg["model"], api_key=api_key)
+    return groq.STT(model=cfg["model"])
 
 
 # `build_sub_agent_chain` used to live here. It moved into

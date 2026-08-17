@@ -903,6 +903,13 @@ class TestSpanExportFilter:
         """Guards against 'fixing' a missing span by allowing everything."""
         assert tracing._should_export_span(_span_named("tts_stream_adapter")) is False
 
+    def test_retired_stt_span_names_are_not_exported(self):
+        """`stt_node` / `stt_request` were the STT span names in an older
+        livekit-agents. Nothing emits them now, so exporting them would be
+        dead config — pinned so their removal reads as deliberate."""
+        assert tracing._should_export_span(_span_named("stt_node")) is False
+        assert tracing._should_export_span(_span_named("stt_request")) is False
+
 
 # ---------------------------------------------------------------------------
 # STT latency — livekit reports transcription_delay / end_of_turn_delay on the
@@ -966,3 +973,52 @@ class TestSttMetrics:
         meta = _get_batch_calls(_setup_tracing)[-1]["metadata"] or {}
         assert "transcription_delay_ms" not in meta
         assert "end_of_turn_delay_ms" not in meta
+
+    def test_last_utterance_wins_when_user_speaks_twice(self, _setup_tracing):
+        """Two user messages before a reply collapse into ONE turn trace, so
+        only one delay can be reported: the one from the utterance that ended
+        the turn. Same last-write-wins shape as transcript_confidence."""
+        tracing.emit_turn_trace(
+            role="user", content="m1", metrics={"transcription_delay": 0.5}
+        )
+        tracing.emit_turn_trace(
+            role="user", content="m2", metrics={"transcription_delay": 0.9}
+        )
+        tracing.emit_turn_trace(role="assistant", content="reply")
+
+        trace = _get_batch_calls(_setup_tracing)[-1]
+        assert trace["input"] == "m1\nm2"
+        assert trace["metadata"]["transcription_delay_ms"] == 900
+
+    def test_stt_latency_lands_on_a_tool_flushed_turn(self, _setup_tracing):
+        """A tool call before any assistant reply flushes the pending user
+        message as its own turn; the STT latency must ride along and then be
+        cleared, so the later assistant turn does not repeat it."""
+        tracing.emit_turn_trace(
+            role="user", content="fetch it", metrics={"transcription_delay": 0.7}
+        )
+        tracing.emit_turn_trace(
+            role="tool_call",
+            content=None,
+            tool_name="fetch_user_content",
+            tool_args="{}",
+            tool_result="ok",
+        )
+        tracing.emit_turn_trace(role="assistant", content="done")
+
+        traces = _get_batch_calls(_setup_tracing)
+        assert traces[0]["metadata"]["transcription_delay_ms"] == 700
+        assert "transcription_delay_ms" not in (traces[-1]["metadata"] or {})
+
+    def test_flush_pending_carries_then_clears_stt_latency(self, _setup_tracing):
+        """Session end with a user message and no reply still records the
+        latency, and does not leave it buffered for the next emit."""
+        tracing.emit_turn_trace(
+            role="user", content="orphan", metrics={"transcription_delay": 0.6}
+        )
+        tracing.flush_pending()
+        tracing.emit_turn_trace(role="assistant", content="later")
+
+        traces = _get_batch_calls(_setup_tracing)
+        assert traces[0]["metadata"]["transcription_delay_ms"] == 600
+        assert "transcription_delay_ms" not in (traces[-1]["metadata"] or {})

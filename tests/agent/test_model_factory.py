@@ -227,9 +227,16 @@ def test_chat_completions_backend_kwargs_bind_to_the_real_plugin_signature() -> 
 
 
 def test_build_agent_stt_reads_the_configured_model() -> None:
-    with patch("agent.model_factory.groq.STT") as mock_stt:
-        model_factory.build_agent_stt()
-    assert mock_stt.call_args.kwargs["model"] == "whisper-large-v3-turbo"
+    """Asserts a NON-shipping model so the test cannot pass against a
+    hardcoded literal — the shipping value is the string that used to be
+    hardcoded in agent.py, so asserting it would prove nothing."""
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "groq", "model": "distil-whisper-large-v3-en"}},
+    ):
+        with patch("agent.model_factory.groq.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert mock_stt.call_args.kwargs["model"] == "distil-whisper-large-v3-en"
 
 
 def test_build_agent_stt_preserves_the_identity_livekit_reports() -> None:
@@ -238,7 +245,10 @@ def test_build_agent_stt_preserves_the_identity_livekit_reports() -> None:
     stt.FallbackAdapter replaces them with "FallbackAdapter" / "livekit",
     which silently destroys the record of which STT ran. Real plugin, no mock.
     """
-    stt = model_factory.build_agent_stt()
+    # Dummy key so this runs on a checkout with no GROQ_API_KEY: the plugin
+    # raises at construction when it can resolve no key at all.
+    with patch.dict(model_factory._API_KEYS, {"groq": "test-key-not-used"}):
+        stt = model_factory.build_agent_stt()
     assert stt.model == "whisper-large-v3-turbo"
     # The groq plugin reports its API host rather than the short provider
     # name; this is the literal string that reaches Langfuse as

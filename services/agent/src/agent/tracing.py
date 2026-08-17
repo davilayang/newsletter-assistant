@@ -371,8 +371,10 @@ def emit_turn_trace(
             _pending_transcript_confidence = transcript_confidence
         # Same for STT latency: livekit populates transcription_delay and
         # end_of_turn_delay on the user ChatMessage only, but a turn's trace
-        # is emitted when the assistant replies.
-        global _pending_stt_metrics
+        # is emitted when the assistant replies. Last write wins when the user
+        # speaks twice before a reply — both utterances collapse into one turn
+        # trace, so the delay reported is the one from the utterance that
+        # ended the turn (matching `transcript_confidence` above).
         if metrics:
             stt_latency = _format_stt_metrics(metrics)
             if stt_latency:
