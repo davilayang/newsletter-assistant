@@ -76,14 +76,6 @@ sub_agent_fallback:
 stt:
   provider: openai
   model: gpt-4o-mini-transcribe
-  # Sent as a vocabulary hint in the plugin's `prompt`. Without it "knowledge
-  # queue" transcribes as "knowledge cube".
-  keyterms:
-    - knowledge queue
-    - kp_queue
-    - The Batch
-    - Medium Daily Digest
-    - Boring Cash Cow
 # Previous backend, kept as the revert target. Whisper emits its training prior
 # on non-speech: benched over 7 kinds of silence/room noise it fabricated 14/14
 # ("Thank you." on digital silence), against 0/14 for the model above.

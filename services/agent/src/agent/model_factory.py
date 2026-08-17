@@ -156,10 +156,11 @@ def build_agent_stt() -> STT:
     if api_key := _API_KEYS[provider]:
         kwargs["api_key"] = api_key
     if provider == "openai":
-        # Vocabulary hint. Without it "knowledge queue" transcribes as
-        # "knowledge cube"; with it, correctly.
-        if vocabulary := cfg.get("keyterms"):
-            kwargs["prompt"] = "Vocabulary: " + ", ".join(vocabulary) + "."
+        # Deliberately no `prompt`: a vocabulary hint makes the model echo the
+        # hint back as a transcript on non-speech. Benched over 7 kinds of
+        # silence/room noise — none 0/14 fabrications, "Vocabulary: <terms>."
+        # 10/14, a bare term list 14/14. Garbles are fixed downstream in
+        # config/stt_rewrites.yaml instead.
         return openai.STT(**kwargs)
     return groq.STT(**kwargs)
 

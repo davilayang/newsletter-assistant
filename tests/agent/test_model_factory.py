@@ -295,34 +295,26 @@ def test_build_agent_stt_builds_the_configured_openai_model() -> None:
     assert mock_stt.call_args.kwargs["model"] == "gpt-4o-mini-transcribe"
 
 
-def test_build_agent_stt_turns_keyterms_into_an_openai_prompt() -> None:
-    """openai.STT has no keyterm list; the equivalent lever is a free-text
-    `prompt`. Measured: without it "knowledge queue" comes back as "knowledge
-    cube"."""
+def test_build_agent_stt_sends_no_prompt_to_openai() -> None:
+    """A vocabulary `prompt` makes the model echo the prompt back as a
+    transcript when nobody spoke. Benched over 7 kinds of silence and room
+    noise, two runs each: no prompt fabricated 0/14, "Vocabulary: <terms>."
+    10/14, a bare term list 14/14. Domain garbles are corrected downstream in
+    config/stt_rewrites.yaml instead."""
     with patch.dict(
         model_factory.model_config,
         {
             "stt": {
                 "provider": "openai",
                 "model": "gpt-4o-mini-transcribe",
-                "keyterms": ["knowledge queue", "kp_queue"],
+                "keyterms": ["knowledge queue"],
             }
         },
     ):
-        with patch("agent.model_factory.openai.STT") as mock_stt:
-            model_factory.build_agent_stt()
-    assert (
-        mock_stt.call_args.kwargs["prompt"] == "Vocabulary: knowledge queue, kp_queue."
-    )
-
-
-def test_build_agent_stt_omits_the_prompt_when_no_keyterms() -> None:
-    with patch.dict(
-        model_factory.model_config,
-        {"stt": {"provider": "openai", "model": "gpt-4o-mini-transcribe"}},
-    ):
-        with patch("agent.model_factory.openai.STT") as mock_stt:
-            model_factory.build_agent_stt()
+        # dummy key: a failure prints call_args, and the real one must not leak
+        with patch.dict(model_factory._API_KEYS, {"openai": "test-key-not-used"}):
+            with patch("agent.model_factory.openai.STT") as mock_stt:
+                model_factory.build_agent_stt()
     assert "prompt" not in mock_stt.call_args.kwargs
 
 
@@ -338,7 +330,6 @@ def test_build_agent_stt_openai_kwargs_bind_to_the_real_plugin_signature() -> No
             "stt": {
                 "provider": "openai",
                 "model": "gpt-4o-mini-transcribe",
-                "keyterms": ["kp_queue"],
             }
         },
     ):
