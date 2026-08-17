@@ -24,6 +24,7 @@ from livekit.agents import (
     JobProcess,
     ModelSettings,
     StopResponse,
+    inference,
     room_io,
 )
 from livekit.agents.voice.turn import TurnHandlingOptions
@@ -350,8 +351,9 @@ def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
 
     Uses `turn_handling=` rather than the `turn_detection=` and
     `max_endpointing_delay=` kwargs, both of which are deprecated on
-    AgentSession. Values are unchanged from those kwargs — this is the same
-    behaviour expressed on the supported API.
+    AgentSession. Those two values carry over unchanged; `interruption.mode` is
+    genuinely new — the deprecated kwargs never set it, so this pins something
+    LiveKit previously chose for us (see below for why that is the point).
 
     Every value here is pinned deliberately, because LiveKit's defaults are
     inferred from things that are not visible at this call site:
@@ -378,10 +380,16 @@ def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
     )
 
 
-# VAD is no longer prewarmed here: omitting `vad=` makes AgentSession construct
-# its bundled `inference.VAD(model="silero")` instead (agent_session.py:413-416),
-# which runs locally via livekit-local-inference — same model, one less
-# deprecated dependency (livekit-plugins-silero is removed in livekit v2.0).
+# VAD moved off the deprecated livekit-plugins-silero (removed in livekit v2.0)
+# onto the bundled `inference.VAD(model="silero")`, which runs locally via
+# livekit-local-inference — same model, one less dependency. It is still
+# prewarmed here so the first session pays no load lag.
+#
+# `min_silence_duration` MUST be passed: the old plugin defaulted to 0.55s, the
+# bundled VAD defaults to 0.25s. Taking the new default would cut speech-end
+# detection 300ms earlier than the ~0.55s window this pipeline was tuned
+# around — more mid-utterance fragmentation, not less, which is the failure the
+# semantic turn detector below exists to prevent.
 # MultilingualModel CANNOT be prewarmed either — its __init__ calls
 # get_job_context().inference_executor (turn_detector/base.py:211), which only
 # resolves inside an entrypoint. The Dockerfile pre-downloads the HF files so
@@ -390,6 +398,7 @@ def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
 # non-Gmail sources. It fails soft at call time instead (from_email.py).
 def prewarm(proc: JobProcess):
     logging.getLogger("livekit.agents").addFilter(_SuppressTTSRequestIdFilter())
+    proc.userdata["vad"] = inference.VAD(model="silero", min_silence_duration=0.55)
     tracing.init()
 
 
@@ -487,7 +496,7 @@ async def session(ctx: JobContext):
         stt=build_agent_stt(),
         llm=llm,
         tts=build_agent_tts(),
-        # `vad=` omitted on purpose — see prewarm() above.
+        vad=ctx.proc.userdata["vad"],  # type: ignore[attr-defined]
         turn_handling=build_turn_handling(turn_detector),
     )
 

@@ -15,6 +15,10 @@ DB_PATH: Path = settings.paths.sessions_db
 
 logger = logging.getLogger(__name__)
 
+# SQLite result codes — matched by code because message wording is not stable.
+_SQLITE_BUSY = 5
+_SQLITE_LOCKED = 6
+
 _SCHEMA_DIR = Path(__file__).parent / "schema"
 
 
@@ -35,18 +39,38 @@ def _ensure_wal(conn: sqlite3.Connection) -> None:
     once" is a real path: first deploy, a fresh volume, a newly added DB, and
     concurrent tests.
 
-    Losing the race is harmless — whoever holds the lock is either setting WAL
-    right now or already has — so swallow the busy error. Journal mode is
-    persistent, so a later connection sees the winner's result. Anything other
-    than a lock failure still raises: a genuinely unwritable database should
-    not be papered over here.
+    Failing to switch is preferable to crashing: this connection then runs in
+    whatever mode the file already has — correct, but if that is
+    rollback-journal it serialises readers against writers, losing the
+    concurrent-reader property `_connect`'s callers assume. That is why this
+    logs at warning rather than swallowing quietly. It is also transient:
+    journal mode is persistent, so the next uncontended connection sets WAL for
+    everyone.
+
+    The mode is deliberately NOT read back to confirm — reading it needs the
+    same lock that just refused us, so the check would raise the very error
+    being handled.
+
+    Matches on SQLite's error *code*, not on message text: `sqlite_errorcode`
+    is stable, message wording is not.
     """
     try:
         conn.execute("PRAGMA journal_mode=WAL;")
     except sqlite3.OperationalError as exc:
-        if "locked" not in str(exc) and "busy" not in str(exc).lower():
+        # getattr: the attribute exists on errors sqlite3 itself raises, but an
+        # OperationalError constructed anywhere else has no code to inspect.
+        if getattr(exc, "sqlite_errorcode", None) not in (
+            _SQLITE_BUSY,
+            _SQLITE_LOCKED,
+        ):
             raise
-        logger.debug("journal_mode=WAL contended; another connection is setting it")
+        logger.warning(
+            "journal_mode=WAL contended (%s); continuing in the file's existing "
+            "mode. If this DB is new it stays rollback-journal until an "
+            "uncontended connection switches it, and readers will serialise "
+            "against writers until then.",
+            getattr(exc, "sqlite_errorname", "SQLITE_BUSY"),
+        )
 
 
 @contextmanager

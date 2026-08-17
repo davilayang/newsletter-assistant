@@ -7,8 +7,15 @@ import threading
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from knowledge import store
-from knowledge._db import _connect, get_user_version, set_user_version
+from knowledge._db import (
+    _connect,
+    _ensure_wal,
+    get_user_version,
+    set_user_version,
+)
 
 
 def test_connect_sets_busy_timeout_5000(tmp_path: Path) -> None:
@@ -75,9 +82,10 @@ def test_make_lazy_connect_concurrent_first_call_is_lock_guarded(
     assert errors == []
 
 
-def test_connect_survives_contended_wal_switch_on_a_new_db(tmp_path: Path) -> None:
-    """Opening a brand-new DB must not fail just because someone else holds a
-    lock on it.
+def test_connect_survives_contended_wal_switch_on_a_new_db(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Opening a brand-new DB must not fail just because someone holds a lock.
 
     `_connect` runs `PRAGMA journal_mode=WAL` on every connection. Switching a
     fresh file to WAL needs an exclusive lock, and SQLite refuses that with an
@@ -85,21 +93,56 @@ def test_connect_survives_contended_wal_switch_on_a_new_db(tmp_path: Path) -> No
     busy_timeout does not help and the loser fails in milliseconds. Reproduced
     in production shape by concurrent first-touch of a new DB (several threads
     opening it at once); reproduced deterministically here by holding the lock.
+
+    The contended connection does NOT end up in WAL — it runs in the file's
+    existing rollback-journal mode, which is the accepted degradation, and it
+    warns so a DB stuck that way is diagnosable. WAL arrives once an
+    uncontended connection can take the lock.
     """
     db = tmp_path / "contended.db"
     holder = sqlite3.connect(db)
     holder.execute("BEGIN EXCLUSIVE")
     try:
-        # Opening must succeed even while the lock is held. Reading is NOT
-        # asserted here — SQLite legitimately blocks readers under an exclusive
-        # lock, and that is `busy_timeout`'s job, not this function's.
-        with _connect(db) as conn:
-            holder.rollback()  # release, then confirm the connection is usable
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+        with caplog.at_level("WARNING", logger="knowledge._db"):
+            # Opening must succeed. Reading is NOT asserted while the lock is
+            # held — SQLite legitimately blocks readers then, which is
+            # busy_timeout's business, not this function's.
+            with _connect(db) as conn:
+                holder.rollback()  # release, then confirm the conn is usable
+                assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert any(
+            "journal_mode=WAL contended" in r.message for r in caplog.records
+        ), "the degradation must be logged, not swallowed silently"
     finally:
         holder.close()
 
-    # Journal mode is persistent, so the next uncontended connection sees WAL
-    # regardless of who won the race.
+    # Journal mode is persistent, so the next uncontended connection gets WAL.
     with _connect(db) as conn:
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_ensure_wal_reraises_errors_that_are_not_lock_contention() -> None:
+    """Only SQLITE_BUSY / SQLITE_LOCKED are tolerated. Any other
+    OperationalError means something is genuinely wrong with the database and
+    must reach the caller — including one carrying no `sqlite_errorcode` at
+    all, which is what a non-sqlite3 caller would raise."""
+
+    class _Boom:
+        def execute(self, _sql: str) -> None:
+            raise sqlite3.OperationalError("disk I/O error")
+
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
+        _ensure_wal(_Boom())  # type: ignore[arg-type]
+
+
+def test_ensure_wal_tolerates_a_real_busy_code() -> None:
+    """The tolerated path keys off SQLite's stable error code, not message text."""
+
+    class _Busy:
+        def execute(self, _sql: str) -> None:
+            exc = sqlite3.OperationalError("database is locked")
+            exc.sqlite_errorcode = 5  # SQLITE_BUSY
+            exc.sqlite_errorname = "SQLITE_BUSY"
+            raise exc
+
+    _ensure_wal(_Busy())  # type: ignore[arg-type]  # must not raise
