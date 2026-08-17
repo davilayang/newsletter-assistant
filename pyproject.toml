@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.47.1"
+version = "0.47.2"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
