@@ -65,6 +65,13 @@ _last_turn_trace_id: str | None = (
 # trace_id. `_emit_turn` reuses it, and the snapshot helper exposed to
 # background regens reads it first.
 _pending_turn_trace_id: str | None = None
+# trace_id -> the turn's root observation id. Children join their turn by
+# explicit parent, because trace-level name/input/output are derived from the
+# trace's root observation: leave a tool or sub-agent observation parentless
+# and it becomes a competing root, so the turn shows up in Langfuse named
+# `tool:<name>` carrying the tool's payload instead of the turn's. Session
+# -scoped and cleared with the rest of the per-session state.
+_turn_root_span_ids: dict[str, str] = {}
 # Per-session buffer of answer_stats dicts — populated by every ask_about_content
 # call, drained by the session-end evaluator to post answer_* rates. Live-only;
 # not persisted, not re-derivable offline.
@@ -89,7 +96,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
-    global _pending_answer_stats
+    global _pending_answer_stats, _turn_root_span_ids
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
@@ -104,6 +111,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
     _pending_answer_stats = []
+    _turn_root_span_ids = {}
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -178,6 +186,16 @@ def begin_user_turn() -> None:
 def get_langfuse_client():
     """Return the Langfuse SDK client, or None if not initialized."""
     return _langfuse_client
+
+
+def get_environment() -> str:
+    """Return the Langfuse environment name set at init().
+
+    Score writes need this explicitly: the direct scores API does not inherit
+    the client's environment the way the SDK's `create_score` helper did, so an
+    omitted value files every score under 'default'.
+    """
+    return _environment
 
 
 def force_flush(timeout_ms: int = 5000) -> None:
@@ -548,39 +566,13 @@ def _format_stt_metrics(metrics: dict) -> dict:
     return _to_ms(metrics, ("transcription_delay", "end_of_turn_delay"))
 
 
-def _run_ingestion(batch: list) -> None:
-    """Send ingestion events to Langfuse in a thread to avoid blocking the event loop.
-
-    LiveKit event handlers are synchronous and run on the asyncio thread.
-    A blocking HTTP call would stall STT/TTS/VAD processing.
-    """
-    import asyncio
-
-    assert _langfuse_client is not None
-
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        # No running loop (e.g. called from summarize subprocess) — run inline.
-        _langfuse_client.api.ingestion.batch(batch=batch)
-        return
-
-    def _safe_ingest() -> None:
-        try:
-            _langfuse_client.api.ingestion.batch(batch=batch)  # type: ignore[union-attr]
-        except Exception:
-            logger.warning("Langfuse ingestion failed", exc_info=True)
-
-    loop.run_in_executor(None, _safe_ingest)
-
-
 def _emit_turn(
     *,
     input_val: object,
-    output_val: str | None,
+    output_val: str | None = None,
     metadata: dict | None = None,
 ) -> bool:
-    """Create a Langfuse trace for a single turn via the ingestion API.
+    """Create a Langfuse trace for a single turn.
 
     `input_val` is `str | list[dict] | None`: bare user text for vanilla
     turns, or a chat-message array (`[{role, content}, ...]`) when a
@@ -589,19 +581,18 @@ def _emit_turn(
 
     Stores the trace ID in _last_turn_trace_id so subsequent tool calls
     and sub-agent results can be added as observations.
+
+    The turn is one root observation carrying the turn's own input/output and
+    metadata; the trace-level fields (session, user, release, tags, name) ride
+    `propagate_attributes`, which is the only way to set them now that
+    `set_trace_io` is deprecated. Trace input/output mirror this root
+    observation by default, which is what the turn view needs.
     """
-    # TODO: Replace run_in_executor with a background queue that batches
-    # multiple events into a single api.ingestion.batch() call for efficiency.
     global _last_turn_trace_id, _pending_turn_trace_id
     try:
         import uuid
 
-        from datetime import datetime, timezone
-
-        from langfuse.api.ingestion.types.ingestion_event import (
-            IngestionEvent_TraceCreate,
-        )
-        from langfuse.api.ingestion.types.trace_body import TraceBody
+        from langfuse import propagate_attributes
 
         if not _langfuse_client:
             return False
@@ -609,26 +600,23 @@ def _emit_turn(
         # user emit fired ahead of this _emit_turn. Otherwise allocate fresh.
         trace_id = _pending_turn_trace_id or uuid.uuid4().hex
         _pending_turn_trace_id = None
-        now = datetime.now(tz=timezone.utc).isoformat()
-        batch = [
-            IngestionEvent_TraceCreate(
-                id=uuid.uuid4().hex,
-                timestamp=now,
-                body=TraceBody(
-                    id=trace_id,
-                    name=f"session_turn_{_turn_counter:03d}",
-                    session_id=_session_id,
-                    user_id=_USER_ID,
-                    release=_app_version,
-                    environment=_environment,
-                    input=input_val,
-                    output=output_val,
-                    metadata=metadata,
-                    tags=["session_turn"],
-                ),
+        name = f"session_turn_{_turn_counter:03d}"
+        with propagate_attributes(
+            session_id=_session_id,
+            user_id=_USER_ID,
+            version=_app_version,
+            tags=["session_turn"],
+            trace_name=name,
+        ):
+            root = _langfuse_client.start_observation(
+                trace_context={"trace_id": trace_id},
+                name=name,
+                input=input_val,
+                output=output_val,
+                metadata=metadata,
             )
-        ]
-        _run_ingestion(batch)
+            _turn_root_span_ids[trace_id] = root.id
+            root.end()
         _last_turn_trace_id = trace_id
         return True
     except Exception:
@@ -654,38 +642,26 @@ def _add_observation_to_last_turn(
     from inside `on_user_turn_completed` / `_safe_text_input_cb` during
     the inject phase: they run BEFORE the assistant emit, so reading
     `_last_turn_trace_id` directly returns the PREVIOUS turn.
+
+    Joins the turn by trace_id rather than by ambient OTel context: the
+    background regen paths call this from a daemon thread where no span is
+    current, and the turn's own root observation has usually already ended.
     """
     target_trace_id = trace_id or _pending_turn_trace_id or _last_turn_trace_id
     if not target_trace_id or not _langfuse_client:
         return
+    trace_context: dict = {"trace_id": target_trace_id}
+    parent_span_id = _turn_root_span_ids.get(target_trace_id)
+    if parent_span_id:
+        trace_context["parent_span_id"] = parent_span_id
     try:
-        import uuid
-
-        from datetime import datetime, timezone
-
-        from langfuse.api.ingestion.types.create_span_body import CreateSpanBody
-        from langfuse.api.ingestion.types.ingestion_event import (
-            IngestionEvent_SpanCreate,
-        )
-
-        now = datetime.now(tz=timezone.utc).isoformat()
-        _run_ingestion(
-            [
-                IngestionEvent_SpanCreate(
-                    id=uuid.uuid4().hex,
-                    timestamp=now,
-                    body=CreateSpanBody(
-                        id=uuid.uuid4().hex,
-                        trace_id=target_trace_id,
-                        name=name,
-                        input=input_val,
-                        output=output_val,
-                        metadata=metadata,
-                        environment=_environment,
-                    ),
-                )
-            ]
-        )
+        _langfuse_client.start_observation(
+            trace_context=trace_context,
+            name=name,
+            input=input_val,
+            output=output_val,
+            metadata=metadata,
+        ).end()
     except Exception:
         logger.warning("Failed to add observation %s to turn", name, exc_info=True)
 
@@ -731,6 +707,14 @@ def _should_export_span(span) -> bool:
         bare-attributes OTel twin was duplicating cost without adding
         signal.
     """
+    from langfuse import is_langfuse_span
+
+    # This module's own per-turn traces and observations are created through
+    # the SDK, so they carry no LiveKit span name and would be dropped by the
+    # allowlist below. The callback REPLACES the SDK's default filter rather
+    # than composing with it, so admitting them has to be explicit.
+    if is_langfuse_span(span):
+        return True
     name = span.name or ""
     return name in _EXPORT_SPAN_NAMES or "gen_ai" in name
 

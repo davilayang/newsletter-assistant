@@ -13,9 +13,11 @@ Both write to the same Langfuse session (grouped by `session.id` = LiveKit room 
 | System | What it covers | Code | Path to Langfuse |
 |---|---|---|---|
 | **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `agent_turn`, `user_turn`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id` | Langfuse SDK v4 registers as an OTel span exporter; `_should_export_span` allow-lists the names worth keeping (`_EXPORT_SPAN_NAMES`) |
-| **Langfuse SDK (custom)** | Per-turn traces (`session_turn_NNN`) and observations nested under them: `tool:<name>`, `llm:<caller>` | Hand-rolled in `tracing.py` — `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation` | Direct `_langfuse_client.api.ingestion.batch(...)` via `_run_ingestion` (off-thread to avoid blocking the asyncio loop) |
+| **Langfuse SDK (custom)** | Per-turn traces (`session_turn_NNN`) and observations nested under them: `tool:<name>`, `llm:<caller>` | Hand-rolled in `tracing.py` — `emit_turn_trace`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation` | `_langfuse_client.start_observation(trace_context={"trace_id": …})`, which enqueues on the same OTel batch processor as the row above. Trace-level fields (session, user, release, tags, name) ride `propagate_attributes`; a child joins its turn by explicit `trace_id` rather than ambient context, because background regens emit from a daemon thread after the turn's root observation has ended |
 
 The reason for two systems: the OTel side gives us LiveKit's pipeline view essentially for free, but it groups everything under ONE parent trace per voice session — not friendly for per-turn analysis. The custom side emits one trace per user-assistant pair, which is what the Langfuse UI's session view organises around.
+
+Both now leave the process over OTLP (`POST /api/public/otel/v1/traces`). They previously differed here: the custom side posted to the legacy batch-ingestion endpoint, which Langfuse Cloud removes on 2026-11-16. One consequence of the shared transport is that `_should_export_span` — the quota allow-list — also sees the SDK-created per-turn observations, and drops anything it does not recognise **silently**. It admits them via `is_langfuse_span(span)`; removing that clause makes every per-turn trace disappear with no error anywhere.
 
 ---
 
