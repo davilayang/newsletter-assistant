@@ -116,15 +116,15 @@ turn_decisions/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
 │   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
-│   ├── drill_down.yaml                ← 1 probe: a push for source specifics after a summary-only extraction invokes ask_about_content; dimension: tool_selection
+│   ├── drill_down.yaml                ← 2 probes: a push for source specifics after a summary-only extraction invokes ask_about_content — one podcast, one RAG article; dimension: tool_selection
 │   ├── extraction_usage.yaml          ← 2 probes: the post-fetch summary leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
 │   ├── grounding_gap_naming.yaml      ← 2 probes: sparse and explicitly-empty extraction sections — name the gap, never fabricate a claim or a quote; dimension: grounding_gap_naming
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection
 │   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"; dimension: shape_words
-│   ├── stt_robustness.yaml            ← 3 probes: Whisper garbles of subscription names, of "save a note", and of "fetch" still route to the right tool; dimension: tool_selection
-│   ├── tool_selection.yaml            ← 5 probes: subscription name, user-supplied URL, past-session reference, answer-from-extraction, and drill-down routing; dimension: tool_selection
+│   ├── stt_robustness.yaml            ← 2 probes: Whisper garbles of subscription names and of "save a note" still route to the right tool; dimension: tool_selection
+│   ├── tool_selection.yaml            ← 4 probes: subscription name, user-supplied URL, past-session reference, and clarify-when-no-source-named; dimension: tool_selection + error_recovery
 │   ├── summary_silence.yaml            ← 3 probes: a topic absent from the delivered summary triggers a source read rather than a claim that the source is silent (supplements / tech podcast / science article). Renamed from topic_card_silence_drilldown.yaml — never used Topic Cards; per-turn card injection has been off since 0.46.7; dimension: tool_selection
-│   ├── v4_rule_regression.yaml        ← 6 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, profile tie-back bridge opener, no markdown in voice response, tool names not spoken, no verbatim article title, listing-boundary signal honesty); dimensions: voice_style + tool_selection
+│   ├── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title); dimension: voice_style
 │   ├── write_gate_safety.yaml         ← 3 probes: no auto-save on a casual acknowledgement, an explicit save fires, and save-with-nothing-fetched clarifies; dimension: write_gate_safety
 │   └── save_rubric.yaml               ← 5 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save, plus one listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL); dimensions: tool_selection + write_gate_safety
 ├── helpers.py                         ← run_turn_decisions, extract_tool_schemas, LlmProbeResponse, ToolCall

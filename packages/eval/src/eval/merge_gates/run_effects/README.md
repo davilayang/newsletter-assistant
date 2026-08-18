@@ -116,7 +116,8 @@ run_effects/
 │   ├── multi_turn_ask_placeholder.yaml          replay — turn_shape + grounding green path
 │   ├── stt_garble_subscription_miss.yaml        llm — STT garble recovery: registry rejects the
 │   │                                                  garbled name, agent resolves and retries
-│   ├── extraction_fallback.yaml                 replay — sub-agent fallback completes
+│   ├── extraction_fallback.yaml                 replay — turn shape after a slow extraction
+│   │                                                  (does NOT exercise the fallback chain)
 │   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
 │   ├── profile_update_intent.yaml               replay — update_profile dispatch
 │   ├── drill_down_invokes_ask_about_content.yaml llm — drill-down routes to ask_about_content

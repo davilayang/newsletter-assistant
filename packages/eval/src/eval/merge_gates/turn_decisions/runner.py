@@ -85,6 +85,42 @@ def assert_no_forbidden_tools(tool_calls: list, probe: dict[str, Any]) -> None:
     )
 
 
+def assert_expected_tool_arguments(tool_calls: list, probe: dict[str, Any]) -> None:
+    """Assert named tool arguments carry the exact values the probe declares.
+
+    Distinct from `skip_argument_check: false`, which attaches DeepEval's
+    ArgumentCorrectnessMetric — an LLM judge asked whether the arguments look
+    reasonable. The runner gives that metric no expected values, so it cannot
+    say *which* value was required. A probe that exists to guard an argument
+    (an item picked from a listing must be fetched by `content_id`, never by
+    URL) needs the value asserted, not judged.
+    """
+    expected = probe.get("expected_tool_arguments") or {}
+    if not expected:
+        return
+    by_name: dict[str, dict[str, Any]] = {}
+    for tc in tool_calls:
+        try:
+            by_name[tc.name] = json.loads(tc.arguments) if tc.arguments else {}
+        except json.JSONDecodeError:
+            by_name[tc.name] = {}
+    for tool, wanted in expected.items():
+        assert tool in by_name, (
+            f"probe {probe.get('name')!r} expects arguments on {tool!r}, "
+            f"but it was never called; called: {sorted(by_name)}"
+        )
+        got = by_name[tool]
+        for key, want in wanted.items():
+            assert key in got, (
+                f"probe {probe.get('name')!r}: {tool} was called without "
+                f"{key!r}; got {got!r}"
+            )
+            assert got[key] == want, (
+                f"probe {probe.get('name')!r}: {tool}.{key} is {got[key]!r}, "
+                f"expected {want!r}"
+            )
+
+
 def quarantine_reason(probe: dict[str, Any]) -> str | None:
     """The reason this probe is held out of the gate, or None if it is live.
 
@@ -321,6 +357,7 @@ async def _run_turn_decisions_single(
     )
 
     assert_no_forbidden_tools(response.tool_calls, probe)
+    assert_expected_tool_arguments(response.tool_calls, probe)
 
     tool_descriptions = _build_tool_descriptions(all_tools)
     tools_called = _tool_calls_to_deepeval(response.tool_calls, tool_descriptions)

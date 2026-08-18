@@ -34,7 +34,7 @@
     denial). Agent must call ask_about_content rather than asserting
     absence from the summary alone.
 
-    Topic Card content is rendered into the assistant's prior delivery
+    The prepared summary is rendered into the assistant's prior delivery
     turn here because the scenario harness has no per-scenario system-
     message injection slot. Same surface from the LLM's perspective: an
     omega-3-anchored summary it has already spoken, with no extraction
@@ -124,7 +124,7 @@
   dimension: tool_selection
   description: |
     Science article variant of the Summary Exhaustivity Bias guard.
-    Topic Card describes an RNA biology piece's core finding; user
+    The delivered summary describes an RNA biology piece's core finding; user
     asks about a related mechanism not in the card. Pure-interest
     content (Ramp 2 retention), no tie-back lever — tests the bug
     class outside of how-to / applied content too.

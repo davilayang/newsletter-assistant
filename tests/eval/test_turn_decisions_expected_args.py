@@ -1,0 +1,49 @@
+"""`expected_tool_arguments` — assert the VALUE a probe exists to guard.
+
+DeepEval's argument metric is an LLM judge over "were these arguments
+reasonable"; it is given no expected values (the runner builds
+`DeepEvalToolCall(input_parameters={})`). A probe whose whole point is that an
+item is fetched by `content_id` and never by URL therefore had no way to say so.
+"""
+
+import pytest
+
+from eval.merge_gates.turn_decisions.helpers import ToolCall
+from eval.merge_gates.turn_decisions.runner import assert_expected_tool_arguments
+
+
+def test_passes_when_the_named_argument_matches():
+    calls = [
+        ToolCall(name="fetch_subscription_item", arguments='{"content_id": "kp::1"}')
+    ]
+    probe = {
+        "expected_tool_arguments": {"fetch_subscription_item": {"content_id": "kp::1"}}
+    }
+    assert_expected_tool_arguments(calls, probe)  # must not raise
+
+
+def test_fails_when_the_item_was_fetched_by_url_instead():
+    """The incident this guards: an item picked from a listing fetched by URL."""
+    calls = [
+        ToolCall(name="fetch_subscription_item", arguments='{"url": "https://x/y"}')
+    ]
+    probe = {
+        "expected_tool_arguments": {"fetch_subscription_item": {"content_id": "kp::1"}}
+    }
+    with pytest.raises(AssertionError, match="content_id"):
+        assert_expected_tool_arguments(calls, probe)
+
+
+def test_fails_when_the_argument_carries_the_wrong_value():
+    calls = [
+        ToolCall(name="fetch_subscription_item", arguments='{"content_id": "kp::2"}')
+    ]
+    probe = {
+        "expected_tool_arguments": {"fetch_subscription_item": {"content_id": "kp::1"}}
+    }
+    with pytest.raises(AssertionError, match="kp::2"):
+        assert_expected_tool_arguments(calls, probe)
+
+
+def test_noop_when_the_probe_declares_nothing():
+    assert_expected_tool_arguments([], {})  # must not raise

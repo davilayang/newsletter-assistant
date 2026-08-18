@@ -16,10 +16,10 @@ Versioned markdown prompts shared across the OS. Five families today:
   user's intent even if STT garbled words") was unbounded and the model
   failed both ways at once, refusing to guess on "Median, please." while
   over-reaching elsewhere. v7 also replaced the tool-call discipline block
-  with an acting-vs-asking principle stating costs, which did NOT work —
-  two of three `follow_up_uses_extraction_not_refetch` variants still
-  reopen a source for detail already in context. Override via
-  `MAIN_AGENT_PROMPT_LABEL`.
+  with an acting-vs-asking principle stating costs. The probe that tracked
+  that gap was retired: it asserted "call no tool" when the user asks for
+  more than a one-line extraction claim, which rewards the agent for not
+  reading a source that is present. Override via `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
   `narrative_v1.md` produces the markdown sections returned to the voice agent
