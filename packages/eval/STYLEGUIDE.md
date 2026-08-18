@@ -65,11 +65,11 @@ Three distinct actors get confused if not pinned down:
 
 - **grader (aka judge)** — the automated verdict-maker inside an eval (an LLM
   call, a rubric-scorer, a lexical check). Trusted to score at scale only
-  after validation in `grader_validation/`. Often powered by the model
-  configured as `EVAL_MODEL` — but this is **not** the same thing as an
-  interactive design-advisor session (e.g. `codex-advisor`, a Claude second
-  opinion); those are one-off human-facing critiques, not a scoring
-  component wired into a pipeline.
+  after validation in `grader_validation/`. Which model it uses is declared,
+  not chosen per eval — see the Judge/jury contract row below. Not the same
+  thing as an interactive design-advisor session (e.g. `codex-advisor`, a
+  Claude second opinion); those are one-off human-facing critiques, not a
+  scoring component wired into a pipeline.
 - **harness** — the loader / dispatcher / runner plumbing that gets a golden
   item to the grader and a verdict back out. Validated by ordinary unit
   tests ("does it run, does it wire the right arguments") — not by
@@ -89,7 +89,7 @@ Three distinct actors get confused if not pinned down:
 | **Naming** | Soft default module names — `schema.py` (golden-item + score + report), `runner.py`, `scorers.py`, `loader.py`. Match them unless there's a reason not to. No mandated runner call-shape. |
 | **Subject seam** | Score the *real* production seam — import the shipped composer/function (`agent.tools.grounding.compose_answer_instruction`, `core.prompts.composers`). Local per-item assembly (slotting the question into a shared instruction) is fine; **forking the prompt body into the eval is not**. The test: if prod's prompt changes, does the eval follow automatically? If not, you've made a silent copy that will drift. This extends to helpers: an eval helper used by more than one category belongs in `_shared/`, not copy-pasted per category. If the helper encodes a prod invariant the eval must not fork (e.g. how a grounding citation is formatted), the single writer for that logic lives in `core` (e.g. `core.grounding_format`) and the eval imports it — it never re-derives the format itself. |
 | **Determinism** | Deterministic scorers are **pure — no network**. Isolate every API call in one clearly-named function (e.g. `run_one`, `run_and_score_deterministic`) and keep scoring / merge / aggregate / report pure so they unit-test offline. This is the anti-spaghetti rule. |
-| **Judge / jury** | Use an LLM judge **only for genuinely semantic axes** (faithfulness, coverage, on-question). Mechanical axes stay deterministic. A judge from the system-under-test's own model family self-prefers — prefer cross-family; a hand-run subagent jury is a valid substitute when in-code judging isn't wired. Say which in the category README. |
+| **Judge / jury** | Use an LLM judge **only for genuinely semantic axes** (faithfulness, coverage, on-question). Mechanical axes stay deterministic. **Never name a judge model in eval code.** Declare it in the `judges:` block of `config/models.yaml`, keyed by eval category, and resolve it with `core.judges.resolve_judge("<category>")` — a new category adds a key there, it does not add a constant or an env lookup. That indirection is what enforces the next rule: a judge from the system-under-test's own family self-prefers, so `resolve_judge` refuses any judge equal to `primary` or `sub_agent_primary` in the same file. A hand-run subagent jury is a valid substitute when in-code judging isn't wired; say which in the category README. |
 | **Run mode** | Default: a *regression floor meant to gate merges* → pytest shim + `poe` task (env-skips without `.env.eval`). An *iteration / forensic workbench* → `python -m …` CLI or notebook, dumping to `results/`. A CLI-plus-manual-pass surface is acceptable for a small tool — don't force a shim purely for symmetry — but a floor that actually blocks a merge wants the shim. |
 | **Baseline / gate** | **When** a surface enforces a numeric floor, the floor is a committed artifact (fixture / JSON) the shim asserts against — not re-derived at runtime. Report-only surfaces (observe-only tools) emit their rates and gate nothing live; say so in the README. |
 
@@ -194,7 +194,10 @@ two loses that extra structure on the claim side.
 
 - **Role** — decision-race / regression-floor / grader-validation / monitor / forensics (above), and any pending collapse.
 - **Purpose + subject** — what it evaluates and which production seam it scores.
-- **Axes** — what's measured; which are deterministic vs judge-scored.
+- **Axes** — what's measured; which are deterministic vs judge-scored. If any
+  axis is judge-scored, the category needs a key in the `judges:` block of
+  `config/models.yaml` — name it here and resolve it with
+  `core.judges.resolve_judge("<category>")`.
 - **Gate vs report** — does it enforce a floor (and where the baseline lives), or only emit rates?
 - **Run** — the exact command.
 
