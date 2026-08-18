@@ -97,6 +97,14 @@ uv run python -m eval.merge_gates.answer_faithfulness.runner
 uv run python -m eval.merge_gates.answer_faithfulness.runner --record-baseline
 ```
 
+A re-record produces headline numbers, so it also earns rows in the Notion
+"Knowledge OS — Eval Runs" database (one per `(Benchmark, Metric, Value)` with
+`N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes`) — see the
+recording rule at the top of [`../../../../README.md`](../../../../README.md).
+`baseline.json` is what the gate reads; the Notion rows are the cross-session
+history of how the number moved and why. Surface the rows and confirm before
+writing.
+
 The jury pass is hand-run: the `python -m` dump writes `runs/packets.jsonl`;
 score those with a cross-family subagent jury, then merge via
 `runner.merge_verdicts` for the full `acceptable` view.
