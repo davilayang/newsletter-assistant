@@ -11,7 +11,10 @@ dependencies = [
     "livekit-plugins-openai~=1.0",
     "livekit-plugins-cartesia~=1.0",
     "pyyaml>=6.0.3",
-    "langfuse~=4.0",
+    # 4.7 is the floor for the v4 data model: it stamps trace-level attributes
+    # onto observations before ingestion. Langfuse Cloud removes the legacy
+    # ingestion path on 2026-11-16, after which older clients drop data silently.
+    "langfuse~=4.7",
     "notion-client>=2.4.0",
 ]
 

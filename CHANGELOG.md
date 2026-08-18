@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Langfuse Python SDK floor raised `~=4.0` → `~=4.7` (lockfile 4.3.1 → 4.14.4).** Langfuse Cloud removes the legacy ingestion path and the deprecated read APIs on **2026-11-16**, after which clients below 4.7 stop having their data accepted — silently, since ingestion failures surface only as absent traces. 4.7 is the version that stamps trace-level attributes onto observations *before* ingestion, which the v4 data model requires. This bump is necessary but **not sufficient**: `agent/tracing.py` still posts its per-turn `session_turn_NNN` traces and their observations through the legacy batch endpoint (`client.api.ingestion.batch`) rather than the SDK's OpenTelemetry path, and that call is removed on the same date. Migrating those two emitters to SDK-native observations is tracked separately. (`services/agent/pyproject.toml`)
+
 ---
 
 ## [0.48.0] — 2026-08-18
