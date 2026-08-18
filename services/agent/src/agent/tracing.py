@@ -15,6 +15,7 @@
 
 import logging
 import os
+import threading
 
 from importlib.metadata import PackageNotFoundError, version
 
@@ -78,6 +79,19 @@ _turn_root_span_ids: dict[str, str] = {}
 # something to nest under. Kept after the turn ends: a background regen can
 # still attach to an earlier turn, and an ended span parents new children fine.
 _turn_roots: dict[str, object] = {}
+# Guards the check-then-create in `_turn_root`. `add_llm_call_observation` can
+# run on the profile-regen daemon thread while the LiveKit loop emits turns;
+# the GIL makes each dict operation atomic but not the lookup-create-store
+# sequence, so both threads could open a root for the same trace. That yields
+# two root observations for one trace -- the competing-root ambiguity this
+# design exists to prevent -- and the loser is never ended.
+_turn_roots_lock = threading.Lock()
+# Ended roots are kept only so a late child can still nest under its turn. A
+# regen attaches within a turn or two of being scheduled, so the recent ones
+# are the only ones that can still be needed; keeping every turn's wrapper
+# would retain its whole OTel span -- attributes, events, and the turn payload
+# -- for the life of the session.
+_MAX_RETAINED_TURN_ROOTS = 64
 # trace_id -> the turn's name. Every observation in a turn is created under the
 # same trace-level attributes; they apply only to spans created inside the
 # `propagate_attributes` block and are never applied retroactively, so a child
@@ -614,21 +628,27 @@ def _turn_root(trace_id: str, name: str):
     afterwards, which is also why `name` is the predicted turn name rather
     than one filled in at emit.
     """
-    root = _turn_roots.get(trace_id)
-    if root is not None:
-        return root
-
     assert _langfuse_client is not None  # callers guard before reaching here
 
-    _turn_trace_names[trace_id] = name
-    with _turn_attributes(trace_id):
-        root = _langfuse_client.start_observation(
-            trace_context={"trace_id": trace_id},
-            name=name,
-        )
-    _turn_roots[trace_id] = root
-    _turn_root_span_ids[trace_id] = root.id
-    return root
+    with _turn_roots_lock:
+        root = _turn_roots.get(trace_id)
+        if root is not None:
+            return root
+
+        # Prefer the name this turn was already known by: a child arriving for
+        # a turn whose root was evicted must not relabel it with a prediction
+        # made for a later turn.
+        name = _turn_trace_names.setdefault(trace_id, name)
+        with _turn_attributes(trace_id):
+            root = _langfuse_client.start_observation(
+                trace_context={"trace_id": trace_id},
+                name=name,
+            )
+        _turn_roots[trace_id] = root
+        _turn_root_span_ids[trace_id] = root.id
+        while len(_turn_roots) > _MAX_RETAINED_TURN_ROOTS:
+            _turn_roots.pop(next(iter(_turn_roots)))
+        return root
 
 
 def _next_turn_name() -> str:
@@ -676,7 +696,9 @@ def _emit_turn(
         name = f"session_turn_{_turn_counter:03d}"
         root = _turn_root(trace_id, name)
         _turn_trace_names[trace_id] = name
-        root.update(name=name, input=input_val, output=output_val, metadata=metadata)
+        root.update(  # the emit-time name supersedes the predicted one
+            name=name, input=input_val, output=output_val, metadata=metadata
+        )
         root.end()
         _last_turn_trace_id = trace_id
         return True

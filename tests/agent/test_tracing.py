@@ -4,6 +4,8 @@
 # emit_turn_trace, buffer_llm_metrics, flush_pending produce the
 # correct observations with proper buffering and pairing.
 
+import time
+
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -718,6 +720,54 @@ class TestTurnNesting:
         )
 
 
+class TestConcurrentTurnRoot:
+    """A turn may be reached from two threads at once.
+
+    `add_llm_call_observation` runs on the profile-regen daemon thread while
+    the LiveKit loop emits turns. Both open the turn root on demand, so a
+    check-then-create without a lock lets both threads create one: the trace
+    ends up with two root observations -- the exact ambiguity that makes
+    Langfuse pick the wrong one to name the trace from -- and the loser is
+    never ended.
+    """
+
+    def test_two_threads_opening_the_same_turn_get_one_root(self, _setup_tracing):
+        import threading
+
+        inside = threading.Event()
+        release = threading.Event()
+        original = _setup_tracing.start_observation.side_effect
+
+        def _slow_create(**kwargs):
+            # Hold the first creator inside the window so the second thread is
+            # guaranteed to reach the check while the root does not yet exist.
+            inside.set()
+            release.wait(timeout=2)
+            return original(**kwargs)
+
+        _setup_tracing.start_observation.side_effect = _slow_create
+
+        trace_id = "trace-shared-001"
+        roots: list[object] = []
+
+        def _open():
+            roots.append(tracing._turn_root(trace_id, "session_turn_001"))
+
+        first = threading.Thread(target=_open)
+        first.start()
+        assert inside.wait(timeout=2), "first creator never entered"
+
+        second = threading.Thread(target=_open)
+        second.start()
+        time.sleep(0.05)  # let the second thread reach the check
+        release.set()
+        first.join(timeout=2)
+        second.join(timeout=2)
+
+        assert _setup_tracing.start_observation.call_count == 1
+        assert roots[0] is roots[1]
+
+
 class TestSessionTraceIdCapture:
     def test_sdk_spans_do_not_hijack_the_session_trace_id(self, _setup_tracing):
         """`_trace_id` is the OTel voice_session trace that session-level
@@ -737,6 +787,60 @@ class TestSessionTraceIdCapture:
         with patch.object(tracing, "_trace_id", None):
             processor.on_start(sdk_span)
             assert tracing._trace_id is None
+
+    def test_livekit_span_still_sets_the_session_trace_id(self):
+        """The negative test above passes just as well if `_trace_id` were
+        never captured at all, so pin the positive case: a LiveKit span must
+        still become the session trace that scores attach to."""
+        from types import SimpleNamespace
+
+        livekit_span = MagicMock()
+        livekit_span.name = "agent_session"
+        livekit_span.instrumentation_scope.name = "livekit.agents"
+        livekit_span.context = SimpleNamespace(trace_id=0xABC)
+
+        processor = tracing._SessionIdSpanProcessor()
+        with patch.object(tracing, "_trace_id", None):
+            processor.on_start(livekit_span)
+            assert tracing._trace_id == f"{0xABC:032x}"
+
+
+class TestTurnRootRetention:
+    def test_retained_roots_are_bounded(self, _setup_tracing):
+        """Roots outlive their turn so a late regen can still nest under it,
+        but each one holds a whole OTel span -- attributes, events and the
+        turn's payload -- so keeping every turn of a long session is a leak."""
+        for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 20):
+            tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i:03d}")
+
+        assert len(tracing._turn_roots) == tracing._MAX_RETAINED_TURN_ROOTS
+
+    def test_eviction_drops_the_oldest_turn_first(self, _setup_tracing):
+        """A regen attaches within a turn or two, so the recent roots are the
+        ones that can still be needed."""
+        for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
+            tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i:03d}")
+
+        assert "trace-0000" not in tracing._turn_roots
+        newest = f"trace-{tracing._MAX_RETAINED_TURN_ROOTS + 4:04d}"
+        assert newest in tracing._turn_roots
+
+    def test_evicted_turn_keeps_its_original_name(self, _setup_tracing):
+        """Reopening a root for an evicted turn must not relabel it with a
+        prediction made for a much later turn."""
+        tracing._turn_root("trace-old", "session_turn_001")
+        for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
+            tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i + 2:03d}")
+        assert "trace-old" not in tracing._turn_roots
+
+        reopened = tracing._turn_root("trace-old", "session_turn_999")
+        names = [
+            c.kwargs["name"]
+            for c in _setup_tracing.start_observation.call_args_list
+            if (c.kwargs.get("trace_context") or {}).get("trace_id") == "trace-old"
+        ]
+        assert names == ["session_turn_001", "session_turn_001"], names
+        assert reopened is not None
 
 
 class TestTopicCardBuffer:
