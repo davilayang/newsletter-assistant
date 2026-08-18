@@ -66,16 +66,11 @@ sub_agent_fallback:
 
 # ---------------------------------------------------------------------------
 # STT — speech-to-text for the voice loop.
-#
-# This backend is handed to AgentSession as-is, so LiveKit reports its
-# provider/model as gen_ai.provider.name / gen_ai.request.model on the
-# per-utterance `user_turn` span. An stt.FallbackAdapter would overwrite both
-# with "FallbackAdapter" / "livekit" and hide which backend actually ran —
-# read `build_agent_stt` before adding a fallback chain here.
+# Read `build_agent_stt` before adding a fallback chain here.
 # ---------------------------------------------------------------------------
 stt:
-  provider: groq
-  model: whisper-large-v3-turbo
+  provider: openai
+  model: gpt-transcribe
 
 # ---------------------------------------------------------------------------
 # TTS — text-to-speech (Kokoros, Rust)

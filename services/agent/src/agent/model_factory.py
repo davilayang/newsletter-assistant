@@ -99,6 +99,9 @@ def _build_llm(
 
 _CHAIN_KEYS = ("primary", "secondary", "fallback")
 
+# STT providers build_agent_stt can construct.
+_STT_PROVIDERS = frozenset({"groq", "openai"})
+
 
 def build_llm_for(key: str = "primary") -> LLM[Any]:
     """Build one configured backend by its `config/models.yaml` key.
@@ -127,32 +130,29 @@ def build_agent_llm() -> LLMFallbackAdapter:
 def build_agent_stt() -> STT:
     """Build the configured STT backend from the `stt` block in models.yaml.
 
-    Returns the provider's STT directly instead of wrapping it in
-    `stt.FallbackAdapter`. The adapter hardcodes `model` -> "FallbackAdapter"
-    and `provider` -> "livekit", and LiveKit reads exactly those two
-    properties off whatever is passed as `AgentSession(stt=...)` to attribute
-    the per-utterance `user_turn` span — so wrapping a lone backend trades
-    away the only record of which STT actually ran. Add a chain when there is
-    a real second backend, give it a `vad` (the adapter raises without one for
-    a non-streaming STT), and re-check span attribution at the same time.
-
-    No VAD needed here: LiveKit's default `Agent.stt_node` method (not a span
-    name) already wraps a non-streaming STT with the session's VAD.
+    Returned bare, NOT wrapped in `stt.FallbackAdapter`: the adapter reports
+    itself as model/provider, and LiveKit stamps those onto the `user_turn`
+    span, so wrapping erases which backend ran. A real chain also needs
+    `vad=`. No VAD needed here — `Agent.stt_node` already supplies one.
     """
     cfg = model_config["stt"]
     provider = cfg["provider"]
-    if provider != "groq":
-        raise ValueError(f"Unsupported STT provider {provider!r}; supported: groq")
-    # Forward api_key only when one is configured. The groq plugin resolves
-    # `key if is_given(key) else os.environ.get("GROQ_API_KEY")` and raises
-    # ValueError when that lands empty; `is_given` only rejects its NOT_GIVEN
-    # sentinel, so an explicit "" (the Settings default when the var is unset)
-    # counts as given and suppresses the plugin's own env lookup — turning a
-    # deployment that only exports the env var into a construction error.
-    api_key = _API_KEYS[provider]
-    if api_key:
-        return groq.STT(model=cfg["model"], api_key=api_key)
-    return groq.STT(model=cfg["model"])
+    if provider not in _STT_PROVIDERS:
+        raise ValueError(
+            f"Unsupported STT provider {provider!r}; "
+            f"supported: {', '.join(sorted(_STT_PROVIDERS))}"
+        )
+    kwargs: dict[str, Any] = {"model": cfg["model"]}
+    # Forward api_key only when configured. Both plugins treat an explicit ""
+    # as given and skip their own env lookup, so passing the unset Settings
+    # default would break a deployment that only exports the variable.
+    if api_key := _API_KEYS[provider]:
+        kwargs["api_key"] = api_key
+    if provider == "openai":
+        # No `prompt` — a vocabulary hint gets echoed back as a transcript on
+        # silence; see test_build_agent_stt_sends_no_prompt_to_openai.
+        return openai.STT(**kwargs)
+    return groq.STT(**kwargs)
 
 
 # `build_sub_agent_chain` used to live here. It moved into

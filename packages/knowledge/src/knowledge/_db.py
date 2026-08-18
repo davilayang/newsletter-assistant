@@ -1,4 +1,5 @@
 import json
+import logging
 import sqlite3
 import threading
 
@@ -12,12 +13,38 @@ from core.config import settings
 
 DB_PATH: Path = settings.paths.sessions_db
 
+logger = logging.getLogger(__name__)
+
+# SQLite result codes — matched by code because message wording is not stable.
+_SQLITE_BUSY = 5
+_SQLITE_LOCKED = 6
+
 _SCHEMA_DIR = Path(__file__).parent / "schema"
 
 
 def load_schema(name: str) -> str:
     """DDL text of `knowledge/schema/<name>.sql` — the tracked schema source of truth."""
     return (_SCHEMA_DIR / f"{name}.sql").read_text(encoding="utf-8")
+
+
+def _ensure_wal(conn: sqlite3.Connection) -> None:
+    """Switch to WAL, tolerating a lock held by a concurrent first-touch.
+
+    SQLite refuses a contended journal_mode change with an immediate
+    SQLITE_BUSY, ignoring busy_timeout. Losing is harmless and transient: the
+    next uncontended connection sets WAL. The mode is not read back to confirm
+    — that read needs the same lock that just refused.
+    """
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+    except sqlite3.OperationalError as exc:
+        # getattr: an OperationalError raised outside sqlite3 carries no code.
+        if getattr(exc, "sqlite_errorcode", None) not in (_SQLITE_BUSY, _SQLITE_LOCKED):
+            raise
+        logger.warning(
+            "journal_mode=WAL contended; continuing in the file's existing mode "
+            "(readers serialise against writers until a connection can switch it)"
+        )
 
 
 @contextmanager
@@ -38,7 +65,7 @@ def _connect(
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
+    _ensure_wal(conn)
     conn.execute("PRAGMA foreign_keys=ON;")
     try:
         with conn:  # commits on success, rolls back on exception
