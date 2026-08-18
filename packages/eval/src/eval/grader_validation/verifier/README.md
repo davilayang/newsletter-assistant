@@ -96,12 +96,13 @@ run needs a prod snapshot — set `VERIFIER_CORPUS_DB` to point at it. A
 missing from the corpus), not a quality signal, so it isn't silently
 skipped.
 
-**Skip ≠ ran.** The pytest shim module-*skips* when `.env.eval` is missing (so
-it doesn't pollute `poe check`). Pytest treats a skipped test as non-failing —
-so a misconfigured run reports green *by absence*, not by having actually
-measured anything. If you're reading these numbers as the baseline for a
-semantic-verifier comparison, confirm the run actually executed: check for
-`N passed` (not `N skipped`) for `tests/agent/test_verifier_eval.py`.
+**Skip ≠ ran.** Pytest treats a skipped test as non-failing, so a misconfigured
+run reports green *by absence* rather than by having measured anything.
+`uv run poe test-verifier` therefore sets `EVAL_GATE_REQUIRED=1` and raises when
+`.env.eval` is missing; the module still skips under a broader run like
+`poe check`, so it doesn't pollute that. If you're reading these numbers as the
+baseline for a semantic-verifier comparison, confirm the run actually executed:
+check for `N passed` (not `N skipped`) for `tests/agent/test_verifier_eval.py`.
 
 ## Layout
 

@@ -144,9 +144,10 @@ uv run poe test-turn-decisions-one stt                                 # filter 
 MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-turn-decisions  # run the full suite once per label
 ```
 
-`.env.eval` must define `EVAL_MODEL` + `EVAL_API_KEY`. The pytest shim
-skips the whole module if either is missing, so plain `uv run poe test`
-never collects probes.
+`.env.eval` must define `EVAL_MODEL` + `EVAL_API_KEY`. Missing either one
+raises when the gate was run by its own `poe` task (which sets
+`EVAL_GATE_REQUIRED=1`, so an unmeasured run can't report green), and skips
+the whole module otherwise — so plain `uv run poe test` never collects probes.
 
 `EVAL_MODEL` names the eval subject and acts as that presence flag. It does
 **not** choose either model in play: the model answering the probe turn comes

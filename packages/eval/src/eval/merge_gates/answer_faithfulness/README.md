@@ -87,7 +87,7 @@ exists the shim skips with a record instruction.
 ## Run
 
 ```bash
-# deterministic regression gate (needs .env.eval; env-skips without it)
+# deterministic regression gate (raises without .env.eval — see EVAL_GATE_REQUIRED)
 uv run poe test-answer-faithfulness
 
 # dump per-item outputs + jury labeling packets (runs/, gitignored)
