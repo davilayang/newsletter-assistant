@@ -384,7 +384,10 @@ an agent answering sensibly about nothing looks like a pass. A miss **fails the
 run outright, whatever the fixture's lifecycle**: an expecting-failure fixture is
 satisfied by a failing assertion, so without that rule the miss could be the very
 failure that makes such a fixture green. A deliberate empty stays available as
-`result: ""`, which is a matched rule and therefore not a miss.
+`result: ""`, which is a matched rule and therefore not a miss. The same check
+also fails when a fixture declares mock rules and the agent calls **no** tools at
+all — "every one of zero calls was mocked" is true and meaningless, and a fixture
+that wrote rules expected to reach them.
 
 ### `nth: any`
 
@@ -392,7 +395,9 @@ A rule's `nth` says which call to that tool it serves (default 1). In LLM mode t
 model decides how many times it calls a tool, so naming call numbers there is a
 guess — and a guess that is too low used to leave the extra call unmocked and
 silent. `nth: any` serves every call; an exact-`nth` rule takes precedence over it,
-so a fixture can script an interesting first call and blanket the rest.
+so a fixture can script an interesting first call and blanket the rest. Any other
+`nth` (0, negative, a word) is rejected when the fixture loads rather than raising
+mid-run — call numbers are 1-based, so those rules could never match.
 
 ## Sharing a fixture with `turn_decisions`
 

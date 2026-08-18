@@ -208,3 +208,17 @@ def test_a_declared_empty_result_is_not_a_mock_miss():
         [CapturedToolCall(name="fetch_subscription_item", arguments={}, result="")]
     )
     assert declared.passed
+
+
+def test_declared_mocks_that_never_fired_are_reported():
+    """ "all 0 tool calls matched" is vacuously true. A fixture that bothered to write
+    mock rules expects the agent to reach them; zero calls means the scenario never
+    started, which is the same silent-nothing this whole check exists to catch."""
+    from eval.merge_gates.run_effects.runner import mock_coverage_assertion
+
+    unused = mock_coverage_assertion([], declared_tools=["fetch_subscription"])
+    assert not unused.passed
+    assert "fetch_subscription" in unused.detail
+
+    # A fixture that declares no mocks at all has nothing to be missed.
+    assert mock_coverage_assertion([], declared_tools=[]).passed

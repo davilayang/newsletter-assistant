@@ -115,7 +115,20 @@ def _parse_nth(raw: Any) -> int | None:
     """
     if isinstance(raw, str) and raw.strip().lower() in {"any", "*"}:
         return None
-    return int(raw)
+    # Rejected at load, not mid-run: 0 and negatives can never match a 1-based call
+    # number, and a typo'd word would otherwise surface as an incidental ValueError
+    # from deep inside a fixture run rather than as a fixture error.
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueError(
+            f"mock rule has an invalid `nth`: {raw!r}. Use a positive call number "
+            f'or "any" to serve every call.'
+        )
+    if raw < 1:
+        raise ValueError(
+            f"mock rule has an invalid `nth`: {raw!r}. Call numbers are 1-based, so "
+            f'this rule could never match; use "any" to serve every call.'
+        )
+    return raw
 
 
 def rules_from_yaml(fixture: dict[str, Any]) -> list[MockRule]:

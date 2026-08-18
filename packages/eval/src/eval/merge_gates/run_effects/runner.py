@@ -354,7 +354,9 @@ def collect_assertions(
     """
     assertions: list[AssertionResult] = [
         check_tool_result_non_empty(result.captured),
-        mock_coverage_assertion(result.captured),
+        mock_coverage_assertion(
+            result.captured, declared_tools=list((fixture.get("mock_tools") or {}))
+        ),
     ]
 
     tool_arg_spec = fixture.get("tool_argument_shape") or {}
@@ -525,7 +527,9 @@ MOCK_COVERAGE = "all_tool_calls_mocked"
 NO_MOCK_SENTINEL = "[HARNESS] NO MOCK DEFINED for this tool call"
 
 
-def mock_coverage_assertion(captured: list[CapturedToolCall]) -> AssertionResult:
+def mock_coverage_assertion(
+    captured: list[CapturedToolCall], declared_tools: list[str] | None = None
+) -> AssertionResult:
     """Did every tool call the agent made have a mock rule in the fixture?
 
     Always runs. A miss means the run did not exercise the fixture's scenario, so it
@@ -533,6 +537,17 @@ def mock_coverage_assertion(captured: list[CapturedToolCall]) -> AssertionResult
     indistinguishable from a deliberate one (`result: ""`).
     """
     misses = [c for c in captured if c.mock_miss]
+    # Zero calls passes vacuously on its own terms, so a fixture that wrote mock
+    # rules and never reached them is reported too: the scenario never started.
+    if not misses and declared_tools and not captured:
+        return AssertionResult(
+            passed=False,
+            name=MOCK_COVERAGE,
+            detail=(
+                f"fixture declares mocks for {', '.join(sorted(declared_tools))} "
+                f"but the agent called no tools at all"
+            ),
+        )
     if not misses:
         return AssertionResult(
             passed=True,

@@ -41,3 +41,11 @@ def test_a_numbered_rule_wins_over_an_any_rule_for_that_call():
     assert d.dispatch("fetch", {}) == "truncated"
     assert d.dispatch("fetch", {}) == "full"
     assert d.dispatch("fetch", {}) == "full"
+
+
+@pytest.mark.parametrize("bad", [0, -1, 1.5, True, "second", ""])
+def test_a_nonsense_nth_is_rejected_at_load_with_a_clear_message(bad):
+    """0 and negatives can never match a 1-based call number, and a typo'd word
+    would otherwise raise an incidental ValueError deep in a run."""
+    with pytest.raises(ValueError, match="nth"):
+        rules_from_yaml({"mock_tools": {"fetch": [{"match": {}, "nth": bad}]}})
