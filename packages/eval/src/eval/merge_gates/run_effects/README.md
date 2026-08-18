@@ -3,14 +3,24 @@
 **Role — regression-floor.** One shipped subject (the full agent) scored
 against committed YAML fixtures; merge-blocking, no candidate arms.
 
-YAML-driven fixtures that drive the agent through a fixed sequence of
-turns, dispatch tool calls through a mock-tool dispatcher at the
-fetcher boundary, write to a tmp `sessions.db` / `corpus.db`, and
-assert on DB rows + tool argument shape + tool result content.
+YAML-driven fixtures that drive a fixed sequence of turns, answer every
+tool call from a mock dispatcher, persist session rows to a tmp
+`sessions.db`, and assert on tool arguments + tool result content + turn
+shape + session lifecycle.
 
-What it tests: **DB writes + tool arg shape + turn shape + session
-lifecycle**. Sibling to `turn_decisions` (LLM-direct, no DB writes); the two
-together cover the pre-merge gate.
+What it tests: **tool arg shape + tool result content + turn shape +
+latency + session lifecycle**. Sibling to `turn_decisions` (one LLM
+decision per probe, no session rows); the two together cover the
+pre-merge gate.
+
+**The mock sits at the tool boundary, not the fetcher boundary.**
+`runner._replay_turns` (and `_llm_turns`) send every `tool_calls` entry to
+`MockToolDispatcher` and use its return value as the tool result — the real
+tool body never runs. So nothing the agent would write to a database
+happens during a fixture, and this gate cannot assert on such a write. That
+coverage belongs in unit tests that call the tool path directly: e.g.
+`tests/agent/test_extract_content_topic_card.py` patches only `core.llm`
+and asserts real `topic_attrs` rows land in a tmp SQLite.
 
 Two modes (per fixture, set via top-level `mode:` key):
 
@@ -88,8 +98,8 @@ harness; before merging, escalate to N-sample so the bug *rate* is measurable.
 
 | Need | Category |
 |---|---|
-| "Tool call must write the correct row into `topic_attrs`" | `run_effects` |
 | "Tool result must be non-empty after this fetch" | `run_effects` |
+| "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path. Tool bodies are mocked here, so no agent DB write happens during a fixture. |
 | "Tool arg `bypass_truncation` must be a real bool, not the string `'true'`" | `run_effects` |
 | "Does the agent emit bug-shape X under the current `main_agent` prompt?" | `run_effects` (mode: llm) |
 | "Did the v4→v5 prompt iteration fix bug X without regressing Y?" | `run_effects` (mode: llm; sweep `MAIN_AGENT_PROMPT_LABELS`) |
@@ -112,7 +122,7 @@ harness; before merging, escalate to N-sample so the bug *rate* is measurable.
 run_effects/
 ├── README.md
 ├── fixtures/                          ← YAML fixtures
-│   ├── healthy_kp_queue.yaml                    replay — content + tool_arg_shape + db_writes
+│   ├── healthy_kp_queue.yaml                    replay — content + tool_arg_shape + session lifecycle
 │   ├── multi_turn_ask_placeholder.yaml          replay — turn_shape + grounding green path
 │   ├── stt_garble_subscription_miss.yaml        llm — STT garble recovery: registry rejects the
 │   │                                                  garbled name, agent resolves and retries
@@ -139,7 +149,7 @@ run_effects/
 │   ├── __init__.py                    AssertionResult re-export
 │   ├── _result.py                     AssertionResult dataclass
 │   ├── content.py                     CapturedToolCall, check_tool_result_non_empty, check_response_must_not_contain
-│   ├── db_writes.py                   check_ended_at_populated, check_topic_attrs_populated_for_content
+│   ├── db_writes.py                   check_ended_at_populated (session lifecycle only — see module docstring)
 │   ├── tool_arg_shape.py              check_forbid_string_booleans
 │   ├── turn_shape.py                  check_no_orphan_placeholder, check_no_unsolicited_recap
 │   ├── latency.py                     check_ttft_p90_under_ms, check_total_duration_under_ms
@@ -189,9 +199,7 @@ from eval.merge_gates.run_effects.assertions.content import (
 )
 from eval.merge_gates.run_effects.assertions.tool_arg_shape import check_forbid_string_booleans
 from eval.merge_gates.run_effects.assertions.turn_shape import check_no_orphan_placeholder, check_no_unsolicited_recap
-from eval.merge_gates.run_effects.assertions.db_writes import (
-    check_ended_at_populated, check_topic_attrs_populated_for_content,
-)
+from eval.merge_gates.run_effects.assertions.db_writes import check_ended_at_populated
 ```
 
 Rule: **run_effects is a structured library, not a flat public API.**
@@ -237,9 +245,6 @@ opt-in:
     ttft_p90_under_ms: 8000
     total_duration_under_ms: 60000
 
-  # DB-write assertions
-  db_assert:
-    topic_attrs_populated_for_content: "kp_queue::abc123"
 
   # Content assertions (over assistant turn texts)
   response_must_not_contain:
@@ -402,7 +407,7 @@ mid-run — call numbers are 1-based, so those rules could never match.
 ## Sharing a fixture with `turn_decisions`
 
 When a fixture probes the same prompt variant in both categories (e.g.
-tool-selection check + DB-write check on the same turn shape), avoid
+tool-selection check + tool-argument check on the same turn shape), avoid
 YAML duplication via symlink:
 
 ```bash
@@ -411,6 +416,6 @@ ln -s ../../turn_decisions/fixtures/foo.yaml run_effects/fixtures/foo.yaml
 
 Sharable fixtures stay co-located with their primary owner. The
 run_effects-only YAML keys (`mock_tools`, `tool_argument_shape`,
-`db_assert`, `session_assert`) are ignored by `turn_decisions`'s loader; the
+`session_assert`, `turn_shape`) are ignored by `turn_decisions`'s loader; the
 `turn_decisions`-only keys (`expected_tools`, `response_must_not_contain`,
 …) are ignored by this loader.

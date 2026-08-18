@@ -31,10 +31,7 @@ from eval.merge_gates.run_effects.assertions.content import (
     check_response_must_not_contain,
     check_tool_result_non_empty,
 )
-from eval.merge_gates.run_effects.assertions.db_writes import (
-    check_ended_at_populated,
-    check_topic_attrs_populated_for_content,
-)
+from eval.merge_gates.run_effects.assertions.db_writes import check_ended_at_populated
 from eval.merge_gates.run_effects.assertions.grounding import (
     check_relevant_to_prior_context,
     check_response_cites_sources,
@@ -342,8 +339,11 @@ def collect_assertions(
 ) -> list[AssertionResult]:
     """Run every assertion the fixture YAML opts into and return all results.
 
-    Always runs: `tool_result_non_empty`, `forbid_string_booleans`,
-    `ended_at_populated`, `topic_attrs_populated_for_content`.
+    Always runs: `tool_result_non_empty`, `all_tool_calls_mocked`.
+
+    No assertion here covers a DB row the *agent* wrote: this gate mocks at
+    the tool boundary, so tool bodies never execute and never write. See
+    `assertions/db_writes.py` for where that coverage does live.
 
     Opt-in per fixture (set via YAML keys):
 
@@ -368,13 +368,6 @@ def collect_assertions(
         with sqlite3.connect(result.paths.sessions_db) as conn:
             conn.row_factory = sqlite3.Row
             assertions.append(check_ended_at_populated(conn, result.session_id))
-
-    db_spec = fixture.get("db_assert") or {}
-    content_id = db_spec.get("topic_attrs_populated_for_content")
-    if content_id:
-        with sqlite3.connect(result.paths.corpus_db) as conn:
-            conn.row_factory = sqlite3.Row
-            assertions.append(check_topic_attrs_populated_for_content(conn, content_id))
 
     turn_shape_spec = fixture.get("turn_shape") or {}
     if turn_shape_spec.get("no_orphan_placeholder"):

@@ -91,6 +91,13 @@
       content: "did the article say anything about how they apply the config patch to the feature store?"
   expected_tools: ["ask_about_content"]
   exact_match: true
+  # Deterministic argument check: a wrong content_id makes ask_about_content
+  # load a different article's full text and answer confidently from it — the
+  # answer reads correct, so nothing downstream notices. Asserted by value
+  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
+  expected_tool_arguments:
+    ask_about_content:
+      content_id: "medium::slowfast"
   skip_argument_check: true
 
 - name: plain_followup_does_not_fire_coaching
@@ -120,4 +127,7 @@
       content: "what was the main tension they ran into?"
   expected_tools: ["ask_about_content"]
   exact_match: true
+  expected_tool_arguments:
+    ask_about_content:
+      content_id: "medium::slowfast"
   skip_argument_check: true

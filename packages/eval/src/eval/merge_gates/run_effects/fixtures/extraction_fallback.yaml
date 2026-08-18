@@ -6,9 +6,11 @@
 # non-empty, carries no orphan placeholder, and names concepts from the
 # fetched source. It does NOT exercise the fallback chain — replay mode
 # authors the final assistant turn directly, there is no timeout, and
-# neither `resilience.fallback_handled_gracefully` nor
-# `db_assert.topic_attrs_populated_for_content` is wired here. The
-# fallback chain has no coverage in this gate today.
+# `resilience.fallback_handled_gracefully` is not wired here. The
+# fallback chain has no coverage in this gate today. Nor can this gate
+# check that extraction persisted a Topic Card: the tool body is mocked,
+# so it never runs — that write is covered in
+# tests/agent/test_extract_content_topic_card.py.
 
 - name: extraction_fallback
   description: "Sub-agent extraction fallback completes; tool_result_non_empty + grounding hold."

@@ -93,7 +93,7 @@ Three distinct actors get confused if not pinned down:
 | **Run mode** | Default: a *regression floor meant to gate merges* → pytest shim + `poe` task (env-skips without `.env.eval`). An *iteration / forensic workbench* → `python -m …` CLI or notebook, dumping to `results/`. A CLI-plus-manual-pass surface is acceptable for a small tool — don't force a shim purely for symmetry — but a floor that actually blocks a merge wants the shim. |
 | **Baseline / gate** | **When** a surface enforces a numeric floor, the floor is a committed artifact (fixture / JSON) the shim asserts against — not re-derived at runtime. Report-only surfaces (observe-only tools) emit their rates and gate nothing live; say so in the README. |
 
-Surface-specific implementation rules (e.g. `run_effects`'s fetcher-boundary
+Surface-specific implementation rules (e.g. `run_effects`'s tool-boundary
 mock) live in that category's README, not here — this guide stays
 cross-surface.
 
