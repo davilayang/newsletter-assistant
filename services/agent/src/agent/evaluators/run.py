@@ -167,13 +167,16 @@ def post_scores_to_langfuse(
     posted = 0
     for name, value in scores.items():
         try:
-            langfuse.create_score(
+            # Not the SDK's `create_score`: that posts to the legacy
+            # `/api/public/ingestion`, removed on 2026-11-16.
+            langfuse.api.scores.create(
                 # Intentionally idempotent — reruns overwrite previous scores.
-                score_id=f"{trace_id}-{name}",
+                id=f"{trace_id}-{name}",
                 trace_id=trace_id,
                 name=name,
                 value=value,
                 data_type="NUMERIC",
+                environment=tracing.get_environment(),
             )
             posted += 1
         except Exception:
