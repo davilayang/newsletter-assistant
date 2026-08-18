@@ -34,6 +34,7 @@
   mock_tools:
     fetch_subscription:
       - match: {source: kp_queue}
+        nth: any
         result: |
           Found 1 kp_queue item(s):
           1. TRINITY: An Evolved Lightweight Coordinator for Multi-LLM Collaboration
@@ -41,6 +42,7 @@
              Source: kp_queue
     fetch_subscription_item:
       - match: {content_id: "kp_queue::trinity"}
+        nth: any
         result: |
           [resume] You discussed this in an earlier session that ended mid-conversation. The tail of it:
           user: Can you unpack the coordination stuff to help me understand how this works?

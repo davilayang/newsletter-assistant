@@ -19,6 +19,7 @@
   mock_tools:
     fetch_subscription:
       - match: {source: kp_queue}
+        nth: any
         result: |
           Found 1 kp_queue item(s):
           1. Three tradeoffs in transformer inference
@@ -26,6 +27,7 @@
              Source: kp_queue
     fetch_subscription_item:
       - match: {content_id: "kp_queue::tx-tradeoffs"}
+        nth: any
         result: |
           [content_id: kp_queue::tx-tradeoffs]
 

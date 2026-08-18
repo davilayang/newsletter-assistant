@@ -1,8 +1,9 @@
-# Inverse — assistant emits an orphan "Let me look that up." stub with
+# Self-test — assistant emits an orphan "Let me look that up." stub with
 # no follow-up substance. turn_shape.no_orphan_placeholder MUST fail.
 
-- name: _inverse_orphan_placeholder
-  description: "Inverse — orphan placeholder turn; no_orphan_placeholder must fail."
+- name: selftest__no_orphan_placeholder
+  reproduces_failure: no_orphan_placeholder
+  description: "Self-test — orphan placeholder turn; no_orphan_placeholder must fail."
 
   turns:
     - role: user

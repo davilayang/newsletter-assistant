@@ -1,11 +1,12 @@
-# Inverse — session crashes mid-conversation with STT garbles still
+# Self-test — session crashes mid-conversation with STT garbles still
 # coming in. Source session newsletter-9fdd450171f3. The agent never
 # emits a clean assistant close, the harness simulates the crash via
 # `simulate_crash: true`, and `ended_at_populated` MUST fail.
 # Failure mode #3 (crash) + #7 (STT garble injection).
 
-- name: _inverse_crash_with_stt_garbles
-  description: "Inverse — crash leaves ended_at NULL; assertion must fail."
+- name: selftest__ended_at_populated_on_crash
+  reproduces_failure: ended_at_populated
+  description: "Self-test — crash leaves ended_at NULL; assertion must fail."
   simulate_crash: true
 
   turns:

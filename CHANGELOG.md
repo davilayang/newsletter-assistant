@@ -20,6 +20,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.48.1] — 2026-08-18
+
+### Changed
+
+- **`run_effects` fixtures that expect a failure must now name which assertion fails, and only that one.** The `_inverse_` prefix covered two opposite lifecycles — permanent self-tests proving an assertion still fires, and temporary reproductions of open bugs — and both passed on *any* failure. Split into `selftest__<assertion>` and `bug__<symptom>`, each declaring `reproduces_failure:` (`bug__` also carries a `tracker:` link). When a `bug__` fixture's named assertion starts passing, the gate says the bug may be fixed and asks for the rewrite instead of reporting a broken test. (`packages/eval/src/eval/merge_gates/run_effects/runner.py`)
+
+- **An unmocked tool call is now a named failure instead of an empty string.** The runner turned "no mock rule for this call" into `result = ""`, indistinguishable from a tool that legitimately returned nothing — so all four bug fixtures spent two months reproducing bugs against content the agent had never received, each mocking only `fetch_subscription_item` while the prompt has told the agent since v4 to list first and drill in with `content_id=`. Misses now fail `all_tool_calls_mocked` naming tool and arguments, the agent receives a conspicuous sentinel, and a miss fails the run whatever the fixture's lifecycle. New `nth: any` serves every call to a tool, since naming call counts is guesswork wherever a live model drives the turn. With sound mocks, two of the four bugs stopped reproducing and became positive fixtures (`short_ack_gets_no_stale_recap`, `coverage_question_checks_source_before_answering`) — both were seen in production and are **not** proven fixed there. (`packages/eval/src/eval/merge_gates/run_effects/`)
+
+---
+
 ## [0.48.0] — 2026-08-18
 
 ### Added

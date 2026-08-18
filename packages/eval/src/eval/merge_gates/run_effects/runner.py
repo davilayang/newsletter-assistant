@@ -190,11 +190,18 @@ async def _replay_turns(
 
                 try:
                     result = dispatcher.dispatch(tool_name, arguments)
+                    mock_miss = False
                 except NoMockMatch:
-                    result = ""
+                    result = NO_MOCK_SENTINEL
+                    mock_miss = True
 
                 captured.append(
-                    CapturedToolCall(name=tool_name, arguments=arguments, result=result)
+                    CapturedToolCall(
+                        name=tool_name,
+                        arguments=arguments,
+                        result=result,
+                        mock_miss=mock_miss,
+                    )
                 )
 
                 await asyncio.to_thread(
@@ -290,12 +297,17 @@ async def _llm_turns(
 
                     try:
                         result_str = dispatcher.dispatch(tc.name, arguments)
+                        mock_miss = False
                     except NoMockMatch:
-                        result_str = ""
+                        result_str = NO_MOCK_SENTINEL
+                        mock_miss = True
 
                     captured.append(
                         CapturedToolCall(
-                            name=tc.name, arguments=arguments, result=result_str
+                            name=tc.name,
+                            arguments=arguments,
+                            result=result_str,
+                            mock_miss=mock_miss,
                         )
                     )
                     await asyncio.to_thread(
@@ -340,7 +352,12 @@ def collect_assertions(
     - `resilience.tool_retry_count` / `resilience.fallback_handled_gracefully`
     - `grounding.response_cites_sources` / `grounding.relevant_to_prior_context`
     """
-    assertions: list[AssertionResult] = [check_tool_result_non_empty(result.captured)]
+    assertions: list[AssertionResult] = [
+        check_tool_result_non_empty(result.captured),
+        mock_coverage_assertion(
+            result.captured, declared_tools=list((fixture.get("mock_tools") or {}))
+        ),
+    ]
 
     tool_arg_spec = fixture.get("tool_argument_shape") or {}
     if tool_arg_spec:
@@ -497,3 +514,140 @@ def _load_session_duration_ms(sessions_db: Path, session_id: str) -> float | Non
     started = datetime.fromisoformat(row[0])
     ended = datetime.fromisoformat(row[1])
     return (ended - started).total_seconds() * 1000.0
+
+
+# Name of the always-on assertion reporting that every tool call the agent made had
+# a mock rule. Shared so the runner and the verdict check cannot drift apart.
+MOCK_COVERAGE = "all_tool_calls_mocked"
+
+# Handed to the agent when a call has no mock rule. Deliberately conspicuous: an
+# empty string reads as a tool that legitimately returned nothing, and the agent's
+# reply to THAT can look perfectly reasonable — which is how four fixtures spent two
+# months "reproducing" bugs against content they had never been given.
+NO_MOCK_SENTINEL = "[HARNESS] NO MOCK DEFINED for this tool call"
+
+
+def mock_coverage_assertion(
+    captured: list[CapturedToolCall], declared_tools: list[str] | None = None
+) -> AssertionResult:
+    """Did every tool call the agent made have a mock rule in the fixture?
+
+    Always runs. A miss means the run did not exercise the fixture's scenario, so it
+    is reported as a named failure rather than left as an empty tool result that is
+    indistinguishable from a deliberate one (`result: ""`).
+    """
+    misses = [c for c in captured if c.mock_miss]
+    # Zero calls passes vacuously on its own terms, so a fixture that wrote mock
+    # rules and never reached them is reported too: the scenario never started.
+    if not misses and declared_tools and not captured:
+        return AssertionResult(
+            passed=False,
+            name=MOCK_COVERAGE,
+            detail=(
+                f"fixture declares mocks for {', '.join(sorted(declared_tools))} "
+                f"but the agent called no tools at all"
+            ),
+        )
+    if not misses:
+        return AssertionResult(
+            passed=True,
+            name=MOCK_COVERAGE,
+            detail=f"all {len(captured)} tool call(s) matched a mock rule",
+        )
+    detail = "; ".join(f"no mock for {c.name}({c.arguments!r})" for c in misses)
+    return AssertionResult(passed=False, name=MOCK_COVERAGE, detail=detail)
+
+
+def check_expectations(
+    fixture: dict[str, Any], assertions: list[AssertionResult]
+) -> None:
+    """Raise unless the fixture's assertions came out the way its lifecycle demands.
+
+    Three lifecycles, keyed off the name prefix. All three require that exactly the
+    intended assertion failed and nothing else did — an unrelated failure alongside
+    the intended one masks a regression, and is how a broken tool mock kept two
+    fixtures green while the turn they existed to test never ran.
+
+    - `selftest__` — the failure is written into the fixture on purpose, to prove
+      an assertion still fires. Its `reproduces_failure` MUST fail, forever.
+    - `bug__` — reproduces an open tracked bug. Its `reproduces_failure` MUST fail;
+      when that assertion starts passing the bug is likely fixed, and the message
+      says so rather than reading as a broken test.
+    - anything else — an ordinary fixture: everything must pass.
+
+    Raises rather than asserting, so the contract survives `python -O`.
+    """
+    name = fixture["name"]
+
+    # A mock miss ends the verdict on its own, before any lifecycle rule runs. An
+    # expecting-failure fixture is SATISFIED by a failing assertion, so without this
+    # the miss could be the very failure that makes such a fixture pass — moving the
+    # silent failure rather than removing it.
+    missed = [a for a in assertions if a.name == MOCK_COVERAGE and not a.passed]
+    if missed:
+        raise AssertionError(
+            f"{name}: {missed[0].detail}. The agent called a tool this fixture does "
+            f"not mock, so the run did not exercise what the fixture describes. Add "
+            f'a rule for it (declare a deliberate empty with `result: ""`).'
+        )
+
+    if not assertions:
+        raise AssertionError(
+            f"fixture {name!r} ran no assertions — a fixture that checks nothing "
+            f"passes vacuously."
+        )
+    failed = {a.name for a in assertions if not a.passed}
+    kind = (
+        "self-test"
+        if name.startswith("selftest__")
+        else "bug"
+        if name.startswith("bug__")
+        else ""
+    )
+
+    if not kind:
+        bad = [a for a in assertions if not a.passed]
+        if bad:
+            raise AssertionError(
+                f"fixture {name!r} had {len(bad)} failed assertion(s): "
+                + "; ".join(f"{a.name}: {a.detail}" for a in bad)
+            )
+        return
+
+    expected = fixture.get("reproduces_failure")
+    if not expected:
+        raise AssertionError(
+            f"{kind} fixture {name!r} has no `reproduces_failure:` key, so any "
+            f"unrelated failure would satisfy it while the behaviour it names "
+            f"goes unchecked."
+        )
+    if expected not in {a.name for a in assertions}:
+        raise AssertionError(
+            f"{kind} fixture {name!r} declares an assertion that did not run "
+            f"({expected!r}). That is a fixture error — likely a typo or an "
+            f"assertion the YAML no longer opts into — not a result about the agent."
+        )
+
+    unrelated = sorted(failed - {expected})
+    if expected not in failed:
+        if kind == "self-test":
+            raise AssertionError(
+                f"{name}: {expected} PASSED. The assertion this fixture guards has "
+                f"stopped detecting its failure mode. Also failing: "
+                f"{', '.join(unrelated) or 'none'}."
+            )
+        tracker = fixture.get("tracker", "(no tracker link in fixture)")
+        raise AssertionError(
+            f"{name}: the assertion this fixture reproduces ({expected}) now "
+            f"PASSES — the bug it tracks may be fixed. See {tracker}. If it is, "
+            f"rewrite this fixture to assert the corrected behaviour and drop "
+            f"the bug__ prefix, in the same PR. Other failing assertions: "
+            f"{', '.join(unrelated) or 'none'}."
+        )
+    if unrelated:
+        raise AssertionError(
+            f"{name}: {expected} failed as intended, but so did unrelated "
+            f"assertion(s): {', '.join(unrelated)}. An unrelated failure can keep "
+            f"this fixture green after {expected} stops failing, and usually means "
+            f"the run never reached the behaviour under test."
+        )

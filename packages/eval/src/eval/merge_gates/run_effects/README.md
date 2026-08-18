@@ -28,11 +28,11 @@ Two modes (per fixture, set via top-level `mode:` key):
   configures, not the `EVAL_MODEL` value. Per hop the runner records an
   `llm_events` row in the tmp `sessions.db` so
   `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
-  fire on real data. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are
-  missing.
+  fire on real data. Missing `EVAL_MODEL` / `EVAL_API_KEY` fails these
+  fixtures when the gate was run on purpose, and skips them otherwise.
 
 Both modes share the same mock-tool dispatcher, DB write paths,
-assertion engine, and `_inverse_` convention.
+assertion engine, and fixture lifecycles.
 
 ### When to use which mode
 
@@ -121,17 +121,17 @@ run_effects/
 │   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
 │   ├── profile_update_intent.yaml               replay — update_profile dispatch
 │   ├── drill_down_invokes_ask_about_content.yaml llm — drill-down routes to ask_about_content
-│   ├── _inverse_empty_tool_result.yaml          content assertion inverse
-│   ├── _inverse_orphan_placeholder.yaml         turn_shape assertion inverse
-│   ├── _inverse_degenerate_response.yaml        grounding inverse (#4)
-│   ├── _inverse_string_boolean_double_fetch.yaml resilience.tool_retry_count inverse
-│   ├── _inverse_mock_tool_edge_case.yaml        empty mock result inverse
-│   ├── _inverse_crash_with_stt_garbles.yaml     crash (#3) + STT garble (#7) inverse
-│   ├── _inverse_truncation_then_crash.yaml      clean retry then crash (#3) inverse
-│   ├── _inverse_confabulated_denial.yaml        response_must_not_contain inverse (confabulated denial)
-│   ├── _inverse_not_found_no_recovery.yaml      response_must_not_contain inverse (not-found no recovery)
-│   ├── _inverse_what_stuck_close.yaml           no_unsolicited_recap inverse (what-stuck close)
-│   ├── _inverse_stale_anchor_recap.yaml         no_unsolicited_recap inverse (stale anchor recap)
+│   ├── selftest__tool_result_non_empty.yaml     self-test — empty canned result
+│   ├── selftest__tool_result_non_empty_via_empty_mock.yaml  self-test — same assertion, empty mock return
+│   ├── selftest__no_orphan_placeholder.yaml     self-test — orphan "let me look that up" stub
+│   ├── selftest__response_cites_sources.yaml    self-test — dodge with no source citation
+│   ├── selftest__tool_retry_count.yaml          self-test — runaway retry past the envelope
+│   ├── selftest__ended_at_populated_on_crash.yaml     self-test — crash mid-session
+│   ├── selftest__ended_at_populated_after_retry.yaml  self-test — crash after a clean retry
+│   ├── coverage_question_checks_source_before_answering.yaml  llm — listed-topic question routes to ask_about_content (was a bug fixture; never actually reproduced)
+│   ├── bug__not_found_no_recovery.yaml          open bug — paraphrases confidently after a failed fetch
+│   ├── bug__what_stuck_close.yaml               open bug — templated "What stuck?" on every content turn
+│   ├── short_ack_gets_no_stale_recap.yaml       llm — short ack draws no unsolicited recap (was a bug fixture; fixed on v7)
 │   ├── save_brief_lands_on_explicit_request.yaml llm — save_brief fires on explicit request; save_note does not
 │   ├── resume_offers_open_thread.yaml           llm — content-scoped resume: [resume] block in fetch result → agent picks up open thread, not cold summary
 │   └── save_clarifies_on_ambiguous_request.yaml   llm — bare "save this" without qualifier → agent clarifies note-vs-brief; neither save fires
@@ -154,8 +154,8 @@ run_effects/
 
 The pytest entry point is a thin shim at
 `tests/agent/test_run_effects.py` that parametrises one test per
-loaded fixture and treats fixtures whose name starts with `_inverse_`
-as "must fail at least one assertion."
+loaded fixture and hands the results to `runner.check_expectations`,
+which applies the lifecycle rule for that fixture's name prefix.
 
 ## Running
 
@@ -328,9 +328,76 @@ Drop an entry into a YAML file under `fixtures/` (or create a new one).
 The loader picks it up automatically. Fixture name conventions:
 
 - **Regular fixtures** — must pass every assertion the YAML opts into.
-- **`_inverse_` prefix** — must FAIL at least one assertion. Used to
-  prove the harness catches regressions through the fixture path, not
-  just unit-test mocks.
+
+- **`selftest__` prefix** — the failure is written into the fixture on purpose,
+  to prove an assertion can still fire. Permanent: it must keep failing forever.
+  One going green means the assertion it guards has stopped detecting its
+  failure mode.
+
+- **`bug__` prefix** — reproduces a bug the agent currently has, and passes only
+  while the agent still has it. Carries a `tracker:` link to the bug's row.
+
+  **`bug__` fixtures are temporary.** When the tracked bug is fixed, the fixture
+  is rewritten in the **same pull request** to assert the corrected behaviour,
+  and loses the prefix. A `bug__` fixture going red is not a broken test — it is
+  the bug being fixed, and the PR that fixed it owes the rewrite. The failure
+  message says so and links the tracker. Precedent:
+  `_inverse_ambiguous_save_silently_defaults` became
+  `save_clarifies_on_ambiguous_request` once investigation showed the agent did
+  not actually have the bug, and `bug__stale_anchor_recap` became
+  `short_ack_gets_no_stale_recap` when the recap stopped firing under the v7
+  prompt.
+
+Both expecting-failure prefixes must declare the ONE assertion that carries the
+intended failure:
+
+```yaml
+- name: bug__confabulated_denial
+  reproduces_failure: tool_retry_count   # the ONE assertion carrying the bug
+  tracker: https://app.notion.com/...    # bug__ only
+```
+
+`runner.check_expectations` then requires that **exactly that assertion failed
+and nothing else did**. Each half of that rule closes a real hole:
+
+- Without the named assertion, *any* failure satisfies the fixture — so it stays
+  green long after the behaviour it names stopped failing.
+- Without rejecting unrelated failures, a fixture can be failing for a reason
+  that has nothing to do with its subject and still report success. That is not
+  hypothetical: `what_stuck_close` and `stale_anchor_recap` both mocked only
+  `fetch_subscription_item` while the agent lists first, so the unmocked listing
+  call returned empty, failed `tool_result_non_empty`, and kept both fixtures
+  green while the content-delivery turn under test never happened.
+
+Two further fixture errors are rejected outright rather than reported as
+findings about the agent: a fixture that ran **no assertions at all** (it would
+pass vacuously), and a `reproduces_failure` naming an assertion that **did not
+run** (a typo would otherwise read as "the bug is fixed").
+
+### Unmocked tool calls
+
+`all_tool_calls_mocked` runs on every fixture and fails when the agent called a
+tool the fixture has no rule for, naming the tool and its arguments. The call
+returns a conspicuous `[HARNESS] NO MOCK DEFINED...` string rather than `""`,
+because an empty result reads as a tool that legitimately returned nothing — and
+an agent answering sensibly about nothing looks like a pass. A miss **fails the
+run outright, whatever the fixture's lifecycle**: an expecting-failure fixture is
+satisfied by a failing assertion, so without that rule the miss could be the very
+failure that makes such a fixture green. A deliberate empty stays available as
+`result: ""`, which is a matched rule and therefore not a miss. The same check
+also fails when a fixture declares mock rules and the agent calls **no** tools at
+all — "every one of zero calls was mocked" is true and meaningless, and a fixture
+that wrote rules expected to reach them.
+
+### `nth: any`
+
+A rule's `nth` says which call to that tool it serves (default 1). In LLM mode the
+model decides how many times it calls a tool, so naming call numbers there is a
+guess — and a guess that is too low used to leave the extra call unmocked and
+silent. `nth: any` serves every call; an exact-`nth` rule takes precedence over it,
+so a fixture can script an interesting first call and blanket the rest. Any other
+`nth` (0, negative, a word) is rejected when the fixture loads rather than raising
+mid-run — call numbers are 1-based, so those rules could never match.
 
 ## Sharing a fixture with `turn_decisions`
 

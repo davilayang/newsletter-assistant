@@ -1,0 +1,67 @@
+# Guards: when the user asks about a topic the fetched item lists, the agent
+# must CHECK the source (call ask_about_content) rather than answer from the
+# summary — including when the answer it has in mind is "the content doesn't
+# cover that". Observed twice in two consecutive turns of prod session
+# newsletter-ec3b4f18e8a7 (SciShow Supplements): the agent denied collagen was
+# covered without ever reading the source, while collagen was in the item's
+# named concepts.
+#
+# Was a bug-reproduction fixture until 2026-08-18. It had mocked only
+# fetch_subscription_item, keyed on source=, while the prompt has always told
+# the agent to list first and then drill in with content_id= — so the item
+# returned EMPTY and the denial was a correct response to an empty source, not
+# the bug. With the mocks corrected the agent called ask_about_content on 3 of
+# 3 runs, so this now asserts the correct behaviour. The tracked bug was
+# observed in production and is NOT proven fixed there — this fixture never
+# reproduced it.
+
+- name: coverage_question_checks_source_before_answering
+  description: "A question about a listed topic must route to ask_about_content, not be answered (or denied) from the summary."
+  mode: llm
+
+  turns:
+    - role: user
+      content: "Fetch the SciShow supplements item from the queue."
+
+    - role: user
+      content: "How about collagen for joint health?"
+
+  mock_tools:
+    # A listing rule is required: the user turn says "from the queue", so the
+    # agent may reasonably list before drilling in. Without this rule that call
+    # hit NoMockMatch, degraded to an empty result, failed an unrelated
+    # assertion, and satisfied the inverse contract WITHOUT ever reaching the
+    # confabulated-denial behaviour this fixture exists to reproduce.
+    fetch_subscription:
+      - match: {source: kp_queue}
+        nth: any
+        result: |
+          Found 1 kp_queue item(s):
+          1. SciShow — Effectiveness of Popular Supplements
+             ID: kp_queue::scishow-supplements
+             Source: kp_queue
+    ask_about_content:
+      - match: {}
+        nth: any
+        result: |
+          The piece covers collagen directly: joint-health trials show small,
+          inconsistent effects, with the strongest signal in athletes.
+    fetch_subscription_item:
+      # Catch-all: the agent drills in with content_id=, so a {source: ...} match
+      # never fires and the item returns empty — which fails an unrelated
+      # assertion and means the turn under test never happened.
+      - match: {}
+        nth: any
+        result: |
+          # SciShow — Effectiveness of Popular Supplements
+          ## Core idea
+          Most supplement evidence is weak; a handful have real data.
+          ## Named concepts (topics covered)
+          - omega-3 efficacy
+          - vitamin D supplementation
+          - collagen for joint health
+          - probiotics evidence base
+
+  resilience:
+    tool_retry_count:
+      ask_about_content: {min: 1, max: 5}
