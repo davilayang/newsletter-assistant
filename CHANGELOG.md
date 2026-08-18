@@ -7,23 +7,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Added
-
-- **The seven `ask_about_content` probes now pin the `content_id` they must be called with.** A wrong id makes the tool load a different article's full text and answer confidently from it — the reply reads correct, and neither the tool-selection metric, the runtime scorers, nor the grounding verifier notices (the verifier only checks the answer is grounded in whatever text it was handed). The `expected_tool_arguments` key that asserts argument values by equality already existed and no fixture used it; it now guards `drill_down.yaml`, `summary_silence.yaml`, and `apply_routing.yaml`. Verified non-vacuous by mutation: swapping one expected id to a wrong value turns the probe red. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
-
-### Removed
-
-- **`run_effects` no longer claims to assert database writes the agent made — it structurally cannot.** The gate mocks at the **tool** boundary: `runner._replay_turns` answers every `tool_calls` entry from `MockToolDispatcher`, so tool bodies never execute and nothing they would persist ever happens during a fixture. `check_topic_attrs_populated_for_content` and the `db_assert:` YAML branch were therefore dead on arrival — wired into a fixture they would go red permanently, and made green only by having the mock write the row it was meant to check. Both deleted; that write stays covered by `tests/agent/test_extract_content_topic_card.py`, which patches only `core.llm` and asserts real `topic_attrs` rows in a tmp SQLite. Six documents describing the mock as sitting at the "fetcher boundary" (and the package docstring claiming it "runs real tool bodies") are corrected. (`packages/eval/src/eval/merge_gates/run_effects/`, `packages/eval/README.md`, `CLAUDE.md`)
-
 ---
 
 ## [0.48.1] — 2026-08-18
+
+### Added
+
+- **The seven `ask_about_content` probes now pin the `content_id` they must be called with.** A wrong id makes the tool load a different article's full text and answer confidently from it — the reply reads correct, and neither the tool-selection metric, the runtime scorers, nor the grounding verifier notices (the verifier only checks the answer is grounded in whatever text it was handed). The `expected_tool_arguments` key that asserts argument values by equality already existed and no fixture used it; it now guards `drill_down.yaml`, `summary_silence.yaml`, and `apply_routing.yaml`. Verified non-vacuous by mutation: swapping one expected id to a wrong value turns the probe red. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
 ### Changed
 
 - **`run_effects` fixtures that expect a failure must now name which assertion fails, and only that one.** The `_inverse_` prefix covered two opposite lifecycles — permanent self-tests proving an assertion still fires, and temporary reproductions of open bugs — and both passed on *any* failure. Split into `selftest__<assertion>` and `bug__<symptom>`, each declaring `reproduces_failure:` (`bug__` also carries a `tracker:` link). When a `bug__` fixture's named assertion starts passing, the gate says the bug may be fixed and asks for the rewrite instead of reporting a broken test. (`packages/eval/src/eval/merge_gates/run_effects/runner.py`)
 
 - **An unmocked tool call is now a named failure instead of an empty string.** The runner turned "no mock rule for this call" into `result = ""`, indistinguishable from a tool that legitimately returned nothing — so all four bug fixtures spent two months reproducing bugs against content the agent had never received, each mocking only `fetch_subscription_item` while the prompt has told the agent since v4 to list first and drill in with `content_id=`. Misses now fail `all_tool_calls_mocked` naming tool and arguments, the agent receives a conspicuous sentinel, and a miss fails the run whatever the fixture's lifecycle. New `nth: any` serves every call to a tool, since naming call counts is guesswork wherever a live model drives the turn. With sound mocks, two of the four bugs stopped reproducing and became positive fixtures (`short_ack_gets_no_stale_recap`, `coverage_question_checks_source_before_answering`) — both were seen in production and are **not** proven fixed there. (`packages/eval/src/eval/merge_gates/run_effects/`)
+
+### Removed
+
+
+- **`run_effects` no longer claims to assert database writes the agent made — it structurally cannot.** The gate mocks at the **tool** boundary: `runner._replay_turns` answers every `tool_calls` entry from `MockToolDispatcher`, so tool bodies never execute and nothing they would persist ever happens during a fixture. `check_topic_attrs_populated_for_content` and the `db_assert:` YAML branch were therefore dead on arrival — wired into a fixture they would go red permanently, and made green only by having the mock write the row it was meant to check. Both deleted; that write stays covered by `tests/agent/test_extract_content_topic_card.py`, which patches only `core.llm` and asserts real `topic_attrs` rows in a tmp SQLite. Six documents describing the mock as sitting at the "fetcher boundary" (and the package docstring claiming it "runs real tool bodies") are corrected. (`packages/eval/src/eval/merge_gates/run_effects/`, `packages/eval/README.md`, `CLAUDE.md`)
 
 ---
 
