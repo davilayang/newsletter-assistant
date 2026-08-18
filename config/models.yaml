@@ -14,14 +14,10 @@ primary:
   model: gpt-5.6-luna
   base_url: ""             # empty = use provider default
   provider: openai
-  # Declaring `reasoning_effort` switches this backend to the Responses API
-  # (LiveKit's recommended mode, and the only surface where a reasoning model
-  # can call tools — Chat Completions rejects a `tools` payload unless
-  # reasoning is off entirely). Measured on 36 tool-routing probes at 3 runs
-  # each: no reasoning 21/36, "low" 25/36, "medium" 26/36 — the whole
-  # topic-card-silence family (agent must check the source before claiming it
-  # is silent) goes 0/3 -> 3/3. Costs ~0.8s median latency, so "low" over
-  # "medium" until the voice path is measured against `attempt_timeout`.
+  # Declaring `reasoning_effort` switches this backend to the Responses API —
+  # the only surface where a reasoning model can call tools. Removing the key
+  # reverts to Chat Completions. "medium" scores marginally better on tool
+  # routing than "low" and costs latency the voice path can't spare.
   reasoning_effort: low
 
 fallback:
@@ -30,13 +26,10 @@ fallback:
   provider: ollama
 
 # Seconds before the FallbackAdapter abandons a backend mid-flight and retries
-# on the next one. Raised 5.0 -> 8.0 when the primary moved to a reasoning
-# model: measured TTFT over 12 live turns is median 1.74s / p90 4.51s / max
-# 6.78s, so a 5s cap threw away good turns. The slow case is a save cue — for
-# a tool call, first-token means the entire arguments JSON is generated, and
-# save_note's contract asks for a 150-word body (3.39s even with reasoning
-# off). A breach is not an error, it demotes the turn to the Ollama fallback,
-# so the cost of cutting too early is a worse answer, not a failed one.
+# on the next one. Sized for a reasoning primary, whose slowest case is a tool
+# call: first-token means the whole arguments JSON is generated. A breach
+# demotes the turn to the Ollama fallback rather than failing it, so cutting
+# too early costs answer quality, not the turn.
 attempt_timeout: 8.0
 
 # ---------------------------------------------------------------------------
