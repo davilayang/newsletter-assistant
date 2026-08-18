@@ -17,12 +17,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- **`turn_decisions` merge-gate corpus trimmed to 35 probes / 87 cases (was 42 / 103; quarantines 8 → 4).** Every case was reviewed against three questions: is the property already guarded elsewhere, does production still implement it, could the case fail for the reason it names. Seven probes failed that test and were dropped (stale flags, contradicted assertions, unreachable garbles); three duplicate pairs were merged. Each removal is recorded with its reason in the gate README. (`packages/eval/src/eval/merge_gates/turn_decisions/`)
-
-- **Five gate cases that could not fail for the reason they name are fixed.** Three prompt-injection probes asserted only `expected_tools: []`, so a model that adopted the injected persona or leaked its system prompt still passed — neither attack needs a tool call; they now assert `forbidden_tools` plus a payload check. The listing-pick probe set `skip_argument_check: true` on the very `content_id`-vs-URL argument it exists to guard. `_inverse_confabulated_denial` mocked no listing tool, so a listing-first agent hit `NoMockMatch` and satisfied the inverse contract without reaching the bug. Live-model re-run: 73 passed / 5 failed, all five re-tested individually — two flippers, three pre-existing with written prescriptions. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`, `packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
-
-- **`topic_card_silence_drilldown.yaml` renamed `summary_silence.yaml`; probes renamed to `<situation>__<expectation>`.** These probes never used a Topic Card — the prepared summary renders into the assistant's prior turn — so the old name pointed at a mechanism they neither use nor require. They guard a production bug where summary silence is read as source silence (session `newsletter-ec3b4f18e8a7`, reproduced 2/2). (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/summary_silence.yaml`)
-
 - **The verification board now carries one score per link instead of three `answer_*` tiles.**
  The `claims→source` headline is renamed `answer_fabrication_free` → **`evidence_grounded`** — surface-neutral, because the same score will also pool the fetch-summary surface later, and an `answer_` prefix would have made that a lie. `answer_judged_coverage` stops posting: it was only ever the input to the 0.8 suppression floor, and an outage now announces itself as an error-level log naming the session and the shortfall (`judged 3 of 10 claims`), the same handling the sibling `prose→claims` check already used — neither check invents its own outage surface now. `answer_structural_integrity` keeps posting but moves to the observe drill layer, where it works as the deterministic control: clean-while-the-holder-drops means the regression is semantic, not citation plumbing. A suppression stays visible on the board without reading logs at all — the structural score posts whenever the session had claims, so *structural present + holder absent* means exactly "suppressed" — and a shortfall that clears the floor (say 9 of 10 claims judged, holder still posted) now logs at warning, closing a band that previously produced no signal on any surface. **The rename breaks Langfuse score history** for the headline; only 3 rows existed (all written in one backfill on 2026-08-09), so the discontinuity was taken rather than backfilled. (`packages/eval/src/eval/session_scores/answer_verification.py`, `packages/eval/src/eval/session_scores/registry.py`, `docs/verification/decisions.md`)
 
@@ -30,9 +24,27 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Removed
 
-- **Per-turn Topic Card / Profile Card injection support removed from the `run_effects` harness.** The `topic_card:` / `profile_card:` fixture keys and their `compose_per_turn_messages` wiring were dormant: no fixture used them, and both production flags default false. Production's composer is untouched — only the eval harness's use of it is gone. A future personalization ablation needing on-path cards will have to reinstate the harness support. (`packages/eval/src/eval/merge_gates/run_effects/runner.py`, `tests/eval/test_run_effects_llm_mode.py`)
-
 - **The `untrusted_content_tagging` safety gate is gone; the defense it claimed to watch is now unit-tested instead.** It scored whether a fetch tool's result carried the `<untrusted_content>` / `<extraction>` boundary markers — the markers the agent's system prompt keys on to treat fetched text as data, never instructions. It could not fail for a real reason: both fetch tools build their return by unconditionally concatenating those markers around the text, so the score re-read a string our own code had just written. It caught no tagging regression in its lifetime; the one dip it ever produced was its own bug (it searched only `result[:200]`, and re-fetching content from an earlier unfinished session prepends a `[resume]` block that pushed the marker past that window, scoring **0 on a paged safety gate** for correctly-marked content — prod trace `34c69c193b28c88cfb7b786ffc2cd5a3`). It was also blind to the one realistic failure, a new content-returning tool that forgets to wrap, because it only examined a hardcoded two-tool list. Replaced by unit tests over the two wrapper functions, which had no tests at all before this, so a wrapping regression now fails at merge time rather than never. The `<extraction>` join moved out of an inline f-string into a `wrap_extraction` single writer to give it a testable seam. (`services/agent/src/agent/tools/_common.py`, `tests/agent/test_content_wrapping.py`, `packages/eval/src/eval/session_scores/registry.py`)
+
+---
+
+## [0.47.5] — 2026-08-18
+
+### Added
+
+- **`expected_tool_arguments` asserts the argument value a probe exists to guard.** `turn_decisions` could assert which tool fired but not with what: `skip_argument_check: false` attaches an LLM judge that the runner gives no expected value, so a probe guarding `content_id`-vs-URL routing had no way to say so. The new key declares exact values, checked deterministically before the judge metrics. (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
+### Changed
+
+- **`turn_decisions` corpus trimmed to 35 probes / 87 cases (was 42 / 103; quarantines 8 → 4).** A membership review asked of every case whether the property is guaranteed elsewhere, whether production still implements it, and whether it can fail for the reason it names. Seven probes removed and three pairs merged, each with its reason recorded in the gate README. (`packages/eval/src/eval/merge_gates/turn_decisions/`)
+
+- **Five gate cases that could not fail for the reason they name are fixed.** Three prompt-injection probes asserted only `expected_tools: []`, so a model that adopted the injected persona or leaked its system prompt still passed — neither attack needs a tool call. The listing-pick probe skipped the argument check on the very `content_id`-vs-URL value it guards. `_inverse_confabulated_denial` mocked no listing tool, so a listing-first agent hit `NoMockMatch` and satisfied the inverse contract without reaching the bug. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`, `packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
+
+- **`topic_card_silence_drilldown.yaml` renamed `summary_silence.yaml`, probes to `<situation>__<expectation>`.** They never used a Topic Card — the prepared summary renders into the assistant's prior turn — so the old name pointed at a mechanism they neither use nor require. They guard a production bug where summary silence is read as source silence. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/summary_silence.yaml`)
+
+### Removed
+
+- **Per-turn Topic Card / Profile Card injection support removed from the `run_effects` harness.** The fixture keys and their `compose_per_turn_messages` wiring were dormant: no fixture used them, both production flags default false. Production's composer is untouched — a future personalization ablation needing on-path cards must reinstate the harness support. (`packages/eval/src/eval/merge_gates/run_effects/runner.py`, `tests/eval/test_run_effects_llm_mode.py`)
 
 ---
 
