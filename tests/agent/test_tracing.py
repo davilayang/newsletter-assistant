@@ -792,9 +792,8 @@ class TestSessionTraceIdCapture:
         """Only a root span may name the trace and become `_trace_id`.
 
         The first livekit span this processor sees is not necessarily the
-        pipeline root; taking whichever arrives first names the wrong trace
-        (leaving the real one unnamed) and can point session-level scores at
-        a trace that is not the session.
+        pipeline root, and session-level scores attach to whatever this
+        captures -- so a nested span must not claim it.
         """
         from types import SimpleNamespace
 
@@ -808,8 +807,10 @@ class TestSessionTraceIdCapture:
         with patch.object(tracing, "_trace_id", None):
             processor.on_start(nested)
             assert tracing._trace_id is None
-        assert "langfuse.trace.name" not in {
-            c.args[0] for c in nested.set_attribute.call_args_list
+        # It still names its trace: every livekit span asserts the same name,
+        # because the actual root is usually dropped by the export filter.
+        assert ("langfuse.trace.name", "voice_session") in {
+            c.args for c in nested.set_attribute.call_args_list
         }
 
     def test_livekit_span_still_sets_the_session_trace_id(self):
