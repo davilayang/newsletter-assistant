@@ -8,11 +8,13 @@ YAML sets `mode: replay` (default) or `mode: llm` at the top level.
   dispatcher.
 - **LLM mode** drives assistant `tool_calls` from a real LLM
   (`EVAL_MODEL` via the `OpenAIClient` adapter) against production tool
-  schemas. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are missing.
+  schemas. Missing `EVAL_MODEL` / `EVAL_API_KEY` fails the fixture when the
+  gate was run on purpose, and skips it otherwise.
 
-Fixture names prefixed with `_inverse_` are special — they MUST fail
-at least one assertion, proving the harness detects regressions through
-the fixture path (not just unit-test mocks).
+Two prefixes mark fixtures that are expected to fail an assertion, with
+opposite lifecycles: `selftest__` proves an assertion can still fire and must
+fail forever, while `bug__` reproduces an open bug and passes only until that
+bug is fixed. `runner.check_expectations` enforces both.
 """
 
 from pathlib import Path
@@ -21,7 +23,11 @@ import pytest
 
 from eval._shared.common import require_eval_config
 from eval.merge_gates.run_effects.loader import fixture_ids, load_fixtures
-from eval.merge_gates.run_effects.runner import collect_assertions, run_fixture
+from eval.merge_gates.run_effects.runner import (
+    check_expectations,
+    collect_assertions,
+    run_fixture,
+)
 
 _FIXTURES = load_fixtures()
 
@@ -61,18 +67,4 @@ async def test_run_effects_fixture(fixture: dict, tmp_path: Path, request):
                 f"missing from the local sessions.db: {exc}"
             )
         raise
-    assertions = collect_assertions(fixture, result)
-
-    if fixture["name"].startswith("_inverse_"):
-        failed = [a for a in assertions if not a.passed]
-        assert failed, (
-            f"inverse fixture {fixture['name']!r} expected at least one "
-            f"assertion to fail; all {len(assertions)} passed."
-        )
-        return
-
-    failed = [a for a in assertions if not a.passed]
-    assert not failed, (
-        f"fixture {fixture['name']!r} had {len(failed)} failed assertion(s): "
-        + "; ".join(f"{a.name}: {a.detail}" for a in failed)
-    )
+    check_expectations(fixture, collect_assertions(fixture, result))

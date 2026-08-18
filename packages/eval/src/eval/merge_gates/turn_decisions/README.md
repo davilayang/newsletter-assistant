@@ -268,7 +268,7 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
 
 2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
    - Single-turn tool selection or response text → `merge_gates/turn_decisions/fixtures/`
-   - Full multi-turn agent flow with DB writes → `merge_gates/run_effects/fixtures/` (positive case = name, inverse case = `_inverse_<name>`)
+   - Full multi-turn agent flow with DB writes → `merge_gates/run_effects/fixtures/` (positive case = name; `selftest__<assertion>` proves an assertion still fires; `bug__<symptom>` reproduces an open bug)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
    - Offline prompt A/B with judge scoring → `ab_tests/extraction/fixtures/`
 

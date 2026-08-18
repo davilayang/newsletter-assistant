@@ -1,0 +1,92 @@
+"""`check_expectations` — the three fixture lifecycles the run_effects gate has.
+
+A positive fixture must pass everything. A `selftest__` fixture proves an
+assertion can still fire, so it must fail something, forever. A `bug__` fixture
+reproduces an open bug and passes only while the agent is still broken — when its
+bug is fixed the gate must say so, not report a broken test.
+"""
+
+import pytest
+
+from eval.merge_gates.run_effects.assertions._result import AssertionResult
+from eval.merge_gates.run_effects.runner import check_expectations
+
+
+def _fixture(name, **extra):
+    return {"name": name, **extra}
+
+
+def test_bug_fixture_fails_when_the_assertion_it_reproduces_starts_passing():
+    """The bug being fixed is the point — the gate has to name it as such, and
+    point at the tracker, or the red reads as a broken test."""
+    fixture = _fixture(
+        "bug__confabulated_denial",
+        reproduces_failure="tool_retry_count",
+        tracker="https://example.invalid/bug-1",
+    )
+    assertions = [
+        AssertionResult(passed=True, name="tool_retry_count", detail=""),
+        AssertionResult(passed=True, name="ended_at_populated", detail=""),
+    ]
+    with pytest.raises(AssertionError) as exc:
+        check_expectations(fixture, assertions)
+    assert "tool_retry_count" in str(exc.value)
+    assert "https://example.invalid/bug-1" in str(exc.value)
+
+
+def test_bug_fixture_is_not_satisfied_by_an_unrelated_failure():
+    """The defect this guards: accepting ANY failure lets a bug fixture stay green
+    on a drifted, unrelated assertion long after its own bug was fixed."""
+    fixture = _fixture(
+        "bug__what_stuck_close",
+        reproduces_failure="response_must_not_contain",
+        tracker="https://example.invalid/bug-3",
+    )
+    assertions = [
+        AssertionResult(passed=True, name="response_must_not_contain", detail=""),
+        AssertionResult(passed=False, name="ttft_p90_under_ms", detail="slow"),
+    ]
+    with pytest.raises(AssertionError, match="may be fixed"):
+        check_expectations(fixture, assertions)
+
+
+def test_bug_fixture_passes_while_its_own_assertion_still_fails():
+    fixture = _fixture(
+        "bug__stale_anchor_recap",
+        reproduces_failure="no_unsolicited_recap",
+        tracker="https://example.invalid/bug-4",
+    )
+    check_expectations(
+        fixture,
+        [AssertionResult(passed=False, name="no_unsolicited_recap", detail="recapped")],
+    )
+
+
+def test_bug_fixture_without_a_named_assertion_is_rejected():
+    with pytest.raises(AssertionError, match="reproduces_failure"):
+        check_expectations(
+            _fixture("bug__unpinned"),
+            [AssertionResult(passed=False, name="anything", detail="")],
+        )
+
+
+def test_selftest_fixture_keeps_the_any_failure_rule():
+    fixture = _fixture("selftest__tool_result_non_empty")
+    check_expectations(
+        fixture,
+        [AssertionResult(passed=False, name="tool_result_non_empty", detail="")],
+    )
+    with pytest.raises(AssertionError, match="stopped detecting"):
+        check_expectations(
+            fixture,
+            [AssertionResult(passed=True, name="tool_result_non_empty", detail="")],
+        )
+
+
+def test_ordinary_fixture_must_pass_everything():
+    fixture = _fixture("healthy_kp_queue")
+    check_expectations(fixture, [AssertionResult(passed=True, name="a", detail="")])
+    with pytest.raises(AssertionError, match="failed assertion"):
+        check_expectations(
+            fixture, [AssertionResult(passed=False, name="a", detail="x")]
+        )

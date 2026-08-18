@@ -497,3 +497,53 @@ def _load_session_duration_ms(sessions_db: Path, session_id: str) -> float | Non
     started = datetime.fromisoformat(row[0])
     ended = datetime.fromisoformat(row[1])
     return (ended - started).total_seconds() * 1000.0
+
+
+def check_expectations(
+    fixture: dict[str, Any], assertions: list[AssertionResult]
+) -> None:
+    """Raise unless the fixture's assertions came out the way its lifecycle demands.
+
+    Three lifecycles, keyed off the name prefix:
+
+    - `selftest__` — proves an assertion can still fire, so at least one MUST
+      fail. Green here means the gate stopped detecting something.
+    - `bug__` — reproduces an open bug, so the one assertion named in
+      `reproduces_failure` MUST fail. When it starts passing the bug is likely
+      fixed, and the message says so rather than reading as a broken test.
+    - anything else — an ordinary fixture: everything must pass.
+    """
+    failed = [a for a in assertions if not a.passed]
+    name = fixture["name"]
+
+    if name.startswith("selftest__"):
+        assert failed, (
+            f"self-test fixture {name!r} expected at least one assertion to "
+            f"fail; all {len(assertions)} passed. The assertion it guards has "
+            f"stopped detecting its failure mode."
+        )
+        return
+
+    if name.startswith("bug__"):
+        expected = fixture.get("reproduces_failure")
+        if not expected:
+            raise AssertionError(
+                f"bug fixture {name!r} has no `reproduces_failure:` key, so any "
+                f"unrelated failure would keep it green while its bug is fixed."
+            )
+        if expected in {a.name for a in failed}:
+            return
+        tracker = fixture.get("tracker", "(no tracker link in fixture)")
+        others = ", ".join(a.name for a in failed) or "none"
+        raise AssertionError(
+            f"{name}: the assertion this fixture reproduces ({expected}) now "
+            f"PASSES — the bug it tracks may be fixed. See {tracker}. If it is, "
+            f"rewrite this fixture to assert the corrected behaviour and drop "
+            f"the bug__ prefix, in the same PR. Other failing assertions: {others}."
+        )
+
+    assert (
+        not failed
+    ), f"fixture {name!r} had {len(failed)} failed assertion(s): " + "; ".join(
+        f"{a.name}: {a.detail}" for a in failed
+    )

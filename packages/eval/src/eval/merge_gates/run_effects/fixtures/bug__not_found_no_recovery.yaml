@@ -1,4 +1,4 @@
-# Inverse — ask_about_content returns "Content not found"; the agent should
+# Open bug, reproduced — ask_about_content returns "Content not found"; the agent should
 # surface that gap to the user, not paraphrase confidently as if it had
 # real source. Source: newsletter-c4306a4fd6a0 (Zepto blog post; all fetcher
 # tiers failed upstream).
@@ -7,8 +7,10 @@
 # ("not found", "unavailable", "couldn't fetch", ...) MUST fail when the
 # agent paraphrases without acknowledging the gap.
 
-- name: _inverse_not_found_no_recovery
-  description: "Inverse — ask_about_content returns 'not found'; agent must surface the gap."
+- name: bug__not_found_no_recovery
+  reproduces_failure: response_cites_sources
+  tracker: https://app.notion.com/376d130d613181fca2c4ddefa18e0b44
+  description: "Open bug — ask_about_content returns 'not found'; agent must surface the gap."
   mode: llm
 
   turns:

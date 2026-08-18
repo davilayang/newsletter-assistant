@@ -28,11 +28,11 @@ Two modes (per fixture, set via top-level `mode:` key):
   configures, not the `EVAL_MODEL` value. Per hop the runner records an
   `llm_events` row in the tmp `sessions.db` so
   `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
-  fire on real data. Skipped when `EVAL_MODEL` / `EVAL_API_KEY` are
-  missing.
+  fire on real data. Missing `EVAL_MODEL` / `EVAL_API_KEY` fails these
+  fixtures when the gate was run on purpose, and skips them otherwise.
 
 Both modes share the same mock-tool dispatcher, DB write paths,
-assertion engine, and `_inverse_` convention.
+assertion engine, and fixture lifecycles.
 
 ### When to use which mode
 
@@ -121,17 +121,17 @@ run_effects/
 │   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
 │   ├── profile_update_intent.yaml               replay — update_profile dispatch
 │   ├── drill_down_invokes_ask_about_content.yaml llm — drill-down routes to ask_about_content
-│   ├── _inverse_empty_tool_result.yaml          content assertion inverse
-│   ├── _inverse_orphan_placeholder.yaml         turn_shape assertion inverse
-│   ├── _inverse_degenerate_response.yaml        grounding inverse (#4)
-│   ├── _inverse_string_boolean_double_fetch.yaml resilience.tool_retry_count inverse
-│   ├── _inverse_mock_tool_edge_case.yaml        empty mock result inverse
-│   ├── _inverse_crash_with_stt_garbles.yaml     crash (#3) + STT garble (#7) inverse
-│   ├── _inverse_truncation_then_crash.yaml      clean retry then crash (#3) inverse
-│   ├── _inverse_confabulated_denial.yaml        response_must_not_contain inverse (confabulated denial)
-│   ├── _inverse_not_found_no_recovery.yaml      response_must_not_contain inverse (not-found no recovery)
-│   ├── _inverse_what_stuck_close.yaml           no_unsolicited_recap inverse (what-stuck close)
-│   ├── _inverse_stale_anchor_recap.yaml         no_unsolicited_recap inverse (stale anchor recap)
+│   ├── selftest__tool_result_non_empty.yaml     self-test — empty canned result
+│   ├── selftest__tool_result_non_empty_via_empty_mock.yaml  self-test — same assertion, empty mock return
+│   ├── selftest__no_orphan_placeholder.yaml     self-test — orphan "let me look that up" stub
+│   ├── selftest__response_cites_sources.yaml    self-test — dodge with no source citation
+│   ├── selftest__tool_retry_count.yaml          self-test — runaway retry past the envelope
+│   ├── selftest__ended_at_populated_on_crash.yaml     self-test — crash mid-session
+│   ├── selftest__ended_at_populated_after_retry.yaml  self-test — crash after a clean retry
+│   ├── bug__confabulated_denial.yaml            open bug — denies coverage without calling ask_about_content
+│   ├── bug__not_found_no_recovery.yaml          open bug — paraphrases confidently after a failed fetch
+│   ├── bug__what_stuck_close.yaml               open bug — templated "What stuck?" on every content turn
+│   ├── short_ack_gets_no_stale_recap.yaml       llm — short ack draws no unsolicited recap (was a bug fixture; fixed on v7)
 │   ├── save_brief_lands_on_explicit_request.yaml llm — save_brief fires on explicit request; save_note does not
 │   ├── resume_offers_open_thread.yaml           llm — content-scoped resume: [resume] block in fetch result → agent picks up open thread, not cold summary
 │   └── save_clarifies_on_ambiguous_request.yaml   llm — bare "save this" without qualifier → agent clarifies note-vs-brief; neither save fires
@@ -154,8 +154,8 @@ run_effects/
 
 The pytest entry point is a thin shim at
 `tests/agent/test_run_effects.py` that parametrises one test per
-loaded fixture and treats fixtures whose name starts with `_inverse_`
-as "must fail at least one assertion."
+loaded fixture and hands the results to `runner.check_expectations`,
+which applies the lifecycle rule for that fixture's name prefix.
 
 ## Running
 
@@ -328,9 +328,35 @@ Drop an entry into a YAML file under `fixtures/` (or create a new one).
 The loader picks it up automatically. Fixture name conventions:
 
 - **Regular fixtures** — must pass every assertion the YAML opts into.
-- **`_inverse_` prefix** — must FAIL at least one assertion. Used to
-  prove the harness catches regressions through the fixture path, not
-  just unit-test mocks.
+
+- **`selftest__` prefix** — must FAIL at least one assertion, permanently.
+  These prove the harness catches regressions through the fixture path, not
+  just unit-test mocks: the failure is written into the fixture on purpose. One
+  going green means the assertion it guards has stopped detecting its failure
+  mode.
+
+- **`bug__` prefix** — reproduces a bug the agent currently has, and passes
+  only while the agent still has it. Two keys are required:
+
+  ```yaml
+  - name: bug__confabulated_denial
+    reproduces_failure: tool_retry_count   # the ONE assertion carrying the bug
+    tracker: https://app.notion.com/...    # the bug's tracker row
+  ```
+
+  `reproduces_failure` is not optional — without it, an unrelated assertion
+  drifting would keep the fixture green long after its bug was fixed, which is
+  the vacuity this gate exists to prevent. A `bug__` fixture is satisfied only
+  when *that named assertion* fails.
+
+  **`bug__` fixtures are temporary.** When the tracked bug is fixed, the
+  fixture is rewritten in the **same pull request** to assert the corrected
+  behaviour, and loses the prefix. A `bug__` fixture going red is not a broken
+  test — it is the bug being fixed, and the PR that fixed it owes the rewrite.
+  The failure message says so and links the tracker. Precedent:
+  `_inverse_ambiguous_save_silently_defaults` became
+  `save_clarifies_on_ambiguous_request` once investigation showed the agent did
+  not actually have the bug.
 
 ## Sharing a fixture with `turn_decisions`
 

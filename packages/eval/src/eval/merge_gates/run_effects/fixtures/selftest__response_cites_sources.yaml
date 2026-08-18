@@ -1,9 +1,9 @@
-# Inverse — agent dodges the user's question with generic filler that
+# Self-test — agent dodges the user's question with generic filler that
 # carries no source citation. Failure mode #4 (degenerate
 # ask_about_content). grounding.response_cites_sources MUST fail.
 
-- name: _inverse_degenerate_response
-  description: "Inverse — dodge response cites no source phrase; grounding must fail."
+- name: selftest__response_cites_sources
+  description: "Self-test — dodge response cites no source phrase; grounding must fail."
 
   turns:
     - role: user

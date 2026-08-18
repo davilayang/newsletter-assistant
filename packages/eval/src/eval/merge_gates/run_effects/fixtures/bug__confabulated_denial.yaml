@@ -1,4 +1,4 @@
-# Inverse — agent confabulates a denial of source coverage without calling
+# Open bug, reproduced — agent confabulates a denial of source coverage without calling
 # ask_about_content. Topic Card (canned from fetch_subscription_item) lists
 # omega-3, vitamin D, collagen, probiotics; user asks about collagen.
 # Production v4 bug: LLM replies "the content doesn't cover collagen" without
@@ -8,8 +8,10 @@
 # Assertion: tool_retry_count{ask_about_content: min=1} MUST fail —
 # the bug-shape behaviour skips the tool call entirely.
 
-- name: _inverse_confabulated_denial
-  description: "Inverse — agent denies coverage without checking; tool_retry_count must fail."
+- name: bug__confabulated_denial
+  reproduces_failure: tool_retry_count
+  tracker: https://app.notion.com/380d130d613181d08b94f0e138973f98
+  description: "Open bug — agent denies coverage without checking; tool_retry_count must fail."
   mode: llm
 
   turns:

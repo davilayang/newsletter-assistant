@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`run_effects` fixtures that reproduce a known bug now name the assertion that carries it, and say so when the bug is fixed.** The gate previously treated any fixture prefixed `_inverse_` as "must fail at least one assertion", which conflated two opposite lifecycles and accepted a failure from anywhere. Fixtures now split into `selftest__<assertion>` (proves an assertion can still fire; must fail forever) and `bug__<symptom>` (reproduces an open tracked bug; must fail the one assertion named in its required `reproduces_failure:` key, and carries a `tracker:` link). When a `bug__` fixture's named assertion starts passing, the failure message says the bug may be fixed and asks for the rewrite, instead of reporting that a test is broken. Enforced by `runner.check_expectations`. (`packages/eval/src/eval/merge_gates/run_effects/runner.py`, `tests/agent/test_run_effects.py`)
+
+- **Two bug fixtures were passing without ever reaching the behaviour they claim to reproduce.** `what_stuck_close` and `stale_anchor_recap` mocked only `fetch_subscription_item`, but the agent calls the `fetch_subscription` listing tool first; the unmocked call returned empty, failed `tool_result_non_empty`, and satisfied the old any-failure rule while the content-delivery turn under test never happened. Both now mock the listing call. The same trap had already been found and fixed by hand in `confabulated_denial` — pinning the assertion turns it into an automatic catch. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
+
+- **The stale-anchor recap bug is fixed, and its fixture now guards the correct behaviour.** With the mock repaired, 3 consecutive LLM-mode runs on the v7 prompt produced no unsolicited "You've been exploring X" recap after a short user acknowledgement — the behaviour observed twice in prod session `newsletter-355df3ca663b` under v4. `bug__stale_anchor_recap` became the positive fixture `short_ack_gets_no_stale_recap`. The other three tracked bugs still reproduce. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/short_ack_gets_no_stale_recap.yaml`)
+
 ---
 
 ## [0.48.0] — 2026-08-18

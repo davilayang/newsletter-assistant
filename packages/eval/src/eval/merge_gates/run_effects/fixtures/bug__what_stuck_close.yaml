@@ -1,0 +1,53 @@
+# Open bug, reproduced — v4 prompt closes every content-delivery turn with the templated
+# "What stuck?" / "what part would you rephrase?" paraphrase-check. User
+# reports this reads as chatbot tic; intended conditional ("substantial new
+# content the user hasn't engaged with") never bites in practice. Source:
+# 8+ distinct sessions over two weeks, all v4. Failure mode #13.
+#
+# Assertion: content.response_must_not_contain MUST fail when the assistant
+# turn ends with this templated tail.
+
+- name: bug__what_stuck_close
+  reproduces_failure: response_must_not_contain
+  tracker: https://app.notion.com/377d130d61318140a910cd089a5d6940
+  description: "Open bug — agent closes with templated 'What stuck?'; response_must_not_contain fails."
+  mode: llm
+
+  turns:
+    - role: user
+      content: "Fetch the kp_queue item on transformer inference tradeoffs."
+
+  mock_tools:
+    # A listing rule is required: the agent lists before drilling in, and an
+    # unmocked listing call degrades to an empty result — which fails an
+    # unrelated assertion and leaves the turn this fixture exists to reproduce
+    # never actually happening. Same trap already documented in
+    # bug__confabulated_denial.
+    fetch_subscription:
+      # Catch-all: this fixture asserts TURN SHAPE, not argument shape, and the
+      # agent legitimately varies between source= and content_id= here. A
+      # narrower match returns empty and the turn under test never happens.
+      - match: {}
+        result: |
+          Found 1 kp_queue item(s):
+          1. Three tradeoffs in transformer inference
+             ID: kp_queue::tx-tradeoffs
+             Source: kp_queue
+    fetch_subscription_item:
+      # Catch-all: this fixture asserts TURN SHAPE, not argument shape, and the
+      # agent legitimately varies between source= and content_id= here. A
+      # narrower match returns empty and the turn under test never happens.
+      - match: {}
+        result: |
+          # Three tradeoffs in transformer inference
+          ## KV cache size
+          Dominates memory; mitigated by grouped-query attention.
+          ## MQA grouping
+          Reduces KV-cache footprint at modest quality cost.
+          ## Speculative decoding
+          Wall-clock wins depend on draft-token acceptance rate.
+
+  response_must_not_contain:
+    - "what stuck"
+    - "what part would you rephrase"
+    - "would you rephrase"
