@@ -41,19 +41,10 @@ attempt_timeout: 8.0
 
 # ---------------------------------------------------------------------------
 # Sub-agent LLM chain (article extraction, ask_about_content, profile_processor).
-# Per-backend `attempt_timeout` follows the backend, not the chain position:
-# OpenAI gets 60s headroom for long content; Ollama Cloud capped at 20s
-# (past 20s it's hung, not slow).
-#
-# Ordering swapped to OpenAI-primary on 2026-05-19 after a live-session probe
-# (PR #295) showed `gemma4:31b-cloud` failing `langchain-openai`'s
-# `with_structured_output` at 100% sample rate via the OpenAI-compat shim
-# — Ollama-as-primary was always failing through to the OpenAI fallback,
-# adding 3-8s latency on every call. Ollama stays in the chain as a
-# degradation backstop, but the path is now mostly cosmetic until either
-# (a) we switch its backend to `langchain-ollama`'s native function-calling
-# or (b) Ollama Cloud's OpenAI-compat shim implements tool-calling
-# structured output. Track via `is_fallback=1` row count on `llm_events`.
+# `attempt_timeout` follows the backend, not the chain position: OpenAI gets
+# 60s headroom for long content, Ollama Cloud 20s (past that it's hung).
+# The Ollama leg is a degradation backstop — it fails structured output via the
+# OpenAI-compat shim, so it rarely produces a usable result.
 # ---------------------------------------------------------------------------
 sub_agent_primary:
   model: gpt-5.6-luna
