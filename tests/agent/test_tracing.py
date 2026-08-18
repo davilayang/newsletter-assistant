@@ -788,6 +788,30 @@ class TestSessionTraceIdCapture:
             processor.on_start(sdk_span)
             assert tracing._trace_id is None
 
+    def test_a_nested_span_does_not_claim_the_session_trace(self):
+        """Only a root span may name the trace and become `_trace_id`.
+
+        The first livekit span this processor sees is not necessarily the
+        pipeline root; taking whichever arrives first names the wrong trace
+        (leaving the real one unnamed) and can point session-level scores at
+        a trace that is not the session.
+        """
+        from types import SimpleNamespace
+
+        nested = MagicMock()
+        nested.name = "tts_node"
+        nested.instrumentation_scope.name = "livekit.agents"
+        nested.context = SimpleNamespace(trace_id=0xBEEF)
+        nested.parent = SimpleNamespace(span_id=0x1234)  # has a parent
+
+        processor = tracing._SessionIdSpanProcessor()
+        with patch.object(tracing, "_trace_id", None):
+            processor.on_start(nested)
+            assert tracing._trace_id is None
+        assert "langfuse.trace.name" not in {
+            c.args[0] for c in nested.set_attribute.call_args_list
+        }
+
     def test_livekit_span_still_sets_the_session_trace_id(self):
         """The negative test above passes just as well if `_trace_id` were
         never captured at all, so pin the positive case: a LiveKit span must
@@ -798,6 +822,7 @@ class TestSessionTraceIdCapture:
         livekit_span.name = "agent_session"
         livekit_span.instrumentation_scope.name = "livekit.agents"
         livekit_span.context = SimpleNamespace(trace_id=0xABC)
+        livekit_span.parent = None  # the pipeline root
 
         processor = tracing._SessionIdSpanProcessor()
         with patch.object(tracing, "_trace_id", None):

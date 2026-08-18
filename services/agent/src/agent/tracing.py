@@ -937,8 +937,16 @@ class _SessionIdSpanProcessor:
                 span.set_attribute("langfuse.release", _app_version)
                 if _session_id:
                     span.set_attribute("session.id", _session_id)
-            # Capture the trace ID and name the trace on the first (root) span
-            if _trace_id is None and span.context:
+            # Name the trace and capture its id from the first ROOT span.
+            # "First span seen" is not good enough: the first livekit span to
+            # reach this processor is often a nested one (a tts_node inside
+            # the pipeline), which leaves the real session trace unnamed and
+            # can point session-level scores at the wrong trace.
+            if (
+                _trace_id is None
+                and span.context
+                and getattr(span, "parent", None) is None
+            ):
                 _trace_id = format(span.context.trace_id, "032x")
                 span.set_attribute("langfuse.trace.name", "voice_session")
                 logger.debug("Captured OTel trace_id: %s", _trace_id)
