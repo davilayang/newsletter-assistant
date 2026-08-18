@@ -66,37 +66,18 @@ _last_turn_trace_id: str | None = (
 # trace_id. `_emit_turn` reuses it, and the snapshot helper exposed to
 # background regens reads it first.
 _pending_turn_trace_id: str | None = None
-# trace_id -> the turn's root observation id. Children join their turn by
-# explicit parent, because trace-level name/input/output are derived from the
-# trace's root observation: leave a tool or sub-agent observation parentless
-# and it becomes a competing root, so the turn shows up in Langfuse named
-# `tool:<name>` carrying the tool's payload instead of the turn's. Session
-# -scoped and cleared with the rest of the per-session state.
+# trace_id -> the turn's root observation id. Never pruned, so a trace_id here
+# but absent from `_turn_roots` means that turn's root was evicted.
 _turn_root_span_ids: dict[str, str] = {}
-# trace_id -> the turn's root observation. Opened as soon as the turn's
-# trace_id is allocated rather than at emit time, because inject-phase
-# sub-agent calls create their observation BEFORE the turn is emitted and need
-# something to nest under. Kept after the turn ends: a background regen can
-# still attach to an earlier turn, and an ended span parents new children fine.
+# trace_id -> the turn's root observation. Every other observation in the turn
+# nests under it, so a trace has exactly one root.
 _turn_roots: dict[str, object] = {}
-# Guards the check-then-create in `_turn_root`. `add_llm_call_observation` can
-# run on the profile-regen daemon thread while the LiveKit loop emits turns;
-# the GIL makes each dict operation atomic but not the lookup-create-store
-# sequence, so both threads could open a root for the same trace. That yields
-# two root observations for one trace -- the competing-root ambiguity this
-# design exists to prevent -- and the loser is never ended.
+# Guards the check-then-create in `_turn_root`: the regen thread and the voice
+# loop can otherwise both open a root for the same trace.
 _turn_roots_lock = threading.Lock()
-# Ended roots are kept only so a late child can still nest under its turn. A
-# regen attaches within a turn or two of being scheduled, so the recent ones
-# are the only ones that can still be needed; keeping every turn's wrapper
-# would retain its whole OTel span -- attributes, events, and the turn payload
-# -- for the life of the session.
+# Each retained root holds a whole OTel span, including the turn's payload.
 _MAX_RETAINED_TURN_ROOTS = 64
-# trace_id -> the turn's name. Every observation in a turn is created under the
-# same trace-level attributes; they apply only to spans created inside the
-# `propagate_attributes` block and are never applied retroactively, so a child
-# created outside one carries no session_id/user_id and drops out of every
-# per-session aggregation.
+# trace_id -> the turn's name.
 _turn_trace_names: dict[str, str] = {}
 # Per-session buffer of answer_stats dicts — populated by every ask_about_content
 # call, drained by the session-end evaluator to post answer_* rates. Live-only;
@@ -138,9 +119,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
     _pending_answer_stats = []
-    # Under the lock: a background regen can be inside `_turn_root` between
-    # its lookup and its store when a new session starts.
-    with _turn_roots_lock:
+    with _turn_roots_lock:  # a regen may be mid-`_turn_root`
         _turn_root_span_ids = {}
         _turn_roots = {}
         _turn_trace_names = {}
@@ -221,12 +200,8 @@ def get_langfuse_client():
 
 
 def get_environment() -> str:
-    """Return the Langfuse environment name set at init().
-
-    Score writes need this explicitly: the direct scores API does not inherit
-    the client's environment the way the SDK's `create_score` helper did, so an
-    omitted value files every score under 'default'.
-    """
+    """The Langfuse environment set at init(). The direct scores API does not
+    inherit it from the client, so callers must pass it."""
     return _environment
 
 
@@ -608,14 +583,8 @@ def _turn_attributes(trace_id: str):
     """
     from langfuse import propagate_attributes
 
-    # Deliberately carries only values the livekit spans already set for
-    # themselves (same session, user and release). `trace_name` and `tags` are
-    # per-turn, and these attributes ride the OpenTelemetry context: a livekit
-    # span started while this block is open inherits them and, because trace
-    # fields are last-write-wins, relabels the whole voice_session pipeline
-    # trace as `session_turn_NNN`. The turn trace instead takes its name from
-    # its root observation, which is unambiguous now that children are nested
-    # under it rather than each flagged as a root.
+    # No trace_name or tags: these ride the OTel context, so a livekit span
+    # opened inside this block would inherit them and rename voice_session.
     return propagate_attributes(
         session_id=_session_id,
         user_id=_USER_ID,
@@ -626,16 +595,9 @@ def _turn_attributes(trace_id: str):
 def _turn_root(trace_id: str, name: str):
     """Return the turn's root observation, opening it if this is the first use.
 
-    Every other observation in the turn hangs off this one. That matters
-    because a trace takes its name and input/output from its single
-    parentless observation: leave a tool or sub-agent observation unparented
-    and it becomes a competing root, so the turn renders as `tool:<name>` or
-    `llm:<caller>` carrying that call's payload instead of the turn's.
-
-    Created inside `propagate_attributes` because trace-level fields apply
-    only to spans created within the block -- they cannot be attached
-    afterwards, which is also why `name` is the predicted turn name rather
-    than one filled in at emit.
+    A trace takes its name and input/output from its one parentless
+    observation, so every other observation in the turn must nest under this.
+    Returns None if the turn's root was already evicted.
     """
     assert _langfuse_client is not None  # callers guard before reaching here
 
@@ -644,13 +606,7 @@ def _turn_root(trace_id: str, name: str):
         if root is not None:
             return root
 
-        # Evicted, not new: `_turn_root_span_ids` is never pruned, so a
-        # trace_id known there but absent from `_turn_roots` had its root
-        # dropped. Opening a replacement would join the trace by
-        # `trace_context` a second time -- which the SDK flags as a trace root
-        # -- leaving two competing roots for Langfuse to pick between, and the
-        # replacement would never be ended because its turn already emitted.
-        # Dropping one late observation beats corrupting the turn it belongs to.
+        # A replacement would be a second trace root, and never ended.
         if trace_id in _turn_root_span_ids:
             logger.debug(
                 "Turn root for trace %s was evicted; dropping late observation",
@@ -672,12 +628,8 @@ def _turn_root(trace_id: str, name: str):
 
 
 def _next_turn_name() -> str:
-    """The name the upcoming turn will be emitted under.
-
-    `begin_user_turn` opens the root before the turn number is known, and the
-    next `_emit_turn` after it is always the user emit, which takes
-    `_turn_counter + 1`.
-    """
+    """The upcoming turn's name -- the root is opened before the number is
+    known, and the next emit is always the user emit."""
     return f"session_turn_{_turn_counter + 1:03d}"
 
 
@@ -697,11 +649,7 @@ def _emit_turn(
     Stores the trace ID in _last_turn_trace_id so subsequent tool calls
     and sub-agent results can be added as observations.
 
-    The turn is one root observation carrying the turn's own input/output and
-    metadata; the trace-level fields (session, user, release, tags, name) ride
-    `propagate_attributes`, which is the only way to set them now that
-    `set_trace_io` is deprecated. Trace input/output mirror this root
-    observation by default, which is what the turn view needs.
+    Trace input/output mirror this root observation, which the turn view needs.
     """
     global _last_turn_trace_id, _pending_turn_trace_id
     try:
@@ -749,9 +697,6 @@ def _add_observation_to_last_turn(
     the inject phase: they run BEFORE the assistant emit, so reading
     `_last_turn_trace_id` directly returns the PREVIOUS turn.
 
-    Joins the turn by trace_id rather than by ambient OTel context: the
-    background regen paths call this from a daemon thread where no span is
-    current, and the turn's own root observation has usually already ended.
     """
     target_trace_id = trace_id or _pending_turn_trace_id or _last_turn_trace_id
     if not target_trace_id or not _langfuse_client:
@@ -762,11 +707,8 @@ def _add_observation_to_last_turn(
         root = _turn_root(target_trace_id, _next_turn_name())
         if root is None:
             return
-        # Minted from the turn observation rather than by passing a
-        # trace_context: the SDK stamps AS_ROOT on anything created with a
-        # trace_context carrying a trace_id -- even alongside a parent_span_id
-        # -- so joining that way would flag every child as a trace root and
-        # leave Langfuse guessing which one names the trace.
+        # Minted from the turn, not by trace_context: the SDK marks anything
+        # carrying a trace_id as a trace root, even with a parent_span_id.
         with _turn_attributes(target_trace_id):
             root.start_observation(  # type: ignore[attr-defined]
                 name=name,
@@ -821,10 +763,8 @@ def _should_export_span(span) -> bool:
     """
     from langfuse import is_langfuse_span
 
-    # This module's own per-turn traces and observations are created through
-    # the SDK, so they carry no LiveKit span name and would be dropped by the
-    # allowlist below. The callback REPLACES the SDK's default filter rather
-    # than composing with it, so admitting them has to be explicit.
+    # This callback REPLACES the SDK's default filter, so our own SDK-created
+    # observations have to be admitted explicitly or they are dropped.
     if is_langfuse_span(span):
         return True
     name = span.name or ""
@@ -872,11 +812,8 @@ def init() -> None:
             secret_key=secret_key,
             base_url=host,
             environment=env,
-            # The legacy per-turn payload set `release` on each trace itself.
-            # SDK-created observations take it from the client, and
-            # `propagate_attributes(version=…)` fills a different field, so
-            # without this the turn traces lose the app version that the
-            # Langfuse release filter reads.
+            # SDK observations read release from here; propagate_attributes
+            # `version` fills a different field.
             release=_app_version,
             tracer_provider=_trace_provider,
             should_export_span=_should_export_span,
@@ -944,11 +881,8 @@ class _SessionIdSpanProcessor:
         try:
             from langfuse import is_langfuse_span
 
-            # This module's own turn observations must not be mistaken for the
-            # LiveKit session root: `_trace_id` is the voice_session trace that
-            # session-level scores attach to, and capturing it off a turn span
-            # would file every post-session score on one turn. They also carry
-            # their own session/user/release via propagate_attributes.
+            # Stamping our own turn observations here would rename their
+            # traces to voice_session; they carry their own attributes already.
             if is_langfuse_span(span):
                 return
             if span.is_recording():
@@ -956,20 +890,11 @@ class _SessionIdSpanProcessor:
                 span.set_attribute("langfuse.release", _app_version)
                 if _session_id:
                     span.set_attribute("session.id", _session_id)
-                # Stamped on every livekit span, not just the root: the root
-                # (`start_agent_activity` and friends) is usually dropped by
-                # `_should_export_span`, so a name set only there never
-                # reaches Langfuse and the trace arrives unnamed. Every span
-                # asserts the same value, and no per-turn name is propagated
-                # any more, so there is nothing to conflict with.
+                # On every span, not just the root: the root is itself dropped
+                # by `_should_export_span`, so a name set there never ships.
                 span.set_attribute("langfuse.trace.name", "voice_session")
-            # Captured from the next livekit span of any depth, root or not.
-            # It must NOT be restricted to root spans: `set_session_id` clears
-            # `_trace_id` a few milliseconds AFTER the pipeline root has
-            # already started, and that root never starts again, so a
-            # root-only rule leaves `_trace_id` None for the whole session and
-            # every post-session score is dropped. All livekit spans in a
-            # session share the pipeline trace, so any of them identifies it.
+            # Any depth, not root-only: `set_session_id` clears this AFTER the
+            # pipeline root has started, and that root never starts again.
             scope = getattr(span.instrumentation_scope, "name", "") or ""
             if _trace_id is None and span.context and scope.startswith("livekit"):
                 _trace_id = format(span.context.trace_id, "032x")

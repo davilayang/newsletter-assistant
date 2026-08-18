@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-agent"
-version = "0.48.1"
+version = "0.48.2"
 requires-python = ">=3.13"
 dependencies = [
     "newsletter-core",
@@ -11,9 +11,7 @@ dependencies = [
     "livekit-plugins-openai~=1.0",
     "livekit-plugins-cartesia~=1.0",
     "pyyaml>=6.0.3",
-    # 4.7 is the floor for the v4 data model: it stamps trace-level attributes
-    # onto observations before ingestion. Langfuse Cloud removes the legacy
-    # ingestion path on 2026-11-16, after which older clients drop data silently.
+    # 4.7 stamps trace-level attributes before ingestion, which v4 requires.
     "langfuse~=4.7",
     "notion-client>=2.4.0",
 ]

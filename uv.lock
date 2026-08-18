@@ -2879,7 +2879,7 @@ wheels = [
 
 [[package]]
 name = "newsletter-agent"
-version = "0.48.1"
+version = "0.48.2"
 source = { editable = "services/agent" }
 dependencies = [
     { name = "langfuse" },
@@ -2910,7 +2910,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-assistant"
-version = "0.48.1"
+version = "0.48.2"
 source = { virtual = "." }
 dependencies = [
     { name = "newsletter-agent" },
@@ -2997,7 +2997,7 @@ dev = [
 
 [[package]]
 name = "newsletter-core"
-version = "0.48.1"
+version = "0.48.2"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "google-api-python-client" },
@@ -3026,7 +3026,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-eval"
-version = "0.48.1"
+version = "0.48.2"
 source = { editable = "packages/eval" }
 dependencies = [
     { name = "anthropic" },
@@ -3049,7 +3049,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-frontend"
-version = "0.48.1"
+version = "0.48.2"
 source = { editable = "services/frontend" }
 dependencies = [
     { name = "livekit-api" },
@@ -3068,7 +3068,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-knowledge"
-version = "0.48.1"
+version = "0.48.2"
 source = { editable = "packages/knowledge" }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -3095,7 +3095,7 @@ requires-dist = [
 
 [[package]]
 name = "newsletter-mcp"
-version = "0.48.1"
+version = "0.48.2"
 source = { editable = "packages/mcp" }
 dependencies = [
     { name = "mcp", extra = ["cli"] },

@@ -18,18 +18,13 @@ def _setup_tracing():
     """Set up tracing module state for each test."""
     mock_client = MagicMock()
 
-    # Each observation gets its own mock with a distinct id. A single shared
-    # return_value would make every span indistinguishable, so parent/child
-    # assertions could not tell a real link from a coincidence.
+    # Distinct id per span: a shared return_value would make parent/child
+    # assertions unable to tell a real link from a coincidence.
     created: list[tuple[dict, MagicMock, str | None]] = []
 
     def _minter(parent_id: str | None):
-        """Spans minted from this parent record it, so nesting is observable.
-
-        Children are created from their parent observation rather than by
-        joining the trace, so the parent link lives in the call graph, not in
-        any kwarg.
-        """
+        """Records the parent, since children are minted from their parent
+        observation and the link lives in the call graph, not a kwarg."""
 
         def _new_span(**kwargs):
             span = MagicMock()
@@ -52,13 +47,8 @@ def _setup_tracing():
 
 
 def _observations(mock_client: MagicMock) -> list[dict]:
-    """Every observation handed to the Langfuse SDK, in creation order.
-
-    Reports each span's FINAL state, not its state at creation: a turn's root
-    observation is opened early (so children have something to nest under) and
-    only named and filled in when the turn completes, so reading creation
-    kwargs alone would report a half-built turn.
-    """
+    """Every observation handed to the SDK, in creation order, reported in its
+    FINAL state -- a turn's root is opened early and filled in at emit."""
     by_id = {
         span.id: (kwargs, parent) for kwargs, span, parent in mock_client.created_spans
     }
@@ -93,12 +83,8 @@ def _observations(mock_client: MagicMock) -> list[dict]:
 
 
 def _get_batch_calls(mock_client: MagicMock) -> list[dict]:
-    """The per-turn traces only.
-
-    A turn trace and a child observation are both `start_observation` calls
-    now, so they are told apart by name: `_emit_turn` owns the
-    `session_turn_NNN` prefix and nothing else emits it.
-    """
+    """The per-turn traces only, told apart by the `session_turn_NNN` prefix
+    that only `_emit_turn` emits."""
     return [
         o for o in _observations(mock_client) if o["name"].startswith("session_turn_")
     ]
@@ -604,21 +590,12 @@ class TestLLMCallObservationTraceIdOverride:
 
 
 class TestTurnNesting:
-    """Children must hang off their turn's root observation, not float loose.
-
-    Trace-level name/input/output are derived from the trace's root
-    observation now. The turn's root ends before its children are created, so
-    without an explicit parent every observation is a parentless root of the
-    same trace and Langfuse picks one arbitrarily -- a turn then shows up
-    named `tool:<name>` carrying the tool's payload instead of the turn's.
-    """
+    """A trace names itself from its one parentless observation, so children
+    must nest under the turn rather than float loose."""
 
     def test_inject_phase_child_parents_to_the_turn(self, _setup_tracing):
-        """A sub-agent fired during the inject phase runs BEFORE the turn is
-        emitted. It must still nest under that turn: left parentless it becomes
-        a second root of the same trace, and Langfuse then derives the trace's
-        name and input/output from whichever root it picks -- rendering the
-        turn as `llm:<caller>` instead of `session_turn_NNN`."""
+        """An inject-phase sub-agent runs before the turn is emitted and must
+        still nest under it."""
         tracing.begin_user_turn()
         pending = tracing.snapshot_current_turn_trace_id()
         tracing.add_llm_call_observation(
@@ -646,15 +623,8 @@ class TestTurnNesting:
     def test_children_are_created_from_the_turn_not_by_joining_the_trace(
         self, _setup_tracing
     ):
-        """Only the turn root may join the trace by `trace_context`.
-
-        The SDK stamps AS_ROOT on every span created with a `trace_context`
-        carrying a trace_id -- even one that also passes a parent_span_id. So
-        children joined that way are all flagged as trace roots, Langfuse can
-        no longer tell which observation the trace's name and input/output
-        should come from, and it picks one. Children must instead be minted
-        from the parent observation, which nests them without the flag.
-        """
+        """The SDK marks anything created with a trace_context carrying a
+        trace_id as a trace root, even alongside a parent_span_id."""
         tracing.emit_turn_trace(role="user", content="hi")
         tracing.emit_turn_trace(
             role="tool_call",
@@ -677,15 +647,8 @@ class TestTurnNesting:
 
 
 class TestConcurrentTurnRoot:
-    """A turn may be reached from two threads at once.
-
-    `add_llm_call_observation` runs on the profile-regen daemon thread while
-    the LiveKit loop emits turns. Both open the turn root on demand, so a
-    check-then-create without a lock lets both threads create one: the trace
-    ends up with two root observations -- the exact ambiguity that makes
-    Langfuse pick the wrong one to name the trace from -- and the loser is
-    never ended.
-    """
+    """The regen thread and the voice loop both open the root on demand, so
+    an unlocked check-then-create yields two roots, one never ended."""
 
     def test_two_threads_opening_the_same_turn_get_one_root(self, _setup_tracing):
         import threading
@@ -726,14 +689,8 @@ class TestConcurrentTurnRoot:
 
 class TestSessionTraceIdCapture:
     def test_sdk_spans_are_left_alone_by_the_session_processor(self):
-        """This module's own observations must not be stamped as the session.
-
-        They already carry their session and user from
-        `propagate_attributes`. Stamping them here would also apply the
-        `voice_session` trace name, renaming every per-turn trace -- verified
-        against Langfuse, where removing this guard renamed `session_turn_001`
-        to `voice_session`.
-        """
+        """Stamping our own observations would apply the `voice_session` trace
+        name and rename every per-turn trace."""
         from types import SimpleNamespace
 
         from langfuse._client.constants import LANGFUSE_TRACER_NAME
@@ -748,14 +705,9 @@ class TestSessionTraceIdCapture:
         assert sdk_span.set_attribute.call_count == 0
 
     def test_trace_id_is_reestablished_after_the_session_reset(self):
-        """`set_session_id` clears `_trace_id` AFTER the pipeline root span
-        has already been seen, so a later span has to re-establish it.
-
-        The livekit root starts once, milliseconds before `set_session_id`
-        runs. If only a root span could claim `_trace_id`, it would stay None
-        for the whole session and every post-session score would be dropped
-        with "No OTel trace_id captured".
-        """
+        """`set_session_id` clears `_trace_id` after the pipeline root has
+        started, and that root never starts again -- so a later span of any
+        depth must re-establish it, or every score is dropped."""
         from types import SimpleNamespace
 
         processor = tracing._SessionIdSpanProcessor()
@@ -782,23 +734,16 @@ class TestSessionTraceIdCapture:
 
 class TestTurnRootRetention:
     def test_retained_roots_are_bounded(self, _setup_tracing):
-        """Roots outlive their turn so a late regen can still nest under it,
-        but each one holds a whole OTel span -- attributes, events and the
-        turn's payload -- so keeping every turn of a long session is a leak."""
+        """Roots outlive their turn for late regens, but each holds a whole
+        OTel span including the turn's payload."""
         for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 20):
             tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i:03d}")
 
         assert len(tracing._turn_roots) == tracing._MAX_RETAINED_TURN_ROOTS
 
     def test_observation_for_an_evicted_turn_is_dropped(self, _setup_tracing):
-        """A child arriving for an evicted turn must be dropped, not reopened.
-
-        Reopening joins the trace a second time, which the SDK flags as a
-        trace root -- so the trace would have two competing roots for Langfuse
-        to pick between, and the replacement is never ended because its turn
-        already emitted. Losing one late sub-agent observation beats
-        corrupting the turn it belongs to.
-        """
+        """Reopening would be a second trace root, never ended. Losing one
+        late observation beats corrupting the turn."""
         tracing._turn_root("trace-old", "session_turn_001")
         for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
             tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i + 2:03d}")
@@ -1143,20 +1088,15 @@ class TestAnswerStatsBuffer:
 # ---------------------------------------------------------------------------
 
 
-# The instrumenting module name livekit-agents actually registers its tracer
-# under (livekit/agents/telemetry/traces.py: _DynamicTracer("livekit-agents")).
-# Faking a different spelling would let a stricter scope check pass here while
-# dropping every real span.
+# The real name livekit-agents registers its tracer under
+# (livekit/agents/telemetry/traces.py). A different spelling here would let a
+# stricter scope check pass while dropping every real span.
 _LIVEKIT_SCOPE = "livekit-agents"
 
 
 def _span_named(name: str, *, langfuse_sdk: bool = False) -> MagicMock:
-    """A span with an explicit instrumentation scope.
-
-    The scope matters: `_should_export_span` admits anything the Langfuse SDK
-    itself created, so a fake whose scope is left as a bare MagicMock would
-    pass the drop-assertions by accident instead of by the name rule.
-    """
+    """A span with an explicit scope -- a bare MagicMock scope would pass the
+    drop-assertions by accident rather than by the name rule."""
     from langfuse._client.constants import LANGFUSE_TRACER_NAME
 
     span = MagicMock()
@@ -1178,11 +1118,8 @@ class TestSpanExportFilter:
         assert tracing._should_export_span(_span_named("tts_stream_adapter")) is False
 
     def test_sdk_created_span_is_exported(self):
-        """This module's own per-turn traces are created through the Langfuse
-        SDK, so they carry no LiveKit span name. The callback REPLACES the
-        SDK's default filter rather than composing with it, so without an
-        explicit clause they are created, dropped before export, and logged
-        nowhere above debug."""
+        """Our spans carry no LiveKit name, and the callback replaces the
+        SDK default rather than composing with it."""
         span = _span_named("session_turn_001", langfuse_sdk=True)
         assert tracing._should_export_span(span) is True
 
