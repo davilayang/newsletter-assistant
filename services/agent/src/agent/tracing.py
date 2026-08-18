@@ -72,11 +72,12 @@ _pending_turn_trace_id: str | None = None
 # `tool:<name>` carrying the tool's payload instead of the turn's. Session
 # -scoped and cleared with the rest of the per-session state.
 _turn_root_span_ids: dict[str, str] = {}
-# trace_id -> the turn's root observation while it is still open. The root is
-# opened as soon as the turn's trace_id is allocated, not at emit time,
-# because inject-phase sub-agent calls create their observation BEFORE the
-# turn is emitted and need something to nest under.
-_open_turn_roots: dict[str, object] = {}
+# trace_id -> the turn's root observation. Opened as soon as the turn's
+# trace_id is allocated rather than at emit time, because inject-phase
+# sub-agent calls create their observation BEFORE the turn is emitted and need
+# something to nest under. Kept after the turn ends: a background regen can
+# still attach to an earlier turn, and an ended span parents new children fine.
+_turn_roots: dict[str, object] = {}
 # trace_id -> the turn's name. Every observation in a turn is created under the
 # same trace-level attributes; they apply only to spans created inside the
 # `propagate_attributes` block and are never applied retroactively, so a child
@@ -107,7 +108,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
-    global _pending_answer_stats, _turn_root_span_ids, _open_turn_roots
+    global _pending_answer_stats, _turn_root_span_ids, _turn_roots
     global _turn_trace_names
     _session_id = session_id
     _trace_id = None
@@ -124,7 +125,7 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_turn_trace_id = None
     _pending_answer_stats = []
     _turn_root_span_ids = {}
-    _open_turn_roots = {}
+    _turn_roots = {}
     _turn_trace_names = {}
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
@@ -613,7 +614,7 @@ def _turn_root(trace_id: str, name: str):
     afterwards, which is also why `name` is the predicted turn name rather
     than one filled in at emit.
     """
-    root = _open_turn_roots.get(trace_id)
+    root = _turn_roots.get(trace_id)
     if root is not None:
         return root
 
@@ -625,7 +626,7 @@ def _turn_root(trace_id: str, name: str):
             trace_context={"trace_id": trace_id},
             name=name,
         )
-    _open_turn_roots[trace_id] = root
+    _turn_roots[trace_id] = root
     _turn_root_span_ids[trace_id] = root.id
     return root
 
@@ -677,7 +678,6 @@ def _emit_turn(
         _turn_trace_names[trace_id] = name
         root.update(name=name, input=input_val, output=output_val, metadata=metadata)
         root.end()
-        _open_turn_roots.pop(trace_id, None)
         _last_turn_trace_id = trace_id
         return True
     except Exception:
@@ -713,16 +713,15 @@ def _add_observation_to_last_turn(
         return
     try:
         # Opens the turn root if this child got here first (the inject-phase
-        # ordering), so there is always exactly one parentless observation.
-        if target_trace_id not in _turn_root_span_ids:
-            _turn_root(target_trace_id, _next_turn_name())
-        trace_context: dict = {
-            "trace_id": target_trace_id,
-            "parent_span_id": _turn_root_span_ids[target_trace_id],
-        }
+        # ordering), so there is always something to nest under.
+        root = _turn_root(target_trace_id, _next_turn_name())
+        # Minted from the turn observation rather than by passing a
+        # trace_context: the SDK stamps AS_ROOT on anything created with a
+        # trace_context carrying a trace_id -- even alongside a parent_span_id
+        # -- so joining that way would flag every child as a trace root and
+        # leave Langfuse guessing which one names the trace.
         with _turn_attributes(target_trace_id):
-            _langfuse_client.start_observation(
-                trace_context=trace_context,
+            root.start_observation(  # type: ignore[attr-defined]
                 name=name,
                 input=input_val,
                 output=output_val,
@@ -826,6 +825,12 @@ def init() -> None:
             secret_key=secret_key,
             base_url=host,
             environment=env,
+            # The legacy per-turn payload set `release` on each trace itself.
+            # SDK-created observations take it from the client, and
+            # `propagate_attributes(version=…)` fills a different field, so
+            # without this the turn traces lose the app version that the
+            # Langfuse release filter reads.
+            release=_app_version,
             tracer_provider=_trace_provider,
             should_export_span=_should_export_span,
         )

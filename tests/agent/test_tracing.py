@@ -19,15 +19,26 @@ def _setup_tracing():
     # Each observation gets its own mock with a distinct id. A single shared
     # return_value would make every span indistinguishable, so parent/child
     # assertions could not tell a real link from a coincidence.
-    created: list[tuple[dict, MagicMock]] = []
+    created: list[tuple[dict, MagicMock, str | None]] = []
 
-    def _new_span(**kwargs):
-        span = MagicMock()
-        span.id = f"span-{len(created)}"
-        created.append((kwargs, span))
-        return span
+    def _minter(parent_id: str | None):
+        """Spans minted from this parent record it, so nesting is observable.
 
-    mock_client.start_observation.side_effect = _new_span
+        Children are created from their parent observation rather than by
+        joining the trace, so the parent link lives in the call graph, not in
+        any kwarg.
+        """
+
+        def _new_span(**kwargs):
+            span = MagicMock()
+            span.id = f"span-{len(created)}"
+            created.append((kwargs, span, parent_id))
+            span.start_observation.side_effect = _minter(span.id)
+            return span
+
+        return _new_span
+
+    mock_client.start_observation.side_effect = _minter(None)
     mock_client.created_spans = created
 
     with (
@@ -46,20 +57,33 @@ def _observations(mock_client: MagicMock) -> list[dict]:
     only named and filled in when the turn completes, so reading creation
     kwargs alone would report a half-built turn.
     """
+    by_id = {
+        span.id: (kwargs, parent) for kwargs, span, parent in mock_client.created_spans
+    }
+
+    def _trace_of(span_id: str | None) -> str | None:
+        """Walk up to the turn root, which is the only span that joins a trace."""
+        while span_id is not None:
+            kwargs, parent = by_id[span_id]
+            trace_id = (kwargs.get("trace_context") or {}).get("trace_id")
+            if trace_id:
+                return trace_id
+            span_id = parent
+        return None
+
     results = []
-    for kwargs, span in mock_client.created_spans:
+    for kwargs, span, parent in mock_client.created_spans:
         final = dict(kwargs)
         for update in span.update.call_args_list:
             final.update(update.kwargs)
-        ctx = kwargs.get("trace_context") or {}
         results.append(
             {
                 "name": final.get("name"),
                 "input": final.get("input"),
                 "output": final.get("output"),
                 "metadata": final.get("metadata"),
-                "trace_id": ctx.get("trace_id"),
-                "parent_span_id": ctx.get("parent_span_id"),
+                "trace_id": _trace_of(span.id),
+                "parent_span_id": parent,
                 "span_id": span.id,
             }
         )
@@ -660,6 +684,38 @@ class TestTurnNesting:
         )
         assert turn["name"] == "session_turn_001"
         assert turn["input"] == "the user text"
+
+    def test_children_are_created_from_the_turn_not_by_joining_the_trace(
+        self, _setup_tracing
+    ):
+        """Only the turn root may join the trace by `trace_context`.
+
+        The SDK stamps AS_ROOT on every span created with a `trace_context`
+        carrying a trace_id -- even one that also passes a parent_span_id. So
+        children joined that way are all flagged as trace roots, Langfuse can
+        no longer tell which observation the trace's name and input/output
+        should come from, and it picks one. Children must instead be minted
+        from the parent observation, which nests them without the flag.
+        """
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(
+            role="tool_call",
+            content="",
+            tool_name="ask_about_content",
+            tool_args="{}",
+            tool_result="ok",
+        )
+
+        client_made = [
+            c.kwargs["name"] for c in _setup_tracing.start_observation.call_args_list
+        ]
+        assert client_made == ["session_turn_001"], client_made
+        child = _get_observation_calls(_setup_tracing)[-1]
+        assert child["name"] == "tool:ask_about_content"
+        # nested under the turn, and resolving to the turn's trace through it
+        assert (
+            child["parent_span_id"] == _get_batch_calls(_setup_tracing)[-1]["span_id"]
+        )
 
 
 class TestSessionTraceIdCapture:
