@@ -28,6 +28,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.47.6] — 2026-08-18
+
+### Changed
+
+- **The `answer_faithfulness` merge gate now penalises indiscriminate citation.** Its headline metric pooled cited source indices across every claim, so a model attaching all indices to all claims scored a perfect 1.0 — the feature's central promise, unverified by the test built to verify it. New `citation_precision` axis compares each claim against the source units it actually cites: measured on the 31-item gold, a real run scores 0.51, the same run with every claim citing every unit scores 0.11, and one with every citation shifted by five units scores 0.19. The per-claim gold-attribution approach was tried first and rejected on evidence — its text matcher left 42 of 80 facts unattributable, and shotgun citation still scored *higher* under it. Recall is now scoped to `load_bearing` facts (matching the hand-run jury's set, which it had never matched), and the two unanswerable gold items no longer count 0.0 in the mean — ~4 points of the old floor was scorer artefact. Baseline re-recorded: recall 0.626 → 0.698, precision 0.578. (`packages/eval/src/eval/merge_gates/answer_faithfulness/scorers.py`, `runner.py`)
+- **Eval merge gates now fail instead of skipping when `.env.eval` credentials are missing.** Running a gate by its own task (`poe test-turn-decisions`, `test-run-effects`, `test-answer-faithfulness`, `test-verifier`, and the two `-one` variants) sets `EVAL_GATE_REQUIRED=1`; the shims then raise `RuntimeError` rather than `pytest.skip`, so a run that measured nothing can no longer exit 0 — the failure mode that hid a revoked API key behind green gates on 2026-08-12. A broader run that merely collects the same modules still skips. (`packages/eval/src/eval/_shared/common.py:require_eval_config`)
+
+---
+
 ## [0.47.5] — 2026-08-18
 
 ### Added

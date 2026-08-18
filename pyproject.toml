@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-assistant"
-version = "0.47.5"
+version = "0.47.6"
 description = "Personal knowledge assistant — voice agent"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -216,21 +216,29 @@ help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n
 [tool.poe.tasks.test-verifier]
 cmd = "pytest tests/agent/test_verifier_eval.py -v -m verifier"
 envfile = ".env.eval"
+# Asked-for by name: missing credentials must fail, not skip to a green.
+env = { EVAL_GATE_REQUIRED = "1" }
 help = "Offline baseline harness for the ask_about_content grounding verifier's lexical check — reports precision/recall, no live gate (needs .env.eval + a corpus.db with the fixture content_ids)"
 
 [tool.poe.tasks.test-answer-faithfulness]
 cmd = "pytest tests/agent/test_answer_faithfulness_eval.py -v -m answer_faithfulness_eval"
 envfile = ".env.eval"
+# Asked-for by name: missing credentials must fail, not skip to a green.
+env = { EVAL_GATE_REQUIRED = "1" }
 help = "Regression floor for the ask_about_content answer shape — asserts the deterministic axes (cite-leak, index-correctness) vs baseline.json; the full acceptable gate needs the hand-run jury pass (see the package README). Needs .env.eval."
 
 [tool.poe.tasks.test-run-effects]
 cmd = "pytest tests/agent/test_run_effects.py -v -m run_effects"
 envfile = ".env.eval"
+# Asked-for by name: missing credentials must fail, not skip to a green.
+env = { EVAL_GATE_REQUIRED = "1" }
 help = "Run run_effects fixtures (full-agent harness; replay mode is offline, LLM-driven mode loads .env.eval automatically)"
 
 [tool.poe.tasks.test-run-effects-one]
 cmd = "pytest tests/agent/test_run_effects.py -v -m run_effects -k ${name}"
 envfile = ".env.eval"
+# Asked-for by name: missing credentials must fail, not skip to a green.
+env = { EVAL_GATE_REQUIRED = "1" }
 help = "Run a single run_effects fixture by name (e.g. uv run poe test-run-effects-one healthy_kp_queue)"
 
   [[tool.poe.tasks.test-run-effects-one.args]]
@@ -250,11 +258,15 @@ shell = """
   echo "Results saved to $outfile"
 """
 envfile = ".env.eval"
+# Asked-for by name: missing credentials must fail, not skip to a green.
+env = { EVAL_GATE_REQUIRED = "1" }
 help = "Run LLM-probe evals, save results to results/eval_<model>_<timestamp>.json"
 
 [tool.poe.tasks.test-turn-decisions-one]
 cmd = "pytest tests/agent/test_turn_decisions.py -v -m eval -k ${name}"
 envfile = ".env.eval"
+# Asked-for by name: missing credentials must fail, not skip to a green.
+env = { EVAL_GATE_REQUIRED = "1" }
 help = "Run a single turn_decisions by name (e.g. uv run poe test-turn-decisions-one newsletter_name)"
 
   [[tool.poe.tasks.test-turn-decisions-one.args]]

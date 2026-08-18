@@ -29,9 +29,19 @@ subject; if prod's prompt or schema changes, this eval follows automatically.
 
 ## Axes
 
-- **Deterministic (pure, offline):** `cite_leak` (regex — a stray `[i]` citation
-  marker leaking into spoken text) and `index_correctness` (do the cited unit
-  indices cover the gold `must_cover` facts) — in `scorers.py`.
+- **Deterministic (pure, offline):** in `scorers.py` —
+  - `cite_leak` (regex — a stray `[i]` citation marker leaking into spoken text).
+  - `index_correctness` — **evidence recall**: do the cited unit indices cover the
+    gold `load_bearing` facts. Citations are pooled across claims, so this axis
+    alone cannot tell a well-grounded answer from indiscriminate citation; scoped
+    to `load_bearing` facts so it counts the same set the jury packet lists.
+  - `citation_precision` — per claim, the share of its cited units that share
+    content vocabulary with the claim text. This is what makes shotgun citation
+    lose: on the 31-item gold the real run scores 0.51, the same run with every
+    claim citing every unit scores 0.11, and shifting every citation by five units
+    scores 0.19. Lexical, so a faithful paraphrase over different wording also
+    scores low — it is a relative floor against `baseline.json`, not an absolute
+    grounding rate.
 - **Judge-scored (semantic):** `must_recall` (per-fact coverage), `on_question`,
   `over_refuse`, `flags_boundary`, narrative `leak` — scored by a **cross-family
   subagent jury run by hand** (not in code: `langchain_anthropic` isn't wired and
@@ -56,9 +66,13 @@ prompt/model/schema changes to `ask_about_content`, per the project's
 prompt-change merge gate). House-style: a committed `baseline.json` the shim
 asserts against.
 
-- The **deterministic axes** (`cite_leak_rate`, `mean_index_correct_rate`) are
-  gated **automatically** by the pytest shim via `runner.check_regression`
-  (flags any axis more than `tol=0.05` worse than baseline).
+- The **deterministic axes** (`cite_leak_rate`, `mean_index_correct_rate`,
+  `mean_citation_precision`) are gated **automatically** by the pytest shim via
+  `runner.check_regression` (flags any axis more than `tol=0.05` worse than
+  baseline; `mean_citation_precision` gets 0.15 instead — it measured a 0.06
+  standard error of the mean across the 31 items, so 0.05 would fire on
+  run-to-run noise, while 0.15 still sits far inside the 0.40 gap to a
+  shotgun-citing run).
 - The full **`acceptable`** floor needs the hand-run jury merged in, so it stays
   a **documented manual pass** at prompt-change time, not a headless assertion.
   In style-guide vocabulary that makes `acceptable` **observe-only** as far as
@@ -66,13 +80,14 @@ asserts against.
   would overstate what runs unattended.
 
 `baseline.json` is recorded from the first real run against the shipped shape
-(`{"cite_leak_rate", "mean_index_correct_rate", "n", "recorded"}`); until it
+(`{"cite_leak_rate", "mean_index_correct_rate", "mean_citation_precision", "n",
+"recorded"}`); until it
 exists the shim skips with a record instruction.
 
 ## Run
 
 ```bash
-# deterministic regression gate (needs .env.eval; env-skips without it)
+# deterministic regression gate (raises without .env.eval — see EVAL_GATE_REQUIRED)
 uv run poe test-answer-faithfulness
 
 # dump per-item outputs + jury labeling packets (runs/, gitignored)
@@ -81,6 +96,14 @@ uv run python -m eval.merge_gates.answer_faithfulness.runner
 # re-record the committed floor from a fresh run (writes baseline.json)
 uv run python -m eval.merge_gates.answer_faithfulness.runner --record-baseline
 ```
+
+A re-record produces headline numbers, so it also earns rows in the Notion
+"Knowledge OS — Eval Runs" database (one per `(Benchmark, Metric, Value)` with
+`N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes`) — see the
+recording rule at the top of [`../../../../README.md`](../../../../README.md).
+`baseline.json` is what the gate reads; the Notion rows are the cross-session
+history of how the number moved and why. Surface the rows and confirm before
+writing.
 
 The jury pass is hand-run: the `python -m` dump writes `runs/packets.jsonl`;
 score those with a cross-family subagent jury, then merge via

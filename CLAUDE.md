@@ -125,7 +125,7 @@ Quick start:
 ```bash
 uv run poe test-turn-decisions                         # Run all turn_decisions evals
 uv run poe test-turn-decisions-one stt                 # Run by name (substring match)
-uv run poe test-run-effects                     # Run all run_effects fixtures (replay mode needs no API key)
+uv run poe test-run-effects                     # Run all run_effects fixtures (replay mode needs no API key; LLM-mode fixtures fail without .env.eval rather than skipping)
 uv run poe test-verifier                          # Offline baseline harness for the ask_about_content grounding-verifier lexical check — reports precision/recall, no live gate (ask_about_content is observe-only; needs .env.eval + a corpus.db with the fixture content_ids)
 uv run poe test-answer-faithfulness               # Regression floor for the shipped ask_about_content answer shape — asserts deterministic axes (cite-leak, index-correctness) vs baseline.json; full acceptable gate is a hand-run jury pass (needs .env.eval)
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models

@@ -56,9 +56,11 @@ entries use the previous names:
 | [`run_effects`](run_effects/README.md) | the full agent: tool dispatch, DB writes, session lifecycle | replay yes; `mode: llm` needs `.env.eval` | `uv run poe test-run-effects` |
 | [`answer_faithfulness`](answer_faithfulness/README.md) | the shipped `ask_about_content` answer shape | no — needs `.env.eval` | `uv run poe test-answer-faithfulness` |
 
-All three skip themselves when `.env.eval` is absent (`run_effects` only for
-its `mode: llm` fixtures). A skipped gate is not a passing gate — see the
-non-vacuity rule in the style guide.
+Run by its own `poe` task (which sets `EVAL_GATE_REQUIRED=1`), a gate missing
+`.env.eval` credentials raises instead of skipping — a skipped gate is not a
+passing gate, per the style guide's non-vacuity rule. A broader run that merely
+collects the same modules still skips them (`run_effects` skips only its
+`mode: llm` fixtures either way).
 
 **A former fourth gate, `session_summary`, was removed rather than kept.** It
 scored a compliance function over hand-written summary strings — no model call,

@@ -15,19 +15,16 @@ Requires: EVAL_MODEL + EVAL_API_KEY (.env.eval). The gold carries content inline
 """
 
 import json
-import os
 
 from pathlib import Path
 
 import pytest
 
-# Skip module entirely if eval config is missing — avoids collecting the harness
-# as skipped tests on plain `uv run poe test`.
-if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
-    pytest.skip(
-        "EVAL_MODEL or EVAL_API_KEY not set (configure in .env.eval)",
-        allow_module_level=True,
-    )
+from eval._shared.common import require_eval_config
+
+# Hard-fail when this gate was asked for by name (poe sets EVAL_GATE_REQUIRED);
+# skip only when a broader run swept the module up.
+require_eval_config("answer_faithfulness")
 
 from eval.merge_gates.answer_faithfulness import (  # noqa: E402
     check_regression,

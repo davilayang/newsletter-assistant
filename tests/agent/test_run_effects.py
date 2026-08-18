@@ -15,12 +15,11 @@ at least one assertion, proving the harness detects regressions through
 the fixture path (not just unit-test mocks).
 """
 
-import os
-
 from pathlib import Path
 
 import pytest
 
+from eval._shared.common import require_eval_config
 from eval.merge_gates.run_effects.loader import fixture_ids, load_fixtures
 from eval.merge_gates.run_effects.runner import collect_assertions, run_fixture
 
@@ -35,8 +34,9 @@ async def test_run_effects_fixture(fixture: dict, tmp_path: Path, request):
     kwargs = {"tmp_dir": tmp_path}
 
     if mode == "llm":
-        if not os.getenv("EVAL_MODEL") or not os.getenv("EVAL_API_KEY"):
-            pytest.skip("LLM-mode fixture requires EVAL_MODEL + EVAL_API_KEY")
+        # Hard-fails when the gate was asked for by name (poe sets
+        # EVAL_GATE_REQUIRED); skips only when a broader run swept it up.
+        require_eval_config(f"run_effects fixture {fixture['name']!r}")
         from core.config import settings as _settings
         from core.prompts import get_prompt
         from eval.merge_gates.run_effects.llm_step import OpenAIClient
