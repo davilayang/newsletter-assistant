@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.48.2] — 2026-08-18
+
+### Changed
+
+- **Every Langfuse write now leaves the legacy ingestion endpoint**, which Langfuse Cloud removes on 2026-11-16. Per-turn traces and their child observations go through the SDK's OpenTelemetry path instead of hand-built ingestion payloads, and post-session eval scores write to `POST /api/public/scores` — explicitly excluded from that deprecation — which costs ~0.7s at session end where it was previously a batched enqueue. SDK floor moves to `~=4.7`, the version that stamps trace-level attributes before ingestion. (`services/agent/src/agent/tracing.py`, `services/agent/src/agent/evaluators/run.py`)
+
+- **Per-turn traces keep their own identity under the new transport.** A trace takes its name from its single parentless observation, so children are minted from the turn rather than joining by `trace_context` (which the SDK marks as a trace root); turn names and tags are no longer propagated through the OpenTelemetry context, where a LiveKit span opened inside one renamed the whole `voice_session` trace; and that name is stamped on every LiveKit span, since the pipeline root is itself dropped by the export allowlist. Turn traces no longer carry a `session_turn` tag as a result. (`services/agent/src/agent/tracing.py`)
+
+- **Turn-root creation is locked and bounded.** The profile-regen thread and the voice loop could both open a root for the same trace; retained roots are now capped, and a child arriving for an evicted turn is dropped rather than reopening a second root. (`services/agent/src/agent/tracing.py`)
+
+---
+
 ## [0.48.1] — 2026-08-18
 
 ### Changed
