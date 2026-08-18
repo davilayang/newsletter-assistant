@@ -1,11 +1,13 @@
-# models.yaml
-# The agent tries each backend in order; if one fails or times out,
-# it falls through to the next.
+# models.yaml — every model this repo talks to, production and eval.
+#
+# `primary`/`fallback` and `sub_agent_*` are chains: the agent tries each in
+# order and falls through on failure or timeout. `stt`, `tts` and `judges` are
+# single backends (tts has one declared fallback; stt deliberately has none).
 
 
 # ---------------------------------------------------------------------------
-# LLM fallback chain configuration for the voice agent.
-# https://console.groq.com/docs/models
+# LLM fallback chain for the voice loop.
+# https://platform.openai.com/docs/models
 # https://ollama.com/search?c=cloud
 # ---------------------------------------------------------------------------
 primary:
@@ -95,16 +97,18 @@ coach_voice:
   openai: onyx
 
 # ---------------------------------------------------------------------------
-# Judges — the models that GRADE output, declared here rather than in each
-# eval module so "what judges X?" has one answer, and so the independence
-# guard can compare a judge against the subject in the same document.
+# Judges — the models that GRADE output. Declared here rather than in each eval
+# module so "what judges X?" has one answer, and so the independence guard can
+# compare a judge against the subject models in this same document.
 #
-# Keyed by the eval category that consumes it (the vocabulary the eval READMEs
-# and STYLEGUIDE already use), not by the kind of judging it does.
+# Keyed by the eval category that consumes it — the vocabulary the eval READMEs
+# already use — not by the kind of judging it does.
 #
-# A judge must not be the model it grades: models favour their own output.
-# `eval._shared.judges.resolve_judge` refuses when a role resolves to the
-# same model as `primary` above.
+# A model must not grade its own output; it favours it. `core.judges` refuses
+# when a role resolves to `primary` OR `sub_agent_primary` above (the latter
+# produces ask_about_content answers, which answer_faithfulness grades).
+# EVAL_JUDGE_MODEL overrides for ad-hoc runs and is guarded the same way; it
+# does not apply to the ab_tests pair.
 # ---------------------------------------------------------------------------
 judges:
   merge_gates:
