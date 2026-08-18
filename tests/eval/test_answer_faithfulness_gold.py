@@ -423,3 +423,79 @@ def test_check_regression_flags_dropped_axes():
         )
         == []
     )
+
+
+def test_citation_precision_penalises_citing_every_unit():
+    """The union-based recall axis rewards shotgun citation with a perfect score;
+    precision is the axis that has to catch it."""
+    from core.grounding import Claim
+
+    units = [
+        "Cline paid users who opted in to share their coding usage.",
+        "The team hand-cleaned the data into solvable problems.",
+        "Unrelated tangent about the weather in Oslo last winter.",
+    ]
+    focused = ItemOutput(
+        iid=1,
+        claims=[
+            Claim(text="Cline paid opted-in users for coding usage", cited_indices=[0])
+        ],
+    )
+    shotgun = ItemOutput(
+        iid=1,
+        claims=[
+            Claim(
+                text="Cline paid opted-in users for coding usage",
+                cited_indices=[0, 1, 2],
+            )
+        ],
+    )
+    assert scorers.citation_precision(focused, units) == 1.0
+    assert scorers.citation_precision(shotgun, units) < 0.5
+
+
+def test_index_correctness_ignores_non_load_bearing_facts():
+    """The hand-run jury packet lists only load_bearing facts, so the deterministic
+    axis has to score the same set or the two headline numbers aren't comparable."""
+    from core.grounding import Claim
+
+    units = ["Alpha beta gamma.", "Delta epsilon zeta."]
+    gold = GoldItem(
+        iid=1,
+        answerability="answerable",
+        must_cover=[
+            MustCover(claim="a", support_substring="Alpha beta", load_bearing=True),
+            MustCover(claim="b", support_substring="Delta epsilon", load_bearing=False),
+        ],
+    )
+    out = ItemOutput(iid=1, claims=[Claim(text="a", cited_indices=[0])])
+    r = scorers.index_correctness(out, gold, units)
+    assert r["scoreable_claims"] == 1
+    assert r["index_correct_rate"] == 1.0
+
+
+def test_check_regression_uses_a_wider_tolerance_for_citation_precision():
+    """mean_citation_precision measured a 0.06 standard error of the mean across the
+    31 items, so the default 0.05 tolerance would fire on run-to-run noise alone."""
+    from eval.merge_gates.answer_faithfulness.runner import check_regression
+
+    baseline = {"mean_citation_precision": 0.51, "mean_index_correct_rate": 0.68}
+    noise = {"mean_citation_precision": 0.44, "mean_index_correct_rate": 0.68}
+    assert check_regression(noise, baseline) == []
+
+    real_drop = {"mean_citation_precision": 0.30, "mean_index_correct_rate": 0.68}
+    assert check_regression(real_drop, baseline) == ["mean_citation_precision"]
+
+
+def test_report_excludes_items_with_nothing_to_score_from_the_recall_mean():
+    """Two of the 31 gold items are unanswerable and carry no must_cover facts.
+    Scoring them 0.0 reads as 'got everything wrong' and dragged the committed
+    floor down by ~4 points; they carry no recall signal and belong out of the mean."""
+    from eval.merge_gates.answer_faithfulness.runner import report
+
+    rows = [
+        {"index_correct_rate": 1.0, "scoreable_claims": 3},
+        {"index_correct_rate": 0.0, "scoreable_claims": 0},
+    ]
+    assert report(rows)["mean_index_correct_rate"] == 1.0
+    assert report(rows)["n"] == 2

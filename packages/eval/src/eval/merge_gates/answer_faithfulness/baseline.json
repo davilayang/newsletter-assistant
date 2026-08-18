@@ -1,6 +1,7 @@
 {
   "cite_leak_rate": 0.0,
-  "mean_index_correct_rate": 0.6256784434203789,
+  "mean_index_correct_rate": 0.6978741496598639,
+  "mean_citation_precision": 0.578222278371709,
   "n": 31,
-  "recorded": "2026-07-21"
+  "recorded": "2026-08-18"
 }

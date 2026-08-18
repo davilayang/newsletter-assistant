@@ -30,6 +30,12 @@ OUT_DIR = Path(__file__).parent / "runs"
 # listed is higher-is-better (acceptable_rate, mean_index_correct_rate, ...).
 _LOWER_IS_BETTER = {"cite_leak_rate", "leak_rate", "unscoreable_count"}
 
+# Axes noisy enough that the default tolerance would fire on run-to-run variance.
+# mean_citation_precision measured a 0.06 standard error of the mean across the 31
+# items, so 0.15 is ~2.5 SE — still far inside the 0.40 gap between a real run
+# (0.51) and the same run with every claim citing every unit (0.11).
+_AXIS_TOLERANCE = {"mean_citation_precision": 0.15}
+
 
 def _numbered_units(case: Case) -> tuple[list[str], str]:
     units = build_citable_units(case.content_md)
@@ -76,6 +82,8 @@ async def run_and_score_deterministic() -> list[dict]:
                 "uncited": hyg["uncited_count"],
                 "coverage": hyg["coverage"],
                 "index_correct_rate": idx["index_correct_rate"],
+                "scoreable_claims": idx["scoreable_claims"],
+                "citation_precision": scorers.citation_precision(out, units),
                 "unscoreable_claims": idx["unscoreable_claims"],
             }
         )
@@ -127,6 +135,12 @@ def merge_verdicts(det_rows: list[dict], jury_verdicts: list[dict]) -> list[dict
 
 def report(rows: list[dict]) -> dict:
     n = len(rows)
+    # Unanswerable gold items carry no must_cover facts, so their 0.0 recall means
+    # "nothing to score", not "got everything wrong" — averaging them in dragged the
+    # committed floor down ~4 points.
+    recall_rates = [
+        r.get("index_correct_rate", 0.0) for r in rows if r.get("scoreable_claims", 0)
+    ]
     return {
         "n": n,
         "acceptable_rate": (
@@ -140,7 +154,10 @@ def report(rows: list[dict]) -> dict:
             statistics.fmean(r.get("must_recall", 0.0) for r in rows) if n else 0.0
         ),
         "mean_index_correct_rate": (
-            statistics.fmean(r.get("index_correct_rate", 0.0) for r in rows)
+            statistics.fmean(recall_rates) if recall_rates else 0.0
+        ),
+        "mean_citation_precision": (
+            statistics.fmean(r.get("citation_precision", 0.0) for r in rows)
             if n
             else 0.0
         ),
@@ -159,10 +176,11 @@ def check_regression(rep: dict, baseline: dict, tol: float = 0.05) -> list[str]:
         if axis not in rep or not isinstance(base_val, (int, float)):
             continue
         cur = rep[axis]
+        axis_tol = _AXIS_TOLERANCE.get(axis, tol)
         if axis in _LOWER_IS_BETTER:
-            if cur > base_val + tol:
+            if cur > base_val + axis_tol:
                 regressed.append(axis)
-        elif cur < base_val - tol:
+        elif cur < base_val - axis_tol:
             regressed.append(axis)
     return regressed
 
@@ -175,6 +193,7 @@ def record_baseline(rep: dict, path: Path) -> dict:
     baseline = {
         "cite_leak_rate": rep["cite_leak_rate"],
         "mean_index_correct_rate": rep["mean_index_correct_rate"],
+        "mean_citation_precision": rep["mean_citation_precision"],
         "n": rep["n"],
         "recorded": date.today().isoformat(),
     }
@@ -188,6 +207,7 @@ def _print_report(rep: dict) -> None:
         f"leak_rate={rep['leak_rate']:.2f} cite_leak_rate={rep['cite_leak_rate']:.2f} "
         f"mean_must_recall={rep['mean_must_recall']:.2f} "
         f"mean_index_correct_rate={rep['mean_index_correct_rate']:.2f} "
+        f"mean_citation_precision={rep['mean_citation_precision']:.2f} "
         f"unscoreable={rep['unscoreable_count']}"
     )
 

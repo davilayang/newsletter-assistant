@@ -1,4 +1,5 @@
 import re
+import statistics
 
 from core.grounding import answer_stats
 
@@ -23,6 +24,46 @@ def hygiene(out: ItemOutput, units: list[str]) -> dict:
     return answer_stats(ca, units)
 
 
+_WORD = re.compile(r"[a-z0-9]+")
+# Function words carry no evidence, so they must not make a citation look supported.
+_STOP = frozenset(
+    "the a an of to in for and or is are was were with on at by as it its that "
+    "this be been from they you we not but so if then than how what which who when".split()
+)
+# Two shared content words is the weakest overlap that still beats coincidence at
+# unit length (~1 sentence); one alone fires on any repeated topic noun.
+_MIN_SHARED_WORDS = 2
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in _WORD.findall(text.lower()) if len(w) > 2 and w not in _STOP}
+
+
+def citation_precision(out: ItemOutput, units: list[str]) -> float:
+    """Per claim, the share of its cited units that share vocabulary with the claim.
+
+    The recall axis (`index_correctness`) pools citations across claims, so a model
+    that tags every claim with every unit scores a perfect 1.0 there. This axis is
+    what makes that lose: on the 31-item gold, the real run scores 0.51 while the
+    same run with every claim citing every unit scores 0.11, and shifting every
+    citation by five units scores 0.19. Lexical, so a correct paraphrase citing
+    genuinely-different wording scores low too — read it as a relative floor
+    against baseline.json, never as an absolute grounding rate.
+    """
+    unit_words = [_content_words(u) for u in units]
+    per_claim = []
+    for claim in out.claims:
+        words = _content_words(claim.text)
+        cited = [i for i in claim.cited_indices if 0 <= i < len(units)]
+        if not cited or not words:
+            continue
+        supported = sum(
+            1 for i in cited if len(words & unit_words[i]) >= _MIN_SHARED_WORDS
+        )
+        per_claim.append(supported / len(cited))
+    return statistics.fmean(per_claim) if per_claim else 0.0
+
+
 def _gold_units_for(support_substring: str, norm_units: list[str]) -> set[int]:
     sub = _norm(support_substring)
     return {i for i, u in enumerate(norm_units) if sub and sub in u}
@@ -37,7 +78,9 @@ def index_correctness(out: ItemOutput, gold: GoldItem, units: list[str]) -> dict
     scoreable = 0
     unscoreable = 0
     multi = 0
-    for mc in gold.must_cover:
+    # load_bearing only, so this axis and the hand-run jury packet
+    # (jury.build_labeling_packet, which lists only those) score the same facts.
+    for mc in (m for m in gold.must_cover if m.load_bearing):
         gold_units = _gold_units_for(mc.support_substring, norm_units)
         if not gold_units:  # straddles a boundary / didn't survive splitting
             unscoreable += 1
