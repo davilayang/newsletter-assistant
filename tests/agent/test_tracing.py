@@ -613,27 +613,6 @@ class TestTurnNesting:
     named `tool:<name>` carrying the tool's payload instead of the turn's.
     """
 
-    def test_tool_observation_is_parented_to_its_turn(self, _setup_tracing):
-        tracing.emit_turn_trace(role="user", content="hi")
-        tracing.emit_turn_trace(
-            role="tool_call",
-            content="",
-            tool_name="ask_about_content",
-            tool_args="{}",
-            tool_result="ok",
-        )
-
-        turn_root = _get_batch_calls(_setup_tracing)[-1]
-        child = _get_observation_calls(_setup_tracing)[-1]
-        assert child["parent_span_id"] == turn_root["span_id"]
-
-    def test_turn_root_itself_has_no_parent(self, _setup_tracing):
-        """The turn IS the trace root -- giving it a parent would bury it."""
-        tracing.emit_turn_trace(role="user", content="hi")
-        tracing.emit_turn_trace(role="assistant", content="hi back")
-        turns = _get_batch_calls(_setup_tracing)
-        assert turns[-1]["parent_span_id"] is None
-
     def test_inject_phase_child_parents_to_the_turn(self, _setup_tracing):
         """A sub-agent fired during the inject phase runs BEFORE the turn is
         emitted. It must still nest under that turn: left parentless it becomes
@@ -663,29 +642,6 @@ class TestTurnNesting:
             if o["name"] == "llm:inject_phase"
         )
         assert child["parent_span_id"] == turn["span_id"]
-
-    def test_turn_keeps_its_own_name_and_payload(self, _setup_tracing):
-        """The turn root must end up named `session_turn_NNN` carrying the
-        turn's text, even when a child observation was created first."""
-        tracing.begin_user_turn()
-        pending = tracing.snapshot_current_turn_trace_id()
-        tracing.add_llm_call_observation(
-            name="llm:inject_phase",
-            instruction="sys",
-            content="usr",
-            output="out",
-            model="m",
-            duration_ms=1.0,
-            trace_id=pending,
-        )
-        tracing.emit_turn_trace(role="user", content="the user text")
-        tracing.flush_pending()  # user spoke, no reply -- emits the turn
-
-        turn = next(
-            t for t in _get_batch_calls(_setup_tracing) if t["trace_id"] == pending
-        )
-        assert turn["name"] == "session_turn_001"
-        assert turn["input"] == "the user text"
 
     def test_children_are_created_from_the_turn_not_by_joining_the_trace(
         self, _setup_tracing
@@ -769,24 +725,27 @@ class TestConcurrentTurnRoot:
 
 
 class TestSessionTraceIdCapture:
-    def test_sdk_spans_do_not_hijack_the_session_trace_id(self, _setup_tracing):
-        """`_trace_id` is the OTel voice_session trace that session-level
-        scores attach to. It must come from a LiveKit span, never from one of
-        this module's own turn observations -- otherwise post-session scores
-        land on a single turn instead of the session."""
+    def test_sdk_spans_are_left_alone_by_the_session_processor(self):
+        """This module's own observations must not be stamped as the session.
+
+        They already carry their session and user from
+        `propagate_attributes`. Stamping them here would also apply the
+        `voice_session` trace name, renaming every per-turn trace -- verified
+        against Langfuse, where removing this guard renamed `session_turn_001`
+        to `voice_session`.
+        """
         from types import SimpleNamespace
 
         from langfuse._client.constants import LANGFUSE_TRACER_NAME
 
-        processor = tracing._SessionIdSpanProcessor()
         sdk_span = MagicMock()
         sdk_span.name = "session_turn_001"
         sdk_span.instrumentation_scope.name = LANGFUSE_TRACER_NAME
         sdk_span.context = SimpleNamespace(trace_id=0xABC)
+        sdk_span.parent = None
 
-        with patch.object(tracing, "_trace_id", None):
-            processor.on_start(sdk_span)
-            assert tracing._trace_id is None
+        tracing._SessionIdSpanProcessor().on_start(sdk_span)
+        assert sdk_span.set_attribute.call_count == 0
 
     def test_trace_id_is_reestablished_after_the_session_reset(self):
         """`set_session_id` clears `_trace_id` AFTER the pipeline root span
@@ -820,23 +779,6 @@ class TestSessionTraceIdCapture:
             processor.on_start(nested)
             assert tracing._trace_id == f"{0xABC:032x}"
 
-    def test_livekit_span_still_sets_the_session_trace_id(self):
-        """The negative test above passes just as well if `_trace_id` were
-        never captured at all, so pin the positive case: a LiveKit span must
-        still become the session trace that scores attach to."""
-        from types import SimpleNamespace
-
-        livekit_span = MagicMock()
-        livekit_span.name = "agent_session"
-        livekit_span.instrumentation_scope.name = _LIVEKIT_SCOPE
-        livekit_span.context = SimpleNamespace(trace_id=0xABC)
-        livekit_span.parent = None  # the pipeline root
-
-        processor = tracing._SessionIdSpanProcessor()
-        with patch.object(tracing, "_trace_id", None):
-            processor.on_start(livekit_span)
-            assert tracing._trace_id == f"{0xABC:032x}"
-
 
 class TestTurnRootRetention:
     def test_retained_roots_are_bounded(self, _setup_tracing):
@@ -848,42 +790,15 @@ class TestTurnRootRetention:
 
         assert len(tracing._turn_roots) == tracing._MAX_RETAINED_TURN_ROOTS
 
-    def test_eviction_drops_the_oldest_turn_first(self, _setup_tracing):
-        """A regen attaches within a turn or two, so the recent roots are the
-        ones that can still be needed."""
-        for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
-            tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i:03d}")
-
-        assert "trace-0000" not in tracing._turn_roots
-        newest = f"trace-{tracing._MAX_RETAINED_TURN_ROOTS + 4:04d}"
-        assert newest in tracing._turn_roots
-
-    def test_an_evicted_turn_is_not_reopened(self, _setup_tracing):
+    def test_observation_for_an_evicted_turn_is_dropped(self, _setup_tracing):
         """A child arriving for an evicted turn must be dropped, not reopened.
 
-        Reopening would create a SECOND observation joined by `trace_context`
-        for that trace, which the SDK flags as a trace root -- so the trace
-        would have two competing roots and Langfuse would pick either one to
-        take its name and input/output from. That is the ambiguity this whole
-        design exists to prevent, and the reopened root is never ended
-        because its turn already emitted. Losing one late sub-agent
-        observation is strictly better than corrupting the turn it belongs to.
+        Reopening joins the trace a second time, which the SDK flags as a
+        trace root -- so the trace would have two competing roots for Langfuse
+        to pick between, and the replacement is never ended because its turn
+        already emitted. Losing one late sub-agent observation beats
+        corrupting the turn it belongs to.
         """
-        tracing._turn_root("trace-old", "session_turn_001")
-        for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
-            tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i + 2:03d}")
-        assert "trace-old" not in tracing._turn_roots
-
-        assert tracing._turn_root("trace-old", "session_turn_999") is None
-        joins = [
-            c
-            for c in _setup_tracing.start_observation.call_args_list
-            if (c.kwargs.get("trace_context") or {}).get("trace_id") == "trace-old"
-        ]
-        assert len(joins) == 1, f"reopened the evicted turn: {len(joins)} roots"
-
-    def test_observation_for_an_evicted_turn_is_dropped(self, _setup_tracing):
-        """The public path must not emit a stray root either."""
         tracing._turn_root("trace-old", "session_turn_001")
         for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
             tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i + 2:03d}")

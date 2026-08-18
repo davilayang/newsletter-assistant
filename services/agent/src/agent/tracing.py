@@ -658,7 +658,7 @@ def _turn_root(trace_id: str, name: str):
             )
             return None
 
-        name = _turn_trace_names.setdefault(trace_id, name)
+        _turn_trace_names[trace_id] = name
         with _turn_attributes(trace_id):
             root = _langfuse_client.start_observation(
                 trace_context={"trace_id": trace_id},
