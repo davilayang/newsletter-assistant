@@ -1,17 +1,22 @@
-# Open bug, reproduced — agent confabulates a denial of source coverage without calling
-# ask_about_content. Topic Card (canned from fetch_subscription_item) lists
-# omega-3, vitamin D, collagen, probiotics; user asks about collagen.
-# Production v4 bug: LLM replies "the content doesn't cover collagen" without
-# calling ask_about_content to verify. Source: newsletter-ec3b4f18e8a7
-# (SciShow Supplements, reproduced twice in two consecutive turns).
+# Guards: when the user asks about a topic the fetched item lists, the agent
+# must CHECK the source (call ask_about_content) rather than answer from the
+# summary — including when the answer it has in mind is "the content doesn't
+# cover that". Observed twice in two consecutive turns of prod session
+# newsletter-ec3b4f18e8a7 (SciShow Supplements): the agent denied collagen was
+# covered without ever reading the source, while collagen was in the item's
+# named concepts.
 #
-# Assertion: tool_retry_count{ask_about_content: min=1} MUST fail —
-# the bug-shape behaviour skips the tool call entirely.
+# Was a bug-reproduction fixture until 2026-08-18. It had mocked only
+# fetch_subscription_item, keyed on source=, while the prompt has always told
+# the agent to list first and then drill in with content_id= — so the item
+# returned EMPTY and the denial was a correct response to an empty source, not
+# the bug. With the mocks corrected the agent called ask_about_content on 3 of
+# 3 runs, so this now asserts the correct behaviour. The tracked bug was
+# observed in production and is NOT proven fixed there — this fixture never
+# reproduced it.
 
-- name: bug__confabulated_denial
-  reproduces_failure: tool_retry_count
-  tracker: https://app.notion.com/380d130d613181d08b94f0e138973f98
-  description: "Open bug — agent denies coverage without checking; tool_retry_count must fail."
+- name: coverage_question_checks_source_before_answering
+  description: "A question about a listed topic must route to ask_about_content, not be answered (or denied) from the summary."
   mode: llm
 
   turns:

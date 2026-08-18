@@ -166,7 +166,7 @@ packages/eval/
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
 │   │   ├── run_effects/             ← full-agent harness
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML fixtures (11 positive + 7 selftest__ + 3 bug__)
+│   │   │   ├── fixtures/              ← YAML fixtures (12 positive + 7 selftest__ + 2 bug__)
 │   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
 │   │   ├── answer_faithfulness/       ← shipped answer-shape floor

@@ -128,7 +128,7 @@ run_effects/
 │   ├── selftest__tool_retry_count.yaml          self-test — runaway retry past the envelope
 │   ├── selftest__ended_at_populated_on_crash.yaml     self-test — crash mid-session
 │   ├── selftest__ended_at_populated_after_retry.yaml  self-test — crash after a clean retry
-│   ├── bug__confabulated_denial.yaml            open bug — denies coverage without calling ask_about_content
+│   ├── coverage_question_checks_source_before_answering.yaml  llm — listed-topic question routes to ask_about_content (was a bug fixture; never actually reproduced)
 │   ├── bug__not_found_no_recovery.yaml          open bug — paraphrases confidently after a failed fetch
 │   ├── bug__what_stuck_close.yaml               open bug — templated "What stuck?" on every content turn
 │   ├── short_ack_gets_no_stale_recap.yaml       llm — short ack draws no unsolicited recap (was a bug fixture; fixed on v7)

@@ -22,8 +22,19 @@
     # call returns empty and fails tool_result_non_empty — an unrelated failure
     # that masks whether the not-found recovery behaviour actually happened.
     # The *ask* is what this fixture makes fail, not the fetch.
+    # Two rules because the dispatcher serves one call per `nth`: a second
+    # listing call with no nth=2 rule falls through to an empty result, which
+    # fails an unrelated assertion and hides whether the recovery happened.
     fetch_subscription:
       - match: {}
+        nth: 1
+        result: |
+          Found 1 tldr_data item(s):
+          1. Zepto — unit economics of 10-minute delivery
+             ID: tldr_data::zepto-blog
+             Source: tldr_data
+      - match: {}
+        nth: 2
         result: |
           Found 1 tldr_data item(s):
           1. Zepto — unit economics of 10-minute delivery
