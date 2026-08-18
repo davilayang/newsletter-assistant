@@ -17,9 +17,15 @@ writes happen; the session lifecycle doesn't run.
 What it tests: **tool selection + response text + LLM-judge yes/no
 rubrics**. Cheap, fast, runs in CI.
 
-What it does **not** test: tool execution, DB writes, latency, turn
-shape, session lifecycle. Those need the real agent to boot — see
-`eval.merge_gates.run_effects` (sibling category, full-agent harness).
+What it does **not** test: tool execution and anything downstream of it
+(tool result content, rows a tool body would write), latency, turn shape,
+session lifecycle. Argument *values* it does check — `expected_tool_arguments`
+asserts them by equality without executing the tool.
+
+The untested list needs turn sequencing and a persisted `sessions.db` — see
+`eval.merge_gates.run_effects` (sibling category). It still mocks tool bodies
+at the tool boundary, so rows a tool body would write are out of reach there
+too; that coverage lives in unit tests on the tool path.
 
 ## When to reach for it vs siblings
 
@@ -29,7 +35,7 @@ shape, session lifecycle. Those need the real agent to boot — see
 | "Agent must NOT call any tool when user says Y" | `turn_decisions` |
 | "Response must contain a specific person's name" | `turn_decisions` |
 | "Response must not contain shape words like 'discusses'" | `turn_decisions` |
-| "Tool call must write the correct row into `topic_attrs`" | `run_effects` |
+| "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path (`run_effects` mocks tool bodies at the tool boundary, so no agent DB write happens during a fixture) |
 | "Sub-agent extraction fallback must complete in <Xs" | `run_effects` |
 | "Forensic replay of one production turn through prompt variants" | `session_replays` |
 | "Aggregate prompt A/B with judge scoring" | `ab_tests` |
@@ -278,7 +284,7 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
 
 2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
    - Single-turn tool selection or response text → `merge_gates/turn_decisions/fixtures/`
-   - Full multi-turn agent flow with DB writes → `merge_gates/run_effects/fixtures/` (positive case = name; `selftest__<assertion>` proves an assertion still fires; `bug__<symptom>` reproduces an open bug)
+   - Multi-turn flow with tool-argument shape / turn shape / session lifecycle → `merge_gates/run_effects/fixtures/` (positive case = name; `selftest__<assertion>` proves an assertion still fires; `bug__<symptom>` reproduces an open bug)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
    - Offline prompt A/B with judge scoring → `ab_tests/extraction/fixtures/`
 
@@ -316,7 +322,7 @@ Several artefacts compose:
 - `scripts/eval_matrix.py` reads any pytest-json-report from `turn_decisions` (and any future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No category-specific config.
 - `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `turn_decisions` runner today; the same shape extends to `run_effects` LLM-mode fixtures (not yet wired).
 - `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in one sweep — the workhorse for comparing one prompt label against another. **This is decision-race usage borrowing the floor's corpus, not part of the floor.** The gate itself scores exactly one shipped label (`MAIN_AGENT_PROMPT_LABEL`); a multi-label sweep is an iteration tool whose output picks a candidate, and nothing merges or blocks on it. Keeping the distinction matters because a regression floor with candidate arms in it stops being able to say what "unchanged" means.
-- `run_effects` LLM-mode fixtures (`mode: llm`) test full-agent flows; reuse for prompt iterations where DB writes / tool-call shape matter more than response text.
+- `run_effects` LLM-mode fixtures (`mode: llm`) test multi-turn flows; reuse for prompt iterations where tool-argument shape / turn shape / session lifecycle matter more than response text.
 
 ### Coverage caveat — what this substrate does NOT prove
 
