@@ -4,6 +4,7 @@
 # resilience.tool_retry_count MUST fail.
 
 - name: selftest__tool_retry_count
+  reproduces_failure: tool_retry_count
   description: "Self-test — runaway retry; tool_retry_count must fail."
 
   turns:

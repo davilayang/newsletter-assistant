@@ -7,6 +7,7 @@
 # empty / malformed and the harness must still detect the regression.
 
 - name: selftest__tool_result_non_empty_via_empty_mock
+  reproduces_failure: tool_result_non_empty
   description: "Self-test — mock returns empty; session still ends cleanly; content assertion catches it."
 
   turns:

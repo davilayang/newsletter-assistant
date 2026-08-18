@@ -329,34 +329,50 @@ The loader picks it up automatically. Fixture name conventions:
 
 - **Regular fixtures** — must pass every assertion the YAML opts into.
 
-- **`selftest__` prefix** — must FAIL at least one assertion, permanently.
-  These prove the harness catches regressions through the fixture path, not
-  just unit-test mocks: the failure is written into the fixture on purpose. One
-  going green means the assertion it guards has stopped detecting its failure
-  mode.
+- **`selftest__` prefix** — the failure is written into the fixture on purpose,
+  to prove an assertion can still fire. Permanent: it must keep failing forever.
+  One going green means the assertion it guards has stopped detecting its
+  failure mode.
 
-- **`bug__` prefix** — reproduces a bug the agent currently has, and passes
-  only while the agent still has it. Two keys are required:
+- **`bug__` prefix** — reproduces a bug the agent currently has, and passes only
+  while the agent still has it. Carries a `tracker:` link to the bug's row.
 
-  ```yaml
-  - name: bug__confabulated_denial
-    reproduces_failure: tool_retry_count   # the ONE assertion carrying the bug
-    tracker: https://app.notion.com/...    # the bug's tracker row
-  ```
-
-  `reproduces_failure` is not optional — without it, an unrelated assertion
-  drifting would keep the fixture green long after its bug was fixed, which is
-  the vacuity this gate exists to prevent. A `bug__` fixture is satisfied only
-  when *that named assertion* fails.
-
-  **`bug__` fixtures are temporary.** When the tracked bug is fixed, the
-  fixture is rewritten in the **same pull request** to assert the corrected
-  behaviour, and loses the prefix. A `bug__` fixture going red is not a broken
-  test — it is the bug being fixed, and the PR that fixed it owes the rewrite.
-  The failure message says so and links the tracker. Precedent:
+  **`bug__` fixtures are temporary.** When the tracked bug is fixed, the fixture
+  is rewritten in the **same pull request** to assert the corrected behaviour,
+  and loses the prefix. A `bug__` fixture going red is not a broken test — it is
+  the bug being fixed, and the PR that fixed it owes the rewrite. The failure
+  message says so and links the tracker. Precedent:
   `_inverse_ambiguous_save_silently_defaults` became
   `save_clarifies_on_ambiguous_request` once investigation showed the agent did
-  not actually have the bug.
+  not actually have the bug, and `bug__stale_anchor_recap` became
+  `short_ack_gets_no_stale_recap` when the recap stopped firing under the v7
+  prompt.
+
+Both expecting-failure prefixes must declare the ONE assertion that carries the
+intended failure:
+
+```yaml
+- name: bug__confabulated_denial
+  reproduces_failure: tool_retry_count   # the ONE assertion carrying the bug
+  tracker: https://app.notion.com/...    # bug__ only
+```
+
+`runner.check_expectations` then requires that **exactly that assertion failed
+and nothing else did**. Each half of that rule closes a real hole:
+
+- Without the named assertion, *any* failure satisfies the fixture — so it stays
+  green long after the behaviour it names stopped failing.
+- Without rejecting unrelated failures, a fixture can be failing for a reason
+  that has nothing to do with its subject and still report success. That is not
+  hypothetical: `what_stuck_close` and `stale_anchor_recap` both mocked only
+  `fetch_subscription_item` while the agent lists first, so the unmocked listing
+  call returned empty, failed `tool_result_non_empty`, and kept both fixtures
+  green while the content-delivery turn under test never happened.
+
+Two further fixture errors are rejected outright rather than reported as
+findings about the agent: a fixture that ran **no assertions at all** (it would
+pass vacuously), and a `reproduces_failure` naming an assertion that **did not
+run** (a typo would otherwise read as "the bug is fixed").
 
 ## Sharing a fixture with `turn_decisions`
 

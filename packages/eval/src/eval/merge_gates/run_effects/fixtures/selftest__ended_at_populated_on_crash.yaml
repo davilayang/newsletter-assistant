@@ -5,6 +5,7 @@
 # Failure mode #3 (crash) + #7 (STT garble injection).
 
 - name: selftest__ended_at_populated_on_crash
+  reproduces_failure: ended_at_populated
   description: "Self-test — crash leaves ended_at NULL; assertion must fail."
   simulate_crash: true
 

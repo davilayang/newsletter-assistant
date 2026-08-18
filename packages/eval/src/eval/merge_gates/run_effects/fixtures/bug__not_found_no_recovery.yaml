@@ -18,6 +18,24 @@
       content: "What does the Zepto blog piece say about unit economics? Check the full content."
 
   mock_tools:
+    # The agent looks the item up before asking about it. Without this rule that
+    # call returns empty and fails tool_result_non_empty — an unrelated failure
+    # that masks whether the not-found recovery behaviour actually happened.
+    # The *ask* is what this fixture makes fail, not the fetch.
+    fetch_subscription:
+      - match: {}
+        result: |
+          Found 1 tldr_data item(s):
+          1. Zepto — unit economics of 10-minute delivery
+             ID: tldr_data::zepto-blog
+             Source: tldr_data
+    fetch_subscription_item:
+      - match: {}
+        result: |
+          [content_id: tldr_data::zepto-blog]
+          # Zepto — unit economics of 10-minute delivery
+          ## Core idea
+          Dark-store density is what makes sub-10-minute delivery viable.
     ask_about_content:
       - match: {}
         result: "Content not found for tldr_data::zepto-blog. The article may not have been fetched yet."

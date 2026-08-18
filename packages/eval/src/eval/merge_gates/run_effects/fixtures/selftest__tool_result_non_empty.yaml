@@ -8,6 +8,7 @@
 # regressions, not just smoke past them.
 
 - name: selftest__tool_result_non_empty
+  reproduces_failure: tool_result_non_empty
   description: "Self-test — empty canned tool result must fail tool_result_non_empty."
 
   turns:

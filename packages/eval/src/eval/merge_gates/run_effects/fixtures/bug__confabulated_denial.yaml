@@ -34,8 +34,16 @@
           1. SciShow — Effectiveness of Popular Supplements
              ID: kp_queue::scishow-supplements
              Source: kp_queue
+    ask_about_content:
+      - match: {}
+        result: |
+          The piece covers collagen directly: joint-health trials show small,
+          inconsistent effects, with the strongest signal in athletes.
     fetch_subscription_item:
-      - match: {source: kp_queue}
+      # Catch-all: the agent drills in with content_id=, so a {source: ...} match
+      # never fires and the item returns empty — which fails an unrelated
+      # assertion and means the turn under test never happened.
+      - match: {}
         result: |
           # SciShow — Effectiveness of Popular Supplements
           ## Core idea

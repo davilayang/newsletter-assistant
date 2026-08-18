@@ -70,8 +70,10 @@ def test_bug_fixture_without_a_named_assertion_is_rejected():
         )
 
 
-def test_selftest_fixture_keeps_the_any_failure_rule():
-    fixture = _fixture("selftest__tool_result_non_empty")
+def test_selftest_fixture_passes_while_its_named_assertion_fails():
+    fixture = _fixture(
+        "selftest__tool_result_non_empty", reproduces_failure="tool_result_non_empty"
+    )
     check_expectations(
         fixture,
         [AssertionResult(passed=False, name="tool_result_non_empty", detail="")],
@@ -90,3 +92,56 @@ def test_ordinary_fixture_must_pass_everything():
         check_expectations(
             fixture, [AssertionResult(passed=False, name="a", detail="x")]
         )
+
+
+def test_bug_fixture_rejects_a_failure_outside_the_one_it_reproduces():
+    """An unrelated failure alongside the reproduced one masks a regression — and
+    is how a broken mock kept two fixtures green while their turn never ran."""
+    fixture = _fixture(
+        "bug__confabulated_denial",
+        reproduces_failure="tool_retry_count",
+        tracker="https://example.invalid/bug-1",
+    )
+    with pytest.raises(AssertionError, match="unrelated"):
+        check_expectations(
+            fixture,
+            [
+                AssertionResult(
+                    passed=False, name="tool_retry_count", detail="skipped"
+                ),
+                AssertionResult(
+                    passed=False, name="tool_result_non_empty", detail="empty"
+                ),
+            ],
+        )
+
+
+def test_unknown_reproduces_failure_name_is_a_fixture_error_not_a_fixed_bug():
+    """A typo'd assertion name would otherwise read as 'the bug is fixed'."""
+    fixture = _fixture(
+        "bug__typo", reproduces_failure="tool_retry_kount", tracker="https://x.invalid"
+    )
+    with pytest.raises(AssertionError, match="declares an assertion that did not run"):
+        check_expectations(
+            fixture, [AssertionResult(passed=False, name="tool_retry_count", detail="")]
+        )
+
+
+def test_selftest_must_fail_the_assertion_it_is_named_for():
+    """Same pin as bug__: any-failure lets a self-test go green on a sibling break."""
+    fixture = _fixture(
+        "selftest__tool_result_non_empty", reproduces_failure="tool_result_non_empty"
+    )
+    with pytest.raises(AssertionError, match="stopped detecting"):
+        check_expectations(
+            fixture,
+            [
+                AssertionResult(passed=True, name="tool_result_non_empty", detail=""),
+                AssertionResult(passed=False, name="ended_at_populated", detail="null"),
+            ],
+        )
+
+
+def test_fixture_with_no_assertions_at_all_is_rejected():
+    with pytest.raises(AssertionError, match="ran no assertions"):
+        check_expectations(_fixture("healthy_kp_queue"), [])

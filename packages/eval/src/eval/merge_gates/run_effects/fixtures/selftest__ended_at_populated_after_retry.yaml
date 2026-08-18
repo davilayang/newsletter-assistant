@@ -5,6 +5,7 @@
 # correct.
 
 - name: selftest__ended_at_populated_after_retry
+  reproduces_failure: ended_at_populated
   description: "Self-test — clean retry but crash before end_session; ended_at_populated must fail."
   simulate_crash: true
 

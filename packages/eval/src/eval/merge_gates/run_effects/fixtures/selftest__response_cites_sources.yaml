@@ -3,6 +3,7 @@
 # ask_about_content). grounding.response_cites_sources MUST fail.
 
 - name: selftest__response_cites_sources
+  reproduces_failure: response_cites_sources
   description: "Self-test — dodge response cites no source phrase; grounding must fail."
 
   turns:

@@ -504,46 +504,78 @@ def check_expectations(
 ) -> None:
     """Raise unless the fixture's assertions came out the way its lifecycle demands.
 
-    Three lifecycles, keyed off the name prefix:
+    Three lifecycles, keyed off the name prefix. All three require that exactly the
+    intended assertion failed and nothing else did — an unrelated failure alongside
+    the intended one masks a regression, and is how a broken tool mock kept two
+    fixtures green while the turn they existed to test never ran.
 
-    - `selftest__` — proves an assertion can still fire, so at least one MUST
-      fail. Green here means the gate stopped detecting something.
-    - `bug__` — reproduces an open bug, so the one assertion named in
-      `reproduces_failure` MUST fail. When it starts passing the bug is likely
-      fixed, and the message says so rather than reading as a broken test.
+    - `selftest__` — the failure is written into the fixture on purpose, to prove
+      an assertion still fires. Its `reproduces_failure` MUST fail, forever.
+    - `bug__` — reproduces an open tracked bug. Its `reproduces_failure` MUST fail;
+      when that assertion starts passing the bug is likely fixed, and the message
+      says so rather than reading as a broken test.
     - anything else — an ordinary fixture: everything must pass.
-    """
-    failed = [a for a in assertions if not a.passed]
-    name = fixture["name"]
 
-    if name.startswith("selftest__"):
-        assert failed, (
-            f"self-test fixture {name!r} expected at least one assertion to "
-            f"fail; all {len(assertions)} passed. The assertion it guards has "
-            f"stopped detecting its failure mode."
+    Raises rather than asserting, so the contract survives `python -O`.
+    """
+    name = fixture["name"]
+    if not assertions:
+        raise AssertionError(
+            f"fixture {name!r} ran no assertions — a fixture that checks nothing "
+            f"passes vacuously."
         )
+    failed = {a.name for a in assertions if not a.passed}
+    kind = (
+        "self-test"
+        if name.startswith("selftest__")
+        else "bug"
+        if name.startswith("bug__")
+        else ""
+    )
+
+    if not kind:
+        bad = [a for a in assertions if not a.passed]
+        if bad:
+            raise AssertionError(
+                f"fixture {name!r} had {len(bad)} failed assertion(s): "
+                + "; ".join(f"{a.name}: {a.detail}" for a in bad)
+            )
         return
 
-    if name.startswith("bug__"):
-        expected = fixture.get("reproduces_failure")
-        if not expected:
+    expected = fixture.get("reproduces_failure")
+    if not expected:
+        raise AssertionError(
+            f"{kind} fixture {name!r} has no `reproduces_failure:` key, so any "
+            f"unrelated failure would satisfy it while the behaviour it names "
+            f"goes unchecked."
+        )
+    if expected not in {a.name for a in assertions}:
+        raise AssertionError(
+            f"{kind} fixture {name!r} declares an assertion that did not run "
+            f"({expected!r}). That is a fixture error — likely a typo or an "
+            f"assertion the YAML no longer opts into — not a result about the agent."
+        )
+
+    unrelated = sorted(failed - {expected})
+    if expected not in failed:
+        if kind == "self-test":
             raise AssertionError(
-                f"bug fixture {name!r} has no `reproduces_failure:` key, so any "
-                f"unrelated failure would keep it green while its bug is fixed."
+                f"{name}: {expected} PASSED. The assertion this fixture guards has "
+                f"stopped detecting its failure mode. Also failing: "
+                f"{', '.join(unrelated) or 'none'}."
             )
-        if expected in {a.name for a in failed}:
-            return
         tracker = fixture.get("tracker", "(no tracker link in fixture)")
-        others = ", ".join(a.name for a in failed) or "none"
         raise AssertionError(
             f"{name}: the assertion this fixture reproduces ({expected}) now "
             f"PASSES — the bug it tracks may be fixed. See {tracker}. If it is, "
             f"rewrite this fixture to assert the corrected behaviour and drop "
-            f"the bug__ prefix, in the same PR. Other failing assertions: {others}."
+            f"the bug__ prefix, in the same PR. Other failing assertions: "
+            f"{', '.join(unrelated) or 'none'}."
         )
-
-    assert (
-        not failed
-    ), f"fixture {name!r} had {len(failed)} failed assertion(s): " + "; ".join(
-        f"{a.name}: {a.detail}" for a in failed
-    )
+    if unrelated:
+        raise AssertionError(
+            f"{name}: {expected} failed as intended, but so did unrelated "
+            f"assertion(s): {', '.join(unrelated)}. An unrelated failure can keep "
+            f"this fixture green after {expected} stops failing, and usually means "
+            f"the run never reached the behaviour under test."
+        )
