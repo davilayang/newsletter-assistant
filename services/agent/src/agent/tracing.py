@@ -605,12 +605,18 @@ def _turn_attributes(trace_id: str):
     """
     from langfuse import propagate_attributes
 
+    # Deliberately carries only values the livekit spans already set for
+    # themselves (same session, user and release). `trace_name` and `tags` are
+    # per-turn, and these attributes ride the OpenTelemetry context: a livekit
+    # span started while this block is open inherits them and, because trace
+    # fields are last-write-wins, relabels the whole voice_session pipeline
+    # trace as `session_turn_NNN`. The turn trace instead takes its name from
+    # its root observation, which is unambiguous now that children are nested
+    # under it rather than each flagged as a root.
     return propagate_attributes(
         session_id=_session_id,
         user_id=_USER_ID,
         version=_app_version,
-        tags=["session_turn"],
-        trace_name=_turn_trace_names.get(trace_id, _next_turn_name()),
     )
 
 
@@ -931,7 +937,7 @@ class _SessionIdSpanProcessor:
                 span.set_attribute("langfuse.release", _app_version)
                 if _session_id:
                     span.set_attribute("session.id", _session_id)
-            # Capture the trace ID and set trace name on the first (root) span
+            # Capture the trace ID and name the trace on the first (root) span
             if _trace_id is None and span.context:
                 _trace_id = format(span.context.trace_id, "032x")
                 span.set_attribute("langfuse.trace.name", "voice_session")
