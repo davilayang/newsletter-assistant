@@ -11,7 +11,29 @@ from .base import (
     parse_judge_response,
 )
 
-JUDGE_ID = "gpt-4.1"
+
+def _declared(role: str, fallback: str) -> str:
+    """The judge declared for `role`, falling back to `fallback` ONLY when no
+    declaration exists.
+
+    An A/B run is a decision race, not a merge gate, so a missing declaration
+    should not make the module unimportable — the literal is the historical
+    judge. But every other error propagates: a malformed config, and above all
+    an independence violation, must not be silently converted into a run that
+    looks normal. Swallowing those would defeat the guard this registry exists
+    for.
+    """
+    from core.judges import resolve_judge
+
+    try:
+        return resolve_judge(role).model
+    except ValueError as exc:
+        if "no judge declared" in str(exc):
+            return fallback
+        raise
+
+
+JUDGE_ID = _declared("ab_tests.primary", "gpt-4.1")
 _TEMPERATURE = 0.0
 _MAX_TOKENS = 2500  # bumped from 1500 — judge with 5 list fields can exceed 1500
 

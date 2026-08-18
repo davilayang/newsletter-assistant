@@ -10,7 +10,8 @@ The runner performs three classes of assertion:
 2. **Substring response assertions** — ``response_must_not_contain`` /
    ``response_must_contain_any`` (case-insensitive).
 3. **LLM-judge response assertions** — ``response_llm_judge`` (yes/no rubric
-   evaluated via ``EVAL_MODEL``).
+   evaluated by the judge declared for the ``merge_gates`` role in
+   config/models.yaml).
 
 All three are opt-in per probe via YAML keys.
 """
@@ -22,14 +23,12 @@ from typing import Any
 
 import pytest
 
-from core.llm.params import model_quirk_kwargs
 from deepeval import assert_test  # type: ignore[attr-defined]
 from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
 from deepeval.test_case import LLMTestCase
 from deepeval.test_case import ToolCall as DeepEvalToolCall
 
 from eval._shared.common import fold_for_match
-from eval._shared.eval_client import build_eval_client
 from eval.merge_gates.turn_decisions.helpers import (
     ToolCall,
     extract_tool_schemas,
@@ -166,8 +165,9 @@ def _build_tool_descriptions(tools: list) -> dict[str, str]:
 #     - question: "Does the response name a specific person?"
 #       expected: "yes"
 #
-# Substring checks are deterministic. The LLM-judge check uses EVAL_MODEL
-# as a yes/no rubric — same client as run_turn_decisions, so no new credentials.
+# Substring checks are deterministic. The LLM-judge check asks the judge
+# declared for the `merge_gates` role in config/models.yaml — a different model
+# family from the subject, so it is not grading its own output.
 
 
 def _assert_must_not_contain(text: str, forbidden: list[str]) -> None:
@@ -187,35 +187,15 @@ def _assert_must_contain_any(text: str, required: list[str]) -> None:
 
 
 async def _judge_yes_no(question: str, response_text: str) -> str:
-    """Ask EVAL_MODEL a yes/no question about response_text. Returns "yes" or "no"."""
-    # Module-level skip-guard in the pytest shim guarantees
-    # EVAL_MODEL + (EVAL_API_KEY or OPENAI_API_KEY).
-    model = os.environ["EVAL_MODEL"]
-    api_key = os.getenv("EVAL_API_KEY") or os.getenv("OPENAI_API_KEY")
-    base_url = os.getenv("EVAL_BASE_URL") or None
-    client = build_eval_client(api_key=api_key, base_url=base_url)
-    judge_system = (
-        "You are an evaluator. Given a model response and a yes/no question "
-        "about it, answer with exactly one word: 'yes' or 'no'. No punctuation, "
-        "no explanation."
-    )
-    judge_user = (
-        f"Model response:\n---\n{response_text}\n---\n\nQuestion: {question}\n\n"
-        f"Answer (yes or no):"
-    )
-    resp = await client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": judge_system},
-            {"role": "user", "content": judge_user},
-        ],
-        temperature=0,
-        **model_quirk_kwargs(model),
-    )
-    answer = (resp.choices[0].message.content or "").strip().lower()
-    # Normalise — first word only
-    answer = answer.split()[0].rstrip(".,!?") if answer else ""
-    return answer if answer in ("yes", "no") else "no"
+    """Ask the declared merge-gate judge a yes/no question about response_text.
+
+    The judge is resolved from the `judges.merge_gates` role in
+    config/models.yaml, not from EVAL_MODEL directly — so it is declared in one
+    place and cannot silently be the model it is grading.
+    """
+    from eval._shared.judges import judge_yes_no
+
+    return "yes" if await judge_yes_no("merge_gates", question, response_text) else "no"
 
 
 async def _run_response_assertions(

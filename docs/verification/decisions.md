@@ -76,6 +76,19 @@ land in one Notion decision ([post-session judge + 3 trust
 scores](https://app.notion.com/3b1d130d613181debd8df08271cca553), 2026-07-30).
 *Also theme 4 (it ships post-session, not as a live gate) and theme 5 (the scores).*
 
+**Judge selection moved from a hardcoded constant to a config-declared, guarded
+lookup.** `claude-sonnet-5` was originally a module constant in
+`core.verification`; it is now resolved per call from the `judges.session_scores`
+role in `config/models.yaml` (`resolve_runtime_judge`), with the old constant kept
+only as the fallback when that role is undeclared. An independence guard
+(`core.judges.assert_not_subject`) refuses to resolve a judge that is also
+`primary` or `sub_agent_primary` in `models.yaml` — self-judging is now a code
+error, not just a design rule — and a declared non-Anthropic judge raises rather
+than silently dispatching through the wrong SDK (this module builds `ChatAnthropic`
+directly). Fixed alongside it: `spoken_faithfulness.py` had been persisting the
+label `anthropic/claude-sonnet-5` for every verdict regardless of which model
+actually ran — a false audit trail — and now records the resolved judge.
+
 ### 4. Action policy — *what happens when a failure is caught?*
 
 The in-tool **lexical gate was built and shipped** (0.46.2), then **retired**

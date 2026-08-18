@@ -27,7 +27,11 @@ import json
 import logging
 
 from core.grounding import ContentAnswer, build_citable_units
-from core.verification import DEFAULT_JUDGE, SPOKEN_RUBRIC, judge_spoken_turn
+from core.verification import (
+    SPOKEN_RUBRIC,
+    judge_spoken_turn,
+    resolve_runtime_judge,
+)
 from knowledge import session_store
 from knowledge.session_store import ToolCallRow
 
@@ -239,7 +243,7 @@ def _persist_verdict(session_id, claims, summary, segments, verdict, db_path) ->
                 {"claims": claims, "summary": summary, "segments": segments}
             ),
             output=verdict.model_dump_json(),
-            model_label=f"anthropic/{DEFAULT_JUDGE}",
+            model_label=f"anthropic/{resolve_runtime_judge()}",
             schema_name="SpokenTurnVerdict",
             db_path=db_path,
         )

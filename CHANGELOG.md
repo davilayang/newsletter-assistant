@@ -28,6 +28,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.47.4] — 2026-08-18
+
+### Added
+
+- **Judges are declared once in `config/models.yaml` and cannot be the model they grade.** Which model grades eval output was answered in four places — `EVAL_MODEL`, a `DEFAULT_JUDGE` constant, two `JUDGE_ID` constants, and a human's choice — and nothing stopped a judge being the subject: running the gates with `EVAL_MODEL=gpt-5.6-luna` had the production model grading its own answers. A `judges:` block now declares one judge per eval category, and `core.judges.resolve_judge` refuses when a role resolves to `primary` or `sub_agent_primary`. All four consumers migrated; the five prompt-injection probes re-passed under a cross-family judge, so those verdicts are evidence rather than self-assessment. (`packages/core/src/core/judges.py`, `packages/eval/src/eval/_shared/judges.py`, `config/models.yaml`)
+
+### Changed
+
+- **`EVAL_JUDGE_MODEL` overrides the judge; `EVAL_MODEL` no longer does.** `EVAL_MODEL` names the eval subject and gates whether the suites run at all, so it is normally the production model — overloading it as the judge override collided with the subject on every run. Pair it with `EVAL_JUDGE_PROVIDER` when the override crosses providers. (`.env.eval.example`)
+
+- **The runtime session-score judge resolves per call instead of at import.** `core.verification` used a module constant, invisible to the registry and unchecked against the subject. It now calls `resolve_runtime_judge()`, falling back to `claude-sonnet-5` when no role is declared, and raises on a declared non-Anthropic judge rather than sending it through the wrong SDK. (`packages/core/src/core/verification.py`)
+
+---
+
 ## [0.47.3] — 2026-08-17
 
 ### Changed

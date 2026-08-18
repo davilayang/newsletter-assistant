@@ -1,25 +1,23 @@
-# models.yaml
-# The agent tries each backend in order; if one fails or times out,
-# it falls through to the next.
+# models.yaml — every model this repo talks to, production and eval.
+#
+# `primary`/`fallback` and `sub_agent_*` are chains: the agent tries each in
+# order and falls through on failure or timeout. `stt`, `tts` and `judges` are
+# single backends (tts has one declared fallback; stt deliberately has none).
 
 
 # ---------------------------------------------------------------------------
-# LLM fallback chain configuration for the voice agent.
-# https://console.groq.com/docs/models
+# LLM fallback chain for the voice loop.
+# https://platform.openai.com/docs/models
 # https://ollama.com/search?c=cloud
 # ---------------------------------------------------------------------------
 primary:
   model: gpt-5.6-luna
   base_url: ""             # empty = use provider default
   provider: openai
-  # Declaring `reasoning_effort` switches this backend to the Responses API
-  # (LiveKit's recommended mode, and the only surface where a reasoning model
-  # can call tools — Chat Completions rejects a `tools` payload unless
-  # reasoning is off entirely). Measured on 36 tool-routing probes at 3 runs
-  # each: no reasoning 21/36, "low" 25/36, "medium" 26/36 — the whole
-  # topic-card-silence family (agent must check the source before claiming it
-  # is silent) goes 0/3 -> 3/3. Costs ~0.8s median latency, so "low" over
-  # "medium" until the voice path is measured against `attempt_timeout`.
+  # Declaring `reasoning_effort` switches this backend to the Responses API —
+  # the only surface where a reasoning model can call tools. Removing the key
+  # reverts to Chat Completions. "medium" scores marginally better on tool
+  # routing than "low" and costs latency the voice path can't spare.
   reasoning_effort: low
 
 fallback:
@@ -28,30 +26,18 @@ fallback:
   provider: ollama
 
 # Seconds before the FallbackAdapter abandons a backend mid-flight and retries
-# on the next one. Raised 5.0 -> 8.0 when the primary moved to a reasoning
-# model: measured TTFT over 12 live turns is median 1.74s / p90 4.51s / max
-# 6.78s, so a 5s cap threw away good turns. The slow case is a save cue — for
-# a tool call, first-token means the entire arguments JSON is generated, and
-# save_note's contract asks for a 150-word body (3.39s even with reasoning
-# off). A breach is not an error, it demotes the turn to the Ollama fallback,
-# so the cost of cutting too early is a worse answer, not a failed one.
+# on the next one. Sized for a reasoning primary, whose slowest case is a tool
+# call: first-token means the whole arguments JSON is generated. A breach
+# demotes the turn to the Ollama fallback rather than failing it, so cutting
+# too early costs answer quality, not the turn.
 attempt_timeout: 8.0
 
 # ---------------------------------------------------------------------------
 # Sub-agent LLM chain (article extraction, ask_about_content, profile_processor).
-# Per-backend `attempt_timeout` follows the backend, not the chain position:
-# OpenAI gets 60s headroom for long content; Ollama Cloud capped at 20s
-# (past 20s it's hung, not slow).
-#
-# Ordering swapped to OpenAI-primary on 2026-05-19 after a live-session probe
-# (PR #295) showed `gemma4:31b-cloud` failing `langchain-openai`'s
-# `with_structured_output` at 100% sample rate via the OpenAI-compat shim
-# — Ollama-as-primary was always failing through to the OpenAI fallback,
-# adding 3-8s latency on every call. Ollama stays in the chain as a
-# degradation backstop, but the path is now mostly cosmetic until either
-# (a) we switch its backend to `langchain-ollama`'s native function-calling
-# or (b) Ollama Cloud's OpenAI-compat shim implements tool-calling
-# structured output. Track via `is_fallback=1` row count on `llm_events`.
+# `attempt_timeout` follows the backend, not the chain position: OpenAI gets
+# 60s headroom for long content, Ollama Cloud 20s (past that it's hung).
+# The Ollama leg is a degradation backstop — it fails structured output via the
+# OpenAI-compat shim, so it rarely produces a usable result.
 # ---------------------------------------------------------------------------
 sub_agent_primary:
   model: gpt-5.6-luna
@@ -93,3 +79,38 @@ tts_fallback:
 coach_voice:
   kokoro: bf_emma
   openai: onyx
+
+# ---------------------------------------------------------------------------
+# Judges — the models that GRADE output. Declared here rather than in each eval
+# module so "what judges X?" has one answer, and so the independence guard can
+# compare a judge against the subject models in this same document.
+#
+# Keyed by the eval category that consumes it — the vocabulary the eval READMEs
+# already use — not by the kind of judging it does.
+#
+# A model must not grade its own output; it favours it. `core.judges` refuses
+# when a role resolves to `primary` OR `sub_agent_primary` above (the latter
+# produces ask_about_content answers, which answer_faithfulness grades).
+# EVAL_JUDGE_MODEL overrides for ad-hoc runs and is guarded the same way; it
+# does not apply to the ab_tests pair.
+# ---------------------------------------------------------------------------
+judges:
+  merge_gates:
+    model: claude-sonnet-5
+    provider: anthropic
+  grader_validation:
+    model: claude-sonnet-5
+    provider: anthropic
+  session_scores:
+    model: claude-sonnet-5
+    provider: anthropic
+  # Two on purpose: a comparative verdict can be an artefact of the judge
+  # rather than a real difference between arms, so the same A/B is run under
+  # both families and the answer must not move.
+  ab_tests:
+    primary:
+      model: gpt-4.1
+      provider: openai
+    secondary:
+      model: claude-sonnet-4-6
+      provider: anthropic
