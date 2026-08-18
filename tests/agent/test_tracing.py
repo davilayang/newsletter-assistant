@@ -803,13 +803,13 @@ class TestSessionTraceIdCapture:
 
         root = MagicMock()
         root.name = "agent_session"
-        root.instrumentation_scope.name = "livekit.agents"
+        root.instrumentation_scope.name = _LIVEKIT_SCOPE
         root.context = SimpleNamespace(trace_id=0xABC)
         root.parent = None
 
         nested = MagicMock()
         nested.name = "agent_turn"
-        nested.instrumentation_scope.name = "livekit.agents"
+        nested.instrumentation_scope.name = _LIVEKIT_SCOPE
         nested.context = SimpleNamespace(trace_id=0xABC)
         nested.parent = SimpleNamespace(span_id=0x1234)
 
@@ -828,7 +828,7 @@ class TestSessionTraceIdCapture:
 
         livekit_span = MagicMock()
         livekit_span.name = "agent_session"
-        livekit_span.instrumentation_scope.name = "livekit.agents"
+        livekit_span.instrumentation_scope.name = _LIVEKIT_SCOPE
         livekit_span.context = SimpleNamespace(trace_id=0xABC)
         livekit_span.parent = None  # the pipeline root
 
@@ -858,22 +858,47 @@ class TestTurnRootRetention:
         newest = f"trace-{tracing._MAX_RETAINED_TURN_ROOTS + 4:04d}"
         assert newest in tracing._turn_roots
 
-    def test_evicted_turn_keeps_its_original_name(self, _setup_tracing):
-        """Reopening a root for an evicted turn must not relabel it with a
-        prediction made for a much later turn."""
+    def test_an_evicted_turn_is_not_reopened(self, _setup_tracing):
+        """A child arriving for an evicted turn must be dropped, not reopened.
+
+        Reopening would create a SECOND observation joined by `trace_context`
+        for that trace, which the SDK flags as a trace root -- so the trace
+        would have two competing roots and Langfuse would pick either one to
+        take its name and input/output from. That is the ambiguity this whole
+        design exists to prevent, and the reopened root is never ended
+        because its turn already emitted. Losing one late sub-agent
+        observation is strictly better than corrupting the turn it belongs to.
+        """
         tracing._turn_root("trace-old", "session_turn_001")
         for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
             tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i + 2:03d}")
         assert "trace-old" not in tracing._turn_roots
 
-        reopened = tracing._turn_root("trace-old", "session_turn_999")
-        names = [
-            c.kwargs["name"]
+        assert tracing._turn_root("trace-old", "session_turn_999") is None
+        joins = [
+            c
             for c in _setup_tracing.start_observation.call_args_list
             if (c.kwargs.get("trace_context") or {}).get("trace_id") == "trace-old"
         ]
-        assert names == ["session_turn_001", "session_turn_001"], names
-        assert reopened is not None
+        assert len(joins) == 1, f"reopened the evicted turn: {len(joins)} roots"
+
+    def test_observation_for_an_evicted_turn_is_dropped(self, _setup_tracing):
+        """The public path must not emit a stray root either."""
+        tracing._turn_root("trace-old", "session_turn_001")
+        for i in range(tracing._MAX_RETAINED_TURN_ROOTS + 5):
+            tracing._turn_root(f"trace-{i:04d}", f"session_turn_{i + 2:03d}")
+        before = _setup_tracing.start_observation.call_count
+
+        tracing.add_llm_call_observation(
+            name="llm:late_regen",
+            instruction="s",
+            content="u",
+            output="o",
+            model="m",
+            duration_ms=1.0,
+            trace_id="trace-old",
+        )
+        assert _setup_tracing.start_observation.call_count == before
 
 
 class TestTopicCardBuffer:
@@ -1203,6 +1228,13 @@ class TestAnswerStatsBuffer:
 # ---------------------------------------------------------------------------
 
 
+# The instrumenting module name livekit-agents actually registers its tracer
+# under (livekit/agents/telemetry/traces.py: _DynamicTracer("livekit-agents")).
+# Faking a different spelling would let a stricter scope check pass here while
+# dropping every real span.
+_LIVEKIT_SCOPE = "livekit-agents"
+
+
 def _span_named(name: str, *, langfuse_sdk: bool = False) -> MagicMock:
     """A span with an explicit instrumentation scope.
 
@@ -1215,7 +1247,7 @@ def _span_named(name: str, *, langfuse_sdk: bool = False) -> MagicMock:
     span = MagicMock()
     span.name = name
     span.instrumentation_scope.name = (
-        LANGFUSE_TRACER_NAME if langfuse_sdk else "livekit.agents"
+        LANGFUSE_TRACER_NAME if langfuse_sdk else _LIVEKIT_SCOPE
     )
     return span
 

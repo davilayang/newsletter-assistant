@@ -138,9 +138,12 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
     _pending_answer_stats = []
-    _turn_root_span_ids = {}
-    _turn_roots = {}
-    _turn_trace_names = {}
+    # Under the lock: a background regen can be inside `_turn_root` between
+    # its lookup and its store when a new session starts.
+    with _turn_roots_lock:
+        _turn_root_span_ids = {}
+        _turn_roots = {}
+        _turn_trace_names = {}
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -641,9 +644,20 @@ def _turn_root(trace_id: str, name: str):
         if root is not None:
             return root
 
-        # Prefer the name this turn was already known by: a child arriving for
-        # a turn whose root was evicted must not relabel it with a prediction
-        # made for a later turn.
+        # Evicted, not new: `_turn_root_span_ids` is never pruned, so a
+        # trace_id known there but absent from `_turn_roots` had its root
+        # dropped. Opening a replacement would join the trace by
+        # `trace_context` a second time -- which the SDK flags as a trace root
+        # -- leaving two competing roots for Langfuse to pick between, and the
+        # replacement would never be ended because its turn already emitted.
+        # Dropping one late observation beats corrupting the turn it belongs to.
+        if trace_id in _turn_root_span_ids:
+            logger.debug(
+                "Turn root for trace %s was evicted; dropping late observation",
+                trace_id,
+            )
+            return None
+
         name = _turn_trace_names.setdefault(trace_id, name)
         with _turn_attributes(trace_id):
             root = _langfuse_client.start_observation(
@@ -701,6 +715,9 @@ def _emit_turn(
         _pending_turn_trace_id = None
         name = f"session_turn_{_turn_counter:03d}"
         root = _turn_root(trace_id, name)
+        if root is None:
+            logger.warning("Turn root for %s was evicted before emit", name)
+            return False
         _turn_trace_names[trace_id] = name
         root.update(  # the emit-time name supersedes the predicted one
             name=name, input=input_val, output=output_val, metadata=metadata
@@ -743,6 +760,8 @@ def _add_observation_to_last_turn(
         # Opens the turn root if this child got here first (the inject-phase
         # ordering), so there is always something to nest under.
         root = _turn_root(target_trace_id, _next_turn_name())
+        if root is None:
+            return
         # Minted from the turn observation rather than by passing a
         # trace_context: the SDK stamps AS_ROOT on anything created with a
         # trace_context carrying a trace_id -- even alongside a parent_span_id
@@ -951,7 +970,8 @@ class _SessionIdSpanProcessor:
             # root-only rule leaves `_trace_id` None for the whole session and
             # every post-session score is dropped. All livekit spans in a
             # session share the pipeline trace, so any of them identifies it.
-            if _trace_id is None and span.context:
+            scope = getattr(span.instrumentation_scope, "name", "") or ""
+            if _trace_id is None and span.context and scope.startswith("livekit"):
                 _trace_id = format(span.context.trace_id, "032x")
                 logger.debug("Captured OTel trace_id: %s", _trace_id)
         except Exception:
