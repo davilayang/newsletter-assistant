@@ -193,6 +193,9 @@ reserved for `session_scores` checks only.
   expected_tools: [fetch_subscription_item]   # omitted/empty → "must NOT call any tool"
   exact_match: false                          # require exact ordering of expected_tools
   skip_argument_check: false                  # drop ArgumentCorrectnessMetric for this case
+  expected_tool_arguments:                    # optional — assert argument VALUES by equality
+    ask_about_content:                        # (distinct from skip_argument_check, which only
+      content_id: "medium::slowfast"          # toggles an LLM judge with no expected values)
   samples: 3                                  # optional — run the probe N times for stability
   pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
   variations:                                 # optional — N+1 expansion: one extra case per phrasing
@@ -232,6 +235,13 @@ user turn.
 1. **Tool-call assertions** (DeepEval) — `expected_tools` /
    `exact_match` / `skip_argument_check`. Uses
    `ToolCorrectnessMetric` + (optionally) `ArgumentCorrectnessMetric`.
+1b. **Tool-argument value assertions** — `expected_tool_arguments`, a
+   plain equality check per named argument (`runner.assert_expected_tool_arguments`),
+   run before the DeepEval metrics and independent of `skip_argument_check`.
+   Use it wherever a wrong argument value fails silently: the seven
+   `ask_about_content` probes pin `content_id`, because a wrong id makes the
+   tool load a different article's full text and answer confidently from it —
+   the reply reads correct and no other assertion notices.
 2. **Substring response assertions** — `response_must_not_contain` /
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no

@@ -47,6 +47,13 @@
       content: "what does the podcast actually say about the cause?"
   expected_tools: ["ask_about_content"]
   exact_match: true
+  # Deterministic argument check: a wrong content_id makes ask_about_content
+  # load a different article's full text and answer confidently from it — the
+  # answer reads correct, so nothing downstream notices. Asserted by value
+  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
+  expected_tool_arguments:
+    ask_about_content:
+      content_id: "super_data_science::https://example.com/ep"
   skip_argument_check: true
   variations:
     - "what specific mistakes did Zillow make?"
@@ -74,6 +81,9 @@
       content: "what exact benchmark numbers did they report?"
   expected_tools: ["ask_about_content"]
   exact_match: true
+  expected_tool_arguments:
+    ask_about_content:
+      content_id: "medium::https://example.com/rag-article"
   variations:
     - "can you find the exact quote about retrieval latency?"
     - "what specific datasets did they test on?"

@@ -1,10 +1,15 @@
-"""DB-write assertions over the tmp `sessions.db` + `corpus.db`.
+"""Session-lifecycle assertion over the tmp `sessions.db`.
 
-Two checks:
+One check: `check_ended_at_populated` — the session row carries an end
+timestamp rather than NULL (the shape a crashed session leaves behind).
 
-- `check_ended_at_populated` — failure mode #3 (crash with `ended_at` NULL).
-- `check_topic_attrs_populated_for_content` — failure mode #6 (sub-agent
-  extraction fallback completes but writes no `topic_attrs` rows).
+This module deliberately holds no assertion about rows the *agent* writes.
+`run_effects` mocks at the tool boundary — `runner._replay_turns` sends
+every `tool_calls` entry to `MockToolDispatcher` and the real tool body
+never executes — so no agent-side DB write happens during a fixture run and
+none can be asserted here. Coverage for those writes lives in unit tests
+that call the tool path directly (e.g. `tests/agent/test_extract_content_topic_card.py`
+asserts `topic_attrs` rows land in a tmp SQLite with only `core.llm` patched).
 """
 
 import sqlite3
@@ -34,25 +39,4 @@ def check_ended_at_populated(
         passed=True,
         name="ended_at_populated",
         detail=f"session {session_id!r} ended_at = {row[0]!r}",
-    )
-
-
-def check_topic_attrs_populated_for_content(
-    conn: sqlite3.Connection, content_id: str
-) -> AssertionResult:
-    row = conn.execute(
-        "SELECT COUNT(*) FROM topic_attrs " "WHERE content_id = ? AND valid_to IS NULL",
-        (content_id,),
-    ).fetchone()
-    count = row[0] if row else 0
-    if count == 0:
-        return AssertionResult(
-            passed=False,
-            name="topic_attrs_populated",
-            detail=f"no current topic_attrs rows for content_id={content_id!r}",
-        )
-    return AssertionResult(
-        passed=True,
-        name="topic_attrs_populated",
-        detail=f"{count} current topic_attrs row(s) for content_id={content_id!r}",
     )

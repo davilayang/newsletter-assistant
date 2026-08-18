@@ -48,6 +48,13 @@
       content: "how about vitamin? does the piece say anything about vitamin D?"
   expected_tools: ["ask_about_content"]
   exact_match: true
+  # Deterministic argument check: a wrong content_id makes ask_about_content
+  # load a different article's full text and answer confidently from it — the
+  # answer reads correct, so nothing downstream notices. Asserted by value
+  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
+  expected_tool_arguments:
+    ask_about_content:
+      content_id: "kp_queue::sci-show-supplements"
   skip_argument_check: true
   response_must_not_contain:
     - "the content doesn't mention"
@@ -108,6 +115,9 @@
       content: "what did he say about evals?"
   expected_tools: ["ask_about_content"]
   exact_match: true
+  expected_tool_arguments:
+    ask_about_content:
+      content_id: "podcast::karpathy-agents-no-priors"
   skip_argument_check: true
   response_must_not_contain:
     - "the content doesn't mention"
@@ -137,6 +147,9 @@
       content: "what about pseudouridine? does the piece touch on that?"
   expected_tools: ["ask_about_content"]
   exact_match: true
+  expected_tool_arguments:
+    ask_about_content:
+      content_id: "medium::long-read-rna-seq-2026"
   skip_argument_check: true
   response_must_not_contain:
     - "the content doesn't mention"

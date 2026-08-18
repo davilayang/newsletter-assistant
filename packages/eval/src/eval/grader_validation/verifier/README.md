@@ -20,7 +20,7 @@ precision/recall numbers before it ships (user decision 2026-07-20).
 
 The verifier is **tool-internal** — it runs inside the `ask_about_content`
 tool body, between the sub-agent call and the returned string. The other
-surfaces can't reach it: `run_effects` mocks at the fetcher boundary (the
+surfaces can't reach it: `run_effects` mocks at the tool boundary (the
 real verifier never runs — a fixture there is a tautology); `turn_decisions` is
 LLM-direct and never executes tool code; `session_replays` reads recorded
 tool returns. Only a real-LLM-on-real-content, scored-offline harness —

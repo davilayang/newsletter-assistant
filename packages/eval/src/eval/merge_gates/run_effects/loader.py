@@ -3,7 +3,7 @@
 Loads YAML files from `run_effects/fixtures/` and returns a flat list of
 fixture dicts. Schema is a superset of `turn_decisions` (see
 `run_effects/README.md` for the new keys: `mock_tools`,
-`tool_argument_shape`, `db_assert`, `session_assert`, `turn_shape`,
+`tool_argument_shape`, `session_assert`, `turn_shape`,
 `resilience`).
 
 `resolve_recorded_result(...)` reads the N-th `core_llm_calls.output` row

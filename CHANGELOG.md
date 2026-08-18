@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **The seven `ask_about_content` probes now pin the `content_id` they must be called with.** A wrong id makes the tool load a different article's full text and answer confidently from it — the reply reads correct, and neither the tool-selection metric, the runtime scorers, nor the grounding verifier notices (the verifier only checks the answer is grounded in whatever text it was handed). The `expected_tool_arguments` key that asserts argument values by equality already existed and no fixture used it; it now guards `drill_down.yaml`, `summary_silence.yaml`, and `apply_routing.yaml`. Verified non-vacuous by mutation: swapping one expected id to a wrong value turns the probe red. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+### Removed
+
+- **`run_effects` no longer claims to assert database writes the agent made — it structurally cannot.** The gate mocks at the **tool** boundary: `runner._replay_turns` answers every `tool_calls` entry from `MockToolDispatcher`, so tool bodies never execute and nothing they would persist ever happens during a fixture. `check_topic_attrs_populated_for_content` and the `db_assert:` YAML branch were therefore dead on arrival — wired into a fixture they would go red permanently, and made green only by having the mock write the row it was meant to check. Both deleted; that write stays covered by `tests/agent/test_extract_content_topic_card.py`, which patches only `core.llm` and asserts real `topic_attrs` rows in a tmp SQLite. Six documents describing the mock as sitting at the "fetcher boundary" (and the package docstring claiming it "runs real tool bodies") are corrected. (`packages/eval/src/eval/merge_gates/run_effects/`, `packages/eval/README.md`, `CLAUDE.md`)
+
 ---
 
 ## [0.48.1] — 2026-08-18
