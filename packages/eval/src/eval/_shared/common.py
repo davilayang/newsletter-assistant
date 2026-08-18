@@ -1,10 +1,12 @@
 """Shared benchmark helpers — infra reused across suites (extraction, verifier)."""
 
+import os
 import sqlite3
 
 from pathlib import Path
 from typing import TypeVar
 
+import pytest
 import yaml
 
 from pydantic import BaseModel
@@ -47,3 +49,24 @@ _PUNCT_FOLD = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
 def fold_for_match(text: str) -> str:
     """Lowercase *text* and normalise typographic quotes to ASCII."""
     return (text or "").translate(_PUNCT_FOLD).lower()
+
+
+def require_eval_config(gate: str) -> None:
+    """Abort a credential-less merge-gate run instead of letting it skip to green.
+
+    `EVAL_MODEL` + `EVAL_API_KEY` (from `.env.eval`) are what lets a gate reach a
+    model; without them every case skips, which pytest reports as a pass. The poe
+    tasks that run a gate on purpose set `EVAL_GATE_REQUIRED=1`, so a missing
+    credential there is a hard error; anywhere else (a plain `poe test` sweeping
+    the module up) it stays a skip.
+    """
+    missing = [v for v in ("EVAL_MODEL", "EVAL_API_KEY") if not os.getenv(v)]
+    if not missing:
+        return
+    reason = f"{' + '.join(missing)} not set (configure in .env.eval)"
+    if os.getenv("EVAL_GATE_REQUIRED"):
+        raise RuntimeError(
+            f"{gate} gate was requested but cannot run: {reason}. "
+            f"A skipped gate is not a passing gate."
+        )
+    pytest.skip(reason, allow_module_level=True)

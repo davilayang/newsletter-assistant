@@ -140,7 +140,10 @@ samples passes by default. `merge_gates` fixtures skip themselves when
 `.env.eval` is missing a variable — on 2026-08-12 the whole LLM-driven half of
 one gate reported green while silently skipping, because `EVAL_MODEL` was
 unset; forcing it on revealed a revoked API key that had been invisible behind
-the skips. And the deleted `session_summary` gate scored a checker over
+the skips. The gate `poe` tasks now set `EVAL_GATE_REQUIRED=1`, so a gate asked
+for by name raises instead of skipping when credentials are absent
+(`eval._shared.common.require_eval_config`); the skip survives only for a
+broader run that swept the module up. And the deleted `session_summary` gate scored a checker over
 hand-written strings, so it could not fail for a reason originating in the
 thing it named.
 

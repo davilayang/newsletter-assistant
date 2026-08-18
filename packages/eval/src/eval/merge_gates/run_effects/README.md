@@ -169,8 +169,10 @@ fixtures (top-level `mode: llm`) require `EVAL_MODEL` + `EVAL_API_KEY`
 in `.env.eval` (same env-gate pattern as `turn_decisions`), but the model
 that drives the fixture's assistant turns is whatever backend
 `config/models.yaml` configures via `agent.model_factory` — not the
-`EVAL_MODEL` value. The pytest shim skips LLM-mode fixtures individually
-when those env vars are missing — replay fixtures stay offline forever.
+`EVAL_MODEL` value. Missing those vars fails each LLM-mode fixture when
+the gate is run through its own `poe` task (which sets
+`EVAL_GATE_REQUIRED=1`, so an unmeasured fixture can't pass as green) and
+skips it under a broader run — replay fixtures stay offline forever.
 
 ## Public surface
 
