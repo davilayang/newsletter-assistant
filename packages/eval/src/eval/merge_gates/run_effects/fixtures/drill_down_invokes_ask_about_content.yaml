@@ -1,9 +1,16 @@
-# Regression-guard fixture for the historical drill_down → ask_about_content
-# miss bug (source session newsletter-f9a275ce21b4; fixed via Fallback A
-# directive composition in compose_policy_message). Production agent v4
-# routes through fetch_subscription (LIST) → fetch_subscription_item (ITEM);
-# after fetch, when the user pushes for specifics, ask_about_content MUST
-# fire and the response MUST cite source phrases.
+# Regression-guard fixture for the drill-down miss: a user pushes for
+# source-level specifics after a fetch and the agent answers from the
+# summary instead of calling ask_about_content (source session
+# newsletter-f9a275ce21b4).
+#
+# The original fix routed a policy directive through compose_policy_message;
+# that path is replay-only since v0.30.0 — production no longer injects a
+# response policy at the live LLM call, so the behaviour now rests on the
+# ask_about_content tool docstring and the main_agent prompt.
+#
+# Flow: fetch_subscription (LIST) -> fetch_subscription_item (ITEM) -> the
+# push for specifics MUST fire ask_about_content, and the response MUST
+# cite source phrases.
 
 - name: drill_down_invokes_ask_about_content
   description: "Push-for-specifics after fetch → ask_about_content fires + response cites source."

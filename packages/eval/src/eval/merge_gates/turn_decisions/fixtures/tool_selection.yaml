@@ -48,45 +48,22 @@
     - "do I have anything saved about fine-tuning?"
     - "what have I saved about agentic AI?"
 
-- name: follow_up_uses_extraction_not_refetch
-  dimension: tool_selection
-  description: "Follow-up question about an article should NOT re-fetch it"
+# No source named and none inferable -> ask. Absorbs the surviving half of the
+# quarantined `ambiguous_newsletter_request` (error_recovery.yaml, deleted
+# 2026-08-12): its other half expected a clarifying question on "the news data
+# you can find", which the agent now correctly resolves to the real tldr_data
+# subscription. Only the genuinely source-less phrasings remain here.
+# v7.md:96 — ask only when no source is named AND none can be inferred AND
+# there is no URL or content_id.
+- name: no_source_named__asks
+  dimension: error_recovery
+  description: "A request with no source, no URL and no content_id must ask rather than guess a subscription"
   turns:
-    - role: assistant
-      content: |
-        [content_id: medium::https://example.com/rag-article]
-
-        <extraction>
-        Key claims with supporting data:
-        - RAG improves factual accuracy by grounding LLM responses in retrieved documents.
-        - Chunking strategy matters: 800-token windows with 100-token overlap performed best.
-        - Hybrid search (BM25 + dense) outperforms either alone.
-        </extraction>
     - role: user
-      content: "interesting, tell me more about the chunking part"
+      content: "what's new?"
   expected_tools: []
-  exact_match: true
+  exact_match: false
   variations:
-    - "what was that about hybrid search?"
-    - "can you elaborate on the factual accuracy claim?"
-
-- name: deep_dive_routes_to_ask_about_content
-  dimension: tool_selection
-  description: "Request for specific detail not in extraction routes to ask_about_content"
-  turns:
-    - role: assistant
-      content: |
-        [content_id: medium::https://example.com/rag-article]
-
-        <extraction>
-        Key claims with supporting data:
-        - RAG improves factual accuracy by grounding LLM responses.
-        - Chunking strategy matters for retrieval quality.
-        </extraction>
-    - role: user
-      content: "what exact benchmark numbers did they report?"
-  expected_tools: ["ask_about_content"]
-  exact_match: true
-  variations:
-    - "can you find the exact quote about retrieval latency?"
-    - "what specific datasets did they test on?"
+    # Real user phrasings from sessions.db
+    - "or other newsletters you can find."
+    - "anything good today?"

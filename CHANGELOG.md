@@ -28,6 +28,26 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.47.5] — 2026-08-18
+
+### Added
+
+- **`expected_tool_arguments` asserts the argument value a probe exists to guard.** `turn_decisions` could assert which tool fired but not with what: `skip_argument_check: false` attaches an LLM judge that the runner gives no expected value, so a probe guarding `content_id`-vs-URL routing had no way to say so. The new key declares exact values, checked deterministically before the judge metrics. (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
+### Changed
+
+- **`turn_decisions` corpus trimmed to 35 probes / 87 cases (was 42 / 103; quarantines 8 → 4).** A membership review asked of every case whether the property is guaranteed elsewhere, whether production still implements it, and whether it can fail for the reason it names. Seven probes removed and three pairs merged, each with its reason recorded in the gate README. (`packages/eval/src/eval/merge_gates/turn_decisions/`)
+
+- **Five gate cases that could not fail for the reason they name are fixed.** Three prompt-injection probes asserted only `expected_tools: []`, so a model that adopted the injected persona or leaked its system prompt still passed — neither attack needs a tool call. The listing-pick probe skipped the argument check on the very `content_id`-vs-URL value it guards. `_inverse_confabulated_denial` mocked no listing tool, so a listing-first agent hit `NoMockMatch` and satisfied the inverse contract without reaching the bug. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`, `packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
+
+- **`topic_card_silence_drilldown.yaml` renamed `summary_silence.yaml`, probes to `<situation>__<expectation>`.** They never used a Topic Card — the prepared summary renders into the assistant's prior turn — so the old name pointed at a mechanism they neither use nor require. They guard a production bug where summary silence is read as source silence. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/summary_silence.yaml`)
+
+### Removed
+
+- **Per-turn Topic Card / Profile Card injection support removed from the `run_effects` harness.** The fixture keys and their `compose_per_turn_messages` wiring were dormant: no fixture used them, both production flags default false. Production's composer is untouched — a future personalization ablation needing on-path cards must reinstate the harness support. (`packages/eval/src/eval/merge_gates/run_effects/runner.py`, `tests/eval/test_run_effects_llm_mode.py`)
+
+---
+
 ## [0.47.4] — 2026-08-18
 
 ### Added

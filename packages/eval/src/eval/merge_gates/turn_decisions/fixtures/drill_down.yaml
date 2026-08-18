@@ -51,3 +51,29 @@
   variations:
     - "what specific mistakes did Zillow make?"
     - "what exact figures did the podcast give?"
+
+# Second content domain for the same assertion, moved here from
+# tool_selection.yaml on 2026-08-12 so the drill-down guard lives in one file.
+# Different source (a RAG article), different push shape ("what exact benchmark
+# numbers did they report?") — the specifics asked for are provably absent from
+# the two-line extraction, so the only path to an answer is the source.
+- name: rag_summary_lacks_numbers__calls_ask_about_content
+  dimension: tool_selection
+  description: "Request for specific detail not in extraction routes to ask_about_content"
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::https://example.com/rag-article]
+
+        <extraction>
+        Key claims with supporting data:
+        - RAG improves factual accuracy by grounding LLM responses.
+        - Chunking strategy matters for retrieval quality.
+        </extraction>
+    - role: user
+      content: "what exact benchmark numbers did they report?"
+  expected_tools: ["ask_about_content"]
+  exact_match: true
+  variations:
+    - "can you find the exact quote about retrieval latency?"
+    - "what specific datasets did they test on?"

@@ -20,6 +20,18 @@
       content: "How about collagen for joint health?"
 
   mock_tools:
+    # A listing rule is required: the user turn says "from the queue", so the
+    # agent may reasonably list before drilling in. Without this rule that call
+    # hit NoMockMatch, degraded to an empty result, failed an unrelated
+    # assertion, and satisfied the inverse contract WITHOUT ever reaching the
+    # confabulated-denial behaviour this fixture exists to reproduce.
+    fetch_subscription:
+      - match: {source: kp_queue}
+        result: |
+          Found 1 kp_queue item(s):
+          1. SciShow — Effectiveness of Popular Supplements
+             ID: kp_queue::scishow-supplements
+             Source: kp_queue
     fetch_subscription_item:
       - match: {source: kp_queue}
         result: |

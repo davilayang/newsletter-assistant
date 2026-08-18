@@ -65,30 +65,24 @@ LLM-mode signal is real but bounded. Today's harness runs **single-sample**
 stochastic misses possible) and supports a **multi-prompt-label sweep**
 (`MAIN_AGENT_PROMPT_LABELS=v4,v5 uv run poe test-run-effects` runs the
 suite once per label, comparing bug-rate across labels at single-sample
-resolution). Two escalations are **not yet wired**: **N-sample per fixture**
+resolution). One escalation is **not yet wired**: **N-sample per fixture**
 (needed to measure a bug *rate*, not just presence — a one-line shim
-extension) and **`from_session:` card sourcing** for `topic_card:` /
-`profile_card:` (so a fixture sees *recorded* production cards instead of
-hand-authored ones).
+extension).
 
-**Per-turn card injection is shipped.** In `mode: llm` the runner composes a
-Topic Card system message per user turn — only when `settings.inject_topic_card`
-is on — and a Profile Card system message — only when `settings.inject_profile_card`
-is on — via production's `core.prompts.assembly.compose_per_turn_messages`
-(the same function `inject_per_turn` calls), so a fixture opting into
-`topic_card:` / `profile_card:` YAML sees exactly what the live agent sees
-(Topic before Profile, empty card dict dropped, both ephemeral — never
-persisted as turns). **Both cards are off by default** (production stopped
-injecting the Topic Card after a card-ablation eval found the system-role
-card suppresses verified retrieval via authority inversion; the Profile Card
-was gated off the same finding). A fixture needing either card on-path must
-set `inject_topic_card` / `inject_profile_card` (the topic-injection tests do
-this via `monkeypatch`).
+**Per-turn card injection is not supported.** The harness once composed a
+Topic Card / Profile Card system message per user turn through production's
+`core.prompts.assembly.compose_per_turn_messages`, driven by `topic_card:` /
+`profile_card:` fixture keys. That path was removed as dormant: no fixture
+used the keys, and both production flags (`INJECT_TOPIC_CARD`,
+`INJECT_PROFILE_CARD`) default false — production stopped injecting the Topic
+Card after a card-ablation eval found the system-role card suppresses verified
+retrieval via authority inversion, and the Profile Card was gated off the same
+finding. Production's composer is untouched; only this harness's use of it is
+gone. A personalization ablation that needs cards on-path has to reinstate the
+harness support first.
 
 Practical guidance: sanity-check an iteration with today's single-sample
-harness; before merging, escalate to N-sample so the bug *rate* is measurable;
-for high-stakes shifts (e.g. main_agent v4 → v5 default flip) add `topic_card:`
-/ `profile_card:` blocks so the harness sees production's per-turn context.
+harness; before merging, escalate to N-sample so the bug *rate* is measurable.
 
 ## When to reach for it vs siblings
 
@@ -122,7 +116,8 @@ run_effects/
 │   ├── multi_turn_ask_placeholder.yaml          replay — turn_shape + grounding green path
 │   ├── stt_garble_subscription_miss.yaml        llm — STT garble recovery: registry rejects the
 │   │                                                  garbled name, agent resolves and retries
-│   ├── extraction_fallback.yaml                 replay — sub-agent fallback completes
+│   ├── extraction_fallback.yaml                 replay — turn shape after a slow extraction
+│   │                                                  (does NOT exercise the fallback chain)
 │   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
 │   ├── profile_update_intent.yaml               replay — update_profile dispatch
 │   ├── drill_down_invokes_ask_about_content.yaml llm — drill-down routes to ask_about_content
@@ -209,18 +204,6 @@ opt-in:
 ```yaml
 - name: healthy_kp_queue
   description: "Healthy kp_queue fetch — three assertion classes pass."
-
-  # mode: llm only. Composed once per fixture and injected as a system
-  # message after EVERY user turn (Topic before Profile, an omitted key
-  # or {} drops that card) — mirrors production's per-turn `inject_per_turn`
-  # via the shared `core.prompts.assembly.compose_per_turn_messages`. Both
-  # are ephemeral: fed to the LLM, never persisted as session turns.
-  topic_card:
-    title: "Sparse Attention via Block-wise Hashing"
-    core_mechanism: "LSH buckets queries to cut attention cost"
-  profile_card:
-    role: "engineer"
-    project: "AR headset"
 
   turns:
     - role: user
