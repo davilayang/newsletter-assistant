@@ -788,30 +788,37 @@ class TestSessionTraceIdCapture:
             processor.on_start(sdk_span)
             assert tracing._trace_id is None
 
-    def test_a_nested_span_does_not_claim_the_session_trace(self):
-        """Only a root span may name the trace and become `_trace_id`.
+    def test_trace_id_is_reestablished_after_the_session_reset(self):
+        """`set_session_id` clears `_trace_id` AFTER the pipeline root span
+        has already been seen, so a later span has to re-establish it.
 
-        The first livekit span this processor sees is not necessarily the
-        pipeline root, and session-level scores attach to whatever this
-        captures -- so a nested span must not claim it.
+        The livekit root starts once, milliseconds before `set_session_id`
+        runs. If only a root span could claim `_trace_id`, it would stay None
+        for the whole session and every post-session score would be dropped
+        with "No OTel trace_id captured".
         """
         from types import SimpleNamespace
 
-        nested = MagicMock()
-        nested.name = "tts_node"
-        nested.instrumentation_scope.name = "livekit.agents"
-        nested.context = SimpleNamespace(trace_id=0xBEEF)
-        nested.parent = SimpleNamespace(span_id=0x1234)  # has a parent
-
         processor = tracing._SessionIdSpanProcessor()
+
+        root = MagicMock()
+        root.name = "agent_session"
+        root.instrumentation_scope.name = "livekit.agents"
+        root.context = SimpleNamespace(trace_id=0xABC)
+        root.parent = None
+
+        nested = MagicMock()
+        nested.name = "agent_turn"
+        nested.instrumentation_scope.name = "livekit.agents"
+        nested.context = SimpleNamespace(trace_id=0xABC)
+        nested.parent = SimpleNamespace(span_id=0x1234)
+
         with patch.object(tracing, "_trace_id", None):
-            processor.on_start(nested)
+            processor.on_start(root)
+            tracing.set_session_id("test-session-002")  # clears _trace_id
             assert tracing._trace_id is None
-        # It still names its trace: every livekit span asserts the same name,
-        # because the actual root is usually dropped by the export filter.
-        assert ("langfuse.trace.name", "voice_session") in {
-            c.args for c in nested.set_attribute.call_args_list
-        }
+            processor.on_start(nested)
+            assert tracing._trace_id == f"{0xABC:032x}"
 
     def test_livekit_span_still_sets_the_session_trace_id(self):
         """The negative test above passes just as well if `_trace_id` were

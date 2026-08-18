@@ -944,15 +944,14 @@ class _SessionIdSpanProcessor:
                 # asserts the same value, and no per-turn name is propagated
                 # any more, so there is nothing to conflict with.
                 span.set_attribute("langfuse.trace.name", "voice_session")
-            # Capture the session trace id from the first ROOT span. "First
-            # span seen" is not good enough: the first livekit span to reach
-            # this processor is often a nested one, and session-level scores
-            # attach to whatever this captures.
-            if (
-                _trace_id is None
-                and span.context
-                and getattr(span, "parent", None) is None
-            ):
+            # Captured from the next livekit span of any depth, root or not.
+            # It must NOT be restricted to root spans: `set_session_id` clears
+            # `_trace_id` a few milliseconds AFTER the pipeline root has
+            # already started, and that root never starts again, so a
+            # root-only rule leaves `_trace_id` None for the whole session and
+            # every post-session score is dropped. All livekit spans in a
+            # session share the pipeline trace, so any of them identifies it.
+            if _trace_id is None and span.context:
                 _trace_id = format(span.context.trace_id, "032x")
                 logger.debug("Captured OTel trace_id: %s", _trace_id)
         except Exception:
