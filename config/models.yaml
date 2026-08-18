@@ -98,3 +98,36 @@ tts_fallback:
 coach_voice:
   kokoro: bf_emma
   openai: onyx
+
+# ---------------------------------------------------------------------------
+# Judges — the models that GRADE output, declared here rather than in each
+# eval module so "what judges X?" has one answer, and so the independence
+# guard can compare a judge against the subject in the same document.
+#
+# Keyed by the eval category that consumes it (the vocabulary the eval READMEs
+# and STYLEGUIDE already use), not by the kind of judging it does.
+#
+# A judge must not be the model it grades: models favour their own output.
+# `eval._shared.judges.resolve_judge` refuses when a role resolves to the
+# same model as `primary` above.
+# ---------------------------------------------------------------------------
+judges:
+  merge_gates:
+    model: claude-sonnet-5
+    provider: anthropic
+  grader_validation:
+    model: claude-sonnet-5
+    provider: anthropic
+  session_scores:
+    model: claude-sonnet-5
+    provider: anthropic
+  # Two on purpose: a comparative verdict can be an artefact of the judge
+  # rather than a real difference between arms, so the same A/B is run under
+  # both families and the answer must not move.
+  ab_tests:
+    primary:
+      model: gpt-4.1
+      provider: openai
+    secondary:
+      model: claude-sonnet-4-6
+      provider: anthropic

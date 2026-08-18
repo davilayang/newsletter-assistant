@@ -11,7 +11,23 @@ from .base import (
     parse_judge_response,
 )
 
-JUDGE_ID = "gpt-4.1"
+
+def _declared(role: str, fallback: str) -> str:
+    """The judge declared for `role`, falling back to `fallback`.
+
+    Import-time resolution with a fallback: an A/B run is a decision race, not
+    a merge gate, so an incomplete or mis-declared config should not make the
+    module unimportable. The literal is the historical judge.
+    """
+    try:
+        from core.judges import resolve_judge
+
+        return resolve_judge(role).model
+    except Exception:
+        return fallback
+
+
+JUDGE_ID = _declared("ab_tests.primary", "gpt-4.1")
 _TEMPERATURE = 0.0
 _MAX_TOKENS = 2500  # bumped from 1500 — judge with 5 list fields can exceed 1500
 

@@ -19,7 +19,27 @@ from pydantic import BaseModel, SecretStr, field_validator
 
 from core.config import settings
 
+# Kept as the fallback when models.yaml declares no `judges.session_scores`,
+# so an incomplete config degrades to the historical judge rather than failing
+# a live session's scoring.
 DEFAULT_JUDGE = "claude-sonnet-5"
+
+
+def resolve_runtime_judge() -> str:
+    """The model that grades live sessions, from `judges.session_scores`.
+
+    Resolved per call rather than at import so the declaration is the single
+    source of truth, and so the independence guard (a judge must not be the
+    model it grades) runs against whatever config is actually loaded.
+    """
+    from core.judges import resolve_judge
+
+    try:
+        return resolve_judge("session_scores").model
+    except ValueError as exc:
+        if "no judge declared" in str(exc):
+            return DEFAULT_JUDGE
+        raise
 
 
 class ClaimVerdict(BaseModel):
@@ -109,7 +129,7 @@ async def judge_spoken_turn(
     summary: str | None,
     segments: list[str],
     *,
-    model: str = DEFAULT_JUDGE,
+    model: str | None = None,
 ) -> SpokenTurnVerdict:
     """Label each segment of the turn the user actually heard.
 
@@ -121,6 +141,7 @@ async def judge_spoken_turn(
     checks it returned one entry per segment. One call returns the whole list —
     decomposition in one call, not multi-call FActScore.
     """
+    model = model or resolve_runtime_judge()
     extra: dict[str, Any] = {"temperature": 0.0} if "haiku" in model else {}
     chat = ChatAnthropic(  # type: ignore[call-arg]  # model/max_tokens are pydantic populate-by-name aliases mypy doesn't resolve
         model=model,
@@ -142,10 +163,11 @@ async def judge_spoken_turn(
     return cast(SpokenTurnVerdict, verdict)
 
 
-async def judge_claim(packet: str, *, model: str = DEFAULT_JUDGE) -> ClaimVerdict:
+async def judge_claim(packet: str, *, model: str | None = None) -> ClaimVerdict:
     """`packet` = `label_io.build_labeling_packet(claim, question, units)`."""
     # Newer reasoning models (sonnet-5, opus-4.x) reject an explicit temperature;
     # only the older Haiku accepts one.
+    model = model or resolve_runtime_judge()
     extra: dict[str, Any] = {"temperature": 0.0} if "haiku" in model else {}
     chat = ChatAnthropic(  # type: ignore[call-arg]  # model/max_tokens are pydantic populate-by-name aliases mypy doesn't resolve
         model=model,

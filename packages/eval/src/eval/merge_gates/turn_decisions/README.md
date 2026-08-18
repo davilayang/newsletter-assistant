@@ -137,9 +137,16 @@ MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-turn-decisions  # run th
 
 `.env.eval` must define `EVAL_MODEL` + `EVAL_API_KEY`. The pytest shim
 skips the whole module if either is missing, so plain `uv run poe test`
-never collects probes. `EVAL_MODEL` names the **judge** model used by
-`response_llm_judge` rubric checks — it does not choose the model that
-answers the probe turn; `config/models.yaml` does.
+never collects probes.
+
+`EVAL_MODEL` names the eval subject and acts as that presence flag. It does
+**not** choose either model in play: the model answering the probe turn comes
+from `config/models.yaml`, and the **judge** used by `response_llm_judge`
+rubric checks comes from the `judges.merge_gates` role in that same file.
+Declaring the judge there rather than in an env var means it can be checked
+against the model it grades — `core.judges.resolve_judge` refuses when the two
+are the same model, because a model favours its own output. `EVAL_JUDGE_MODEL`
+overrides the declared judge for ad-hoc runs, and the guard applies to it too.
 
 Probes drive the agent's own LLM object, built from `config/models.yaml`
 by `agent.model_factory` — so the model, API surface (Chat Completions or
@@ -218,7 +225,8 @@ user turn.
 2. **Substring response assertions** — `response_must_not_contain` /
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
-   rubric evaluated via `EVAL_MODEL`).
+   rubric evaluated by the judge declared for the `merge_gates` role in
+   `config/models.yaml`).
 4. **Forbidden-tool assertions** — `forbidden_tools` (named tools must
    NOT have been called; unlike `expected_tools: []`, other tools may
    fire).

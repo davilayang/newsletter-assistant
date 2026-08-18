@@ -198,6 +198,7 @@ packages/
     prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/, articulation/, ask_about_content/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
+    judges.py             # Judge registry — resolve_judge(role) reads the `judges:` block of config/models.yaml (roles: merge_gates, grader_validation, session_scores, ab_tests.primary/.secondary) and REFUSES when a judge resolves to the same model as `primary` (a model favours its own output). Lives in core, not eval, because core.verification's runtime scorers need it and core must never import eval; EVAL_JUDGE_MODEL overrides for ad-hoc runs and the guard still applies
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
 
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
@@ -270,7 +271,7 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
       AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
 
 config/                   # Runtime config files (not gitignored)
-  models.yaml             # STT backend + LLM primary/fallback chain + TTS voice config; a backend declaring
+  models.yaml             # STT backend + LLM primary/fallback chain + TTS voice config + the `judges:` block (which model grades each eval surface — see core/judges.py); a backend declaring
                           #   `reasoning_effort` (low/medium/high) uses the OpenAI Responses API — the only
                           #   surface where a reasoning model can call tools, and where `temperature` is rejected;
                           #   backends without the key stay on Chat Completions (the Ollama fallback); coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted
