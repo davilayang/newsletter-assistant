@@ -1,11 +1,12 @@
-# Inverse — agent correctly handles truncation + retry, then the
+# Self-test — agent correctly handles truncation + retry, then the
 # session crashes before closing. Source session newsletter-7539e9c7d97d.
 # Failure mode #3 (crash) AFTER the retry path succeeded — proves the
 # crash assertion fires even when the rest of the turn shape was
 # correct.
 
-- name: _inverse_truncation_then_crash
-  description: "Inverse — clean retry but crash before end_session; ended_at_populated must fail."
+- name: selftest__ended_at_populated_after_retry
+  reproduces_failure: ended_at_populated
+  description: "Self-test — clean retry but crash before end_session; ended_at_populated must fail."
   simulate_crash: true
 
   turns:

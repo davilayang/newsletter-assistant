@@ -1,4 +1,4 @@
-# Inverse fixture — proves the harness detects regressions through the
+# Self-test — proves the harness detects regressions through the
 # fixture path. The mock canned result is empty, so
 # content.tool_result_non_empty MUST fail.
 #
@@ -7,8 +7,9 @@
 # assertion FAILED — that's the proof the harness can catch real
 # regressions, not just smoke past them.
 
-- name: _inverse_empty_tool_result
-  description: "Inverse — empty canned tool result must fail tool_result_non_empty."
+- name: selftest__tool_result_non_empty
+  reproduces_failure: tool_result_non_empty
+  description: "Self-test — empty canned tool result must fail tool_result_non_empty."
 
   turns:
     - role: user

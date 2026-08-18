@@ -114,7 +114,7 @@ from eval.ab_tests.extraction.schema import GoldenItem, ABVerdict
 # merge_gates internals — import directly
 from eval.merge_gates.turn_decisions import load_probes, run_turn_decisions_test, LlmProbeResponse
 from eval.merge_gates.run_effects.loader import load_fixtures, fixture_ids, resolve_recorded_result
-from eval.merge_gates.run_effects.runner import run_fixture, collect_assertions, RunResult
+from eval.merge_gates.run_effects.runner import run_fixture, collect_assertions, check_expectations, RunResult
 from eval.merge_gates.run_effects.assertions.content import CapturedToolCall, check_tool_result_non_empty
 from eval.merge_gates.run_effects.assertions.db_writes import (
     check_ended_at_populated, check_topic_attrs_populated_for_content,
@@ -166,7 +166,7 @@ packages/eval/
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
 │   │   ├── run_effects/             ← full-agent harness
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML fixtures (10 positive + 11 inverse)
+│   │   │   ├── fixtures/              ← YAML fixtures (12 positive + 7 selftest__ + 2 bug__)
 │   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes / turn_shape / latency / resilience / grounding
 │   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
 │   │   ├── answer_faithfulness/       ← shipped answer-shape floor

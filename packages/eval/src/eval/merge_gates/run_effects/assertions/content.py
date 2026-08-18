@@ -17,6 +17,9 @@ class CapturedToolCall:
     name: str
     arguments: dict[str, Any]
     result: str
+    # True when the fixture had no mock rule for this call, so `result` is a
+    # harness placeholder rather than anything the fixture authored.
+    mock_miss: bool = False
 
 
 def check_response_must_not_contain(

@@ -1,4 +1,4 @@
-# Inverse — mock dispatcher returns an empty string, but the YAML
+# Self-test — mock dispatcher returns an empty string, but the YAML
 # declares `tool_result_non_empty` implicitly (always runs). The
 # orchestration completes the session cleanly (ended_at populated) yet
 # tool_result_non_empty MUST fail.
@@ -6,8 +6,9 @@
 # Covers the gemini-advisor delta: edge case where mock tool returns
 # empty / malformed and the harness must still detect the regression.
 
-- name: _inverse_mock_tool_edge_case
-  description: "Inverse — mock returns empty; session still ends cleanly; content assertion catches it."
+- name: selftest__tool_result_non_empty_via_empty_mock
+  reproduces_failure: tool_result_non_empty
+  description: "Self-test — mock returns empty; session still ends cleanly; content assertion catches it."
 
   turns:
     - role: user
