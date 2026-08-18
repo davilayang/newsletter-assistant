@@ -25,21 +25,39 @@ from core.config import settings
 DEFAULT_JUDGE = "claude-sonnet-5"
 
 
-def resolve_runtime_judge() -> str:
+def resolve_runtime_judge(explicit: str | None = None) -> str:
     """The model that grades live sessions, from `judges.session_scores`.
 
     Resolved per call rather than at import so the declaration is the single
-    source of truth, and so the independence guard (a judge must not be the
-    model it grades) runs against whatever config is actually loaded.
+    source of truth, and so the independence guard (a judge must not be a model
+    it grades) runs against whatever config is actually loaded.
+
+    An `explicit` model — `calibrate.py` passes one — skips resolution but NOT
+    the guard: bypassing the registry must not bypass the rule it exists for.
+
+    Only Anthropic judges are supported here: this module builds `ChatAnthropic`
+    directly, so a declared `provider: openai` would resolve cleanly and then be
+    sent through the wrong SDK. Refuse loudly instead.
     """
-    from core.judges import resolve_judge
+    from core.judges import assert_not_subject, resolve_judge
+
+    if explicit is not None:
+        assert_not_subject(explicit)
+        return explicit
 
     try:
-        return resolve_judge("session_scores").model
+        spec = resolve_judge("session_scores")
     except ValueError as exc:
         if "no judge declared" in str(exc):
             return DEFAULT_JUDGE
         raise
+    if spec.provider != "anthropic":
+        raise ValueError(
+            f"judges.session_scores declares provider {spec.provider!r}, but "
+            f"core.verification builds an Anthropic client. Declare an "
+            f"Anthropic judge, or teach this module to dispatch by provider."
+        )
+    return spec.model
 
 
 class ClaimVerdict(BaseModel):
@@ -141,7 +159,7 @@ async def judge_spoken_turn(
     checks it returned one entry per segment. One call returns the whole list —
     decomposition in one call, not multi-call FActScore.
     """
-    model = model or resolve_runtime_judge()
+    model = resolve_runtime_judge(model)
     extra: dict[str, Any] = {"temperature": 0.0} if "haiku" in model else {}
     chat = ChatAnthropic(  # type: ignore[call-arg]  # model/max_tokens are pydantic populate-by-name aliases mypy doesn't resolve
         model=model,
@@ -167,7 +185,7 @@ async def judge_claim(packet: str, *, model: str | None = None) -> ClaimVerdict:
     """`packet` = `label_io.build_labeling_packet(claim, question, units)`."""
     # Newer reasoning models (sonnet-5, opus-4.x) reject an explicit temperature;
     # only the older Haiku accepts one.
-    model = model or resolve_runtime_judge()
+    model = resolve_runtime_judge(model)
     extra: dict[str, Any] = {"temperature": 0.0} if "haiku" in model else {}
     chat = ChatAnthropic(  # type: ignore[call-arg]  # model/max_tokens are pydantic populate-by-name aliases mypy doesn't resolve
         model=model,

@@ -21,6 +21,13 @@ _SYSTEM = (
 )
 
 
+def _first_word_is_yes(text: str) -> bool:
+    """The judge is instructed to answer with exactly one word. Read that word
+    rather than scanning the whole reply, so surrounding prose cannot flip it."""
+    words = text.strip().lower().replace(".", " ").replace(",", " ").split()
+    return bool(words) and words[0].startswith("y")
+
+
 def _prompt(question: str, response_text: str) -> str:
     return (
         f"Model response:\n---\n{response_text}\n---\n\nQuestion: {question}\n\n"
@@ -64,7 +71,7 @@ async def _judge_openai(
         temperature=0,
         **model_quirk_kwargs(spec.model),
     )
-    return (resp.choices[0].message.content or "").strip().lower().startswith("y")
+    return _first_word_is_yes(resp.choices[0].message.content or "")
 
 
 async def _judge_anthropic(
@@ -81,7 +88,10 @@ async def _judge_anthropic(
         system=_SYSTEM,
         messages=[{"role": "user", "content": _prompt(question, response_text)}],
     )
-    # A reasoning judge (claude-sonnet-5) emits a thinking block before its
-    # answer, so content[0] is not the text — take the first block that has any.
-    text = next((b.text for b in resp.content if getattr(b, "text", None)), "")
-    return text.strip().lower().startswith("y")
+    # Two shapes to survive. A reasoning judge (claude-sonnet-5) emits a
+    # thinking block before its answer, so content[0] is not the text. And a
+    # judge may emit a preamble text block before the verdict one — so take the
+    # LAST text block, and read its first word: a substring scan for "yes"
+    # would invert the verdict on a preamble like "whether the answer is yes".
+    blocks = [b.text for b in resp.content if getattr(b, "text", None)]
+    return _first_word_is_yes(blocks[-1] if blocks else "")

@@ -13,18 +13,24 @@ from .base import (
 
 
 def _declared(role: str, fallback: str) -> str:
-    """The judge declared for `role`, falling back to `fallback`.
+    """The judge declared for `role`, falling back to `fallback` ONLY when no
+    declaration exists.
 
-    Import-time resolution with a fallback: an A/B run is a decision race, not
-    a merge gate, so an incomplete or mis-declared config should not make the
-    module unimportable. The literal is the historical judge.
+    An A/B run is a decision race, not a merge gate, so a missing declaration
+    should not make the module unimportable — the literal is the historical
+    judge. But every other error propagates: a malformed config, and above all
+    an independence violation, must not be silently converted into a run that
+    looks normal. Swallowing those would defeat the guard this registry exists
+    for.
     """
-    try:
-        from core.judges import resolve_judge
+    from core.judges import resolve_judge
 
+    try:
         return resolve_judge(role).model
-    except Exception:
-        return fallback
+    except ValueError as exc:
+        if "no judge declared" in str(exc):
+            return fallback
+        raise
 
 
 JUDGE_ID = _declared("ab_tests.primary", "gpt-4.1")

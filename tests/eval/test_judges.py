@@ -142,3 +142,93 @@ async def test_judge_reads_past_a_reasoning_block(monkeypatch):
         "merge_gates", "q?", "reply", client=_FakeThinkingAnthropicClient("yes")
     )
     assert got is True
+
+
+def test_guard_also_covers_the_sub_agent_model(monkeypatch):
+    """ask_about_content — the answer_faithfulness subject — runs on
+    sub_agent_primary, not primary. A judge equal to it is still self-judging."""
+    import core.judges as judges
+
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    monkeypatch.setattr(
+        judges,
+        "load_models",
+        lambda: {
+            "primary": {"model": "some-other-model"},
+            "sub_agent_primary": {"model": "gpt-5.6-luna"},
+            "judges": {"merge_gates": {"model": "gpt-5.6-luna", "provider": "openai"}},
+        },
+    )
+    with pytest.raises(ValueError, match="grade its own"):
+        resolve_judge("merge_gates")
+
+
+def test_unknown_provider_is_rejected_not_assumed(monkeypatch):
+    import core.judges as judges
+
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    monkeypatch.setattr(
+        judges,
+        "load_models",
+        lambda: {
+            "primary": {"model": "x"},
+            "judges": {"merge_gates": {"model": "y", "provider": "open_ai"}},
+        },
+    )
+    with pytest.raises(ValueError, match="unknown provider"):
+        resolve_judge("merge_gates")
+
+
+def test_malformed_declaration_names_the_role(monkeypatch):
+    import core.judges as judges
+
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    monkeypatch.setattr(
+        judges,
+        "load_models",
+        lambda: {"primary": {"model": "x"}, "judges": {"merge_gates": {"model": "y"}}},
+    )
+    with pytest.raises(ValueError, match="merge_gates"):
+        resolve_judge("merge_gates")
+
+
+def test_override_does_not_silently_collapse_the_ab_test_pair(monkeypatch):
+    """EVAL_JUDGE_MODEL is global. Applying it to both ab_tests judges would
+    turn a deliberate two-family cross-check into one family, invisibly."""
+    monkeypatch.setenv("EVAL_JUDGE_MODEL", "claude-haiku-4-5")
+    assert resolve_judge("ab_tests.primary").model == "gpt-4.1"
+    assert resolve_judge("ab_tests.secondary").model == "claude-sonnet-4-6"
+
+
+class _FakePreambleAnthropicClient(_FakeAnthropicClient):
+    """Some judges emit a preamble text block before the verdict block."""
+
+    async def create(self, *, model, max_tokens, system, messages):
+        self.seen_model = model
+
+        class _Pre:
+            type = "text"
+            # Contains the opposite verdict word — a substring test reads this
+            # as the answer and inverts the judgement.
+            text = "The question is whether the answer is yes."
+
+        class _Ans:
+            type = "text"
+            text = self._answer
+
+        class _R:
+            content = [_Pre(), _Ans()]
+
+        return _R()
+
+
+@pytest.mark.asyncio
+async def test_verdict_comes_from_the_last_answer_token_not_a_preamble(monkeypatch):
+    """A preamble mentioning either word must not decide the verdict."""
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    from eval._shared.judges import judge_yes_no
+
+    got = await judge_yes_no(
+        "merge_gates", "q?", "reply", client=_FakePreambleAnthropicClient("no")
+    )
+    assert got is False
