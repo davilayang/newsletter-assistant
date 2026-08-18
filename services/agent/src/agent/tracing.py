@@ -72,6 +72,17 @@ _pending_turn_trace_id: str | None = None
 # `tool:<name>` carrying the tool's payload instead of the turn's. Session
 # -scoped and cleared with the rest of the per-session state.
 _turn_root_span_ids: dict[str, str] = {}
+# trace_id -> the turn's root observation while it is still open. The root is
+# opened as soon as the turn's trace_id is allocated, not at emit time,
+# because inject-phase sub-agent calls create their observation BEFORE the
+# turn is emitted and need something to nest under.
+_open_turn_roots: dict[str, object] = {}
+# trace_id -> the turn's name. Every observation in a turn is created under the
+# same trace-level attributes; they apply only to spans created inside the
+# `propagate_attributes` block and are never applied retroactively, so a child
+# created outside one carries no session_id/user_id and drops out of every
+# per-session aggregation.
+_turn_trace_names: dict[str, str] = {}
 # Per-session buffer of answer_stats dicts — populated by every ask_about_content
 # call, drained by the session-end evaluator to post answer_* rates. Live-only;
 # not persisted, not re-derivable offline.
@@ -96,7 +107,8 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _pending_topic_meta, _pending_profile_meta
     global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
-    global _pending_answer_stats, _turn_root_span_ids
+    global _pending_answer_stats, _turn_root_span_ids, _open_turn_roots
+    global _turn_trace_names
     _session_id = session_id
     _trace_id = None
     _turn_counter = initial_turn_count
@@ -112,6 +124,8 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_turn_trace_id = None
     _pending_answer_stats = []
     _turn_root_span_ids = {}
+    _open_turn_roots = {}
+    _turn_trace_names = {}
     logger.debug("Tracing session_id set to %s (trace_id reset)", session_id)
 
 
@@ -566,6 +580,66 @@ def _format_stt_metrics(metrics: dict) -> dict:
     return _to_ms(metrics, ("transcription_delay", "end_of_turn_delay"))
 
 
+def _turn_attributes(trace_id: str):
+    """The trace-level attributes every observation in a turn is created under.
+
+    Shared by the turn root and its children: these apply only to spans created
+    inside the block and are never attached retroactively, so an observation
+    created outside one carries no session or user and disappears from
+    per-session aggregation.
+    """
+    from langfuse import propagate_attributes
+
+    return propagate_attributes(
+        session_id=_session_id,
+        user_id=_USER_ID,
+        version=_app_version,
+        tags=["session_turn"],
+        trace_name=_turn_trace_names.get(trace_id, _next_turn_name()),
+    )
+
+
+def _turn_root(trace_id: str, name: str):
+    """Return the turn's root observation, opening it if this is the first use.
+
+    Every other observation in the turn hangs off this one. That matters
+    because a trace takes its name and input/output from its single
+    parentless observation: leave a tool or sub-agent observation unparented
+    and it becomes a competing root, so the turn renders as `tool:<name>` or
+    `llm:<caller>` carrying that call's payload instead of the turn's.
+
+    Created inside `propagate_attributes` because trace-level fields apply
+    only to spans created within the block -- they cannot be attached
+    afterwards, which is also why `name` is the predicted turn name rather
+    than one filled in at emit.
+    """
+    root = _open_turn_roots.get(trace_id)
+    if root is not None:
+        return root
+
+    assert _langfuse_client is not None  # callers guard before reaching here
+
+    _turn_trace_names[trace_id] = name
+    with _turn_attributes(trace_id):
+        root = _langfuse_client.start_observation(
+            trace_context={"trace_id": trace_id},
+            name=name,
+        )
+    _open_turn_roots[trace_id] = root
+    _turn_root_span_ids[trace_id] = root.id
+    return root
+
+
+def _next_turn_name() -> str:
+    """The name the upcoming turn will be emitted under.
+
+    `begin_user_turn` opens the root before the turn number is known, and the
+    next `_emit_turn` after it is always the user emit, which takes
+    `_turn_counter + 1`.
+    """
+    return f"session_turn_{_turn_counter + 1:03d}"
+
+
 def _emit_turn(
     *,
     input_val: object,
@@ -592,8 +666,6 @@ def _emit_turn(
     try:
         import uuid
 
-        from langfuse import propagate_attributes
-
         if not _langfuse_client:
             return False
         # Reuse the pre-allocated trace_id when `begin_user_turn` or the
@@ -601,22 +673,11 @@ def _emit_turn(
         trace_id = _pending_turn_trace_id or uuid.uuid4().hex
         _pending_turn_trace_id = None
         name = f"session_turn_{_turn_counter:03d}"
-        with propagate_attributes(
-            session_id=_session_id,
-            user_id=_USER_ID,
-            version=_app_version,
-            tags=["session_turn"],
-            trace_name=name,
-        ):
-            root = _langfuse_client.start_observation(
-                trace_context={"trace_id": trace_id},
-                name=name,
-                input=input_val,
-                output=output_val,
-                metadata=metadata,
-            )
-            _turn_root_span_ids[trace_id] = root.id
-            root.end()
+        root = _turn_root(trace_id, name)
+        _turn_trace_names[trace_id] = name
+        root.update(name=name, input=input_val, output=output_val, metadata=metadata)
+        root.end()
+        _open_turn_roots.pop(trace_id, None)
         _last_turn_trace_id = trace_id
         return True
     except Exception:
@@ -650,18 +711,23 @@ def _add_observation_to_last_turn(
     target_trace_id = trace_id or _pending_turn_trace_id or _last_turn_trace_id
     if not target_trace_id or not _langfuse_client:
         return
-    trace_context: dict = {"trace_id": target_trace_id}
-    parent_span_id = _turn_root_span_ids.get(target_trace_id)
-    if parent_span_id:
-        trace_context["parent_span_id"] = parent_span_id
     try:
-        _langfuse_client.start_observation(
-            trace_context=trace_context,
-            name=name,
-            input=input_val,
-            output=output_val,
-            metadata=metadata,
-        ).end()
+        # Opens the turn root if this child got here first (the inject-phase
+        # ordering), so there is always exactly one parentless observation.
+        if target_trace_id not in _turn_root_span_ids:
+            _turn_root(target_trace_id, _next_turn_name())
+        trace_context: dict = {
+            "trace_id": target_trace_id,
+            "parent_span_id": _turn_root_span_ids[target_trace_id],
+        }
+        with _turn_attributes(target_trace_id):
+            _langfuse_client.start_observation(
+                trace_context=trace_context,
+                name=name,
+                input=input_val,
+                output=output_val,
+                metadata=metadata,
+            ).end()
     except Exception:
         logger.warning("Failed to add observation %s to turn", name, exc_info=True)
 
@@ -824,6 +890,15 @@ class _SessionIdSpanProcessor:
     def on_start(self, span, parent_context=None):
         global _trace_id
         try:
+            from langfuse import is_langfuse_span
+
+            # This module's own turn observations must not be mistaken for the
+            # LiveKit session root: `_trace_id` is the voice_session trace that
+            # session-level scores attach to, and capturing it off a turn span
+            # would file every post-session score on one turn. They also carry
+            # their own session/user/release via propagate_attributes.
+            if is_langfuse_span(span):
+                return
             if span.is_recording():
                 span.set_attribute("langfuse.user.id", _USER_ID)
                 span.set_attribute("langfuse.release", _app_version)

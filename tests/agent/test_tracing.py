@@ -16,6 +16,20 @@ def _setup_tracing():
     """Set up tracing module state for each test."""
     mock_client = MagicMock()
 
+    # Each observation gets its own mock with a distinct id. A single shared
+    # return_value would make every span indistinguishable, so parent/child
+    # assertions could not tell a real link from a coincidence.
+    created: list[tuple[dict, MagicMock]] = []
+
+    def _new_span(**kwargs):
+        span = MagicMock()
+        span.id = f"span-{len(created)}"
+        created.append((kwargs, span))
+        return span
+
+    mock_client.start_observation.side_effect = _new_span
+    mock_client.created_spans = created
+
     with (
         patch.object(tracing, "_langfuse_client", mock_client),
         patch.object(tracing, "_environment", "testing"),
@@ -25,20 +39,31 @@ def _setup_tracing():
 
 
 def _observations(mock_client: MagicMock) -> list[dict]:
-    """Every observation handed to the Langfuse SDK, in call order."""
-    return [
-        {
-            "name": call.kwargs["name"],
-            "input": call.kwargs.get("input"),
-            "output": call.kwargs.get("output"),
-            "metadata": call.kwargs.get("metadata"),
-            "trace_id": (call.kwargs.get("trace_context") or {}).get("trace_id"),
-            "parent_span_id": (call.kwargs.get("trace_context") or {}).get(
-                "parent_span_id"
-            ),
-        }
-        for call in mock_client.start_observation.call_args_list
-    ]
+    """Every observation handed to the Langfuse SDK, in creation order.
+
+    Reports each span's FINAL state, not its state at creation: a turn's root
+    observation is opened early (so children have something to nest under) and
+    only named and filled in when the turn completes, so reading creation
+    kwargs alone would report a half-built turn.
+    """
+    results = []
+    for kwargs, span in mock_client.created_spans:
+        final = dict(kwargs)
+        for update in span.update.call_args_list:
+            final.update(update.kwargs)
+        ctx = kwargs.get("trace_context") or {}
+        results.append(
+            {
+                "name": final.get("name"),
+                "input": final.get("input"),
+                "output": final.get("output"),
+                "metadata": final.get("metadata"),
+                "trace_id": ctx.get("trace_id"),
+                "parent_span_id": ctx.get("parent_span_id"),
+                "span_id": span.id,
+            }
+        )
+    return results
 
 
 def _get_batch_calls(mock_client: MagicMock) -> list[dict]:
@@ -572,9 +597,9 @@ class TestTurnNesting:
             tool_result="ok",
         )
 
-        turn_root = _setup_tracing.start_observation.return_value.id
+        turn_root = _get_batch_calls(_setup_tracing)[-1]
         child = _get_observation_calls(_setup_tracing)[-1]
-        assert child["parent_span_id"] == turn_root
+        assert child["parent_span_id"] == turn_root["span_id"]
 
     def test_turn_root_itself_has_no_parent(self, _setup_tracing):
         """The turn IS the trace root -- giving it a parent would bury it."""
@@ -582,6 +607,80 @@ class TestTurnNesting:
         tracing.emit_turn_trace(role="assistant", content="hi back")
         turns = _get_batch_calls(_setup_tracing)
         assert turns[-1]["parent_span_id"] is None
+
+    def test_inject_phase_child_parents_to_the_turn(self, _setup_tracing):
+        """A sub-agent fired during the inject phase runs BEFORE the turn is
+        emitted. It must still nest under that turn: left parentless it becomes
+        a second root of the same trace, and Langfuse then derives the trace's
+        name and input/output from whichever root it picks -- rendering the
+        turn as `llm:<caller>` instead of `session_turn_NNN`."""
+        tracing.begin_user_turn()
+        pending = tracing.snapshot_current_turn_trace_id()
+        tracing.add_llm_call_observation(
+            name="llm:inject_phase",
+            instruction="sys",
+            content="usr",
+            output="out",
+            model="m",
+            duration_ms=1.0,
+            trace_id=pending,
+        )
+        tracing.emit_turn_trace(role="user", content="hi")
+        tracing.emit_turn_trace(role="assistant", content="hi back")
+
+        turn = next(
+            t for t in _get_batch_calls(_setup_tracing) if t["trace_id"] == pending
+        )
+        child = next(
+            o
+            for o in _get_observation_calls(_setup_tracing)
+            if o["name"] == "llm:inject_phase"
+        )
+        assert child["parent_span_id"] == turn["span_id"]
+
+    def test_turn_keeps_its_own_name_and_payload(self, _setup_tracing):
+        """The turn root must end up named `session_turn_NNN` carrying the
+        turn's text, even when a child observation was created first."""
+        tracing.begin_user_turn()
+        pending = tracing.snapshot_current_turn_trace_id()
+        tracing.add_llm_call_observation(
+            name="llm:inject_phase",
+            instruction="sys",
+            content="usr",
+            output="out",
+            model="m",
+            duration_ms=1.0,
+            trace_id=pending,
+        )
+        tracing.emit_turn_trace(role="user", content="the user text")
+        tracing.flush_pending()  # user spoke, no reply -- emits the turn
+
+        turn = next(
+            t for t in _get_batch_calls(_setup_tracing) if t["trace_id"] == pending
+        )
+        assert turn["name"] == "session_turn_001"
+        assert turn["input"] == "the user text"
+
+
+class TestSessionTraceIdCapture:
+    def test_sdk_spans_do_not_hijack_the_session_trace_id(self, _setup_tracing):
+        """`_trace_id` is the OTel voice_session trace that session-level
+        scores attach to. It must come from a LiveKit span, never from one of
+        this module's own turn observations -- otherwise post-session scores
+        land on a single turn instead of the session."""
+        from types import SimpleNamespace
+
+        from langfuse._client.constants import LANGFUSE_TRACER_NAME
+
+        processor = tracing._SessionIdSpanProcessor()
+        sdk_span = MagicMock()
+        sdk_span.name = "session_turn_001"
+        sdk_span.instrumentation_scope.name = LANGFUSE_TRACER_NAME
+        sdk_span.context = SimpleNamespace(trace_id=0xABC)
+
+        with patch.object(tracing, "_trace_id", None):
+            processor.on_start(sdk_span)
+            assert tracing._trace_id is None
 
 
 class TestTopicCardBuffer:
