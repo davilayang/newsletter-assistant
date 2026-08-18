@@ -1,14 +1,18 @@
 # tests/knowledge/test_db_factory.py
 """knowledge._db.make_lazy_connect — factory behaviour regression suite."""
 
+import sqlite3
 import threading
 
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from knowledge import store
 from knowledge._db import (
     _connect,
+    _ensure_wal,
     get_user_version,
     make_lazy_connect,
     set_user_version,
@@ -111,3 +115,62 @@ def test_make_lazy_connect_concurrent_first_call_is_lock_guarded(
     assert errors == []
     assert len(init_calls) == 1  # bootstrap ran once, not once per thread
     assert seen == [0] * 8  # every thread saw the finished schema
+
+
+def test_connect_survives_contended_wal_switch_on_a_new_db(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Opening a brand-new DB must not fail because someone holds a lock.
+
+    SQLite refuses a contended journal_mode change with an immediate
+    SQLITE_BUSY, ignoring busy_timeout — so this used to raise in
+    milliseconds. The contended connection does NOT reach WAL; that is the
+    accepted degradation, and it warns so a stuck DB is diagnosable.
+    """
+    db = tmp_path / "contended.db"
+    holder = sqlite3.connect(db)
+    holder.execute("BEGIN EXCLUSIVE")
+    try:
+        with caplog.at_level("WARNING", logger="knowledge._db"):
+            # Opening must succeed. Reading is NOT asserted while the lock is
+            # held — SQLite legitimately blocks readers then, which is
+            # busy_timeout's business, not this function's.
+            with _connect(db) as conn:
+                holder.rollback()  # release, then confirm the conn is usable
+                assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert any(
+            "journal_mode=WAL contended" in r.message for r in caplog.records
+        ), "the degradation must be logged, not swallowed silently"
+    finally:
+        holder.close()
+
+    # Journal mode is persistent, so the next uncontended connection gets WAL.
+    with _connect(db) as conn:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_ensure_wal_reraises_errors_that_are_not_lock_contention() -> None:
+    """Only SQLITE_BUSY / SQLITE_LOCKED are tolerated. Any other
+    OperationalError means something is genuinely wrong with the database and
+    must reach the caller — including one carrying no `sqlite_errorcode` at
+    all, which is what a non-sqlite3 caller would raise."""
+
+    class _Boom:
+        def execute(self, _sql: str) -> None:
+            raise sqlite3.OperationalError("disk I/O error")
+
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
+        _ensure_wal(_Boom())  # type: ignore[arg-type]
+
+
+def test_ensure_wal_tolerates_a_real_busy_code() -> None:
+    """The tolerated path keys off SQLite's stable error code, not message text."""
+
+    class _Busy:
+        def execute(self, _sql: str) -> None:
+            exc = sqlite3.OperationalError("database is locked")
+            exc.sqlite_errorcode = 5  # SQLITE_BUSY
+            exc.sqlite_errorname = "SQLITE_BUSY"
+            raise exc
+
+    _ensure_wal(_Busy())  # type: ignore[arg-type]  # must not raise

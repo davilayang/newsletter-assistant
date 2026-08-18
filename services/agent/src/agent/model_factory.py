@@ -13,6 +13,7 @@ from core.config_loaders import load_models
 from core.llm.params import model_quirk_kwargs
 from livekit.agents.llm import LLM
 from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
+from livekit.agents.stt import STT
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
 from openai.types.shared import Reasoning
@@ -98,6 +99,9 @@ def _build_llm(
 
 _CHAIN_KEYS = ("primary", "secondary", "fallback")
 
+# STT providers build_agent_stt can construct.
+_STT_PROVIDERS = frozenset({"groq", "openai"})
+
 
 def build_llm_for(key: str = "primary") -> LLM[Any]:
     """Build one configured backend by its `config/models.yaml` key.
@@ -121,6 +125,34 @@ def build_agent_llm() -> LLMFallbackAdapter:
         attempt_timeout=model_config.get("attempt_timeout", 10.0),
         max_retry_per_llm=1,
     )
+
+
+def build_agent_stt() -> STT:
+    """Build the configured STT backend from the `stt` block in models.yaml.
+
+    Returned bare, NOT wrapped in `stt.FallbackAdapter`: the adapter reports
+    itself as model/provider, and LiveKit stamps those onto the `user_turn`
+    span, so wrapping erases which backend ran. A real chain also needs
+    `vad=`. No VAD needed here — `Agent.stt_node` already supplies one.
+    """
+    cfg = model_config["stt"]
+    provider = cfg["provider"]
+    if provider not in _STT_PROVIDERS:
+        raise ValueError(
+            f"Unsupported STT provider {provider!r}; "
+            f"supported: {', '.join(sorted(_STT_PROVIDERS))}"
+        )
+    kwargs: dict[str, Any] = {"model": cfg["model"]}
+    # Forward api_key only when configured. Both plugins treat an explicit ""
+    # as given and skip their own env lookup, so passing the unset Settings
+    # default would break a deployment that only exports the variable.
+    if api_key := _API_KEYS[provider]:
+        kwargs["api_key"] = api_key
+    if provider == "openai":
+        # No `prompt` — a vocabulary hint gets echoed back as a transcript on
+        # silence; see test_build_agent_stt_sends_no_prompt_to_openai.
+        return openai.STT(**kwargs)
+    return groq.STT(**kwargs)
 
 
 # `build_sub_agent_chain` used to live here. It moved into

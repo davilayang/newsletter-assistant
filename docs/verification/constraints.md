@@ -71,7 +71,16 @@ here live or die on cost, not cleverness.
     self-preference, 2410.21819). Sonnet-5 passed the 100-claim gold (leak-recall
     0.94); Haiku failed it (0.44, 3 leaks) — same task, untrusted instrument.
     *(Distinct from 11: 10 is whether the judge itself is reliable; 11 is whether prod
-    and eval score it on the same substrate — both must hold.)*
+    and eval score it on the same substrate — both must hold.)* The independence half
+    of this rule is now code-enforced, not just design discipline: which model judges
+    a live session is declared under `judges.session_scores` in `config/models.yaml`
+    (`core.verification.resolve_runtime_judge`, falling back to `claude-sonnet-5` only
+    when that role is undeclared), and `core.judges.assert_not_subject` refuses to
+    resolve a judge equal to `primary` or `sub_agent_primary` — the model producing
+    the `ask_about_content` answers this subsystem grades — even when a caller passes
+    an explicit `model=` override. When the five prompt-injection probes in the
+    `turn_decisions` merge gate were re-run under the declared cross-family judge
+    (previously run under a self-judging configuration), all five passed.
 11. **Prod and eval must score identically.** The numbered-source format is a
     single-writer shared by production and the offline eval runners, so scores can't
     drift. Any new verifier owes an offline eval path built on the same substrate.

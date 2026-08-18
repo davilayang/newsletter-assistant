@@ -70,7 +70,7 @@ uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limi
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
 ```
 
-Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `run_effects` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`) — both vars still gate test collection (and `EVAL_MODEL` still picks the model for `turn_decisions`'s `response_llm_judge` rubric checks), but for `turn_decisions` and `run_effects` (LLM mode) `EVAL_MODEL` no longer selects the model that answers the probe/fixture turn itself — that model, and its API surface, come from `config/models.yaml` via `agent.model_factory`.
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `run_effects` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`) — both vars gate whether these suites run at all, and neither picks a model. The model that answers a probe or fixture turn comes from `config/models.yaml` via `agent.model_factory`; the judge that grades it comes from that same file's `judges:` block, resolved by `packages/core/src/core/judges.py`, which refuses a judge that is also the subject.
 
 ## Improvement flywheel
 

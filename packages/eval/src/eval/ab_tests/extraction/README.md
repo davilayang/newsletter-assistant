@@ -31,8 +31,9 @@ head.
   threshold). `combined_card_quality_score` wraps all five into one
   `CardQualityScore`, used to rank candidate cards without paying for a
   full judge pass.
-- **LLM judge verdict** (`judges/`) — two judges (`gpt-4.1`,
-  `claude-sonnet-4-6`) compare variant A vs B pairwise. Each pair is run
+- **LLM judge verdict** (`judges/`) — two judges, declared in
+  `config/models.yaml`'s `judges.ab_tests.primary`/`.secondary` (currently
+  `gpt-4.1` and `claude-sonnet-4-6`), compare variant A vs B pairwise. Each pair is run
   twice with A and B swapped (position randomisation); only a
   *consistent* winner (both orderings agree) counts as a win —
   same-letter-twice is scored as position bias, i.e. a tie.

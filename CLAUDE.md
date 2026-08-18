@@ -198,6 +198,7 @@ packages/
     prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, extraction/, session_summary/, articulation/, ask_about_content/ subdirs (each holds <label>.md files; loader: core.prompts.get_prompt(family, label)); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — single source of truth for what production AND replay send the LLM); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
+    judges.py             # Judge registry — resolve_judge(role) reads the `judges:` block of config/models.yaml (roles: merge_gates, grader_validation, session_scores, ab_tests.primary/.secondary) and REFUSES when a judge resolves to the same model as `primary` (a model favours its own output). Lives in core, not eval, because core.verification's runtime scorers need it and core must never import eval; EVAL_JUDGE_MODEL overrides for ad-hoc runs and the guard still applies
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
 
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
@@ -238,7 +239,7 @@ packages/
 services/
   agent/src/agent/        # LiveKit voice agent — see services/agent/README.md for the full layout
     agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, per-turn Topic/Profile injection)
-    model_factory.py      # Voice-loop LLM/TTS FallbackAdapter chains from config/models.yaml (single-turn chains moved to core.llm)
+    model_factory.py      # Voice-loop STT + LLM/TTS FallbackAdapter chains from config/models.yaml (single-turn chains moved to core.llm). STT is deliberately NOT wrapped in a FallbackAdapter: that adapter reports itself as model/provider, and LiveKit stamps those onto the `user_turn` span, so wrapping a lone backend erases which STT ran
     help.py               # /help response loader (reads config/help.yaml)
     input.py              # Post-STT input rewrite (voice path only) — fixes Whisper garbles before /help, /stop, and LLM see them; reads config/stt_rewrites.yaml
     speech.py             # TTS speech pipeline helpers
@@ -270,7 +271,7 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
       AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
 
 config/                   # Runtime config files (not gitignored)
-  models.yaml             # LLM primary/fallback chain + TTS voice config; a backend declaring
+  models.yaml             # STT backend + LLM primary/fallback chain + TTS voice config + the `judges:` block (which model grades each eval surface — see core/judges.py); a backend declaring
                           #   `reasoning_effort` (low/medium/high) uses the OpenAI Responses API — the only
                           #   surface where a reasoning model can call tools, and where `temperature` is rejected;
                           #   backends without the key stay on Chat Completions (the Ollama fallback); coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted
@@ -339,7 +340,7 @@ tests/                    # Tests (stay at root)
 
 **Voice agent stack** (configurable via `config/models.yaml`):
 ```
-STT:  Groq Whisper (whisper-large-v3-turbo)
+STT:  OpenAI gpt-transcribe
 LLM:  OpenAI gpt-4.1-mini (primary, 5s timeout) → Ollama gemma4:31b (fallback)
 TTS:  Kokoro (local, http://localhost:3000/v1) → OpenAI gpt-4o-mini-tts (fallback)
 ```
@@ -389,7 +390,7 @@ The server exposes:
 1. GCP OAuth 2.0 credentials at `creds/gmail/credentials.json` (Google Cloud Console → Gmail API → Credentials → OAuth 2.0 Client IDs)
 2. `.env` file at project root — required keys (see `packages/core/src/core/config.py`):
    - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
-   - `GROQ_API_KEY` *(STT — Groq Whisper)*
+   - `GROQ_API_KEY` *(optional — Whisper STT; only for the documented `config/models.yaml` revert)*
    - `OPENAI_API_KEY` *(LLM/TTS fallback)*
    - `STORAGE_SECRET` *(signs NiceGUI browser session cookies — generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`)*
    - `OLLAMA_API_KEY` *(optional — if Ollama instance requires auth)*

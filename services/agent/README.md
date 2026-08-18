@@ -7,7 +7,7 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 | Subsystem | Role |
 |---|---|
 | `agent.py` | `NewsletterAssistant` + `AgentServer` — LiveKit wiring, per-turn context injection, STT→LLM→TTS pipeline |
-| `model_factory.py` | Builds LLM/TTS fallback chains from `config/models.yaml`. A backend declaring `reasoning_effort` uses the OpenAI Responses API (reasoning models cannot call tools on Chat Completions); others stay on Chat Completions, so the chain is mixed. |
+| `model_factory.py` | Builds the STT backend plus LLM/TTS fallback chains from `config/models.yaml`. The STT is returned bare, NOT in a FallbackAdapter — that adapter reports itself as the model/provider, which is what LiveKit stamps on the `user_turn` span, so wrapping a lone backend hides which STT ran. A backend declaring `reasoning_effort` uses the OpenAI Responses API (reasoning models cannot call tools on Chat Completions); others stay on Chat Completions, so the chain is mixed. |
 | `articulation.py` | `ArticulationCoachTask` — multi-turn apply-coaching `AgentTask`; coach turn attribution (`resolve_event_agent`) |
 | `memory/` | Session context, post-session summary generation; card composers live in `core.prompts.composers` |
 | `subscriptions/` | Per-source-type fetchers (email, RSS, YouTube) |
@@ -23,10 +23,10 @@ LiveKit voice agent. Reads Gmail Medium newsletters / podcasts / YouTube each mo
 Configured via `config/models.yaml`; each step has a fallback chain.
 
 ```
-STT:  Groq Whisper (whisper-large-v3-turbo)        — hardcoded in agent.py
+STT:  OpenAI gpt-transcribe               — from config/models.yaml
 LLM:  OpenAI gpt-5.6-luna (8s attempt) → Ollama gemma4:31b
 TTS:  Kokoro (via Kokoros server at localhost:3000) → OpenAI gpt-4o-mini-tts
-VAD:  silero (prewarmed at process startup)
+VAD:  silero via livekit-local-inference (AgentSession's bundled default)
 ```
 
 ## Folder layout
@@ -36,7 +36,7 @@ services/agent/
 ├── README.md                          ← this file
 ├── src/agent/
 │   ├── agent.py                       ← NewsletterAssistant + AgentServer
-│   ├── model_factory.py               ← build_agent_llm, build_agent_tts, build_coach_tts (LiveKit-shaped chains; sub-agent/classifier chains moved to core.llm)
+│   ├── model_factory.py               ← build_agent_stt, build_agent_llm, build_agent_tts, build_coach_tts (LiveKit-shaped chains; sub-agent/classifier chains moved to core.llm)
 │   ├── articulation.py                ← ArticulationCoachTask (apply-coaching AgentTask) + coach turn-attribution helpers
 │   ├── speech.py                      ← TTS text normaliser
 │   ├── tracing.py                     ← Langfuse OTel (module-level session state)
@@ -81,7 +81,7 @@ services/agent/
 
 | File | Knob |
 |---|---|
-| `config/models.yaml`            | LLM + TTS chains (primary, fallback, sub_agent); `coach_voice` overrides the apply-coaching TTS voice only |
+| `config/models.yaml`            | STT backend; LLM + TTS chains (primary, fallback, sub_agent); `coach_voice` overrides the apply-coaching TTS voice only |
 | `config/speech_replacements.yaml` | TTS regex rules (markdown stripping, acronyms, currency) |
 | `config/relations.yaml`         | Profile-fact taxonomy (valid keys for `update_profile`) |
 | `config/help.yaml`              | `/help` text + trigger phrases |

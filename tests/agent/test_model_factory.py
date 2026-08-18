@@ -221,3 +221,116 @@ def test_chat_completions_backend_kwargs_bind_to_the_real_plugin_signature() -> 
         model_factory._build_llm({"provider": "openai", "model": "gpt-4.1-mini"})
     sig = inspect.signature(lk_openai.LLM.__init__)
     sig.bind_partial(None, **mock_chat.call_args.kwargs)
+
+
+# ── build_agent_stt ──────────────────────────────────────────────────────────
+
+
+def test_build_agent_stt_reads_the_configured_model() -> None:
+    """Asserts a NON-shipping model so the test cannot pass against a
+    hardcoded literal — the shipping value is the string that used to be
+    hardcoded in agent.py, so asserting it would prove nothing."""
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "groq", "model": "distil-whisper-large-v3-en"}},
+    ):
+        with patch("agent.model_factory.groq.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert mock_stt.call_args.kwargs["model"] == "distil-whisper-large-v3-en"
+
+
+def test_build_agent_stt_preserves_the_identity_livekit_reports() -> None:
+    """LiveKit attributes the per-utterance `user_turn` span from the STT
+    object's public `.model` / `.provider`. Wrapping the backend in
+    stt.FallbackAdapter replaces them with "FallbackAdapter" / "livekit",
+    which silently destroys the record of which STT ran. Real plugin, no mock.
+    """
+    # Dummy key so this runs on a checkout with no GROQ_API_KEY: the plugin
+    # raises at construction when it can resolve no key at all.
+    with patch.dict(
+        model_factory._API_KEYS,
+        {"groq": "test-key-not-used", "openai": "test-key-not-used"},
+    ):
+        stt = model_factory.build_agent_stt()
+    assert stt.model == "gpt-transcribe"
+    assert stt.provider == "api.openai.com"
+
+
+def test_build_agent_stt_kwargs_bind_to_the_real_plugin_signature() -> None:
+    """A MagicMock-patched plugin accepts any kwarg; the real signature does
+    not. Same guard as the LLM backends — a rejected kwarg would crash every
+    session on connect, not fail a test."""
+    import inspect
+
+    from livekit.plugins import groq as lk_groq
+
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "groq", "model": "whisper-large-v3-turbo"}},
+    ):
+        with patch("agent.model_factory.groq.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    sig = inspect.signature(lk_groq.STT.__init__)
+    sig.bind_partial(None, **mock_stt.call_args.kwargs)
+
+
+def test_build_agent_stt_rejects_an_unknown_provider() -> None:
+    with patch.dict(
+        model_factory.model_config, {"stt": {"provider": "bogus", "model": "x"}}
+    ):
+        with pytest.raises(ValueError, match="groq"):
+            model_factory.build_agent_stt()
+
+
+# ── build_agent_stt: openai provider ─────────────────────────────────────────
+
+
+def test_build_agent_stt_builds_the_configured_openai_model() -> None:
+    with patch.dict(
+        model_factory.model_config,
+        {"stt": {"provider": "openai", "model": "gpt-4o-mini-transcribe"}},
+    ):
+        with patch("agent.model_factory.openai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    assert mock_stt.call_args.kwargs["model"] == "gpt-4o-mini-transcribe"
+
+
+def test_build_agent_stt_sends_no_prompt_to_openai() -> None:
+    """A vocabulary prompt gets echoed back as a transcript on silence —
+    10/14 non-speech clips with one, 0/14 without."""
+    with patch.dict(
+        model_factory.model_config,
+        {
+            "stt": {
+                "provider": "openai",
+                "model": "gpt-4o-mini-transcribe",
+                "keyterms": ["knowledge queue"],
+            }
+        },
+    ):
+        # dummy key: a failure prints call_args, and the real one must not leak
+        with patch.dict(model_factory._API_KEYS, {"openai": "test-key-not-used"}):
+            with patch("agent.model_factory.openai.STT") as mock_stt:
+                model_factory.build_agent_stt()
+    assert "prompt" not in mock_stt.call_args.kwargs
+
+
+def test_build_agent_stt_openai_kwargs_bind_to_the_real_plugin_signature() -> None:
+    """A MagicMock accepts any kwarg; the real class does not."""
+    import inspect
+
+    from livekit.plugins import openai as lk_openai
+
+    with patch.dict(
+        model_factory.model_config,
+        {
+            "stt": {
+                "provider": "openai",
+                "model": "gpt-4o-mini-transcribe",
+            }
+        },
+    ):
+        with patch("agent.model_factory.openai.STT") as mock_stt:
+            model_factory.build_agent_stt()
+    sig = inspect.signature(lk_openai.STT.__init__)
+    sig.bind_partial(None, **mock_stt.call_args.kwargs)
