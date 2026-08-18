@@ -374,6 +374,26 @@ findings about the agent: a fixture that ran **no assertions at all** (it would
 pass vacuously), and a `reproduces_failure` naming an assertion that **did not
 run** (a typo would otherwise read as "the bug is fixed").
 
+### Unmocked tool calls
+
+`all_tool_calls_mocked` runs on every fixture and fails when the agent called a
+tool the fixture has no rule for, naming the tool and its arguments. The call
+returns a conspicuous `[HARNESS] NO MOCK DEFINED...` string rather than `""`,
+because an empty result reads as a tool that legitimately returned nothing — and
+an agent answering sensibly about nothing looks like a pass. A miss **fails the
+run outright, whatever the fixture's lifecycle**: an expecting-failure fixture is
+satisfied by a failing assertion, so without that rule the miss could be the very
+failure that makes such a fixture green. A deliberate empty stays available as
+`result: ""`, which is a matched rule and therefore not a miss.
+
+### `nth: any`
+
+A rule's `nth` says which call to that tool it serves (default 1). In LLM mode the
+model decides how many times it calls a tool, so naming call numbers there is a
+guess — and a guess that is too low used to leave the extra call unmocked and
+silent. `nth: any` serves every call; an exact-`nth` rule takes precedence over it,
+so a fixture can script an interesting first call and blanket the rest.
+
 ## Sharing a fixture with `turn_decisions`
 
 When a fixture probes the same prompt variant in both categories (e.g.

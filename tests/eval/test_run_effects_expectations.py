@@ -145,3 +145,66 @@ def test_selftest_must_fail_the_assertion_it_is_named_for():
 def test_fixture_with_no_assertions_at_all_is_rejected():
     with pytest.raises(AssertionError, match="ran no assertions"):
         check_expectations(_fixture("healthy_kp_queue"), [])
+
+
+def test_an_unmocked_tool_call_fails_even_a_fixture_that_expects_failure():
+    """A bug__ fixture is SATISFIED by a failing assertion, so a mock miss landing as
+    one could become the very failure that makes it pass. The miss has to end the
+    run's verdict on its own, whatever the fixture's lifecycle."""
+    fixture = _fixture(
+        "bug__what_stuck_close",
+        reproduces_failure="all_tool_calls_mocked",
+        tracker="https://example.invalid/bug-3",
+    )
+    with pytest.raises(AssertionError, match="no mock"):
+        check_expectations(
+            fixture,
+            [
+                AssertionResult(
+                    passed=False,
+                    name="all_tool_calls_mocked",
+                    detail="no mock for recall({'query': 'x'}) at nth=1",
+                )
+            ],
+        )
+
+
+def test_mock_miss_is_recorded_as_a_failed_assertion_naming_the_call():
+    """The miss must arrive as a normal check result carrying tool, args and call
+    number — that is what turns a silent empty string into a one-line YAML fix."""
+    from eval.merge_gates.run_effects.runner import (
+        CapturedToolCall,
+        mock_coverage_assertion,
+    )
+
+    clean = mock_coverage_assertion(
+        [CapturedToolCall(name="recall", arguments={}, result="hits")]
+    )
+    assert clean.passed
+
+    missed = mock_coverage_assertion(
+        [
+            CapturedToolCall(
+                name="recall",
+                arguments={"query": "collagen"},
+                result="",
+                mock_miss=True,
+            )
+        ]
+    )
+    assert not missed.passed
+    assert "recall" in missed.detail and "collagen" in missed.detail
+
+
+def test_a_declared_empty_result_is_not_a_mock_miss():
+    """`result: ""` is how a fixture says it MEANT the tool to return nothing; two
+    fixtures rely on it to prove the empty-result check still fires."""
+    from eval.merge_gates.run_effects.runner import (
+        CapturedToolCall,
+        mock_coverage_assertion,
+    )
+
+    declared = mock_coverage_assertion(
+        [CapturedToolCall(name="fetch_subscription_item", arguments={}, result="")]
+    )
+    assert declared.passed

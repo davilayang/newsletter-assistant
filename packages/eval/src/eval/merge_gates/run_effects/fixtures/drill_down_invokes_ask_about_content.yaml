@@ -26,6 +26,7 @@
   mock_tools:
     fetch_subscription:
       - match: {source: kp_queue}
+        nth: any
         result: |
           Found 1 kp_queue item(s):
           1. Sparse Attention via Block-wise Hashing
@@ -33,6 +34,7 @@
              Source: kp_queue
     fetch_subscription_item:
       - match: {content_id: "kp_queue::sparse-attn"}
+        nth: any
         result: |
           # Sparse Attention via Block-wise Hashing
           ## Core idea
@@ -43,6 +45,7 @@
           - per-block routing
     ask_about_content:
       - match: {content_id: "kp_queue::sparse-attn"}
+        nth: any
         result: |
           Per-block routing assigns each query block to K expert heads
           via LSH bucketing. Each block's attention is computed against

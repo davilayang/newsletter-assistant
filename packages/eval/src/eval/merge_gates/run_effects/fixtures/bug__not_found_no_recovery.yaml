@@ -22,19 +22,12 @@
     # call returns empty and fails tool_result_non_empty — an unrelated failure
     # that masks whether the not-found recovery behaviour actually happened.
     # The *ask* is what this fixture makes fail, not the fetch.
-    # Two rules because the dispatcher serves one call per `nth`: a second
-    # listing call with no nth=2 rule falls through to an empty result, which
-    # fails an unrelated assertion and hides whether the recovery happened.
+    # `nth: any` — a live model decides how many times it looks the item up, so
+    # naming call numbers here would be a guess, and a guess that is too low leaves
+    # the extra call unmocked.
     fetch_subscription:
       - match: {}
-        nth: 1
-        result: |
-          Found 1 tldr_data item(s):
-          1. Zepto — unit economics of 10-minute delivery
-             ID: tldr_data::zepto-blog
-             Source: tldr_data
-      - match: {}
-        nth: 2
+        nth: any
         result: |
           Found 1 tldr_data item(s):
           1. Zepto — unit economics of 10-minute delivery
@@ -42,6 +35,7 @@
              Source: tldr_data
     fetch_subscription_item:
       - match: {}
+        nth: any
         result: |
           [content_id: tldr_data::zepto-blog]
           # Zepto — unit economics of 10-minute delivery
@@ -49,6 +43,7 @@
           Dark-store density is what makes sub-10-minute delivery viable.
     ask_about_content:
       - match: {}
+        nth: any
         result: "Content not found for tldr_data::zepto-blog. The article may not have been fetched yet."
 
   grounding:

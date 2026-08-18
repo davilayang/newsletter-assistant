@@ -30,6 +30,7 @@
       # agent legitimately varies between source= and content_id= here. A
       # narrower match returns empty and the turn under test never happens.
       - match: {}
+        nth: any
         result: |
           Found 1 kp_queue item(s):
           1. Gregor Hohpe — Async beats sync across time zones
@@ -40,6 +41,7 @@
       # agent legitimately varies between source= and content_id= here. A
       # narrower match returns empty and the turn under test never happens.
       - match: {}
+        nth: any
         result: |
           # Hohpe — Async beats sync across time zones
           ## Core idea

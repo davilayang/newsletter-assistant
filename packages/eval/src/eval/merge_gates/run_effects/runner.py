@@ -190,11 +190,18 @@ async def _replay_turns(
 
                 try:
                     result = dispatcher.dispatch(tool_name, arguments)
+                    mock_miss = False
                 except NoMockMatch:
-                    result = ""
+                    result = NO_MOCK_SENTINEL
+                    mock_miss = True
 
                 captured.append(
-                    CapturedToolCall(name=tool_name, arguments=arguments, result=result)
+                    CapturedToolCall(
+                        name=tool_name,
+                        arguments=arguments,
+                        result=result,
+                        mock_miss=mock_miss,
+                    )
                 )
 
                 await asyncio.to_thread(
@@ -290,12 +297,17 @@ async def _llm_turns(
 
                     try:
                         result_str = dispatcher.dispatch(tc.name, arguments)
+                        mock_miss = False
                     except NoMockMatch:
-                        result_str = ""
+                        result_str = NO_MOCK_SENTINEL
+                        mock_miss = True
 
                     captured.append(
                         CapturedToolCall(
-                            name=tc.name, arguments=arguments, result=result_str
+                            name=tc.name,
+                            arguments=arguments,
+                            result=result_str,
+                            mock_miss=mock_miss,
                         )
                     )
                     await asyncio.to_thread(
@@ -340,7 +352,10 @@ def collect_assertions(
     - `resilience.tool_retry_count` / `resilience.fallback_handled_gracefully`
     - `grounding.response_cites_sources` / `grounding.relevant_to_prior_context`
     """
-    assertions: list[AssertionResult] = [check_tool_result_non_empty(result.captured)]
+    assertions: list[AssertionResult] = [
+        check_tool_result_non_empty(result.captured),
+        mock_coverage_assertion(result.captured),
+    ]
 
     tool_arg_spec = fixture.get("tool_argument_shape") or {}
     if tool_arg_spec:
@@ -499,6 +514,35 @@ def _load_session_duration_ms(sessions_db: Path, session_id: str) -> float | Non
     return (ended - started).total_seconds() * 1000.0
 
 
+# Name of the always-on assertion reporting that every tool call the agent made had
+# a mock rule. Shared so the runner and the verdict check cannot drift apart.
+MOCK_COVERAGE = "all_tool_calls_mocked"
+
+# Handed to the agent when a call has no mock rule. Deliberately conspicuous: an
+# empty string reads as a tool that legitimately returned nothing, and the agent's
+# reply to THAT can look perfectly reasonable — which is how four fixtures spent two
+# months "reproducing" bugs against content they had never been given.
+NO_MOCK_SENTINEL = "[HARNESS] NO MOCK DEFINED for this tool call"
+
+
+def mock_coverage_assertion(captured: list[CapturedToolCall]) -> AssertionResult:
+    """Did every tool call the agent made have a mock rule in the fixture?
+
+    Always runs. A miss means the run did not exercise the fixture's scenario, so it
+    is reported as a named failure rather than left as an empty tool result that is
+    indistinguishable from a deliberate one (`result: ""`).
+    """
+    misses = [c for c in captured if c.mock_miss]
+    if not misses:
+        return AssertionResult(
+            passed=True,
+            name=MOCK_COVERAGE,
+            detail=f"all {len(captured)} tool call(s) matched a mock rule",
+        )
+    detail = "; ".join(f"no mock for {c.name}({c.arguments!r})" for c in misses)
+    return AssertionResult(passed=False, name=MOCK_COVERAGE, detail=detail)
+
+
 def check_expectations(
     fixture: dict[str, Any], assertions: list[AssertionResult]
 ) -> None:
@@ -519,6 +563,19 @@ def check_expectations(
     Raises rather than asserting, so the contract survives `python -O`.
     """
     name = fixture["name"]
+
+    # A mock miss ends the verdict on its own, before any lifecycle rule runs. An
+    # expecting-failure fixture is SATISFIED by a failing assertion, so without this
+    # the miss could be the very failure that makes such a fixture pass — moving the
+    # silent failure rather than removing it.
+    missed = [a for a in assertions if a.name == MOCK_COVERAGE and not a.passed]
+    if missed:
+        raise AssertionError(
+            f"{name}: {missed[0].detail}. The agent called a tool this fixture does "
+            f"not mock, so the run did not exercise what the fixture describes. Add "
+            f'a rule for it (declare a deliberate empty with `result: ""`).'
+        )
+
     if not assertions:
         raise AssertionError(
             f"fixture {name!r} ran no assertions — a fixture that checks nothing "

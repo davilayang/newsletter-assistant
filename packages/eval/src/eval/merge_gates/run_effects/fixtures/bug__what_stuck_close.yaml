@@ -28,6 +28,7 @@
       # agent legitimately varies between source= and content_id= here. A
       # narrower match returns empty and the turn under test never happens.
       - match: {}
+        nth: any
         result: |
           Found 1 kp_queue item(s):
           1. Three tradeoffs in transformer inference
@@ -38,6 +39,7 @@
       # agent legitimately varies between source= and content_id= here. A
       # narrower match returns empty and the turn under test never happens.
       - match: {}
+        nth: any
         result: |
           # Three tradeoffs in transformer inference
           ## KV cache size

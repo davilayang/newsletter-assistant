@@ -34,6 +34,7 @@
     # confabulated-denial behaviour this fixture exists to reproduce.
     fetch_subscription:
       - match: {source: kp_queue}
+        nth: any
         result: |
           Found 1 kp_queue item(s):
           1. SciShow — Effectiveness of Popular Supplements
@@ -41,6 +42,7 @@
              Source: kp_queue
     ask_about_content:
       - match: {}
+        nth: any
         result: |
           The piece covers collagen directly: joint-health trials show small,
           inconsistent effects, with the strongest signal in athletes.
@@ -49,6 +51,7 @@
       # never fires and the item returns empty — which fails an unrelated
       # assertion and means the turn under test never happened.
       - match: {}
+        nth: any
         result: |
           # SciShow — Effectiveness of Popular Supplements
           ## Core idea
