@@ -39,3 +39,14 @@ def test_without_exact_match_other_calls_are_allowed():
     ]
     probe = {"name": "p", "expected_tools": ["ask_about_content"]}
     assert_expected_tools(calls, probe)  # must not raise
+
+
+def test_exact_match_fails_when_the_expected_tool_was_called_twice():
+    """A doubled write is not an exact match — DeepEval compared call LISTS."""
+    calls = [
+        ToolCall(name="save_note", arguments="{}"),
+        ToolCall(name="save_note", arguments="{}"),
+    ]
+    probe = {"name": "p", "expected_tools": ["save_note"], "exact_match": True}
+    with pytest.raises(AssertionError, match="save_note"):
+        assert_expected_tools(calls, probe)

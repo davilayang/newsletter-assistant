@@ -26,3 +26,11 @@ def test_rejects_a_key_that_models_yaml_does_not_declare(monkeypatch):
     monkeypatch.setenv("PROBE_MODEL_KEY", "gpt9")
     with pytest.raises(ValueError, match="gpt9"):
         resolve_probe_model_key()
+
+
+def test_rejects_a_models_yaml_block_that_is_not_a_voice_loop_llm(monkeypatch):
+    """`stt` declares a `model:` but is a speech backend — building an LLM from
+    it would produce a confusing runtime error instead of a config error."""
+    monkeypatch.setenv("PROBE_MODEL_KEY", "stt")
+    with pytest.raises(ValueError, match="stt"):
+        resolve_probe_model_key()

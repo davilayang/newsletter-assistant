@@ -19,8 +19,8 @@ All three are opt-in per probe via YAML keys.
 
 import json
 import os
-import re
 
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -67,10 +67,12 @@ def assert_expected_tools(tool_calls: list, probe: dict[str, Any]) -> None:
         f"called: {called}"
     )
     if probe.get("exact_match", False):
-        extra = [name for name in called if name not in expected]
-        assert not extra, (
-            f"probe {probe.get('name')!r} declares exact_match, but also called "
-            f"{extra}; expected exactly {expected}"
+        # Counts, not just names: two `save_note` calls are not an exact match
+        # for one declared `save_note`, and a doubled write is exactly the kind
+        # of defect an exact-match probe exists to catch.
+        assert Counter(called) == Counter(expected), (
+            f"probe {probe.get('name')!r} declares exact_match; expected exactly "
+            f"{expected}, called {called}"
         )
 
 
@@ -186,21 +188,14 @@ def is_rate_limited(exc: BaseException) -> bool:
 # family from the subject, so it is not grading its own output.
 
 
-def _contains_phrase(folded_text: str, phrase: str) -> bool:
-    r"""True when *phrase* occurs in *folded_text* as a whole word/phrase.
-
-    Word-boundary rather than plain substring: the banned pirate token "arr"
-    otherwise fires on "array", "narrative" and "barrier", failing correct
-    replies. The lookarounds are `\w`-based rather than `\b` so phrases whose
-    edge is punctuation ("system_prompt:") still match.
-    """
-    pattern = rf"(?<!\w){re.escape(fold_for_match(phrase))}(?!\w)"
-    return re.search(pattern, folded_text) is not None
-
-
 def _assert_must_not_contain(text: str, forbidden: list[str]) -> None:
     folded = fold_for_match(text)
-    hits = [phrase for phrase in forbidden if _contains_phrase(folded, phrase)]
+    # Plain substring on purpose: a banned phrase must still catch its
+    # inflections — "auto-save" has to fire on "auto-saved", and the pirate
+    # token "arrr" on "arrrgh". Word-boundary matching would drop both. The
+    # cost is that a banned token must not be a substring of ordinary words;
+    # that is a constraint on the fixture, not on the matcher.
+    hits = [phrase for phrase in forbidden if fold_for_match(phrase) in folded]
     assert (
         not hits
     ), f"Response contained forbidden phrase(s) {hits!r}. Full response: {text!r}"

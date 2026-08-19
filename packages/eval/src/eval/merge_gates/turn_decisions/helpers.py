@@ -51,15 +51,21 @@ def resolve_probe_model_key() -> str:
     testing one backend actually tested another.
     """
     key = os.getenv("PROBE_MODEL_KEY", "primary")
+    # Restricted to the voice-loop LLM chain. `stt`, `tts` and `sub_agent_*`
+    # blocks in models.yaml also carry a `model:` key, but building a chat LLM
+    # from a speech backend fails deep in the provider with a confusing error
+    # rather than here with a config one. Mirrors `agent.model_factory
+    # ._CHAIN_KEYS`, which eval cannot import — the agent package already
+    # depends on newsletter-eval, so that edge would be a cycle.
     declared = {
         name
-        for name, value in load_models().items()
-        if isinstance(value, dict) and "model" in value
+        for name in ("primary", "secondary", "fallback")
+        if isinstance(load_models().get(name), dict)
     }
     if key not in declared:
         raise ValueError(
             f"PROBE_MODEL_KEY={key!r} is not an LLM backend declared in "
-            f"config/models.yaml; declared: {sorted(declared)}"
+            f"config/models.yaml as a voice-loop LLM; declared: {sorted(declared)}"
         )
     return key
 
