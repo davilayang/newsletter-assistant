@@ -47,3 +47,19 @@ def test_fails_when_the_argument_carries_the_wrong_value():
 
 def test_noop_when_the_probe_declares_nothing():
     assert_expected_tool_arguments([], {})  # must not raise
+
+
+def test_fails_when_an_earlier_call_to_the_same_tool_carried_the_wrong_value():
+    """A retry does not launder a bad first call.
+
+    `ask_about_content` loads a whole article's text by `content_id`; a wrong id
+    makes it answer confidently from a different article. If only the last call
+    were checked, that wrong load would be invisible to every assertion.
+    """
+    calls = [
+        ToolCall(name="ask_about_content", arguments='{"content_id": "WRONG"}'),
+        ToolCall(name="ask_about_content", arguments='{"content_id": "kp::1"}'),
+    ]
+    probe = {"expected_tool_arguments": {"ask_about_content": {"content_id": "kp::1"}}}
+    with pytest.raises(AssertionError, match="WRONG"):
+        assert_expected_tool_arguments(calls, probe)

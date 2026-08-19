@@ -15,6 +15,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **`PROBE_MODEL_KEY` selects which `config/models.yaml` backend the probes run against** (default `primary`), and an undeclared key raises instead of resolving to primary. Production's `build_agent_llm()` fallback chain stays out of the gate: a primary failure answered by the local Ollama fallback would be scored as if the primary produced it. `PROBE_MODEL_KEY=fallback` runs the fallback as a diagnostic, never as a merge blocker. (`packages/eval/src/eval/merge_gates/turn_decisions/helpers.py`)
 
+- **`expected_tool_arguments` now checks every call to a named tool, not just the last one.** The runner kept one argument dict per tool name, so a wrong first call followed by a correct retry passed every assertion — and a wrong `content_id` makes `ask_about_content` load a different article's full text and answer confidently from it, which no other check notices. (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
 - **Two probes' deterministic checks were narrower than the failure they name.** `shape_words_paraphrase_followup` accepted `"batch"` or `"KV"`, so a reply naming nobody ("at batch size 1 the KV cache dominates…") passed the probe that exists to require a named person — narrowed to `Andrej` / `Karpathy`. `extraction_usage_names_a_human` did not ban `"the guest"`, one phrase away from the abstractions it does ban. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
 ### Removed

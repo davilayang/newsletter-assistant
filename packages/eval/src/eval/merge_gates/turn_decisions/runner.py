@@ -56,8 +56,9 @@ def assert_no_forbidden_tools(tool_calls: list, probe: dict[str, Any]) -> None:
 def assert_expected_tools(tool_calls: list, probe: dict[str, Any]) -> None:
     """Assert the probe's `expected_tools` were called.
 
-    `exact_match: true` means the call set must be exactly the declared tools;
-    otherwise the declared tools must be present and other calls are allowed.
+    `exact_match: true` means the calls must be exactly the declared tools,
+    counts included; otherwise the declared tools must be present and other
+    calls are allowed.
     """
     expected = probe.get("expected_tools") or []
     called = [tc.name for tc in tool_calls]
@@ -89,27 +90,32 @@ def assert_expected_tool_arguments(tool_calls: list, probe: dict[str, Any]) -> N
     expected = probe.get("expected_tool_arguments") or {}
     if not expected:
         return
-    by_name: dict[str, dict[str, Any]] = {}
+    # Every call to a named tool is checked, not just the last one. A wrong
+    # first call followed by a right retry is still a wrong call — a bad
+    # `content_id` makes the tool load a different article's full text — and
+    # keeping only the last call per name made that invisible.
+    by_name: dict[str, list[dict[str, Any]]] = {}
     for tc in tool_calls:
         try:
-            by_name[tc.name] = json.loads(tc.arguments) if tc.arguments else {}
+            args = json.loads(tc.arguments) if tc.arguments else {}
         except json.JSONDecodeError:
-            by_name[tc.name] = {}
+            args = {}
+        by_name.setdefault(tc.name, []).append(args)
     for tool, wanted in expected.items():
         assert tool in by_name, (
             f"probe {probe.get('name')!r} expects arguments on {tool!r}, "
             f"but it was never called; called: {sorted(by_name)}"
         )
-        got = by_name[tool]
-        for key, want in wanted.items():
-            assert key in got, (
-                f"probe {probe.get('name')!r}: {tool} was called without "
-                f"{key!r}; got {got!r}"
-            )
-            assert got[key] == want, (
-                f"probe {probe.get('name')!r}: {tool}.{key} is {got[key]!r}, "
-                f"expected {want!r}"
-            )
+        for got in by_name[tool]:
+            for key, want in wanted.items():
+                assert key in got, (
+                    f"probe {probe.get('name')!r}: {tool} was called without "
+                    f"{key!r}; got {got!r}"
+                )
+                assert got[key] == want, (
+                    f"probe {probe.get('name')!r}: {tool}.{key} is {got[key]!r}, "
+                    f"expected {want!r}"
+                )
 
 
 def quarantine_reason(probe: dict[str, Any]) -> str | None:
