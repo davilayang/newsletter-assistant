@@ -231,8 +231,8 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
 async def ask_about_content(context: RunContext, content_id: str, question: str) -> str:
     """Drill-down tool — query the full source for specifics the summary doesn't have.
 
-    Reach for this when the user pushes past the Topic Card / extraction-summary
-    level: quotes, mechanisms, named examples, gaps, tradeoffs. The summary is
+    Reach for this when the user pushes past the extraction-summary level:
+    quotes, mechanisms, named examples, gaps, tradeoffs. The summary is
     a ~10x compression of the source; this tool is the path back to the full text.
 
     Each call is a fresh sub-agent invocation — call once per distinct user

@@ -8,9 +8,12 @@ Versioned markdown prompts shared across the OS. Five families today:
   — when it lands, it loads from here too. Labels: `v1`–`v4`,
   `v4-no-policy` (ablation); `v5` — forks `v4`, adds the
   save_note/save_brief Save-rubric section; `v6` — v5 plus the one-line
-  `**Apply-asks:**` routing pointer to `start_apply_coaching` (the line is
-  load-bearing: docstring-only routing measured 11/13 → 2/13 without it;
-  v5 stays line-free as the A/B baseline); `v7` —
+  `**Apply-asks:**` routing pointer to `start_apply_coaching` (load-bearing at
+  the time: docstring-only routing measured 11/13 → 2/13 without it; v5 stays
+  line-free as the A/B baseline). v8 drops that line again — its exit-ramps
+  section now names `start_apply_coaching` with its cues, which v5/v6 did not,
+  so the routing coverage moved rather than disappeared; verified over 5 runs of
+  the apply-routing probes with the line absent; `v7` —
   forks `v6` and resolves misheard subscription names against the
   registry, since the prompt's only prior garble guidance ("match the
   user's intent even if STT garbled words") was unbounded and the model
