@@ -99,3 +99,22 @@ from agent.model_factory import build_llm_for  # noqa: E402
 from eval._shared.prod_llm import register_llm_provider  # noqa: E402
 
 register_llm_provider(build_llm_for)
+
+
+@pytest.fixture(autouse=True)
+def _placeholder_openai_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give offline unit tests a syntactically-valid OpenAI key.
+
+    Tests that construct a real plugin object (`build_agent_tts` falling back to
+    OpenAI TTS when the local Kokoro server is unreachable) fail at construction
+    without one, even though they never issue a request. They used to pass by
+    accident: the `deepeval` pytest plugin loaded `.env` into the environment on
+    import, so a developer's real key was ambient. Dropping that dependency
+    removed the side effect and left the tests depending on a credential no
+    task supplies — `poe test` declares no `envfile`.
+
+    Set only when absent, so a real key (an eval run, a deliberate live check)
+    still wins.
+    """
+    if not os.getenv("OPENAI_API_KEY"):
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test-placeholder-not-a-real-key")

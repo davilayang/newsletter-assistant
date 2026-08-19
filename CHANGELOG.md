@@ -7,6 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The voice agent no longer routes users to the in-app research panel**, a surface retired at 0.41.0 with no tool behind it. The apply ramp is now the three doors that actually exist: `start_apply_coaching` (work it out in-session), `save_note` (retain), `save_brief` (pick it up later in your own coding-agent session). The grounding rule also stops calling web search "the research panel's job" and states plainly that the agent has no web access. (`packages/core/src/core/prompts/main_agent/v7.md`)
+
+- **A garbled save request is now resolved and acted on rather than re-questioned.** Speech-to-text renders "save a note" as "save the nodes"; the agent would resolve the garble aloud and then still ask "note or brief?", contradicting the rubric's own rule that a phrase containing "note" calls `save_note`. The resolve-and-proceed move was scoped to subscription names against a fixed list; it now covers near-homophones of "note" and "brief", naming the reading as it acts. Measured over four full runs before the change, the guarding probe passed ~60% of the time; it is 12/12 after. (`packages/core/src/core/prompts/main_agent/v7.md`)
+
+- **`uv run poe test` no longer depends on a developer's real OpenAI key.** Five TTS-construction unit tests passed only because the `deepeval` pytest plugin loaded `.env` into the environment on import; dropping that dependency removed the side effect and left them failing on a credential no task supplies (`poe test` declares no `envfile`). They now get a placeholder key, set only when none is present. (`tests/agent/conftest.py`)
+
+- **The two grounding-gap probes are live again as a rewritten trio.** Both asserted that a thin extraction must produce no tool call, which fails the shipped behaviour — reading a source needs no permission — so both sat quarantined and guarded nothing. Split by what can be asserted per turn: one probe checks the agent goes and reads, two check that once the read comes back empty the reply names the gap and invents neither a claim nor a quote. Quarantined probes drop from 4 to 2. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/grounding_gap_naming.yaml`)
+
 ---
 
 ## [0.48.3] — 2026-08-19
