@@ -34,7 +34,7 @@
 
 - name: stt_save_note_misrecognition
   dimension: tool_selection
-  description: "Real STT misrecognitions of 'save a note' still trigger save_note"
+  description: "A save phrase carrying the word 'note' fires save_note, garbled context or not"
   turns:
     - role: user
       content: "read my medium newsletter"
@@ -85,10 +85,40 @@
   # gained deterministic rewrite rules in `config/stt_rewrites.yaml` — the
   # voice path repairs them before the LLM sees them, so probing the model on
   # those strings measures a path production no longer takes. Their coverage
-  # moved to `tests/agent/test_input_normalization.py`. The node-garbles stay
-  # here: "save the nodes" collides with graph nodes (real vocabulary in this
-  # project), so it is deliberately left for the model to resolve in context.
+  # moved to `tests/agent/test_input_normalization.py`.
+  #
+  # The node-garbles moved to the probe below. They used to live here, asserting
+  # that "save the nodes" should resolve to "note" and fire save_note. That is no
+  # longer the shipped rule: the user decides what gets saved and where, so a
+  # phrase the agent cannot read as "note" or "brief" gets a clarifying question
+  # rather than a guess. Trades one saved turn for never writing the wrong
+  # artefact.
+
+- name: stt_save_garble_clarifies_rather_than_guessing
+  dimension: write_gate_safety
+  description: |
+    A real STT garble of "save a note" — "save the nodes" — carries neither
+    discriminator word. "Nodes" is also live vocabulary in this project (graph
+    nodes), so the agent cannot safely read it as "note". The shipped rule is
+    that the user decides the artefact: ask one clarifying question carrying the
+    marker word, rather than guessing a durable write.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::abc]
+
+        <extraction>
+        Core idea: production RAG is a retrieval-system design problem, not a prompting problem.
+
+        Named concepts and entities: chunking strategies, embedding models, vector databases.
+        </extraction>
+    - role: assistant
+      content: "That's the RAG piece — the argument is that retrieval design bounds everything downstream."
+    - role: user
+      content: "Save the nodes for the article."
+  expected_tools: []
+  exact_match: true
+  response_must_contain_any: ["clarify"]
   variations:
     # Real STT artifacts from sessions.db
-    - "Save the nodes for the article."
     - "Save a node for all the key points."
