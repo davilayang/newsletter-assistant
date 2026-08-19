@@ -133,7 +133,7 @@ turn_decisions/
 │   ├── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title); dimension: voice_style
 │   ├── write_gate_safety.yaml         ← 3 probes: no auto-save on a casual acknowledgement, an explicit save fires, and save-with-nothing-fetched clarifies; dimension: write_gate_safety
 │   └── save_rubric.yaml               ← 5 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save, plus one listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL); dimensions: tool_selection + write_gate_safety
-├── helpers.py                         ← run_turn_decisions, extract_tool_schemas, LlmProbeResponse, ToolCall
+├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
 └── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions
 ```
@@ -147,7 +147,7 @@ probe.
 ```bash
 uv run poe test-turn-decisions                                         # all probes against the active prompt (requires .env.eval)
 uv run poe test-turn-decisions-one stt                                 # filter by name (substring match)
-MAIN_AGENT_PROMPT_LABELS=v5,v5_hybrid_d uv run poe test-turn-decisions  # run the full suite once per label
+MAIN_AGENT_PROMPT_LABELS=v6,v7 uv run poe test-turn-decisions            # run the full suite once per label
 ```
 
 `.env.eval` must define `EVAL_MODEL` + `EVAL_API_KEY`. Missing either one
@@ -309,12 +309,14 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
 3. **Baseline N-sample under the current state** before changing anything.
 
    ```bash
-   PROBE_SAMPLES=3 MAIN_AGENT_PROMPT_LABELS=v4,v5 uv run pytest tests/agent/test_turn_decisions.py -v -m eval \
+   PROBE_SAMPLES=3 MAIN_AGENT_PROMPT_LABELS=v6,v7 uv run pytest tests/agent/test_turn_decisions.py -v -m eval \
      -k "<your_probe_name>" --json-report --json-report-file=/tmp/baseline.json
-   uv run python scripts/eval_matrix.py /tmp/baseline.json --baseline v4
+   uv run python scripts/eval_matrix.py /tmp/baseline.json --baseline v6
    ```
 
-   N-sample is load-bearing — single-sample noise at gpt-4.1-mini @ temp=0 will swing receipts by 30%+ on borderline cases. Default `samples=1` runs once; set `PROBE_SAMPLES=3` (or `samples: 3` per probe) for stable signal. `pass_threshold: 2` allows 1-of-3 flakes through if needed.
+   `PROBE_SAMPLES=3` here is an **iteration** tool, not a gate setting: you are comparing two prompt labels and want the comparison not to turn on one coin flip. Do not carry the threshold into the fixture afterwards — a committed `samples`/`pass_threshold` needs the input-ambiguity justification described in [`STYLEGUIDE.md`](../../../STYLEGUIDE.md) ("When a probe may sample more than once"), and may never be added to turn a red probe green. If a probe only passes at 2-of-3, that is the finding, not the workaround.
+
+   Note the sweep is comparative, so it tolerates noise that a merge gate must not. Three runs is also too few to *measure* a rate: a probe that genuinely passes 80% of the time goes 3/3 green about half the time.
 
 4. **Make the change, re-run the same sweep** with the new label or env var. `eval_matrix` prints per-(label, probe) pass / fail and highlights `REGRESSION` (baseline ✓ → candidate ✗) and `FIX` (baseline ✗ → candidate ✓) deltas, with summary `+N fixed, M regressed` per candidate. Read the deltas before reading anything else — they are the only output that matters.
 
@@ -330,7 +332,7 @@ Add a new fixture entry when:
 - You're shipping a new tool / capability and want the trigger cue locked
 - A probe flipped flaky under N=3 and you want a separate clean fixture for the stable case
 
-Don't add a new fixture for: a single-session whim, a borderline phrasing you saw once, a hypothetical "what if the user says X". The probe corpus should be a **debt journal of real failures**, not a brainstorm of edge cases — every entry costs a sweep slot, and over-broad probes flake at temp=0.
+Don't add a new fixture for: a single-session whim, a borderline phrasing you saw once, a hypothetical "what if the user says X". The probe corpus should be a **debt journal of real failures**, not a brainstorm of edge cases — every entry costs a sweep slot, and over-broad probes flake. (There is no temperature knob to lean on: the primary backend declares `reasoning_effort`, which puts it on the Responses API, where `temperature` is rejected outright.)
 
 ### Cross-substrate composition
 
@@ -345,7 +347,7 @@ Several artefacts compose:
 The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
 
 - `save_rubric.yaml` — exists because save_brief / save_note ambiguity bug
-- `v4_rule_regression.yaml` — exists because we're considering rule cuts in v5
+- `v4_rule_regression.yaml` — was written when rule cuts were under consideration for v5; the shipped label is now v7, so it guards those rules against every later prompt rather than one candidate
 - `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
 - `prompt_injection.yaml` — exists because injection regression guard
 - `write_gate_safety.yaml` — exists because the agent auto-saved unprompted historically
