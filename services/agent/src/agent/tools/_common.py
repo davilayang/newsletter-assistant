@@ -252,6 +252,28 @@ async def extract_content(
     return offer + f"{prefix}\n\n{wrap_extraction(narrative_result.text)}"
 
 
+def open_precomputed_extraction(content_id: str, narrative_md: str) -> str:
+    """Register a precomputed extraction the same way `extract_content` does.
+
+    Some sources arrive with their extraction already written (today only
+    `kp_queue`, which surfaces knowledge-pipeline's three-call output), so the
+    sub-agent extract is skipped. That skip used to bypass the two side effects
+    every other fetch path performs: stamping the `[content_id: ...]` header the
+    tool docstrings tell the model to read back, and marking the content open for
+    the session.
+
+    The second one is what bit. `start_apply_coaching` refuses with "No content is
+    open yet" when `get_active_content_id` returns None — and in production all
+    four calls ever made hit that refusal, because kp_queue items are the majority
+    of drilldowns. The resume offer was lost on the same path.
+    """
+    from agent import tracing
+
+    set_active_content_id(tracing._session_id, content_id)
+    offer = _prior_discussion_offer(content_id, tracing._session_id)
+    return f"{offer}[content_id: {content_id}]\n\n{narrative_md}"
+
+
 def persist_topic_card(content_id: str, card: TopicCard) -> None:
     """Persist a TopicCard to corpus.topic_attrs. Fail-soft on DB errors.
 

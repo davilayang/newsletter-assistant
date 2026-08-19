@@ -23,6 +23,7 @@ from agent.subscriptions._handlers import get_handler
 
 from ._common import (
     extract_content,
+    open_precomputed_extraction,
     persist_topic_card,
     spawn_publish_followups,
     validate_url,
@@ -219,8 +220,10 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
                 context, cached.content_id, override.followups.questions
             )
         # Speak kp's narrative (the rich intro). No narrative → override is
-        # None (handled above), so this path always has one.
-        return override.narrative_md
+        # None (handled above), so this path always has one. Routed through
+        # open_precomputed_extraction so skipping OUR extract doesn't also skip
+        # the header and the session's active content_id.
+        return open_precomputed_extraction(cached.content_id, override.narrative_md)
 
     return await extract_content(
         content, content_id, caller="fetch_user_content", context=context

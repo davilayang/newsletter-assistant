@@ -537,7 +537,13 @@ async def test_fetch_subscription_item_kp_queue_prepends_cache_tier_and_uses_kp_
     mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
     # extract_override returned kp's artifacts → sub-agent extract skipped.
     mock_llm.assert_not_called()
-    assert result == kp_narrative
+    # The precomputed path now carries the same [content_id: ...] header and
+    # session registration as the sub-agent path, so the narrative is embedded
+    # rather than returned bare. Asserting equality here is what let the
+    # missing header ship: start_apply_coaching reads the session's active
+    # content_id and refused on every kp_queue item in production.
+    assert kp_narrative in result
+    assert "[content_id: " in result
     # TopicCard mirrored into NA's corpus and chips published — same
     # downstream wiring as the sub-agent extraction path.
     mock_persist.assert_called_once()
@@ -617,7 +623,13 @@ async def test_fetch_subscription_item_kp_queue_speaks_narrative_over_topic_card
         )
 
     # Spoken intro is the narrative, not the Topic Card.
-    assert result == kp_narrative
+    # The precomputed path now carries the same [content_id: ...] header and
+    # session registration as the sub-agent path, so the narrative is embedded
+    # rather than returned bare. Asserting equality here is what let the
+    # missing header ship: start_apply_coaching reads the session's active
+    # content_id and refused on every kp_queue item in production.
+    assert kp_narrative in result
+    assert "[content_id: " in result
     mock_llm.assert_not_called()
     # Topic Card still mirrored into corpus for the next-turn injection.
     mock_persist.assert_called_once()
@@ -692,7 +704,13 @@ async def test_fetch_subscription_item_returns_md_when_publish_followups_raises(
             content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
-    assert result == kp_narrative
+    # The precomputed path now carries the same [content_id: ...] header and
+    # session registration as the sub-agent path, so the narrative is embedded
+    # rather than returned bare. Asserting equality here is what let the
+    # missing header ship: start_apply_coaching reads the session's active
+    # content_id and refused on every kp_queue item in production.
+    assert kp_narrative in result
+    assert "[content_id: " in result
 
 
 @pytest.mark.asyncio
@@ -870,7 +888,13 @@ async def test_fetch_subscription_item_skips_filler_on_fast_cache_hit():
             content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
-    assert result == kp_narrative
+    # The precomputed path now carries the same [content_id: ...] header and
+    # session registration as the sub-agent path, so the narrative is embedded
+    # rather than returned bare. Asserting equality here is what let the
+    # missing header ship: start_apply_coaching reads the session's active
+    # content_id and refused on every kp_queue item in production.
+    assert kp_narrative in result
+    assert "[content_id: " in result
 
     # No filler — the fetch completed inside the grace window.
     say_texts = [call.args[0] for call in ctx.session.say.call_args_list]

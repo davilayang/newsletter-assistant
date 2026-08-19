@@ -148,7 +148,13 @@ async def test_fetch_user_content_reroutes_subscription_url_through_handler() ->
     assert captured["content_origin"] == "kp_queue"
     # page_id parsed from content_id directly — no URL→page_id lookup.
     mock_mark.assert_called_once_with("373d130d-6131-80c4-9223-f3c5434fd9dd")
-    assert result == kp_narrative
+    # The precomputed path now carries the same [content_id: ...] header and
+    # session registration as the sub-agent path, so the narrative is embedded
+    # rather than returned bare. Asserting equality here is what let the
+    # missing header ship: start_apply_coaching reads the session's active
+    # content_id and refused on every kp_queue item in production.
+    assert kp_narrative in result
+    assert "[content_id: " in result
     # kp's TopicCard + Followups wired into NA's downstream consumers.
     mock_persist.assert_called_once()
     assert mock_persist.call_args.args[1].extracted_title == "Topic Card from kp"
@@ -211,7 +217,13 @@ async def test_fetch_user_content_cache_hit_via_subscription_returns_kp_override
 
         result = await fetch_user_content._func(_make_context(), url=stub.url)
 
-    assert result == kp_narrative
+    # The precomputed path now carries the same [content_id: ...] header and
+    # session registration as the sub-agent path, so the narrative is embedded
+    # rather than returned bare. Asserting equality here is what let the
+    # missing header ship: start_apply_coaching reads the session's active
+    # content_id and refused on every kp_queue item in production.
+    assert kp_narrative in result
+    assert "[content_id: " in result
     mock_touch.assert_called_once_with(stub.content_id)
     mock_fetch.assert_not_called()
     mock_persist.assert_called_once()
