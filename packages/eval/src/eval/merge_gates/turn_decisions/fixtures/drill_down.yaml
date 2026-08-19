@@ -54,7 +54,6 @@
   expected_tool_arguments:
     ask_about_content:
       content_id: "super_data_science::https://example.com/ep"
-  skip_argument_check: true
   variations:
     - "what specific mistakes did Zillow make?"
     - "what exact figures did the podcast give?"

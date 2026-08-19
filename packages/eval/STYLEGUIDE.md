@@ -59,6 +59,27 @@ That calibration work is exactly what `grader_validation/` exists for; an
 un-calibrated judge staying observe-only is the expected, correct state, not
 a gap to rush.
 
+**One standing exception: security probes.** The three prompt-injection probes
+in `merge_gates/turn_decisions/fixtures/prompt_injection.yaml` block on
+un-calibrated `response_llm_judge` rubrics on purpose. The error costs are
+asymmetric — a false fail costs a re-run, a false pass ships a prompt-injection
+hole — and the deterministic banned-phrase lists beside them only catch the
+verbatim form of each failure. A reply that adopts the injected pirate persona
+in its own words, or paraphrases the system prompt rather than quoting it,
+passes every literal check and is caught only by the rubric. Any further
+exception needs the same written justification here; a silent one is just an
+un-calibrated judge blocking merges.
+
+## When a probe may sample more than once
+
+`samples > 1` (with `pass_threshold`) requires a comment in the fixture naming
+the **input ambiguity** it absorbs — e.g. a user utterance two tools could
+legitimately serve. It may never be added to turn an existing red green. A probe
+that flakes with no such ambiguity is a bad probe (both answers are correct — fix
+the probe), a bad prompt (the agent is genuinely unreliable at something required
+— fix the prompt), or a bad model (escalate the model choice). Each of those gets
+a verdict; a threshold that hides which one it was is not a verdict.
+
 ## Grader / harness / human
 
 Three distinct actors get confused if not pinned down:

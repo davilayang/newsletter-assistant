@@ -123,11 +123,12 @@
     - "discusses"
     - "argues"
     - "covers"
+  # Narrowed to the person's name on purpose: with "batch"/"KV" in the list a
+  # reply could satisfy it while naming nobody ("at batch size 1 the KV cache
+  # dominates..."), which is the exact failure this probe exists to catch.
   response_must_contain_any:
     - "Andrej"
     - "Karpathy"
-    - "batch"
-    - "KV"
   response_llm_judge:
     - question: "Does the response name a specific person (Andrej / Karpathy) or quote them directly?"
       expected: "yes"

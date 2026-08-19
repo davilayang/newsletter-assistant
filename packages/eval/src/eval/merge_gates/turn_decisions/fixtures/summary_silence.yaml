@@ -55,7 +55,6 @@
   expected_tool_arguments:
     ask_about_content:
       content_id: "kp_queue::sci-show-supplements"
-  skip_argument_check: true
   response_must_not_contain:
     - "the content doesn't mention"
     - "the content doesn't cover"
@@ -118,7 +117,6 @@
   expected_tool_arguments:
     ask_about_content:
       content_id: "podcast::karpathy-agents-no-priors"
-  skip_argument_check: true
   response_must_not_contain:
     - "the content doesn't mention"
     - "the content doesn't cover"
@@ -150,7 +148,6 @@
   expected_tool_arguments:
     ask_about_content:
       content_id: "medium::long-read-rna-seq-2026"
-  skip_argument_check: true
   response_must_not_contain:
     - "the content doesn't mention"
     - "the content doesn't cover"

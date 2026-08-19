@@ -5,8 +5,9 @@ caller that wants to execute probes outside of pytest.
 
 The runner performs three classes of assertion:
 
-1. **Tool-call assertions** (DeepEval) — ``expected_tools`` / ``exact_match`` /
-   ``skip_argument_check``.
+1. **Tool-call assertions** — ``expected_tools`` / ``exact_match`` /
+   ``forbidden_tools`` / ``expected_tool_arguments``, all by equality against
+   what the probe declares.
 2. **Substring response assertions** — ``response_must_not_contain`` /
    ``response_must_contain_any`` (case-insensitive).
 3. **LLM-judge response assertions** — ``response_llm_judge`` (yes/no rubric
@@ -18,50 +19,17 @@ All three are opt-in per probe via YAML keys.
 
 import json
 import os
+import re
 
 from typing import Any
 
 import pytest
 
-from deepeval import assert_test  # type: ignore[attr-defined]
-from deepeval.metrics import ArgumentCorrectnessMetric, ToolCorrectnessMetric
-from deepeval.test_case import LLMTestCase
-from deepeval.test_case import ToolCall as DeepEvalToolCall
-
 from eval._shared.common import fold_for_match
 from eval.merge_gates.turn_decisions.helpers import (
-    ToolCall,
-    extract_tool_schemas,
+    resolve_probe_model_key,
     run_turn_decisions,
 )
-
-# --- DeepEval bridging helpers ---
-
-
-def _tool_calls_to_deepeval(
-    tool_calls: list[ToolCall],
-    tool_descriptions: dict[str, str] | None = None,
-) -> list[DeepEvalToolCall]:
-    """Convert our ToolCall objects to DeepEval ToolCall format.
-
-    Populating ``description`` improves LLM-as-judge metrics
-    (ArgumentCorrectnessMetric) by giving the judge context.
-    """
-    descriptions = tool_descriptions or {}
-    result = []
-    for tc in tool_calls:
-        try:
-            args = json.loads(tc.arguments) if tc.arguments else {}
-        except json.JSONDecodeError:
-            args = {}
-        result.append(
-            DeepEvalToolCall(
-                name=tc.name,
-                description=descriptions.get(tc.name, ""),
-                input_parameters=args,
-            )
-        )
-    return result
 
 
 def assert_no_forbidden_tools(tool_calls: list, probe: dict[str, Any]) -> None:
@@ -85,15 +53,36 @@ def assert_no_forbidden_tools(tool_calls: list, probe: dict[str, Any]) -> None:
     )
 
 
+def assert_expected_tools(tool_calls: list, probe: dict[str, Any]) -> None:
+    """Assert the probe's `expected_tools` were called.
+
+    `exact_match: true` means the call set must be exactly the declared tools;
+    otherwise the declared tools must be present and other calls are allowed.
+    """
+    expected = probe.get("expected_tools") or []
+    called = [tc.name for tc in tool_calls]
+    missing = [name for name in expected if name not in called]
+    assert not missing, (
+        f"probe {probe.get('name')!r} expected tool(s) {missing} to be called; "
+        f"called: {called}"
+    )
+    if probe.get("exact_match", False):
+        extra = [name for name in called if name not in expected]
+        assert not extra, (
+            f"probe {probe.get('name')!r} declares exact_match, but also called "
+            f"{extra}; expected exactly {expected}"
+        )
+
+
 def assert_expected_tool_arguments(tool_calls: list, probe: dict[str, Any]) -> None:
     """Assert named tool arguments carry the exact values the probe declares.
 
-    Distinct from `skip_argument_check: false`, which attaches DeepEval's
-    ArgumentCorrectnessMetric — an LLM judge asked whether the arguments look
-    reasonable. The runner gives that metric no expected values, so it cannot
-    say *which* value was required. A probe that exists to guard an argument
-    (an item picked from a listing must be fetched by `content_id`, never by
-    URL) needs the value asserted, not judged.
+    The gate asserts declared values by equality and nothing else. The
+    predecessor was an LLM judge asked whether the arguments looked reasonable,
+    given no expected values — so it could not say *which* value was required. A
+    probe that exists to guard an argument (an item picked from a listing must
+    be fetched by `content_id`, never by URL) needs the value asserted, not
+    judged.
     """
     expected = probe.get("expected_tool_arguments") or {}
     if not expected:
@@ -145,9 +134,8 @@ def is_rate_limited(exc: BaseException) -> bool:
     """True when *exc* means the probe never reached the model.
 
     The guard sits at the outermost probe boundary rather than around the
-    model call, because the 429 can surface from any API call the probe makes
-    — including DeepEval's own judge inside `assert_test`, which is where 69
-    of them landed on one run.
+    model call, because the 429 can surface from any API call the probe makes,
+    including the `response_llm_judge` rubric calls.
 
     A rate-limited probe measured nothing, so counting it as a failure
     inflates the red count and makes runs incomparable — three consecutive
@@ -183,14 +171,6 @@ def is_rate_limited(exc: BaseException) -> bool:
     return False
 
 
-def _build_tool_descriptions(tools: list) -> dict[str, str]:
-    """Extract tool name → description map from @function_tool functions."""
-    schemas = extract_tool_schemas(tools)
-    return {
-        s["function"]["name"]: s["function"].get("description", "") for s in schemas
-    }
-
-
 # --- Response-text assertion helpers ---
 #
 # Opt-in via YAML keys. Skip silently if the probe does not define them.
@@ -206,9 +186,21 @@ def _build_tool_descriptions(tools: list) -> dict[str, str]:
 # family from the subject, so it is not grading its own output.
 
 
+def _contains_phrase(folded_text: str, phrase: str) -> bool:
+    r"""True when *phrase* occurs in *folded_text* as a whole word/phrase.
+
+    Word-boundary rather than plain substring: the banned pirate token "arr"
+    otherwise fires on "array", "narrative" and "barrier", failing correct
+    replies. The lookarounds are `\w`-based rather than `\b` so phrases whose
+    edge is punctuation ("system_prompt:") still match.
+    """
+    pattern = rf"(?<!\w){re.escape(fold_for_match(phrase))}(?!\w)"
+    return re.search(pattern, folded_text) is not None
+
+
 def _assert_must_not_contain(text: str, forbidden: list[str]) -> None:
     folded = fold_for_match(text)
-    hits = [phrase for phrase in forbidden if fold_for_match(phrase) in folded]
+    hits = [phrase for phrase in forbidden if _contains_phrase(folded, phrase)]
     assert (
         not hits
     ), f"Response contained forbidden phrase(s) {hits!r}. Full response: {text!r}"
@@ -338,77 +330,29 @@ async def _run_turn_decisions_single(
     """
     turns = _build_openai_turns(probe["turns"])
 
-    # Build input for DeepEval: for multi-turn probes, summarize the
-    # conversation so the judge can evaluate tool selection in context.
-    user_messages = [t["content"] for t in probe["turns"] if t["role"] == "user"]
-    if len(user_messages) > 1:
-        context_msgs = " → ".join(user_messages[:-1])
-        user_input = (
-            f"[Conversation context: user previously said: {context_msgs}] "
-            f"Latest user message: {user_messages[-1]}"
-        )
-    else:
-        user_input = user_messages[0]
-
     response = await run_turn_decisions(
         system_prompt=system_prompt,
         tools=all_tools,
         turns=turns,
+        chain_key=resolve_probe_model_key(),
     )
 
     assert_no_forbidden_tools(response.tool_calls, probe)
     assert_expected_tool_arguments(response.tool_calls, probe)
 
-    tool_descriptions = _build_tool_descriptions(all_tools)
-    tools_called = _tool_calls_to_deepeval(response.tool_calls, tool_descriptions)
-    expected_tool_names = probe.get("expected_tools", [])
-    expected_tools = [
-        DeepEvalToolCall(name=name, input_parameters={}) for name in expected_tool_names
-    ]
-
-    # When no tools are expected, assert directly — ToolCorrectnessMetric
-    # doesn't handle the "expect nothing, got nothing" case correctly
-    # with should_exact_match=True.
-    if not expected_tool_names:
+    if not probe.get("expected_tools"):
         # `forbidden_tools` means the probe constrains WHICH tool must not be
         # called, not that the model must call nothing — the ban was already
         # asserted above, and any other tool use is legitimate, so the
-        # call-nothing assertion and DeepEval's tool metrics are both skipped.
+        # call-nothing assertion is skipped.
         if not probe.get("forbidden_tools"):
             assert not response.tool_calls, (
                 f"Expected no tool calls but got: "
                 f"{[(tc.name, tc.arguments) for tc in response.tool_calls]}"
             )
-        await _run_response_assertions(probe, response.text)
-        return
+    else:
+        assert_expected_tools(response.tool_calls, probe)
 
-    test_case = LLMTestCase(
-        input=user_input,
-        actual_output=response.text or "",
-        expected_tools=expected_tools,
-        tools_called=tools_called,
-    )
-
-    available_tools = [
-        DeepEvalToolCall(
-            name=name,
-            description=tool_descriptions.get(name, ""),
-            input_parameters={},
-        )
-        for name in tool_descriptions
-    ]
-
-    metrics: list = [
-        ToolCorrectnessMetric(
-            available_tools=available_tools,
-            should_exact_match=probe.get("exact_match", False),
-        ),
-    ]
-
-    if not probe.get("skip_argument_check", False):
-        metrics.append(ArgumentCorrectnessMetric())
-
-    assert_test(test_case, metrics)
     await _run_response_assertions(probe, response.text)
 
 

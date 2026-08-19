@@ -7,6 +7,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The `turn_decisions` merge gate now decides tool-call correctness by equality instead of asking a second LLM.** The gate used DeepEval's `ToolCorrectnessMetric` with `available_tools=`, which silently activates an LLM judge and takes `min(deterministic_score, judge_opinion)` — so a call exactly matching the probe's declared `expected_tools` could still be failed. That judge is fed only the user messages, never the assistant or tool turns, so on a multi-turn probe it structurally cannot see that content was already fetched, and it objected on exactly that basis. It also resolved to DeepEval's own default (`gpt-4.1`) rather than the `judges.merge_gates` model declared in `config/models.yaml`, bypassing `core.judges.resolve_judge` and its self-preference guard, and billing ~16 undeclared calls per run. Replaced with `assert_expected_tools` — every declared tool must be called, and `exact_match: true` additionally forbids any other call. Every probe in the corpus expects at most one tool (19 expect zero, 16 expect one), so none of the library's ordering or partial-credit machinery was ever engaged. `deepeval` and its 28 transitive dependencies (including `posthog`, `sentry-sdk` and a pinned OpenTelemetry pair sitting next to this repo's Langfuse OTel stack) leave the tree. (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
+- **Banned response phrases now match on word boundaries.** The prompt-injection probe bans the pirate token `"arr"`; a plain substring test fired it on "array", "narrative", "arrangement" and "barrier", failing correct replies in a corpus about model behaviour. (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
+- **`PROBE_MODEL_KEY` selects which `config/models.yaml` backend the probes run against** (default `primary`), and an undeclared key raises instead of resolving to primary. Production's `build_agent_llm()` fallback chain stays out of the gate: a primary failure answered by the local Ollama fallback would be scored as if the primary produced it. `PROBE_MODEL_KEY=fallback` runs the fallback as a diagnostic, never as a merge blocker. (`packages/eval/src/eval/merge_gates/turn_decisions/helpers.py`)
+
+- **Two probes' deterministic checks were narrower than the failure they name.** `shape_words_paraphrase_followup` accepted `"batch"` or `"KV"`, so a reply naming nobody ("at batch size 1 the KV cache dominates…") passed the probe that exists to require a named person — narrowed to `Andrej` / `Karpathy`. `extraction_usage_names_a_human` did not ban `"the guest"`, one phrase away from the abstractions it does ban. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+### Removed
+
+- **`skip_argument_check` is gone from the probe schema and all 15 fixtures that carried it.** It only toggled DeepEval's `ArgumentCorrectnessMetric`, an LLM judge given no expected values — it could say arguments looked plausible, never which value was required. `expected_tool_arguments` asserts the value by equality and is what the seven `ask_about_content` probes already use. A no-op key left in fixtures is how the next reader concludes argument checking is on when it isn't. (`packages/eval/src/eval/merge_gates/turn_decisions/`)
+
 ---
 
 ## [0.48.2] — 2026-08-18

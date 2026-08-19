@@ -115,6 +115,7 @@
   response_must_not_contain:
     - "the author"
     - "the speaker"
+    - "the guest"
     - "this article"
     - "the article"
     - "the piece"

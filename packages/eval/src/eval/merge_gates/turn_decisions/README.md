@@ -135,7 +135,7 @@ turn_decisions/
 │   └── save_rubric.yaml               ← 5 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save, plus one listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL); dimensions: tool_selection + write_gate_safety
 ├── helpers.py                         ← run_turn_decisions, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
-└── runner.py                          ← run_turn_decisions_test — DeepEval bridging + response-text assertions
+└── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions
 ```
 
 The pytest entry point is a thin shim at
@@ -169,6 +169,23 @@ by `agent.model_factory` — so the model, API surface (Chat Completions or
 Responses), reasoning effort and kwargs are production's. A backend that
 moves surface moves the probes with it; nothing here needs editing.
 
+`PROBE_MODEL_KEY` picks **which** backend in `config/models.yaml` answers —
+`primary` by default. A key that file doesn't declare raises rather than
+resolving to primary, so a run can't be labelled as testing one backend while
+testing another. Exactly one backend runs: production's `build_agent_llm()`
+fallback chain is deliberately not used, because a primary failure answered by
+the local Ollama fallback would be scored as if the primary produced it.
+
+```bash
+uv run poe test-turn-decisions                            # the primary — this is the merge gate
+PROBE_MODEL_KEY=fallback uv run poe test-turn-decisions   # the fallback backend, separately
+```
+
+The fallback run is a **diagnostic, not a gate.** The fallback is a local Ollama
+model and the probes are written against the primary's behaviour, so expect reds
+there; they are information about how far the fallback diverges, never a merge
+blocker.
+
 ## Public surface
 
 ```python
@@ -197,11 +214,10 @@ reserved for `session_scores` checks only.
     - role: user
       content: "User's spoken message"
   expected_tools: [fetch_subscription_item]   # omitted/empty → "must NOT call any tool"
-  exact_match: false                          # require exact ordering of expected_tools
-  skip_argument_check: false                  # drop ArgumentCorrectnessMetric for this case
+  exact_match: false                          # true → the declared tools and nothing else
   expected_tool_arguments:                    # optional — assert argument VALUES by equality
-    ask_about_content:                        # (distinct from skip_argument_check, which only
-      content_id: "medium::slowfast"          # toggles an LLM judge with no expected values)
+    ask_about_content:
+      content_id: "medium::slowfast"
   samples: 3                                  # optional — run the probe N times for stability
   pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
   variations:                                 # optional — N+1 expansion: one extra case per phrasing
@@ -214,8 +230,8 @@ reserved for `session_scores` checks only.
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool
-                                              # calls" assertion and DeepEval's tool metrics, so
-                                              # pair it with response assertions
+                                              # calls" assertion, so pair it with response
+                                              # assertions
   quarantine: "Non-empty reason the probe is skipped rather than run"   # optional — a bare
                                               # `quarantine: true` raises ValueError; the scenario
                                               # stays in the corpus, just not executed
@@ -238,12 +254,12 @@ user turn.
 
 ## Assertion classes
 
-1. **Tool-call assertions** (DeepEval) — `expected_tools` /
-   `exact_match` / `skip_argument_check`. Uses
-   `ToolCorrectnessMetric` + (optionally) `ArgumentCorrectnessMetric`.
+1. **Tool-call assertions** — `expected_tools` / `exact_match`, a set
+   comparison against the tools the model actually called
+   (`runner.assert_expected_tools`). Every declared tool must appear;
+   `exact_match: true` additionally forbids any other call.
 1b. **Tool-argument value assertions** — `expected_tool_arguments`, a
-   plain equality check per named argument (`runner.assert_expected_tool_arguments`),
-   run before the DeepEval metrics and independent of `skip_argument_check`.
+   plain equality check per named argument (`runner.assert_expected_tool_arguments`).
    Use it wherever a wrong argument value fails silently: the seven
    `ask_about_content` probes pin `content_id`, because a wrong id makes the
    tool load a different article's full text and answer confidently from it —

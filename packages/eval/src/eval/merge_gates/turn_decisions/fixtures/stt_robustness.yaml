@@ -2,7 +2,6 @@
 #
 # These test whether the LLM can resolve garbled STT output to the correct tool.
 # All variations are real Whisper transcription errors from sessions.db.
-# skip_argument_check is always true — the LLM correctly normalizes the input.
 #
 # Baseline model: gpt-4.1-mini — all scenarios must pass against this model.
 # Variations too garbled for the LLM to resolve have been removed.
@@ -16,7 +15,6 @@
       content: "open TL DR"
   expected_tools: ["fetch_subscription"]
   exact_match: true
-  skip_argument_check: true
   # "telder" and "read me da batch" were removed from this panel when they
   # gained deterministic rewrite rules in `config/stt_rewrites.yaml`; coverage
   # moved to `tests/agent/test_input_normalization.py`. What remains is the
@@ -37,7 +35,6 @@
 - name: stt_save_note_misrecognition
   dimension: tool_selection
   description: "Real STT misrecognitions of 'save a note' still trigger save_note"
-  skip_argument_check: true
   turns:
     - role: user
       content: "read my medium newsletter"
