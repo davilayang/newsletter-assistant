@@ -43,10 +43,10 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**38 probe definitions across 13 fixture files → 92 executed cases** (a
+**39 probe definitions across 13 fixture files → 93 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing), of
 which **2 probes (7 cases) are quarantined** — loaded but skipped, each
-carrying a `quarantine:` string explaining why — leaving **85 live cases**.
+carrying a `quarantine:` string explaining why — leaving **86 live cases**.
 
 Counted 2026-08-19, after the two `grounding_gap_naming` probes came off
 quarantine as a rewritten trio (see below) and a membership pass on 2026-08-12
@@ -94,7 +94,7 @@ is often asserted from more than one fixture:
 | **Tool routing — recall** (reference to a past session → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
 | **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 3 | `apply_routing` | live |
-| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief) | 5 | `write_gate_safety`, `save_rubric` | live |
+| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `write_gate_safety`, `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 2 | `stt_robustness` | live |
 | **Voice style** (no markdown, no spoken tool names, no verbatim long titles, no meta-phrase openers) | 4 | `v4_rule_regression` | live |
