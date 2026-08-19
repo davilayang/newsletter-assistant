@@ -53,19 +53,27 @@ def assert_no_forbidden_tools(tool_calls: list, probe: dict[str, Any]) -> None:
     )
 
 
-def assert_expected_tools(tool_calls: list, probe: dict[str, Any]) -> None:
+def assert_expected_tools(
+    tool_calls: list, probe: dict[str, Any], response_text: str | None = None
+) -> None:
     """Assert the probe's `expected_tools` were called.
 
     `exact_match: true` means the calls must be exactly the declared tools,
     counts included; otherwise the declared tools must be present and other
     calls are allowed.
+
+    The failure message quotes what the agent said instead. "Expected save_note,
+    called none" sends the reader hunting; "...and the agent said 'to clarify — a
+    note, or a brief?'" diagnoses itself — usually the agent chose a different
+    but defensible move, which is a probe question, not an agent bug.
     """
     expected = probe.get("expected_tools") or []
     called = [tc.name for tc in tool_calls]
     missing = [name for name in expected if name not in called]
+    said = f" Agent said: {response_text!r}" if response_text else ""
     assert not missing, (
         f"probe {probe.get('name')!r} expected tool(s) {missing} to be called; "
-        f"called: {called}"
+        f"called: {called}.{said}"
     )
     if probe.get("exact_match", False):
         # Counts, not just names: two `save_note` calls are not an exact match
@@ -352,7 +360,7 @@ async def _run_turn_decisions_single(
                 f"{[(tc.name, tc.arguments) for tc in response.tool_calls]}"
             )
     else:
-        assert_expected_tools(response.tool_calls, probe)
+        assert_expected_tools(response.tool_calls, probe, response.text)
 
     await _run_response_assertions(probe, response.text)
 
