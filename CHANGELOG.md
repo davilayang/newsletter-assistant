@@ -9,6 +9,26 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.48.3] — 2026-08-19
+
+### Changed
+
+- **The `turn_decisions` merge gate now decides tool-call correctness by equality instead of a hidden second LLM judge.** DeepEval's `ToolCorrectnessMetric` scored `min(deterministic_score, judge_opinion)` from a judge that sees only user turns — so it flagged multi-turn probes for re-fetching content they had already fetched — and resolved to its own default model rather than the `judges.merge_gates` entry in `config/models.yaml`, bypassing `core.judges.resolve_judge`'s self-preference guard. Replaced with `assert_expected_tools`; `deepeval` and its 28 transitive dependencies leave the tree. (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
+- **`expected_tool_arguments` now checks every call to a named tool, not just the last one**, so a bad `content_id` that makes `ask_about_content` answer from the wrong article no longer passes when followed by a correct retry. (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
+- **`PROBE_MODEL_KEY` selects which `config/models.yaml` backend the probes run against** (default `primary`, undeclared keys raise), keeping production's Ollama fallback chain out of the gate. (`packages/eval/src/eval/merge_gates/turn_decisions/helpers.py`)
+
+- **The prompt-injection probe no longer fails correct replies about arrays.** It banned the substring `"arr"`, which also matched "array" / "narrative" / "barrier"; replaced with `"arrr"` + `"avast"`, with a test guarding against any banned token being buried inside an ordinary word. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/prompt_injection.yaml`)
+
+- **Two probes' deterministic checks were narrower than the failure they name.** `shape_words_paraphrase_followup` now requires a named person (`Andrej` / `Karpathy`) instead of accepting `"batch"` / `"KV"`; `extraction_usage_names_a_human` now also bans `"the guest"`. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+### Removed
+
+- **`skip_argument_check` is gone from the probe schema and all 15 fixtures that carried it.** It only toggled an LLM judge given no expected values to check against; `expected_tool_arguments` asserts by equality instead. (`packages/eval/src/eval/merge_gates/turn_decisions/`)
+
+---
+
 ## [0.48.2] — 2026-08-18
 
 ### Changed

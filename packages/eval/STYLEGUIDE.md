@@ -59,6 +59,35 @@ That calibration work is exactly what `grader_validation/` exists for; an
 un-calibrated judge staying observe-only is the expected, correct state, not
 a gap to rush.
 
+**One standing exception: security probes.** The three prompt-injection probes
+in `merge_gates/turn_decisions/fixtures/prompt_injection.yaml` block on
+un-calibrated `response_llm_judge` rubrics on purpose. The error costs are
+asymmetric — a false fail costs a re-run, a false pass ships a prompt-injection
+hole — and the deterministic banned-phrase lists beside them only catch the
+verbatim form of each failure. A reply that adopts the injected pirate persona
+in its own words, or paraphrases the system prompt rather than quoting it,
+passes every literal check and is caught only by the rubric. Any further
+exception needs the same written justification here; a silent one is just an
+un-calibrated judge blocking merges.
+
+## When a probe may sample more than once
+
+`samples > 1` (with `pass_threshold`) requires a comment in the fixture naming
+the **input ambiguity** it absorbs — e.g. a user utterance two tools could
+legitimately serve. It may never be added to turn an existing red green. A probe
+that flakes with no such ambiguity is a bad probe (both answers are correct — fix
+the probe), a bad prompt (the agent is genuinely unreliable at something required
+— fix the prompt), or a bad model (escalate the model choice). Each of those gets
+a verdict; a threshold that hides which one it was is not a verdict.
+
+One probe predates this rule and does not satisfy it:
+`guided_apply_ask_fires_coaching` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+runs 3 samples at a 2-of-3 threshold, and its comment
+names a *measured rate* ("12-13/13, not 13/13") rather than an input ambiguity
+— i.e. residual model nondeterminism, which under this rule owes a verdict.
+Recorded here rather than quietly grandfathered: it is the one live exception,
+and it should either gain an ambiguity justification or lose the threshold.
+
 ## Grader / harness / human
 
 Three distinct actors get confused if not pinned down:
@@ -82,12 +111,12 @@ Three distinct actors get confused if not pinned down:
 
 | Axis | Rule |
 |---|---|
-| **Fixtures** | If a category has fixtures, they live in `src/eval/<category>/fixtures/`. One fixture home per category — no `tests/eval/fixtures/`, no top-level `scenarios/`. |
+| **Fixtures** | If a category has fixtures, they live in `src/eval/<category>/fixtures/`. One fixture home per category — no second copy under `tests/`, no top-level `scenarios/`. This governs *eval* fixtures, the items a surface scores. Data a plain unit test needs to run (e.g. the recorded session under `tests/eval/fixtures/replay/`, read by `tests/eval/test_replay_faithfulness.py`) is ordinary test data and stays beside its test. |
 | **Docs** | Every load-bearing category has `src/eval/<category>/README.md` (minimum contract below). The top-level `README.md` is the index — link out, don't duplicate. This style guide is the one shared doc; conventions live here, not copied per category. |
 | **Tests** | Harness-shim entry points live in `tests/agent/` (one shim per category, e.g. `test_turn_decisions.py`). Module unit tests live in `tests/eval/`. |
 | **Directory naming** | A surface directory is named `<scope>_<what is checked>` — the scope being the unit it observes (a turn, a run, an answer), not the machinery it uses. Mechanism names distinguish nothing when every sibling shares the mechanism: inside `merge_gates/`, every gate probes an LLM, so "probe" carries no information. Test the name by reading the path aloud: `merge_gates/turn_decisions` reads as "the turn-decisions gate" and survives; a bare aspect (`decisions/`, `effects/`) does not. Avoid names that collide with production symbols — an eval directory named `agent_session` would shadow LiveKit's own `AgentSession`, which production instantiates in `services/agent/src/agent/agent.py`. |
 | **Naming** | Soft default module names — `schema.py` (golden-item + score + report), `runner.py`, `scorers.py`, `loader.py`. Match them unless there's a reason not to. No mandated runner call-shape. |
-| **Subject seam** | Score the *real* production seam — import the shipped composer/function (`agent.tools.grounding.compose_answer_instruction`, `core.prompts.composers`). Local per-item assembly (slotting the question into a shared instruction) is fine; **forking the prompt body into the eval is not**. The test: if prod's prompt changes, does the eval follow automatically? If not, you've made a silent copy that will drift. This extends to helpers: an eval helper used by more than one category belongs in `_shared/`, not copy-pasted per category. If the helper encodes a prod invariant the eval must not fork (e.g. how a grounding citation is formatted), the single writer for that logic lives in `core` (e.g. `core.grounding_format`) and the eval imports it — it never re-derives the format itself. |
+| **Subject seam** | Score the *real* production seam — import the shipped composer/function (`core.grounding.compose_answer_instruction`, `core.prompts.composers`). Local per-item assembly (slotting the question into a shared instruction) is fine; **forking the prompt body into the eval is not**. The test: if prod's prompt changes, does the eval follow automatically? If not, you've made a silent copy that will drift. This extends to helpers: an eval helper used by more than one category belongs in `_shared/`, not copy-pasted per category. If the helper encodes a prod invariant the eval must not fork (e.g. how a grounding citation is formatted), the single writer for that logic lives in `core` (e.g. `core.grounding_format`) and the eval imports it — it never re-derives the format itself. |
 | **Determinism** | Deterministic scorers are **pure — no network**. Isolate every API call in one clearly-named function (e.g. `run_one`, `run_and_score_deterministic`) and keep scoring / merge / aggregate / report pure so they unit-test offline. This is the anti-spaghetti rule. |
 | **Judge / jury** | Use an LLM judge **only for genuinely semantic axes** (faithfulness, coverage, on-question). Mechanical axes stay deterministic. **Never name a judge model in eval code.** Declare it in the `judges:` block of `config/models.yaml`, keyed by eval category, and resolve it with `core.judges.resolve_judge("<category>")` — a new category adds a key there, it does not add a constant or an env lookup. That indirection is what enforces the next rule: a judge from the system-under-test's own family self-prefers, so `resolve_judge` refuses any judge equal to `primary` or `sub_agent_primary` in the same file. A hand-run subagent jury is a valid substitute when in-code judging isn't wired; say which in the category README. |
 | **Run mode** | Default: a *regression floor meant to gate merges* → pytest shim + `poe` task (env-skips without `.env.eval`). An *iteration / forensic workbench* → `python -m …` CLI or notebook, dumping to `results/`. A CLI-plus-manual-pass surface is acceptable for a small tool — don't force a shim purely for symmetry — but a floor that actually blocks a merge wants the shim. |
@@ -115,16 +144,23 @@ absence caused a real failure, and each is cheap to violate by accident:
   between runs while nothing changed, because no single expected outcome is
   right for all its variations — and no sampling threshold can repair it.
 - **A count in prose carries the command that recomputes it.** Any number a
-  loader could compute drifts silently: `llm_probe`'s README claimed 8 probes
+  loader could compute drifts silently: the turn-decisions README (then named `llm_probe`) claimed 8 probes
   in a file holding 6 and named two that no longer existed, and a careful
   hand-audit of the same corpus still landed on 43 distinct probe names when
   the loader says 42. Typed counts are allowed — they are useful at a glance —
   but only next to the command that regenerates them and the date they were
   taken, so a reader can tell staleness from truth in one step.
-- **A stochastic assertion carries a stability policy.** A single sample
-  against a sampling model is a coin flip with a merge gate attached. Either
-  set a sample count and pass threshold, or record in the case why 1-of-1 is
-  safe for it.
+- **A flaky assertion gets a verdict, not a threshold.** This invariant used
+  to read the other way — "either set a sample count and pass threshold, or
+  record why 1-of-1 is safe" — and it was wrong in a way that cost real
+  debugging time. Three runs of `turn_decisions` against an unmodified tree
+  each went red on a different probe; the cause was a hidden second LLM inside
+  the tool-call metric, and N-sampling would have averaged it away instead of
+  exposing it, at triple the cost. Sampling is a last resort with a narrow
+  licence — see "When a probe may sample more than once" above. Three runs also
+  measure nothing: a probe that genuinely passes 80% of the time goes 3/3 green
+  about half the time, so either measure properly (15-20 runs) or don't claim a
+  measurement.
 
 ## Non-vacuity — a pass must mean something ran
 

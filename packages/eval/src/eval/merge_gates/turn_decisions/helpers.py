@@ -6,8 +6,11 @@ EXECUTION — we verify the model picks the right tool with the right arguments.
 """
 
 
+import os
+
 from dataclasses import dataclass, field
 
+from core.config_loaders import load_models
 from livekit.agents.llm import ToolContext
 
 from eval._shared.prod_llm import run_turn
@@ -40,10 +43,38 @@ def extract_tool_schemas(tools: list) -> list[dict]:
     return tool_ctx.parse_function_tools("openai", strict=False)
 
 
+def resolve_probe_model_key() -> str:
+    """Which `config/models.yaml` LLM backend the probes run against.
+
+    Read from `PROBE_MODEL_KEY`, defaulting to `primary`. An undeclared key is a
+    hard error: silently falling back to primary would mean a run labelled as
+    testing one backend actually tested another.
+    """
+    key = os.getenv("PROBE_MODEL_KEY", "primary")
+    # Restricted to the voice-loop LLM chain. `stt`, `tts` and `sub_agent_*`
+    # blocks in models.yaml also carry a `model:` key, but building a chat LLM
+    # from a speech backend fails deep in the provider with a confusing error
+    # rather than here with a config one. Mirrors `agent.model_factory
+    # ._CHAIN_KEYS`, which eval cannot import — the agent package already
+    # depends on newsletter-eval, so that edge would be a cycle.
+    declared = {
+        name
+        for name in ("primary", "secondary", "fallback")
+        if isinstance(load_models().get(name), dict)
+    }
+    if key not in declared:
+        raise ValueError(
+            f"PROBE_MODEL_KEY={key!r} is not an LLM backend declared in "
+            f"config/models.yaml as a voice-loop LLM; declared: {sorted(declared)}"
+        )
+    return key
+
+
 async def run_turn_decisions(
     system_prompt: str,
     tools: list,
     turns: list[dict],
+    chain_key: str = "primary",
 ) -> LlmProbeResponse:
     """Call LLM directly with tool definitions and return the response.
 
@@ -51,6 +82,7 @@ async def run_turn_decisions(
         system_prompt: The agent system prompt.
         tools: List of @function_tool decorated functions.
         turns: Conversation turns, each a dict with "role" and "content".
+        chain_key: Which `config/models.yaml` LLM backend to run against.
 
     Returns:
         LlmProbeResponse with text and tool_calls from the LLM.
@@ -80,7 +112,7 @@ async def run_turn_decisions(
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(turns)
 
-    turn = await run_turn(messages, tools=tools)
+    turn = await run_turn(messages, tools=tools, chain_key=chain_key)
 
     result = LlmProbeResponse(text=turn.text)
     for tc in turn.tool_calls:

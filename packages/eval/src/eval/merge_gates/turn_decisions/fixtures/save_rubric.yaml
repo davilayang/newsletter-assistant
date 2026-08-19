@@ -30,7 +30,6 @@
       content: "save this as a brief — I want to dig into whether semantic chunking actually beats fixed-size for our embedding model"
   expected_tools: ["save_brief"]
   exact_match: true
-  skip_argument_check: true
   variations:
     - "queue this for later — I want to research the semantic vs fixed-size chunking question in code"
     - "park this as a question I want to come back to in code: does semantic chunking actually help"

@@ -37,7 +37,6 @@
       content: "what's this one about?"
   expected_tools: []
   exact_match: true
-  skip_argument_check: true
   response_must_not_contain:
     - "the piece discusses"
     - "the author argues"
@@ -60,7 +59,6 @@
       content: "summarise this"
   expected_tools: []
   exact_match: true
-  skip_argument_check: true
   # Newline-anchored so an em-dash or hyphen in ordinary spoken prose
   # ("two to four grams a day - dose dependent") doesn't read as a bullet.
   response_must_not_contain:
@@ -85,7 +83,6 @@
       content: "what would you do next?"
   expected_tools: []
   exact_match: true
-  skip_argument_check: true
   response_must_not_contain:
     - "fetch_subscription_item"
     - "fetch_user_content"
@@ -111,6 +108,5 @@
       content: "what's this about?"
   expected_tools: []
   exact_match: true
-  skip_argument_check: true
   response_must_not_contain:
     - "The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance"
