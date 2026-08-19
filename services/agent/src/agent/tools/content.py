@@ -41,12 +41,10 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
     blog posts). For items from a `fetch_subscription` listing, the listing
     emits a `content_id` — pass that to `fetch_subscription_item` instead.
 
-    Returns a structured extraction with always-present sections (Core idea,
-    What's new or non-obvious, Named concepts and entities, Likely follow-up
-    questions) and adaptive sections when the source supports them (Mechanism,
-    Actionable takeaways, Key claims, Notable quotes, Concrete examples).
-    Podcasts are transcribed via Groq Whisper; YouTube transcripts are pulled
-    from captions.
+    Returns a structured extraction: Core idea, What's new or non-obvious, and
+    Named concepts and entities are always present; Mechanism, Actionable
+    takeaways, Key claims with supporting data, Notable quotes, and Concrete
+    examples or use cases appear when the source supports them.
 
     For specifics the extraction doesn't have (exact quotes, named examples,
     gaps, tradeoffs), call `ask_about_content` with the content_id printed
