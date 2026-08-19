@@ -10,7 +10,7 @@ Versioned markdown prompts shared across the OS. Five families today:
   save_note/save_brief Save-rubric section; `v6` — v5 plus the one-line
   `**Apply-asks:**` routing pointer to `start_apply_coaching` (the line is
   load-bearing: docstring-only routing measured 11/13 → 2/13 without it;
-  v5 stays line-free as the A/B baseline); `v7` (production default) —
+  v5 stays line-free as the A/B baseline); `v7` —
   forks `v6` and resolves misheard subscription names against the
   registry, since the prompt's only prior garble guidance ("match the
   user's intent even if STT garbled words") was unbounded and the model
@@ -19,7 +19,15 @@ Versioned markdown prompts shared across the OS. Five families today:
   with an acting-vs-asking principle stating costs. The probe that tracked
   that gap was retired: it asserted "call no tool" when the user asks for
   more than a one-line extraction claim, which rewards the agent for not
-  reading a source that is present. Override via `MAIN_AGENT_PROMPT_LABEL`.
+  reading a source that is present; `v8` (production default) — forks `v7`,
+  gives Reach mode a procedure (retrieve with `recall` before quizzing, one
+  question at a time, never quiz on an empty search), caps spoken reply length
+  after production measured v7 averaging 657 characters per reply against v6's
+  424, and deletes two blocks describing inputs nothing injects — the session
+  intent vocabulary, which has no injector, and the per-turn Profile/Topic card
+  instructions, off by default since 0.46.7, now reduced to a presence test with
+  an explicit "do not infer a card you were not given" guard.
+  Override via `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
   `narrative_v1.md` produces the markdown sections returned to the voice agent

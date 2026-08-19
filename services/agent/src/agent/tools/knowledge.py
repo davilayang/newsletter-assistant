@@ -366,15 +366,17 @@ def _load_wiki(query: str) -> list[WikiPage]:
     ]
 
 
-# TODO: Needs to redesign, not really used in converation at the moment
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search previously indexed articles, past conversations, saved notes, and
-    your entity knowledge base.
-    ONLY call when the user explicitly asks about PAST sessions, e.g.
-    "did we discuss this before", "what have I saved", "do I have notes on X".
-    Do NOT call for newsletter names (TLDR, Medium, The Batch, etc.) —
-    use fetch_subscription for those.
+    """Search what the user has already read: saved articles, past conversations,
+    saved notes, your entity knowledge base, and queued briefs.
+    Call when the user asks about PAST reading or sessions — "did we discuss this
+    before", "what have I saved", "do I have notes on X" — and whenever they ask
+    to be quizzed or tested on something they read earlier, to retrieve the
+    material before you quiz them.
+    Do NOT call for newsletter names (TLDR, Medium, The Batch, etc.) — use
+    fetch_subscription for those — or for the piece currently in hand, which is
+    ask_about_content.
     """
     logger.info("recall: query=%r", query)
     context.session.say("Let me check what you've read on this.")

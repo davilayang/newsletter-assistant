@@ -155,15 +155,17 @@ class Settings(BaseSettings):
         ),
     )
     main_agent_prompt_label: str = Field(
-        default="v7",
+        default="v8",
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
-            "requires process restart. Default moved v6 -> v7: v7 resolves "
-            "misheard subscription names against the registry rather than "
-            "guessing or refusing ('Median, please.' RRR -> gggg over 4 runs), "
-            "and scores 83 passed / 5 failed / 18 quarantined on the "
-            "turn_decisions merge gate against v6's 80/8/18."
+            "requires process restart. Default moved v7 -> v8: v8 gives Reach "
+            "mode a procedure (retrieve with `recall` before quizzing, one "
+            "question at a time, never quiz on an empty search), caps spoken "
+            "length after prod showed v7 replies averaging 657 chars against "
+            "v6's 424, and drops two blocks that described inputs nothing "
+            "injects (session intent; the per-turn cards, off by default since "
+            "0.46.7). Set v7 to A/B the previous behaviour."
         ),
     )
     session_summary_prompt_label: str = Field(

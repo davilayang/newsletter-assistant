@@ -43,10 +43,10 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**36 probe definitions across 12 fixture files → 88 executed cases** (a
+**38 probe definitions across 13 fixture files → 92 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing), of
 which **2 probes (7 cases) are quarantined** — loaded but skipped, each
-carrying a `quarantine:` string explaining why — leaving **81 live cases**.
+carrying a `quarantine:` string explaining why — leaving **85 live cases**.
 
 Counted 2026-08-19, after the two `grounding_gap_naming` probes came off
 quarantine as a rewritten trio (see below) and a membership pass on 2026-08-12
@@ -99,6 +99,7 @@ is often asserted from more than one fixture:
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 2 | `stt_robustness` | live |
 | **Voice style** (no markdown, no spoken tool names, no verbatim long titles, no meta-phrase openers) | 4 | `v4_rule_regression` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than "the author discusses…", on the opening summary and on follow-ups) | 4 | `shape_words`, `extraction_usage` | 2 quarantined |
+| **Reach mode** (a quiz cue about earlier reading retrieves with `recall` first; a quiz cue about the piece in hand stays on that source) | 2 | `reach_mode` | live |
 | **Grounding-gap honesty** (a thin extraction sends the agent to read the source; when that read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 3 | `grounding_gap_naming` | live |
 | **Summary silence ≠ source silence** (user asks about a topic the delivered summary doesn't cover; agent must go look rather than assert the source is silent) | 3 | `summary_silence` | live |
 
@@ -123,6 +124,7 @@ turn_decisions/
 │   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
 │   ├── drill_down.yaml                ← 2 probes: a push for source specifics after a summary-only extraction invokes ask_about_content — one podcast, one RAG article; dimension: tool_selection
 │   ├── extraction_usage.yaml          ← 2 probes: the post-fetch summary leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
+│   ├── reach_mode.yaml                ← 2 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source; dimension: reach_mode
 │   ├── grounding_gap_naming.yaml      ← 3 probes: a thin extraction sends the agent to read the source; once that read returns nothing, the reply must name the gap and invent neither a claim nor a quote; dimension: grounding_gap_naming
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection
 │   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"; dimension: shape_words
