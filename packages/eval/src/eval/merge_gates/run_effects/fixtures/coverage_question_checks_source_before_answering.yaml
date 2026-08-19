@@ -6,6 +6,39 @@
 # covered without ever reading the source, while collagen was in the item's
 # named concepts.
 #
+# KNOWN TO FAIL ~10% OF RUNS — open, not fixed. Do not read a single red here
+# as a regression from your change; re-run it before investigating, and compare
+# against a run on the previous prompt label before concluding anything.
+#
+# Measured 2026-08-19 over ~65 runs. Baseline 3/15 failing; two prompt arms that
+# added encouragement to reach for the source measured 4/15 and 4/15 (i.e. worse,
+# within noise); two arms that removed competing instructions measured 2/15 and
+# 2/20. All of those differ by one or two failures and none is certifying —
+# separating a 20% failure rate from 10% needs roughly 200 runs per arm, which is
+# why this fixture cannot be used to pick between prompt wordings.
+#
+# What the failing turn looks like: the agent does NOT fabricate and is not
+# confused. It states the limitation and stops — "the extract I have doesn't say
+# what conclusion it reaches or how strong the evidence is" — instead of calling
+# ask_about_content to find out. Not-noticing and not-reaching are different
+# defects; only the second one is live here.
+#
+# Ruled out as causes (each tested by replaying the turn against the production
+# prompt and tool schemas with reasoning summaries on — see
+# scripts/reasoning_probe.py): the item arriving as a tool result rather than a
+# user message (16/16 called either way); the mocked result lacking the
+# `[content_id: ...]` header (15/15 called without it); and reasoning chaining
+# across turns making the agent feel it had already read the source — ruled out on
+# the contract, since ask_about_content returns a prose answer and never the
+# source text, so that state cannot arise.
+#
+# Unexplained residual: that replay calls the tool 100% of the time under the
+# current prompt while this fixture still fails ~10%, so the harness carries
+# variance the replay does not reproduce. The likeliest remaining difference is
+# the agent's own first-turn summary, which this fixture regenerates on every run
+# and the replay holds fixed — with a summary that enumerated the topic, the
+# replay did fail 1/10 before the current prompt landed.
+#
 # Was a bug-reproduction fixture until 2026-08-18. It had mocked only
 # fetch_subscription_item, keyed on source=, while the prompt has always told
 # the agent to list first and then drill in with content_id= — so the item
