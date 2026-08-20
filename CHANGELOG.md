@@ -7,17 +7,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.48.5] — 2026-08-20
+
 ### Changed
 
-- **Nine `run_effects` fixtures that could not fail have been deleted.** In replay mode the YAML authors the agent's tool calls and its reply, then asserts over that authored text, so those fixtures only ever re-checked the assertion code — which `tests/eval/test_run_effects_*.py` already tests in both directions, more thoroughly, without a live model. `tests/eval/test_run_effects_assertions_glue.py` goes further and drives an inline fixture through the real runner, mock dispatcher and temporary session database, which is what `healthy_kp_queue.yaml` did in YAML. A green "21 of 21" therefore reported twenty-one facts about the agent when nine were facts about already-tested code. Corpus is now 9 positive + 1 `selftest__` + 2 `bug__`. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
+- **Nine `run_effects` fixtures that could not fail have been deleted.** In replay mode the YAML authors the agent's tool calls and reply and then asserts over that same authored text — already covered by `tests/eval/test_run_effects_*.py` — shrinking the corpus from 12 positive + 7 `selftest__` + 2 `bug__` to 9 positive + 1 `selftest__` + 2 `bug__`. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
 
-- **A `run_effects` fixture that names an assertion it does not have, or switches one off, is now rejected at load.** The runner and the checkers opt in by reading keys off the YAML *by name* and default to checking nothing when one is absent, so `no_orphan_placholder`, `response_must_not_contians`, `forbid_string_boolens` and `no_orphan_placeholder: false` all skipped their check and still reported green. All four now raise, naming the misspelling. `loader.ASSERTION_KEYS` is the inventory the loader and the new wiring test share; it is hand-maintained against the `.get(...)` chain in `runner.collect_assertions`, so a checker added to one and not the other stays unguarded. (`packages/eval/src/eval/merge_gates/run_effects/loader.py`)
+- **A `run_effects` fixture that names a misspelled or falsy assertion key is now rejected at load, instead of silently checking nothing.** The loader previously validated only nested-block leaves, letting `no_orphan_placholder`, `response_must_not_contians`, `forbid_string_boolens`, and `no_orphan_placeholder: false` all report green while asserting nothing. (`packages/eval/src/eval/merge_gates/run_effects/loader.py`)
 
 ### Removed
 
-- **Three assertions no fixture had ever used are gone**, found by the new `tests/eval/test_run_effects_assertion_wiring.py`, which fails when a checker is implemented and unit-tested but wired to nothing. `total_duration_under_ms` measured harness speed rather than the agent's; `fallback_handled_gracefully` could never fire, because this gate reaches production's `FallbackAdapter` in neither mode — replay authors the assistant turns outright and LLM mode calls the eval client directly, so the LLM fallback chain has no coverage here and did not have any before; `relevant_to_prior_context` was meaningful but unwired. (`packages/eval/src/eval/merge_gates/run_effects/assertions/`)
+- **Three assertions no fixture had ever used are gone, caught by the new `tests/eval/test_run_effects_assertion_wiring.py`.** `total_duration_under_ms` measured harness speed, not the agent's; `fallback_handled_gracefully` could never fire — replay authors the assistant's turns and LLM mode calls the eval client directly, so production's `FallbackAdapter` is in neither path; `relevant_to_prior_context` was simply unwired. (`packages/eval/src/eval/merge_gates/run_effects/assertions/`)
 
-- **`profile_update_intent.yaml` asserted that `update_profile` fires**, a tool unregistered from the agent in 0.48.4 because nothing reads what it writes. Replay mode supplied the call itself, so it passed regardless — a green check on a capability the agent no longer has. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
+- **`profile_update_intent.yaml` is gone — it asserted `update_profile` fires, a tool unregistered from the agent in 0.48.4.** Replay mode supplied the call itself in the authored YAML, so the fixture passed regardless of whether the agent could still make that call. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
 
 ---
 

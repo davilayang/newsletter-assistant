@@ -35,14 +35,16 @@ def test_every_assertion_key_is_used_by_at_least_one_fixture(key: str):
     [
         "  turn_shape:\n    no_orphan_placeholder: false\n",
         "  resilience:\n    tool_retry_count: {}\n",
+        "  response_must_not_contain: []\n",
+        "  tool_argument_shape: {}\n",
     ],
 )
 def test_loader_rejects_an_assertion_declared_with_a_falsy_value(
     tmp_path: Path, block: str
 ):
-    # The runner opts in on truthiness, so these skip their check. The wiring
-    # test would still count the key as used — a fixture that looks like it
-    # exercises an assertion and does not.
+    # The runner opts in on truthiness, so each of these declares an assertion
+    # and then skips it. The last two are top-level blocks rather than nested
+    # keys, and were accepted until this case was added.
     (tmp_path / "off.yaml").write_text("- name: off\n  turns: []\n" + block)
     with pytest.raises(ValueError, match="falsy"):
         load_fixtures(tmp_path)

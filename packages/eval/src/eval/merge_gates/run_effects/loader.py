@@ -109,6 +109,18 @@ def _reject_unknown_assertion_keys(fixture: dict[str, Any], source: Path) -> Non
                 f"{sorted(_TOOL_ARGUMENT_RULES)}."
             )
 
+    bare_off = sorted(
+        key
+        for key in ASSERTION_KEYS
+        if "." not in key and key in fixture and not fixture[key]
+    )
+    if bare_off:
+        raise ValueError(
+            f"{source.name}: fixture {fixture.get('name')!r} declares {bare_off} "
+            f"with a falsy value. The runner opts in on truthiness, so these "
+            f"assert nothing while reading as though they do. Omit the key instead."
+        )
+
     known_leaves: dict[str, set[str]] = {}
     for key in ASSERTION_KEYS:
         block, _, leaf = key.partition(".")

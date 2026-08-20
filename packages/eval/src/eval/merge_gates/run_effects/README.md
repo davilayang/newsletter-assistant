@@ -271,7 +271,9 @@ Every assertion key above is listed in `loader.ASSERTION_KEYS`, and
   (catches `turn_shape.no_orphan_placholder`),
 - declares a `tool_argument_shape` rule outside `_TOOL_ARGUMENT_RULES`
   (catches `forbid_string_boolens`),
-- declares any assertion with a falsy value (`false`, `{}`, `[]`).
+- declares any assertion with a falsy value (`false`, `{}`, `[]`) — nested
+  (`turn_shape: {no_orphan_placeholder: false}`) or bare
+  (`response_must_not_contain: []`).
 
 All four are the same defect: the runner and the checkers opt in by reading
 a key **by name** and default to checking nothing when it is absent, so a
