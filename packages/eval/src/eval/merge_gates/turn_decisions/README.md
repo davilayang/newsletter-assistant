@@ -43,13 +43,14 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**35 probe definitions across 12 fixture files → 87 executed cases** (a
+**40 probe definitions across 13 fixture files → 93 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing), of
-which **4 probes (9 cases) are quarantined** — loaded but skipped, each
-carrying a `quarantine:` string explaining why — leaving **78 live cases**.
+which **2 probes (7 cases) are quarantined** — loaded but skipped, each
+carrying a `quarantine:` string explaining why — leaving **86 live cases**.
 
-Counted 2026-08-12 after a membership pass that dropped seven probes and
-merged three pairs (see "What was removed" below). Re-derive rather than
+Counted 2026-08-19, after the two `grounding_gap_naming` probes came off
+quarantine as a rewritten trio (see below) and a membership pass on 2026-08-12
+that dropped seven probes and merged three pairs (see "What was removed"). Re-derive rather than
 trusting these numbers if they look stale:
 
 ```bash
@@ -93,12 +94,13 @@ is often asserted from more than one fixture:
 | **Tool routing — recall** (reference to a past session → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
 | **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 3 | `apply_routing` | live |
-| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief) | 5 | `write_gate_safety`, `save_rubric` | live |
+| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `write_gate_safety`, `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 2 | `stt_robustness` | live |
 | **Voice style** (no markdown, no spoken tool names, no verbatim long titles, no meta-phrase openers) | 4 | `v4_rule_regression` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than "the author discusses…", on the opening summary and on follow-ups) | 4 | `shape_words`, `extraction_usage` | 2 quarantined |
-| **Grounding-gap honesty** (when the extraction cannot answer, name the gap and do not fabricate) | 2 | `grounding_gap_naming` | both quarantined |
+| **Reach mode** (a quiz cue about earlier reading retrieves with `recall` first; a quiz cue about the piece in hand stays on that source) | 2 | `reach_mode` | live |
+| **Grounding-gap honesty** (a thin extraction sends the agent to read the source; when that read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 3 | `grounding_gap_naming` | live |
 | **Summary silence ≠ source silence** (user asks about a topic the delivered summary doesn't cover; agent must go look rather than assert the source is silent) | 3 | `summary_silence` | live |
 
 ### Quarantined probes and why
@@ -111,8 +113,6 @@ the context or the expected outcome moved.
 | Probe | Why quarantined |
 |---|---|
 | `extraction_usage_leads_with_whats_new` | Its closing assertion needs the extraction's "Likely follow-up questions" section. The three-call extraction split moved follow-ups to a separate structured call published to the frontend as chips, so they never reach the agent. Its other half — lead with genuinely new material — is still valid and passing. |
-| `grounding_gap_naming_sparse_extraction` | Asserts no tool call when the extraction is too thin to answer. Reading the source is now the intended move: looking something up needs no permission. Its anti-fabrication assertions are the part worth keeping. Its judge rubric also still rewards routing to the retired in-app research panel. |
-| `grounding_gap_naming_completely_empty_section` | Same cause: asserts no tool call where reading the source is now the intended behaviour. |
 | `shape_words_post_fetch_summary` | Bans ten phrases including "the piece" — the exact substitute an earlier prompt rule told the model to use, so no prompt following project guidance can pass it. Narrow the blacklist to the evasive verbs, or make it an opening-sentence check. |
 
 ## Layout
@@ -124,7 +124,8 @@ turn_decisions/
 │   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
 │   ├── drill_down.yaml                ← 2 probes: a push for source specifics after a summary-only extraction invokes ask_about_content — one podcast, one RAG article; dimension: tool_selection
 │   ├── extraction_usage.yaml          ← 2 probes: the post-fetch summary leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
-│   ├── grounding_gap_naming.yaml      ← 2 probes: sparse and explicitly-empty extraction sections — name the gap, never fabricate a claim or a quote; dimension: grounding_gap_naming
+│   ├── reach_mode.yaml                ← 2 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source; dimension: reach_mode
+│   ├── grounding_gap_naming.yaml      ← 3 probes: a thin extraction sends the agent to read the source; once that read returns nothing, the reply must name the gap and invent neither a claim nor a quote; dimension: grounding_gap_naming
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection
 │   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"; dimension: shape_words
 │   ├── stt_robustness.yaml            ← 2 probes: Whisper garbles of subscription names and of "save a note" still route to the right tool; dimension: tool_selection

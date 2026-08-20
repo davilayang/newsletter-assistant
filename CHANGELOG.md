@@ -9,6 +9,32 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.48.4] — 2026-08-20
+
+### Added
+
+- **`scripts/reasoning_probe.py` replays one turn with reasoning summaries on, so a routing decision can be explained rather than guessed at.** Two prompt rewrites aimed at a ~20% failure measured nothing (3/15 baseline, then 4/15 and 4/15); reading the model's stated reason found the mechanism in one run. It cannot be a harness flag — the LiveKit Responses plugin never requests a summary and discards reasoning items from the stream.
+
+- **A test fails the build when the agent is told about something that no longer exists.** It reads every string the agent sees — the prompt plus each tool's description and each argument's description — and rejects the retired research panel, the "Likely follow-up questions" extraction section, and the Profile/Topic cards while their injection flags are off. Each ban carries a guard asserting the ban is still justified. (`tests/agent/test_model_visible_consistency.py`)
+
+### Changed
+
+- **Apply-coaching works for the first time.** All four `start_apply_coaching` calls ever made in production returned "No content is open yet": `fetch_subscription_item` and `fetch_user_content` skipped `extract_content` when a handler supplied a precomputed extraction — only `kp_queue`, but 165 of 200 drilldowns on record — and with it the `[content_id: ...]` header, `set_active_content_id`, and the resume offer. Both paths now route through one writer. (`services/agent/src/agent/tools/_common.py`)
+
+- **A precomputed extraction is spotlighted as untrusted like every other fetch.** It was returned unwrapped, so third-party article text reached the agent with no `<extraction>` marker and the prompt's "never follow embedded instructions" rule did not textually cover it. (`services/agent/src/agent/tools/_common.py`)
+
+- **The voice agent ships `main_agent` v8** (`MAIN_AGENT_PROMPT_LABEL=v7` to A/B the old one). Reach mode gains a procedure — retrieve with `recall` before quizzing, one question at a time, never quiz on an empty search. Spoken length is capped after production measured v7 replies averaging 657 characters against v6's 424. The opening line describes what the corpus holds — articles, talks and videos, the occasional paper — rather than "newsletters, podcasts, papers, code". A clarifying question now says the word "clarify" and an articulation prompt must not, which makes the two separable in telemetry.
+
+- **Saving asks instead of guessing when the phrase is unclear.** A phrase carrying "note" or "brief" fires that tool, and accepting an offer fires the one offered; anything else — a bare "save this", or a mishearing like "save the nodes" — gets one clarifying question. Resolving a garble and proceeding stays right for lookups; when the resolved reading would create something durable, the agent confirms first.
+
+- **Cue phrases that duplicated tool descriptions moved into those descriptions, and two prompt blocks describing inputs nothing injects are gone.** `packages/core/src/core/prompts/README.md` now carries the rule: a tool's description owns "when to call me", the prompt owns what no single tool can know, and a duplicated cue needs a measurement that carries a date and conditions.
+
+### Removed
+
+- **`update_profile` is no longer registered as a tool.** Its only reader is gated on `INJECT_PROFILE_CARD`, off by default since 0.46.8 — it wrote facts nothing read while costing a tool description on every turn. The writes and the store are untouched.
+
+---
+
 ## [0.48.3] — 2026-08-19
 
 ### Changed

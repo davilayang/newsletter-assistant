@@ -43,6 +43,18 @@ Run each once on an existing DB; all are idempotent.
 | `run_extraction_eval.py` | Offline extraction benchmark runner (see `packages/eval/README.md`) |
 | `v4_multisession_retest.py` | Batch lock-rate measurement of `v4-no-policy` across multiple v2-labelled sessions. Loops the `ab_anchor` 4-leg config (current / anchor_on / no_policy / v4-no-policy), auto-derives `LOCK_TERMS` from each session's top recorded anchor, prints per-session + aggregate per-leg lock-rate. Edit the `SESSIONS` list before re-running. Run via `uv run --extra notebooks python scripts/v4_multisession_retest.py`. |
 
+## Explaining a routing decision
+
+| Script | Purpose |
+|---|---|
+| `reasoning_probe.py` | Replay one turn against the production prompt + tool schemas with `reasoning.summary` on, and print why the model routed it as it did. Needs `.env.eval`. |
+
+Use it when a probe fails with "expected tool X, called none" and the reply
+alone doesn't explain the choice. The LiveKit Responses plugin never requests
+a reasoning summary and discards reasoning items from the stream, so this
+can't be a harness flag — the script calls the Responses API directly with the
+same prompt and tools. Edit `build_input()` to point at the turn in question.
+
 ## Scraping / dev utilities
 
 | Script | Purpose |

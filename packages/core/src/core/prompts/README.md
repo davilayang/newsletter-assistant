@@ -8,9 +8,11 @@ Versioned markdown prompts shared across the OS. Five families today:
   — when it lands, it loads from here too. Labels: `v1`–`v4`,
   `v4-no-policy` (ablation); `v5` — forks `v4`, adds the
   save_note/save_brief Save-rubric section; `v6` — v5 plus the one-line
-  `**Apply-asks:**` routing pointer to `start_apply_coaching` (the line is
-  load-bearing: docstring-only routing measured 11/13 → 2/13 without it;
-  v5 stays line-free as the A/B baseline); `v7` (production default) —
+  `**Apply-asks:**` routing pointer to `start_apply_coaching` (load-bearing at
+  the time: docstring-only routing measured 11/13 → 2/13 without it; v5 stays
+  line-free as the A/B baseline). v8 drops that line again — its exit-ramps
+  section now names `start_apply_coaching` with its cues, which v5/v6 did not,
+  so the routing coverage moved rather than disappeared; `v7` —
   forks `v6` and resolves misheard subscription names against the
   registry, since the prompt's only prior garble guidance ("match the
   user's intent even if STT garbled words") was unbounded and the model
@@ -19,7 +21,17 @@ Versioned markdown prompts shared across the OS. Five families today:
   with an acting-vs-asking principle stating costs. The probe that tracked
   that gap was retired: it asserted "call no tool" when the user asks for
   more than a one-line extraction claim, which rewards the agent for not
-  reading a source that is present. Override via `MAIN_AGENT_PROMPT_LABEL`.
+  reading a source that is present; `v8` (production default) — forks `v7`,
+  gives Reach mode a procedure (retrieve with `recall` before quizzing, one
+  question at a time, never quiz on an empty search), caps spoken reply length
+  after production measured v7 averaging 657 characters per reply against v6's
+  424, and deletes two blocks describing inputs nothing injects — the session
+  intent vocabulary, which has no injector, and the per-turn Profile/Topic card
+  instructions, off by default since 0.46.7, now reduced to a presence test with
+  an explicit "do not infer a card you were not given" guard.
+  v8 also drops the `**Apply-asks:**` line v6 added — see the placement rubric
+  below for the measurement that retired it. Override via
+  `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
   `narrative_v1.md` produces the markdown sections returned to the voice agent
@@ -67,6 +79,41 @@ Versioned markdown prompts shared across the OS. Five families today:
   fill `rendered_answer`, list atomic cited `claims`) — the tool always returns
   that structured `ContentAnswer`; the voice agent speaks only `rendered_answer`
   while claims/indices go to Langfuse tracing.
+
+
+## Where an instruction belongs: tool description or main prompt
+
+Both reach the model on every turn, so the same rule written in both places is
+paid for twice and drifts twice. The split:
+
+- **A tool's own description owns "when to call me."** The cue phrases, the
+  arguments, what it returns, and which sibling tool to use instead. It travels
+  with the tool, so it cannot drift from the signature, and a new tool arrives
+  already documented without a prompt edit.
+- **The main prompt owns what no single tool can know.** Policy across tools
+  (which takes precedence when two could serve), policy against tools (when not
+  to write at all), what to do when a tool returns nothing, and everything about
+  how to speak.
+
+**Duplicate a cue into the main prompt only on evidence, and record it.** The
+default is that a duplicated cue is dead weight. Promote one only when a
+measurement shows the description alone does not route, and write the numbers
+next to the line so the next reader can re-test rather than re-argue.
+
+**A duplication earned on one model is not permanent — re-measure it.** The
+worked example is the `**Apply-asks:**` line:
+
+| | |
+|---|---|
+| Added 2026-07-08 (`v6`) | Description-only routing fired **2/13** explicit apply-verb asks; with the prompt line, **12–13/13**, false positives 0/40. Clearly load-bearing. |
+| Removed 2026-08-19 (`v8`) | Same probes, **8 runs green without it**, and `tool_names_not_spoken` 9/10. |
+
+Nothing about `start_apply_coaching` changed. Two things around it did: the
+model moved `gpt-4.1-mini` -> `gpt-5.6-luna`, and the prompt's exit-ramps section
+grew its own cue list for the same tool, which is where the routing now comes
+from. A duplication that is load-bearing under one model and one prompt shape can
+become dead weight under another, so treat "measured necessary" as carrying the
+date and the conditions, not as settled.
 
 ## File convention
 

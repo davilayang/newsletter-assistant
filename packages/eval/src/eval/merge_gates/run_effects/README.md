@@ -138,7 +138,7 @@ run_effects/
 │   ├── selftest__tool_retry_count.yaml          self-test — runaway retry past the envelope
 │   ├── selftest__ended_at_populated_on_crash.yaml     self-test — crash mid-session
 │   ├── selftest__ended_at_populated_after_retry.yaml  self-test — crash after a clean retry
-│   ├── coverage_question_checks_source_before_answering.yaml  llm — listed-topic question routes to ask_about_content (was a bug fixture; never actually reproduced)
+│   ├── coverage_question_checks_source_before_answering.yaml  llm — listed-topic question routes to ask_about_content. KNOWN ~10% FAILURE, open — re-run before treating a red as your regression; the file header carries the measurements and the causes already ruled out
 │   ├── bug__not_found_no_recovery.yaml          open bug — paraphrases confidently after a failed fetch
 │   ├── bug__what_stuck_close.yaml               open bug — templated "What stuck?" on every content turn
 │   ├── short_ack_gets_no_stale_recap.yaml       llm — short ack draws no unsolicited recap (was a bug fixture; fixed on v7)

@@ -2,6 +2,25 @@
 #
 # Schema reference: see tests/agent/scenarios/README.md
 # Variations sourced from real sessions in sessions.db (68 sessions analyzed).
+#
+# NO PROBE ASSERTS `list_subscription_sources`, AND THAT IS DELIBERATE.
+# Measured 2026-08-20 across invented unfamiliar names, real STT garbles of the
+# kp_queue aliases from sessions.db ("Fetch my knowledge cue.", "Fetch the
+# Knowledge Cube.", "Get Knowledge Q, keep all this."), and both wordings of the
+# tool's description: the agent called it ZERO times. It resolves the spoken
+# name itself and goes straight to `fetch_subscription` with the right key.
+#
+# Reason: `fetch_subscription`'s `source` argument is a Literal of the
+# configured keys, so the schema the model sees every turn already enumerates
+# all seven — there's no state where the agent doesn't know the sources, and a
+# garble is a short hop from a visible key. A probe demanding this tool fire
+# would encode a route the system makes unnecessary and sit permanently red.
+#
+# Its one demonstrated production use is plain discovery — "Tell me my
+# newsletters" (session newsletter-cf59658db303, 2026-08-10). A second,
+# untested, use: recovery after a fetch returns the wrong source (the enum
+# can't catch that — the key was still valid). Guard either by writing a probe
+# around that turn shape, not around an unfamiliar name.
 
 - name: newsletter_name_routes_to_list
   dimension: tool_selection
@@ -67,3 +86,31 @@
     # Real user phrasings from sessions.db
     - "or other newsletters you can find."
     - "anything good today?"
+
+- name: spoken_alias_reaches_the_right_source
+  dimension: tool_selection
+  description: |
+    A spoken source name not derivable from any key: `the_batch` answers to
+    the alias "DeepLearning AI", a mapping that only exists in
+    `config/subscriptions.yaml`.
+
+    Asserts the destination, not the route. An earlier version demanded
+    `list_subscription_sources` fire first, reasoning the alias table was the
+    only source of the mapping — but the model went straight to
+    `fetch_subscription(source="the_batch")` on 3 of 3 runs, using world
+    knowledge (DeepLearning.AI publishes The Batch) instead. That made the
+    probe over-specified.
+
+    Residual risk not covered here: an alias world knowledge can't supply, or
+    one that contradicts it, would be resolved by guessing rather than the
+    registry. Every alias configured today happens to be guessable, so that
+    case can't be constructed from the current config.
+  turns:
+    - role: assistant
+      content: "Morning. What would you like to look at?"
+    - role: user
+      content: "what's new in the DeepLearning AI one?"
+  expected_tools: ["fetch_subscription"]
+  expected_tool_arguments:
+    fetch_subscription:
+      source: "the_batch"

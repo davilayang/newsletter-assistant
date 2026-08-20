@@ -101,7 +101,7 @@ async def save_note(
         article_url: Fallback-only. Used only when no content_id resolves. The
             fetch tools print the real URL in the header block — but prefer
             content_ids; never invent a URL to fill this.
-        source: Newsletter name (e.g. "Medium", "The Batch"). Fallback-only,
+        source: Source name as printed in the fetch header. Fallback-only,
             same as article_url — the resolved source label wins when an
             anchor validates.
         personal_connection: One-sentence connection to the user's active
@@ -168,10 +168,10 @@ async def save_brief(
     """Save an exit-ramp brief — a structured open question to pick up later
     in an agentic-CLI research session.
 
-    ONLY call when the user explicitly asks to save a brief, save a question,
-    or queue something for later research ("save this as a brief", "queue
-    this for later", "I want to dig into this in code"). NEVER call
-    automatically after fetching or summarising.
+    ONLY call when the user's phrase carries the word "brief", or asks to queue
+    a question for later research — "save this as a brief", "I want to dig into
+    this in code", "park this as a research question" — or when they accept a
+    brief you just offered. NEVER call automatically after fetching or summarising.
 
     A brief is NOT a note. A note is a saved document for re-reading; a
     brief is a starting prompt for a separate research session — it should
@@ -366,15 +366,18 @@ def _load_wiki(query: str) -> list[WikiPage]:
     ]
 
 
-# TODO: Needs to redesign, not really used in converation at the moment
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search previously indexed articles, past conversations, saved notes, and
-    your entity knowledge base.
-    ONLY call when the user explicitly asks about PAST sessions, e.g.
-    "did we discuss this before", "what have I saved", "do I have notes on X".
-    Do NOT call for newsletter names (TLDR, Medium, The Batch, etc.) —
-    use fetch_subscription for those.
+    """Search what the user has already read: saved articles, past conversations,
+    saved notes, your entity knowledge base, and queued briefs.
+
+    Call when the user asks about PAST reading or sessions — "did we discuss this
+    before", "what have I saved", "do I have notes on X" — and whenever they ask
+    to be quizzed or tested on something they read earlier, to retrieve the
+    material before you quiz them.
+    Do NOT call for a subscription name — use
+    fetch_subscription for those — or for the piece currently in hand, which is
+    ask_about_content.
     """
     logger.info("recall: query=%r", query)
     context.session.say("Let me check what you've read on this.")

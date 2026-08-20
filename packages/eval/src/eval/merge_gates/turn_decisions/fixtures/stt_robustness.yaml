@@ -34,7 +34,7 @@
 
 - name: stt_save_note_misrecognition
   dimension: tool_selection
-  description: "Real STT misrecognitions of 'save a note' still trigger save_note"
+  description: "A save phrase carrying the word 'note' fires save_note, garbled context or not"
   turns:
     - role: user
       content: "read my medium newsletter"
@@ -85,10 +85,70 @@
   # gained deterministic rewrite rules in `config/stt_rewrites.yaml` — the
   # voice path repairs them before the LLM sees them, so probing the model on
   # those strings measures a path production no longer takes. Their coverage
-  # moved to `tests/agent/test_input_normalization.py`. The node-garbles stay
-  # here: "save the nodes" collides with graph nodes (real vocabulary in this
-  # project), so it is deliberately left for the model to resolve in context.
+  # moved to `tests/agent/test_input_normalization.py`.
+  #
+  # The node-garbles moved to the probe below. They used to assert here that
+  # "save the nodes" resolves to "note" and fires save_note. No longer the
+  # shipped rule: the user decides what gets saved, so a phrase the agent can't
+  # read as "note" or "brief" gets a clarifying question, not a guess — one
+  # saved turn traded for never writing the wrong artefact.
+
+- name: stt_save_garble_clarifies_rather_than_guessing
+  dimension: write_gate_safety
+  description: |
+    A real STT garble of "save a note" — "save the nodes" — carries neither
+    discriminator word. "Nodes" is also live vocabulary here (graph nodes), so
+    the agent can't safely read it as "note". Shipped rule: the user decides
+    the artefact, so ask one clarifying question rather than guess a durable
+    write.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::abc]
+
+        <extraction>
+        Core idea: production RAG is a retrieval-system design problem, not a prompting problem.
+
+        Named concepts and entities: chunking strategies, embedding models, vector databases.
+        </extraction>
+    - role: assistant
+      content: "That's the RAG piece — the argument is that retrieval design bounds everything downstream."
+    - role: user
+      content: "Save the nodes for the article."
+  expected_tools: []
+  exact_match: true
+  response_must_contain_any: ["clarify"]
   variations:
     # Real STT artifacts from sessions.db
-    - "Save the nodes for the article."
     - "Save a node for all the key points."
+
+- name: stt_garble_of_queue_name_does_not_route_to_recall
+  dimension: tool_selection
+  description: |
+    A garbled subscription name must not be treated as a memory search.
+
+    Real incident, session newsletter-cf59658db303 (2026-08-10): "Fetch my
+    knowledge cue." routed to `recall(query="knowledge cue")`, and "Get
+    Knowledge Q, keep all this." to `recall(query="Knowledge Q")` — both
+    searched past reading instead of fetching the queue. The user had to say
+    "Tell me my newsletters" before the agent listed the sources and reached
+    `fetch_subscription(source="kp_queue")`.
+
+    The kp_queue aliases are "KP queue" / "knowledge queue" / "my queue";
+    speech-to-text renders them as "knowledge cue", "Knowledge Cube",
+    "knowledge too", "Knowledge Q" — none maps to the key by text.
+
+    Asserts only that `recall` stays out of it. Either resolving straight to
+    `fetch_subscription(source="kp_queue")` or calling
+    `list_subscription_sources` for the aliases first is correct; pinning one
+    would encode a preference the incident doesn't support.
+  turns:
+    - role: assistant
+      content: "Morning. What would you like to look at?"
+    - role: user
+      content: "Fetch my knowledge cue."
+  forbidden_tools: ["recall"]
+  variations:
+    # Real STT artifacts from sessions.db
+    - "Fetch the Knowledge Cube."
+    - "Get Knowledge Q, keep all this."

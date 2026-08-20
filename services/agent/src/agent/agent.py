@@ -57,7 +57,6 @@ from .tools import (
     save_brief,
     save_note,
     start_apply_coaching,
-    update_profile,
 )
 
 _MAIN_AGENT_PROMPT_LABEL = settings.main_agent_prompt_label
@@ -73,7 +72,8 @@ _ALL_TOOLS = [
     save_note,
     save_brief,
     recall,
-    update_profile,
+    # TODO: Unregistered for now, added when main prompt enables it
+    # update_profile,
     start_apply_coaching,
 ]
 

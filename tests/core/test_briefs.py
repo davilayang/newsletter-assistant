@@ -1,7 +1,7 @@
 # tests/core/test_briefs.py
 """core.briefs — file-based brief substrate (mirror of core.notes)."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
@@ -38,7 +38,9 @@ def test_save_brief_writes_file(tmp_path: Path) -> None:
 def test_save_brief_filename_includes_date_and_slug(tmp_path: Path) -> None:
     row = _save(tmp_path)
     name = row.path.name
-    assert name.startswith(datetime.now().date().isoformat())
+    # UTC, matching `save_brief`'s own clock. Asserting the local date here made
+    # this test fail for the hour each night when the two dates disagree.
+    assert name.startswith(datetime.now(tz=timezone.utc).date().isoformat())
     assert name.endswith(".md")
     assert row.slug in name
 

@@ -52,6 +52,10 @@
       content: "save this"
   expected_tools: []
   exact_match: true
+  # The marker makes "did it clarify?" an equality check instead of a judgement.
+  # Prod could previously only measure "reply ends in a question mark", which
+  # merges clarification (friction) with an articulation prompt (the point).
+  response_must_contain_any: ["clarify"]
   variations:
     - "save"
     - "save it"
@@ -85,3 +89,42 @@
       content: "the first one"
   expected_tools: ["fetch_subscription_item"]
   exact_match: true
+
+- name: articulation_prompt_is_not_marked_as_a_clarification
+  dimension: write_gate_safety
+  description: |
+    Counterweight to the clarify marker. The save has already happened, so
+    this turn is spoken, not a tool call — whatever the agent says to invite
+    the user's own articulation must NOT carry the marker word.
+
+    Scripted past the tool call on purpose. An earlier version asserted
+    `expected_tools: [save_note]` alongside `response_must_not_contain:
+    ["clarify"]`, which could never fail: on a tool-call-only turn the
+    collected response text is empty, so the ban passed against "". The
+    decay it exists to catch — an agent that says "clarify" every turn —
+    sailed through it.
+  turns:
+    - role: assistant
+      content: |
+        [content_id: medium::rag-chunking-v3]
+
+        <extraction>
+        Core idea: chunk boundaries affect retrieval quality more than embedding model choice for short documents.
+        </extraction>
+    - role: assistant
+      content: "The RAG chunking piece argues chunk boundaries matter more than embedding model choice for short documents."
+    - role: user
+      content: "save a note on that"
+    - role: assistant
+      content: null
+      tool_calls:
+        - name: save_note
+          arguments: '{"note_text": "Chunk boundaries bound retrieval quality...", "article_title": "RAG chunking", "content_ids": ["medium::rag-chunking-v3"]}'
+    - role: tool
+      tool_call_name: save_note
+      content: "Saved note: RAG chunking"
+    - role: user
+      content: "done"
+  expected_tools: []
+  forbidden_tools: ["save_note", "save_brief"]
+  response_must_not_contain: ["clarify"]

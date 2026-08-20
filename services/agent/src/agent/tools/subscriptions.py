@@ -20,6 +20,7 @@ from agent.subscriptions._handlers import get_handler
 from ._common import (
     SubscriptionSource,
     extract_content,
+    open_precomputed_extraction,
     persist_topic_card,
     spawn_publish_followups,
     wrap_untrusted,
@@ -36,12 +37,14 @@ _FILLER_GRACE_S = 0.4
 
 @function_tool()
 async def list_subscription_sources(context: RunContext) -> str:
-    """List all configured subscription sources with their speech aliases.
+    """List all available subscription with alias and key for 'fetch_subscription'
 
-    Call this when the user names a source you don't recognise — it returns
-    one `"alias" / "alias" → key  [type]` line per source so you can map
-    the spoken name to the canonical `source` key needed by
-    `fetch_subscription`.
+    Return as `"alias" / "alias" → key  [type]` line per source, and the aliases
+    cover the spoken forms — nicknames, expansions, and the shapes speech-to-text
+    tends to produce — that the bare keys do not.
+
+    Call it when what you heard is a source name but cannot map to known keys,
+    or when `fetch_subscription` does not recognise the source key
     """
     lines: list[str] = []
     summary: list[str] = []
@@ -69,12 +72,11 @@ async def fetch_subscription(
 ) -> str:
     """Fetch content from a subscription.
 
-      - For email newsletters that contain a list of articles (Medium, TLDR),
-        returns a numbered article listing from the matching email.
-      - For content-only emails (The Batch, Boring Cash Cow), returns the
-        full email body inline — summarise and discuss directly; no
-        follow-up `fetch_subscription_item` call is needed.
-      - For podcasts, returns a numbered episode listing.
+      - Most sources return a numbered listing to pick from — a saved-link
+        queue, an article digest (Medium, TLDR), or a video playlist.
+      - A few return one whole issue inline (The Batch) — summarise and
+        discuss it directly; no follow-up `fetch_subscription_item` call
+        is needed, and drill-downs go to `ask_about_content`.
 
     For listing-style sources, each item carries an `id: <content_id>`
     line — pick the user's choice and call `fetch_subscription_item(content_id)`
@@ -148,6 +150,22 @@ async def fetch_subscription(
             if content_id:
                 # email_content source — emit content_id so the LLM can call
                 # ask_about_content for follow-ups on the full body.
+                #
+                # KNOWN GAP, deliberately not fixed. This is the only place an
+                # email_content issue can be opened — the whole issue arrives
+                # here, no drilldown call — and it stamps the header by hand
+                # instead of going through `open_precomputed_extraction`. The
+                # model can read the id back, so ask_about_content works, but
+                # `set_active_content_id` is never called: `start_apply_coaching`
+                # refuses with "no content is open yet" and the resume offer is
+                # skipped — the same defect that helper was written to close on
+                # the precomputed path.
+                #
+                # Left as-is: `the_batch` and `boring_cash_cow` are the only
+                # email_content sources and both are on a deprecating path. If
+                # either survives, or a new email_content source is added,
+                # return `open_precomputed_extraction(content_id, ...)` here —
+                # it already performs all three side effects.
                 return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
             return wrap_untrusted(content)
 
@@ -168,10 +186,10 @@ async def fetch_subscription_item(
     pass a URL here. For URLs the user supplies directly (arbitrary article,
     PDF, YouTube link), call `fetch_user_content` instead.
 
-    Returns a structured extraction with always-present sections (Core idea,
-    What's new or non-obvious, Named concepts and entities, Likely follow-up
-    questions) and adaptive sections when the source supports them (Mechanism,
-    Actionable takeaways, Key claims, Notable quotes, Concrete examples).
+    Returns a structured extraction: Core idea, What's new or non-obvious, and
+    Named concepts and entities are always present; Mechanism, Actionable
+    takeaways, Key claims with supporting data, Notable quotes, and Concrete
+    examples or use cases appear when the source supports them.
 
     For specifics the extraction doesn't have (exact quotes, named examples,
     gaps, tradeoffs), call `ask_about_content` with the same content_id.
@@ -290,7 +308,9 @@ async def fetch_subscription_item(
         # Speak kp's narrative (the rich intro — numbers, quotes, entities),
         # matching what NA's own sources deliver. When kp wrote no narrative
         # the override is None (handled above) and this path is never reached.
-        return override.narrative_md
+        # Routed through open_precomputed_extraction so skipping OUR extract
+        # doesn't also skip the header and the session's active content_id.
+        return open_precomputed_extraction(content_id, override.narrative_md)
 
     return await extract_content(
         content, content_id, caller="fetch_subscription_item", context=context

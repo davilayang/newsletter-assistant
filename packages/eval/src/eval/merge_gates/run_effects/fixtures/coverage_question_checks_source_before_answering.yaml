@@ -6,6 +6,37 @@
 # covered without ever reading the source, while collagen was in the item's
 # named concepts.
 #
+# KNOWN TO FAIL ~10% OF RUNS — open, not fixed. A single red here is not
+# necessarily a regression: re-run it, and compare against a run on the
+# previous prompt label before concluding anything.
+#
+# Measured 2026-08-19 over ~65 runs. Baseline 3/15 failing. Two arms that added
+# encouragement to reach for the source: 4/15 and 4/15 (worse, within noise).
+# Two arms that removed competing instructions: 2/15 and 2/20. None of these
+# differences is certifying — separating a 20% failure rate from 10% needs
+# ~200 runs per arm, so this fixture can't be used to pick between wordings.
+#
+# The failing turn: the agent doesn't fabricate or get confused. It states the
+# limitation and stops — "the extract I have doesn't say what conclusion it
+# reaches or how strong the evidence is" — instead of calling ask_about_content
+# to find out. Not-noticing and not-reaching are different defects; only the
+# second is live here.
+#
+# Ruled out as causes (via reasoning-summary replay against the production
+# prompt and tool schemas — see scripts/reasoning_probe.py): item arriving as a
+# tool result vs. a user message (16/16 called either way); missing
+# `[content_id: ...]` header (15/15 called without it); reasoning chaining
+# across turns making the agent think it already read the source (ruled out on
+# the contract — ask_about_content never returns the source text, so that
+# state can't arise).
+#
+# Unexplained residual: the replay calls the tool 100% of the time under the
+# current prompt, while this fixture still fails ~10%, so the harness carries
+# variance the replay doesn't reproduce. Best lead: this fixture regenerates
+# the agent's first-turn summary every run, while the replay holds it fixed —
+# with a summary that enumerated the topic, the replay did fail 1/10 before
+# the current prompt landed.
+#
 # Was a bug-reproduction fixture until 2026-08-18. It had mocked only
 # fetch_subscription_item, keyed on source=, while the prompt has always told
 # the agent to list first and then drill in with content_id= — so the item
