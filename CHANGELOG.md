@@ -7,6 +7,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Nine `run_effects` fixtures that could not fail have been deleted.** In replay mode the YAML authors the agent's tool calls and its reply, then asserts over that authored text, so those fixtures only ever re-checked the assertion code — which `tests/eval/test_run_effects_*.py` already tests in both directions, more thoroughly, without a live model. `tests/eval/test_run_effects_assertions_glue.py` goes further and drives an inline fixture through the real runner, mock dispatcher and temporary session database, which is what `healthy_kp_queue.yaml` did in YAML. A green "21 of 21" therefore reported twenty-one facts about the agent when nine were facts about already-tested code. Corpus is now 9 positive + 1 `selftest__` + 2 `bug__`. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
+
+- **A `run_effects` fixture naming an assertion key that does not exist is now rejected at load.** The runner opts in by reading keys off the YAML by name, so `no_orphan_placholder` silently skipped its check and still reported green. `loader.ASSERTION_KEYS` is the inventory both the loader and the new wiring test read. (`packages/eval/src/eval/merge_gates/run_effects/loader.py`)
+
+### Removed
+
+- **Three assertions no fixture had ever used are gone**, found by the new `tests/eval/test_run_effects_assertion_wiring.py`, which fails when a checker is implemented and unit-tested but wired to nothing. `total_duration_under_ms` measured harness speed rather than the agent's; `fallback_handled_gracefully` could never fire, because this gate reaches production's `FallbackAdapter` in neither mode — replay authors the assistant turns outright and LLM mode calls the eval client directly, so the LLM fallback chain has no coverage here and did not have any before; `relevant_to_prior_context` was meaningful but unwired. (`packages/eval/src/eval/merge_gates/run_effects/assertions/`)
+
+- **`profile_update_intent.yaml` asserted that `update_profile` fires**, a tool unregistered from the agent in 0.48.4 because nothing reads what it writes. Replay mode supplied the call itself, so it passed regardless — a green check on a capability the agent no longer has. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
+
 ---
 
 ## [0.48.4] — 2026-08-20

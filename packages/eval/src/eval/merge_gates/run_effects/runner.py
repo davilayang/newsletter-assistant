@@ -33,17 +33,10 @@ from eval.merge_gates.run_effects.assertions.content import (
 )
 from eval.merge_gates.run_effects.assertions.db_writes import check_ended_at_populated
 from eval.merge_gates.run_effects.assertions.grounding import (
-    check_relevant_to_prior_context,
     check_response_cites_sources,
 )
-from eval.merge_gates.run_effects.assertions.latency import (
-    check_total_duration_under_ms,
-    check_ttft_p90_under_ms,
-)
-from eval.merge_gates.run_effects.assertions.resilience import (
-    check_fallback_handled_gracefully,
-    check_tool_retry_count,
-)
+from eval.merge_gates.run_effects.assertions.latency import check_ttft_p90_under_ms
+from eval.merge_gates.run_effects.assertions.resilience import check_tool_retry_count
 from eval.merge_gates.run_effects.assertions.tool_arg_shape import (
     check_forbid_string_booleans,
 )
@@ -348,9 +341,9 @@ def collect_assertions(
     Opt-in per fixture (set via YAML keys):
 
     - `turn_shape.no_orphan_placeholder`
-    - `session_assert.ttft_p90_under_ms` / `session_assert.total_duration_under_ms`
-    - `resilience.tool_retry_count` / `resilience.fallback_handled_gracefully`
-    - `grounding.response_cites_sources` / `grounding.relevant_to_prior_context`
+    - `session_assert.ttft_p90_under_ms`
+    - `resilience.tool_retry_count`
+    - `grounding.response_cites_sources`
     """
     assertions: list[AssertionResult] = [
         check_tool_result_non_empty(result.captured),
@@ -397,28 +390,10 @@ def collect_assertions(
         ttft_samples = _load_ttft_samples(result.paths.sessions_db, result.session_id)
         assertions.append(check_ttft_p90_under_ms(ttft_samples, float(ttft_threshold)))
 
-    total_threshold = session_spec.get("total_duration_under_ms")
-    if total_threshold is not None:
-        duration = _load_session_duration_ms(
-            result.paths.sessions_db, result.session_id
-        )
-        assertions.append(
-            check_total_duration_under_ms(duration, float(total_threshold))
-        )
-
     resilience_spec = fixture.get("resilience") or {}
     retry_spec = resilience_spec.get("tool_retry_count")
     if retry_spec:
         assertions.append(check_tool_retry_count(result.captured, retry_spec))
-
-    if resilience_spec.get("fallback_handled_gracefully"):
-        llm_events = _load_llm_events(result.paths.sessions_db, result.session_id)
-        assistant_count = len(
-            _load_assistant_contents(result.paths.sessions_db, result.session_id)
-        )
-        assertions.append(
-            check_fallback_handled_gracefully(llm_events, assistant_count)
-        )
 
     grounding_spec = fixture.get("grounding") or {}
     cites_spec = grounding_spec.get("response_cites_sources")
@@ -432,22 +407,6 @@ def collect_assertions(
                 joined,
                 cites_spec.get("expected_phrases") or [],
                 int(cites_spec.get("min_hits", 1)),
-            )
-        )
-
-    relevance_spec = grounding_spec.get("relevant_to_prior_context")
-    if relevance_spec:
-        user_contents = _load_user_contents(result.paths.sessions_db, result.session_id)
-        assistant_contents = _load_assistant_contents(
-            result.paths.sessions_db, result.session_id
-        )
-        last_user = user_contents[-1] if user_contents else ""
-        last_assistant = assistant_contents[-1] if assistant_contents else ""
-        assertions.append(
-            check_relevant_to_prior_context(
-                last_user,
-                last_assistant,
-                relevance_spec.get("topic_keywords") or [],
             )
         )
 
@@ -474,41 +433,6 @@ def _load_user_contents(sessions_db: Path, session_id: str) -> list[str]:
     return [r[0] for r in rows if r[0]]
 
 
-def _load_ttft_samples(sessions_db: Path, session_id: str) -> list[float | None]:
-    with sqlite3.connect(sessions_db) as conn:
-        rows = conn.execute(
-            "SELECT ttft_ms FROM llm_events WHERE session_id = ?",
-            (session_id,),
-        ).fetchall()
-    return [r[0] for r in rows]
-
-
-def _load_llm_events(sessions_db: Path, session_id: str) -> list[dict[str, Any]]:
-    with sqlite3.connect(sessions_db) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT model_label, is_fallback, ttft_ms FROM llm_events "
-            "WHERE session_id = ?",
-            (session_id,),
-        ).fetchall()
-    return [dict(r) for r in rows]
-
-
-def _load_session_duration_ms(sessions_db: Path, session_id: str) -> float | None:
-    with sqlite3.connect(sessions_db) as conn:
-        row = conn.execute(
-            "SELECT started_at, ended_at FROM sessions WHERE session_id = ?",
-            (session_id,),
-        ).fetchone()
-    if row is None or row[0] is None or row[1] is None:
-        return None
-    from datetime import datetime
-
-    started = datetime.fromisoformat(row[0])
-    ended = datetime.fromisoformat(row[1])
-    return (ended - started).total_seconds() * 1000.0
-
-
 # Name of the always-on assertion reporting that every tool call the agent made had
 # a mock rule. Shared so the runner and the verdict check cannot drift apart.
 MOCK_COVERAGE = "all_tool_calls_mocked"
@@ -518,6 +442,15 @@ MOCK_COVERAGE = "all_tool_calls_mocked"
 # reply to THAT can look perfectly reasonable — which is how four fixtures spent two
 # months "reproducing" bugs against content they had never been given.
 NO_MOCK_SENTINEL = "[HARNESS] NO MOCK DEFINED for this tool call"
+
+
+def _load_ttft_samples(sessions_db: Path, session_id: str) -> list[float | None]:
+    with sqlite3.connect(sessions_db) as conn:
+        rows = conn.execute(
+            "SELECT ttft_ms FROM llm_events WHERE session_id = ?",
+            (session_id,),
+        ).fetchall()
+    return [r[0] for r in rows]
 
 
 def mock_coverage_assertion(

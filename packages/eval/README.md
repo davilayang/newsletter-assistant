@@ -52,7 +52,7 @@ uv run poe test-turn-decisions-one stt                                        # 
 
 # run_effects — pre-merge harness (replay-mode fixtures need no API key)
 uv run poe test-run-effects                                            # all fixtures
-uv run poe test-run-effects-one healthy_kp_queue                       # filter by name
+uv run poe test-run-effects-one truncation_clean_retry                 # filter by name
 
 # answer_faithfulness — regression floor for the shipped ask_about_content answer shape
 uv run poe test-answer-faithfulness
@@ -164,7 +164,7 @@ packages/eval/
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
 │   │   ├── run_effects/             ← full-agent harness
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML fixtures (12 positive + 7 selftest__ + 2 bug__)
+│   │   │   ├── fixtures/              ← YAML fixtures (9 positive + 1 selftest__ + 2 bug__)
 │   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes (session lifecycle) / turn_shape / latency / resilience / grounding
 │   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
 │   │   ├── answer_faithfulness/       ← shipped answer-shape floor

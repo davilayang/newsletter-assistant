@@ -1,7 +1,6 @@
 """Unit tests for `eval.merge_gates.run_effects.assertions.latency`."""
 
 from eval.merge_gates.run_effects.assertions.latency import (
-    check_total_duration_under_ms,
     check_ttft_p90_under_ms,
 )
 
@@ -33,20 +32,4 @@ def test_ttft_p90_under_ms_green_when_no_samples():
 
 def test_ttft_p90_skips_none_values():
     result = check_ttft_p90_under_ms([None, 500.0, 800.0], threshold_ms=8000)
-    assert result.passed is True
-
-
-def test_total_duration_under_ms_green_when_under_threshold():
-    result = check_total_duration_under_ms(45_000, threshold_ms=60_000)
-    assert result.passed is True
-
-
-def test_total_duration_under_ms_red_when_over_threshold():
-    result = check_total_duration_under_ms(120_000, threshold_ms=60_000)
-    assert result.passed is False
-    assert "60000" in result.detail or "120000" in result.detail
-
-
-def test_total_duration_under_ms_green_when_total_unknown():
-    result = check_total_duration_under_ms(None, threshold_ms=60_000)
     assert result.passed is True
