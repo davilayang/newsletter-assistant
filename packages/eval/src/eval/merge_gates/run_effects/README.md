@@ -262,13 +262,29 @@ opt-in:
       min_hits: 1
 ```
 
-Every key above is listed in `loader.ASSERTION_KEYS`. `load_fixtures`
-raises on any assertion key absent from that tuple, because the runner
-opts in by reading these keys by name — a misspelled one would skip its
-check and still report green. Adding an assertion means adding its key
-there too, and wiring at least one fixture to it:
-`tests/eval/test_run_effects_assertion_wiring.py` fails on a checker no
-fixture exercises.
+Every assertion key above is listed in `loader.ASSERTION_KEYS`, and
+`load_fixtures` rejects a fixture that:
+
+- declares a top-level key outside `ASSERTION_KEYS` + `_NON_ASSERTION_KEYS`
+  (catches `response_must_not_contians`),
+- declares a nested assertion key outside `ASSERTION_KEYS`
+  (catches `turn_shape.no_orphan_placholder`),
+- declares a `tool_argument_shape` rule outside `_TOOL_ARGUMENT_RULES`
+  (catches `forbid_string_boolens`),
+- declares any assertion with a falsy value (`false`, `{}`, `[]`).
+
+All four are the same defect: the runner and the checkers opt in by reading
+a key **by name** and default to checking nothing when it is absent, so a
+misspelling or an off switch reports green while asserting nothing.
+
+Adding an assertion means adding its key to `ASSERTION_KEYS` and wiring at
+least one fixture to it — `tests/eval/test_run_effects_assertion_wiring.py`
+fails on a key no fixture exercises.
+
+**Known limit:** `ASSERTION_KEYS` is hand-maintained and mirrors the
+`.get(...)` chain in `runner.collect_assertions`. A checker added to the
+runner but not to the tuple is unvalidated by the loader and invisible to the
+wiring test. Nothing mechanically ties them; the pairing is review discipline.
 
 ## Mock-tool matching semantics
 
