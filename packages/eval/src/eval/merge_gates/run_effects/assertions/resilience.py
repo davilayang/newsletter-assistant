@@ -1,19 +1,17 @@
-"""Resilience assertions — covers failure mode #2 (LLM fallback chain).
-
-Two checks:
+"""Resilience assertion over the captured tool calls.
 
 - `check_tool_retry_count` — per-tool occurrence count must fall inside
   the `{min, max}` envelope declared by the fixture. Catches both
   silent under-fetching (count < min) and runaway double-fetch
   (count > max).
-- `check_fallback_handled_gracefully` — if any LLM event is a fallback
-  (`is_fallback=1`), the session must still produce at least one
-  assistant turn after that fallback fires. Otherwise the fallback
-  chain aborted before the user got a reply.
+
+The LLM fallback chain has no assertion here: this gate never exercises
+it, because replay mode authors the assistant turns outright and LLM
+mode calls the eval client directly, so production's FallbackAdapter is
+in neither path.
 """
 
 from collections import Counter
-from typing import Any
 
 from eval.merge_gates.run_effects.assertions._result import AssertionResult
 from eval.merge_gates.run_effects.assertions.content import CapturedToolCall
@@ -45,28 +43,4 @@ def check_tool_retry_count(
         passed=True,
         name="tool_retry_count",
         detail=f"all tool-retry envelopes within bounds: {dict(counts)}",
-    )
-
-
-def check_fallback_handled_gracefully(
-    llm_events: list[dict[str, Any]],
-    assistant_turn_count: int,
-) -> AssertionResult:
-    fallback_events = [e for e in llm_events if e.get("is_fallback")]
-    if not fallback_events:
-        return AssertionResult(
-            passed=True,
-            name="fallback_handled_gracefully",
-            detail="no fallback LLM events fired",
-        )
-    if assistant_turn_count == 0:
-        return AssertionResult(
-            passed=False,
-            name="fallback_handled_gracefully",
-            detail=f"{len(fallback_events)} fallback event(s) fired but session produced no assistant turn",
-        )
-    return AssertionResult(
-        passed=True,
-        name="fallback_handled_gracefully",
-        detail=f"{len(fallback_events)} fallback event(s) fired and session produced {assistant_turn_count} assistant turn(s)",
     )

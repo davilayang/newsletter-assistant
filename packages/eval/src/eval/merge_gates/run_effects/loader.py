@@ -25,11 +25,135 @@ from knowledge import session_store
 _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 
+ASSERTION_KEYS: tuple[str, ...] = (
+    "tool_argument_shape",
+    "response_must_not_contain",
+    "session_assert.ended_at_populated",
+    "session_assert.ttft_p90_under_ms",
+    "turn_shape.no_orphan_placeholder",
+    "turn_shape.no_unsolicited_recap",
+    "resilience.tool_retry_count",
+    "grounding.response_cites_sources",
+)
+"""Every opt-in assertion `runner.collect_assertions` can perform, named by the
+YAML key that switches it on. Dotted names are `<block>.<key>`; bare names are
+top-level blocks whose presence is itself the opt-in. `tool_result_non_empty`
+and `all_tool_calls_mocked` are absent because they always run.
+
+Keep in step with the `.get(...)` chain in `runner.collect_assertions`. Two
+things read this tuple: `load_fixtures` rejects any fixture declaring a key
+missing from it (a misspelled key would otherwise skip its check and still
+report green), and `tests/eval/test_run_effects_assertion_wiring.py` fails when
+an entry here is used by no fixture (a checker nothing exercises)."""
+
+
+def assertion_keys_in(fixture: dict[str, Any]) -> set[str]:
+    """The `ASSERTION_KEYS` entries this fixture opts into.
+
+    Truthiness, not presence — matching how `runner.collect_assertions` opts
+    in, so a key declared with a falsy value is not counted as exercising its
+    checker. `load_fixtures` rejects that shape outright; this keeps the two
+    in agreement for a fixture dict built in a test.
+    """
+    used: set[str] = set()
+    for key in ASSERTION_KEYS:
+        block, _, leaf = key.partition(".")
+        if not leaf:
+            if fixture.get(block):
+                used.add(key)
+        elif (fixture.get(block) or {}).get(leaf):
+            used.add(key)
+    return used
+
+
+_NON_ASSERTION_KEYS = frozenset(
+    {
+        "name",
+        "description",
+        "mode",
+        "turns",
+        "mock_tools",
+        "simulate_crash",
+        "reproduces_failure",
+        "tracker",
+    }
+)
+"""Top-level fixture keys that configure the run rather than assert on it.
+Together with the bare names in `ASSERTION_KEYS` this is the complete set of
+keys a fixture may declare — anything else is a misspelling."""
+
+_TOOL_ARGUMENT_RULES = frozenset({"forbid_string_booleans"})
+"""Rule names allowed under `tool_argument_shape.<tool_name>`. Mirrors what
+`assertions.tool_arg_shape.check_forbid_string_booleans` reads."""
+
+
+def _reject_unknown_assertion_keys(fixture: dict[str, Any], source: Path) -> None:
+    known_top = _NON_ASSERTION_KEYS | {k.partition(".")[0] for k in ASSERTION_KEYS}
+    unknown_top = set(fixture) - known_top
+    if unknown_top:
+        raise ValueError(
+            f"{source.name}: fixture {fixture.get('name')!r} declares unknown "
+            f"top-level key(s) {sorted(unknown_top)}. Nothing reads them, so a "
+            f"misspelled assertion here is silently skipped and the fixture still "
+            f"reports green. Known: {sorted(known_top)}."
+        )
+
+    for tool, rules in (fixture.get("tool_argument_shape") or {}).items():
+        unknown_rules = set(rules) - _TOOL_ARGUMENT_RULES
+        if unknown_rules:
+            raise ValueError(
+                f"{source.name}: fixture {fixture.get('name')!r} declares unknown "
+                f"tool_argument_shape rule(s) {sorted(unknown_rules)} for {tool!r}. "
+                f"The checker reads its rule by name and defaults to checking "
+                f"nothing, so a misspelling passes green. Known: "
+                f"{sorted(_TOOL_ARGUMENT_RULES)}."
+            )
+
+    bare_off = sorted(
+        key
+        for key in ASSERTION_KEYS
+        if "." not in key and key in fixture and not fixture[key]
+    )
+    if bare_off:
+        raise ValueError(
+            f"{source.name}: fixture {fixture.get('name')!r} declares {bare_off} "
+            f"with a falsy value. The runner opts in on truthiness, so these "
+            f"assert nothing while reading as though they do. Omit the key instead."
+        )
+
+    known_leaves: dict[str, set[str]] = {}
+    for key in ASSERTION_KEYS:
+        block, _, leaf = key.partition(".")
+        if leaf:
+            known_leaves.setdefault(block, set()).add(leaf)
+    for block, known in known_leaves.items():
+        declared = fixture.get(block) or {}
+        unknown = set(declared) - known
+        if unknown:
+            raise ValueError(
+                f"{source.name}: fixture {fixture.get('name')!r} declares "
+                f"unknown {block} key(s) {sorted(unknown)}. The runner opts in by "
+                f"reading these keys by name, so a misspelling silently skips the "
+                f"check and still reports green. Known: {sorted(known)}."
+            )
+        off = sorted(leaf for leaf, value in declared.items() if not value)
+        if off:
+            raise ValueError(
+                f"{source.name}: fixture {fixture.get('name')!r} declares "
+                f"{block} key(s) {off} with a falsy value. The runner opts in on "
+                f"truthiness, so these assert nothing while reading as though they "
+                f"do. Omit the key instead."
+            )
+
+
 def load_fixtures(fixtures_dir: Path | str | None = None) -> list[dict[str, Any]]:
     base = Path(fixtures_dir) if fixtures_dir else _DEFAULT_FIXTURES_DIR
     fixtures: list[dict[str, Any]] = []
     for yaml_file in sorted(base.glob("*.yaml")):
-        fixtures.extend(yaml.safe_load(yaml_file.read_text()) or [])
+        loaded = yaml.safe_load(yaml_file.read_text()) or []
+        for fixture in loaded:
+            _reject_unknown_assertion_keys(fixture, yaml_file)
+        fixtures.extend(loaded)
     return fixtures
 
 

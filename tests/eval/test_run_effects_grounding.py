@@ -1,7 +1,6 @@
 """Unit tests for `eval.merge_gates.run_effects.assertions.grounding`."""
 
 from eval.merge_gates.run_effects.assertions.grounding import (
-    check_relevant_to_prior_context,
     check_response_cites_sources,
 )
 
@@ -40,31 +39,4 @@ def test_response_cites_sources_case_insensitive():
 
 def test_response_cites_sources_green_when_no_expected_phrases():
     result = check_response_cites_sources("anything", [], min_hits=1)
-    assert result.passed is True
-
-
-def test_relevant_to_prior_context_green_when_response_mentions_topic_keyword():
-    result = check_relevant_to_prior_context(
-        user_message="What are the named concepts in the sparse-attention paper?",
-        response="The two named concepts are LSH attention and block-wise hashing.",
-        topic_keywords=["sparse-attention", "named concepts"],
-    )
-    assert result.passed is True
-
-
-def test_relevant_to_prior_context_red_when_response_dodges_topic():
-    result = check_relevant_to_prior_context(
-        user_message="What are the named concepts in the sparse-attention paper?",
-        response="Sure, I'd be happy to help. What else would you like to know?",
-        topic_keywords=["sparse-attention", "named concepts"],
-    )
-    assert result.passed is False
-
-
-def test_relevant_to_prior_context_green_when_no_keywords_supplied():
-    result = check_relevant_to_prior_context(
-        user_message="anything",
-        response="anything",
-        topic_keywords=[],
-    )
     assert result.passed is True

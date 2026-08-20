@@ -37,8 +37,8 @@ Two modes (per fixture, set via top-level `mode:` key):
   that actually answers the fixture turn is whatever `config/models.yaml`
   configures, not the `EVAL_MODEL` value. Per hop the runner records an
   `llm_events` row in the tmp `sessions.db` so
-  `latency.ttft_p90_under_ms` + `resilience.fallback_handled_gracefully`
-  fire on real data. Missing `EVAL_MODEL` / `EVAL_API_KEY` fails these
+  `session_assert.ttft_p90_under_ms` fires on real data. Missing
+  `EVAL_MODEL` / `EVAL_API_KEY` fails these
   fixtures when the gate was run on purpose, and skips them otherwise.
 
 Both modes share the same mock-tool dispatcher, DB write paths,
@@ -122,22 +122,12 @@ harness; before merging, escalate to N-sample so the bug *rate* is measurable.
 run_effects/
 ├── README.md
 ├── fixtures/                          ← YAML fixtures
-│   ├── healthy_kp_queue.yaml                    replay — content + tool_arg_shape + session lifecycle
 │   ├── multi_turn_ask_placeholder.yaml          replay — turn_shape + grounding green path
 │   ├── stt_garble_subscription_miss.yaml        llm — STT garble recovery: registry rejects the
 │   │                                                  garbled name, agent resolves and retries
-│   ├── extraction_fallback.yaml                 replay — turn shape after a slow extraction
-│   │                                                  (does NOT exercise the fallback chain)
 │   ├── truncation_clean_retry.yaml              replay — truncation + bypass_truncation retry
-│   ├── profile_update_intent.yaml               replay — update_profile dispatch
 │   ├── drill_down_invokes_ask_about_content.yaml llm — drill-down routes to ask_about_content
-│   ├── selftest__tool_result_non_empty.yaml     self-test — empty canned result
-│   ├── selftest__tool_result_non_empty_via_empty_mock.yaml  self-test — same assertion, empty mock return
-│   ├── selftest__no_orphan_placeholder.yaml     self-test — orphan "let me look that up" stub
-│   ├── selftest__response_cites_sources.yaml    self-test — dodge with no source citation
 │   ├── selftest__tool_retry_count.yaml          self-test — runaway retry past the envelope
-│   ├── selftest__ended_at_populated_on_crash.yaml     self-test — crash mid-session
-│   ├── selftest__ended_at_populated_after_retry.yaml  self-test — crash after a clean retry
 │   ├── coverage_question_checks_source_before_answering.yaml  llm — listed-topic question routes to ask_about_content. KNOWN ~10% FAILURE, open — re-run before treating a red as your regression; the file header carries the measurements and the causes already ruled out
 │   ├── bug__not_found_no_recovery.yaml          open bug — paraphrases confidently after a failed fetch
 │   ├── bug__what_stuck_close.yaml               open bug — templated "What stuck?" on every content turn
@@ -152,12 +142,12 @@ run_effects/
 │   ├── db_writes.py                   check_ended_at_populated (session lifecycle only — see module docstring)
 │   ├── tool_arg_shape.py              check_forbid_string_booleans
 │   ├── turn_shape.py                  check_no_orphan_placeholder, check_no_unsolicited_recap
-│   ├── latency.py                     check_ttft_p90_under_ms, check_total_duration_under_ms
-│   ├── resilience.py                  check_tool_retry_count, check_fallback_handled_gracefully
-│   └── grounding.py                   check_response_cites_sources, check_relevant_to_prior_context
+│   ├── latency.py                     check_ttft_p90_under_ms
+│   ├── resilience.py                  check_tool_retry_count
+│   └── grounding.py                   check_response_cites_sources
 ├── isolation.py                       isolated_data_dir — tmp DATA_DIR + fresh DB_PATH bindings per fixture
 ├── llm_step.py                        LLMClient protocol + OpenAIClient (production) + LLMStepResponse / LLMToolCall
-├── loader.py                          load_fixtures + fixture_ids + resolve_recorded_result contract
+├── loader.py                          load_fixtures (rejects unknown assertion keys) + ASSERTION_KEYS + fixture_ids + resolve_recorded_result contract
 ├── mock_tools.py                      MockToolDispatcher (subset match + nth ordinal + ambiguous hard-fail)
 └── runner.py                          run_fixture + collect_assertions (replay + llm mode dispatch)
 ```
@@ -171,7 +161,7 @@ which applies the lifecycle rule for that fixture's name prefix.
 
 ```bash
 uv run poe test-run-effects                                       # all fixtures
-uv run poe test-run-effects-one healthy_kp_queue                  # one by name (substring match)
+uv run poe test-run-effects-one truncation_clean_retry            # one by name (substring match)
 ```
 
 Replay-mode fixtures run fully offline — no API key needed. LLM-mode
@@ -212,7 +202,7 @@ The run_effects YAML schema is a superset of `turn_decisions`. New keys are
 opt-in:
 
 ```yaml
-- name: healthy_kp_queue
+- name: example_fixture
   description: "Healthy kp_queue fetch — three assertion classes pass."
 
   turns:
@@ -236,14 +226,12 @@ opt-in:
     fetch_subscription_item:
       forbid_string_booleans: [bypass_truncation]
 
-  # Session-level assertions. ttft_p90_under_ms +
-  # total_duration_under_ms read from llm_events.ttft_ms + session
-  # started_at/ended_at delta; replay-mode fixtures noop-pass them
-  # since no llm_events fire — LLM-driven mode populates them.
+  # Session-level assertions. ttft_p90_under_ms reads
+  # llm_events.ttft_ms; replay-mode fixtures noop-pass it since no
+  # llm_events fire — LLM-driven mode populates them.
   session_assert:
     ended_at_populated: true
     ttft_p90_under_ms: 8000
-    total_duration_under_ms: 60000
 
 
   # Content assertions (over assistant turn texts)
@@ -260,7 +248,6 @@ opt-in:
   resilience:
     tool_retry_count:
       fetch_subscription_item: {min: 0, max: 1}
-    fallback_handled_gracefully: true
 
   # Top-level crash toggle. When true, the runner skips
   # session_store.end_session(), leaving sessions.ended_at NULL — used
@@ -273,9 +260,33 @@ opt-in:
     response_cites_sources:
       expected_phrases: ["LSH attention", "block-wise hashing"]
       min_hits: 1
-    relevant_to_prior_context:
-      topic_keywords: ["named concepts"]
 ```
+
+Every assertion key above is listed in `loader.ASSERTION_KEYS`, and
+`load_fixtures` rejects a fixture that:
+
+- declares a top-level key outside `ASSERTION_KEYS` + `_NON_ASSERTION_KEYS`
+  (catches `response_must_not_contians`),
+- declares a nested assertion key outside `ASSERTION_KEYS`
+  (catches `turn_shape.no_orphan_placholder`),
+- declares a `tool_argument_shape` rule outside `_TOOL_ARGUMENT_RULES`
+  (catches `forbid_string_boolens`),
+- declares any assertion with a falsy value (`false`, `{}`, `[]`) — nested
+  (`turn_shape: {no_orphan_placeholder: false}`) or bare
+  (`response_must_not_contain: []`).
+
+All four are the same defect: the runner and the checkers opt in by reading
+a key **by name** and default to checking nothing when it is absent, so a
+misspelling or an off switch reports green while asserting nothing.
+
+Adding an assertion means adding its key to `ASSERTION_KEYS` and wiring at
+least one fixture to it — `tests/eval/test_run_effects_assertion_wiring.py`
+fails on a key no fixture exercises.
+
+**Known limit:** `ASSERTION_KEYS` is hand-maintained and mirrors the
+`.get(...)` chain in `runner.collect_assertions`. A checker added to the
+runner but not to the tuple is unvalidated by the loader and invisible to the
+wiring test. Nothing mechanically ties them; the pairing is review discipline.
 
 ## Mock-tool matching semantics
 
@@ -338,6 +349,14 @@ The loader picks it up automatically. Fixture name conventions:
   to prove an assertion can still fire. Permanent: it must keep failing forever.
   One going green means the assertion it guards has stopped detecting its
   failure mode.
+
+  **Only add one for a failure the checker's unit test cannot express.** The
+  corpus once carried seven, one per assertion, and six duplicated coverage
+  already in `tests/eval/test_run_effects_*.py` — where each checker is tested
+  in both directions, more thoroughly, without a live model. The one that
+  remains (`selftest__tool_retry_count`) is kept because counting repeat calls
+  needs the runner to drive the dispatcher across several turns, which a
+  direct call to the checker does not do.
 
 - **`bug__` prefix** — reproduces a bug the agent currently has, and passes only
   while the agent still has it. Carries a `tracker:` link to the bug's row.
