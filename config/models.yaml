@@ -77,7 +77,12 @@ tts_fallback:
 # fallback shape stay identical to tts/tts_fallback above. Omit a key (or
 # the whole block) to fall back to the main voices.
 coach_voice:
-  kokoro: bf_emma
+  # Kokoro voice MUST start with 'a' (American English): it reads espeak-ng's
+  # language from the first letter, and 'b' maps to the undefined id "en-gb", so
+  # phonemization returns empty and the server sends a fixed audio scrap as HTTP
+  # 200 — the TTS FallbackAdapter never trips. Every b* voice is affected: on one
+  # sentence af_heart gave 113476 bytes, bf_emma and bm_george 6916 each.
+  kokoro: am_onyx
   openai: onyx
 
 # ---------------------------------------------------------------------------

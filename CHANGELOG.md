@@ -13,6 +13,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **The apply coach speaks again — its voice was a 0.2s burst of noise, not speech.** Kokoro reads espeak-ng's language from the voice name's first letter, and `b` maps to `en-gb`, an id espeak-ng does not define (its British voices are `en-gb-x-rp`, `en-gb-scotland`), so phonemization returned empty and the server sent a fixed audio scrap as HTTP 200 — LiveKit's TTS `FallbackAdapter` never fell through to OpenAI and nothing was logged. One sentence measured `af_heart` 113476 bytes, `am_onyx` 117796, `bf_emma` and `bm_george` 6916 each, so every `b*` voice is affected; the coach voice is now `am_onyx`. Upstream fixed the mapping on 2026-06-18, but production runs a 2026-03-11 build of the floating `ghcr.io/lucasjinreal/kokoros:main` tag that `scripts/deploy-hcloud.sh` never re-pulls. (`config/models.yaml`)
+
 - **Nine `run_effects` fixtures that could not fail have been deleted.** In replay mode the YAML authors the agent's tool calls and reply and then asserts over that same authored text — already covered by `tests/eval/test_run_effects_*.py` — shrinking the corpus from 12 positive + 7 `selftest__` + 2 `bug__` to 9 positive + 1 `selftest__` + 2 `bug__`. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/`)
 
 - **A `run_effects` fixture that names a misspelled or falsy assertion key is now rejected at load, instead of silently checking nothing.** The loader previously validated only nested-block leaves, letting `no_orphan_placholder`, `response_must_not_contians`, `forbid_string_boolens`, and `no_orphan_placeholder: false` all report green while asserting nothing. (`packages/eval/src/eval/merge_gates/run_effects/loader.py`)
