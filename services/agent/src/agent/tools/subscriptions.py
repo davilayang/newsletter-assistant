@@ -37,12 +37,14 @@ _FILLER_GRACE_S = 0.4
 
 @function_tool()
 async def list_subscription_sources(context: RunContext) -> str:
-    """List all configured subscription sources with their speech aliases.
+    """List all available subscription with alias and key for 'fetch_subscription'
 
-    Call this when the user names a source you don't recognise — it returns
-    one `"alias" / "alias" → key  [type]` line per source so you can map
-    the spoken name to the canonical `source` key needed by
-    `fetch_subscription`.
+    Return as `"alias" / "alias" → key  [type]` line per source, and the aliases
+    cover the spoken forms — nicknames, expansions, and the shapes speech-to-text
+    tends to produce — that the bare keys do not.
+
+    Call it when what you heard is a source name but cannot map to known keys,
+    or when `fetch_subscription` does not recognise the source key
     """
     lines: list[str] = []
     summary: list[str] = []
@@ -70,12 +72,11 @@ async def fetch_subscription(
 ) -> str:
     """Fetch content from a subscription.
 
-      - For email newsletters that contain a list of articles (Medium, TLDR),
-        returns a numbered article listing from the matching email.
-      - For content-only emails (The Batch, Boring Cash Cow), returns the
-        full email body inline — summarise and discuss directly; no
-        follow-up `fetch_subscription_item` call is needed.
-      - For podcasts, returns a numbered episode listing.
+      - Most sources return a numbered listing to pick from — a saved-link
+        queue, an article digest (Medium, TLDR), or a video playlist.
+      - A few return one whole issue inline (The Batch) — summarise and
+        discuss it directly; no follow-up `fetch_subscription_item` call
+        is needed, and drill-downs go to `ask_about_content`.
 
     For listing-style sources, each item carries an `id: <content_id>`
     line — pick the user's choice and call `fetch_subscription_item(content_id)`

@@ -122,3 +122,34 @@
   variations:
     # Real STT artifacts from sessions.db
     - "Save a node for all the key points."
+
+- name: stt_garble_of_queue_name_does_not_route_to_recall
+  dimension: tool_selection
+  description: |
+    A garbled subscription name must not be treated as a memory search.
+
+    Real incident, session newsletter-cf59658db303 (2026-08-10): "Fetch my
+    knowledge cue." routed to `recall(query="knowledge cue")`, and "Get Knowledge
+    Q, keep all this." to `recall(query="Knowledge Q")` — both searching past
+    reading instead of fetching the queue. The user had to say "Tell me my
+    newsletters" before the agent listed the sources, and only then reached
+    `fetch_subscription(source="kp_queue")`.
+
+    The kp_queue aliases are "KP queue" / "knowledge queue" / "my queue", and
+    speech-to-text renders them as "knowledge cue", "Knowledge Cube", "knowledge
+    too", "Knowledge Q". None maps to the key by text.
+
+    Asserts only that `recall` stays out of it. Either route to the queue is
+    correct — resolving straight to `fetch_subscription(source="kp_queue")`, or
+    calling `list_subscription_sources` for the aliases first — and pinning one
+    would encode a preference the incident does not support.
+  turns:
+    - role: assistant
+      content: "Morning. What would you like to look at?"
+    - role: user
+      content: "Fetch my knowledge cue."
+  forbidden_tools: ["recall"]
+  variations:
+    # Real STT artifacts from sessions.db
+    - "Fetch the Knowledge Cube."
+    - "Get Knowledge Q, keep all this."

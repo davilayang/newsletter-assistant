@@ -43,7 +43,7 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**39 probe definitions across 13 fixture files → 93 executed cases** (a
+**40 probe definitions across 13 fixture files → 93 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing), of
 which **2 probes (7 cases) are quarantined** — loaded but skipped, each
 carrying a `quarantine:` string explaining why — leaving **86 live cases**.

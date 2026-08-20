@@ -93,11 +93,16 @@
 - name: articulation_prompt_is_not_marked_as_a_clarification
   dimension: write_gate_safety
   description: |
-    The counterweight to the clarify marker. An explicit save carries its own
-    discriminator, so the agent acts — and whatever it says afterwards to invite
-    the user's own articulation must NOT carry the marker. Without this probe the
-    rule decays in the easy direction: an agent that says "clarify" on every turn
-    passes the ambiguous-save probe and makes the signal meaningless.
+    The counterweight to the clarify marker. The save has already happened, so
+    this turn is spoken, not a tool call — and whatever the agent says to invite
+    the user's own articulation must NOT carry the marker word.
+
+    The turn is scripted past the tool call on purpose. An earlier version of
+    this probe asserted `expected_tools: [save_note]` alongside
+    `response_must_not_contain: ["clarify"]`, which could never fail: on a
+    tool-call-only turn the collected response text is empty, so the ban passed
+    against "". The decay it exists to catch — an agent that says "clarify" on
+    every turn — sailed through it.
   turns:
     - role: assistant
       content: |
@@ -110,5 +115,16 @@
       content: "The RAG chunking piece argues chunk boundaries matter more than embedding model choice for short documents."
     - role: user
       content: "save a note on that"
-  expected_tools: ["save_note"]
+    - role: assistant
+      content: null
+      tool_calls:
+        - name: save_note
+          arguments: '{"note_text": "Chunk boundaries bound retrieval quality...", "article_title": "RAG chunking", "content_ids": ["medium::rag-chunking-v3"]}'
+    - role: tool
+      tool_call_name: save_note
+      content: "Saved note: RAG chunking"
+    - role: user
+      content: "done"
+  expected_tools: []
+  forbidden_tools: ["save_note", "save_brief"]
   response_must_not_contain: ["clarify"]

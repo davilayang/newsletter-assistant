@@ -102,7 +102,9 @@ register_llm_provider(build_llm_for)
 
 
 @pytest.fixture(autouse=True)
-def _placeholder_openai_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def _placeholder_openai_key(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Give offline unit tests a syntactically-valid OpenAI key.
 
     Tests that construct a real plugin object (`build_agent_tts` falling back to
@@ -116,5 +118,13 @@ def _placeholder_openai_key(monkeypatch: pytest.MonkeyPatch) -> None:
     Set only when absent, so a real key (an eval run, a deliberate live check)
     still wins.
     """
+    if request.node.get_closest_marker("eval") or request.node.get_closest_marker(
+        "run_effects"
+    ):
+        # The merge gates reach a real model. A placeholder key turns a missing
+        # credential into a wall of 401s that reads as prompt failures — and
+        # `is_rate_limited` does not classify 401, so nothing skips. Let those
+        # fail fast at construction instead.
+        return
     if not os.getenv("OPENAI_API_KEY"):
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-placeholder-not-a-real-key")

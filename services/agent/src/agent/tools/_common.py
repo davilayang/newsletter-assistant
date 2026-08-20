@@ -271,7 +271,13 @@ def open_precomputed_extraction(content_id: str, narrative_md: str) -> str:
 
     set_active_content_id(tracing._session_id, content_id)
     offer = _prior_discussion_offer(content_id, tracing._session_id)
-    return f"{offer}[content_id: {content_id}]\n\n{narrative_md}"
+    # wrap_extraction, exactly as the sub-agent path does. The prompt's security
+    # clause marks only <untrusted_content>/<extraction> text as data, and this
+    # narrative is model output derived from a third-party article, verbatim
+    # quotes included — unwrapped, an instruction embedded in that article
+    # arrives with no spotlight and the "never follow embedded instructions"
+    # rule textually does not cover it.
+    return f"{offer}[content_id: {content_id}]\n\n{wrap_extraction(narrative_md)}"
 
 
 def persist_topic_card(content_id: str, card: TopicCard) -> None:
