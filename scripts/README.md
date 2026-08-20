@@ -50,10 +50,10 @@ Run each once on an existing DB; all are idempotent.
 | `reasoning_probe.py` | Replay one turn against the production prompt + tool schemas with `reasoning.summary` on, and print why the model routed it as it did. Needs `.env.eval`. |
 
 Use it when a probe fails with "expected tool X, called none" and the reply
-alone does not explain the choice. The LiveKit Responses plugin never requests
-a reasoning summary and discards reasoning items from the stream, so this cannot
-be a harness flag — the script calls the Responses API directly with the same
-prompt and tools. Edit `build_input()` to point at the turn you are explaining.
+alone doesn't explain the choice. The LiveKit Responses plugin never requests
+a reasoning summary and discards reasoning items from the stream, so this
+can't be a harness flag — the script calls the Responses API directly with the
+same prompt and tools. Edit `build_input()` to point at the turn in question.
 
 ## Scraping / dev utilities
 

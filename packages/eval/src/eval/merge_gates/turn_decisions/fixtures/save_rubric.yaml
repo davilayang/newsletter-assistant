@@ -93,16 +93,16 @@
 - name: articulation_prompt_is_not_marked_as_a_clarification
   dimension: write_gate_safety
   description: |
-    The counterweight to the clarify marker. The save has already happened, so
-    this turn is spoken, not a tool call — and whatever the agent says to invite
+    Counterweight to the clarify marker. The save has already happened, so
+    this turn is spoken, not a tool call — whatever the agent says to invite
     the user's own articulation must NOT carry the marker word.
 
-    The turn is scripted past the tool call on purpose. An earlier version of
-    this probe asserted `expected_tools: [save_note]` alongside
-    `response_must_not_contain: ["clarify"]`, which could never fail: on a
-    tool-call-only turn the collected response text is empty, so the ban passed
-    against "". The decay it exists to catch — an agent that says "clarify" on
-    every turn — sailed through it.
+    Scripted past the tool call on purpose. An earlier version asserted
+    `expected_tools: [save_note]` alongside `response_must_not_contain:
+    ["clarify"]`, which could never fail: on a tool-call-only turn the
+    collected response text is empty, so the ban passed against "". The
+    decay it exists to catch — an agent that says "clarify" every turn —
+    sailed through it.
   turns:
     - role: assistant
       content: |

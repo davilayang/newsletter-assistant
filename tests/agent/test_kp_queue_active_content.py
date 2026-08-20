@@ -1,15 +1,16 @@
 """A precomputed extraction must still open the content for the session.
 
 `fetch_subscription_item` and `fetch_user_content` normally route through
-`extract_content`, the only place that prepends the `[content_id: ...]` header
-and calls `set_active_content_id`. When a handler supplies a precomputed
-extraction — today only `kp_queue`, which surfaces knowledge-pipeline's own
-three-call output — both tools returned that markdown directly and skipped both.
+`extract_content`, the only place that prepends the `[content_id: ...]`
+header and calls `set_active_content_id`. When a handler supplies a
+precomputed extraction (today only `kp_queue`, surfacing
+knowledge-pipeline's own three-call output), both tools returned that
+markdown directly and skipped both.
 
-Measured in production: all four `start_apply_coaching` calls ever made returned
-"No content is open yet", because that tool reads `get_active_content_id`. Items
-from the kp_queue subscription are 165 of the 200 `fetch_subscription_item`
-calls on record, so the apply ramp was dead for the majority of content.
+Measured in production: all four `start_apply_coaching` calls ever made
+returned "No content is open yet" (it reads `get_active_content_id`).
+kp_queue items are 165 of the 200 `fetch_subscription_item` calls on
+record, so the apply ramp was dead for most content.
 """
 
 

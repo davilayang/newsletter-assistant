@@ -3,31 +3,30 @@
     set -a; source .env.eval; set +a
     uv run python scripts/reasoning_probe.py 20
 
-Why this exists as a separate script rather than a harness flag: the reasoning
-summary is only produced when the request carries `reasoning.summary`, and the
-LiveKit Responses plugin never asks for it — and would drop it anyway. Its
-stream converts only `response.output_text.delta` into chunks; reasoning items
-arrive inside `response.completed` and are type-checked, then discarded
-(`livekit/plugins/openai/responses/llm.py`). So a `models.yaml` flag would buy
-billed summary tokens that nothing can read. Calling the Responses API directly
-with the production prompt and the production tool schemas is the cheaper path
-to the same answer.
+Separate script, not a harness flag: the reasoning summary only appears when
+the request carries `reasoning.summary`, and the LiveKit Responses plugin
+never asks for it and would drop it anyway — its stream converts only
+`response.output_text.delta` into chunks, while reasoning items arrive inside
+`response.completed`, get type-checked, and are discarded
+(`livekit/plugins/openai/responses/llm.py`). A `models.yaml` flag would just
+buy billed summary tokens nothing can read. Calling the Responses API directly
+with the production prompt and tool schemas is the cheaper path to the answer.
 
 This is a template. The scenario below reconstructs the decision point of the
 run_effects fixture `coverage_question_checks_source_before_answering`: the
-agent has listed the kp_queue, drilled into a SciShow item whose named concepts
-include "collagen for joint health" with no detail, summarised it, and the user
-asks about collagen. Roughly a fifth of the time the agent answers without
-reading the source. Copy `build_input()` and point it at whatever turn you are
-trying to explain.
+agent has listed the kp_queue, drilled into a SciShow item whose named
+concepts include "collagen for joint health" with no detail, summarised it,
+and the user asks about collagen — roughly a fifth of the time the agent
+answers without reading the source. Copy `build_input()` and point it at
+whatever turn you're explaining.
 
-Two things this found that guesswork had missed. First, the agent is not
-confused on the failing runs — it reasons correctly that the extraction does
-not cover the point, then stops rather than reaching, which is a different
-defect from not noticing. Second, the failure needs the agent's own summary to
-have enumerated the topic; with a generic summary in the same slot it called
-the tool every time. Reconstructions that freeze the assistant turn will
-therefore look healthier than production.
+Two findings guesswork had missed. First, the agent isn't confused on failing
+runs — it reasons correctly that the extraction doesn't cover the point, then
+stops rather than reaching (not-noticing and not-reaching are different
+defects). Second, the failure needs the agent's own summary to have
+enumerated the topic; a generic summary in the same slot called the tool
+every time — so reconstructions that freeze the assistant turn look healthier
+than production.
 """
 import asyncio
 import json

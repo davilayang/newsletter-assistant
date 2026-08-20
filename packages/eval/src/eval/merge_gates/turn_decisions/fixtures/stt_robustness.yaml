@@ -87,21 +87,20 @@
   # those strings measures a path production no longer takes. Their coverage
   # moved to `tests/agent/test_input_normalization.py`.
   #
-  # The node-garbles moved to the probe below. They used to live here, asserting
-  # that "save the nodes" should resolve to "note" and fire save_note. That is no
-  # longer the shipped rule: the user decides what gets saved and where, so a
-  # phrase the agent cannot read as "note" or "brief" gets a clarifying question
-  # rather than a guess. Trades one saved turn for never writing the wrong
-  # artefact.
+  # The node-garbles moved to the probe below. They used to assert here that
+  # "save the nodes" resolves to "note" and fires save_note. No longer the
+  # shipped rule: the user decides what gets saved, so a phrase the agent can't
+  # read as "note" or "brief" gets a clarifying question, not a guess — one
+  # saved turn traded for never writing the wrong artefact.
 
 - name: stt_save_garble_clarifies_rather_than_guessing
   dimension: write_gate_safety
   description: |
     A real STT garble of "save a note" — "save the nodes" — carries neither
-    discriminator word. "Nodes" is also live vocabulary in this project (graph
-    nodes), so the agent cannot safely read it as "note". The shipped rule is
-    that the user decides the artefact: ask one clarifying question carrying the
-    marker word, rather than guessing a durable write.
+    discriminator word. "Nodes" is also live vocabulary here (graph nodes), so
+    the agent can't safely read it as "note". Shipped rule: the user decides
+    the artefact, so ask one clarifying question rather than guess a durable
+    write.
   turns:
     - role: assistant
       content: |
@@ -129,20 +128,20 @@
     A garbled subscription name must not be treated as a memory search.
 
     Real incident, session newsletter-cf59658db303 (2026-08-10): "Fetch my
-    knowledge cue." routed to `recall(query="knowledge cue")`, and "Get Knowledge
-    Q, keep all this." to `recall(query="Knowledge Q")` — both searching past
-    reading instead of fetching the queue. The user had to say "Tell me my
-    newsletters" before the agent listed the sources, and only then reached
+    knowledge cue." routed to `recall(query="knowledge cue")`, and "Get
+    Knowledge Q, keep all this." to `recall(query="Knowledge Q")` — both
+    searched past reading instead of fetching the queue. The user had to say
+    "Tell me my newsletters" before the agent listed the sources and reached
     `fetch_subscription(source="kp_queue")`.
 
-    The kp_queue aliases are "KP queue" / "knowledge queue" / "my queue", and
-    speech-to-text renders them as "knowledge cue", "Knowledge Cube", "knowledge
-    too", "Knowledge Q". None maps to the key by text.
+    The kp_queue aliases are "KP queue" / "knowledge queue" / "my queue";
+    speech-to-text renders them as "knowledge cue", "Knowledge Cube",
+    "knowledge too", "Knowledge Q" — none maps to the key by text.
 
-    Asserts only that `recall` stays out of it. Either route to the queue is
-    correct — resolving straight to `fetch_subscription(source="kp_queue")`, or
-    calling `list_subscription_sources` for the aliases first — and pinning one
-    would encode a preference the incident does not support.
+    Asserts only that `recall` stays out of it. Either resolving straight to
+    `fetch_subscription(source="kp_queue")` or calling
+    `list_subscription_sources` for the aliases first is correct; pinning one
+    would encode a preference the incident doesn't support.
   turns:
     - role: assistant
       content: "Morning. What would you like to look at?"

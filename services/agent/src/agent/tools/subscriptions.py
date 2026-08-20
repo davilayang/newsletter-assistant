@@ -153,19 +153,19 @@ async def fetch_subscription(
                 #
                 # KNOWN GAP, deliberately not fixed. This is the only place an
                 # email_content issue can be opened — the whole issue arrives
-                # here and there is no drilldown call — and it stamps the header
-                # by hand instead of going through `open_precomputed_extraction`.
-                # The model can read the id back, so ask_about_content works, but
+                # here, no drilldown call — and it stamps the header by hand
+                # instead of going through `open_precomputed_extraction`. The
+                # model can read the id back, so ask_about_content works, but
                 # `set_active_content_id` is never called: `start_apply_coaching`
-                # refuses these sources with "no content is open yet", and the
-                # resume offer is skipped. Same defect that helper was written to
-                # close on the precomputed path.
+                # refuses with "no content is open yet" and the resume offer is
+                # skipped — the same defect that helper was written to close on
+                # the precomputed path.
                 #
-                # Left as-is because `the_batch` and `boring_cash_cow` are the
-                # only email_content sources and both are on a deprecating path.
-                # If either survives, or a new email_content source is added,
-                # return `open_precomputed_extraction(content_id, ...)` here — it
-                # already performs all three side effects.
+                # Left as-is: `the_batch` and `boring_cash_cow` are the only
+                # email_content sources and both are on a deprecating path. If
+                # either survives, or a new email_content source is added,
+                # return `open_precomputed_extraction(content_id, ...)` here —
+                # it already performs all three side effects.
                 return f"[content_id: {content_id}]\n\n{wrap_untrusted(content)}"
             return wrap_untrusted(content)
 

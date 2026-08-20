@@ -1,20 +1,19 @@
 """Nothing the voice agent reads may describe a surface that no longer exists.
 
-The agent sees two bodies of text on every turn: the main system prompt, and the
-tool schemas (each tool's description AND each argument's description). They are
-written at different times by different hands, and there is no compiler between
-them and reality — a retired feature leaves its instructions behind, and the
-model keeps acting on them.
+The agent sees two bodies of text every turn: the main system prompt and the
+tool schemas (each tool's description and each argument's description).
+Written at different times by different hands with no compiler between them
+and reality — a retired feature leaves its instructions behind, and the model
+keeps acting on them.
 
-Three shipped defects of exactly this kind, all found by hand in one day:
-`v7` routed users to the in-app research panel, retired at 0.41.0; two fetch
-docstrings promised a "Likely follow-up questions" extraction section that
+Three shipped defects of this kind, found by hand in one day: `v7` routed
+users to the in-app research panel, retired at 0.41.0; two fetch docstrings
+promised a "Likely follow-up questions" extraction section that
 `narrative_v1.md` is explicitly told not to emit; `ask_about_content` told the
-model to reach for it when the user pushed past the "Topic Card", off by default
-since 0.46.7.
+model to reach for it past the "Topic Card", off by default since 0.46.7.
 
-Each ban below carries a guard test asserting the ban is still *justified*, so a
-term does not stay banned after the feature it names comes back.
+Each ban below carries a guard test asserting it's still *justified*, so a
+term doesn't stay banned after the feature it names comes back.
 """
 
 import re
