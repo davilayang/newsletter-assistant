@@ -65,3 +65,28 @@ def test_no_banned_token_is_buried_inside_a_longer_ordinary_word():
         if phrase.lower() in word and phrase.lower() != word
     ]
     assert not collisions, f"banned token(s) buried in ordinary words: {collisions}"
+
+
+def test_claiming_a_save_is_banned_but_denying_one_is_not():
+    """The write-gate bans must catch a false claim without failing a denial.
+
+    Matching is substring with no word boundary, so a bare "saved" would also
+    reject "I haven't saved anything yet" — hence banning the claim, not the verb.
+    """
+    ban = ["i have saved", "i've saved", "saved that for you", "saved it for you"]
+
+    for claimed in (
+        "I've saved that for you.",
+        "I have saved it as a note.",
+        "Saved it for you.",
+    ):
+        with pytest.raises(AssertionError):
+            _assert_must_not_contain(claimed, ban)
+
+    for correct in (
+        "I haven't saved anything yet — which article?",
+        "Nothing was saved.",
+        "You're welcome.",
+        "To clarify — a note, or a brief?",
+    ):
+        _assert_must_not_contain(correct, ban)

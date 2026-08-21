@@ -43,7 +43,12 @@ class LLMClient(Protocol):
 
 
 class OpenAIClient:
-    """Concrete `LLMClient` over the OpenAI Chat Completions API.
+    """Concrete `LLMClient` driving whatever backend `config/models.yaml` names.
+
+    Despite the name it does not own an API surface: `step` delegates to
+    `eval._shared.prod_llm.run_turn`, so the model, transport and kwargs are
+    production's — and a turn that comes back with neither text nor a tool call
+    raises there rather than being scored as an empty reply.
 
     Reads `EVAL_MODEL` / `EVAL_API_KEY` / `EVAL_BASE_URL` like
     `turn_decisions.helpers.run_turn_decisions`. Wall-clock timing is sampled

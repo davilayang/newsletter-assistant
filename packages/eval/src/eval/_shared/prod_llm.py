@@ -132,8 +132,20 @@ async def run_turn(
     _CACHE_STATS["input"] += prompt_tokens
     _CACHE_STATS["cached"] += cached_tokens
 
+    text = "".join(parts)
+    if not text and not calls:
+        # A lost reply and a silent agent are both "" by the time we get here.
+        # Scoring it either way is wrong: a ban-list assertion is *satisfied* by
+        # "", so a dropped reply would report green. Empty text alone stays
+        # legal — a turn answered by a tool call has no spoken part.
+        raise RuntimeError(
+            "LLM turn returned no text and no tool call — the reply was lost "
+            "in transit or the completion came back empty. Re-run; if it "
+            "persists, the backend in config/models.yaml is failing silently."
+        )
+
     return ProdTurnResult(
-        text="".join(parts) or None,
+        text=text or None,
         tool_calls=calls,
         ttft_ms=ttft or 0.0,
         total_ms=(time.monotonic() - t0) * 1000.0,

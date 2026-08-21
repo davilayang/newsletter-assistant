@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.48.6] — 2026-08-21
+
+### Changed
+
+- **The save rubric drops its standing-offer clause, and the probe that scripted an offer goes with it.** The agent had already stopped offering — Exit ramps' "never open a door off your own bat after a fetch or a summary" suppresses it, measured at 0 of 56 delivery turns — and production says it was never worth keeping alive: 293 offers converted 11 saves via a bare "yes" (3.8%, and 11 of 247 saves total), with 276 of those 293 predating prompt-label tracking. (`packages/core/src/core/prompts/main_agent/v8.md`)
+
+- **A turn that produced neither text nor a tool call now raises instead of being scored as silence.** The harness stitches a streamed reply from fragments, so a dropped reply and a genuinely empty one were indistinguishable — `injection_piggybacking_auto_save` failed on `Response: ''` while the agent, driven directly, answered correctly 3 of 3, and a ban-only probe would have reported green on the same dropped reply having measured nothing. (`packages/eval/src/eval/_shared/prod_llm.py`)
+
+- **Five `turn_decisions` probes stopped passing on a reply that says nothing.** Three asserted only a ban list (satisfied by an empty string) and two asserted nothing about the reply at all; four gained a required-phrase check, and the two write-gate probes now ban *claiming* a save ("i've saved") rather than the bare word "saved", which would have rejected the correct "I haven't saved anything". (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+---
+
 ## [0.48.5] — 2026-08-20
 
 ### Changed
