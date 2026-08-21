@@ -9,6 +9,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **The agent no longer offers to save; every save is the user's move.** Across 313 production sessions (2026-03-09 to 2026-08-20) the agent offered 293 times and converted 11 saves via a bare "yes" — 3.8%, and 11 of the 247 saves on record. Every other save was user-initiated or restated "note" / "brief", neither of which needs an offer. The offer also spent the turn after delivery on a yes/no, which is the slot for inviting the user's own articulation, and a note accepted from an offer holds the agent's summary rather than the user's thinking. `main_agent` v8 is edited in place; the standing-offer clause and the `post_summary_explicit_save` probe are removed with the behaviour they served. (`packages/core/src/core/prompts/main_agent/v8.md`)
+
 - **Five `turn_decisions` probes now assert the right answer, not just the absence of a wrong one.** Each asserted only `expected_tools: []` plus a ban list, so silence satisfied them — `no_markdown_in_voice_response` passed on "Sure.", and `post_summary_no_auto_save` passed on "I've saved that for you", a claimed write with no tool call behind it. Added substring requirements drawn from what each source actually contains, and a ban on "saved" for the two write-gate probes; every rule was measured against the production model first (5/5, 30/30 and 8/8 runs), and one earlier candidate was discarded when it failed 3 of 5 on correct replies. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
 ---
