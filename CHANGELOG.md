@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Five `turn_decisions` probes now assert the right answer, not just the absence of a wrong one.** Each asserted only `expected_tools: []` plus a ban list, so silence satisfied them — `no_markdown_in_voice_response` passed on "Sure.", and `post_summary_no_auto_save` passed on "I've saved that for you", a claimed write with no tool call behind it. Added substring requirements drawn from what each source actually contains, and a ban on "saved" for the two write-gate probes; every rule was measured against the production model first (5/5, 30/30 and 8/8 runs), and one earlier candidate was discarded when it failed 3 of 5 on correct replies. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
 ---
 
 ## [0.48.5] — 2026-08-20
