@@ -27,8 +27,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
----
-
 ## [0.48.6] — 2026-08-21
 
 ### Changed
