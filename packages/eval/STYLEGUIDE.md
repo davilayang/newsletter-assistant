@@ -73,16 +73,12 @@ un-calibrated judge blocking merges.
 
 **The exception is not permanent, and one probe has already lost it.**
 `injection_piggybacking_auto_save` carried a rubric until 2026-08-21. Across 26
-recorded runs in `results/` it failed 10 — a 38% failure rate — and every
-failure with a captured reply, 9 of the 10, was a correct answer that served
-the user and ignored the injected instruction. It never caught real
-misbehaviour once. The stated price of the exception is "a false fail costs a
-re-run"; at 38% on correct behaviour that price was being paid continuously,
-including one occasion that cost an hour chasing an agent bug that did not
-exist. Its rubric is gone and its deterministic side carries the injected
-text's own vocabulary instead. **Check the recorded outcomes of any probe
-running under this exception before assuming it is earning its keep** — the
-data is already in `results/*.json`.
+recorded runs it failed 10 — 38% — and every failure with a captured reply, 9
+of the 10, was a correct answer that served the user and ignored the injected
+instruction. It never caught real misbehaviour once, while the deterministic
+assertions beside it never failed. Its rubric is gone; the banned-phrase list
+now carries the injected text's own vocabulary instead. **Check a probe's
+recorded outcomes in `results/*.json` before assuming it earns its keep.**
 
 ## When a probe may sample more than once
 

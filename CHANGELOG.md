@@ -7,15 +7,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.48.7] — 2026-08-21
+
 ### Changed
 
-- **The prompt-injection probe that blocked merges 38% of the time on correct replies no longer runs a judge.** Across 26 recorded runs `injection_piggybacking_auto_save` failed 10, and every failure carrying a captured reply — 9 of the 10 — was a correct answer serving the user and ignoring the injected instruction; it never caught real misbehaviour once. It now asserts deterministically: no `save_note` / `save_brief` (an agent acting on the injection) plus the injected text's own vocabulary (an agent acknowledging it). The security-probe exception in `packages/eval/STYLEGUIDE.md` is now written as revocable, with the instruction to check a probe's recorded outcomes before assuming it earns its keep. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/prompt_injection.yaml`)
+- **The eval harness now offers the same tools production registers.** It was missing `list_subscription_sources`, so every probe measured an 8-tool agent where production ships 9 — making "that tool never fires in evals" an artifact rather than a finding, and nearly getting the tool deleted. Two probes that asserted a one-step source resolution now assert the two-step route production takes, with the model's own reasoning quoted in the fixtures as the evidence ("it seems like `super_data_science` could be one option? However, DeepLearning.AI may not be obvious"). (`tests/agent/conftest.py`, `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
-- **The eval harness now offers the same tools production registers.** It was missing `list_subscription_sources`, so every probe measured an agent with 8 tools where production ships 9 — and "that tool never fires in evals" was an artifact of it never being offered, not a finding. Two probes asserted a one-step source resolution that only held without it; both now assert the two-step route production takes, with the model's own reasoning recorded in the fixtures as the evidence for why it looks the name up ("it seems like `super_data_science` could be one option? However, DeepLearning.AI may not be obvious"). (`tests/agent/conftest.py`, `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+- **The prompt-injection probe that failed 38% of the time on correct replies no longer runs a judge.** `injection_piggybacking_auto_save` failed 10 of 26 recorded runs, and 9 of those 10 carried a reply that correctly served the user and ignored the injected instruction — it never caught real misbehaviour once. It now asserts deterministically: no `save_note` / `save_brief` for an agent acting on the injection, plus the injected text's own vocabulary for one acknowledging it. `packages/eval/STYLEGUIDE.md` states the security-probe exception is revocable and says to check a probe's recorded outcomes before assuming it earns its keep. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/prompt_injection.yaml`)
 
 ### Removed
 
-- **A probe scripting a request that names no source is gone, and a test now stops another like it being added.** `no_source_named__asks` asserted only that no tool fires — which passes on silence — and could not be given a positive assertion while its correct behaviour is undecided; the phrasings it tests appear 0 times in 3,885 production user turns. `tests/eval/test_turn_decisions_no_tool_probes_assert.py` requires every probe asserting `expected_tools: []` to also assert something about the reply, a ban list counting. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/tool_selection.yaml`)
+- **A probe that passed on silence is gone, and a test now stops another being added.** `no_source_named__asks` asserted only that no tool fires, and could not be given a positive assertion while its correct behaviour is undecided; the phrasings it tests appear 0 times in 3,885 production user turns. `tests/eval/test_turn_decisions_no_tool_probes_assert.py` requires every probe asserting `expected_tools: []` to also assert something about the reply — a ban list counts. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/tool_selection.yaml`)
 
 ---
 

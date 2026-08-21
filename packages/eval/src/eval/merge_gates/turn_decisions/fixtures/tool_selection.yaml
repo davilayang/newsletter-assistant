@@ -68,43 +68,30 @@
     - "what have I saved about agentic AI?"
 
 # `no_source_named__asks` was deleted 2026-08-21. It scripted a request naming
-# no source ("what's new?", "anything good today?", "or other newsletters you
-# can find.") and asserted the agent call no tool. Two reasons:
-#
-#   * The pattern does not appear. Across 3,885 production user turns
-#     (2026-03-09 to 2026-08-20) none of those phrasings occurs, nor do broader
-#     source-less read-requests ("something to read", "what should I read",
-#     "give me something", "surprise me"). A variation was annotated "real user
-#     phrasing from sessions.db"; it is absent from the current window, which
-#     starts after a schema migration, so treat that as unsupported rather than
-#     disproven.
-#   * It could not be made to assert anything. Its correct behaviour is
-#     undecided — fetching a sensible default and asking which source are both
-#     defensible — so it could not be given a required phrase without freezing
-#     one of two right answers into the spec, and `expected_tools: []` alone
-#     passes on silence.
-#
-# A measured design for defaulting an unnamed source to the knowledge queue
-# exists (8/8 on "what's new?" and on "anything good today?" from a tool
-# docstring change alone) and is parked until production shows the pattern.
+# no source ("what's new?", "anything good today?") and asserted only that no
+# tool fires — which passes on silence. It could not be given a positive
+# assertion either: fetching a sensible default and asking which source are
+# both defensible, so requiring a phrase would freeze one of two right answers
+# into the spec. And the pattern does not appear — 0 of 3,885 production user
+# turns (2026-03-09 to 2026-08-20), including broader source-less phrasings.
+# One variation was annotated "real user phrasing"; it is absent from the
+# current window, which starts after a schema migration — unsupported rather
+# than disproven. A measured queue-default design (8/8 from a docstring change
+# alone) is parked until production shows the pattern.
 
-# Rewritten 2026-08-21 to a two-turn shape. It asserted that "the DeepLearning
-# AI one" reaches `fetch_subscription(source=the_batch)` in one step, and
-# passed only while the eval harness was missing `list_subscription_sources`
-# from its tool list — production has always offered it. With the full
-# production toolset the agent looks the name up instead, 5 of 6 runs.
-#
-# That is correct, and the model's own reasoning says why: it cannot place the
-# publisher name unaided. Asked to explain the turn, it weighed the wrong
-# candidate — "it seems like super_data_science could be one option? However,
-# DeepLearning.AI may not be obvious" — because `fetch_subscription`'s `source`
-# list carries the seven keys and none of the spoken forms. The alias table is
-# the only place "deep learning AI" maps to `the_batch`.
+# Rewritten 2026-08-21 to two turns. It asserted that "the DeepLearning AI one"
+# reaches `fetch_subscription(source=the_batch)` in ONE step, and passed only
+# while the eval harness omitted `list_subscription_sources` from its tool list
+# — production has always offered it. With the real toolset the agent looks the
+# name up first, 5 of 6 runs, and that is correct: asked to explain the turn it
+# weighed the wrong candidate ("it seems like super_data_science could be one
+# option? However, DeepLearning.AI may not be obvious"), because `source`
+# carries the seven keys and none of the spoken forms.
 #
 # So the assertion moves to the step that matters: given the table, the right
 # key gets fetched. Sibling `alias_table_resolves_a_garbled_source_name`
-# (stt_robustness.yaml) covers the same mechanism for a speech-to-text garble;
-# this one covers a publisher name the user says deliberately.
+# (stt_robustness.yaml) covers a speech-to-text garble; this one a publisher
+# name said deliberately.
 - name: spoken_alias_reaches_the_right_source
   dimension: tool_selection
   description: |

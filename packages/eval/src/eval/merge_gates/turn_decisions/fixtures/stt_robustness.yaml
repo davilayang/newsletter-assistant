@@ -155,23 +155,19 @@
 
 # The alias table resolves a garble no rewrite rule can safely repair.
 #
-# `config/stt_rewrites.yaml` repairs "knowledge cube" / "knowledge kill" /
-# "knowledge Q" to "knowledge queue" before the model sees them — 13 such
-# garbles in production before that landed on 2026-08-11, zero since. It
-# deliberately does NOT repair "knowledge cue", which collides with the
-# cognitive-science sense of "cue" that this project uses in earnest.
+# `config/stt_rewrites.yaml` repairs "knowledge cube" / "kill" / "Q" before the
+# model sees them — 13 such garbles in production before it landed 2026-08-11,
+# zero since. It deliberately leaves "knowledge cue" alone: that collides with
+# the cognitive-science sense of "cue" this project uses in earnest. So the
+# garble reaches the model intact, and the alias table is the only place the
+# mapping to `kp_queue` lives — `fetch_subscription`'s `source` carries keys,
+# not spoken forms. Without the tool available, "read me the knowledge Cube"
+# fetched `medium` 4 of 6 times.
 #
-# So "knowledge cue" reaches the model intact, and the alias table is the only
-# place the mapping to `kp_queue` exists — `fetch_subscription`'s `source` enum
-# carries the seven internal keys, not the spoken forms. Measured without the
-# tool available: "read me the knowledge Cube" fetched `medium` 4 of 6 times.
-#
-# WHAT THIS DOES NOT ASSERT, deliberately: that the first turn calls
-# `list_subscription_sources`. Measured 5 of 6 with the tool offered, and the
-# other 1 resolved straight to `fetch_subscription(kp_queue)` — also correct.
-# Requiring the tool call would fail a right answer, which is the failure mode
-# that got `no_source_named__asks` deleted. What is asserted is the outcome the
-# tool exists for: given the alias table, the garble reaches the right key.
+# NOT asserted, deliberately: that the first turn calls the tool. Measured 5 of
+# 6, and the other 1 resolved straight to `fetch_subscription(kp_queue)` — also
+# correct. Requiring the call would fail a right answer, which is what got
+# `no_source_named__asks` deleted (see tool_selection.yaml).
 - name: alias_table_resolves_a_garbled_source_name
   dimension: tool_selection
   description: |
